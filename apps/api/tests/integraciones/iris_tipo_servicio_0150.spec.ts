@@ -127,10 +127,11 @@ test.group('Iris 0.15.0 · capacidades de Iris (§4.6)', (group) => {
         assert.equal(await filasAuditoria(), antes + 1)
         assert.deepInclude(await marcasIris(), { tipo_servicio: true, corte_manual: false })
         assert.deepEqual(await mensajeriaIrisDe(1), {
+            declarada: true,
             entrega_auto: true,
             canales: [{ canal: 'whatsapp', codigos: ['factura_vencida'] }],
         })
-        assert.deepEqual(await mensajeriaIrisDe(99), { entrega_auto: false, canales: [] })
+        assert.deepEqual(await mensajeriaIrisDe(99), { declarada: false, entrega_auto: false, canales: [] })
         const cambio = await db
             .from('audit.cambios')
             .where({ entidad_tipo: 'conector_iris', campo: 'capacidades_iris' })

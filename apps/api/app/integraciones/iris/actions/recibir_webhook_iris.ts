@@ -142,6 +142,8 @@ export default class RecibirWebhookIris extends DomainAction<
                     leidoEn: texto(input.payload.leido_en),
                     motivo: texto(input.payload.motivo),
                     detalle: texto(input.payload.detalle),
+                    // 0.15.0 (C5): el canal real de un aviso `auto`
+                    canal: texto(input.payload.canal),
                 })
                 if (acuse.empresa_id !== null) t.fijarEmpresa(acuse.empresa_id)
                 enlace = {

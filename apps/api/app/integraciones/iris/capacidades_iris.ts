@@ -167,19 +167,18 @@ export async function irisDeclara(
 }
 
 /**
- * Mensajería que Iris declara para una empresa (C1, C8, C12). Sin la marca, sin fila para la empresa o
- * con `entrega_auto: false`: `{ entrega_auto: false, canales: [] }`.
+ * Mensajería que Iris declara para una empresa (C1, C8, C12). `declarada: false` sin la marca o sin
+ * fila para la empresa (Argos entiende `entrega_auto = false`, §4.6).
  */
 export async function mensajeriaIrisDe(
     empresaId: number | null,
     cliente: QueryClientContract = db.connection(),
-): Promise<{ entrega_auto: boolean; canales: CanalDeclaradoIris[] }> {
-    if (empresaId === null) return { entrega_auto: false, canales: [] }
+): Promise<{ declarada: boolean; entrega_auto: boolean; canales: CanalDeclaradoIris[] }> {
+    const vacia = { declarada: false, entrega_auto: false, canales: [] }
+    if (empresaId === null) return vacia
     const marcas = await marcasIris(cliente)
     const fila = marcas.mensajeria.find((m) => m.empresa_id === empresaId)
-    return fila
-        ? { entrega_auto: fila.entrega_auto, canales: fila.canales }
-        : { entrega_auto: false, canales: [] }
+    return fila ? { declarada: true, entrega_auto: fila.entrega_auto, canales: fila.canales } : vacia
 }
 
 // ── Lectura de Iris ──────────────────────────────────────────────────────────────────────────

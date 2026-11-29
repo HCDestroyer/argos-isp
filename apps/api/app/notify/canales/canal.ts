@@ -45,6 +45,12 @@ export interface AvisoIris {
      * (ausente si la activación fue desde el panel de Argos)
      */
     origen?: { tipo: 'iris_orden'; id: string } | null
+    /** Contrato Iris 0.15.0 §6.2 y §13.3: `auto` con `canalesPermitidos`; sin él, `whatsapp` */
+    canalPreferido?: 'auto' | 'whatsapp'
+    canalesPermitidos?: CanalNotificacion[]
+    /** 0.15.0: la suscripción del aviso (opcional) y el paso del recordatorio (solo informativo) */
+    suscripcionId?: number
+    recordatorio?: { disparador: string; orden: number }
 }
 
 export interface ResultadoEnvio {

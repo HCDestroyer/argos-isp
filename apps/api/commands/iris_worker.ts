@@ -121,10 +121,18 @@ export default class IrisWorker extends BaseCommand {
                 if (Date.now() - ultimaConciliacion >= CADA_CONCILIACION_MS) {
                     ultimaConciliacion = Date.now()
                     try {
-                        await new ConciliarAvisosIris().execute(
+                        const r = await new ConciliarAvisosIris().execute(
                             {},
                             contextoSistema('worker', `iris-conciliar-${ultimaConciliacion}`),
                         )
+                        // 0.15.0 (C12): respaldo por los canales de Argos y relectura de capacidades
+                        if (r.encolar.length > 0) {
+                            const { ColaEnviosBullmq } = await import('#notify/cola')
+                            const cola = new ColaEnviosBullmq()
+                            await cola.encolar(r.encolar)
+                            await cola.cerrar()
+                        }
+                        if (r.releer) await releerCapacidadesIris('canal_no_disponible')
                     } catch (error) {
                         this.logger.error(
                             `iris:worker: error conciliando avisos: ${(error as Error).message}`,
