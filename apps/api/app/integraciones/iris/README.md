@@ -91,7 +91,7 @@ y el admin aprueba en Argos.
   `GET /integraciones/iris/estado` responden `version_argos` (la versión instalada,
   `ARGOSISP_VERSION` de la imagen vía `versionInstalada()` de `#monitoreo/version`, la misma de
   `GET /version`; `desarrollo` fuera de una imagen publicada) y `contrato` (`CONTRATO_IRIS`, hoy
-  `"0.14.3"`: la versión del contrato que habla este Argos). Desde 0.9.0 (§4.3) también
+  `"0.15.0"`: la versión del contrato que habla este Argos). Desde 0.9.0 (§4.3) también
   `capacidades: { aprovisionamiento: [{ empresa_id, ftth, wireless, tr069 }] }` (una fila por empresa
   activa; hoy todo `false`: Argos no tiene SmartOLT ni ACS, ver `#integraciones/equipos`). Una repetición del canje sale con los
   valores actuales.
@@ -268,7 +268,8 @@ el nuevo. Reglas:
   `GET <iris>/api/v1/integraciones/argosisp/capacidades` (`{ contrato_iris, capacidades }`) con el token
   del panel cuando el conector informa contrato ≥ 0.14.2; antes, de `…/estado`. `403` y `404` son
   error visible (`sin_respuesta`), nunca capacidades supuestas.
-- `CONTRATO_IRIS` se subió a `0.14.3` con todas las piezas (ver «Contrato 0.14.3 anunciado»).
+- `CONTRATO_IRIS` se subió a `0.14.3` con todas las piezas (ver «Contrato 0.14.3 anunciado») y después a
+  `0.15.0` (ver «Contrato 0.15.0 anunciado»).
 
 ## Aprobar y rechazar desde la conversación (contrato 0.7.0 §7.7, A23)
 
@@ -434,7 +435,7 @@ Contrato §1.3 y §2.3. `node ace iris:worker` (servicio `iris-worker` del compo
 
 ## Contrato 0.9.0 completo y versión anunciada (A6)
 
-Entonces `CONTRATO_IRIS = '0.12.0'` (hoy `0.14.3`, abajo). De la 0.9.0, además de lo de arriba: bienvenida con seguimiento (§12.5,
+Entonces `CONTRATO_IRIS = '0.12.0'` (hoy `0.15.0`, abajo). De la 0.9.0, además de lo de arriba: bienvenida con seguimiento (§12.5,
 `#notify/bienvenida`; webhook `servicio.bienvenida_cambiada` solo a conectores ≥ 0.9.0), avisos de
 tickets y solicitudes (`#notify/soporte`), `capacidades` en el canje y el estado, y A32, A33 y A35 en
 `#integraciones/equipos` (rutas con la forma del contrato que responden su error de «sin capacidad»:
@@ -472,7 +473,7 @@ al conciliar un «cobro por confirmar».
 
 ## Contrato 0.14.3 anunciado (A6)
 
-`CONTRATO_IRIS = '0.14.3'` (antes `0.12.0`). Desde aquí Iris puede informar hasta 0.14.3 con
+Entonces `CONTRATO_IRIS = '0.14.3'` (antes `0.12.0`; hoy `0.15.0`). Desde aquí Iris pudo informar hasta 0.14.3 con
 `PUT /integraciones/iris/contrato`; una versión mayor sigue en `422 contrato_no_soportado`. Revisado
 contra el contrato versión por versión:
 
@@ -530,3 +531,20 @@ Prueba: `tests/integraciones/iris_contrato_0143.spec.ts`.
   Lo aplica `cortes_manuales.aplicar_estado`: solo una `version` mayor (`version_vieja`), los terminales
   no retroceden (`terminal`), y una `solicitud_id` desconocida o de otra empresa responde `404` sin dejar
   el webhook registrado. Prueba: `tests/integraciones/iris_corte_manual_0150.spec.ts`.
+
+## Contrato 0.15.0 anunciado (A6)
+
+`CONTRATO_IRIS = '0.15.0'` (antes `0.14.3`). Iris puede informar 0.15.0 con
+`PUT /integraciones/iris/contrato`; una versión mayor (0.15.1) sigue en `422 contrato_no_soportado`, y
+un Iris 0.14.3 que la recibe vuelve a informar 0.14.3 sin perder nada. Cada bloque se usa **solo** con un
+conector que informó ≥ 0.15.0 **y** la marca del bloque (§4.6), leída de `GET …/argosisp/capacidades`:
+
+| Bloque | Marca | Qué hace Argos | Con Iris 0.14.3 o sin la marca |
+| --- | --- | --- | --- |
+| A (A53) | `tipo_servicio` | `tipo_servicio` y `componentes[]` en `servicio.creado`, en `campos[]` de `servicio.config_cambiada` y de `catalogo.cambiado` de plan | Se quitan; un cambio que solo era de tipo no sale. `GET /servicios` y `/planes` los traen siempre |
+| B (A54) | `corte_manual` | `servicio.corte_manual_*` a Iris y `corte_manual.estado_cambiado` desde Iris | La solicitud queda `sin_iris` con alerta interna; el webhook de Iris se ignora (`contrato_anterior`) |
+| C (A55) | `mensajeria[]` | `canal_preferido: "auto"` con `canales_permitidos`, códigos nuevos, `suscripcion_id`, `recordatorio`, canal real, C12 | WhatsApp con `canal_preferido: "whatsapp"` y solo los códigos de antes; correo y Telegram de Argos |
+
+Fuera de esta versión: la 0.15.1 (`cambiar-tipo`, `aviso.bloqueado`, motivo `baja`,
+`contactos_registrados`) y A52 (lectura de las plantillas de WhatsApp de Iris para el panel), que no
+bloquea la versión. Prueba: `tests/integraciones/iris_contrato_0150.spec.ts`.
