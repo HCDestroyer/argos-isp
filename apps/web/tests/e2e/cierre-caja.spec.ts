@@ -6,8 +6,8 @@ import { elegirClienteCobro, entrar, ir } from './ayudas'
  * Q 300.00 en efectivo en su Caja Central (turno abierto con fondo Q 500.00) y cierra en 3 pasos
  * (tableros NuevoCierreCaja y PlanCajas): cuenta Q 795.00 por denominaciones contra Q 800.00 que
  * debe haber (resumen del turno), explica el faltante (obligatorio) y entrega lo que no queda de
- * fondo fijo (Q 200.00): sin usuarios.ver el cajero solo puede «Lo deposito yo». La API cierra con
- * su diferencia y la entrega pasa a su custodia.
+ * fondo fijo (Q 200.00) con «Lo deposito yo» (`GET /cajas/receptores` también ofrece a quienes
+ * reciben efectivo). La API cierra con su diferencia y la entrega pasa a su custodia.
  */
 test('cierre de caja con faltante y motivo obligatorio', async ({ page }) => {
     await entrar(page, 'cajero@argos.test')
@@ -50,7 +50,8 @@ test('cierre de caja con faltante y motivo obligatorio', async ({ page }) => {
     await expect(modal.locator('[data-prueba="cierre-contaste"]')).toHaveText('Q 795.00')
     await expect(modal.locator('[data-prueba="cierre-fondo"]')).toHaveText('Q 200.00')
     await expect(modal.locator('[data-prueba="cierre-entregas"]')).toHaveText('Q 595.00')
-    await expect(modal.locator('[data-prueba="cierre-entrega"]')).toContainText('Lo deposito yo')
+    await modal.locator('[data-prueba="cierre-entrega"]').click()
+    await page.getByRole('option', { name: 'Lo deposito yo' }).click()
     await expect(modal.locator('[data-prueba="cierre-aviso-entrega"]')).toContainText('pasan a tu custodia')
     await modal.getByRole('button', { name: 'Cerrar y entregar' }).click()
 

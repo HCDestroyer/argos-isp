@@ -7,6 +7,14 @@ type Egreso = Schema<'Egreso'>
 export type MetodoEgreso = Egreso['metodo']
 export type CategoriaEgreso = Egreso['categoria']
 export type EstadoEgreso = Egreso['estado']
+export type TipoComprobanteEgreso = NonNullable<Egreso['comprobante_tipo']>
+
+/** Qué es el comprobante de un egreso (`comprobante_tipo` de la API). */
+export const TIPOS_COMPROBANTE_EGRESO: Record<TipoComprobanteEgreso, string> = {
+    ticket: 'Ticket',
+    factura: 'Factura',
+    recibo: 'Recibo',
+}
 export type CuerpoEgreso = paths['/api/v1/egresos']['post']['requestBody']['content']['application/json']
 
 export const METODOS_EGRESO: Record<MetodoEgreso, string> = {
@@ -96,7 +104,12 @@ export function esquemaEgreso(hoy: string) {
         proveedor: z.string().trim().max(150, 'Máximo 150 caracteres'),
         descripcion: z.string().trim().max(500, 'Máximo 500 caracteres'),
         comprobante: z.string().trim().max(100, 'Máximo 100 caracteres'),
+        comprobante_tipo: z.enum(['ticket', 'factura', 'recibo']).nullable(),
     }).superRefine((datos, ctx) => {
+        // Como `RegistrarEgreso`: con número de comprobante, su tipo es obligatorio (422 `comprobante_tipo`).
+        if (datos.comprobante && datos.comprobante_tipo === null) {
+            ctx.addIssue({ code: 'custom', path: ['comprobante_tipo'], message: 'Indica si es un ticket, una factura o un recibo' })
+        }
         if (datos.metodo === 'caja' && datos.caja_id === null) {
             ctx.addIssue({ code: 'custom', path: ['caja_id'], message: 'Elige la caja de la que sale el dinero' })
         }
@@ -110,7 +123,7 @@ export type EntradaEgreso = z.input<ReturnType<typeof esquemaEgreso>>
 export type SalidaEgreso = z.output<ReturnType<typeof esquemaEgreso>>
 
 export function entradaEgresoVacia(): EntradaEgreso {
-    return { categoria: 'otros', monto: '', metodo: 'caja', fecha: '', caja_id: null, banco_id: null, cuenta_bancaria_id: null, proveedor: '', descripcion: '', comprobante: '' }
+    return { categoria: 'otros', monto: '', metodo: 'caja', fecha: '', caja_id: null, banco_id: null, cuenta_bancaria_id: null, proveedor: '', descripcion: '', comprobante: '', comprobante_tipo: null }
 }
 
 /**
@@ -139,6 +152,9 @@ export function cuerpoEgreso(datos: SalidaEgreso): CuerpoEgreso {
     }
     if (datos.comprobante) {
         cuerpo.comprobante = datos.comprobante
+    }
+    if (datos.comprobante_tipo) {
+        cuerpo.comprobante_tipo = datos.comprobante_tipo
     }
     return cuerpo
 }

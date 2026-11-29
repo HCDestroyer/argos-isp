@@ -44,11 +44,21 @@ describe('cerrar el turno · paso 3 de 3: entregar', () => {
         expect([corto.fondo.toFixed(2), corto.entrega.toFixed(2)]).toEqual(['150.00', '0.00'])
     })
 
-    it('solo ofrece a quien tiene cajas.recibir_entrega en la empresa de la caja, sin uno mismo', () => {
+    it('GET /cajas/receptores: el cajero ve a quienes pueden recibir efectivo de la empresa de la caja', async () => {
+        sesionFixture('fixture-cajero')
         const marta = agregarSupervisora()
-        const opciones = receptoresEfectivo(bd.usuarios, bd.roles, 1, meAdmin.id)
-        expect(opciones).toEqual([{ label: 'Marta Gómez · Supervisora', value: marta }])
-        expect(receptoresEfectivo(bd.usuarios, bd.roles, 2, meAdmin.id)).toEqual([])
+        const receptores = await useCustodia().receptores(1)
+        expect(receptores.ok && receptores.data).toEqual({
+            data: [
+                { id: meAdmin.id, nombre: meAdmin.nombre, rol: 'admin' },
+                { id: marta, nombre: 'Marta Gómez', rol: 'supervisora' },
+            ],
+            autoentrega: true,
+        })
+        expect(receptores.ok && receptores.data.data.map(etiquetaReceptor)).toEqual(['Ana Administradora · Admin', 'Marta Gómez · Supervisora'])
+        sesionFixture('fixture-admin')
+        const sinCaja = await useCustodia().receptores(999)
+        expect(!sinCaja.ok && sinCaja.problema.status).toBe(404)
     })
 
     it('la API (fixture) valida a quién se entrega y deja la entrega por recibir', async () => {
@@ -68,9 +78,13 @@ describe('cerrar el turno · paso 3 de 3: entregar', () => {
         expect(!apagada.ok && apagada.problema.type).toBe('urn:argosisp:problema:autoentrega_apagada')
     })
 
-    it('el cajero sin usuarios.ver cierra con «Lo deposito yo» y el efectivo pasa a su custodia', async () => {
+    it('con «Lo deposito yo» como única opción, ya queda elegida y el efectivo pasa a su custodia', async () => {
         sesionFixture('fixture-cajero')
         useUsuarioActual().value = meCajero
+        // Nadie más puede recibir: solo queda «Lo deposito yo».
+        const admin = bd.usuarios.find(u => u.id === meAdmin.id)
+        expect(admin).toBeDefined()
+        admin!.activo = false
         const caja = bd.cajas.find(c => c.id === 1)
         expect(caja).toBeDefined()
         await mountSuspended(CajaCierreModal, { props: { caja: caja!, open: true } })
@@ -93,7 +107,6 @@ describe('cerrar el turno · paso 3 de 3: entregar', () => {
 
         await esperar(() => expect(document.body.querySelector('[data-prueba="cierre-entregas"]')?.textContent).toContain('Q 800.00'))
         expect(document.body.querySelector('[data-prueba="cierre-fondo"]')?.textContent).toContain('Q 200.00')
-        // Sin usuarios.ver ni roles.ver solo queda «Lo deposito yo», ya elegido.
         await esperar(() => expect(document.body.querySelector('[data-prueba="cierre-aviso-entrega"]')?.textContent).toContain('pasan a tu custodia'))
         expect(boton('cierre-confirmar').textContent).toContain('Cerrar y entregar')
         boton('cierre-confirmar').click()

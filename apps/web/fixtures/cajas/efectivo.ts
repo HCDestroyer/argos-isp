@@ -10,7 +10,7 @@ import type { RespuestaFixture, RutasFixture, SolicitudFixture } from '~/utils/f
 import type { BaseFixtures } from '../bd'
 import { categoriasEgreso } from '../egresos/datos'
 import { bd, siguienteId } from '../bd'
-import { ahora, conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, empresaActivaDe, idDe, noEncontrado, paginar, problemaTipado, registrarAccion, usuariosPorToken } from '../comun'
+import { ahora, conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, empresaActivaDe, idDe, noEncontrado, paginar, problema, problemaTipado, registrarAccion, sinSesion, usuariosPorToken } from '../comun'
 
 type Entrega = Schema<'EntregaCaja'>
 type Egreso = Schema<'Egreso'>
@@ -68,7 +68,7 @@ function entrega(id: number, cajaId: number, cajaNombre: string, monto: string, 
     }
 }
 
-function gasto(id: number, categoria: Egreso['categoria'], nombre: string, codigo: string, descripcion: string, monto: string, creado: string): Egreso {
+function gasto(id: number, categoria: Egreso['categoria'], nombre: string, codigo: string, descripcion: string, monto: string, creado: string, comprobanteTipo: Egreso['comprobante_tipo'] = 'ticket'): Egreso {
     return {
         empresa_id: 1,
         id,
@@ -79,6 +79,7 @@ function gasto(id: number, categoria: Egreso['categoria'], nombre: string, codig
         proveedor: null,
         descripcion,
         comprobante: null,
+        comprobante_tipo: comprobanteTipo,
         monto,
         metodo: 'caja',
         caja_id: CAJA_CHICA_ID,
@@ -150,10 +151,10 @@ export function sembrarEfectivo(datos: BaseFixtures): void {
     const primero = siguienteId(datos.egresos)
     datos.egresos.push(
         gasto(primero + 4, 'vehiculos', 'Vehículos', '5.2.04', 'Combustible moto 2', '150.00', dia(0, '15:12:00')),
-        gasto(primero + 3, 'otros', 'Otros', '5.2.99', 'Cinchos y grapas', '85.00', dia(-1, '17:40:00')),
-        gasto(primero + 2, 'vehiculos', 'Vehículos', '5.2.04', 'Parqueo visita técnica', '25.00', dia(-1, '16:05:00')),
+        gasto(primero + 3, 'otros', 'Otros', '5.2.99', 'Cinchos y grapas', '85.00', dia(-1, '17:40:00'), 'factura'),
+        gasto(primero + 2, 'vehiculos', 'Vehículos', '5.2.04', 'Parqueo visita técnica', '25.00', dia(-1, '16:05:00'), 'recibo'),
         gasto(primero + 1, 'otros', 'Otros', '5.2.99', 'Almuerzo cuadrilla (turno extra)', '260.00', dia(-3, '19:30:00')),
-        gasto(primero, 'transito', 'Tránsito', '5.2.02', 'Paso por terreno · Finca El Roble', '300.00', dia(-4, '18:00:00')),
+        gasto(primero, 'transito', 'Tránsito', '5.2.02', 'Paso por terreno · Finca El Roble', '300.00', dia(-4, '18:00:00'), 'recibo'),
     )
     datos.efectivo = {
         entregas: [
@@ -215,10 +216,18 @@ export function fondoFijoDeCaja(caja: Schema<'Caja'>): Decimal {
     return new Decimal(caja.fondo_fijo ?? ajustesDe(caja.empresa_id ?? 1).fondo_cobros)
 }
 
+/** Roles del usuario (activo) que le dan `cajas.recibir_entrega`, en orden alfabético. */
+function rolesQueReciben(usuarioId: number): string[] {
+    const usuario = bd.usuarios.find(u => u.id === usuarioId && u.activo !== false)
+    return [...new Set((usuario?.roles ?? [])
+        .map(r => bd.roles.find(rol => rol.id === r.role_id))
+        .filter(rol => rol?.permisos.includes('cajas.recibir_entrega'))
+        .map(rol => rol?.nombre ?? ''))].sort()
+}
+
 /** Si alguno de los roles del usuario (activo) tiene `cajas.recibir_entrega`, como `alcanceDePermiso`. */
 function puedeRecibir(usuarioId: number): boolean {
-    const usuario = bd.usuarios.find(u => u.id === usuarioId && u.activo !== false)
-    return Boolean(usuario?.roles.some(r => bd.roles.find(rol => rol.id === r.role_id)?.permisos.includes('cajas.recibir_entrega')))
+    return rolesQueReciben(usuarioId).length > 0
 }
 
 /**
@@ -394,6 +403,27 @@ export const rutasEfectivo: RutasFixture = {
 
     'GET /api/v1/cajas/custodia': conPermiso('cajas.ver', solicitud => ({ status: 200, cuerpo: custodiaDe(empresaActivaDe(solicitud) ?? 1, solicitud) })),
 
+    // Como `receptoresDeCaja` (A3): activos de la empresa de la caja con `cajas.recibir_entrega`.
+    'GET /api/v1/cajas/receptores': (solicitud) => {
+        const yo = usuarioDe(solicitud)
+        if (!yo) {
+            return sinSesion()
+        }
+        if (!yo.permisos.includes('cajas.cerrar') && !yo.permisos.includes('cajas.entregar')) {
+            return problema(403, 'Sin permiso', 'Se requiere el permiso cajas.cerrar o cajas.entregar')
+        }
+        const caja = bd.cajas.find(c => c.id === Number(solicitud.query.get('caja_id')))
+        if (!caja) {
+            return noEncontrado('la caja')
+        }
+        const empresaId = caja.empresa_id ?? 1
+        const data = bd.usuarios
+            .filter(u => u.activo !== false && (u.alcance_global || u.empresas.includes(empresaId)) && puedeRecibir(u.id))
+            .map(u => ({ id: u.id, nombre: u.nombre, rol: rolesQueReciben(u.id).join(', ') }))
+            .sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'))
+        return { status: 200, cuerpo: { data, autoentrega: ajustesDe(empresaId).autoentrega } satisfies Schema<'ReceptoresEntrega'> }
+    },
+
     'GET /api/v1/cajas/entregas': conPermiso('cajas.ver', (solicitud) => {
         const yo = usuarioDe(solicitud)?.id
         const estado = solicitud.query.get('estado')
@@ -454,7 +484,7 @@ export const rutasEfectivo: RutasFixture = {
     'POST /api/v1/custodia/depositar': conPermiso('cajas.depositar', conIdempotencia((solicitud) => {
         const cuerpo = cuerpoObjeto(solicitud)
         const yo = usuarioDe(solicitud)
-        const empresaId = typeof cuerpo.empresa_id === 'number' ? cuerpo.empresa_id : (empresaActivaDe(solicitud) ?? 1)
+        const empresaId = cuerpo.empresa_id !== undefined && cuerpo.empresa_id !== null && cuerpo.empresa_id !== '' ? Number(cuerpo.empresa_id) : (empresaActivaDe(solicitud) ?? 1)
         const errores: NonNullable<Problem['errors']> = []
         if (typeof cuerpo.monto !== 'string' || !MONTO.test(cuerpo.monto) || new Decimal(cuerpo.monto).lte(0)) {
             errores.push({ field: 'monto', message: 'Monto mayor que cero con hasta 2 decimales', rule: 'regex' })
@@ -463,9 +493,17 @@ export const rutasEfectivo: RutasFixture = {
         if (!boleta) {
             errores.push({ field: 'boleta', message: 'El número de boleta es obligatorio', rule: 'required' })
         }
-        const cuenta = bd.cuentasBancarias.find(c => c.cuenta_id === cuerpo.cuenta_id)
+        // multipart: los números llegan como texto
+        const cuenta = bd.cuentasBancarias.find(c => c.cuenta_id === Number(cuerpo.cuenta_id))
         if (!cuenta) {
             errores.push({ field: 'cuenta_id', message: 'Elige la cuenta que recibe el depósito', rule: 'exists' })
+        }
+        const archivo = typeof File !== 'undefined' && cuerpo.archivo instanceof File ? cuerpo.archivo : null
+        if (archivo && !['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(archivo.type)) {
+            errores.push({ field: 'archivo', message: 'Sube una foto (JPG, PNG o WebP) o un PDF', rule: 'tipo' })
+        }
+        if (archivo && archivo.size > 5 * 1024 * 1024) {
+            errores.push({ field: 'archivo', message: 'El máximo es 5 MB', rule: 'tamano' })
         }
         if (errores.length || !cuenta || typeof cuerpo.monto !== 'string') {
             return datosInvalidos(errores)
@@ -497,6 +535,10 @@ export const rutasEfectivo: RutasFixture = {
             fecha: typeof cuerpo.fecha === 'string' && cuerpo.fecha ? cuerpo.fecha : momento.slice(0, 10),
             estado: 'en_transito',
             acreditado_en: null,
+            con_archivo: archivo !== null,
+            archivo_tipo: archivo?.type ?? null,
+            archivo_tamano: archivo?.size ?? null,
+            archivo_nombre: archivo?.name ?? null,
             registrado_por: yo?.id ?? null,
             created_at: momento,
         }
@@ -541,6 +583,10 @@ export const rutasEfectivo: RutasFixture = {
         if (!(typeof File !== 'undefined' && cuerpo.archivo instanceof File)) {
             errores.push({ field: 'archivo', message: 'El comprobante es obligatorio', rule: 'required' })
         }
+        const comprobanteTipo = cuerpo.comprobante_tipo === 'ticket' || cuerpo.comprobante_tipo === 'factura' || cuerpo.comprobante_tipo === 'recibo' ? cuerpo.comprobante_tipo : null
+        if (!comprobanteTipo) {
+            errores.push({ field: 'comprobante_tipo', message: 'Qué es el comprobante: ticket, factura o recibo', rule: comprobanteTipo === null && cuerpo.comprobante_tipo !== undefined ? 'enum' : 'required' })
+        }
         if (errores.length || !categoria || typeof cuerpo.monto !== 'string') {
             return datosInvalidos(errores)
         }
@@ -553,7 +599,7 @@ export const rutasEfectivo: RutasFixture = {
             return problemaTipado(422, 'efectivo_insuficiente', 'No alcanza el efectivo', `En la caja chica hay ${antes.efectivo}`, [{ field: 'monto', message: `En la caja chica hay Q ${antes.efectivo}`, rule: 'efectivo_insuficiente' }])
         }
         const momento = ahora()
-        const egreso = gasto(siguienteId(bd.egresos), categoria.clave as Egreso['categoria'], categoria.nombre, categoria.cuenta_codigo, descripcion, new Decimal(cuerpo.monto).toFixed(2), momento)
+        const egreso = gasto(siguienteId(bd.egresos), categoria.clave as Egreso['categoria'], categoria.nombre, categoria.cuenta_codigo, descripcion, new Decimal(cuerpo.monto).toFixed(2), momento, comprobanteTipo)
         Object.assign(egreso, { empresa_id: caja.empresa_id ?? 1, caja_id: caja.id, caja_nombre: caja.nombre, registrado_por: yo?.id ?? null, registrado_por_nombre: yo?.nombre ?? null })
         bd.egresos.push(egreso)
         const conFactura = cuerpo.con_factura === true || cuerpo.con_factura === 'true'

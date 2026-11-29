@@ -10,8 +10,8 @@ import Decimal from 'decimal.js'
  *    (`GET /cajas/turno-actual/resumen`) y si falta o sobra.
  * 2. **Revisar**: lo cobrado por método y el motivo si hay diferencia (obligatorio).
  * 3. **Entregar**: lo contado, lo que queda en la caja para dar cambio (el fondo fijo: el de la caja
- *    o el de la empresa, `GET /cajas/ajustes`) y a quién se entrega el resto: solo personas con
- *    `cajas.recibir_entrega`, o «Lo deposito yo» si la empresa lo permite. «Cerrar y entregar»
+ *    o el de la empresa, `GET /cajas/ajustes`) y a quién se entrega el resto: las personas que da
+ *    `GET /cajas/receptores` (con `cajas.recibir_entrega`), o «Lo deposito yo» si la empresa lo permite. «Cerrar y entregar»
  *    llama `POST /cajas/:id/cerrar` con `entregado_a` (sin `fondo_siguiente`: la API deja el fondo
  *    fijo, B1) y la API registra la entrega (`caja.entregada`).
  *
@@ -45,8 +45,9 @@ const entregadoA = ref<number | undefined>(undefined)
 const ajustes = shallowRef<AjustesCajas | null>(null)
 const problemaAjustes = ref<Problem | null>(null)
 const cargandoAjustes = ref(false)
-const receptores = shallowRef<{ label: string, value: number }[]>([])
-const receptoresLeidos = ref(false)
+const receptores = shallowRef<ReceptoresEntrega | null>(null)
+const problemaReceptores = ref<Problem | null>(null)
+const cargandoReceptores = ref(false)
 const enviando = ref(false)
 const problema = ref<Problem | null>(null)
 const cerrado = shallowRef<TurnoCaja | null>(null)
@@ -73,23 +74,11 @@ const fondoFijo = computed(() => {
 })
 const reparto = computed(() => (fondoFijo.value ? repartoCierre(contado.value, fondoFijo.value) : null))
 const hayEntrega = computed(() => Boolean(reparto.value?.entrega.gt(0)))
-const autoentrega = computed(() => ajustes.value?.autoentrega === true && yo.value !== null)
-
-/** Personas que pueden recibir el efectivo y, si la empresa lo permite, «Lo deposito yo». */
+/** Personas que pueden recibir el efectivo («Nombre · Rol») y, si la empresa lo permite, «Lo deposito yo». */
 const opcionesEntrega = computed(() => [
-    ...receptores.value,
-    ...(autoentrega.value && yo.value !== null ? [{ label: 'Lo deposito yo', value: yo.value }] : []),
+    ...(receptores.value?.data ?? []).filter(r => r.id !== yo.value).map(r => ({ label: etiquetaReceptor(r), value: r.id })),
+    ...(receptores.value?.autoentrega && yo.value !== null ? [{ label: 'Lo deposito yo', value: yo.value }] : []),
 ])
-/** Por qué no hay a quién entregar (nunca se inventa un receptor). */
-const sinReceptores = computed(() => {
-    if (problemaAjustes.value) {
-        return 'No se pudo leer si la empresa permite «Lo deposito yo». Reintenta o pide los ajustes de cajas.'
-    }
-    const sinLista = !puede('usuarios.ver') || !puede('roles.ver')
-    return sinLista
-        ? 'La empresa no permite «Lo deposito yo» y, sin permiso para ver usuarios y roles, el panel no puede saber quién recibe efectivo.'
-        : 'Nadie de esta empresa tiene permiso para recibir efectivo y la empresa no permite «Lo deposito yo».'
-})
 const esAutoentrega = computed(() => entregadoA.value !== undefined && entregadoA.value === yo.value)
 const nombreReceptor = computed(() => opcionesEntrega.value.find(o => o.value === entregadoA.value)?.label.split(' · ')[0] ?? null)
 
@@ -151,20 +140,14 @@ async function cargarAjustes() {
     problemaAjustes.value = resultado.ok ? null : resultado.problema
 }
 
-/**
- * Quién puede recibir: usuarios (`usuarios.ver`) con un rol (`roles.ver`) que tenga
- * `cajas.recibir_entrega`. Sin esos permisos (el cajero) no hay forma de saberlo: queda solo
- * «Lo deposito yo» (pedido a A3 en `a4.md`: una lista de receptores con `cajas.cerrar`).
- */
+/** `GET /cajas/receptores`: quién puede recibir el efectivo de esta caja y si se permite «Lo deposito yo». */
 async function cargarReceptores() {
-    if (receptoresLeidos.value || !puede('usuarios.ver') || !puede('roles.ver')) {
-        return
-    }
-    const [lista, roles] = await Promise.all([useUsuarios().listar(), useRoles().listar()])
-    if (lista.ok && roles.ok) {
-        receptores.value = receptoresEfectivo(lista.data.data, roles.data, props.caja.empresa_id ?? useEmpresaActiva().empresaId.value, yo.value)
-        receptoresLeidos.value = true
-    }
+    cargandoReceptores.value = true
+    problemaReceptores.value = null
+    const resultado = await useCustodia().receptores(props.caja.id)
+    cargandoReceptores.value = false
+    receptores.value = resultado.ok ? resultado.data : null
+    problemaReceptores.value = resultado.ok ? null : resultado.problema
 }
 
 watch(abierto, (valor) => {
@@ -666,8 +649,18 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                         required
                         help="Solo personas con permiso de recibir efectivo. «Lo deposito yo» lo deja a tu nombre."
                     >
+                        <ProblemaAlerta
+                            v-if="problemaReceptores"
+                            :problema="problemaReceptores"
+                            :reintentar="cargarReceptores"
+                            :reintentando="cargandoReceptores"
+                        />
+                        <USkeleton
+                            v-else-if="!receptores"
+                            class="h-8 w-full"
+                        />
                         <USelectMenu
-                            v-if="opcionesEntrega.length"
+                            v-else-if="opcionesEntrega.length"
                             v-model="entregadoA"
                             :items="opcionesEntrega"
                             value-key="value"
@@ -683,7 +676,7 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                             class="text-sm text-muted"
                             data-prueba="cierre-sin-receptores"
                         >
-                            {{ sinReceptores }}
+                            Nadie de esta empresa puede recibir efectivo y la empresa no permite «Lo deposito yo».
                         </p>
                     </UFormField>
                     <UAlert

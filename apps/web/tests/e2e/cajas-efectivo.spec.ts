@@ -53,14 +53,22 @@ test('recibir una entrega con faltante y depositar la custodia', async ({ page }
     else {
         await page.locator('[data-prueba="abrir-depositar"]').click()
     }
+    // El depósito con su foto, en modo oscuro.
+    await page.emulateMedia({ colorScheme: 'dark' })
     const deposito = page.getByRole('dialog', { name: 'Depositar lo que tienes en custodia' })
     await expect(deposito.locator('[data-prueba="deposito-custodia-monto"]')).toHaveValue('4890.00')
     await deposito.locator('[data-prueba="deposito-custodia-monto"]').fill('4000.00')
     await deposito.locator('[data-prueba="deposito-custodia-boleta"]').fill('B-7710')
     await deposito.getByLabel('A qué cuenta').click()
     await page.getByRole('option', { name: /Banco Industrial · Monetaria/ }).click()
+    // La foto de la boleta es obligatoria (tablero PlanCajas).
+    await deposito.locator('[data-prueba="deposito-custodia-registrar"]').click()
+    await expect(deposito).toContainText('Sube la foto de la boleta')
+    await deposito.locator('input[type="file"]').setInputFiles({ name: 'boleta.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a', 'hex') })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
     await deposito.locator('[data-prueba="deposito-custodia-registrar"]').click()
     await expect(deposito).toBeHidden()
+    await page.emulateMedia({ colorScheme: 'light' })
     await expect(page.locator('[data-indicador="custodia"]')).toContainText('Q 890.00')
     await expect(page.locator('[data-indicador="camino"]')).toContainText('Q 4,900.00')
 })
@@ -75,16 +83,26 @@ test('caja chica: gasto con comprobante, conteo con faltante y reposición', asy
     await expect(chica.locator('[data-prueba="caja-chica-comprobantes"]')).toHaveText('Q 820.00')
     await expect(chica.locator('[data-prueba="tabla-gastos-caja-chica"]')).toContainText('Combustible moto 2')
 
+    // El gasto con qué es el comprobante, en modo oscuro.
+    await page.emulateMedia({ colorScheme: 'dark' })
     await page.locator(esTelefono(page) ? '[data-prueba="movil-gasto"]' : '[data-prueba="abrir-gasto"]').click()
     const gasto = page.getByRole('dialog', { name: 'Gasto de caja chica' })
     await gasto.locator('[data-prueba="gasto-monto"]').fill('100.00')
     await gasto.locator('[data-prueba="gasto-descripcion"]').fill('Conectores RJ45')
+    // Las categorías vienen de la API.
+    await expect(gasto.locator('[data-prueba="gasto-categoria"]')).toBeVisible()
     await gasto.locator('[data-prueba="gasto-registrar"]').click()
-    // Sin comprobante no hay gasto.
+    // Sin comprobante (ni qué es) no hay gasto.
     await expect(gasto).toContainText('Sube la foto del ticket')
+    await expect(gasto).toContainText('Elige qué es el comprobante')
     await gasto.locator('input[type="file"]').setInputFiles({ name: 'ticket.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a', 'hex') })
+    await gasto.locator('[data-prueba="gasto-comprobante-tipo"]').getByText('Ticket', { exact: true }).click()
+    await expect(gasto.getByRole('radio', { name: 'Ticket' })).toBeChecked()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
     await gasto.locator('[data-prueba="gasto-registrar"]').click()
     await expect(gasto).toBeHidden()
+    await page.emulateMedia({ colorScheme: 'light' })
+    await expect(chica.locator('[data-prueba="tabla-gastos-caja-chica"]')).toContainText('Foto del ticket')
     await expect(chica.locator('[data-prueba="caja-chica-efectivo"]')).toHaveText('Q 1,080.00')
     await expect(chica.locator('[data-prueba="caja-chica-comprobantes"]')).toHaveText('Q 920.00')
 
@@ -142,15 +160,18 @@ test('«Cerrar mi turno» termina en el paso 3 de 3: entregar, en claro y oscuro
         await expect(cierre.locator('[data-prueba="cierre-fondo"]')).toHaveText('Q 200.00')
         await expect(cierre.locator('[data-prueba="cierre-entregas"]')).toHaveText('Q 800.00')
         await expect(cierre).toContainText('Solo personas con permiso de recibir efectivo. «Lo deposito yo» lo deja a tu nombre.')
-        await expect(cierre.locator('[data-prueba="cierre-aviso-entrega"]')).toContainText('Q 800.00')
         const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
         expect(desborde).toBeLessThanOrEqual(0)
     }
     await page.emulateMedia({ colorScheme: 'light' })
+    // El cajero ve a quienes reciben efectivo (GET /cajas/receptores), no solo «Lo deposito yo».
+    await cierre.locator('[data-prueba="cierre-entrega"]').click()
+    await expect(page.getByRole('option', { name: 'Lo deposito yo' })).toBeVisible()
+    await page.getByRole('option', { name: 'Ana Administradora · Admin' }).click()
+    await expect(cierre.locator('[data-prueba="cierre-aviso-entrega"]')).toContainText('Ana Administradora recibe un aviso y confirma con su usuario. Hasta que diga «Recibí», los Q 800.00 siguen a tu nombre.')
     await cierre.getByRole('button', { name: 'Cerrar y entregar' }).click()
     await expect(cierre.locator('[data-prueba="resultado-cierre"]')).toContainText('Caja cerrada')
-    await expect(cierre.locator('[data-prueba="cierre-entregado-a"]')).toContainText('Lo deposito yo')
+    await expect(cierre.locator('[data-prueba="cierre-entregado-a"]')).toContainText('Por recibir: Ana Administradora')
     await cierre.locator('[data-prueba="cierre-listo"]').click()
-    // Lo entregado con «Lo deposito yo» queda en la custodia del cajero.
-    await expect(page.locator('[data-indicador="custodia"]')).toContainText('Q 800.00')
+    await expect(cierre).toBeHidden()
 })

@@ -37,16 +37,6 @@ const columnas: TableColumn<Egreso>[] = [
     { id: 'monto', header: 'Monto', meta: { class: { th: 'w-28 text-end', td: 'w-28 text-end' } } },
     { id: 'comprobante', header: 'Comprobante', meta: { class: { th: 'w-48 max-sm:hidden', td: 'w-48 max-sm:hidden' } } },
 ]
-
-function chipComprobante(gasto: Egreso): { etiqueta: string, color: 'success' | 'info' | 'warning', icono: string } {
-    if (gasto.compra_id) {
-        return { etiqueta: 'Factura · en Compras', color: 'info', icono: 'i-lucide-file-text' }
-    }
-    if (gasto.con_comprobante === false) {
-        return { etiqueta: 'Sin comprobante', color: 'warning', icono: 'i-lucide-triangle-alert' }
-    }
-    return { etiqueta: 'Con comprobante', color: 'success', icono: 'i-lucide-image' }
-}
 </script>
 
 <template>
@@ -178,9 +168,9 @@ function chipComprobante(gasto: Egreso): { etiqueta: string, color: 'success' | 
                 </template>
                 <template #comprobante-cell="{ row }">
                     <UBadge
-                        :label="chipComprobante(row.original).etiqueta"
-                        :icon="chipComprobante(row.original).icono"
-                        :color="chipComprobante(row.original).color"
+                        :label="chipComprobanteGasto(row.original).etiqueta"
+                        :icon="chipComprobanteGasto(row.original).icono"
+                        :color="chipComprobanteGasto(row.original).color"
                         variant="soft"
                         class="rounded-full"
                     />

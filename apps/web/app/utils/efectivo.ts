@@ -85,6 +85,30 @@ export function estadoGasto(gasto: Pick<EgresoApi, 'estado' | 'con_comprobante' 
     return { etiqueta: gasto.reposicion_id ? 'Repuesto' : 'Con comprobante', color: 'success', icono: 'i-lucide-check' }
 }
 
+/**
+ * Chip del comprobante de un gasto de caja chica (tablero PlanCajas): según `comprobante_tipo`,
+ * «Foto del ticket», «Recibo» o «Factura» («Factura · en Compras» cuando ya se registró la compra).
+ * Los gastos anteriores al campo (`null`) dicen «Con comprobante».
+ */
+export function chipComprobanteGasto(gasto: Pick<EgresoApi, 'compra_id' | 'con_comprobante' | 'comprobante_tipo'>): { etiqueta: string, color: 'success' | 'info' | 'warning', icono: string } {
+    if (gasto.compra_id) {
+        return { etiqueta: 'Factura · en Compras', color: 'info', icono: 'i-lucide-file-text' }
+    }
+    if (gasto.con_comprobante === false) {
+        return { etiqueta: 'Sin comprobante', color: 'warning', icono: 'i-lucide-triangle-alert' }
+    }
+    if (gasto.comprobante_tipo === 'ticket') {
+        return { etiqueta: 'Foto del ticket', color: 'success', icono: 'i-lucide-image' }
+    }
+    if (gasto.comprobante_tipo === 'recibo') {
+        return { etiqueta: 'Recibo', color: 'success', icono: 'i-lucide-pen-line' }
+    }
+    if (gasto.comprobante_tipo === 'factura') {
+        return { etiqueta: 'Factura', color: 'info', icono: 'i-lucide-file-text' }
+    }
+    return { etiqueta: 'Con comprobante', color: 'success', icono: 'i-lucide-image' }
+}
+
 /** Quién tiene el turno de una caja: «Caja Central (Karla Ruiz)». */
 function conPersona(lugar: string, persona: string | null | undefined): string {
     return persona ? `${lugar} (${persona})` : lugar
@@ -174,6 +198,7 @@ export function esquemaGastoCajaChica(efectivo: Decimal | null) {
             .refine(valor => !MONTO.test(valor) || efectivo === null || new Decimal(valor).lte(efectivo), `No alcanza: en la caja chica hay ${efectivo ? formatearQuetzales(efectivo) : ''}`),
         categoria: z.enum(['energia', 'transito', 'nomina', 'vehiculos', 'alquileres', 'otros'], { message: 'Elige el tipo de gasto' }),
         descripcion: z.string().trim().min(2, 'Escribe en qué se gastó').max(500, 'Máximo 500 caracteres'),
+        comprobante_tipo: z.enum(['ticket', 'factura', 'recibo']).nullable().refine(valor => valor !== null, 'Elige qué es el comprobante: ticket, factura o recibo'),
         con_factura: z.boolean(),
         archivo: z.custom<File | null>(valor => typeof File !== 'undefined' && valor instanceof File, 'Sube la foto del ticket, la factura o el recibo firmado'),
     })
@@ -219,6 +244,9 @@ export function esquemaDepositoCustodia(hoy: string, custodia: Decimal | null) {
             .refine(valor => valor === '' || FECHA.test(valor), 'Elige una fecha válida (día, mes y año)')
             .refine(valor => valor === '' || valor <= hoy, 'La fecha del depósito no puede ser futura'),
         cuenta_id: z.number().int().positive().nullable().refine(valor => valor !== null, 'Elige la cuenta que recibe el depósito'),
+        // La API la acepta opcional; el tablero PlanCajas la pide (campo obligatorio «Foto de la boleta»).
+        archivo: z.custom<File | null>(valor => typeof File !== 'undefined' && valor instanceof File, 'Sube la foto de la boleta')
+            .refine(valor => !valor || valor.size <= 5 * 1024 * 1024, 'El máximo es 5 MB'),
     })
 }
 
