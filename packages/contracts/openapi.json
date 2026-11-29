@@ -13565,6 +13565,69 @@
         "x-implementado": true
       }
     },
+    "/api/v1/cajas/receptores": {
+      "get": {
+        "operationId": "cajasReceptores",
+        "summary": "A quién se puede entregar el efectivo al cerrar el turno de una caja",
+        "description": "Permiso cajas.cerrar o cajas.entregar, con la caja en su alcance (403). `data`: usuarios activos de la empresa de la caja con cajas.recibir_entrega (si su permiso está acotado a cajas, que incluya esta), con su rol. `autoentrega`: «Lo deposito yo» está permitido en los ajustes de cajas.",
+        "tags": [
+          "cajas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "caja_id",
+            "in": "query",
+            "required": true,
+            "description": "Caja que cierra el turno y entrega",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Receptores",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceptoresEntrega"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-implementado": true
+      }
+    },
     "/api/v1/cajas/turno-actual/resumen": {
       "get": {
         "operationId": "cajasTurnoActualResumen",
@@ -150565,6 +150628,43 @@
               "ip_desconocida"
             ],
             "description": "Por qué no se identificó; null si se identificó. codigo_vencido: el código no existe o ya venció. ip_de_router: la IP es de un router (hace NAT hacia el portal). ip_de_servidor: es del propio servidor. ip_de_proxy: es de un proxy o de la red de Docker. ip_desconocida: ningún servicio la tiene"
+          }
+        }
+      },
+      "ReceptoresEntrega": {
+        "type": "object",
+        "required": [
+          "data",
+          "autoentrega"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "nombre",
+                "rol"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "rol": {
+                  "type": "string",
+                  "description": "Rol(es) por los que puede recibir efectivo"
+                }
+              }
+            }
+          },
+          "autoentrega": {
+            "type": "boolean",
+            "description": "«Lo deposito yo» permitido por los ajustes de cajas de la empresa"
           }
         }
       },

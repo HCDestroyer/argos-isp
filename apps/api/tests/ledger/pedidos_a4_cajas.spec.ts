@@ -295,3 +295,52 @@ test.group('A4 · categorías de egreso', () => {
         await estado(client.get('/api/v1/egresos/categorias').bearerToken(soporte.token), 403)
     })
 })
+
+test.group('A4 · receptores de la entrega', (group) => {
+    group.each.teardown(() => soloEmpresaPrincipal())
+
+    test('el cajero ve a quienes reciben efectivo de la empresa de la caja; sin inactivos ni de otra empresa; soporte 403', async ({
+        client,
+        assert,
+    }) => {
+        const e = await prepararEmpresasGt()
+        const cajaId = e.cajas.get(e.B)!
+        const cajero = await usuarioConRoles(['cajero'])
+        const conta = await usuarioConRoles(['contabilidad'])
+        const inactivo = await usuarioConRoles(['contabilidad'])
+        await db.from('core.usuarios').where('id', inactivo.usuario.id).update({ activo: false })
+        const deOtra = await usuarioConRoles(['contabilidad'])
+        await db.from('core.usuarios').where('id', deOtra.usuario.id).update({ alcance_global: false })
+        await db.table('core.usuarios_empresas').insert({ usuario_id: deOtra.usuario.id, empresa_id: e.C })
+        const deEsta = await usuarioConRoles(['contabilidad'])
+        await db.from('core.usuarios').where('id', deEsta.usuario.id).update({ alcance_global: false })
+        await db.table('core.usuarios_empresas').insert({ usuario_id: deEsta.usuario.id, empresa_id: e.B })
+
+        const lectura = await estado(
+            client
+                .get('/api/v1/cajas/receptores')
+                .qs({ caja_id: cajaId })
+                .bearerToken(cajero.token)
+                .header('X-Empresa-Id', String(e.B)),
+            200,
+        )
+        const cuerpo = lectura.body()
+        const ids: number[] = cuerpo.data.map((r: { id: number }) => r.id)
+        assert.include(ids, conta.usuario.id)
+        assert.include(ids, deEsta.usuario.id)
+        assert.notInclude(ids, inactivo.usuario.id)
+        assert.notInclude(ids, deOtra.usuario.id)
+        assert.notInclude(ids, cajero.usuario.id)
+        const fila = cuerpo.data.find((r: { id: number }) => r.id === conta.usuario.id)
+        assert.containSubset(fila, { nombre: conta.usuario.nombre })
+        assert.include(fila.rol, 'contabilidad')
+        assert.isTrue(cuerpo.autoentrega)
+
+        const soporte = await usuarioConRoles(['soporte'])
+        await estado(
+            client.get('/api/v1/cajas/receptores').qs({ caja_id: cajaId }).bearerToken(soporte.token),
+            403,
+        )
+        await estado(client.get('/api/v1/cajas/receptores').bearerToken(cajero.token), 422)
+    })
+})

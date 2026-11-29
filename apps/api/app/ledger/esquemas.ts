@@ -465,6 +465,23 @@ export const AjustesCajas = definirEsquema('AjustesCajas', objeto(AjustesCajasPr
 
 const Conteo0 = objeto({ cantidad: entero, monto: Dinero })
 
+export const ReceptoresEntrega = definirEsquema(
+    'ReceptoresEntrega',
+    objeto({
+        data: lista(
+            objeto({
+                id,
+                nombre: texto,
+                rol: { ...texto, description: 'Rol(es) por los que puede recibir efectivo' },
+            }),
+        ),
+        autoentrega: {
+            ...booleano,
+            description: '«Lo deposito yo» permitido por los ajustes de cajas de la empresa',
+        },
+    }),
+)
+
 export const CustodiaEfectivo = definirEsquema(
     'CustodiaEfectivo',
     objeto({

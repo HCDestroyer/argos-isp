@@ -1862,6 +1862,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cajas/receptores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A quién se puede entregar el efectivo al cerrar el turno de una caja
+         * @description Permiso cajas.cerrar o cajas.entregar, con la caja en su alcance (403). `data`: usuarios activos de la empresa de la caja con cajas.recibir_entrega (si su permiso está acotado a cajas, que incluya esta), con su rol. `autoentrega`: «Lo deposito yo» está permitido en los ajustes de cajas.
+         */
+        get: operations["cajasReceptores"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cajas/turno-actual/resumen": {
         parameters: {
             query?: never;
@@ -25130,6 +25150,16 @@ export interface components {
              */
             motivo: "codigo_vencido" | "ip_de_router" | "ip_de_servidor" | "ip_de_proxy" | "ip_desconocida" | null;
         };
+        ReceptoresEntrega: {
+            data: {
+                id: number;
+                nombre: string;
+                /** @description Rol(es) por los que puede recibir efectivo */
+                rol: string;
+            }[];
+            /** @description «Lo deposito yo» permitido por los ajustes de cajas de la empresa */
+            autoentrega: boolean;
+        };
         Recibo: {
             id: number;
             empresa_id: number;
@@ -36675,6 +36705,47 @@ export interface operations {
             };
             /** @description Petición idempotente en curso */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cajasReceptores: {
+        parameters: {
+            query: {
+                /** @description Caja que cierra el turno y entrega */
+                caja_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Receptores */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceptoresEntrega"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

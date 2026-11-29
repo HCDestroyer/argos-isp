@@ -15,6 +15,7 @@ import {
     ResumenTurnoCaja,
     AjustesCajas,
     CustodiaEfectivo,
+    ReceptoresEntrega,
     EntregaCaja,
     EstadoCajaChica,
     GastoCajaChica,
@@ -70,6 +71,7 @@ import {
 } from '#billing/comprobantes_archivos'
 import { ArchivoComprobante } from '#billing/esquemas'
 import { ajustesCajas, listarEntregas, resumenCustodia } from '#ledger/custodia'
+import { receptoresDeCaja } from '#ledger/receptores'
 import { alcanceDePermiso } from '#core/acl'
 import { NoAutenticado, NoEncontrado, Prohibido } from '#shared/errores'
 import { archivoSubido } from '#ledger/archivo_subido'
@@ -429,6 +431,31 @@ function custodiaRutas(): Ruta[] {
             respuesta: { status: 200, descripcion: 'Custodia', esquema: CustodiaEfectivo },
             handler: async (ctx, { query }) =>
                 resumenCustodia(empresaDeLectura(ctx, query.empresa_id), await soloLoPropio(ctx)),
+        }),
+        definirRuta({
+            metodo: 'get',
+            ruta: '/cajas/receptores',
+            operacion: 'cajasReceptores',
+            resumen: 'A quién se puede entregar el efectivo al cerrar el turno de una caja',
+            etiqueta: 'cajas',
+            permiso: null,
+            query: v.receptoresValidator,
+            descripcion:
+                'Permiso cajas.cerrar o cajas.entregar, con la caja en su alcance (403). `data`: usuarios activos de la empresa de la caja con cajas.recibir_entrega (si su permiso está acotado a cajas, que incluya esta), con su rol. `autoentrega`: «Lo deposito yo» está permitido en los ajustes de cajas.',
+            respuesta: { status: 200, descripcion: 'Receptores', esquema: ReceptoresEntrega },
+            handler: async (ctx, { query }) => {
+                const usuario = ctx.auth.user
+                if (!usuario) throw new NoAutenticado()
+                const token = alcancesDelToken(ctx)
+                const alcance =
+                    (await alcanceDePermiso(usuario.id, 'cajas.cerrar', token)) ??
+                    (await alcanceDePermiso(usuario.id, 'cajas.entregar', token))
+                if (!alcance) throw new Prohibido('Se requiere el permiso cajas.cerrar o cajas.entregar')
+                ctx.alcance = alcance
+                const caja = await existeCaja(query.caja_id)
+                exigirAcceso(ctx, caja)
+                return receptoresDeCaja(query.caja_id, caja.empresa_id)
+            },
         }),
         definirRuta({
             metodo: 'get',

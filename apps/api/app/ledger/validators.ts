@@ -143,6 +143,12 @@ export const listarEntregasValidator = vine.compile(
     }),
 )
 
+export const receptoresValidator = vine.compile(
+    vine.object({
+        caja_id: idEntidad().meta({ description: 'Caja que cierra el turno y entrega' }),
+    }),
+)
+
 export const custodiaValidator = vine.compile(
     vine.object({
         empresa_id: idEntidad().optional().meta({ description: 'Por defecto la empresa activa' }),
