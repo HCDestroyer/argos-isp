@@ -289,6 +289,9 @@ Lógica en `entrega_iris.ts` (`decidirEntregaIris`, `respaldoDeAuto`).
   conciliación) queda `omitido` y sale por el correo y el Telegram de Argos con envíos nuevos
   (`fallback_de` = el de Iris), y se releen las capacidades. Otro `bloqueado`: sin respaldo, como hoy.
   Un `422 canal_no_permitido` deja el envío `fallido` y relee las capacidades.
+- **Contactos (C13):** con `auto`, los contactos con `avisos` reciben solo por WhatsApp, y lo hace Iris
+  con el permiso de cada número: Argos no les manda su correo ni su Telegram. Con canal explícito o sin
+  Iris, como hoy.
 - **Bajas (C3):** `contacto.baja` con `correo` o `telegram` deja `omitido` el envío propio de Argos por
   ese canal (los avisos de cobro son transaccionales, pero respetan la baja).
 - Prueba: `tests/notify/recordatorios_iris_0150.spec.ts`.

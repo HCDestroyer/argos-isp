@@ -8,6 +8,7 @@ import { ConsumidorNotify } from '#notify/consumidor'
 import { registrarCanal, reiniciarCanales } from '#notify/canales/registro'
 import { recargarConfiguracion } from '#notify/configuracion'
 import { decidirEntregaIris } from '#notify/entrega_iris'
+import { fijarProveedorContactos, type ContactoAviso } from '#notify/contactos'
 import { conceptoValido, variablesParaIris } from '#notify/whatsapp'
 import { cabecerasFirmadas } from '#integraciones/horus/firma'
 import { HorusSimulado as IrisSimulado } from '#tests/integraciones/horus_simulado'
@@ -350,6 +351,59 @@ test.group('notify · recordatorios entregados por Iris (0.15.0 §13.3)', (group
         const mail = envios.find((e) => e.canal === 'correo')!
         assert.equal(mail.estado, 'omitido')
         assert.match(mail.motivo, /baja informada por Iris/)
+    })
+
+    test('C13: con auto, los contactos con avisos no reciben el correo de Argos; con canal explícito, sí', async ({
+        assert,
+    }) => {
+        const contactoDe = (clienteId: number): ContactoAviso => ({
+            contacto_id: 900_000 + clienteId,
+            cliente_id: clienteId,
+            nombre: 'Luis Pérez',
+            relacion: 'familiar',
+            es_titular: false,
+            servicios: null,
+            permisos: { consultar: true, reportar: true, pagar: true, avisos: true },
+            telefonos: [{ numero: '+50255123344', whatsapp: true, principal: true }],
+            email: 'contacto-r3@prueba.local',
+            telegram_chat_id: null,
+        })
+        fijarProveedorContactos({
+            contactosDe: async (_c, clienteId) => [contactoDe(clienteId)],
+            contacto: async () => null,
+        })
+        try {
+            const contactosDe = async (outboxOrigen: string) =>
+                db.from('notify.envios').whereLike('origen', `${outboxOrigen}:contacto:%`)
+            // auto con WhatsApp y correo declarados: ni el titular ni el contacto reciben correo de Argos
+            await fijarConector(
+                '0.15.0',
+                declarar([
+                    { canal: 'whatsapp', codigos: ['factura_vencida'] },
+                    { canal: 'correo', codigos: ['factura_vencida'] },
+                ]),
+            )
+            const datosA = await vencida()
+            const auto = await programar('factura.vencida', datosA.payload)
+            assert.lengthOf(await contactosDe(auto[0]!.origen), 0)
+
+            // auto solo con WhatsApp: el titular recibe el correo de Argos, el contacto no (solo WhatsApp por Iris)
+            await fijarConector('0.15.0', declarar([{ canal: 'whatsapp', codigos: ['factura_vencida'] }]))
+            const datosB = await vencida()
+            const soloWa = await programar('factura.vencida', datosB.payload)
+            assert.isDefined(soloWa.find((e) => e.canal === 'correo'))
+            assert.lengthOf(await contactosDe(soloWa[0]!.origen), 0)
+
+            // canal explícito (Iris 0.14.3): como hoy, el contacto recibe el correo de Argos
+            await fijarConector('0.14.3')
+            const datosC = await vencida()
+            const viejo = await programar('factura.vencida', datosC.payload)
+            const delContacto = await contactosDe(viejo[0]!.origen)
+            assert.lengthOf(delContacto, 1)
+            assert.include(delContacto[0], { canal: 'correo', destino: 'contacto-r3@prueba.local' })
+        } finally {
+            fijarProveedorContactos()
+        }
     })
 
     test('variables: opcionales sin valor se omiten; concepto con límites (C6, C7)', async ({ assert }) => {

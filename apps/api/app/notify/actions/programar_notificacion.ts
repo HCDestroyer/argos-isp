@@ -237,7 +237,13 @@ export default class ProgramarNotificacion extends DomainAction<EntradaProgramar
         }
         // Avisos de cobro también a los contactos con `avisos` (contrato Iris 0.10.0 §3.5, A42)
         const principalAviso = avisos[0]!
-        if (principal !== null && esAvisoDeCobro(principalAviso.evento, payload)) {
+        // 0.15.0 (C13, C2): con `auto` los contactos reciben solo por WhatsApp, y eso lo hace Iris con el
+        // permiso de cada número: Argos no les manda su correo ni su Telegram
+        if (
+            principal !== null &&
+            esAvisoDeCobro(principalAviso.evento, payload) &&
+            !(await this.avisoAuto(t, origen, clienteId))
+        ) {
             const servicioId = await this.servicioDelAviso(t, payload)
             for (const contacto of await contactosConAvisos(t.trx, clienteId, servicioId)) {
                 envios.push(...(await this.programarContacto(t, origen, principalAviso, contacto, ahora)))
@@ -413,6 +419,18 @@ export default class ProgramarNotificacion extends DomainAction<EntradaProgramar
             const e = elegidos[i]!
             if (e !== wa && decision.canales_permitidos.includes(e.canal)) elegidos.splice(i, 1)
         }
+    }
+
+    /** ¿El aviso al titular salió a Iris con `canal_preferido: "auto"` (0.15.0 §13.3)? */
+    private async avisoAuto(t: Transaccion, origen: string, clienteId: number): Promise<boolean> {
+        const fila = await t.trx
+            .from('notify.envios')
+            .where('origen', origen)
+            .where('cliente_id', clienteId)
+            .whereRaw(`variables->'iris'->>'canal_preferido' = 'auto'`)
+            .select('id')
+            .first()
+        return Boolean(fila)
     }
 
     private async servicioDelAviso(t: Transaccion, payload: Record<string, unknown>): Promise<number | null> {
