@@ -8,7 +8,13 @@
 */
 import db from '@adonisjs/lucid/services/db'
 import { definirRuta, type Ruta } from '#shared/rutas'
-import { NoEncontrado } from '#shared/errores'
+import { NoEncontrado, Prohibido } from '#shared/errores'
+import { archivoSubido } from '#ledger/archivo_subido'
+import { archivoDeDeposito } from '#ledger/boletas_deposito'
+import { alcanceDePermiso } from '#core/acl'
+import { alcancesDelToken } from '#middleware/autorizar_middleware'
+import { ArchivoComprobante } from '#billing/esquemas'
+import { extensionComprobante, leerArchivoComprobante } from '#billing/comprobantes_archivos'
 import { lista, pagina } from '#shared/openapi/esquemas'
 import { EmpresaRequerida, empresasDeLaLista } from '#shared/empresa_activa'
 import { exigirAcceso, exigirEmpresaPeticion } from '#billing/empresa'
@@ -221,12 +227,53 @@ const transitos: Ruta[] = [
         etiqueta: 'cajas',
         permiso: 'cajas.depositar',
         cuerpo: v.depositarCustodiaValidator,
+        multipart: {
+            archivos: {
+                archivo: 'Foto (JPG, PNG o WebP) o PDF de la boleta del depósito, hasta 5 MB; opcional',
+            },
+        },
         idempotente: true,
         descripcion:
-            'B1 (§5.7): lo que recibiste con «Recibí» y aún no depositaste, sin turno abierto, en la empresa activa o `empresa_id`. No puede superar tu custodia (422 deposito_excede_custodia). Llega al banco al conciliar su línea del extracto. 409 deposito_duplicado. Emite caja.depositada (origen custodia).',
+            'B1 (§5.7): lo que recibiste con «Recibí» y aún no depositaste, sin turno abierto, en la empresa activa o `empresa_id`. No puede superar tu custodia (422 deposito_excede_custodia). Llega al banco al conciliar su línea del extracto. 409 deposito_duplicado. Emite caja.depositada (origen custodia). `multipart/form-data` (o JSON sin archivo): `archivo` opcional con la foto o el PDF de la boleta (JPG, PNG, WebP o PDF, hasta 5 MB; 422 `archivo` con rule tipo o tamano). Se guarda en el almacenamiento compartido de los comprobantes; la respuesta trae `con_archivo`, `archivo_tipo`, `archivo_tamano` y `archivo_nombre`, y el archivo se lee en GET /depositos/:id/archivo.',
         respuesta: { status: 201, descripcion: 'Depósito registrado', esquema: Deposito },
-        handler: (ctx, { cuerpo }) =>
-            new DepositarCaja().execute({ ...cuerpo, desde: 'custodia' }, ctx.contextoAccion()),
+        handler: async (ctx, { cuerpo }) =>
+            new DepositarCaja().execute(
+                { ...cuerpo, desde: 'custodia', archivo: await archivoSubido(ctx) },
+                ctx.contextoAccion(),
+            ),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/depositos/:id/archivo',
+        operacion: 'depositosArchivo',
+        resumen: 'Foto o PDF de la boleta de un depósito',
+        etiqueta: 'cajas',
+        permiso: null,
+        descripcion:
+            'Permiso bancos.ver o cajas.ver (con solo cajas.ver, un depósito de una caja de su alcance; los de custodia sin caja requieren alcance global). Responde el archivo con su Content-Type e `inline`. 404 si el depósito no tiene archivo.',
+        respuesta: { status: 200, descripcion: 'Archivo', esquema: ArchivoComprobante },
+        handler: async (ctx, { params }) => {
+            const usuario = ctx.auth.user
+            if (!usuario) throw new Prohibido('Se requiere el permiso bancos.ver o cajas.ver')
+            const token = alcancesDelToken(ctx)
+            const alcance =
+                (await alcanceDePermiso(usuario.id, 'bancos.ver', token)) ??
+                (await alcanceDePermiso(usuario.id, 'cajas.ver', token))
+            if (!alcance) throw new Prohibido('Se requiere el permiso bancos.ver o cajas.ver')
+            ctx.alcance = alcance
+            const id = Number(params.id)
+            const deposito = await archivoDeDeposito(id)
+            exigirAcceso(ctx, { caja: [deposito.caja_id], empresa_id: deposito.empresa_id })
+            const contenido = await leerArchivoComprobante(deposito.archivo)
+            ctx.response.header('Content-Type', deposito.tipo)
+            ctx.response.header(
+                'Content-Disposition',
+                `inline; filename="deposito-${id}.${extensionComprobante(deposito.tipo)}"`,
+            )
+            ctx.response.header('Cache-Control', 'private, no-store')
+            ctx.response.header('X-Content-Type-Options', 'nosniff')
+            ctx.response.send(contenido)
+        },
     }),
     definirRuta({
         metodo: 'post',

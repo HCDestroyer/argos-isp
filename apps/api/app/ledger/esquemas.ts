@@ -1,5 +1,9 @@
 import { DENOMINACIONES } from '#ledger/resumen_turno'
-import { CLAVES_CATEGORIA_EGRESO, CLAVES_CATEGORIA_EGRESO_CONSULTA } from '#ledger/plan_cuentas'
+import {
+    CLAVES_CATEGORIA_EGRESO,
+    CLAVES_CATEGORIA_EGRESO_CONSULTA,
+    TIPOS_COMPROBANTE_EGRESO,
+} from '#ledger/plan_cuentas'
 import {
     Dinero,
     Problem,
@@ -461,6 +465,23 @@ export const AjustesCajas = definirEsquema('AjustesCajas', objeto(AjustesCajasPr
 
 const Conteo0 = objeto({ cantidad: entero, monto: Dinero })
 
+export const ReceptoresEntrega = definirEsquema(
+    'ReceptoresEntrega',
+    objeto({
+        data: lista(
+            objeto({
+                id,
+                nombre: texto,
+                rol: { ...texto, description: 'Rol(es) por los que puede recibir efectivo' },
+            }),
+        ),
+        autoentrega: {
+            ...booleano,
+            description: '«Lo deposito yo» permitido por los ajustes de cajas de la empresa',
+        },
+    }),
+)
+
 export const CustodiaEfectivo = definirEsquema(
     'CustodiaEfectivo',
     objeto({
@@ -562,6 +583,11 @@ export const Egreso = definirEsquema(
             proveedor: nulable(texto),
             descripcion: nulable(texto),
             comprobante: { ...nulable(texto), description: 'Número o serie del documento del proveedor' },
+            comprobante_tipo: {
+                ...nulable(enumerado(TIPOS_COMPROBANTE_EGRESO)),
+                description:
+                    'ticket, factura o recibo. null en los egresos con comprobante registrados antes de este campo (no se conoce) y en los que no llevan comprobante',
+            },
             monto: Dinero,
             metodo: enumerado(['caja', 'banco', 'cuenta_bancaria']),
             caja_id: nulable(id),
@@ -594,7 +620,7 @@ export const Egreso = definirEsquema(
             },
             ...auditable,
         },
-        ['empresa_id', 'compra_id', 'con_comprobante', 'reposicion_id'],
+        ['empresa_id', 'compra_id', 'con_comprobante', 'reposicion_id', 'comprobante_tipo'],
     ),
 )
 

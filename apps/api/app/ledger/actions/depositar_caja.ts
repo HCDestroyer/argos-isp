@@ -1,4 +1,6 @@
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import type { ContextoAccion } from '#shared/contexto'
 import { usuarioDelActor } from '#shared/contexto'
 import { Conflicto, NoEncontrado, Problema, ValidacionFallida, type ErrorCampo } from '#shared/errores'
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
@@ -11,6 +13,9 @@ import { egresosDelTurno } from '#ledger/egresos'
 import { resolverCuentaBanco, type PedidoCuentaBanco } from '#ledger/cuentas_banco'
 import { depositosDelTurno, verDeposito, type DepositoVista } from '#ledger/transitos'
 import { pagosProveedoresDelTurno } from '#ledger/pagos_proveedores'
+import { auditable, type ArchivoAuditable, type ArchivoSubido } from '#ledger/comprobantes_egreso'
+import { validarArchivoBoleta } from '#ledger/boletas_deposito'
+import { borrarArchivoComprobante, guardarArchivoComprobante } from '#billing/comprobantes_archivos'
 import RegistrarAsiento from '#ledger/actions/registrar_asiento'
 
 /**
@@ -39,6 +44,8 @@ export interface EntradaDepositarCaja extends PedidoCuentaBanco {
     monto: string
     boleta: string
     fecha?: string | null
+    /** foto o PDF de la boleta (opcional): almacenamiento compartido de los comprobantes */
+    archivo?: ArchivoSubido | ArchivoAuditable | null
 }
 
 interface CajaDeposito {
@@ -51,6 +58,14 @@ interface CajaDeposito {
 
 export default class DepositarCaja extends DomainAction<EntradaDepositarCaja, DepositoVista> {
     readonly nombre = 'cajas.depositar'
+
+    override execute(
+        input: EntradaDepositarCaja,
+        ctx: ContextoAccion,
+        opciones: { trx?: TransactionClientContract } = {},
+    ): Promise<DepositoVista> {
+        return super.execute({ ...input, archivo: auditable(input.archivo) }, ctx, opciones)
+    }
 
     protected async handle(input: EntradaDepositarCaja, t: Transaccion): Promise<DepositoVista> {
         if (input.caja_id) t.fijarEntidad('caja', input.caja_id)
@@ -74,6 +89,7 @@ export default class DepositarCaja extends DomainAction<EntradaDepositarCaja, De
             errores.push({ field: 'caja_id', message: 'Desde un turno se indica la caja', rule: 'required' })
         }
         if (errores.length > 0) throw new ValidacionFallida(errores)
+        validarArchivoBoleta(input.archivo)
 
         let caja: CajaDeposito | null = null
         let empresaId: number
@@ -192,6 +208,7 @@ export default class DepositarCaja extends DomainAction<EntradaDepositarCaja, De
         },
     ): Promise<DepositoVista> {
         const { empresaId, caja, turnoId, monto, boleta, fecha, input } = d
+        const boletaArchivo = validarArchivoBoleta(input.archivo)
         const custodia = turnoId === null
         const banco = (await resolverCuentaBanco(t.trx, input, { empresaId }))!
         const repetido = await t.trx
@@ -223,6 +240,10 @@ export default class DepositarCaja extends DomainAction<EntradaDepositarCaja, De
                 monto: aTexto(monto),
                 boleta,
                 fecha,
+                archivo: boletaArchivo?.ruta ?? null,
+                archivo_tipo: boletaArchivo?.tipo ?? null,
+                archivo_tamano: boletaArchivo ? input.archivo!.contenido.length : null,
+                archivo_nombre: boletaArchivo ? (input.archivo?.nombre ?? null) : null,
                 registrado_por: usuarioDelActor(t.ctx.actor),
             })
             .returning('id')) as Array<{ id: number }>
@@ -258,6 +279,15 @@ export default class DepositarCaja extends DomainAction<EntradaDepositarCaja, De
             cuenta_id: banco.cuenta_id,
             monto: aTexto(monto),
         })
+        if (boletaArchivo) {
+            await guardarArchivoComprobante(boletaArchivo.ruta, input.archivo!.contenido)
+            try {
+                return await verDeposito(depositoId, t.trx)
+            } catch (error) {
+                await borrarArchivoComprobante(boletaArchivo.ruta).catch(() => {})
+                throw error
+            }
+        }
         return verDeposito(depositoId, t.trx)
     }
 }
