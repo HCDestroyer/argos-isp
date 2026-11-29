@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.29.0](https://github.com/HCDestroyer/argos-isp/compare/v1.28.0...v1.29.0) (2026-11-29)
+
+
+### Funcionalidades
+
+* **integraciones:** contrato Iris 0.15.0 · tipo de servicio, corte manual y recordatorios por Iris (T3a, R3) ([#357](https://github.com/HCDestroyer/argos-isp/issues/357)) ([56d6c95](https://github.com/HCDestroyer/argos-isp/commit/56d6c95be6b044051443002cdc0451f6aee99317))
+* **ledger:** B9 · foto de la boleta, tipo de comprobante y categorías para cajas ([#354](https://github.com/HCDestroyer/argos-isp/issues/354)) ([542f126](https://github.com/HCDestroyer/argos-isp/commit/542f1269b082bc442c43394aa332d1c54bda1266))
+* **web:** B1 y B9 · cajas y efectivo, custodia, caja chica y cierre con entrega ([#355](https://github.com/HCDestroyer/argos-isp/issues/355)) ([424bab0](https://github.com/HCDestroyer/argos-isp/commit/424bab06c631610440f048797e3f8c1bf4442d3a))
+
 ## [1.28.0](https://github.com/HCDestroyer/argos-isp/compare/v1.27.0...v1.28.0) (2026-11-27)
 
 
