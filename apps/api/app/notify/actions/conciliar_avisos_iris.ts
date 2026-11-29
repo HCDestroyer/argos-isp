@@ -19,6 +19,10 @@ export interface ResultadoConciliarAvisos {
     omitidos: number
     /** Iris no respondió la consulta de alguno (se vuelve a intentar en la próxima vuelta) */
     errores: number
+    /** 0.15.0 (C12): envíos de respaldo de avisos `auto` bloqueados; quien llama los encola */
+    encolar: number[]
+    /** 0.15.0 (G3): algún `auto` volvió `bloqueado` con `canal_no_disponible` */
+    releer: boolean
 }
 
 /**
@@ -45,6 +49,8 @@ export default class ConciliarAvisosIris extends DomainAction<
             fallidos: 0,
             omitidos: 0,
             errores: 0,
+            encolar: [],
+            releer: false,
         }
         const conector = await estadoConectorWhatsapp(t.trx)
         if (!conector.disponible) return resultado
@@ -86,7 +92,12 @@ export default class ConciliarAvisosIris extends DomainAction<
                 leidoEn: consulta.leido_en,
                 motivo: consulta.motivo,
                 detalle: consulta.detalle ?? 'conciliado con GET /mensajeria/avisos/:id',
+                canal: consulta.canal,
             })
+            if (acuse.respaldo?.length) resultado.encolar.push(...acuse.respaldo)
+            if (tipo === 'bloqueado' && consulta.motivo === 'canal_no_disponible' && acuse.cambio) {
+                resultado.releer = true
+            }
             if (acuse.cambio) {
                 resultado[
                     tipo === 'entregado' ? 'entregados' : tipo === 'fallido' ? 'fallidos' : 'omitidos'

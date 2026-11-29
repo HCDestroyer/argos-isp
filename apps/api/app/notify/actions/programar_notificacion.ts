@@ -42,7 +42,9 @@ import { conectorAdmite } from '#integraciones/iris/configuracion'
 import type { CanalNotificacion } from '#shared/eventos'
 import { servicioEliminado } from '#notify/eliminados'
 import { renderizar } from '#notify/plantillas'
+import { CONTRATO_ENTREGA_AUTO, decidirEntregaIris, type AvisoIrisGuardado } from '#notify/entrega_iris'
 import {
+    bajaIris,
     bajaWhatsapp,
     destinoWhatsapp,
     esCodigoIris,
@@ -235,7 +237,13 @@ export default class ProgramarNotificacion extends DomainAction<EntradaProgramar
         }
         // Avisos de cobro también a los contactos con `avisos` (contrato Iris 0.10.0 §3.5, A42)
         const principalAviso = avisos[0]!
-        if (principal !== null && esAvisoDeCobro(principalAviso.evento, payload)) {
+        // 0.15.0 (C13, C2): con `auto` los contactos reciben solo por WhatsApp, y eso lo hace Iris con el
+        // permiso de cada número: Argos no les manda su correo ni su Telegram
+        if (
+            principal !== null &&
+            esAvisoDeCobro(principalAviso.evento, payload) &&
+            !(await this.avisoAuto(t, origen, clienteId))
+        ) {
             const servicioId = await this.servicioDelAviso(t, payload)
             for (const contacto of await contactosConAvisos(t.trx, clienteId, servicioId)) {
                 envios.push(...(await this.programarContacto(t, origen, principalAviso, contacto, ahora)))
@@ -320,6 +328,8 @@ export default class ProgramarNotificacion extends DomainAction<EntradaProgramar
             if (preparada) elegidos.push(preparada)
         }
 
+        await this.entregaIris(t, elegidos, aviso.clienteId, empresaId)
+
         if (elegidos.length === 0) {
             // soporte sin correo: que el cliente no tenga otro canal no es una falla (Iris ya avisó)
             if (aviso.sinCorreo) return null
@@ -369,6 +379,58 @@ export default class ProgramarNotificacion extends DomainAction<EntradaProgramar
             )
         }
         return envios
+    }
+
+    /**
+     * Contrato Iris 0.15.0 §13.3 (bloque C), sobre las elecciones ya hechas:
+     * - Bajas de correo y Telegram informadas por Iris (C3): Argos las respeta cuando envía él (`omitido`).
+     * - Con `auto` (`decidirEntregaIris`): el envío de WhatsApp pasa a `canal_preferido: "auto"` con
+     *   `canales_permitidos` y se quitan los envíos propios de Argos por esos canales (no sale dos veces).
+     * - Un código que Iris no declara: el WhatsApp queda `omitido` con el motivo y el resto sale de Argos.
+     */
+    private async entregaIris(
+        t: Transaccion,
+        elegidos: EleccionWhatsapp[],
+        clienteId: number,
+        empresaId: number | null,
+    ): Promise<void> {
+        for (const e of elegidos) {
+            if ((e.canal === 'correo' || e.canal === 'telegram') && !e.omitido) {
+                if (await bajaIris(t.trx, clienteId, e.canal)) {
+                    e.omitido = `${e.canal}: baja informada por Iris`
+                }
+            }
+        }
+        const wa = elegidos.find((e) => e.canal === 'whatsapp' && !e.omitido)
+        const iris = wa?.variables.iris as AvisoIrisGuardado | undefined
+        if (!wa || !iris || !esCodigoIris(iris.plantilla)) return
+        const paso = elegidos.filter((e) => !e.omitido).map((e) => e.canal)
+        const decision = await decidirEntregaIris(t.trx, empresaId, iris.plantilla, paso)
+        if (decision.modo === 'no') {
+            wa.omitido = decision.motivo
+            return
+        }
+        if (decision.modo === 'whatsapp') return
+        wa.variables = {
+            ...wa.variables,
+            iris: { ...iris, canal_preferido: 'auto', canales_permitidos: decision.canales_permitidos },
+        }
+        for (let i = elegidos.length - 1; i >= 0; i--) {
+            const e = elegidos[i]!
+            if (e !== wa && decision.canales_permitidos.includes(e.canal)) elegidos.splice(i, 1)
+        }
+    }
+
+    /** ¿El aviso al titular salió a Iris con `canal_preferido: "auto"` (0.15.0 §13.3)? */
+    private async avisoAuto(t: Transaccion, origen: string, clienteId: number): Promise<boolean> {
+        const fila = await t.trx
+            .from('notify.envios')
+            .where('origen', origen)
+            .where('cliente_id', clienteId)
+            .whereRaw(`variables->'iris'->>'canal_preferido' = 'auto'`)
+            .select('id')
+            .first()
+        return Boolean(fila)
     }
 
     private async servicioDelAviso(t: Transaccion, payload: Record<string, unknown>): Promise<number | null> {
@@ -487,17 +549,37 @@ export default class ProgramarNotificacion extends DomainAction<EntradaProgramar
         const iris = await variablesParaIris(t.trx, codigo, variables)
         let omitido = eleccion.omitido ?? (conector && !conector.disponible ? conector.motivo : null)
         if (!omitido && !iris) omitido = `WhatsApp: faltan datos para la plantilla ${codigo} de Iris`
+        // 0.15.0 §13.3: `suscripcion_id` y `recordatorio` opcionales, solo a un Iris que los conoce
+        const extras: Partial<AvisoIrisGuardado> = {}
+        if (await conectorAdmite(CONTRATO_ENTREGA_AUTO, t.trx)) {
+            const suscripcionId = Number(payload.suscripcion_id)
+            if (Number.isSafeInteger(suscripcionId) && suscripcionId > 0) {
+                extras.suscripcion_id = suscripcionId
+            }
+            const orden = Number(payload.orden)
+            if (
+                eleccion.plantilla.evento.startsWith('recordatorio.') &&
+                Number.isInteger(orden) &&
+                orden > 0
+            ) {
+                const disparador =
+                    typeof payload.disparador === 'string' &&
+                    ['vencimiento', 'corte_proximo', 'promesa_por_vencer'].includes(payload.disparador)
+                        ? payload.disparador
+                        : 'vencimiento'
+                extras.recordatorio = { disparador, orden }
+            }
+        }
+        const guardado: AvisoIrisGuardado = {
+            plantilla: codigo,
+            variables: iris ?? {},
+            ...(origenIris ? { origen: origenIris } : {}),
+            ...extras,
+        }
         return {
             ...eleccion,
             plantilla,
-            variables: {
-                ...variables,
-                iris: {
-                    plantilla: codigo,
-                    variables: iris ?? {},
-                    ...(origenIris ? { origen: origenIris } : {}),
-                },
-            },
+            variables: { ...variables, iris: guardado },
             omitido,
         }
     }

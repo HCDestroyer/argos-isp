@@ -91,7 +91,7 @@ y el admin aprueba en Argos.
   `GET /integraciones/iris/estado` responden `version_argos` (la versión instalada,
   `ARGOSISP_VERSION` de la imagen vía `versionInstalada()` de `#monitoreo/version`, la misma de
   `GET /version`; `desarrollo` fuera de una imagen publicada) y `contrato` (`CONTRATO_IRIS`, hoy
-  `"0.14.3"`: la versión del contrato que habla este Argos). Desde 0.9.0 (§4.3) también
+  `"0.15.0"`: la versión del contrato que habla este Argos). Desde 0.9.0 (§4.3) también
   `capacidades: { aprovisionamiento: [{ empresa_id, ftth, wireless, tr069 }] }` (una fila por empresa
   activa; hoy todo `false`: Argos no tiene SmartOLT ni ACS, ver `#integraciones/equipos`). Una repetición del canje sale con los
   valores actuales.
@@ -268,7 +268,8 @@ el nuevo. Reglas:
   `GET <iris>/api/v1/integraciones/argosisp/capacidades` (`{ contrato_iris, capacidades }`) con el token
   del panel cuando el conector informa contrato ≥ 0.14.2; antes, de `…/estado`. `403` y `404` son
   error visible (`sin_respuesta`), nunca capacidades supuestas.
-- `CONTRATO_IRIS` se subió a `0.14.3` con todas las piezas (ver «Contrato 0.14.3 anunciado»).
+- `CONTRATO_IRIS` se subió a `0.14.3` con todas las piezas (ver «Contrato 0.14.3 anunciado») y después a
+  `0.15.0` (ver «Contrato 0.15.0 anunciado»).
 
 ## Aprobar y rechazar desde la conversación (contrato 0.7.0 §7.7, A23)
 
@@ -434,7 +435,7 @@ Contrato §1.3 y §2.3. `node ace iris:worker` (servicio `iris-worker` del compo
 
 ## Contrato 0.9.0 completo y versión anunciada (A6)
 
-Entonces `CONTRATO_IRIS = '0.12.0'` (hoy `0.14.3`, abajo). De la 0.9.0, además de lo de arriba: bienvenida con seguimiento (§12.5,
+Entonces `CONTRATO_IRIS = '0.12.0'` (hoy `0.15.0`, abajo). De la 0.9.0, además de lo de arriba: bienvenida con seguimiento (§12.5,
 `#notify/bienvenida`; webhook `servicio.bienvenida_cambiada` solo a conectores ≥ 0.9.0), avisos de
 tickets y solicitudes (`#notify/soporte`), `capacidades` en el canje y el estado, y A32, A33 y A35 en
 `#integraciones/equipos` (rutas con la forma del contrato que responden su error de «sin capacidad»:
@@ -472,7 +473,7 @@ al conciliar un «cobro por confirmar».
 
 ## Contrato 0.14.3 anunciado (A6)
 
-`CONTRATO_IRIS = '0.14.3'` (antes `0.12.0`). Desde aquí Iris puede informar hasta 0.14.3 con
+Entonces `CONTRATO_IRIS = '0.14.3'` (antes `0.12.0`; hoy `0.15.0`). Desde aquí Iris pudo informar hasta 0.14.3 con
 `PUT /integraciones/iris/contrato`; una versión mayor sigue en `422 contrato_no_soportado`. Revisado
 contra el contrato versión por versión:
 
@@ -498,3 +499,52 @@ contra el contrato versión por versión:
   lectura de Argos que Iris no espera; como A7, queda pendiente sin bloquear la versión.
 
 Prueba: `tests/integraciones/iris_contrato_0143.spec.ts`.
+
+## Contrato 0.15.0: capacidades de Iris y bloque A (A6)
+
+- **Marcas de Iris** (§4.6, G1 a G3; `capacidades_iris.ts`): `tipo_servicio`, `corte_manual` y
+  `mensajeria[]` (`{ empresa_id, entrega_auto, canales: [{ canal, codigos[] }] }`) se leen **solo** de
+  `GET <iris>/api/v1/integraciones/argosisp/capacidades` con el token del panel. `iris:worker` las relee
+  cuando Iris informa un contrato ≥ 0.15.0 distinto del de la última lectura (como mucho una vez por
+  minuto mientras Iris no responda) y cada hora; notify las relee ante `422 canal_no_permitido` y ante
+  un `auto` `bloqueado` con `canal_no_disponible`. Se guardan en `iris_conector.capacidades_iris`
+  (migración `1795974177079`) con `iris.registrar_capacidades` **solo si cambiaron** (diff en
+  `audit.cambios`; compara con la fila bloqueada, así varias copias del worker no escriben dos veces).
+  Valen solo con contrato ≥ 0.15.0; sin lectura o con un contrato menor, todas en `false`. Si Iris no
+  responde una relectura, queda lo último declarado.
+- **Bloque A** (§13.1, A53; `envios.ts`, `CONTRATO_TIPO_SERVICIO`): `servicio.creado` lleva
+  `tipo_servicio` y `componentes[]` (del evento de T1 o, si faltan, de la fila y su plan) y `router_id`
+  null en cable; `tipo_servicio` (y `componentes`) en `campos[]` de `servicio.config_cambiada` y de
+  `catalogo.cambiado` de plan. Todo solo a un conector ≥ 0.15.0 **con** `capacidades.tipo_servicio`; a los
+  demás se quitan, y un cambio que solo era de tipo no se envía. `GET /servicios`, `GET /servicios/:id`
+  y `GET /planes` los traen siempre (T1, aditivos). Prueba: `tests/integraciones/iris_tipo_servicio_0150.spec.ts`.
+
+## Contrato 0.15.0: bloque B, corte manual de respaldo (A6, lote T3a)
+
+- **Argos → Iris** (`envios.ts`, `EVENTOS_DESDE_0150`): `servicio.corte_manual_solicitado` y
+  `servicio.corte_manual_cancelado` con la lista cerrada de §13.2 (`solicitud_id`, `version`,
+  `solicitada_en`, `servicio_id`, `empresa_id`, `cliente_id`, `componente`, `accion`, `causa`), solo a un
+  conector ≥ 0.15.0 **con** `capacidades.corte_manual`. Una solicitud `sin_iris` nunca sale (ni su
+  cancelación). Los emite `#integraciones/equipos/cortes_manuales` (README de equipos).
+- **Iris → Argos** (`actions/recibir_webhook_iris.ts`): `corte_manual.estado_cambiado`, deduplicado por
+  `X-Webhook-Id`, solo de un conector ≥ 0.15.0 con la marca (si no, `ignorado` con `contrato_anterior`).
+  Lo aplica `cortes_manuales.aplicar_estado`: solo una `version` mayor (`version_vieja`), los terminales
+  no retroceden (`terminal`), y una `solicitud_id` desconocida o de otra empresa responde `404` sin dejar
+  el webhook registrado. Prueba: `tests/integraciones/iris_corte_manual_0150.spec.ts`.
+
+## Contrato 0.15.0 anunciado (A6)
+
+`CONTRATO_IRIS = '0.15.0'` (antes `0.14.3`). Iris puede informar 0.15.0 con
+`PUT /integraciones/iris/contrato`; una versión mayor (0.15.1) sigue en `422 contrato_no_soportado`, y
+un Iris 0.14.3 que la recibe vuelve a informar 0.14.3 sin perder nada. Cada bloque se usa **solo** con un
+conector que informó ≥ 0.15.0 **y** la marca del bloque (§4.6), leída de `GET …/argosisp/capacidades`:
+
+| Bloque | Marca | Qué hace Argos | Con Iris 0.14.3 o sin la marca |
+| --- | --- | --- | --- |
+| A (A53) | `tipo_servicio` | `tipo_servicio` y `componentes[]` en `servicio.creado`, en `campos[]` de `servicio.config_cambiada` y de `catalogo.cambiado` de plan | Se quitan; un cambio que solo era de tipo no sale. `GET /servicios` y `/planes` los traen siempre |
+| B (A54) | `corte_manual` | `servicio.corte_manual_*` a Iris y `corte_manual.estado_cambiado` desde Iris | La solicitud queda `sin_iris` con alerta interna; el webhook de Iris se ignora (`contrato_anterior`) |
+| C (A55) | `mensajeria[]` | `canal_preferido: "auto"` con `canales_permitidos`, códigos nuevos, `suscripcion_id`, `recordatorio`, canal real, C12 | WhatsApp con `canal_preferido: "whatsapp"` y solo los códigos de antes; correo y Telegram de Argos |
+
+Fuera de esta versión: la 0.15.1 (`cambiar-tipo`, `aviso.bloqueado`, motivo `baja`,
+`contactos_registrados`) y A52 (lectura de las plantillas de WhatsApp de Iris para el panel), que no
+bloquea la versión. Prueba: `tests/integraciones/iris_contrato_0150.spec.ts`.

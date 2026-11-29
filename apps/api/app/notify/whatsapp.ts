@@ -40,7 +40,47 @@ export const VARIABLES_IRIS = {
     bienvenida: ['plan'],
     // 0.9.0 §6.3 y §12.5 (A37): con un Iris ≥ 0.9.0 en lugar de `bienvenida`. Las cuentas las pone Iris
     bienvenida_servicio: ['nombre', 'plan', 'precio_mensual', 'moneda', 'codigo_cliente'],
+    // 0.15.0 §6.3 y §13.3 (bloque C, A55): solo a un Iris ≥ 0.15.0 que los declare para el canal
+    corte_proximo: ['monto', 'moneda', 'fecha_corte'],
+    promesa_por_vencer: ['monto', 'moneda', 'vence_en'],
+    debito_fallido: ['monto', 'moneda', 'reintenta_el'],
+    debito_desactivado: [],
+    suscripcion_suspendida: ['concepto'],
+    suscripcion_reactivada: ['concepto'],
 } as const satisfies Record<string, readonly string[]>
+
+/**
+ * Variables que se omiten cuando no hay valor (0.15.0, C6 y C7): nunca se mandan vacías (Meta rechaza
+ * parámetros vacíos). `concepto` en las facturas es solo de las de suscripción.
+ */
+export const VARIABLES_OPCIONALES_IRIS: Partial<Record<CodigoIrisBase, readonly string[]>> = {
+    debito_fallido: ['reintenta_el'],
+    factura_por_vencer: ['concepto'],
+    factura_vencida: ['concepto'],
+}
+
+/** Códigos de §6.3 que nacieron con el contrato 0.15.0: nunca a un Iris anterior. */
+export const CODIGOS_DESDE_0150 = [
+    'corte_proximo',
+    'promesa_por_vencer',
+    'debito_fallido',
+    'debito_desactivado',
+    'suscripcion_suspendida',
+    'suscripcion_reactivada',
+] as const satisfies readonly CodigoIrisBase[]
+
+type CodigoIrisBase = keyof typeof VARIABLES_IRIS
+
+/**
+ * `concepto` (C7): nombre del producto de una suscripción, del catálogo de Argos. Hasta 60 caracteres,
+ * sin saltos de línea ni URL; si no cumple, no se manda (Iris respondería `422 variable_invalida`).
+ */
+export function conceptoValido(valor: unknown): string | null {
+    if (typeof valor !== 'string') return null
+    const t = valor.trim()
+    if (t === '' || t.length > 60 || /[\r\n]/.test(t) || /(https?:\/\/|www\.)/i.test(t)) return null
+    return t
+}
 
 export type CodigoIris = keyof typeof VARIABLES_IRIS
 
@@ -83,10 +123,23 @@ export async function estadoConectorWhatsapp(cliente?: QueryClientContract): Pro
 
 /** ¿Iris informó baja de avisos por WhatsApp de este cliente (y no hubo un alta después)? */
 export async function bajaWhatsapp(cliente: QueryClientContract, clienteId: number): Promise<boolean> {
+    return bajaIris(cliente, clienteId, 'whatsapp')
+}
+
+/**
+ * ¿Iris informó baja de ese canal (`contacto.baja`)? Desde 0.15.0 (C3) también `correo` y `telegram`, y
+ * Argos la respeta cuando envía él: los avisos de cobro por correo y Telegram son transaccionales (no
+ * piden alta) pero respetan la baja.
+ */
+export async function bajaIris(
+    cliente: QueryClientContract,
+    clienteId: number,
+    canal: 'whatsapp' | 'correo' | 'telegram',
+): Promise<boolean> {
     const fila = (await cliente
         .from('notify.contacto_iris')
         .where('cliente_id', clienteId)
-        .where('canal', 'whatsapp')
+        .where('canal', canal)
         .select('estado')
         .first()) as { estado: string } | null
     return fila?.estado === 'baja'
@@ -124,6 +177,15 @@ function fechaIso(valor: unknown): string | null {
     return dt.isValid ? dt.toISODate() : null
 }
 
+/** `YYYY-MM-DD` de una fecha o un instante ISO (las fechas de §6.3 van sin hora). */
+function fechaIsoDe(valor: unknown): string | null {
+    const t = texto(valor)
+    if (!t) return null
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t
+    const dt = DateTime.fromISO(t, { zone: 'utc' })
+    return dt.isValid ? dt.setZone(ZONA).toISODate() : null
+}
+
 /** Lo vencido del servicio (facturas `vencida`, saldo), como string con 2 decimales. */
 async function deudaVencida(cliente: QueryClientContract, servicioId: number): Promise<string> {
     const filas = (await cliente
@@ -158,7 +220,38 @@ export async function variablesParaIris(
                 monto: texto(factura.saldo) ?? texto(factura.total),
                 moneda: MONEDA,
                 vence_en: texto(factura.vence_iso),
+                // 0.15.0 (C7): solo en las facturas de suscripción; ausente en las de servicio
+                concepto: conceptoValido(factura.concepto),
             }
+            break
+        // 0.15.0 (bloque C): los datos los ponen los disparadores de R2 y R5 en las variables Mustache
+        case 'corte_proximo':
+            salida = {
+                monto: texto(factura.saldo) ?? texto(grupo(variables, 'corte').monto),
+                moneda: MONEDA,
+                fecha_corte: texto(grupo(variables, 'corte').fecha_iso),
+            }
+            break
+        case 'promesa_por_vencer': {
+            const promesa = grupo(variables, 'promesa')
+            salida = { monto: texto(promesa.monto), moneda: MONEDA, vence_en: fechaIsoDe(promesa.vence_iso) }
+            break
+        }
+        case 'debito_fallido': {
+            const debito = grupo(variables, 'debito')
+            salida = {
+                monto: texto(debito.monto) ?? texto(factura.saldo),
+                moneda: MONEDA,
+                reintenta_el: fechaIsoDe(debito.reintenta_el),
+            }
+            break
+        }
+        case 'debito_desactivado':
+            salida = {}
+            break
+        case 'suscripcion_suspendida':
+        case 'suscripcion_reactivada':
+            salida = { concepto: conceptoValido(grupo(variables, 'suscripcion').concepto) }
             break
         case 'pago_recibido':
             salida = { monto: texto(pago.monto), moneda: MONEDA, fecha: fechaIso(pago.fecha) }
@@ -190,6 +283,9 @@ export async function variablesParaIris(
             salida = {}
             break
     }
+    // las opcionales sin valor se omiten; una obligatoria sin valor deja el envío omitido
+    const opcionales = (VARIABLES_OPCIONALES_IRIS[codigo] ?? []) as readonly string[]
+    for (const clave of opcionales) if (salida[clave] === null) delete salida[clave]
     if (Object.values(salida).some((v) => v === null)) return null
     return salida as Record<string, string>
 }

@@ -259,6 +259,43 @@ Contrato: `.claude/integration/contratos/recordatorios.md`. Recordatorios de pag
 - **Suscripciones.** `suscripcion_id` aún sin FK: `billing.suscripciones` llega con I1 (A3). Mientras no exista, asignar o leer una suscripción responde 404. No tienen personalizados.
 - **Pendiente (R2).** El cron por plantilla, los disparadores `corte_proximo` y `promesa_por_vencer` (con `fechaCortePrevista` de A3), los textos nuevos, la vista previa (`GET /plantillas-recordatorio/:id/vista-previa`) y los próximos envíos en `GET /servicios/:id/recordatorios`. Qué hacer con `PUT /notificaciones/recordatorios/:id` (sigue editando `notify.recordatorios`, que el cron lee hoy) lo decide R2.
 
+## Entrega por Iris con `auto` (contrato Iris 0.15.0 §13.3, bloque C, lote R3)
+
+Argos decide qué y cuándo; Iris entrega por los canales que declara en `capacidades.mensajeria[]` para
+la empresa (`#integraciones/iris/capacidades_iris`, leídas solo de `GET …/argosisp/capacidades`).
+Lógica en `entrega_iris.ts` (`decidirEntregaIris`, `respaldoDeAuto`).
+
+- **Auto** (C1, C2): Iris ≥ 0.15.0 con `entrega_auto` y la intersección del paso (los canales por los
+  que saldría el aviso) con los canales que Iris declara **para ese código** no vacía → el envío de
+  WhatsApp sale con `canal_preferido: "auto"` y `canales_permitidos` = esa intersección (en el orden de
+  Iris), y Argos **no** registra sus envíos por esos canales. Los que Iris no declara (hoy, correo y
+  Telegram) los sigue enviando Argos. El envío nace con `canal = whatsapp` (el transporte) y
+  `variables.iris.canal_preferido = auto`; `aviso.entregado` / `aviso.fallido` lo dejan con el `canal`
+  real (C5), salvo que ese origen ya tenga un envío propio por ese canal.
+- **Sin auto:** WhatsApp con `canal_preferido: "whatsapp"` si Iris declara el código para WhatsApp o
+  si es un Iris sin la marca para la empresa (como hoy). Un código que Iris no declara, o uno nuevo de
+  0.15.0 (`CODIGOS_DESDE_0150`) a un Iris anterior, no se pide: el WhatsApp queda `omitido` con el motivo
+  y el resto sale de Argos (sin intentar el `422`).
+- **Cuerpo:** `suscripcion_id` y `recordatorio: { disparador, orden }` (en `recordatorio.*`;
+  `disparador` del payload o `vencimiento`) solo a un Iris ≥ 0.15.0; todo queda fijo en
+  `variables.iris` (mismos bytes y misma `Idempotency-Key` en cada reintento). Nunca el número ni el correo.
+- **Códigos nuevos** (`VARIABLES_IRIS`): `corte_proximo` (`factura.saldo`, `corte.fecha_iso`),
+  `promesa_por_vencer` (`promesa.monto`, `promesa.vence_iso`), `debito_fallido` (`debito.monto`,
+  `debito.reintenta_el` opcional), `debito_desactivado`, `suscripcion_suspendida` / `_reactivada`
+  (`suscripcion.concepto`); `concepto` opcional en `factura_por_vencer` / `factura_vencida`
+  (`factura.concepto`, `conceptoValido`: hasta 60, sin saltos ni URL). Las opcionales sin valor se omiten
+  (C6); una obligatoria sin valor deja el envío `omitido`. Esas variables Mustache las ponen R2 y R5.
+- **C12:** un `auto` que vuelve `bloqueado` con `canal_no_disponible` (en la respuesta del `POST` o en la
+  conciliación) queda `omitido` y sale por el correo y el Telegram de Argos con envíos nuevos
+  (`fallback_de` = el de Iris), y se releen las capacidades. Otro `bloqueado`: sin respaldo, como hoy.
+  Un `422 canal_no_permitido` deja el envío `fallido` y relee las capacidades.
+- **Contactos (C13):** con `auto`, los contactos con `avisos` reciben solo por WhatsApp, y lo hace Iris
+  con el permiso de cada número: Argos no les manda su correo ni su Telegram. Con canal explícito o sin
+  Iris, como hoy.
+- **Bajas (C3):** `contacto.baja` con `correo` o `telegram` deja `omitido` el envío propio de Argos por
+  ese canal (los avisos de cobro son transaccionales, pero respetan la baja).
+- Prueba: `tests/notify/recordatorios_iris_0150.spec.ts`.
+
 ## Alertas internas al equipo (tarea 7)
 
 Avisos por Telegram al chat del equipo (`TELEGRAM_CHAT_EQUIPO`), no a clientes. Cada problema es un **incidente** en `notify.incidentes` identificado por `clave`; mientras está abierto, repetir el evento solo suma `eventos`. Resultado: una alerta por incidente y, cuando aplica, un "RESUELTO" al cerrarse.

@@ -101043,6 +101043,90 @@
         "x-implementado": true
       }
     },
+    "/api/v1/servicios/{id}/cortes-manuales": {
+      "get": {
+        "operationId": "serviciosCortesManuales",
+        "summary": "Solicitudes de corte o reconexión manual del cable avisadas a Iris (lote T3a)",
+        "description": "Respaldo cuando SmartOLT no puede cortar o reconectar el CATV (sin ONU registrada o instancia no operativa): Argos solo avisa a Iris y muestra el estado que Iris devuelve (contrato Iris 0.15.0 §13.2). Las 20 más nuevas, de la más reciente a la más vieja. Sin cola de cortes en Argos.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Solicitudes del servicio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CorteManual"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.ver",
+        "x-implementado": true
+      }
+    },
     "/api/v1/servicios/{id}/credenciales": {
       "get": {
         "operationId": "serviciosCredenciales",
@@ -124616,6 +124700,113 @@
                 }
               }
             }
+          }
+        }
+      },
+      "CorteManual": {
+        "type": "object",
+        "required": [
+          "solicitud_id",
+          "servicio_id",
+          "empresa_id",
+          "accion",
+          "causa",
+          "estado",
+          "motivo_codigo",
+          "referencia",
+          "referencia_tipo",
+          "solicitada_en",
+          "cancelada_en",
+          "resuelta_en"
+        ],
+        "properties": {
+          "solicitud_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "servicio_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "accion": {
+            "type": "string",
+            "enum": [
+              "corte",
+              "reconexion"
+            ]
+          },
+          "causa": {
+            "type": "string",
+            "enum": [
+              "sin_onu",
+              "instancia_no_operativa",
+              "smartolt_fallo",
+              "catv_no_soportado"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "solicitada",
+              "en_curso",
+              "resuelta",
+              "cancelada",
+              "no_realizada",
+              "sin_iris",
+              "sin_respuesta",
+              "cancelacion_pedida"
+            ],
+            "description": "Lo último que dijo Iris; `sin_iris` sin un Iris ≥ 0.15.0 con la marca `corte_manual`; `sin_respuesta` a las 24 h sin `en_curso` (no es terminal); `cancelacion_pedida` mientras Iris no confirma la cancelación"
+          },
+          "motivo_codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "sin_acceso",
+              "equipo_no_encontrado",
+              "otro"
+            ]
+          },
+          "referencia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Número de la orden (o ticket) en Iris"
+          },
+          "referencia_tipo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "orden",
+              "ticket"
+            ]
+          },
+          "solicitada_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancelada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "resuelta_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },

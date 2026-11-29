@@ -45,11 +45,15 @@ test('de un ajuste a otro con un clic, con la lista a la izquierda o «‹ Ajust
         const isla = await page.locator('[data-prueba="isla-movil"]').boundingBox()
         const rectPie = await pie.boundingBox()
         expect(rectPie!.y + rectPie!.height).toBeLessThanOrEqual(isla!.y)
-        await page.locator('.panel-cuerpo').first().evaluate((cuerpo) => {
-            cuerpo.scrollTop = cuerpo.scrollHeight
-        })
-        const tarjeta = await page.locator('[data-prueba="tarjeta-configuracion"]').boundingBox()
-        expect(tarjeta!.y + tarjeta!.height).toBeLessThanOrEqual(rectPie!.y + 1)
+        // La ficha de la empresa sigue cargando datos y crece después del primer desplazamiento:
+        // se baja hasta el fondo en cada intento hasta que la tarjeta termina encima del pie.
+        await expect.poll(async () => {
+            await page.locator('.panel-cuerpo').first().evaluate((cuerpo) => {
+                cuerpo.scrollTop = cuerpo.scrollHeight
+            })
+            const tarjeta = await page.locator('[data-prueba="tarjeta-configuracion"]').boundingBox()
+            return tarjeta!.y + tarjeta!.height
+        }).toBeLessThanOrEqual(rectPie!.y + 1)
         await page.locator('[data-prueba="volver-ajustes"]').click()
         await expect(page).toHaveURL(/\/configuracion$/)
         await irAjuste(page, 'Régimen e impuestos', /\/configuracion\/fiscal$/)

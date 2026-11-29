@@ -707,6 +707,30 @@ export interface CatalogoEventos {
     /** El incidente se cerró (los servicios volvieron o se cerró a mano); `hasta` lleno. */
     'red.falla_general_cerrada': PayloadFallaGeneral
     /**
+     * Respaldo del corte de cable (A6, `contratos/tipos-servicio.md` §6, Iris 0.15.0 §13.2): SmartOLT no
+     * puede cortar o reconectar el CATV y se pide a Iris. `estado_argos` es interno (no sale a Iris):
+     * `sin_iris` cuando no hay un Iris ≥ 0.15.0 con la marca `corte_manual` (alerta interna).
+     */
+    'servicio.corte_manual_solicitado': PayloadCorteManual
+    /** La misma solicitud cancelada (el servicio se reactivó antes de que Iris la resolviera). */
+    'servicio.corte_manual_cancelado': PayloadCorteManual
+    /**
+     * Interno (A6): Argos aplicó un `corte_manual.estado_cambiado` de Iris (§6.6). Lo consumen las
+     * alertas (`no_realizada`) y el panel. Nunca sale a Iris.
+     */
+    'corte_manual.estado_aplicado': {
+        solicitud_id: number
+        servicio_id: number
+        empresa_id: number
+        cliente_id: number | null
+        accion: 'corte' | 'reconexion'
+        de: string
+        a: 'en_curso' | 'resuelta' | 'cancelada' | 'no_realizada'
+        motivo_codigo: 'sin_acceso' | 'equipo_no_encontrado' | 'otro' | null
+        referencia: string | null
+        referencia_tipo: 'orden' | 'ticket' | null
+    }
+    /**
      * Promoción de velocidad (decisión del PM 18): empezó un tramo (días completos o franja horaria) y el
      * servicio tiene la velocidad de la promoción. `coa` no lo consume: la API ya pidió el CoA con
      * `sesion.velocidad_solicitada`; RouterOS recalcula la cola del servicio. `cambia_precio` sin valores.
@@ -2211,6 +2235,21 @@ export interface PayloadFallaGeneral {
     hasta: string | null
 }
 
+/** `servicio.corte_manual_solicitado` / `servicio.corte_manual_cancelado` (Iris 0.15.0 §13.2). */
+export interface PayloadCorteManual {
+    solicitud_id: number
+    version: number
+    solicitada_en: string
+    servicio_id: number
+    empresa_id: number
+    cliente_id: number | null
+    componente: 'cable'
+    accion: 'corte' | 'reconexion'
+    causa: 'sin_onu' | 'instancia_no_operativa' | 'smartolt_fallo' | 'catv_no_soportado'
+    /** interno: `solicitada` (va a Iris) o `sin_iris`; nunca sale a Iris */
+    estado_argos: 'solicitada' | 'sin_iris'
+}
+
 /** `servicio.promocion_velocidad_iniciada` / `_terminada`. */
 export interface PayloadTramoPromocion {
     servicio_id: number
@@ -2409,6 +2448,9 @@ export const EVENTOS = [
     'reportes.envio_ejecutado',
     'red.falla_general_abierta',
     'red.falla_general_cerrada',
+    'servicio.corte_manual_solicitado',
+    'servicio.corte_manual_cancelado',
+    'corte_manual.estado_aplicado',
     'servicio.promocion_velocidad_iniciada',
     'servicio.promocion_velocidad_terminada',
     'promocion_velocidad.cambiada',
