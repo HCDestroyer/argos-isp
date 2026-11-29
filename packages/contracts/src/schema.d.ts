@@ -13656,6 +13656,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/servicios/{id}/cortes-manuales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Solicitudes de corte o reconexión manual del cable avisadas a Iris (lote T3a)
+         * @description Respaldo cuando SmartOLT no puede cortar o reconectar el CATV (sin ONU registrada o instancia no operativa): Argos solo avisa a Iris y muestra el estado que Iris devuelve (contrato Iris 0.15.0 §13.2). Las 20 más nuevas, de la más reciente a la más vieja. Sin cola de cortes en Argos.
+         */
+        get: operations["serviciosCortesManuales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/servicios/{id}/credenciales": {
         parameters: {
             query?: never;
@@ -18641,6 +18661,32 @@ export interface components {
                     [key: string]: unknown;
                 } | null;
             }[];
+        };
+        CorteManual: {
+            solicitud_id: number;
+            servicio_id: number;
+            empresa_id: number;
+            /** @enum {string} */
+            accion: "corte" | "reconexion";
+            /** @enum {string} */
+            causa: "sin_onu" | "instancia_no_operativa" | "smartolt_fallo" | "catv_no_soportado";
+            /**
+             * @description Lo último que dijo Iris; `sin_iris` sin un Iris ≥ 0.15.0 con la marca `corte_manual`; `sin_respuesta` a las 24 h sin `en_curso` (no es terminal); `cancelacion_pedida` mientras Iris no confirma la cancelación
+             * @enum {string}
+             */
+            estado: "solicitada" | "en_curso" | "resuelta" | "cancelada" | "no_realizada" | "sin_iris" | "sin_respuesta" | "cancelacion_pedida";
+            /** @enum {string|null} */
+            motivo_codigo: "sin_acceso" | "equipo_no_encontrado" | "otro" | null;
+            /** @description Número de la orden (o ticket) en Iris */
+            referencia: string | null;
+            /** @enum {string|null} */
+            referencia_tipo: "orden" | "ticket" | null;
+            /** Format: date-time */
+            solicitada_en: string;
+            /** Format: date-time */
+            cancelada_en: string | null;
+            /** Format: date-time */
+            resuelta_en: string | null;
         };
         CredencialAdicional: {
             servicio_id: number;
@@ -83309,6 +83355,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfiguracionEfectivaServicio"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso servicios.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    serviciosCortesManuales: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Solicitudes del servicio */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CorteManual"][];
+                    };
                 };
             };
             /** @description No autenticado */

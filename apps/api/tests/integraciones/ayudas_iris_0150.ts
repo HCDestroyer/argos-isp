@@ -78,3 +78,45 @@ export async function servicioCable(datos: Record<string, unknown> = {}) {
         .returning('id')) as Array<{ id: number }>
     return { id: Number(fila!.id), planCable, clienteId }
 }
+
+export const SECRETO_ENTRADA_0150 = 'whsec_secreto-del-receptor-de-argos-para-iris-0150'
+
+/**
+ * Conector Iris activo con receptor de los dos lados (envíos y webhooks de entrada), el contrato y,
+ * con `marcas`, las capacidades guardadas como si el worker las hubiera leído.
+ */
+export async function conectorIris0150(
+    contrato: string | null,
+    marcas: Record<string, unknown> | null = null,
+) {
+    const { cifrar } = await import('#shared/cifrado')
+    await db.from('integraciones.iris_envios').delete()
+    await db.from('integraciones.iris_conector').delete()
+    await db.table('integraciones.iris_conector').insert({
+        id: 1,
+        activo: true,
+        url_base: 'http://127.0.0.1:9',
+        token_cifrado: cifrar(`iris_pat_${'Zx9Yw8Vu'.repeat(5)}`),
+        webhook_salida_url: 'http://127.0.0.1:9/api/v1/integraciones/argosisp/webhook/c-1',
+        webhook_salida_secreto_cifrado: cifrar('secreto-del-receptor-de-iris-0123456789'),
+        webhook_entrada_secreto_cifrado: cifrar(SECRETO_ENTRADA_0150),
+        contrato,
+    })
+    if (marcas) await fijarCapacidadesIris(marcas)
+}
+
+/** Webhook firmado Iris → Argos (`POST /integraciones/iris/webhook`). */
+export async function webhookDeIris(
+    client: any,
+    evento: string,
+    payload: Record<string, unknown>,
+    id = `iris-evt-${Math.random().toString(36).slice(2)}`,
+) {
+    const { cabecerasFirmadas } = await import('#integraciones/horus/firma')
+    const cuerpo = JSON.stringify({ id, evento, ocurrido_en: new Date().toISOString(), payload })
+    return client
+        .post('/api/v1/integraciones/iris/webhook')
+        .headers(cabecerasFirmadas(SECRETO_ENTRADA_0150, id, cuerpo))
+        .header('content-type', 'application/json')
+        .json(JSON.parse(cuerpo))
+}

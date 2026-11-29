@@ -4,6 +4,10 @@ import { aplicarAcuseIris } from '#notify/acuses_iris'
 import SincronizarCuadrilla from '#inventario/actions/sincronizar_cuadrilla'
 import SincronizarVinculoTecnico from '#inventario/actions/sincronizar_vinculo_tecnico'
 import { aplicarEstadoProspecto } from '#integraciones/iris/prospectos'
+import AplicarEstadoCorteManual from '#integraciones/equipos/actions/aplicar_estado_corte_manual'
+import { ESTADOS_IRIS_CORTE, MOTIVOS_NO_REALIZADA } from '#integraciones/equipos/cortes_manuales'
+import { CONTRATO_MARCAS_0150, irisDeclara } from '#integraciones/iris/capacidades_iris'
+import { conectorAdmite } from '#integraciones/iris/configuracion'
 
 /** Eventos de Iris → Argos (contrato Iris 0.6.0 §6.6). */
 export const EVENTOS_DE_IRIS = [
@@ -22,6 +26,8 @@ export const EVENTOS_DE_IRIS = [
     'ticket.estado_cambiado',
     'ticket.respondido',
     'solicitud_servicio.estado_cambiado',
+    // 0.15.0 (A54, §6.6 y §13.2): estado del corte manual de respaldo del cable
+    'corte_manual.estado_cambiado',
 ] as const
 
 /** Eventos de soporte de 0.9.0 (§6.6): se reemiten al bus como `soporte.*` para notify. */
@@ -216,6 +222,14 @@ export default class RecibirWebhookIris extends DomainAction<
                           : 'sin_cambio',
                 }
             }
+        } else if (input.evento === 'corte_manual.estado_cambiado') {
+            const r = await this.corteManual(t, input.payload)
+            enlace = { empresa_id: r.empresaId, cliente_id: r.clienteId }
+            salida = {
+                duplicado: false,
+                estado: r.procesado ? 'procesado' : 'ignorado',
+                resultado: r.resultado,
+            }
         } else if (EVENTOS_SOPORTE.includes(input.evento)) {
             const r = await this.soporte(t, input)
             enlace = { empresa_id: r.empresaId, cliente_id: r.clienteId }
@@ -316,6 +330,70 @@ export default class RecibirWebhookIris extends DomainAction<
             a,
         })
         return { procesado: true, resultado: 'aviso_emitido', clienteId, empresaId }
+    }
+
+    /**
+     * `corte_manual.estado_cambiado` (0.15.0 §6.6 y §13.2): solo de un conector ≥ 0.15.0 con la marca
+     * `corte_manual` (si no, `ignorado` con `contrato_anterior`). Lo aplica `cortes_manuales.aplicar_estado`
+     * (solo una `version` mayor; los terminales no retroceden). Una `solicitud_id` desconocida o de otra
+     * empresa lanza `404 no_encontrado`: la transacción se deshace y el webhook no queda registrado.
+     */
+    private async corteManual(
+        t: Transaccion,
+        p: Record<string, unknown>,
+    ): Promise<{
+        procesado: boolean
+        resultado: string
+        empresaId: number | null
+        clienteId: number | null
+    }> {
+        if (
+            !(await conectorAdmite(CONTRATO_MARCAS_0150, t.trx)) ||
+            !(await irisDeclara('corte_manual', t.trx))
+        ) {
+            return { procesado: false, resultado: 'contrato_anterior', empresaId: null, clienteId: null }
+        }
+        const solicitudId = entero(p.solicitud_id)
+        const empresaId = entero(p.empresa_id)
+        const version = entero(p.version)
+        const estado = unoDe(p.estado, ESTADOS_IRIS_CORTE)
+        const motivo =
+            p.motivo_codigo === null || p.motivo_codigo === undefined
+                ? null
+                : unoDe(p.motivo_codigo, MOTIVOS_NO_REALIZADA)
+        const referenciaTipo =
+            p.referencia_tipo === null || p.referencia_tipo === undefined
+                ? null
+                : unoDe(p.referencia_tipo, ['orden', 'ticket'] as const)
+        const referencia = texto(p.referencia) ?? entero(p.referencia)?.toString() ?? null
+        const invalido =
+            !solicitudId ||
+            !empresaId ||
+            !version ||
+            !estado ||
+            (p.motivo_codigo !== null && p.motivo_codigo !== undefined && !motivo) ||
+            (p.referencia_tipo !== null && p.referencia_tipo !== undefined && !referenciaTipo) ||
+            (referencia !== null && referencia.length > 100)
+        if (invalido) {
+            return { procesado: false, resultado: 'payload_invalido', empresaId: null, clienteId: null }
+        }
+        const r = await new AplicarEstadoCorteManual().execute(
+            {
+                solicitud_id: solicitudId,
+                empresa_id: empresaId,
+                version,
+                estado,
+                motivo_codigo: estado === 'no_realizada' ? motivo : null,
+                referencia,
+                referencia_tipo: referencia ? referenciaTipo : null,
+                ocurrido_en: instante(p.ocurrido_en),
+            },
+            t.ctx,
+            { trx: t.trx },
+        )
+        t.fijarEmpresa(empresaId)
+        t.fijarEntidad('servicio', r.servicio_id)
+        return { procesado: true, resultado: r.resultado, empresaId, clienteId: r.cliente_id }
     }
 
     /**

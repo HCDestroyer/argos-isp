@@ -517,3 +517,16 @@ Prueba: `tests/integraciones/iris_contrato_0143.spec.ts`.
   `catalogo.cambiado` de plan. Todo solo a un conector ≥ 0.15.0 **con** `capacidades.tipo_servicio`; a los
   demás se quitan, y un cambio que solo era de tipo no se envía. `GET /servicios`, `GET /servicios/:id`
   y `GET /planes` los traen siempre (T1, aditivos). Prueba: `tests/integraciones/iris_tipo_servicio_0150.spec.ts`.
+
+## Contrato 0.15.0: bloque B, corte manual de respaldo (A6, lote T3a)
+
+- **Argos → Iris** (`envios.ts`, `EVENTOS_DESDE_0150`): `servicio.corte_manual_solicitado` y
+  `servicio.corte_manual_cancelado` con la lista cerrada de §13.2 (`solicitud_id`, `version`,
+  `solicitada_en`, `servicio_id`, `empresa_id`, `cliente_id`, `componente`, `accion`, `causa`), solo a un
+  conector ≥ 0.15.0 **con** `capacidades.corte_manual`. Una solicitud `sin_iris` nunca sale (ni su
+  cancelación). Los emite `#integraciones/equipos/cortes_manuales` (README de equipos).
+- **Iris → Argos** (`actions/recibir_webhook_iris.ts`): `corte_manual.estado_cambiado`, deduplicado por
+  `X-Webhook-Id`, solo de un conector ≥ 0.15.0 con la marca (si no, `ignorado` con `contrato_anterior`).
+  Lo aplica `cortes_manuales.aplicar_estado`: solo una `version` mayor (`version_vieja`), los terminales
+  no retroceden (`terminal`), y una `solicitud_id` desconocida o de otra empresa responde `404` sin dejar
+  el webhook registrado. Prueba: `tests/integraciones/iris_corte_manual_0150.spec.ts`.

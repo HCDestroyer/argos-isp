@@ -74,6 +74,10 @@ export const EVENTOS_ALERTA = [
     'horus.hallazgo_resuelto',
     'horus.router_estado_cambiado',
     'horus.servicio_infra_cambiado',
+    // Respaldo del corte de cable (T3a, Iris 0.15.0 §13.2): solicitud sin Iris que la reciba y
+    // corte o reconexión que Iris no pudo hacer
+    'servicio.corte_manual_solicitado',
+    'corte_manual.estado_aplicado',
 ] as const
 
 /** Rechazos de DTE de la misma empresa y clase dentro de esta ventana son el mismo incidente. */
@@ -148,6 +152,8 @@ function texto(valor: unknown): string {
  * | `ejercicio.reabierto` | `ejercicio-reabierto:<cierre_id>`, puntual, una vez | Telegram y correo |
  * | `sorteo.*` (bases, corte, ejecutado, cancelado, entrega anulada, no reclamado, acta) | `sorteo-<fase>:<sorteo_id>[:<posicion>]`, puntual, una vez | Telegram al chat del equipo de la empresa |
  * | `pago.disputa_abierta` | `pago-disputa:<pago_id>`, puntual, una vez por pago | Telegram y correo a contabilidad |
+ * | `servicio.corte_manual_solicitado` con `estado_argos: sin_iris` | `corte-manual-sin-iris:<solicitud_id>`, puntual | Telegram al equipo de la empresa (sin Iris: hay que cortar o reconectar a mano) |
+ * | `corte_manual.estado_aplicado` con `a: no_realizada` | `corte-manual-no-realizada:<solicitud_id>`, puntual | Telegram al equipo de la empresa |
  *
  * Los fiscales y contables usan la configuración de canales de la empresa del evento
  * (`empresa_id`): Telegram al chat del equipo y correo a `correo.contabilidad`.
@@ -784,6 +790,32 @@ export default class RegistrarAlerta extends DomainAction<EntradaAlerta, Resulta
                 })
                 if (!nuevo) return sinAlerta(incidente)
                 return avisar(incidente, 'abierto', 'alerta.horus.hallazgo', variables, empresaId)
+            }
+            case 'servicio.corte_manual_solicitado':
+            case 'corte_manual.estado_aplicado': {
+                const sinIris = input.evento === 'servicio.corte_manual_solicitado'
+                if (sinIris ? p.estado_argos !== 'sin_iris' : p.a !== 'no_realizada') return sinAlerta(null)
+                const { incidente, nuevo } = await unaVez(
+                    `corte-manual-${sinIris ? 'sin-iris' : 'no-realizada'}:${texto(p.solicitud_id)}`,
+                    sinIris ? 'corte_manual_sin_iris' : 'corte_manual_no_realizada',
+                    { solicitud_id: p.solicitud_id ?? null, servicio_id: p.servicio_id ?? null },
+                )
+                if (!nuevo) return sinAlerta(incidente)
+                return avisar(
+                    incidente,
+                    'abierto',
+                    sinIris ? 'alerta.corte_manual.sin_iris' : 'alerta.corte_manual.no_realizada',
+                    {
+                        solicitud_id: p.solicitud_id ?? null,
+                        servicio_id: p.servicio_id ?? null,
+                        accion: p.accion === 'reconexion' ? 'reconexión' : 'corte',
+                        causa: texto(p.causa) || null,
+                        motivo: texto(p.motivo_codigo) || null,
+                        referencia: texto(p.referencia) || null,
+                        cliente: await nombreCliente(t, p.cliente_id),
+                    },
+                    empresaId,
+                )
             }
             case 'horus.router_estado_cambiado':
             case 'horus.servicio_infra_cambiado': {

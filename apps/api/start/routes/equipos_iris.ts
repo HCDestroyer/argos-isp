@@ -48,6 +48,40 @@ import {
 import { exigeCapacidades, exigirCapacidad, exigirServicioIris } from '#integraciones/equipos/capacidades'
 import { esTokenIris } from '#integraciones/iris/atencion'
 import ReenviarBienvenida from '#notify/actions/reenviar_bienvenida'
+import { cortesManualesDe } from '#integraciones/equipos/cortes_manuales'
+
+/** Respaldo del corte de cable avisado a Iris (lote T3a, contrato Iris 0.15.0 §13.2). */
+const CorteManual = definirEsquema(
+    'CorteManual',
+    objeto({
+        solicitud_id: idEsquema,
+        servicio_id: idEsquema,
+        empresa_id: idEsquema,
+        accion: enumerado(['corte', 'reconexion']),
+        causa: enumerado(['sin_onu', 'instancia_no_operativa', 'smartolt_fallo', 'catv_no_soportado']),
+        estado: {
+            ...enumerado([
+                'solicitada',
+                'en_curso',
+                'resuelta',
+                'cancelada',
+                'no_realizada',
+                'sin_iris',
+                'sin_respuesta',
+                'cancelacion_pedida',
+            ]),
+            description:
+                'Lo último que dijo Iris; `sin_iris` sin un Iris ≥ 0.15.0 con la marca `corte_manual`; `sin_respuesta` ' +
+                'a las 24 h sin `en_curso` (no es terminal); `cancelacion_pedida` mientras Iris no confirma la cancelación',
+        },
+        motivo_codigo: nulable(enumerado(['sin_acceso', 'equipo_no_encontrado', 'otro'])),
+        referencia: { ...nulable(texto), description: 'Número de la orden (o ticket) en Iris' },
+        referencia_tipo: nulable(enumerado(['orden', 'ticket'])),
+        solicitada_en: instante,
+        cancelada_en: nulable(instante),
+        resuelta_en: nulable(instante),
+    }),
+)
 
 const EstadoEquipo = definirEsquema(
     'EstadoEquipo',
@@ -619,6 +653,28 @@ const rutas: Ruta[] = [
             const empresaId = await exigirServicioIris(ctx, id, reglas)
             if (reglas) await exigirCapacidad(empresaId, 'bienvenida')
             return new ReenviarBienvenida().execute({ ...cuerpo, servicio_id: id }, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/servicios/:id/cortes-manuales',
+        operacion: 'serviciosCortesManuales',
+        resumen: 'Solicitudes de corte o reconexión manual del cable avisadas a Iris (lote T3a)',
+        descripcion:
+            'Respaldo cuando SmartOLT no puede cortar o reconectar el CATV (sin ONU registrada o instancia no ' +
+            'operativa): Argos solo avisa a Iris y muestra el estado que Iris devuelve (contrato Iris 0.15.0 ' +
+            '§13.2). Las 20 más nuevas, de la más reciente a la más vieja. Sin cola de cortes en Argos.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.ver',
+        respuesta: {
+            status: 200,
+            descripcion: 'Solicitudes del servicio',
+            esquema: objeto({ data: lista(CorteManual) }),
+        },
+        handler: async (ctx, { params }) => {
+            const id = Number(params.id)
+            await exigirServicio(ctx, id)
+            return { data: await cortesManualesDe(id) }
         },
     }),
 ]

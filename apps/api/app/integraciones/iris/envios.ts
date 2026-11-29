@@ -108,6 +108,9 @@ export const EVENTOS_A_IRIS = [
     // 0.13.0 (A50): falla general de red
     'red.falla_general_abierta',
     'red.falla_general_cerrada',
+    // 0.15.0 (A54, bloque B): respaldo del corte de cable
+    'servicio.corte_manual_solicitado',
+    'servicio.corte_manual_cancelado',
 ] as const
 
 /** Eventos que nacieron con el contrato Iris 0.5.0: solo a conectores con contrato ≥ 0.5.0. */
@@ -191,6 +194,21 @@ export const EVENTOS_DESDE_0130 = [
 
 export const CONTRATO_EVENTOS_0130 = '0.13.0'
 
+/**
+ * Corte manual de respaldo (A54), contrato 0.15.0 §13.2: solo a conectores ≥ 0.15.0 con la marca
+ * `capacidades.corte_manual` (§4.6). Una solicitud `sin_iris` (no había un Iris que la recibiera al
+ * pedirla) nunca sale, tampoco su cancelación.
+ */
+export const EVENTOS_DESDE_0150 = [
+    'servicio.corte_manual_solicitado',
+    'servicio.corte_manual_cancelado',
+] as const satisfies ReadonlyArray<(typeof EVENTOS_A_IRIS)[number]>
+
+export const CONTRATO_EVENTOS_0150 = CONTRATO_MARCAS_0150
+
+const ACCIONES_CORTE = ['corte', 'reconexion'] as const
+const CAUSAS_CORTE = ['sin_onu', 'instancia_no_operativa', 'smartolt_fallo', 'catv_no_soportado'] as const
+
 /** Contrato 0.14.1 (§3.4.4): `tipo_titular` en `servicio.titular_cambiado`; a un conector anterior no sale. */
 export const CONTRATO_TITULAR_EMPRESA = '0.14.1'
 
@@ -217,6 +235,7 @@ function contratoMinimoEnvio(evento: string): string | null {
     if ((EVENTOS_DESDE_0100 as readonly string[]).includes(evento)) return CONTRATO_EVENTOS_0100
     if ((EVENTOS_DESDE_0120 as readonly string[]).includes(evento)) return CONTRATO_EVENTOS_0120
     if ((EVENTOS_DESDE_0130 as readonly string[]).includes(evento)) return CONTRATO_EVENTOS_0130
+    if ((EVENTOS_DESDE_0150 as readonly string[]).includes(evento)) return CONTRATO_EVENTOS_0150
     return contratoMinimoEventoIris(evento)
 }
 
@@ -455,6 +474,7 @@ export async function payloadParaIris(evento: string, p: Payload): Promise<Webho
     if (evento === 'red.falla_general_abierta' || evento === 'red.falla_general_cerrada') {
         return payloadFallaGeneral(p)
     }
+    if ((EVENTOS_DESDE_0150 as readonly string[]).includes(evento)) return payloadCorteManual(p)
 
     const servicioId = entero(p.servicio_id)
     if (!servicioId) return null
@@ -1237,6 +1257,35 @@ function payloadUnidadEstado(p: Payload): WebhookIris | null {
 }
 
 /**
+ * `servicio.corte_manual_*` (§13.2): lista cerrada, sin nombre, teléfono ni dirección (Iris los toma de
+ * su instantánea). `estado_argos` es interno y no sale; con `sin_iris`, nada sale.
+ */
+function payloadCorteManual(p: Payload): WebhookIris | null {
+    const solicitudId = entero(p.solicitud_id)
+    const servicioId = entero(p.servicio_id)
+    const empresaId = entero(p.empresa_id)
+    const version = entero(p.version)
+    const accion = unoDe(p.accion, ACCIONES_CORTE)
+    const causa = unoDe(p.causa, CAUSAS_CORTE)
+    if (p.estado_argos === 'sin_iris') return null
+    if (!solicitudId || !servicioId || !empresaId || !version || !accion || !causa) return null
+    return {
+        payload: {
+            solicitud_id: solicitudId,
+            version,
+            solicitada_en: texto(p.solicitada_en),
+            servicio_id: servicioId,
+            empresa_id: empresaId,
+            cliente_id: entero(p.cliente_id),
+            componente: 'cable',
+            accion,
+            causa,
+        },
+        empresas: [empresaId],
+    }
+}
+
+/**
  * Si el alcance del conector cubre el evento. Un evento sin empresa solo pasa con alcance global,
  * salvo el de infraestructura compartida (`compartido`), que pasa siempre.
  */
@@ -1261,6 +1310,12 @@ export async function registrarEnvioIris(evento: EventoEntrante): Promise<number
             { outboxId: evento.id, evento: evento.evento, minimo },
             'iris: el conector habla un contrato anterior al del evento; webhook no enviado',
         )
+        return null
+    }
+    if (
+        (EVENTOS_DESDE_0150 as readonly string[]).includes(evento.evento) &&
+        !(await irisDeclara('corte_manual'))
+    ) {
         return null
     }
     const alcance = await alcanceConectorIris()

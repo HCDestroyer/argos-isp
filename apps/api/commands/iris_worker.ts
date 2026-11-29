@@ -21,6 +21,9 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
  * cuando Iris acaba de informar un contrato ≥ 0.15.0 (como mucho una vez por minuto mientras Iris no
  * responda) y cada hora. Solo guarda si cambiaron; con varias copias, la acción compara con la fila
  * bloqueada.
+ *
+ * Lote T3a (0.15.0 §13.2): el grupo `cortes_manuales` (`ConsumidorCortesManuales`) pide a Iris el corte o
+ * la reconexión del cable cuando SmartOLT no puede.
  */
 export default class IrisWorker extends BaseCommand {
     static commandName = 'iris:worker'
@@ -52,8 +55,16 @@ export default class IrisWorker extends BaseCommand {
         let ultimasCapacidades = 0
         let ultimoIntentoCapacidades = 0
 
+        const { ConsumidorCortesManuales, GRUPO_CORTES_MANUALES } =
+            await import('#integraciones/equipos/consumidor_cortes')
         const grupo = new EjecutorGrupo({ grupo: GRUPO_IRIS, consumidores: [new ConsumidorIris()] })
         grupo.iniciar()
+        // 0.15.0 §13.2 (T3a): respaldo del corte de cable por Iris, por `servicio.estado_cambiado`
+        const cortes = new EjecutorGrupo({
+            grupo: GRUPO_CORTES_MANUALES,
+            consumidores: [new ConsumidorCortesManuales()],
+        })
+        cortes.iniciar()
         this.logger.info(`iris:worker consumiendo el grupo ${grupo.grupo} de ${grupo.stream}`)
 
         let activo = true
@@ -128,6 +139,7 @@ export default class IrisWorker extends BaseCommand {
         const terminar = async () => {
             activo = false
             await grupo.detener()
+            await cortes.detener()
             await vuelta
             await this.terminate()
         }
