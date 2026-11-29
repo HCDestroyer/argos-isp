@@ -498,3 +498,22 @@ contra el contrato versión por versión:
   lectura de Argos que Iris no espera; como A7, queda pendiente sin bloquear la versión.
 
 Prueba: `tests/integraciones/iris_contrato_0143.spec.ts`.
+
+## Contrato 0.15.0: capacidades de Iris y bloque A (A6)
+
+- **Marcas de Iris** (§4.6, G1 a G3; `capacidades_iris.ts`): `tipo_servicio`, `corte_manual` y
+  `mensajeria[]` (`{ empresa_id, entrega_auto, canales: [{ canal, codigos[] }] }`) se leen **solo** de
+  `GET <iris>/api/v1/integraciones/argosisp/capacidades` con el token del panel. `iris:worker` las relee
+  cuando Iris informa un contrato ≥ 0.15.0 distinto del de la última lectura (como mucho una vez por
+  minuto mientras Iris no responda) y cada hora; notify las relee ante `422 canal_no_permitido` y ante
+  un `auto` `bloqueado` con `canal_no_disponible`. Se guardan en `iris_conector.capacidades_iris`
+  (migración `1795974177079`) con `iris.registrar_capacidades` **solo si cambiaron** (diff en
+  `audit.cambios`; compara con la fila bloqueada, así varias copias del worker no escriben dos veces).
+  Valen solo con contrato ≥ 0.15.0; sin lectura o con un contrato menor, todas en `false`. Si Iris no
+  responde una relectura, queda lo último declarado.
+- **Bloque A** (§13.1, A53; `envios.ts`, `CONTRATO_TIPO_SERVICIO`): `servicio.creado` lleva
+  `tipo_servicio` y `componentes[]` (del evento de T1 o, si faltan, de la fila y su plan) y `router_id`
+  null en cable; `tipo_servicio` (y `componentes`) en `campos[]` de `servicio.config_cambiada` y de
+  `catalogo.cambiado` de plan. Todo solo a un conector ≥ 0.15.0 **con** `capacidades.tipo_servicio`; a los
+  demás se quitan, y un cambio que solo era de tipo no se envía. `GET /servicios`, `GET /servicios/:id`
+  y `GET /planes` los traen siempre (T1, aditivos). Prueba: `tests/integraciones/iris_tipo_servicio_0150.spec.ts`.

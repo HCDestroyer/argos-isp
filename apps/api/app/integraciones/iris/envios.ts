@@ -13,6 +13,8 @@ import {
     destinoWebhooksIris,
 } from '#integraciones/iris/configuracion'
 import { ocultarDocumentoIris } from '#integraciones/iris/atencion'
+import { CONTRATO_MARCAS_0150, irisDeclara } from '#integraciones/iris/capacidades_iris'
+import { COMPONENTES_SERVICIO, esTipoServicio, type ComponenteServicio } from '#core/tipos_servicio'
 import { pendienteDe, verFactura, type FacturaFila } from '#billing/facturas'
 import {
     entregarPendientesDe,
@@ -198,6 +200,15 @@ export const CONTRATO_TITULAR_EMPRESA = '0.14.1'
  */
 export const CONTRATO_NUMERO_FACTURA_DTE = '0.14.3'
 
+/**
+ * Contrato 0.15.0 §13.1 (bloque A, A53): `tipo_servicio` y `componentes[]` en `servicio.creado`, y los
+ * nombres `tipo_servicio` / `componentes` en `campos[]` de `servicio.config_cambiada` y de
+ * `catalogo.cambiado` de plan. Solo a conectores ≥ 0.15.0 **con la marca** `capacidades.tipo_servicio`
+ * (§4.6); a los demás no sale nada nuevo: se quitan, y un cambio que solo era de tipo no se envía.
+ */
+export const CONTRATO_TIPO_SERVICIO = CONTRATO_MARCAS_0150
+export const CAMPOS_TIPO_SERVICIO = ['tipo_servicio', 'componentes'] as const
+
 /** Versión mínima propia de este módulo (0.5.0, 0.8.0, 0.9.0, 0.10.0, 0.12.0, 0.13.0); la de 0.6.0 la decide A1. */
 function contratoMinimoEnvio(evento: string): string | null {
     if ((EVENTOS_DESDE_050 as readonly string[]).includes(evento)) return CONTRATO_EVENTOS_050
@@ -285,6 +296,39 @@ async function datosServicio(servicioId: number): Promise<DatosServicio> {
 }
 
 /** Empresas de los servicios del cliente (sin los retirados), en orden de id. */
+/**
+ * Tipo y componentes del servicio (§13.1): los del evento si vienen bien formados (T1 los manda
+ * siempre en `servicio.creado`), si no los de la fila (componentes del plan). Un tipo desconocido o
+ * ausente cuenta como `internet` (A1 de §13.1).
+ */
+async function tipoDelServicio(
+    servicioId: number,
+    p: Payload,
+): Promise<{ tipo_servicio: string; componentes: ComponenteServicio[] }> {
+    const componentesDe = (v: unknown) =>
+        Array.isArray(v)
+            ? v.filter((c): c is ComponenteServicio =>
+                  (COMPONENTES_SERVICIO as readonly string[]).includes(c as string),
+              )
+            : []
+    if (esTipoServicio(p.tipo_servicio) && componentesDe(p.componentes).length > 0) {
+        return { tipo_servicio: p.tipo_servicio, componentes: componentesDe(p.componentes) }
+    }
+    const fila = (await db
+        .from('core.servicios as s')
+        .leftJoin('network.planes as pl', 'pl.id', 's.plan_id')
+        .where('s.id', servicioId)
+        .select('s.tipo_servicio', 'pl.componentes')
+        .first()) as { tipo_servicio: string | null; componentes: string[] | null } | null
+    const tipo = esTipoServicio(fila?.tipo_servicio) ? fila!.tipo_servicio! : 'internet'
+    const componentes = componentesDe(fila?.componentes)
+    return {
+        tipo_servicio: tipo,
+        componentes:
+            componentes.length > 0 ? componentes : tipo === 'mixto' ? [] : [tipo as ComponenteServicio],
+    }
+}
+
 async function empresasDelCliente(clienteId: number): Promise<number[]> {
     const filas = (await db
         .from('core.servicios')
@@ -436,11 +480,21 @@ export async function payloadParaIris(evento: string, p: Payload): Promise<Webho
     const empresas = empresaId ? [empresaId] : []
 
     switch (evento) {
-        case 'servicio.creado':
+        case 'servicio.creado': {
+            const tipo = await tipoDelServicio(servicioId, p)
             return {
-                payload: { ...base, router_id: entero(p.router_id), plan_id: entero(p.plan_id) },
+                payload: {
+                    ...base,
+                    // §13.1: null en un servicio de cable
+                    router_id: entero(p.router_id),
+                    plan_id: entero(p.plan_id),
+                    // 0.15.0 (A53): se quitan para un conector sin la marca (`registrarEnvioIris`)
+                    tipo_servicio: tipo.tipo_servicio,
+                    componentes: tipo.componentes,
+                },
                 empresas,
             }
+        }
         case 'servicio.estado_cambiado':
             return {
                 payload: {
@@ -1239,6 +1293,24 @@ export async function registrarEnvioIris(evento: EventoEntrante): Promise<number
         !(await conectorAdmite(CONTRATO_NUMERO_FACTURA_DTE))
     ) {
         payload.numero = String(payload.factura_id)
+    }
+    // 0.15.0 §13.1 y §4.6 (A53): lo del tipo de servicio solo con la marca `tipo_servicio`
+    if (!(await conectorAdmite(CONTRATO_TIPO_SERVICIO)) || !(await irisDeclara('tipo_servicio'))) {
+        if (evento.evento === 'servicio.creado') {
+            delete payload.tipo_servicio
+            delete payload.componentes
+        }
+        if (
+            (evento.evento === 'servicio.config_cambiada' || evento.evento === 'catalogo.cambiado') &&
+            Array.isArray(payload.campos)
+        ) {
+            const campos = (payload.campos as string[]).filter(
+                (c) => !(CAMPOS_TIPO_SERVICIO as readonly string[]).includes(c),
+            )
+            // un cambio que solo era de tipo no le dice nada a un Iris que no conoce el tipo
+            if (campos.length === 0 && (payload.campos as string[]).length > 0) return null
+            payload.campos = campos
+        }
     }
     if (evento.evento === 'cliente.actualizado' && !alcance.global) {
         // Iris solo ve las empresas de su alcance

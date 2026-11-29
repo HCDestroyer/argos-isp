@@ -16,6 +16,11 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
  * cambios con cobro propuesto cuyo reintento ya toca, y concilia los vínculos de técnicos rechazados por
  * unicidad cuyo `id_externo` se liberó (`#inventario/verificacion_iris`). Cada fila se toma con una
  * actualización condicional: varias copias del worker no la consultan dos veces.
+ *
+ * Contrato 0.15.0 (§4.6, G3): relee las `capacidades` de Iris (`#integraciones/iris/capacidades_iris`)
+ * cuando Iris acaba de informar un contrato ≥ 0.15.0 (como mucho una vez por minuto mientras Iris no
+ * responda) y cada hora. Solo guarda si cambiaron; con varias copias, la acción compara con la fila
+ * bloqueada.
  */
 export default class IrisWorker extends BaseCommand {
     static commandName = 'iris:worker'
@@ -38,8 +43,14 @@ export default class IrisWorker extends BaseCommand {
         const { verificarPendientes, reevaluarVinculos } = await import('#inventario/verificacion_iris')
         const { default: ConciliarAvisosIris } = await import('#notify/actions/conciliar_avisos_iris')
         const { contextoSistema } = await import('#shared/contexto')
+        const { capacidadesIrisPendientes, releerCapacidadesIris } =
+            await import('#integraciones/iris/capacidades_iris')
         const CADA_CONCILIACION_MS = 3600 * 1000
+        const CADA_CAPACIDADES_MS = 3600 * 1000
+        const REINTENTO_CAPACIDADES_MS = 60 * 1000
         let ultimaConciliacion = 0
+        let ultimasCapacidades = 0
+        let ultimoIntentoCapacidades = 0
 
         const grupo = new EjecutorGrupo({ grupo: GRUPO_IRIS, consumidores: [new ConsumidorIris()] })
         grupo.iniciar()
@@ -76,6 +87,24 @@ export default class IrisWorker extends BaseCommand {
                 } catch (error) {
                     this.logger.error(
                         `iris:worker: error verificando el inventario con Iris: ${(error as Error).message}`,
+                    )
+                }
+                try {
+                    const ahora = Date.now()
+                    if (ahora - ultimasCapacidades >= CADA_CAPACIDADES_MS) {
+                        ultimasCapacidades = ahora
+                        ultimoIntentoCapacidades = ahora
+                        await releerCapacidadesIris('periodica')
+                    } else if (
+                        ahora - ultimoIntentoCapacidades >= REINTENTO_CAPACIDADES_MS &&
+                        (await capacidadesIrisPendientes())
+                    ) {
+                        ultimoIntentoCapacidades = ahora
+                        await releerCapacidadesIris('activacion')
+                    }
+                } catch (error) {
+                    this.logger.error(
+                        `iris:worker: error releyendo las capacidades de Iris: ${(error as Error).message}`,
                     )
                 }
                 if (Date.now() - ultimaConciliacion >= CADA_CONCILIACION_MS) {
