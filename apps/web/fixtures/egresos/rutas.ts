@@ -60,7 +60,16 @@ function periodoValido(anio: unknown, mes: unknown): string | Errores {
 }
 
 export const rutasEgresos: RutasFixture = {
-    'GET /api/v1/egresos/categorias': conPermiso('egresos.ver', () => ({ status: 200, cuerpo: categoriasEgreso })),
+    // Como la API (pedido de A4, A3): con egresos.ver, cajas.ver o caja_chica.registrar_gasto.
+    'GET /api/v1/egresos/categorias': (solicitud) => {
+        const yo = solicitud.token ? usuariosPorToken[solicitud.token] : undefined
+        if (!yo) {
+            return sinSesion()
+        }
+        return ['egresos.ver', 'cajas.ver', 'caja_chica.registrar_gasto'].some(p => yo.permisos.includes(p))
+            ? { status: 200, cuerpo: categoriasEgreso }
+            : problema(403, 'Sin permiso', 'Se requiere el permiso egresos.ver, cajas.ver o caja_chica.registrar_gasto')
+    },
 
     /**
      * Como la API (A3, `a3/diferencia-gasto`): `egresos.ver`, o solo `cajas.ver` (el cajero, para el
@@ -148,6 +157,14 @@ export const rutasEgresos: RutasFixture = {
         if (metodo === 'cuenta_bancaria' && !cuenta) {
             errores.push({ field: 'cuenta_bancaria_id', message: 'La cuenta bancaria es obligatoria', rule: 'required' })
         }
+        // Como `RegistrarEgreso`: con número de comprobante, su tipo (ticket, factura o recibo) es obligatorio.
+        const comprobanteTipo = cuerpo.comprobante_tipo === 'ticket' || cuerpo.comprobante_tipo === 'factura' || cuerpo.comprobante_tipo === 'recibo' ? cuerpo.comprobante_tipo : null
+        if (cuerpo.comprobante_tipo !== undefined && cuerpo.comprobante_tipo !== null && !comprobanteTipo) {
+            errores.push({ field: 'comprobante_tipo', message: 'Debe ser ticket, factura o recibo', rule: 'enum' })
+        }
+        else if (!comprobanteTipo && texto(cuerpo.comprobante)) {
+            errores.push({ field: 'comprobante_tipo', message: 'Indica si el comprobante es un ticket, una factura o un recibo', rule: 'required' })
+        }
         if (errores.length || !categoria || !metodo) {
             return datosInvalidos(errores)
         }
@@ -167,6 +184,7 @@ export const rutasEgresos: RutasFixture = {
             proveedor: texto(cuerpo.proveedor),
             descripcion: texto(cuerpo.descripcion),
             comprobante: texto(cuerpo.comprobante),
+            comprobante_tipo: comprobanteTipo,
             monto: new Decimal(monto).toFixed(2),
             metodo,
             caja_id: caja?.id ?? null,

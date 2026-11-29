@@ -33,6 +33,7 @@ const problemaCatalogos = ref<Problem | null>(null)
 const itemsCategoria = computed<SelectItem[]>(() => (props.categorias.length
     ? props.categorias.map(c => ({ label: c.nombre, value: c.clave, description: `${c.cuenta_codigo} · ${c.cuenta_nombre}` }))
     : Object.entries(CATEGORIAS_EGRESO).map(([value, label]) => ({ label, value }))))
+const itemsTipoComprobante: SelectItem[] = Object.entries(TIPOS_COMPROBANTE_EGRESO).map(([value, label]) => ({ label, value }))
 const itemsMetodo: SelectItem[] = Object.entries(METODOS_EGRESO).map(([value, label]) => ({ label, value }))
 const itemsCaja = computed<SelectItem[]>(() => cajas.value.filter(c => c.activa).map(c => ({ label: c.nombre, value: c.id })))
 /** Bancos del libro (`GET /libro/bancos`); el primero es el principal (1.1.02.01). */
@@ -231,6 +232,20 @@ async function enviar(evento: FormSubmitEvent<SalidaEgreso>) {
                             v-model="estado.comprobante"
                             placeholder="Serie y número de la factura"
                             class="w-full"
+                        />
+                    </UFormField>
+                    <UFormField
+                        v-if="estado.comprobante.trim()"
+                        label="Qué es el comprobante"
+                        name="comprobante_tipo"
+                        required
+                    >
+                        <USelect
+                            v-model="estado.comprobante_tipo"
+                            :items="itemsTipoComprobante"
+                            placeholder="Ticket, factura o recibo"
+                            class="w-full"
+                            data-prueba="egreso-comprobante-tipo"
                         />
                     </UFormField>
                     <UFormField
