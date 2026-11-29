@@ -173,3 +173,9 @@ Propuesta del 26 nov 2026 al pedido del PM sobre el menú lateral cortado, el me
   - La página de tarjetas es el índice: una tarjeta por grupo, con sus ajustes y el buscador arriba.
   - Dentro de cada ajuste se mantiene la lista de grupos a la izquierda.
 - **Teléfono:** el menú de la cuenta es un panel que sube desde abajo (`UDrawer`). Arriba del menú «Más» hay además una fila de la cuenta que abre ese mismo panel.
+
+### Respuestas del PM (29 nov 2026): cajas y efectivo
+
+- **Tableros `PlanCajas` y `PlanCajasMovil` aprobados** para construirlos, sin «Tope por gasto» en la caja chica (decisión del 26 nov).
+- **«Cerrar mi turno»** sigue el flujo de `PlanCajas`: el cierre de la caja de cobros termina en «paso 3 de 3: entregar», a nombre de quien recibe (o «Lo deposito yo» si la empresa lo permite). Reemplaza el último paso del cierre de `NuevoCierreCaja`.
+- **Se preparan los tableros que faltan** de la caja sin factura y de las cajas (página «Cajas sin factura: propuesta», pendiente de aprobación): configuración de la caja sin factura, recibo no fiscal impreso, «Pagada · Recibo #N» en facturas, «Este cargo no se factura», reporte «Cobros en cajas sin factura», Ajustes › Cajas y «Nueva caja» con tipo y fondo.
