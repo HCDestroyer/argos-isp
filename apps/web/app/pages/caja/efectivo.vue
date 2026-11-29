@@ -305,6 +305,13 @@ const gastoAbierto = ref(false)
 const reponerAbierto = ref(false)
 const contarAbierto = ref(false)
 const cierreAbierto = ref(false)
+/** La caja que se cierra: se guarda al abrir para que el resultado siga visible cuando ya no está abierta. */
+const cajaCierre = shallowRef<Caja | null>(null)
+
+function abrirCierre() {
+    cajaCierre.value = miCaja.abierta.value
+    cierreAbierto.value = Boolean(cajaCierre.value)
+}
 
 function abrirRecibir(entregaId: number | null) {
     const elegida = entregas.value.find(e => e.id === entregaId) ?? porRecibirMias.value[0]
@@ -361,7 +368,7 @@ const pestanas = computed<PestanaConta[]>(() => [
                 variant="outline"
                 class="rounded-full max-lg:hidden"
                 data-prueba="cerrar-mi-turno"
-                @click="cierreAbierto = true"
+                @click="abrirCierre"
             />
         </template>
 
@@ -876,7 +883,8 @@ const pestanas = computed<PestanaConta[]>(() => [
                     icon="i-lucide-banknote"
                     size="lg"
                     class="glow-brand justify-center rounded-full"
-                    @click="cierreAbierto = true"
+                    data-prueba="movil-cerrar-turno"
+                    @click="abrirCierre"
                 />
             </PanelBarraAccion>
             <PanelBarraAccion
@@ -977,9 +985,9 @@ const pestanas = computed<PestanaConta[]>(() => [
             />
         </template>
         <CajaCierreModal
-            v-if="miCaja.abierta.value"
+            v-if="cajaCierre"
             v-model:open="cierreAbierto"
-            :caja="miCaja.abierta.value"
+            :caja="cajaCierre"
             @hecho="cargarTodo"
         />
     </PanelPagina>

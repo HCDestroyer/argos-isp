@@ -4,8 +4,10 @@ import { elegirClienteCobro, entrar, ir } from './ayudas'
 /**
  * Prueba obligatoria 5 del brief de A4: "Cierre de caja con diferencia". El cajero cobra
  * Q 300.00 en efectivo en su Caja Central (turno abierto con fondo Q 500.00) y cierra en 3 pasos
- * (tablero NuevoCierreCaja): cuenta Q 795.00 por denominaciones contra Q 800.00 que debe haber
- * (resumen del turno), explica el faltante (obligatorio) y la API cierra con su diferencia.
+ * (tableros NuevoCierreCaja y PlanCajas): cuenta Q 795.00 por denominaciones contra Q 800.00 que
+ * debe haber (resumen del turno), explica el faltante (obligatorio) y entrega lo que no queda de
+ * fondo fijo (Q 200.00): sin usuarios.ver el cajero solo puede «Lo deposito yo». La API cierra con
+ * su diferencia y la entrega pasa a su custodia.
  */
 test('cierre de caja con faltante y motivo obligatorio', async ({ page }) => {
     await entrar(page, 'cajero@argos.test')
@@ -38,15 +40,26 @@ test('cierre de caja con faltante y motivo obligatorio', async ({ page }) => {
 
     // Paso 2: con diferencia, el motivo es obligatorio.
     await expect(modal.locator('[data-prueba="cierre-motivo"]')).toContainText('Hay una diferencia de − Q 5.00')
-    await expect(modal.locator('[data-prueba="cierre-confirmar"]')).toBeDisabled()
+    await expect(modal.locator('[data-prueba="cierre-a-entregar-paso"]')).toBeDisabled()
     await modal.getByRole('button', { name: 'Faltó cambio' }).click()
     await modal.getByLabel('Nota del motivo de la diferencia').fill('Vuelto mal entregado')
-    await modal.locator('[data-prueba="cierre-confirmar"]').click()
+    await modal.locator('[data-prueba="cierre-a-entregar-paso"]').click()
 
-    // Paso 3: cerrada, con la diferencia oficial de la API.
+    // Paso 3: entregar (tablero PlanCajas). Queda el fondo fijo; el resto se entrega.
+    await expect(modal).toContainText(/Cerrar el turno/)
+    await expect(modal.locator('[data-prueba="cierre-contaste"]')).toHaveText('Q 795.00')
+    await expect(modal.locator('[data-prueba="cierre-fondo"]')).toHaveText('Q 200.00')
+    await expect(modal.locator('[data-prueba="cierre-entregas"]')).toHaveText('Q 595.00')
+    await expect(modal.locator('[data-prueba="cierre-entrega"]')).toContainText('Lo deposito yo')
+    await expect(modal.locator('[data-prueba="cierre-aviso-entrega"]')).toContainText('pasan a tu custodia')
+    await modal.getByRole('button', { name: 'Cerrar y entregar' }).click()
+
+    // Cerrada, con la diferencia oficial de la API y la entrega.
     const resultado = modal.locator('[data-prueba="resultado-cierre"]')
     await expect(resultado).toContainText('Caja cerrada')
     await expect(resultado.locator('[data-prueba="cierre-diferencia-oficial"]')).toContainText('− Q 5.00')
+    await expect(resultado.locator('[data-prueba="cierre-a-entregar"]')).toHaveText('Q 595.00')
+    await expect(resultado.locator('[data-prueba="cierre-entregado-a"]')).toContainText('Lo deposito yo')
     await resultado.locator('[data-prueba="cierre-listo"]').click()
     // Cerrada: la acción principal pasa a «Abrir caja».
     await expect(page.locator('[data-prueba="abrir-caja-barra"]')).toBeVisible()

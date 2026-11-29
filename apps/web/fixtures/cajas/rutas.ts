@@ -2,6 +2,7 @@ import type { Problem, Schema } from '@argosisp/contracts'
 import Decimal from 'decimal.js'
 import type { RespuestaFixture, RutasFixture } from '~/utils/fetchFixtures'
 import { bd, siguienteId } from '../bd'
+import { fondoFijoDeCaja, problemaReceptor, registrarEntregaDelCierre } from './efectivo'
 import { ahora, conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, empresaActivaDe, idDe, noEncontrado, paginar, problemaTipado, registrarAccion, usuariosPorToken } from '../comun'
 
 type Turno = Schema<'CajaTurno'>
@@ -223,15 +224,27 @@ export const rutasCajas: RutasFixture = {
         if (!turno) {
             return conflicto('sin_turno_abierto', 'Sin turno abierto', `La caja ${caja.id} no tiene un turno abierto`)
         }
-        const fondo = typeof fondoSiguiente === 'string' && MONTO.test(fondoSiguiente) ? new Decimal(fondoSiguiente) : null
+        // B1: con `fondo_siguiente`, ese fondo; sin él y con `entregado_a`, el fondo fijo de la caja (o todo
+        // lo contado si no alcanza); sin ninguno de los dos, todo queda en la caja.
+        const recibe = typeof entregadoA === 'number' ? entregadoA : null
+        const fondo = typeof fondoSiguiente === 'string' && MONTO.test(fondoSiguiente)
+            ? new Decimal(fondoSiguiente)
+            : recibe !== null ? Decimal.min(fondoFijoDeCaja(caja), total) : null
         if (fondo && fondo.gt(total)) {
             return datosInvalidos([{ field: 'fondo_siguiente', message: 'El fondo que queda no puede ser mayor que lo contado', rule: 'max' }])
         }
-        const resto = fondo ? total.minus(fondo) : total
-        const receptor = typeof entregadoA === 'number' ? bd.usuarios.find(u => u.id === entregadoA) : undefined
-        if (fondo && resto.gt(0) && !receptor) {
+        const resto = fondo ? total.minus(fondo) : new Decimal(0)
+        if (resto.gt(0) && recibe === null) {
             return datosInvalidos([{ field: 'entregado_a', message: 'Indica a quién se entrega el efectivo que no queda en la caja', rule: 'requiredWhen' }])
         }
+        const quienCierra = usuariosPorToken[solicitud.token ?? '']?.id ?? null
+        if (resto.gt(0) && recibe !== null) {
+            const invalido = problemaReceptor(caja.empresa_id ?? 1, recibe, quienCierra)
+            if (invalido) {
+                return invalido
+            }
+        }
+        const receptor = resto.gt(0) && recibe !== null ? bd.usuarios.find(u => u.id === recibe) : undefined
         const esperado = esperadoDelTurno(turno)
         const diferencia = total.minus(esperado)
         const textoMotivo = typeof motivo === 'string' ? motivo.trim() : ''
@@ -245,16 +258,19 @@ export const rutasCajas: RutasFixture = {
             contado: total.toFixed(2),
             diferencia: diferencia.toFixed(2),
             motivo: textoMotivo || null,
-            cerrado_por: usuariosPorToken[solicitud.token ?? '']?.id ?? null,
+            cerrado_por: quienCierra,
             denominaciones: conteo,
             fondo_siguiente: fondo ? fondo.toFixed(2) : null,
-            entregado_a: receptor && resto.gt(0) ? receptor.id : null,
-            entregado_a_nombre: receptor && resto.gt(0) ? receptor.nombre : null,
-            entregado_monto: fondo && resto.gt(0) ? resto.toFixed(2) : null,
+            entregado_a: receptor ? receptor.id : null,
+            entregado_a_nombre: receptor ? receptor.nombre : null,
+            entregado_monto: receptor ? resto.toFixed(2) : null,
             version: turno.version + 1,
             updated_at: momento,
         })
         Object.assign(caja, { turno_abierto_id: null, version: caja.version + 1, updated_at: momento })
+        if (receptor) {
+            registrarEntregaDelCierre(caja, turno.id, resto, receptor.id, quienCierra)
+        }
         registrarAccion(solicitud, 'cajas.cerrar', { tipo: 'caja', id: caja.id }, { contado: turno.contado, motivo: turno.motivo })
         return { status: 200, cuerpo: turno }
     })),

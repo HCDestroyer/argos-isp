@@ -120,3 +120,37 @@ test('el cajero ve su efectivo sin los depósitos del banco ni el «Recibir» aj
     await expect(page.locator('[data-prueba="custodia-recibir-31"]')).toHaveCount(0)
     await expect(page.locator('[data-prueba="movil-recibir"]')).toHaveCount(0)
 })
+
+test('«Cerrar mi turno» termina en el paso 3 de 3: entregar, en claro y oscuro', async ({ page }) => {
+    await entrar(page, 'cajero@argos.test')
+    await ir(page, 'Cajas y efectivo', /\/caja\/efectivo/)
+    await page.locator(esTelefono(page) ? '[data-prueba="movil-cerrar-turno"]' : '[data-prueba="cerrar-mi-turno"]').click()
+    const cierre = page.getByRole('dialog')
+    await expect(cierre).toContainText('Cerrar Caja Central')
+    await cierre.getByLabel('Cantidad de Q 200 (billete)').fill('5')
+    await expect(cierre).toContainText('Q 1,000.00')
+    await cierre.locator('[data-prueba="cierre-revisar"]').click()
+    if (await cierre.locator('[data-prueba="cierre-motivo"]').isVisible()) {
+        await cierre.getByRole('button', { name: 'Otro' }).click()
+        await cierre.getByLabel('Nota del motivo de la diferencia').fill('Conteo de prueba')
+    }
+    await cierre.locator('[data-prueba="cierre-a-entregar-paso"]').click()
+
+    for (const tema of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: tema })
+        await expect(cierre).toContainText(/Cerrar el turno/)
+        await expect(cierre.locator('[data-prueba="cierre-fondo"]')).toHaveText('Q 200.00')
+        await expect(cierre.locator('[data-prueba="cierre-entregas"]')).toHaveText('Q 800.00')
+        await expect(cierre).toContainText('Solo personas con permiso de recibir efectivo. «Lo deposito yo» lo deja a tu nombre.')
+        await expect(cierre.locator('[data-prueba="cierre-aviso-entrega"]')).toContainText('Q 800.00')
+        const desborde = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+        expect(desborde).toBeLessThanOrEqual(0)
+    }
+    await page.emulateMedia({ colorScheme: 'light' })
+    await cierre.getByRole('button', { name: 'Cerrar y entregar' }).click()
+    await expect(cierre.locator('[data-prueba="resultado-cierre"]')).toContainText('Caja cerrada')
+    await expect(cierre.locator('[data-prueba="cierre-entregado-a"]')).toContainText('Lo deposito yo')
+    await cierre.locator('[data-prueba="cierre-listo"]').click()
+    // Lo entregado con «Lo deposito yo» queda en la custodia del cajero.
+    await expect(page.locator('[data-indicador="custodia"]')).toContainText('Q 800.00')
+})

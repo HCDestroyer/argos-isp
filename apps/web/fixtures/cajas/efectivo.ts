@@ -210,6 +210,67 @@ function ajustesDe(empresaId: number): Schema<'AjustesCajas'> {
     return bd.efectivo.ajustes.find(a => a.empresa_id === empresaId) ?? { ...AJUSTES_FABRICA, empresa_id: empresaId }
 }
 
+/** Fondo fijo de una caja de cobros, como `fondoFijoDe` de la API: el propio o el de la empresa. */
+export function fondoFijoDeCaja(caja: Schema<'Caja'>): Decimal {
+    return new Decimal(caja.fondo_fijo ?? ajustesDe(caja.empresa_id ?? 1).fondo_cobros)
+}
+
+/** Si alguno de los roles del usuario (activo) tiene `cajas.recibir_entrega`, como `alcanceDePermiso`. */
+function puedeRecibir(usuarioId: number): boolean {
+    const usuario = bd.usuarios.find(u => u.id === usuarioId && u.activo !== false)
+    return Boolean(usuario?.roles.some(r => bd.roles.find(rol => rol.id === r.role_id)?.permisos.includes('cajas.recibir_entrega')))
+}
+
+/**
+ * Valida a quién se entrega el efectivo de un turno, como `EntregarCaja` (B1): 422 `exists` si no
+ * existe, 422 `autoentrega_apagada` con «Lo deposito yo» apagado y 422 `receptor_sin_permiso`.
+ */
+export function problemaReceptor(empresaId: number, recibeId: number, entregaId: number | null): RespuestaFixture | null {
+    if (!bd.usuarios.some(u => u.id === recibeId && u.activo !== false)) {
+        return datosInvalidos([{ field: 'entregado_a', message: 'Usuario inexistente o inactivo', rule: 'exists' }])
+    }
+    if (entregaId !== null && recibeId === entregaId) {
+        return ajustesDe(empresaId).autoentrega
+            ? null
+            : problemaTipado(422, 'autoentrega_apagada', 'La empresa no permite «Lo deposito yo»: entrega el efectivo a otra persona', undefined, [{ field: 'entregado_a', message: '«Lo deposito yo» está apagado', rule: 'autoentrega' }])
+    }
+    return puedeRecibir(recibeId)
+        ? null
+        : problemaTipado(422, 'receptor_sin_permiso', 'Esa persona no puede recibir efectivo (permiso cajas.recibir_entrega)', undefined, [{ field: 'entregado_a', message: 'Sin permiso para recibir efectivo', rule: 'permiso' }])
+}
+
+/**
+ * La entrega que deja el cierre de un turno (`caja.entregada`, origen `cierre`): por recibir o, con
+ * «Lo deposito yo», recibida en el acto y sin diferencia.
+ */
+export function registrarEntregaDelCierre(caja: Schema<'Caja'>, turnoId: number, monto: Decimal, recibeId: number, entregaId: number | null): Entrega {
+    const momento = ahora()
+    const autoentrega = entregaId !== null && recibeId === entregaId
+    const fila: Entrega = {
+        id: siguienteId(bd.efectivo.entregas),
+        empresa_id: caja.empresa_id ?? 1,
+        caja_id: caja.id,
+        caja_nombre: caja.nombre,
+        turno_id: turnoId,
+        monto: monto.toFixed(2),
+        entregado_por: entregaId,
+        entregado_por_nombre: bd.usuarios.find(u => u.id === entregaId)?.nombre ?? null,
+        recibe_id: recibeId,
+        recibe_nombre: bd.usuarios.find(u => u.id === recibeId)?.nombre ?? null,
+        autoentrega,
+        origen: 'cierre',
+        estado: autoentrega ? 'recibida' : 'por_recibir',
+        recibido_por: autoentrega ? recibeId : null,
+        recibido_en: autoentrega ? momento : null,
+        contado: autoentrega ? monto.toFixed(2) : null,
+        diferencia: autoentrega ? '0.00' : null,
+        motivo: null,
+        created_at: momento,
+    }
+    bd.efectivo.entregas.push(fila)
+    return fila
+}
+
 function usuarioDe(solicitud: SolicitudFixture): Schema<'Me'> | undefined {
     return solicitud.token ? usuariosPorToken[solicitud.token] : undefined
 }

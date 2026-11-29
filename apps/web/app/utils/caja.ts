@@ -176,3 +176,37 @@ export function etiquetaCuadre(diferencia: string | Decimal): string {
     }
     return `${valor.isNegative() ? 'Falta' : 'Sobra'} ${formatearQuetzales(valor.abs())}`
 }
+
+/**
+ * Cuánto queda de fondo y cuánto se entrega al cerrar un turno (como `CerrarCaja` sin
+ * `fondo_siguiente`, B1): queda el fondo fijo de la caja, o todo lo contado si no alcanza.
+ */
+export function repartoCierre(contado: Decimal, fondoFijo: Decimal): { fondo: Decimal, entrega: Decimal } {
+    const fondo = Decimal.min(fondoFijo, contado)
+    return { fondo, entrega: contado.minus(fondo) }
+}
+
+type UsuarioReceptor = Pick<Schema<'Usuario'>, 'id' | 'nombre' | 'activo' | 'roles' | 'alcance_global' | 'empresas'>
+type RolReceptor = Pick<Schema<'Rol'>, 'id' | 'nombre' | 'permisos'>
+
+/**
+ * A quién se puede entregar el efectivo de una caja de cobros (paso «Entregar», tablero PlanCajas):
+ * usuarios activos de la empresa de la caja con un rol que tenga `cajas.recibir_entrega`, como valida
+ * `EntregarCaja` (422 `receptor_sin_permiso`). Sin quien cierra: eso es «Lo deposito yo».
+ * Etiqueta «Nombre · Rol» con el rol que da el permiso.
+ */
+export function receptoresEfectivo(
+    usuarios: readonly UsuarioReceptor[],
+    roles: readonly RolReceptor[],
+    empresaId: number | null,
+    yo: number | null,
+): { label: string, value: number }[] {
+    const conPermiso = new Map(roles.filter(r => r.permisos.includes('cajas.recibir_entrega')).map(r => [r.id, r.nombre]))
+    return usuarios
+        .filter(u => u.activo !== false && u.id !== yo && (empresaId === null || u.alcance_global || u.empresas.includes(empresaId)))
+        .flatMap((u) => {
+            const rol = u.roles.map(r => conPermiso.get(r.role_id)).find(Boolean)
+            return rol ? [{ label: `${u.nombre} · ${rol.charAt(0).toUpperCase()}${rol.slice(1).replace(/_/g, ' ')}`, value: u.id }] : []
+        })
+        .sort((a, b) => a.label.localeCompare(b.label, 'es'))
+}
