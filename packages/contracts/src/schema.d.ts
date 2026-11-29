@@ -3099,7 +3099,7 @@ export interface paths {
         put?: never;
         /**
          * Depositar al banco el efectivo de tu custodia (1.1.11 Fondos en tránsito / 1.1.15)
-         * @description B1 (§5.7): lo que recibiste con «Recibí» y aún no depositaste, sin turno abierto, en la empresa activa o `empresa_id`. No puede superar tu custodia (422 deposito_excede_custodia). Llega al banco al conciliar su línea del extracto. 409 deposito_duplicado. Emite caja.depositada (origen custodia).
+         * @description B1 (§5.7): lo que recibiste con «Recibí» y aún no depositaste, sin turno abierto, en la empresa activa o `empresa_id`. No puede superar tu custodia (422 deposito_excede_custodia). Llega al banco al conciliar su línea del extracto. 409 deposito_duplicado. Emite caja.depositada (origen custodia). `multipart/form-data` (o JSON sin archivo): `archivo` opcional con la foto o el PDF de la boleta (JPG, PNG, WebP o PDF, hasta 5 MB; 422 `archivo` con rule tipo o tamano). Se guarda en el almacenamiento compartido de los comprobantes; la respuesta trae `con_archivo`, `archivo_tipo`, `archivo_tamano` y `archivo_nombre`, y el archivo se lee en GET /depositos/:id/archivo.
          */
         post: operations["cajasDepositarCustodia"];
         delete?: never;
@@ -3298,6 +3298,26 @@ export interface paths {
          * @description Lo mismo que GET /libro/bancos (su id es el banco_id de registrar-pago con metodo banco) para quien paga declaraciones sin egresos.ver (pedido de A4). El número va enmascarado.
          */
         get: operations["declaracionesCuentasPago"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/depositos/{id}/archivo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Foto o PDF de la boleta de un depósito
+         * @description Permiso bancos.ver o cajas.ver (con solo cajas.ver, un depósito de una caja de su alcance; los de custodia sin caja requieren alcance global). Responde el archivo con su Content-Type e `inline`. 404 si el depósito no tiene archivo.
+         */
+        get: operations["depositosArchivo"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3697,7 +3717,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Categorías de egreso con su cuenta de gasto */
+        /**
+         * Categorías de egreso con su cuenta de gasto
+         * @description Permiso egresos.ver, cajas.ver o caja_chica.registrar_gasto (el cajero y el encargado de caja chica eligen la categoría de sus gastos). Sin ninguno, 403. Es un catálogo: no depende del alcance.
+         */
         get: operations["egresosCategorias"];
         put?: never;
         post?: never;
@@ -19105,6 +19128,14 @@ export interface components {
              * @description Fecha de la línea del extracto que lo concilió
              */
             acreditado_en: string | null;
+            /** @description Tiene la foto o el PDF de la boleta (GET /depositos/:id/archivo) */
+            con_archivo?: boolean;
+            /** @description Tipo MIME del archivo de la boleta (null si no tiene) */
+            archivo_tipo?: string | null;
+            /** @description Bytes del archivo de la boleta */
+            archivo_tamano?: number | null;
+            /** @description Nombre con que se subió el archivo */
+            archivo_nombre?: string | null;
             registrado_por: number | null;
             /** Format: date-time */
             created_at: string;
@@ -19542,6 +19573,11 @@ export interface components {
             descripcion: string | null;
             /** @description Número o serie del documento del proveedor */
             comprobante: string | null;
+            /**
+             * @description ticket, factura o recibo. null en los egresos con comprobante registrados antes de este campo (no se conoce) y en los que no llevan comprobante
+             * @enum {string|null}
+             */
+            comprobante_tipo?: "ticket" | "factura" | "recibo" | null;
             monto: components["schemas"]["Dinero"];
             /** @enum {string} */
             metodo: "caja" | "banco" | "cuenta_bancaria";
@@ -35865,6 +35901,11 @@ export interface operations {
                     proveedor?: string | null;
                     /** @description Número o serie del ticket, recibo o factura (opcional) */
                     comprobante?: string | null;
+                    /**
+                     * @description Qué es el comprobante adjunto: ticket, factura o recibo (obligatorio)
+                     * @enum {string}
+                     */
+                    comprobante_tipo: "ticket" | "factura" | "recibo";
                     /** @description Trae factura a nombre de la empresa: la respuesta pide seguir con POST /compras/desde-egreso/:egreso_id (IVA) */
                     con_factura?: boolean;
                     /**
@@ -42608,7 +42649,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
+                "multipart/form-data": {
                     /** @description Por defecto la empresa activa */
                     empresa_id?: number | null;
                     /**
@@ -42629,6 +42670,11 @@ export interface operations {
                     banco_id?: number | null;
                     /** @description Cuenta que recibe el depósito: subcuenta 1.1.02.NN del libro (una sola de las tres formas) */
                     cuenta_id?: number | null;
+                    /**
+                     * Format: binary
+                     * @description Foto (JPG, PNG o WebP) o PDF de la boleta del depósito, hasta 5 MB; opcional
+                     */
+                    archivo: string;
                 };
             };
         };
@@ -43401,6 +43447,46 @@ export interface operations {
             };
             /** @description Datos inválidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    depositosArchivo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archivo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -44520,6 +44606,8 @@ export interface operations {
                     descripcion?: string | null;
                     /** @description Número o serie del documento del proveedor (opcional) */
                     comprobante?: string | null;
+                    /** @description ticket, factura o recibo. Obligatorio cuando el gasto lleva comprobante: con `comprobante` sin él, 422 en `comprobante_tipo` */
+                    comprobante_tipo?: ("ticket" | "factura" | "recibo") | null;
                 };
             };
         };
@@ -44845,15 +44933,6 @@ export interface operations {
             };
             /** @description No autenticado */
             401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Sin el permiso egresos.ver */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };

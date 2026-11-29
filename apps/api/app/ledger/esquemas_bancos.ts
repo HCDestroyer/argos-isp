@@ -142,11 +142,29 @@ export const Deposito = definirEsquema(
                 ...nulable(fecha),
                 description: 'Fecha de la línea del extracto que lo concilió',
             },
+            con_archivo: {
+                ...booleano,
+                description: 'Tiene la foto o el PDF de la boleta (GET /depositos/:id/archivo)',
+            },
+            archivo_tipo: {
+                ...nulable(texto),
+                description: 'Tipo MIME del archivo de la boleta (null si no tiene)',
+            },
+            archivo_tamano: { ...nulable(entero), description: 'Bytes del archivo de la boleta' },
+            archivo_nombre: { ...nulable(texto), description: 'Nombre con que se subió el archivo' },
             registrado_por: nulable(id),
             created_at: instante,
         },
         // B1: siempre vienen; opcionales para no romper clientes tipados
-        ['origen', 'custodio_id', 'custodio_nombre'],
+        [
+            'origen',
+            'custodio_id',
+            'custodio_nombre',
+            'con_archivo',
+            'archivo_tipo',
+            'archivo_tamano',
+            'archivo_nombre',
+        ],
     ),
 )
 

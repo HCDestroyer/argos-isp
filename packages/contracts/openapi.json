@@ -12213,6 +12213,15 @@
                     "maxLength": 100,
                     "description": "Número o serie del ticket, recibo o factura (opcional)"
                   },
+                  "comprobante_tipo": {
+                    "type": "string",
+                    "enum": [
+                      "ticket",
+                      "factura",
+                      "recibo"
+                    ],
+                    "description": "Qué es el comprobante adjunto: ticket, factura o recibo (obligatorio)"
+                  },
                   "con_factura": {
                     "description": "Trae factura a nombre de la empresa: la respuesta pide seguir con POST /compras/desde-egreso/:egreso_id (IVA)",
                     "type": "boolean"
@@ -12227,6 +12236,7 @@
                   "categoria",
                   "monto",
                   "descripcion",
+                  "comprobante_tipo",
                   "archivo"
                 ],
                 "additionalProperties": false
@@ -25097,7 +25107,7 @@
       "post": {
         "operationId": "cajasDepositarCustodia",
         "summary": "Depositar al banco el efectivo de tu custodia (1.1.11 Fondos en tránsito / 1.1.15)",
-        "description": "B1 (§5.7): lo que recibiste con «Recibí» y aún no depositaste, sin turno abierto, en la empresa activa o `empresa_id`. No puede superar tu custodia (422 deposito_excede_custodia). Llega al banco al conciliar su línea del extracto. 409 deposito_duplicado. Emite caja.depositada (origen custodia).",
+        "description": "B1 (§5.7): lo que recibiste con «Recibí» y aún no depositaste, sin turno abierto, en la empresa activa o `empresa_id`. No puede superar tu custodia (422 deposito_excede_custodia). Llega al banco al conciliar su línea del extracto. 409 deposito_duplicado. Emite caja.depositada (origen custodia). `multipart/form-data` (o JSON sin archivo): `archivo` opcional con la foto o el PDF de la boleta (JPG, PNG, WebP o PDF, hasta 5 MB; 422 `archivo` con rule tipo o tamano). Se guarda en el almacenamiento compartido de los comprobantes; la respuesta trae `con_archivo`, `archivo_tipo`, `archivo_tamano` y `archivo_nombre`, y el archivo se lee en GET /depositos/:id/archivo.",
         "tags": [
           "cajas"
         ],
@@ -25125,7 +25135,7 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
                 "type": "object",
                 "properties": {
@@ -25183,11 +25193,17 @@
                     ],
                     "minimum": 1,
                     "description": "Cuenta que recibe el depósito: subcuenta 1.1.02.NN del libro (una sola de las tres formas)"
+                  },
+                  "archivo": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Foto (JPG, PNG o WebP) o PDF de la boleta del depósito, hasta 5 MB; opcional"
                   }
                 },
                 "required": [
                   "monto",
-                  "boleta"
+                  "boleta",
+                  "archivo"
                 ],
                 "additionalProperties": false
               }
@@ -26575,6 +26591,70 @@
           }
         },
         "x-permiso": "declaraciones.pagar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/depositos/{id}/archivo": {
+      "get": {
+        "operationId": "depositosArchivo",
+        "summary": "Foto o PDF de la boleta de un depósito",
+        "description": "Permiso bancos.ver o cajas.ver (con solo cajas.ver, un depósito de una caja de su alcance; los de custodia sin caja requieren alcance global). Responde el archivo con su Content-Type e `inline`. 404 si el depósito no tiene archivo.",
+        "tags": [
+          "cajas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Archivo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary",
+                  "description": "Foto (image/jpeg, image/png, image/webp) o PDF. La respuesta real lleva el Content-Type del archivo (el generador de OpenAPI declara application/json)"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
         "x-implementado": true
       }
     },
@@ -28609,6 +28689,22 @@
                     ],
                     "maxLength": 100,
                     "description": "Número o serie del documento del proveedor (opcional)"
+                  },
+                  "comprobante_tipo": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ticket",
+                          "factura",
+                          "recibo"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "ticket, factura o recibo. Obligatorio cuando el gasto lleva comprobante: con `comprobante` sin él, 422 en `comprobante_tipo`"
                   }
                 },
                 "required": [
@@ -29076,6 +29172,7 @@
       "get": {
         "operationId": "egresosCategorias",
         "summary": "Categorías de egreso con su cuenta de gasto",
+        "description": "Permiso egresos.ver, cajas.ver o caja_chica.registrar_gasto (el cajero y el encargado de caja chica eligen la categoría de sus gastos). Sin ninguno, 403. Es un catálogo: no depende del alcance.",
         "tags": [
           "egresos"
         ],
@@ -29110,19 +29207,8 @@
                 }
               }
             }
-          },
-          "403": {
-            "description": "Sin el permiso egresos.ver",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
           }
         },
-        "x-permiso": "egresos.ver",
         "x-implementado": true
       }
     },
@@ -126358,6 +126444,31 @@
             "format": "date",
             "description": "Fecha de la línea del extracto que lo concilió"
           },
+          "con_archivo": {
+            "type": "boolean",
+            "description": "Tiene la foto o el PDF de la boleta (GET /depositos/:id/archivo)"
+          },
+          "archivo_tipo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tipo MIME del archivo de la boleta (null si no tiene)"
+          },
+          "archivo_tamano": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Bytes del archivo de la boleta"
+          },
+          "archivo_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre con que se subió el archivo"
+          },
           "registrado_por": {
             "type": [
               "integer",
@@ -128282,6 +128393,18 @@
               "null"
             ],
             "description": "Número o serie del documento del proveedor"
+          },
+          "comprobante_tipo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "ticket",
+              "factura",
+              "recibo"
+            ],
+            "description": "ticket, factura o recibo. null en los egresos con comprobante registrados antes de este campo (no se conoce) y en los que no llevan comprobante"
           },
           "monto": {
             "$ref": "#/components/schemas/Dinero"

@@ -6,7 +6,7 @@ import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { Problema, ValidacionFallida } from '#shared/errores'
 import { permisosDeUsuario } from '#core/acl'
 import { aTexto, dec } from '#ledger/dinero'
-import type { ClaveCategoriaEgreso } from '#ledger/plan_cuentas'
+import type { ClaveCategoriaEgreso, TipoComprobanteEgreso } from '#ledger/plan_cuentas'
 import type { EgresoVista } from '#ledger/egresos'
 import { verEgreso } from '#ledger/egresos'
 import { estadoCajaChica, leerCajaChica, AVISO_REPONER_PCT, type EstadoCajaChica } from '#ledger/caja_chica'
@@ -45,6 +45,8 @@ export interface EntradaGastoCajaChica {
     fecha?: string
     proveedor?: string | null
     comprobante?: string | null
+    /** la API lo exige (validador VineJS): el gasto de caja chica siempre lleva comprobante */
+    comprobante_tipo?: TipoComprobanteEgreso | null
     con_factura?: boolean
     archivo: ArchivoSubido | ArchivoAuditable | null
 }
@@ -104,6 +106,7 @@ export default class RegistrarGastoCajaChica extends DomainAction<EntradaGastoCa
                 proveedor: input.proveedor ?? null,
                 descripcion: input.descripcion,
                 comprobante: input.comprobante ?? null,
+                comprobante_tipo: input.comprobante_tipo ?? null,
                 desde_caja_chica: true,
             },
             t.ctx,
