@@ -11,6 +11,7 @@ import {
     CLAVES_CATEGORIA_EGRESO_CONSULTA,
     CUENTAS,
     type ClaveCategoriaEgreso,
+    type TipoComprobanteEgreso,
 } from '#ledger/plan_cuentas'
 
 /**
@@ -34,6 +35,8 @@ export interface EgresoVista {
     proveedor: string | null
     descripcion: string | null
     comprobante: string | null
+    /** ticket, factura o recibo; null en los egresos anteriores al campo o sin comprobante */
+    comprobante_tipo: TipoComprobanteEgreso | null
     monto: string
     metodo: MetodoEgreso
     caja_id: number | null
@@ -92,6 +95,7 @@ function consultaEgresos(cliente: QueryClientContract) {
                 'e.proveedor',
                 'e.descripcion',
                 'e.comprobante',
+                'e.comprobante_tipo',
                 'e.monto',
                 'e.metodo',
                 'e.caja_id',

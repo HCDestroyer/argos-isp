@@ -39,6 +39,11 @@ export interface DepositoVista {
     fecha: string
     estado: 'en_transito' | 'acreditado'
     acreditado_en: string | null
+    /** foto o PDF de la boleta (opcional): se lee en GET /depositos/:id/archivo */
+    con_archivo: boolean
+    archivo_tipo: string | null
+    archivo_tamano: number | null
+    archivo_nombre: string | null
     registrado_por: number | null
     created_at: Date
 }
@@ -91,6 +96,10 @@ function consultaDepositos(cliente: QueryClientContract) {
             'd.boleta',
             cliente.raw(`to_char(d.fecha, 'YYYY-MM-DD') as fecha`),
             acreditado(cliente, 'deposito', 'd'),
+            cliente.raw('(d.archivo IS NOT NULL) AS con_archivo'),
+            'd.archivo_tipo',
+            'd.archivo_tamano',
+            'd.archivo_nombre',
             'd.registrado_por',
             'd.created_at',
         )

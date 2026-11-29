@@ -13,6 +13,7 @@ Aquí abres y cierras el turno de tu caja, ves los cobros en efectivo del turno,
 - **Ver:** `cajas.ver` (`admin`, `cajero`, `contabilidad`, `lectura`).
 - **Abrir turno:** `cajas.abrir` (`admin`, `cajero`). **Cerrar turno:** `cajas.cerrar` (`admin`, `cajero`).
 - **Depositar al banco:** `cajas.depositar` (`admin`, `cajero`, `contabilidad`).
+- **Recibir lo que entrega una caja («Recibí»):** `cajas.recibir_entrega` (`admin`, `contabilidad`).
 - **Crear cajas:** `cajas.crear` (`admin`, `contabilidad`).
 
 Un cajero con el rol acotado a su caja **solo ve y opera esa caja**: no puede abrir, cerrar ni cobrar en otra.
@@ -58,12 +59,16 @@ Si no se pudieron leer los cobros, egresos o depósitos, no verás un esperado p
 
 ### Cerrar caja
 
-- **Permiso:** `cajas.cerrar`.
-- **Dónde:** botón «Cerrar caja».
-- **Qué pide:**
+- **Permisos:** `cajas.cerrar` para cerrar y `cajas.entregar` para entregar el efectivo (`admin`, `cajero`).
+- **Dónde:** botón «Cerrar caja». El cierre tiene tres pasos: **Contar → Revisar → Entregar**.
+- **1. Contar:**
     - **Efectivo contado:** todo el efectivo de la caja, fondo incluido. O activa «Contar por denominación» y escribe cuántos billetes y monedas hay de cada uno; el panel suma.
     - El panel muestra **Esperado**, **Contado** y **Diferencia** mientras escribes.
     - **Motivo de la diferencia:** obligatorio si lo contado no cuadra con lo esperado.
+- **2. Revisar:** confirma el esperado, lo contado y la diferencia antes de cerrar.
+- **3. Entregar:** el fondo del turno siguiente ya no se escribe a mano. En la caja queda su **fondo fijo** (el de la caja o, si no tiene, el `fondo_cobros` de los ajustes de cajas) y **todo lo demás se entrega**:
+    - **A una persona** que pueda recibir efectivo (permiso `cajas.recibir_entrega`, por ejemplo contabilidad). La lista de personas sale de **GET /cajas/receptores** y solo trae usuarios activos de la empresa de la caja. El efectivo sigue a tu nombre hasta que esa persona diga **«Recibí»**; entonces pasa a su custodia. Si cuenta distinto, la diferencia exige motivo y queda a cargo de quien entregó. Si no lo recibe, se puede entregar otra vez.
+    - **«Lo deposito yo»:** te entregas a ti mismo; se recibe en el acto y el efectivo queda en tu custodia para llevarlo al banco. Solo aparece si los ajustes de cajas de la empresa lo permiten.
 - **Qué pasa:** el sistema calcula el esperado oficial: fondo + cobros vigentes del turno − egresos en efectivo − depósitos del turno. Si hay diferencia, deja un asiento en el libro: el faltante va a gasto (faltantes de caja) y el sobrante a ingreso (sobrantes de caja). Se avisa a los responsables. El turno cerrado ya no se puede cambiar.
 
 ::: warning Un turno cerrado no se reabre

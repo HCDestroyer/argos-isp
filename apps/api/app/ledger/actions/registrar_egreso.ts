@@ -6,7 +6,12 @@ import { permisosDeUsuario } from '#core/acl'
 import { valorParametro } from '#fiscal/parametros'
 import { aTexto, dec, tieneCentavosExactos } from '#ledger/dinero'
 import { fechaValida, hoyGuatemala } from '#ledger/fechas'
-import { PAIS_PLAN, type ClaveCategoriaEgreso } from '#ledger/plan_cuentas'
+import {
+    PAIS_PLAN,
+    TIPOS_COMPROBANTE_EGRESO,
+    type ClaveCategoriaEgreso,
+    type TipoComprobanteEgreso,
+} from '#ledger/plan_cuentas'
 import { CUENTAS_GT } from '#fiscal/l10n/gt/cuentas'
 import {
     egresosDelTurno,
@@ -63,6 +68,8 @@ export interface EntradaRegistrarEgreso {
     proveedor?: string | null
     descripcion?: string | null
     comprobante?: string | null
+    /** ticket, factura o recibo: obligatorio si el gasto lleva comprobante (número): 422 `comprobante_tipo` required */
+    comprobante_tipo?: TipoComprobanteEgreso | null
     /** interno: solo desde `caja_chica.registrar_gasto`, que ya validó al encargado y el comprobante */
     desde_caja_chica?: boolean
 }
@@ -128,6 +135,19 @@ export default class RegistrarEgreso extends DomainAction<EntradaRegistrarEgreso
                 rule: 'exists',
             })
         }
+        if (input.comprobante_tipo && !TIPOS_COMPROBANTE_EGRESO.includes(input.comprobante_tipo)) {
+            errores.push({
+                field: 'comprobante_tipo',
+                message: 'Debe ser ticket, factura o recibo',
+                rule: 'enum',
+            })
+        } else if (!input.comprobante_tipo && input.comprobante?.trim()) {
+            errores.push({
+                field: 'comprobante_tipo',
+                message: 'Indica si el comprobante es un ticket, una factura o un recibo',
+                rule: 'required',
+            })
+        }
         if (errores.length > 0) throw new ValidacionFallida(errores)
 
         const usuarioId = usuarioDelActor(t.ctx.actor)
@@ -187,6 +207,7 @@ export default class RegistrarEgreso extends DomainAction<EntradaRegistrarEgreso
                 proveedor: input.proveedor?.trim() || null,
                 descripcion: input.descripcion?.trim() || null,
                 comprobante: input.comprobante?.trim() || null,
+                comprobante_tipo: input.comprobante_tipo ?? null,
                 monto: aTexto(monto),
                 metodo: input.metodo,
                 caja_id: origen.caja_id,

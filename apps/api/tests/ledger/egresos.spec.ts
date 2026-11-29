@@ -28,6 +28,7 @@ test.group('ledger · egresos', () => {
                 cuenta_bancaria_id: cuenta.id,
                 proveedor,
                 comprobante: 'FACT-A-998',
+                comprobante_tipo: 'factura',
             }),
             201,
         )

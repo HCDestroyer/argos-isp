@@ -15,6 +15,7 @@ import {
     ResumenTurnoCaja,
     AjustesCajas,
     CustodiaEfectivo,
+    ReceptoresEntrega,
     EntregaCaja,
     EstadoCajaChica,
     GastoCajaChica,
@@ -64,16 +65,16 @@ import AdjuntarComprobanteEgreso from '#ledger/actions/adjuntar_comprobante_egre
 import { estadoCajaChica, listarConteos, listarReposiciones } from '#ledger/caja_chica'
 import { exigirComprobanteDeEgreso } from '#ledger/comprobantes_egreso'
 import {
-    TAMANO_MAXIMO_COMPROBANTE,
     extensionComprobante,
     leerArchivoComprobante,
     type TipoComprobante,
 } from '#billing/comprobantes_archivos'
 import { ArchivoComprobante } from '#billing/esquemas'
-import { readFile } from 'node:fs/promises'
 import { ajustesCajas, listarEntregas, resumenCustodia } from '#ledger/custodia'
+import { receptoresDeCaja } from '#ledger/receptores'
 import { alcanceDePermiso } from '#core/acl'
-import { NoAutenticado, NoEncontrado, ValidacionFallida } from '#shared/errores'
+import { NoAutenticado, NoEncontrado, Prohibido } from '#shared/errores'
+import { archivoSubido } from '#ledger/archivo_subido'
 import { EmpresaRequerida } from '#shared/empresa_activa'
 import db from '@adonisjs/lucid/services/db'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -236,22 +237,6 @@ const cajas: Ruta[] = [
     ...custodiaRutas(),
     ...cajaChicaRutas(),
 ]
-
-/** Archivo `archivo` de un multipart (uno, hasta 5 MB); null si no vino (la acción responde 422). */
-async function archivoSubido(
-    ctx: HttpContext,
-): Promise<{ contenido: Uint8Array; nombre: string | null } | null> {
-    const archivos = ctx.request.files('archivo')
-    if (archivos.length > 1) {
-        throw new ValidacionFallida([{ field: 'archivo', message: 'Adjunta un solo archivo', rule: 'uno' }])
-    }
-    const archivo = archivos[0]
-    if (!archivo?.tmpPath) return null
-    if (archivo.size > TAMANO_MAXIMO_COMPROBANTE) {
-        throw new ValidacionFallida([{ field: 'archivo', message: 'El máximo es 5 MB', rule: 'tamano' }])
-    }
-    return { contenido: await readFile(archivo.tmpPath), nombre: archivo.clientName }
-}
 
 /** B9 del plan de contabilidad (§5.7): caja chica (gasto, reposición y conteo). */
 function cajaChicaRutas(): Ruta[] {
@@ -446,6 +431,31 @@ function custodiaRutas(): Ruta[] {
             respuesta: { status: 200, descripcion: 'Custodia', esquema: CustodiaEfectivo },
             handler: async (ctx, { query }) =>
                 resumenCustodia(empresaDeLectura(ctx, query.empresa_id), await soloLoPropio(ctx)),
+        }),
+        definirRuta({
+            metodo: 'get',
+            ruta: '/cajas/receptores',
+            operacion: 'cajasReceptores',
+            resumen: 'A quién se puede entregar el efectivo al cerrar el turno de una caja',
+            etiqueta: 'cajas',
+            permiso: null,
+            query: v.receptoresValidator,
+            descripcion:
+                'Permiso cajas.cerrar o cajas.entregar, con la caja en su alcance (403). `data`: usuarios activos de la empresa de la caja con cajas.recibir_entrega (si su permiso está acotado a cajas, que incluya esta), con su rol. `autoentrega`: «Lo deposito yo» está permitido en los ajustes de cajas.',
+            respuesta: { status: 200, descripcion: 'Receptores', esquema: ReceptoresEntrega },
+            handler: async (ctx, { query }) => {
+                const usuario = ctx.auth.user
+                if (!usuario) throw new NoAutenticado()
+                const token = alcancesDelToken(ctx)
+                const alcance =
+                    (await alcanceDePermiso(usuario.id, 'cajas.cerrar', token)) ??
+                    (await alcanceDePermiso(usuario.id, 'cajas.entregar', token))
+                if (!alcance) throw new Prohibido('Se requiere el permiso cajas.cerrar o cajas.entregar')
+                ctx.alcance = alcance
+                const caja = await existeCaja(query.caja_id)
+                exigirAcceso(ctx, caja)
+                return receptoresDeCaja(query.caja_id, caja.empresa_id)
+            },
         }),
         definirRuta({
             metodo: 'get',
@@ -729,9 +739,19 @@ const egresos: Ruta[] = [
         operacion: 'egresosCategorias',
         resumen: 'Categorías de egreso con su cuenta de gasto',
         etiqueta: 'egresos',
-        permiso: 'egresos.ver',
+        permiso: null,
+        descripcion:
+            'Permiso egresos.ver, cajas.ver o caja_chica.registrar_gasto (el cajero y el encargado de caja chica eligen la categoría de sus gastos). Sin ninguno, 403. Es un catálogo: no depende del alcance.',
         respuesta: { status: 200, descripcion: 'Categorías', esquema: lista(CategoriaEgreso) },
-        handler: () => listarCategoriasEgreso(),
+        handler: async (ctx) => {
+            const usuario = ctx.auth.user
+            if (!usuario) throw new NoAutenticado()
+            const token = alcancesDelToken(ctx)
+            for (const permiso of ['egresos.ver', 'cajas.ver', 'caja_chica.registrar_gasto'] as const) {
+                if (await alcanceDePermiso(usuario.id, permiso, token)) return listarCategoriasEgreso()
+            }
+            throw new Prohibido('Se requiere el permiso egresos.ver, cajas.ver o caja_chica.registrar_gasto')
+        },
     }),
     definirRuta({
         metodo: 'get',

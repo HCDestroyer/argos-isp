@@ -335,3 +335,7 @@ export async function cuentasPorCodigo(
     }
     return mapa
 }
+
+/** Tipo del documento que respalda un egreso (pedido de A4, 27 nov 2026). */
+export const TIPOS_COMPROBANTE_EGRESO = ['ticket', 'factura', 'recibo'] as const
+export type TipoComprobanteEgreso = (typeof TIPOS_COMPROBANTE_EGRESO)[number]

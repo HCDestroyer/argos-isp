@@ -2,7 +2,11 @@ import { DENOMINACIONES } from '#ledger/resumen_turno'
 import vine from '@vinejs/vine'
 import { reglasPaginacion } from '#shared/paginacion'
 import { dinero, empresasConsulta, fechaIso, idEntidad, motivo } from '#shared/validadores'
-import { CLAVES_CATEGORIA_EGRESO, CLAVES_CATEGORIA_EGRESO_CONSULTA } from '#ledger/plan_cuentas'
+import {
+    CLAVES_CATEGORIA_EGRESO,
+    CLAVES_CATEGORIA_EGRESO_CONSULTA,
+    TIPOS_COMPROBANTE_EGRESO,
+} from '#ledger/plan_cuentas'
 import { METODOS_EGRESO } from '#ledger/egresos'
 import { TIPOS_CAJA } from '#ledger/custodia'
 
@@ -136,6 +140,12 @@ export const listarEntregasValidator = vine.compile(
         estado: vine.enum(['por_recibir', 'recibida', 'rechazada'] as const).optional(),
         caja_id: idEntidad().optional(),
         recibe_id: idEntidad().optional(),
+    }),
+)
+
+export const receptoresValidator = vine.compile(
+    vine.object({
+        caja_id: idEntidad().meta({ description: 'Caja que cierra el turno y entrega' }),
     }),
 )
 
@@ -302,6 +312,10 @@ export const registrarEgresoValidator = vine.compile(
             .nullable()
             .optional()
             .meta({ description: 'Número o serie del documento del proveedor (opcional)' }),
+        comprobante_tipo: vine.enum(TIPOS_COMPROBANTE_EGRESO).nullable().optional().meta({
+            description:
+                'ticket, factura o recibo. Obligatorio cuando el gasto lleva comprobante: con `comprobante` sin él, 422 en `comprobante_tipo`',
+        }),
     }),
 )
 
@@ -406,6 +420,9 @@ export const gastoCajaChicaValidator = vine.compile(
             .nullable()
             .optional()
             .meta({ description: 'Número o serie del ticket, recibo o factura (opcional)' }),
+        comprobante_tipo: vine.enum(TIPOS_COMPROBANTE_EGRESO).meta({
+            description: 'Qué es el comprobante adjunto: ticket, factura o recibo (obligatorio)',
+        }),
         con_factura: vine.boolean().optional().meta({
             description:
                 'Trae factura a nombre de la empresa: la respuesta pide seguir con POST /compras/desde-egreso/:egreso_id (IVA)',
