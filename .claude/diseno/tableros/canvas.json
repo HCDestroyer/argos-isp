@@ -1200,6 +1200,166 @@
       "w": 390,
       "x": 1990,
       "y": 1100
+    },
+    "B11AjustesCajas.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "6 · Ajustes › Cajas y efectivo: fondo de cambio, caja chica sin tope por gasto, custodia y «lo deposito yo» (409)",
+      "w": 1440,
+      "x": 0,
+      "y": 7200
+    },
+    "B11AjustesCajasMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "6 · Ajustes › Cajas y efectivo · teléfono",
+      "w": 390,
+      "x": 1520,
+      "y": 7200
+    },
+    "B11CajaSinFactura.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "1 · Caja sin factura: marcarla, quiénes la usan, aviso con FEL obligatoria y cobrar en ella sin pago mixto (estados: configurar, confirmar, cobrar, tema)",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "B11CajaSinFacturaMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "1 · Caja sin factura · teléfono",
+      "w": 390,
+      "x": 1520,
+      "y": 0
+    },
+    "B11CargoNoFacturable.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "4 · «Este cargo no se factura» en los conceptos de cargo (Ajustes)",
+      "w": 1440,
+      "x": 0,
+      "y": 3600
+    },
+    "B11CargoNoFacturableMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "4 · «Este cargo no se factura» en los conceptos de cargo · teléfono",
+      "w": 390,
+      "x": 1520,
+      "y": 3600
+    },
+    "B11FacturaRecibo.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "3 · «Pagada · Recibo #N» en la lista de facturas, la vista rápida y la factura (interactiva)",
+      "w": 1440,
+      "x": 0,
+      "y": 2400
+    },
+    "B11FacturaReciboMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "3 · «Pagada · Recibo #N» en la lista de facturas, la vista rápida y la factura · teléfono",
+      "w": 390,
+      "x": 1520,
+      "y": 2400
+    },
+    "B11NuevaCaja.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "7 · Nueva caja: cobros o caja chica, con o sin factura, fondo y quién la tiene (interactiva)",
+      "w": 1440,
+      "x": 0,
+      "y": 8400
+    },
+    "B11NuevaCajaMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "7 · Nueva caja · teléfono",
+      "w": 390,
+      "x": 1520,
+      "y": 8400
+    },
+    "B11NuevaFacturaSinFactura.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "4 · «Este cargo no se factura» en Nueva factura y el 422 cargo_mixto (interactiva)",
+      "w": 1440,
+      "x": 0,
+      "y": 4800
+    },
+    "B11NuevaFacturaSinFacturaMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "4 · «Este cargo no se factura» en Nueva factura y el 422 cargo_mixto · teléfono",
+      "w": 390,
+      "x": 1520,
+      "y": 4800
+    },
+    "B11Recibo.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "2 · Recibo de pago no fiscal: ticket 80 mm y hoja carta, número por empresa, reimprimir un anulado (interactiva)",
+      "w": 1440,
+      "x": 0,
+      "y": 1200
+    },
+    "B11ReciboMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "2 · Recibo de pago no fiscal · teléfono",
+      "w": 390,
+      "x": 1520,
+      "y": 1200
+    },
+    "B11ReporteRecibos.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "5 · Reporte «Cobros en cajas sin factura»: filtros, anulados y un recibo (interactiva)",
+      "w": 1440,
+      "x": 0,
+      "y": 6000
+    },
+    "B11ReporteRecibosMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cajas_b11",
+      "title": "5 · Reporte «Cobros en cajas sin factura» · teléfono",
+      "w": 390,
+      "x": 1520,
+      "y": 6000
     }
   },
   "createdOnFiles": {
@@ -1221,7 +1381,8 @@
     "tituloConta",
     "tituloOper",
     "tituloPend",
-    "tituloPortal"
+    "tituloPortal",
+    "tituloCajasB11"
   ],
   "notes": {
     "titulo": {
@@ -1308,6 +1469,15 @@
       "maxW": 4480,
       "page": "pendientes",
       "text": "Pendientes del backend · lo que ya está en main y no tenía tablero (también se ampliaron Ficha del servicio, Configuración, Login, Libro, IPs, Conectados, Router y Plan)",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloCajasB11": {
+      "kind": "title1",
+      "maxW": 1910,
+      "page": "cajas_b11",
+      "text": "Cajas sin factura y cajas · aprobada por el PM (30 nov 2026)",
       "w": 240,
       "x": 0,
       "y": -300
@@ -1439,7 +1609,23 @@
     "MenuLateral.dc.html",
     "AjustesEscritorio.dc.html",
     "AjustesMovil.dc.html",
-    "PerfilDrawer.dc.html"
+    "PerfilDrawer.dc.html",
+    "B11CajaSinFactura.dc.html",
+    "B11CajaSinFacturaMovil.dc.html",
+    "B11Recibo.dc.html",
+    "B11ReciboMovil.dc.html",
+    "B11FacturaRecibo.dc.html",
+    "B11FacturaReciboMovil.dc.html",
+    "B11CargoNoFacturable.dc.html",
+    "B11CargoNoFacturableMovil.dc.html",
+    "B11NuevaFacturaSinFactura.dc.html",
+    "B11NuevaFacturaSinFacturaMovil.dc.html",
+    "B11ReporteRecibos.dc.html",
+    "B11ReporteRecibosMovil.dc.html",
+    "B11AjustesCajas.dc.html",
+    "B11AjustesCajasMovil.dc.html",
+    "B11NuevaCaja.dc.html",
+    "B11NuevaCajaMovil.dc.html"
   ],
   "pages": [
     {
@@ -1485,6 +1671,10 @@
     {
       "id": "menu",
       "name": "Menú lateral, Ajustes y perfil (por aprobar)"
+    },
+    {
+      "id": "cajas_b11",
+      "name": "Cajas sin factura: aprobada"
     }
   ],
   "title": "Rediseño ArgosIsp"
