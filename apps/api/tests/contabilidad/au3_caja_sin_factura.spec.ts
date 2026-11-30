@@ -9,6 +9,7 @@ import CrearConceptoCargo from '#billing/actions/crear_concepto_cargo'
 import EmitirCargoUnico from '#billing/actions/emitir_cargo_unico'
 import EmitirNotaCredito from '#billing/actions/emitir_nota_credito'
 import AbrirCaja from '#ledger/actions/abrir_caja'
+import CerrarCaja from '#ledger/actions/cerrar_caja'
 import CrearCaja from '#ledger/actions/crear_caja'
 import EditarCaja from '#ledger/actions/editar_caja'
 import RegistrarEgreso from '#ledger/actions/registrar_egreso'
@@ -18,6 +19,7 @@ import RegistrarCompraDesdeEgreso from '#ledger/actions/registrar_compra_desde_e
 import ReponerCajaChica from '#ledger/actions/reponer_caja_chica'
 import { facturaNoFiscal, listarRecibos, reciboDePago } from '#billing/recibos'
 import { listarCajas } from '#ledger/cajas'
+import { esperadoDelTurno } from '#ledger/resumen_turno'
 import { libroDiario, libroMayor, listarCuentas } from '#ledger/consultas'
 import { balanceSaldos, estadoResultados } from '#ledger/estados_financieros'
 import { resultadosDelRango } from '#fiscal/declaraciones_renta'
@@ -395,11 +397,30 @@ test.group('Auditor contable · AU3 · caja sin factura (B11)', (group) => {
         assert.equal(await saldo(e.B, GASTOS_INTERNOS), '0.00')
         await libroBien(assert, e)
 
-        // caja chica sin factura: reposición desde el banco, gasto interno y la invariante de la caja chica
+        // caja chica sin factura: reposición desde el banco, gasto interno y la invariante de la caja chica.
+        // Siempre tiene encargado (PM, 30 nov 2026): sin `cajero_id` no nace (422) y no se le puede quitar.
+        const sinEncargado = await errorDe(
+            new CrearCaja().execute(
+                { nombre: unico('Chica sin encargado'), tipo: 'gastos', fiscal: false, empresa_id: e.B },
+                e.ctx,
+            ),
+        )
+        assert.deepEqual([sinEncargado.status, sinEncargado.reglas], [422, ['required']])
         const chica = await new CrearCaja().execute(
-            { nombre: unico('Chica sin factura'), tipo: 'gastos', fiscal: false, empresa_id: e.B },
+            {
+                nombre: unico('Chica sin factura'),
+                tipo: 'gastos',
+                fiscal: false,
+                cajero_id: e.usuarioId,
+                empresa_id: e.B,
+            },
             e.ctx,
         )
+        const quitarEncargado = await errorDe(
+            new EditarCaja().execute({ caja_id: chica.id, version: chica.version, cajero_id: null }, e.ctx),
+        )
+        assert.deepEqual([quitarEncargado.status, quitarEncargado.reglas], [422, ['required']])
+        await libroBien(assert, e)
         await new ReponerCajaChica().execute(
             { caja_id: chica.id, desde: 'banco', cuenta_bancaria_id: e.cuentas.get(e.B)! },
             e.ctx,
@@ -449,7 +470,27 @@ test.group('Auditor contable · AU3 · caja sin factura (B11)', (group) => {
         const p = await cobrar(e, s.clienteId, '112.00', caja.id)
         await libroBien(assert, e)
         const hoy = await db.from('ledger.cajas').where('id', caja.id).firstOrFail()
-        await new EditarCaja().execute({ caja_id: caja.id, version: hoy.version, fiscal: true }, e.ctx)
+        // con el turno abierto no se cambia (PM, 30 nov 2026): un turno no mezcla cobros con y sin factura
+        const conTurno = await errorDe(
+            new EditarCaja().execute({ caja_id: caja.id, version: hoy.version, fiscal: true }, e.ctx),
+        )
+        assert.deepEqual([conTurno.status, conTurno.codigo], [409, 'caja_turno_abierto'])
+        const sigue = await db.from('ledger.cajas').where('id', caja.id).firstOrFail()
+        assert.deepEqual([sigue.fiscal, sigue.version], [false, hoy.version])
+        await libroBien(assert, e)
+        // se cierra el turno cuadrado (todo queda en la caja), se cambia la bandera y se abre otro turno
+        const abierto = await db
+            .from('ledger.cajas_turnos')
+            .where('caja_id', caja.id)
+            .whereNull('cerrado_en')
+            .select('id')
+            .firstOrFail()
+        const esperado = await esperadoDelTurno(db.connection(), Number(abierto.id))
+        await new CerrarCaja().execute({ caja_id: caja.id, contado: esperado.toFixed(2) }, e.ctx)
+        await libroBien(assert, e)
+        const cerrada = await db.from('ledger.cajas').where('id', caja.id).firstOrFail()
+        await new EditarCaja().execute({ caja_id: caja.id, version: cerrada.version, fiscal: true }, e.ctx)
+        await new AbrirCaja().execute({ caja_id: caja.id }, e.ctx)
         await libroBien(assert, e)
         // y un cobro nuevo en la caja ya fiscal no emite recibo
         const s2 = await servicioFel(e, 'pagar', '112.00', await crearClienteFila(datosNit()))

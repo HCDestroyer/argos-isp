@@ -5,6 +5,7 @@ import { contextoPrueba, soloEmpresaPrincipal, unico, usuarioConRoles } from '#t
 import RegistrarPago from '#billing/actions/registrar_pago'
 import CerrarCaja from '#ledger/actions/cerrar_caja'
 import CrearCaja from '#ledger/actions/crear_caja'
+import EditarCaja from '#ledger/actions/editar_caja'
 import RecibirEntrega from '#ledger/actions/recibir_entrega'
 import RegistrarGastoCajaChica from '#ledger/actions/registrar_gasto_caja_chica'
 import RegistrarCompraDesdeEgreso from '#ledger/actions/registrar_compra_desde_egreso'
@@ -63,7 +64,8 @@ async function fabricado(
 const sinTriggers = (trx: TransactionClientContract, ...tablas: string[]) =>
     Promise.all(tablas.map((t) => trx.rawQuery(`ALTER TABLE ${t} DISABLE TRIGGER USER`)))
 
-function cajaChica(e: EmpresasGt, encargadoId: number | null = null, empresaId = e.B) {
+/** Caja chica con su encargado (obligatorio desde la decisión del PM del 30 nov 2026; por defecto, el admin). */
+function cajaChica(e: EmpresasGt, encargadoId: number = e.usuarioId, empresaId = e.B) {
     return new CrearCaja().execute(
         { nombre: unico('Caja chica'), tipo: 'gastos', cajero_id: encargadoId, empresa_id: empresaId },
         e.ctx,
@@ -281,8 +283,21 @@ test.group('Auditor contable · AU3 · caja chica (B9)', (group) => {
         await new RecibirEntrega().execute({ entrega_id: turnoC.entrega_id! }, contaCtx)
         await libroBien(assert, e)
 
-        const chicaB = await cajaChica(e, null, e.B)
-        const chicaC = await cajaChica(e, null, e.C)
+        // sin encargado no nace (PM, 30 nov 2026: el efectivo siempre tiene dueño) y no se le puede quitar
+        const sinEncargado = await errorDe(
+            new CrearCaja().execute(
+                { nombre: unico('Caja chica'), tipo: 'gastos', cajero_id: null, empresa_id: e.B },
+                e.ctx,
+            ),
+        )
+        assert.deepEqual([sinEncargado.status, sinEncargado.reglas], [422, ['required']])
+        const chicaB = await cajaChica(e, conta.usuario.id, e.B)
+        const chicaC = await cajaChica(e, conta.usuario.id, e.C)
+        const quitar = await errorDe(
+            new EditarCaja().execute({ caja_id: chicaB.id, version: chicaB.version, cajero_id: null }, e.ctx),
+        )
+        assert.deepEqual([quitar.status, quitar.reglas], [422, ['required']])
+        await libroBien(assert, e)
         // una caja chica no se repone con el banco de otra empresa
         const cruzada = await errorDe(
             new ReponerCajaChica().execute(
