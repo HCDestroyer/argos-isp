@@ -223,3 +223,73 @@ El PM aprobó los tableros `B11*` y las 10 recomendaciones tal como se propusier
 8. El recibo trae la descripción y el monto de cada factura que paga.
 9. Pie del recibo aprobado; queda para revisión del contador.
 10. Al marcar una caja sin factura se sugiere «Solo estas personas» con la cajera ya puesta.
+
+## Factura, servicio y empresa (pendiente de aprobación del PM)
+
+Propuesta del 30 nov 2026 a tres pedidos del PM: estados y acciones de la factura (4), «Nueva factura» y promesa desde el servicio (5) y la empresa en un solo lugar (2). **Nada de esto es regla hasta que el PM lo apruebe.** Generador `generadores/factura_servicio_empresa.py`. Página «Factura, servicio y empresa: propuesta (pendiente de aprobación)» de `canvas.json`. Imágenes claras y oscuras, en 1280 y 390, en `capturas/factura-servicio-empresa/`.
+
+Lo que se propone:
+
+- **Dos estados en cada factura** (`PlanFacturaEstados`, `PlanFacturaEstadosMovil`).
+  - Cada factura muestra dos etiquetas. **Cobro**: Pendiente, Vencida · N días, Abonada · falta Q…, Pagada, Pagada · Recibo #N, Acreditada · NC #N, Anulada, Castigada. **SAT**: Certificada, Se certifica al cobrar, Certificando…, Reintentando sola, Rechazada por la SAT, En contingencia, Anulación en proceso, Anulada en la SAT, No va a la SAT y Sin factura electrónica.
+  - La etiqueta de la SAT se ve gris cuando todo está bien y solo se pinta cuando hay que hacer algo.
+  - En la lista son dos columnas, con la pestaña nueva «SAT por resolver» y el filtro «SAT».
+  - La vista rápida de una factura rechazada da el motivo de la SAT y dos pasos: «Corregir el NIT» y «Reintentar».
+  - La tabla «Estados de una factura» dice, para el equipo, de qué campo de la API sale cada etiqueta (`estado`, `fel_estado`, `fel_accion`, `no_fiscal`, `fel_modo`).
+- **Barra de acciones de la factura** (`PlanFacturaAcciones` y su `*Movil`).
+  - Los botones dependen de cómo está la factura:
+    - vencida y certificada: Cobrar Q…, Imprimir y Enviar;
+    - pagada: Imprimir y Enviar;
+    - rechazada: «Reintentar en la SAT», «Imprimir aviso» y el aviso con «Corregir NIT»;
+    - pagada con recibo: Imprimir recibo y Enviar recibo;
+    - anulada: solo Imprimir, con el motivo y quién la anuló.
+  - «Más» agrupa Corregir (Nota de crédito, Sustituir), Documento (XML, historial, comprobante) y Cuidado (Anular factura).
+  - Lo que no se puede hacer no sale en la barra. En «Más» y en la tarjeta «Qué se puede hacer y por qué» aparece gris, con el motivo («ya está pagada», «tiene un pago: usa Anular», «en la SAT hasta el 31 dic»).
+  - Lo que el rol no permite no aparece: un cajero ve Cobrar, Imprimir y Enviar.
+- **«Anular factura» guiado** (`PlanFacturaAnular` y su `*Movil`): panel lateral en 3 pasos.
+  - **1. Motivo:** se elige de una lista y se explica. Si solo está mal el NIT o el nombre, el panel sugiere «Sustituir».
+  - **2. El pago** (solo si tiene pagos): muestra el pago completo y a qué facturas fue. Hay tres salidas:
+    - **dejarlo como saldo a favor del cliente** (recomendada: la caja no cambia y se aplica sola a su próxima factura);
+    - **pasarlo a otra factura** del mismo cliente y empresa;
+    - **devolver el dinero: anular el pago**. Avisa qué otras facturas vuelven a quedar pendientes y pide marcar «Entiendo».
+  - **3. Revisar:** resumen de lo que pasará con el pago, la SAT, el libro, el servicio y el cliente. El botón rojo «Anular factura» es la confirmación. No hay ventana extra.
+  - **Hecho:** cada parte con su estado. La SAT queda «esperando confirmación».
+  - **Fuera del plazo de la SAT:** en el mismo flujo se hace una nota de crédito por el total («Anular con nota de crédito»).
+  - **Ya no se puede** (fuera de la ventana de notas): se explica por qué y hay un botón «Pasar a contabilidad».
+- **Barra del servicio** (`PlanServicioAcciones`, `PlanServicioAccionesMovil`).
+  - Botones: **Cobrar Q…** (si debe; con el servicio suspendido dice «y reactivar»), **Nueva factura** y **Promesa de pago**. Sin nada vencido, la promesa se ve gris con «No tiene nada vencido».
+  - **Nueva factura es la mensualidad del servicio.** Abre un panel lateral con los periodos (ya emitida, la que toca, futuros para adelantar), el desglose (plan, adicionales), el vencimiento, el corte y el saldo a favor que se aplica. El botón dice «Emitir diciembre · Q 325.00».
+  - «Otro cargo» (el cargo suelto de hoy) queda en el pie del panel y en «Más».
+  - La promesa es una ventana corta: qué cubre (todo lo vencido), fecha con atajos (3, 5 o 7 días) y el resultado de la simulación antes de confirmar.
+  - «Más» agrupa Facturar (Otro cargo, Varios meses o adelantado, Pausa sin cobro), Servicio (Cambiar plan, Suspender, Limitar…) y Cuidado (Cambiar empresa, Retirar). «Cambiar plan» y «Suspender» dejan la barra: Cambiar plan sigue en la tarjeta Plan y precio.
+  - Teléfono: barra con ⋯, Factura, Promesa y «Cobrar Q 250».
+- **Empresa en un solo lugar** (`PlanEmpresaConfig`, `PlanEmpresaConfigMovil`).
+  - En Ajustes, el grupo «Empresa y fiscal» tiene una sola entrada, **«Empresas»**. Cada empresa abre una página con su avance («Lista para facturar · 7 de 8» y «Completar lo que falta») y 8 secciones con su estado (✓, falta u opcional): Datos y marca, Contacto y cómo pagar, Régimen e impuestos, Frases de la factura, Establecimientos, Factura electrónica, Cuentas bancarias y Cajas y efectivo.
+  - Cuentas bancarias y Cajas y efectivo pasan a ser secciones de la empresa: son por empresa. Lo que es de todas las empresas se queda en «Facturación y cobro»: plantillas, conceptos, reglas, bancos de origen y proveedores de cobro. El buscador de Ajustes sigue encontrando cada sección.
+  - **Agente de retención del IVA:** interruptor en Régimen e impuestos. Explica lo que Argos hace solo:
+    - agrega la frase tipo 2 «Agente de Retención del IVA»;
+    - agrega «Retenciones de IVA» cada mes al calendario fiscal;
+    - aplica desde la fecha de la resolución; lo emitido antes no cambia.
+  - Al guardarlo, una ventana pide la fecha de la resolución («Desde») y el número de resolución, que es opcional. En «Frases de la factura», la tipo 2 sale con «Se agregó sola». Que los clientes le retengan IVA a la empresa no es una marca de la empresa: se marca en cada cliente.
+  - **Empresa nueva:** asistente con los mismos 8 pasos y su avance (Atrás, «Lo completo después», «Guardar y seguir»). Lo hecho queda guardado y la empresa dice qué le falta.
+
+Pedidos a la API (A3 billing/fiscal; A1 empresas):
+
+1. **Acciones de la factura:** que `FacturaDetalle` traiga `acciones[]`, cada una con `permitida` y `motivo` (código y texto), más `anulable_hasta` (el plazo de la SAT) y `nota_hasta` (la ventana de notas). Así el panel no copia las reglas del backend.
+2. **Anular con pagos en una sola operación:** `POST /facturas/:id/anular` acepta `pagos: { modo: 'saldo_a_favor' | 'otra_factura' | 'anular_pago', factura_destino_id? }`. Hace todo en una transacción y, con un DTE certificado fuera de plazo, emite la nota de crédito por el total. También `POST /facturas/:id/anular/simular`, que responde el plan del paso «Revisar» (qué pasa con cada pago y cada factura, el camino en la SAT y el servicio) sin cambiar nada. Errores 409 y 422 con su `type`. Hoy responde 409 `factura_con_pagos`. Permisos nuevos: `pagos.desaplicar` y `pagos.reasignar`.
+3. **Desaplicar y reasignar pagos:** que una parte de un pago pase a saldo a favor (Anticipos) o a otra factura del mismo cliente y empresa, con su asiento y su evento (`pago.reasignado`, nuevo en el catálogo).
+4. **Enviar la factura:** `POST /facturas/:id/enviar` (correo, y WhatsApp por Iris), que manda el PDF de la SAT, el aviso de cobro o el recibo según el caso, y un PDF único `GET /facturas/:id/pdf`.
+5. **Lista de facturas:** filtro `sat` (`por_resolver`, `certificada`, `no_fiscal`…) y conteos por pestaña.
+6. **Promesa desde el servicio:** ya existe (`POST /promesas`, `/promesas/simular`). Nueva factura del servicio: ya existe (`GET /servicios/:id/periodos-facturables`, `POST /servicios/:id/facturas-periodo`). No piden API nueva.
+7. **Empresa:** `GET /empresas/:id/configuracion` con el estado de cada sección (completa, falta u opcional, y qué falta). Marca `agente_retencion_iva` con `vigente_desde` y `resolucion` (A3 ya la está agregando). La frase tipo 2 en `GET /fiscal/frases` con su origen (`agente_retencion`).
+
+Preguntas para el PM (cada una con la recomendación):
+
+1. **¿Dos etiquetas por factura (Cobro y SAT), con la de la SAT en gris cuando todo está bien?** Recomendación: sí. Se ve de un vistazo qué falta cobrar y qué falta arreglar en la SAT, sin llenar la lista de colores.
+2. **Al anular una factura pagada, ¿qué opción viene marcada?** Recomendación: «Dejar como saldo a favor del cliente». No mueve efectivo, no descuadra la caja y el dinero se usa solo en la próxima factura.
+3. **¿Quién puede elegir «Devolver el dinero: anular el pago»?** Recomendación: solo quien tiene el permiso de anular pagos (contabilidad y admin de fábrica). Un cajero no anula facturas.
+4. **Si ya pasó el plazo de la SAT para anular, ¿se hace la nota de crédito en el mismo paso?** Recomendación: sí, con el botón «Anular con nota de crédito», sin mandar a otra pantalla.
+5. **¿Agregamos «Enviar al cliente» (correo y WhatsApp) en la factura?** Recomendación: sí. Necesita API nueva (pedido 4).
+6. **«Nueva factura» en el servicio = la mensualidad que toca, y «Otro cargo» aparte.** ¿De acuerdo con que «Cambiar plan» y «Suspender» pasen a «Más»? Recomendación: sí. Cambiar plan sigue en la tarjeta del plan.
+7. **Empresa: ¿una página con secciones y avance, y el asistente solo para una empresa nueva?** Recomendación: sí. Cuentas bancarias y Cajas y efectivo entran a la empresa y salen de «Facturación y cobro».
+8. **Agente de retención del IVA: ¿pedimos la fecha de la resolución y, opcional, su número?** Recomendación: fecha obligatoria (desde cuándo lleva la frase) y número opcional.

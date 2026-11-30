@@ -1360,6 +1360,106 @@
       "w": 390,
       "x": 1520,
       "y": 6000
+    },
+    "PlanFacturaEstados.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "factura_servicio_empresa",
+      "title": "1 · Facturas: estado de cobro y estado SAT juntos (lista, vista rápida de una rechazada, cómo se leen y tabla de estados) (interactiva, claro/oscuro)",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "PlanFacturaEstadosMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "factura_servicio_empresa",
+      "title": "1 · Facturas · teléfono",
+      "w": 390,
+      "x": 1520,
+      "y": 0
+    },
+    "PlanFacturaAcciones.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "factura_servicio_empresa",
+      "title": "2 · Factura: barra de acciones según su estado y los permisos (vencida, pagada, rechazada, recibo, anulada; contabilidad o cajero) (interactiva, claro/oscuro)",
+      "w": 1440,
+      "x": 0,
+      "y": 1200
+    },
+    "PlanFacturaAccionesMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "factura_servicio_empresa",
+      "title": "2 · Factura · teléfono",
+      "w": 390,
+      "x": 1520,
+      "y": 1200
+    },
+    "PlanFacturaAnular.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "factura_servicio_empresa",
+      "title": "3 · «Anular factura» guiado: motivo, qué pasa con el pago (saldo a favor, otra factura o devolver), revisar, hecho, fuera de plazo y ya no se puede (interactiva, claro/oscuro)",
+      "w": 1440,
+      "x": 0,
+      "y": 2400
+    },
+    "PlanFacturaAnularMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "factura_servicio_empresa",
+      "title": "3 · «Anular factura» guiado · teléfono",
+      "w": 390,
+      "x": 1520,
+      "y": 2400
+    },
+    "PlanServicioAcciones.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "factura_servicio_empresa",
+      "title": "4 · Ficha del servicio: Cobrar, Nueva factura (la mensualidad del servicio) y Promesa de pago; debe, al día y suspendido (interactiva, claro/oscuro)",
+      "w": 1440,
+      "x": 0,
+      "y": 3600
+    },
+    "PlanServicioAccionesMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "factura_servicio_empresa",
+      "title": "4 · Ficha del servicio · teléfono",
+      "w": 390,
+      "x": 1520,
+      "y": 3600
+    },
+    "PlanEmpresaConfig.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "factura_servicio_empresa",
+      "title": "5 · Empresa en un solo lugar: secciones con su estado, «Lista para facturar», agente de retención del IVA y asistente de empresa nueva (interactiva, claro/oscuro)",
+      "w": 1440,
+      "x": 0,
+      "y": 4800
+    },
+    "PlanEmpresaConfigMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "factura_servicio_empresa",
+      "title": "5 · Empresa en un solo lugar · teléfono",
+      "w": 390,
+      "x": 1520,
+      "y": 4800
     }
   },
   "createdOnFiles": {
@@ -1382,7 +1482,8 @@
     "tituloOper",
     "tituloPend",
     "tituloPortal",
-    "tituloCajasB11"
+    "tituloCajasB11",
+    "tituloFacturaServicioEmpresa"
   ],
   "notes": {
     "titulo": {
@@ -1478,6 +1579,15 @@
       "maxW": 1910,
       "page": "cajas_b11",
       "text": "Cajas sin factura y cajas · aprobada por el PM (30 nov 2026)",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloFacturaServicioEmpresa": {
+      "kind": "title1",
+      "maxW": 1910,
+      "page": "factura_servicio_empresa",
+      "text": "Factura, servicio y empresa · propuesta pendiente de aprobación del PM (30 nov 2026)",
       "w": 240,
       "x": 0,
       "y": -300
@@ -1625,7 +1735,17 @@
     "B11AjustesCajas.dc.html",
     "B11AjustesCajasMovil.dc.html",
     "B11NuevaCaja.dc.html",
-    "B11NuevaCajaMovil.dc.html"
+    "B11NuevaCajaMovil.dc.html",
+    "PlanFacturaEstados.dc.html",
+    "PlanFacturaEstadosMovil.dc.html",
+    "PlanFacturaAcciones.dc.html",
+    "PlanFacturaAccionesMovil.dc.html",
+    "PlanFacturaAnular.dc.html",
+    "PlanFacturaAnularMovil.dc.html",
+    "PlanServicioAcciones.dc.html",
+    "PlanServicioAccionesMovil.dc.html",
+    "PlanEmpresaConfig.dc.html",
+    "PlanEmpresaConfigMovil.dc.html"
   ],
   "pages": [
     {
@@ -1675,6 +1795,10 @@
     {
       "id": "cajas_b11",
       "name": "Cajas sin factura: aprobada"
+    },
+    {
+      "id": "factura_servicio_empresa",
+      "name": "Factura, servicio y empresa: propuesta (pendiente de aprobación)"
     }
   ],
   "title": "Rediseño ArgosIsp"
