@@ -23705,7 +23705,7 @@ export interface components {
             /** @description null: la de fábrica en carta, porque el tipo aún no tiene predeterminada guardada */
             id: number | null;
             /**
-             * @description aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (recibo de un cobro de caja)
+             * @description aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (comprobante de cobro)
              * @enum {string}
              */
             tipo: "aviso_cobro" | "nota_credito" | "recibo_cobro";
@@ -23732,7 +23732,7 @@ export interface components {
         };
         PlantillaDocumentoFabrica: {
             /**
-             * @description aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (recibo de un cobro de caja)
+             * @description aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (comprobante de cobro)
              * @enum {string}
              */
             tipo: "aviso_cobro" | "nota_credito" | "recibo_cobro";
@@ -23748,7 +23748,7 @@ export interface components {
         PlantillaDocumentoResumen: {
             id: number;
             /**
-             * @description aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (recibo de un cobro de caja)
+             * @description aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (comprobante de cobro)
              * @enum {string}
              */
             tipo: "aviso_cobro" | "nota_credito" | "recibo_cobro";
