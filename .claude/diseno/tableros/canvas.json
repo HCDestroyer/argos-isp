@@ -1360,6 +1360,86 @@
       "w": 390,
       "x": 1520,
       "y": 6000
+    },
+    "PlanSmartoltImportarEntrada.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "0 · Por dónde se entra: aviso y «Traer configuración» en la cuenta de SmartOLT (Ajustes › Integraciones)",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "PlanSmartoltImportarEntradaRed.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "0 · Por dónde se entra: Red › Red de acceso › OLT vacía con «Traer de SmartOLT»",
+      "w": 1440,
+      "x": 0,
+      "y": 1200
+    },
+    "PlanSmartoltImportarVer.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "1 · Ver qué hay: SmartOLT frente a Argos (coincide, solo en SmartOLT, distinto, solo en Argos); error 403 y límite 429 (interactiva)",
+      "w": 1440,
+      "x": 0,
+      "y": 2400
+    },
+    "PlanSmartoltImportarElegir.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "2 · Elegir qué traer: casillas por elemento y por grupo; ligar, crear u omitir; VLAN con su router (interactiva)",
+      "w": 1440,
+      "x": 0,
+      "y": 3600
+    },
+    "PlanSmartoltImportarPlanes.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "3 · Perfiles de velocidad ↔ planes: sugerido por velocidad, preset por OLT, crear plan desde un perfil o dejar sin plan (interactiva)",
+      "w": 1440,
+      "x": 0,
+      "y": 4800
+    },
+    "PlanSmartoltImportarConfirmar.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "4 · Revisar y confirmar: se crea, se liga, se omite; nada se borra; 409 si cambió desde la lectura (interactiva)",
+      "w": 1440,
+      "x": 0,
+      "y": 6000
+    },
+    "PlanSmartoltImportarResultado.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "5 · Resultado: hecho, falló y omitido; reintentar lo que falló; en curso y todo bien (interactiva)",
+      "w": 1440,
+      "x": 0,
+      "y": 7200
+    },
+    "PlanSmartoltImportarMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "1–5 · Traer configuración de SmartOLT · teléfono (estado p = 1…5)",
+      "w": 390,
+      "x": 1520,
+      "y": 2400
     }
   },
   "createdOnFiles": {
@@ -1382,7 +1462,8 @@
     "tituloOper",
     "tituloPend",
     "tituloPortal",
-    "tituloCajasB11"
+    "tituloCajasB11",
+    "tituloSmartoltImportar"
   ],
   "notes": {
     "titulo": {
@@ -1478,6 +1559,15 @@
       "maxW": 1910,
       "page": "cajas_b11",
       "text": "Cajas sin factura y cajas · aprobada por el PM (30 nov 2026)",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloSmartoltImportar": {
+      "kind": "title1",
+      "maxW": 1910,
+      "page": "smartolt_importar",
+      "text": "SmartOLT: traer configuración a Argos · pendiente de aprobación del PM (30 nov 2026)",
       "w": 240,
       "x": 0,
       "y": -300
@@ -1625,7 +1715,15 @@
     "B11AjustesCajas.dc.html",
     "B11AjustesCajasMovil.dc.html",
     "B11NuevaCaja.dc.html",
-    "B11NuevaCajaMovil.dc.html"
+    "B11NuevaCajaMovil.dc.html",
+    "PlanSmartoltImportarEntrada.dc.html",
+    "PlanSmartoltImportarEntradaRed.dc.html",
+    "PlanSmartoltImportarVer.dc.html",
+    "PlanSmartoltImportarElegir.dc.html",
+    "PlanSmartoltImportarPlanes.dc.html",
+    "PlanSmartoltImportarConfirmar.dc.html",
+    "PlanSmartoltImportarResultado.dc.html",
+    "PlanSmartoltImportarMovil.dc.html"
   ],
   "pages": [
     {
@@ -1675,6 +1773,10 @@
     {
       "id": "cajas_b11",
       "name": "Cajas sin factura: aprobada"
+    },
+    {
+      "id": "smartolt_importar",
+      "name": "SmartOLT: traer configuración (pendiente de aprobación)"
     }
   ],
   "title": "Rediseño ArgosIsp"

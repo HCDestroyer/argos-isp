@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>SmartOLT: traer configuración · teléfono (los 5 pasos)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#0F172A}
+a{color:#4338CA}a:hover{color:#3730A3}
+.isla{background:#fff;border:1px solid #E6E8F0;box-shadow:0 10px 30px rgba(15,23,42,.08)}
+.f{background:#fff;border:1px solid #E6E8F0;box-shadow:0 6px 18px rgba(15,23,42,.08)}
+.rail{width:56px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px;border-radius:12px;color:#64748B;font-size:10px;font-weight:600;text-decoration:none;cursor:pointer}
+.rail.on{background:#EEF2FF;color:#4338CA}
+.ci{position:relative;width:42px;height:42px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;color:#475569;cursor:pointer;box-sizing:border-box}
+.pt{position:absolute;top:9px;right:9px;width:8px;height:8px;border-radius:999px;border:2px solid #fff}
+.pi{display:inline-flex;align-items:center;gap:7px;height:42px;padding:0 16px;border-radius:999px;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer;box-sizing:border-box}
+.card{background:#fff;border:1px solid #E6E8F0;border-radius:16px}
+.btn{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:9px 16px;font-weight:600;font-size:13px;border:1px solid transparent;cursor:pointer;font-family:inherit;white-space:nowrap}
+.btn.p{background:#4F46E5;color:#fff;box-shadow:0 6px 16px rgba(79,70,229,.3)}
+.btn.v{background:#16A34A;color:#fff}
+.btn.o{background:#fff;color:#334155;border-color:#E2E8F0}
+.btn.g{background:transparent;color:#475569}
+.ib{width:32px;height:32px;border-radius:9px;border:0;background:transparent;color:#64748B;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.ib:hover{background:#F1F5F9;color:#0F172A}
+.av{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:0 0 auto}
+.th{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B;text-align:left;padding:11px 16px;background:#F8FAFC}
+.td{padding:12px 16px;border-top:1px solid #F1F5F9;font-size:14px;vertical-align:middle}
+tr.fila{cursor:pointer}tr.fila:hover td{background:#FAFAFF}tr.sel td{background:#EEF2FF}
+.b{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.b.ok{background:#DCFCE7;color:#166534}.b.wa{background:#FEF3C7;color:#92400E}.b.er{background:#FEE2E2;color:#B91C1C}.b.in{background:#EEF2FF;color:#3730A3}.b.ne{background:#F1F5F9;color:#475569}
+.num{font-variant-numeric:tabular-nums}
+.r{text-align:right}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.copy{cursor:copy;font-family:ui-monospace,Menlo,monospace;font-size:13px;background:#F1F5F9;border-radius:6px;padding:2px 6px}
+.fc{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;font-size:13px;font-weight:600;color:#475569;cursor:pointer;border:1px solid #E2E8F0;background:#fff}
+.fc.on{background:#4F46E5;color:#fff;border-color:#4F46E5}
+.fc .c{font-size:11px;border-radius:999px;padding:0 6px;background:#F1F5F9;color:#475569}
+.fc.on .c{background:rgba(255,255,255,.25);color:#fff}
+.kv{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;padding:9px 0;border-top:1px solid #F1F5F9}
+.kv>span:first-child{color:#64748B}
+.mi{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;font-size:14px;color:#334155;cursor:pointer}
+.mi:hover{background:#F1F5F9}
+.mcap{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#94A3B8;padding:8px 10px 4px}
+.tab{display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:999px;font-size:13px;font-weight:600;color:#475569;cursor:pointer;border:0;background:transparent;font-family:inherit}
+.tab:hover{background:#F1F5F9}
+.tab.on{background:#EEF2FF;color:#3730A3}
+.tab .c{font-size:11px;border-radius:999px;padding:0 6px;background:#F1F5F9}
+.tab.on .c{background:#fff}
+.kpi{background:#F8FAFC;border-radius:12px;padding:12px 14px}
+.kpi .l{font-size:12px;color:#64748B;display:flex;align-items:center;gap:6px}
+.kpi b{font-size:20px;display:block;margin-top:2px}
+.sec{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B;margin:0 0 10px}
+.dot{width:8px;height:8px;border-radius:999px;display:inline-block}
+.tl{display:flex;gap:12px;padding:10px 0;border-top:1px solid #F1F5F9;font-size:14px}
+.tl .ic{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+
+.paso{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:14px;cursor:pointer;border:0;background:transparent;font-family:inherit;text-align:left;width:100%}
+.paso:hover{background:#F8FAFC}
+.paso .n{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:#F1F5F9;color:#64748B;font-weight:700;font-size:13px}
+.paso b{font-size:14px;color:#334155;display:block}.paso small{font-size:12px;color:#94A3B8}
+.paso.on{background:#EEF2FF}.paso.on .n{background:#4F46E5;color:#fff;box-shadow:0 6px 14px rgba(79,70,229,.35)}.paso.on b{color:#3730A3}
+.paso.ok .n{background:#DCFCE7;color:#166534}
+.lb{font-size:13px;font-weight:600;color:#334155;display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.lb .req{color:#B91C1C}
+.in{display:flex;align-items:center;gap:8px;border:1px solid #CBD5E1;border-radius:12px;padding:10px 12px;font-size:14px;color:#0F172A;background:#fff;cursor:text;min-height:20px}
+.in.ph{color:#94A3B8}
+.in.sel{cursor:pointer}.in.sel::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid #94A3B8;border-bottom:2px solid #94A3B8;transform:rotate(45deg) translateY(-2px)}
+.in.auto{background:#F8FAFC;border-style:dashed;cursor:default}
+.ay{font-size:12px;color:#64748B;margin-top:5px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.op{border:1.5px solid #E2E8F0;border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:flex-start;cursor:pointer;background:#fff}
+.op.on{border-color:#4F46E5;background:#EEF2FF;box-shadow:0 0 0 3px rgba(79,70,229,.12)}
+.op .rd{width:16px;height:16px;border-radius:999px;border:2px solid #CBD5E1;flex:0 0 auto;margin-top:2px}
+.op.on .rd{border:5px solid #4F46E5}
+.plan{border:1.5px solid #E2E8F0;border-radius:16px;padding:14px;cursor:pointer;background:#fff;display:flex;flex-direction:column;gap:4px}
+.plan.on{border-color:#4F46E5;box-shadow:0 0 0 3px rgba(79,70,229,.12)}
+.plan b{font-size:20px}
+.tit{font-size:18px;font-weight:700;margin:0}
+.subt{font-size:13px;color:#64748B;margin:2px 0 0}
+.res{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:7px 0;border-top:1px solid #F1F5F9}
+.res span:first-child{color:#64748B}
+.pc{display:inline-flex;align-items:center;gap:8px;border:0;background:transparent;font-family:inherit;font-size:13px;font-weight:600;color:#64748B;cursor:pointer;padding:4px 6px;border-radius:999px;white-space:nowrap}
+.pc .n{width:24px;height:24px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;background:#F1F5F9;color:#64748B;font-size:12px;font-weight:700}
+.pc.on{color:#3730A3}.pc.on .n{background:#4F46E5;color:#fff;box-shadow:0 0 0 4px #E0E7FF}
+.pc.ok{color:#166534}.pc.ok .n{background:#DCFCE7;color:#166534}
+.ln{flex:1;height:2px;border-radius:2px;background:#E2E8F0;min-width:24px}.ln.ok{background:#86EFAC}.ln.fin{display:none}
+.ok-note{display:flex;gap:8px;align-items:center;font-size:12px;color:#166534;background:#F0FDF4;border-radius:10px;padding:8px 10px}
+.tg{display:inline-flex;align-items:center}.tg i{width:44px;height:26px;border-radius:999px;background:#CBD5E1;position:relative;display:inline-block}.tg i::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}.tg.on i{background:#16A34A}.tg.on i::after{left:21px}html,body{height:100%;overflow:hidden}
+*{box-sizing:border-box}
+button{font-family:inherit}
+.segb{display:inline-flex;gap:4px;padding:4px;background:#F1F5F9;border-radius:14px;max-width:100%;overflow:auto}
+.ts{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:10px;font-size:13px;font-weight:600;color:#64748B;cursor:pointer;border:0;background:transparent;white-space:nowrap}
+.ts.on{background:#fff;color:#4338CA;box-shadow:0 2px 8px rgba(15,23,42,.12)}
+.ts .c{font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px;background:#E2E8F0;color:#475569}
+.ts .c.rj{background:#FEE2E2;color:#B91C1C}
+.migas{font-size:13px;color:#64748B;display:flex;align-items:center;gap:6px;height:22px;flex:0 0 auto}
+.migas b{color:#0F172A;font-weight:600}
+.h1{font-size:22px;font-weight:700;margin:0;letter-spacing:-.01em}
+.sub{font-size:13px;color:#64748B}
+.busca{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:999px;border:1px solid #E2E8F0;background:#fff;color:#94A3B8;font-size:13px;cursor:text}
+.selp{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:999px;border:1px solid #E2E8F0;background:#fff;color:#334155;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.lh{display:grid;gap:12px;padding:9px 18px;background:#F8FAFC;border-top:1px solid #EEF0F5;border-bottom:1px solid #EEF0F5;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B;align-items:center}
+.lr{display:grid;gap:12px;padding:12px 18px;border-bottom:1px solid #F1F5F9;align-items:center;font-size:13px;cursor:pointer;min-width:0}
+.lr:hover{background:#FAFAFF}.lr.on{background:#F5F7FF;box-shadow:inset 3px 0 0 #4F46E5}
+.lr>*{min-width:0}
+.el{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m2{font-size:12px;color:#64748B}
+.bar{display:block;height:6px;border-radius:999px;background:#EEF0F5;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:999px;background:#4F46E5}
+.ico{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.ico.ok{background:#DCFCE7;color:#166534}.ico.wa{background:#FEF3C7;color:#92400E}.ico.er{background:#FEE2E2;color:#B91C1C}.ico.ne{background:#F1F5F9;color:#64748B}.ico.nf{background:#EEF2FF;color:#4338CA}.ico.cy{background:#CFFAFE;color:#0E7490}
+.av2{display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:14px;font-size:13px}
+.av2.wa{background:#FFFBEB;border:1px solid #FDE68A;color:#92400E}.av2.er{background:#FEF2F2;border:1px solid #FECACA;color:#991B1B}.av2.nf{background:#EEF2FF;border:1px solid #C7D2FE;color:#3730A3}.av2.ok{background:#F0FDF4;border:1px solid #BBF7D0;color:#166534}
+.lnk{border:0;background:transparent;color:#4338CA;font-weight:600;font-size:13px;cursor:pointer;padding:0;white-space:nowrap}
+.sc{overflow:auto;min-height:0}
+.nota{position:absolute;right:28px;bottom:28px;width:360px;background:#0F172A;color:#E2E8F0;border-radius:16px;padding:14px 16px;font-size:12.5px;line-height:1.5;box-shadow:0 20px 40px rgba(15,23,42,.3);z-index:6}
+.nota b{color:#fff}
+.b.nf{background:#EEF2FF;color:#3730A3}.b.cy{background:#CFFAFE;color:#0E7490}
+.nuevo{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#0E7490;background:#CFFAFE;border-radius:999px;padding:2px 7px}
+
+.pan{display:flex;flex-direction:column;min-height:0;overflow:hidden;border-radius:20px}
+.ph2{padding:14px 18px;border-bottom:1px solid #F1F5F9;display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.pf{padding:12px 18px;border-top:1px solid #F1F5F9;display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.kv2{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;padding:8px 0;border-top:1px solid #F1F5F9}
+.kv2:first-child{border-top:0}
+.kv2>span:first-child{color:#64748B;flex:0 0 auto}
+.kv2>*:last-child{text-align:right;min-width:0}
+.cd{background:#fff;border:1px solid #E6E8F0;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;min-width:0}
+.cdh{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B;margin-bottom:8px}
+.cdh .lnk{margin-left:auto;text-transform:none;letter-spacing:0}
+.btn.r{background:#fff;color:#B91C1C;border-color:#FECACA}
+.btn.rr{background:#B91C1C;color:#fff}
+.btn.sm{padding:6px 12px;font-size:12.5px}
+.velo{position:absolute;inset:0;background:rgba(15,23,42,.45);z-index:8}
+.dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:22px;padding:22px;z-index:9;flex-direction:column;gap:12px;max-height:88%;overflow:auto}
+.dest{border:2px solid #4F46E5;border-radius:14px;padding:10px 14px;background:#fff;box-shadow:0 0 0 4px rgba(79,70,229,.12);font-size:22px;font-weight:700;display:flex;align-items:center;gap:8px}
+.sn{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;font-size:13.5px;font-weight:600;color:#475569;cursor:pointer;text-decoration:none}
+.sn:hover{background:#F8FAFC}.sn.on{background:#EEF2FF;color:#3730A3}
+.sn small{display:block;font-weight:500;font-size:11.5px;color:#94A3B8}
+.cod{font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.6;background:#0F172A;color:#CBD5E1;border-radius:14px;padding:14px;overflow:auto;white-space:pre}
+.cod em{color:#67E8F9;font-style:normal}.cod u{color:#FCD34D;text-decoration:none}
+.tk80{width:302px;background:#fff;border:1px solid #E2E8F0;box-shadow:0 12px 30px rgba(15,23,42,.14);padding:16px 14px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.5;color:#0F172A}
+.tk80 hr{border:0;border-top:1px dashed #94A3B8;margin:7px 0}
+.tk80 .fl{display:flex;justify-content:space-between;gap:8px}
+.rd2{width:18px;height:18px;border-radius:999px;border:2px solid #CBD5E1;flex:0 0 auto;box-sizing:border-box}
+.rd2.on{border:5.5px solid #4F46E5}
+.ck2{width:20px;height:20px;border-radius:6px;border:2px solid #CBD5E1;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;color:#fff;box-sizing:border-box}
+.ck2.on{background:#4F46E5;border-color:#4F46E5}
+.dfa{background:#FEE2E2;color:#991B1B;border-radius:6px;padding:1px 6px;text-decoration:line-through}
+.dfb{background:#DCFCE7;color:#166534;border-radius:6px;padding:1px 6px}
+.rap{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:10px;border:1px solid #E2E8F0;background:#fff;font-weight:600;font-size:13px;cursor:pointer}
+.mbar{flex:0 0 auto;display:flex;gap:8px;padding:10px 12px 14px;background:#fff;border-top:1px solid #E6E8F0}
+.mbar .btn{flex:1;justify-content:center;padding:13px 10px;font-size:14px}
+
+.tema{position:absolute;inset:0}
+.tema.movil{background:#fff}.tema.movil.osc{background:#0B0F1A}
+.osc .mbar,.osc nav[style*="border-top:1px solid #E6E8F0"]{background:#121A2B!important;border-color:#1E2638!important}
+.osc{background:radial-gradient(1200px 500px at 20% -10%,#1B1F45 0%,transparent 60%),radial-gradient(900px 400px at 100% 0%,#0B2A33 0%,transparent 55%),#0B0F1A;color:#E2E8F0}
+.osc .isla,.osc .f,.osc .card,.osc .cd,.osc .tk80{background:#121A2B!important;border-color:#1E2638!important;box-shadow:0 10px 30px rgba(0,0,0,.35)!important}
+.osc [style*="background:#fff"]{background:#121A2B!important}
+.osc [style*="background:#F8FAFC"],.osc [style*="background:#FAFBFE"],.osc [style*="background:#FCFCFE"],.osc [style*="background:#F1F5F9"],.osc .lh,.osc .kpi,.osc .segb,.osc .gr{background:#0F1524!important}
+.osc [style*="#F1F5F9"],.osc [style*="#E6E8F0"],.osc [style*="#E2E8F0"],.osc [style*="#EEF0F5"],.osc [style*="#CBD5E1"]{border-color:#1E2638!important}
+.osc [style*="color:#0F172A"],.osc [style*="color:#334155"]{color:#E2E8F0!important}
+.osc .h1,.osc b{color:#F1F5F9}
+.osc .m2,.osc .sub,.osc .migas,.osc .ay,.osc .th,.osc .sec,.osc .cdh,.osc .lb,.osc .kv2>span:first-child,.osc .kv>span:first-child{color:#94A3B8!important}
+.osc .migas b{color:#E2E8F0}
+.osc a,.osc .lnk{color:#A5B4FC}
+.osc .rail{color:#94A3B8}.osc .rail.on{background:rgba(129,140,248,.16);color:#C7D2FE}
+.osc .ci,.osc .ib{color:#CBD5E1}.osc .ib:hover{background:#1E2638}
+.osc .pt{border-color:#121A2B}
+.osc .btn.p{background:#818CF8;color:#0B0F1A;box-shadow:none}
+.osc .btn.o{background:transparent!important;color:#CBD5E1;border-color:#2A3550!important}
+.osc .btn.g{color:#CBD5E1}
+.osc .btn.v{background:#22C55E;color:#052E16}
+.osc .btn.r{background:transparent!important;color:#FCA5A5;border-color:#7F1D1D!important}
+.osc .btn.rr{background:#F87171;color:#1F0A0A}
+.osc .ts{color:#94A3B8}.osc .ts.on{background:#1E2638!important;color:#C7D2FE;box-shadow:none}
+.osc .ts .c{background:#1E2638;color:#CBD5E1}.osc .ts .c.rj{background:rgba(248,113,113,.18);color:#FCA5A5}
+.osc .in,.osc .busca,.osc .selp,.osc .fc,.osc .op,.osc .rap,.osc .pillf,.osc .opb{background:#0F1524!important;border-color:#2A3550!important;color:#E2E8F0}
+.osc .in.ph,.osc .busca{color:#64748B}
+.osc .in.auto{background:#121A2B!important}
+.osc .fc.on{background:#818CF8!important;color:#0B0F1A;border-color:#818CF8!important}
+.osc .op.on,.osc .opb.on{background:rgba(129,140,248,.14)!important;border-color:#818CF8!important}
+.osc .lr{border-color:#1A2235}.osc .lr:hover{background:#161E31}.osc .lr.on{background:#18213A;box-shadow:inset 3px 0 0 #818CF8}
+.osc .kv2,.osc .kv,.osc .tl{border-color:#1A2235}
+.osc .b.ok{background:rgba(34,197,94,.16);color:#86EFAC}.osc .b.wa{background:rgba(245,158,11,.16);color:#FCD34D}
+.osc .b.er{background:rgba(248,113,113,.16);color:#FCA5A5}.osc .b.in,.osc .b.nf{background:rgba(129,140,248,.18);color:#C7D2FE}
+.osc .b.ne{background:#1E2638;color:#CBD5E1}.osc .b.cy{background:rgba(34,211,238,.14);color:#67E8F9}
+.osc .ico.ok{background:rgba(34,197,94,.16);color:#86EFAC}.osc .ico.wa{background:rgba(245,158,11,.16);color:#FCD34D}
+.osc .ico.er{background:rgba(248,113,113,.16);color:#FCA5A5}.osc .ico.ne{background:#1E2638;color:#CBD5E1}
+.osc .ico.nf{background:rgba(129,140,248,.18);color:#C7D2FE}.osc .ico.cy{background:rgba(34,211,238,.14);color:#67E8F9}
+.osc .av2.wa{background:rgba(245,158,11,.10);border-color:rgba(245,158,11,.35);color:#FCD34D}
+.osc .av2.er{background:rgba(248,113,113,.10);border-color:rgba(248,113,113,.35);color:#FCA5A5}
+.osc .av2.nf{background:rgba(129,140,248,.10);border-color:rgba(129,140,248,.35);color:#C7D2FE}
+.osc .av2.ok{background:rgba(34,197,94,.10);border-color:rgba(34,197,94,.35);color:#86EFAC}
+.osc .av2 b{color:inherit}
+.osc .copy,.osc .cmdp{background:#1E2638;color:#E2E8F0}
+.osc .tg i{background:#334155}.osc .tg.on i{background:#22C55E}
+.osc .ck2,.osc .rd2{border-color:#475569}.osc .ck2.on{background:#818CF8;border-color:#818CF8}.osc .rd2.on{border-color:#818CF8}
+.osc .dest{background:#0F1524;border-color:#818CF8;color:#F1F5F9;box-shadow:0 0 0 4px rgba(129,140,248,.18)}
+.osc .velo{background:rgba(2,6,23,.65)}
+.osc .bar{background:#1E2638}
+.osc .nuevo{background:rgba(34,211,238,.14);color:#67E8F9}
+.osc .mi{color:#CBD5E1}.osc .mi:hover{background:#1E2638}
+.osc .sn{color:#CBD5E1}.osc .sn.on{background:rgba(129,140,248,.16);color:#C7D2FE}
+.osc .dot.vv{box-shadow:0 0 0 4px rgba(34,197,94,.18)!important}
+
+.kt{background:#fff;border:1px solid #E6E8F0;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;position:relative}
+.kt .kl{font-size:12.5px;color:#64748B;display:flex;align-items:center;gap:6px;font-weight:600}
+.kt .kv{font-size:23px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kt .ks{font-size:12px;color:#64748B;display:flex;align-items:center;gap:6px}
+.q{width:20px;height:20px;border-radius:999px;border:1.5px solid #CBD5E1;color:#64748B;background:#fff;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;cursor:help;margin-left:auto;flex:0 0 auto;padding:0}
+.q.on{background:#4F46E5;border-color:#4F46E5;color:#fff}
+.pop{position:absolute;z-index:11;width:330px;border-radius:16px;padding:14px 16px;font-size:13px;line-height:1.5;display:flex;flex-direction:column;gap:8px}
+.pop h4{margin:0;font-size:14px}.pop .pl{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B}
+.pop .tec{font-size:12px;color:#64748B;border-top:1px solid #F1F5F9;padding-top:8px}
+.stp{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;cursor:pointer}
+.stp:hover{background:#F8FAFC}.stp.on{background:#EEF2FF}
+.stp .n{width:28px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-weight:700;font-size:12.5px;background:#F1F5F9;color:#64748B}
+.stp.ok .n{background:#DCFCE7;color:#166534}.stp.on .n{background:#4F46E5;color:#fff}.stp.wa .n{background:#FEF3C7;color:#92400E}
+.stp b{font-size:13.5px;display:block}.stp small{font-size:12px;color:#64748B;display:block}
+.tar{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid #F1F5F9}
+.tar:first-child{border-top:0}
+.cnt{min-width:30px;height:30px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;padding:0 8px}
+.cr{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px;border-radius:14px;border:1px solid #E6E8F0;background:#fff;font-size:13px;font-weight:600;cursor:pointer;flex:1;min-width:0;text-align:left;font-family:inherit}
+.cr small{font-weight:500;color:#64748B;font-size:11.5px}
+.bl{display:grid;grid-template-columns:20px 64px minmax(0,1fr) 96px 150px;gap:10px;align-items:center;padding:11px 16px;border-bottom:1px solid #F1F5F9;font-size:13px;cursor:pointer}
+.bl.on{background:#F5F7FF;box-shadow:inset 3px 0 0 #4F46E5}
+.sug{border:1.5px solid #E2E8F0;border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:13px;cursor:pointer}
+.sug.on{border-color:#4F46E5;background:#EEF2FF}
+.pasos{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.osc .kt,.osc .cr,.osc .sug,.osc .pop{background:#121A2B!important;border-color:#1E2638!important;color:#E2E8F0}
+.osc .kt .kv,.osc .stp b,.osc .cr,.osc .pop h4{color:#F1F5F9}
+.osc .kt .kl,.osc .kt .ks,.osc .stp small,.osc .cr small,.osc .pop .pl,.osc .pop .tec{color:#94A3B8!important;border-color:#1E2638}
+.osc .q{background:#0F1524;border-color:#2A3550;color:#CBD5E1}.osc .q.on{background:#818CF8;border-color:#818CF8;color:#0B0F1A}
+.osc .stp:hover{background:#161E31}.osc .stp.on,.osc .sug.on,.osc .bl.on{background:rgba(129,140,248,.14)!important;border-color:#818CF8}
+.osc .stp .n{background:#1E2638;color:#CBD5E1}.osc .stp.on .n{background:#818CF8;color:#0B0F1A}.osc .stp.ok .n{background:rgba(34,197,94,.16);color:#86EFAC}.osc .stp.wa .n{background:rgba(245,158,11,.16);color:#FCD34D}
+.osc .tar,.osc .bl{border-color:#1A2235}
+
+.sc>*{flex-shrink:0}
+.ck2.dis{background:#E2E8F0;border-color:#E2E8F0}
+.sgm{display:inline-flex;gap:2px;padding:3px;background:#F1F5F9;border-radius:11px}
+.sgm span{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:600;color:#64748B;white-space:nowrap;cursor:pointer}
+.sgm span.on{background:#fff;color:#4338CA;box-shadow:0 1px 4px rgba(15,23,42,.12)}
+.sgm span.off{opacity:.45;cursor:not-allowed}
+.gh{display:flex;align-items:center;gap:10px;padding:10px 18px;background:#FAFBFE;border-bottom:1px solid #EEF0F5;font-size:13px}
+.gh b{font-size:13.5px}
+.sel2{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:10px;border:1px solid #CBD5E1;background:#fff;font-size:12.5px;font-weight:600;color:#334155;white-space:nowrap;max-width:100%;overflow:hidden}
+.sel2.sug{border-color:#A5B4FC;background:#EEF2FF;color:#3730A3}
+.sel2.fal{border-color:#FCD34D;background:#FFFBEB;color:#92400E}
+.cnt3{display:flex;gap:10px;flex:0 0 auto}
+.cnt3 .kt{padding:10px 14px}.cnt3 .kt .kv{font-size:21px}
+.flecha{color:#94A3B8;display:flex;justify-content:center}
+.dif2{font-size:12px;color:#92400E;margin-top:3px}
+.pr5{display:flex;gap:4px}.pr5 i{flex:1;height:5px;border-radius:999px;background:#E2E8F0}.pr5 i.on{background:#4F46E5}.pr5 i.ok{background:#22C55E}
+.res{display:flex;flex-direction:column;gap:0;min-width:0}
+.res .rl{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #F1F5F9;font-size:13px}
+.res .rl:first-child{border-top:0}
+.pg{height:8px;border-radius:999px;background:#EEF0F5;overflow:hidden}.pg>i{display:block;height:100%;background:#4F46E5;border-radius:999px}
+.mini{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B}
+.osc .ck2.dis{background:#1E2638;border-color:#1E2638}
+.osc .sgm{background:#0F1524}.osc .sgm span{color:#94A3B8}.osc .sgm span.on{background:#1E2638;color:#C7D2FE;box-shadow:none}
+.osc .gh{background:#0F1524!important;border-color:#1A2235}
+.osc .sel2{background:#0F1524;border-color:#2A3550;color:#E2E8F0}
+.osc .sel2.sug{background:rgba(129,140,248,.14);border-color:#818CF8;color:#C7D2FE}
+.osc .sel2.fal{background:rgba(245,158,11,.10);border-color:rgba(245,158,11,.45);color:#FCD34D}
+.osc .dif2{color:#FCD34D}
+.osc .pr5 i{background:#1E2638}.osc .pr5 i.on{background:#818CF8}.osc .pr5 i.ok{background:#22C55E}
+.osc .res .rl{border-color:#1A2235}
+.osc .pg{background:#1E2638}.osc .pg>i{background:#818CF8}
+.osc .mini{color:#94A3B8}
+</style>
+</helmet>
+<div style="width:100%;height:100vh;min-height:560px;background:radial-gradient(1200px 500px at 20% -10%,#E0E7FF 0%,transparent 60%),radial-gradient(900px 400px at 100% 0%,#CFFAFE 0%,transparent 55%),#F4F6FB;position:relative;overflow:hidden">
+<div class="tema movil {{tema}}"><div style="height:100%;display:flex;flex-direction:column;position:relative"><div style="flex:0 0 auto"><header style="display:flex;align-items:center;gap:10px;padding:14px 14px 8px;flex:0 0 auto"><span class="f ci" style="width:38px;height:38px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></span><div style="min-width:0;flex:1"><b style="font-size:17px;display:block" class="el">Traer de SmartOLT</b><span class="m2">{{msub}}</span></div><button class="ib f" style="width:38px;height:38px;border-radius:999px" onClick="{{tTema}}" aria-label="Tema"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button></header><div style="padding:0 14px 10px"><div class="pr5"><i class="{{pr.1}}"></i><i class="{{pr.2}}"></i><i class="{{pr.3}}"></i><i class="{{pr.4}}"></i><i class="{{pr.5}}"></i></div></div></div><div class="sc" style="flex:1;padding:0 12px 12px;display:flex;flex-direction:column;gap:10px"><div style="display:{{p.1.v}};flex-direction:column;gap:10px">
+ <span style="width:100%;height:40px" class="sel2 "><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="6" rx="1.5"/><path d="M7 8h.01M11 8h.01M6 11v4M12 11v6M18 11v4M4 19h4M10 19h4M16 19h4"/></svg><span class="el">Principal · redesdelvalle.smartolt.com</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span style="width:100%;height:40px" class="sel2 "><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01"/></svg><span class="el">Redes del Valle</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+ <div class="m2"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg> Solo lectura: todavía no se cambia nada. Leído hoy 09:12.</div>
+ <section class="cd" style="padding:12px 14px;gap:8px"><div style="display:flex;align-items:center;gap:10px"><span class="ico nf" style="width:32px;height:32px;border-radius:10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="6" rx="1.5"/><path d="M7 8h.01M11 8h.01M6 11v4M12 11v6M18 11v4M4 19h4M10 19h4M16 19h4"/></svg></span><b style="flex:1;font-size:14.5px">OLT</b><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="b ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>1 coincide</span><span class="b cy"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>2 solo en SmartOLT</span><span class="b wa"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v12a3 3 0 0 0 3 3h3M18 20V8a3 3 0 0 0-3-3h-3M9 2 6 5l3 3M15 22l3-3-3-3"/></svg>1 distinto</span></div><div class="m2" style="color:#92400E"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg> OLT-PLAYA-05: suscripción vencida en SmartOLT</div></section><section class="cd" style="padding:12px 14px;gap:8px"><div style="display:flex;align-items:center;gap:10px"><span class="ico nf" style="width:32px;height:32px;border-radius:10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="6" r="3"/><path d="M12 9v4M12 13 6 19M12 13l6 6M12 13v6"/></svg></span><b style="flex:1;font-size:14.5px">Puertos PON</b><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="b ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>6 coinciden</span><span class="b cy"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>8 solo en SmartOLT</span><span class="b wa"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v12a3 3 0 0 0 3 3h3M18 20V8a3 3 0 0 0-3-3h-3M9 2 6 5l3 3M15 22l3-3-3-3"/></svg>2 distintos</span></div></section><section class="cd" style="padding:12px 14px;gap:8px"><div style="display:flex;align-items:center;gap:10px"><span class="ico nf" style="width:32px;height:32px;border-radius:10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><path d="M8 4v4M14 10v4M10 16v4"/></svg></span><b style="flex:1;font-size:14.5px">VLAN</b><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="b ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>2 coinciden</span><span class="b cy"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>3 solo en SmartOLT</span></div><div class="m2">2 de IPTV y gestión: Argos no las usa</div></section><section class="cd" style="padding:12px 14px;gap:8px"><div style="display:flex;align-items:center;gap:10px"><span class="ico nf" style="width:32px;height:32px;border-radius:10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg></span><b style="flex:1;font-size:14.5px">Zonas</b><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="b ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>3 coinciden</span><span class="b cy"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>2 solo en SmartOLT</span><span class="b wa"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v12a3 3 0 0 0 3 3h3M18 20V8a3 3 0 0 0-3-3h-3M9 2 6 5l3 3M15 22l3-3-3-3"/></svg>1 distinto</span></div></section><section class="cd" style="padding:12px 14px;gap:8px"><div style="display:flex;align-items:center;gap:10px"><span class="ico nf" style="width:32px;height:32px;border-radius:10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 14 16 9M4.5 19a9 9 0 1 1 15 0"/></svg></span><b style="flex:1;font-size:14.5px">Velocidades</b><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="b ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>9 coinciden</span><span class="b cy"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>1 solo en SmartOLT</span></div></section>
+ <div class="m2">Solo en Argos: OLT Escuintla y la zona El Tejar. No se tocan.</div>
+</div><div style="display:{{p.2.v}};flex-direction:column;gap:10px">
+ <div class="segb" style="display:flex;width:100%"><button class="ts on" style="flex:1;justify-content:center">OLT 3</button><button class="ts" style="flex:1;justify-content:center">Puertos 10</button><button class="ts" style="flex:1;justify-content:center">VLAN 3</button><button class="ts" style="flex:1;justify-content:center">Zonas 3</button></div>
+ <section class="cd" style="padding:0;overflow:hidden">
+  <div class="gh" style="padding:10px 12px"><span class="ck2 on"><span style="width:9px;height:2px;background:#fff;border-radius:2px"></span></span><b>Todas las OLT</b><span class="m2">3 de 4</span></div>
+  <div style="display:flex;gap:10px;padding:11px 12px;border-bottom:1px solid #F1F5F9;align-items:flex-start"><span class="ck2 on dis"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>OLT-CENTRO-01</b><span class="b ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Coincide</span></div><span class="m2">Ya ligada a OLT Centro</span></div></div><div style="display:flex;gap:10px;padding:11px 12px;border-bottom:1px solid #F1F5F9;align-items:flex-start"><span class="ck2 on "><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>OLT-NORTE-02</b><span class="b wa"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v12a3 3 0 0 0 3 3h3M18 20V8a3 3 0 0 0-3-3h-3M9 2 6 5l3 3M15 22l3-3-3-3"/></svg>Distinto</span></div><span class="m2">ZTE C320 · en Argos ZTE C300</span><span class="sgm"><span class="on"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>Ligar</span><span class=""><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Crear nueva</span><span class=""><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>Omitir</span></span><span class="sel2 sug"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="6" rx="1.5"/><path d="M7 8h.01M11 8h.01M6 11v4M12 11v6M18 11v4M4 19h4M10 19h4M16 19h4"/></svg><span class="el">OLT Norte</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div></div><div style="display:flex;gap:10px;padding:11px 12px;border-bottom:1px solid #F1F5F9;align-items:flex-start"><span class="ck2 on "><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg></span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>OLT-SUR-04</b><span class="b cy"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Solo en SmartOLT</span></div><span class="m2">Huawei MA5683T</span><span class="sgm"><span class="on"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Crear nueva</span><span class=""><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>Omitir</span></span></div></div><div style="display:flex;gap:10px;padding:11px 12px;border-bottom:1px solid #F1F5F9;align-items:flex-start"><span class="ck2  "></span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>OLT-PLAYA-05</b><span class="b cy"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Solo en SmartOLT</span></div><span class="m2">Suscripción vencida en SmartOLT</span><span class="sgm"><span class=""><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Crear nueva</span><span class="on"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>Omitir</span></span></div></div>
+ </section>
+ <div class="m2">Las nuevas se crean en Redes del Valle. OLT Escuintla solo está en Argos: no se toca.</div>
+</div><div style="display:{{p.3.v}};flex-direction:column;gap:10px">
+ <div class="segb" style="display:flex;width:100%"><button class="ts on" style="flex:1;justify-content:center">Tus planes 6</button><button class="ts" style="flex:1;justify-content:center">Sin plan 1</button></div>
+ <section class="cd" style="padding:12px 14px;gap:8px"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">Fibra 50</b><span class="m2 num">50 / 25 Mbps</span></div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="sel2 sug"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="el">50M</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="sel2 sug"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span class="el">25M-UP</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div><div class="m2"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg> Autoriza con «Residencial 50M» en 3 de 3 OLT</div></section><section class="cd" style="padding:12px 14px;gap:8px"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">Fibra 100</b><span class="m2 num">100 / 50 Mbps</span></div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="sel2 sug"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="el">100M</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="sel2 sug"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span class="el">50M-UP</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div><div class="m2">Autoriza con «Residencial 100M» en 2 de 3 OLT</div><div class="m2" style="color:#92400E">OLT-SUR-04 usa su perfil por defecto</div></section><section class="cd" style="padding:12px 14px;gap:8px"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">Empresarial 200</b><span class="m2 num">200 / 100 Mbps</span></div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="sel2 fal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="el">Elegir perfil</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="sel2 sug"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span class="el">100M-UP</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div><div class="m2">Sin perfil de autorización</div><div class="m2" style="color:#92400E">SmartOLT no tiene bajada de 200 Mbps</div></section><section class="cd" style="padding:12px 14px;gap:8px"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">Fibra 25</b><span class="m2 num">25 / 10 Mbps</span></div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="sel2 sug"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="el">25M</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="sel2 sug"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span class="el">10M-UP</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div><div class="m2"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg> Autoriza con «Residencial 25M» en 3 de 3 OLT</div></section>
+ <div class="m2">Antena 5: plan inalámbrico, sin perfil.</div>
+</div><div style="display:{{p.4.v}};flex-direction:column;gap:10px">
+ <section class="cd" style="padding:12px 14px;gap:6px"><div style="display:flex;align-items:center;gap:10px"><span class="ico cy" style="width:32px;height:32px;border-radius:10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><b style="flex:1">Se crea en Argos</b><b class="num" style="font-size:18px">13</b></div><div class="res"><div class="rl"><div style="min-width:0"><b style="font-size:13px;display:block">OLT-SUR-04</b><span class="m2">OLT · Huawei MA5683T · Redes del Valle</span></div></div><div class="rl"><div style="min-width:0"><b style="font-size:13px;display:block">8 puertos PON</b><span class="m2">2 en OLT Centro, 2 en OLT Norte, 4 en OLT-SUR-04</span></div></div><div class="rl"><div style="min-width:0"><b style="font-size:13px;display:block">VLAN 121 en RB-Norte</b><span class="m2">sfp-sfpplus1 · se escribe en el router</span></div></div><div class="rl"><button class="lnk">Ver 2 más</button></div></div></section><section class="cd" style="padding:12px 14px;gap:6px"><div style="display:flex;align-items:center;gap:10px"><span class="ico nf" style="width:32px;height:32px;border-radius:10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg></span><b style="flex:1">Se liga</b><b class="num" style="font-size:18px">10</b></div><div class="res"><div class="rl"><div style="min-width:0"><b style="font-size:13px;display:block">OLT-NORTE-02 → OLT Norte</b><span class="m2">Argos conserva su nombre y modelo</span></div></div><div class="rl"><div style="min-width:0"><b style="font-size:13px;display:block">2 puertos de OLT Norte</b><span class="m2">1/1 → 0/1/1 · 1/2 → 0/1/2</span></div></div><div class="rl"><div style="min-width:0"><b style="font-size:13px;display:block">VLAN 120 → RB-Norte</b><span class="m2">adoptada: Argos no la cambia en el router</span></div></div><div class="rl"><button class="lnk">Ver 2 más</button></div></div></section><section class="cd" style="padding:12px 14px;gap:6px"><div style="display:flex;align-items:center;gap:10px"><span class="ico ne" style="width:32px;height:32px;border-radius:10px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg></span><b style="flex:1">Se omite</b><b class="num" style="font-size:18px">6</b></div><div class="res"><div class="rl"><div style="min-width:0"><b style="font-size:13px;display:block">OLT-PLAYA-05 y sus puertos</b><span class="m2">suscripción vencida en SmartOLT</span></div></div><div class="rl"><div style="min-width:0"><b style="font-size:13px;display:block">VLAN 130</b><span class="m2">falta elegir el router</span></div></div><div class="rl"><div style="min-width:0"><b style="font-size:13px;display:block">VLAN 900 y 4000</b><span class="m2">IPTV y gestión: Argos no las usa</span></div></div><div class="rl"><button class="lnk">Ver 1 más</button></div></div></section>
+ <div class="av2 wa" style="align-items:flex-start"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 17h.01M11 17h.01M12 13V9M8 6a6 6 0 0 1 8 0"/></svg><div>Solo la VLAN 121 se escribe en el MikroTik RB-Norte. No corta sesiones.</div></div>
+ <div class="av2 ok" style="align-items:flex-start"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><div><b>Nada se borra</b> ni en SmartOLT ni en Argos.</div></div>
+</div><div style="display:{{p.5.v}};flex-direction:column;gap:10px">
+ <div style="display:flex;gap:8px"><div class="kt" style="padding:10px 12px"><div class="kl">Hecho</div><div class="kv" style="font-size:20px">21</div></div><div class="kt" style="padding:10px 12px"><div class="kl" style="color:#B91C1C">Falló</div><div class="kv" style="font-size:20px">2</div></div><div class="kt" style="padding:10px 12px"><div class="kl">Omitido</div><div class="kv" style="font-size:20px">6</div></div></div>
+ <section class="cd" style="padding:0;overflow:hidden"><div class="gh" style="padding:10px 12px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#B91C1C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><b>Falló (2)</b></div>
+  <div style="padding:11px 12px;border-bottom:1px solid #F1F5F9"><b>VLAN 121 en RB-Norte</b><div class="m2">El router no respondió (502).</div></div>
+  <div style="padding:11px 12px"><b>Plan Fibra 300</b><div class="m2">Ya existe un plan con ese nombre (409).</div><button class="lnk" style="margin-top:4px">Cambiar nombre</button></div></section>
+ <section class="cd" style="padding:4px 14px"><div class="kv2"><span>OLT</span><span>1 creada · 1 ligada</span></div><div class="kv2"><span>Puertos PON</span><span>8 creados · 2 ligados</span></div><div class="kv2"><span>Zonas</span><span>2 creadas · 1 ligada</span></div></section>
+ <div class="m2"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg> Puedes repetirlo cuando quieras: lo ya traído no se duplica.</div>
+</div></div><div class="mbar" style="display:{{p.1.v}}"><button class="btn o" style="flex:0 0 auto">Cancelar</button><button class="btn p">Elegir qué traer<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
+<div class="mbar" style="display:{{p.2.v}}"><button class="btn o" style="flex:0 0 auto"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button class="btn p">Velocidades y planes<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
+<div class="mbar" style="display:{{p.3.v}}"><button class="btn o" style="flex:0 0 auto"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button class="btn p">Revisar<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>
+<div class="mbar" style="display:{{p.4.v}}"><button class="btn o" style="flex:0 0 auto"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><button class="btn p"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Traer configuración</button></div>
+<div class="mbar" style="display:{{p.5.v}}"><button class="btn o" style="flex:0 0 auto">Listo</button><button class="btn p"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Reintentar 2</button></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const st = this.state || {};
+const G = {"p": {"ids": ["1", "2", "3", "4", "5"], "def": "1"}};
+const L = {};
+const out = {};
+const cur = (g) => (st[g] === undefined ? G[g].def : st[g]);
+Object.keys(G).forEach((g) => {
+const c = cur(g); const o = {};
+G[g].ids.forEach((id) => { o[id] = { cls: id === c ? 'on' : '', v: id === c ? 'flex' : 'none', b: id === c ? 'block' : 'none', ir: () => this.setState({ [g]: id }) }; });
+out[g] = o; out[g + 'On'] = c !== G[g].def ? 'block' : 'none';
+});
+Object.keys(L).forEach((n) => {
+let rows = L[n].rows;
+if (L[n].por) { const c = cur(L[n].por); rows = rows.filter((r) => c === L[n].todos || String(r.g || '').split(' ').includes(c)); }
+const k = 's_' + n; const s = st[k] === undefined ? L[n].def : st[k];
+out[n] = rows.map((r) => ({ ...r, cls: r.id === s ? 'on' : '', ver: () => this.setState({ [k]: r.id }) }));
+out[n + 'Sel'] = L[n].rows.find((r) => r.id === s) || L[n].rows[0];
+out[n + 'N'] = rows.length;
+out[n + 'Vacio'] = rows.length ? 'none' : 'block';
+});
+out.tema = st.tema === 'osc' ? 'osc' : '';
+out.tTema = () => this.setState({ tema: st.tema === 'osc' ? 'claro' : 'osc' });
+const p = Number(st.p || 1); out.msub = {"1": "Paso 1 de 5 · Ver qué hay", "2": "Paso 2 de 5 · Elegir qué traer", "3": "Paso 3 de 5 · Velocidades y planes", "4": "Paso 4 de 5 · Revisar", "5": "Paso 5 de 5 · Resultado"}[String(p)]; out.pr = {}; [1,2,3,4,5].forEach((k) => { out.pr[k] = k < p ? 'ok' : (k === p ? 'on' : ''); });
+return out;
+}
+}
+</script>
+</body>
+</html>
