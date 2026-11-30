@@ -4299,6 +4299,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fiscal/agente-retenedor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Marca «agente de retención del IVA» de la empresa en una fecha y su historial */
+        get: operations["fiscalAgenteRetenedor"];
+        put?: never;
+        /**
+         * Marcar o desmarcar a la empresa como agente de retención del IVA (designación SAT)
+         * @description Agrega un valor de agente_retencion_iva con su vigencia y la resolución de la SAT (número y fecha opcionales); activo = false termina la designación. Con la marca vigente, la frase tipo 2 escenario 1 «Agente de Retención del IVA» se deriva sola en FACT, NCRE y NDEB y el envío del DTE la exige. 422 sin_cambio, vigencia_en_periodo_bloqueado, fecha_futura (resolucion.fecha); 409 vigencia_duplicada. Emite fiscal.parametros_cambiados y fiscal.config_cambiada (agente_retenedor_iva, frases).
+         */
+        post: operations["fiscalMarcarAgenteRetenedor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fiscal/comparador": {
         parameters: {
             query?: never;
@@ -15211,6 +15232,66 @@ export interface components {
             codigo: "plan_dedicado_asimetrico" | "plan_dedicado_compartido" | "servicio_cliente_cf";
             mensaje: string;
         };
+        AgenteRetenedorIva: {
+            /** @description La empresa es agente de retención del IVA en fecha */
+            activo: boolean;
+            /** Format: date */
+            fecha: string;
+            /**
+             * Format: date
+             * @description Desde cuándo rige el valor vigente (null: nunca se marcó)
+             */
+            desde: string | null;
+            /** @description Resolución de la SAT del valor vigente */
+            resolucion: {
+                numero: string | null;
+                /** Format: date */
+                fecha: string | null;
+            } | null;
+            /** @description Frase que exige la marca en el DTE (se deriva sola) */
+            frase: {
+                tipo_frase: number;
+                escenario: number;
+                texto: string;
+                tipos_dte: string[];
+                confirmar_contador: boolean;
+            };
+            /** @description Valores de la empresa, el más antiguo primero */
+            historial: {
+                valor_id: number | null;
+                activo: boolean;
+                /** Format: date */
+                vigente_desde: string;
+                origen: string;
+                resolucion: {
+                    numero: string | null;
+                    /** Format: date */
+                    fecha: string | null;
+                } | null;
+                motivo: string | null;
+                creado_por: number | null;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+        };
+        AgenteRetenedorMarcado: {
+            empresa_id: number;
+            activo: boolean;
+            /** Format: date */
+            vigente_desde: string;
+            /** @description Lo que regía en vigente_desde antes de esta marca */
+            anterior: boolean;
+            resolucion: {
+                numero: string | null;
+                /** Format: date */
+                fecha: string | null;
+            } | null;
+            /** @description Fila de fiscal.parametros_valores (agente_retencion_iva) */
+            valor_id: number;
+            agente_retenedor_iva: components["schemas"]["AgenteRetenedorIva"];
+            /** @description Frases que aplican desde vigente_desde */
+            frases: components["schemas"]["FraseFiscal"][];
+        };
         AjusteFiscal: {
             id: number;
             empresa_id: number;
@@ -21002,7 +21083,7 @@ export interface components {
             disponibles: number;
         };
         FraseFiscal: {
-            /** @description null en las del régimen (se derivan del régimen vigente) */
+            /** @description null en las derivadas: del régimen vigente o de una designación de la SAT (agente de retención del IVA) */
             id: number | null;
             empresa_id: number;
             clave: string;
@@ -21010,8 +21091,11 @@ export interface components {
             escenario: number | null;
             texto: string;
             tipos_dte: string[];
-            /** @enum {string} */
-            origen: "regimen" | "manual";
+            /**
+             * @description regimen: del régimen vigente; designacion: de la marca de agente de retención del IVA (frase 2-1); manual: fiscal.frases
+             * @enum {string}
+             */
+            origen: "regimen" | "designacion" | "manual";
             activa: boolean;
             /** Format: date */
             vigente_desde: string | null;
@@ -21031,7 +21115,7 @@ export interface components {
             empresa_id: number;
             /** Format: date */
             fecha: string;
-            /** @description Las del régimen vigente y las manuales activas */
+            /** @description Las del régimen vigente, las de las designaciones de la SAT y las manuales activas */
             vigentes: components["schemas"]["FraseFiscal"][];
             /** @description Todas las filas de frases manuales */
             historial: components["schemas"]["FraseFiscal"][];
@@ -22000,6 +22084,8 @@ export interface components {
                 regimenes: string[];
                 fuente: string;
             }[];
+            /** @description Marca «agente de retención del IVA» vigente hoy (null sin localización). La API siempre la envía; opcional en el schema por compatibilidad */
+            agente_retenedor_iva?: components["schemas"]["AgenteRetenedorIva"] | null;
         };
         LocalizacionFiscal: {
             /** @description Versión del paquete, p. ej. gt-2026.1 */
@@ -26629,6 +26715,8 @@ export interface components {
                 regimenes: string[];
                 fuente: string;
             }[];
+            /** @description Marca «agente de retención del IVA» vigente hoy (null sin localización). La API siempre la envía; opcional en el schema por compatibilidad */
+            agente_retenedor_iva?: components["schemas"]["AgenteRetenedorIva"] | null;
             resumen: {
                 empresa_id: number;
                 codigo: string;
@@ -47277,6 +47365,135 @@ export interface operations {
             };
             /** @description Sin el permiso fel.ver */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    fiscalAgenteRetenedor: {
+        parameters: {
+            query?: {
+                /** @description Fecha de vigencia (YYYY-MM-DD); por defecto hoy en Guatemala */
+                fecha?: string;
+                /** @description Empresa; por defecto la activa (X-Empresa-Id) */
+                empresa_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marca vigente e historial */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgenteRetenedorIva"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso fiscal.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    fiscalMarcarAgenteRetenedor: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave única por intento lógico; repetirla devuelve la misma respuesta */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description true (por defecto) marca; false termina la designación desde vigente_desde */
+                    activo?: boolean;
+                    /** Format: date */
+                    vigente_desde: string;
+                    /** @description Resolución de la SAT que designa a la empresa (número y fecha opcionales) */
+                    resolucion?: {
+                        numero?: string | null;
+                        /** Format: date */
+                        fecha?: string | null;
+                    } | null;
+                    motivo?: string | null;
+                    /** @description Empresa; por defecto la activa (X-Empresa-Id) */
+                    empresa_id?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Marca registrada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgenteRetenedorMarcado"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso fiscal.configurar; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Petición idempotente en curso */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

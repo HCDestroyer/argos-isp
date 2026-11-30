@@ -55,6 +55,46 @@ const instalacion = objeto({
     },
 })
 
+const resolucionDesignacion = nulable(objeto({ numero: nulable(texto), fecha: nulable(fecha) }))
+
+export const AgenteRetenedorIva = definirEsquema(
+    'AgenteRetenedorIva',
+    objeto({
+        activo: { ...booleano, description: 'La empresa es agente de retención del IVA en fecha' },
+        fecha,
+        desde: {
+            ...nulable(fecha),
+            description: 'Desde cuándo rige el valor vigente (null: nunca se marcó)',
+        },
+        resolucion: { ...resolucionDesignacion, description: 'Resolución de la SAT del valor vigente' },
+        frase: {
+            ...objeto({
+                tipo_frase: entero,
+                escenario: entero,
+                texto,
+                tipos_dte: lista(texto),
+                confirmar_contador: booleano,
+            }),
+            description: 'Frase que exige la marca en el DTE (se deriva sola)',
+        },
+        historial: {
+            ...lista(
+                objeto({
+                    valor_id: nulable(id),
+                    activo: booleano,
+                    vigente_desde: fecha,
+                    origen: texto,
+                    resolucion: resolucionDesignacion,
+                    motivo: nulable(texto),
+                    creado_por: nulable(id),
+                    created_at: instante,
+                }),
+            ),
+            description: 'Valores de la empresa, el más antiguo primero',
+        },
+    }),
+)
+
 const camposLocalizacionEmpresa = {
     empresa_id: id,
     instalada: {
@@ -78,30 +118,44 @@ const camposLocalizacionEmpresa = {
         ),
         description: 'Catálogo de tipos de DTE de la localización vigente (vacío sin localización)',
     },
+    agente_retenedor_iva: {
+        ...nulable(AgenteRetenedorIva),
+        description:
+            'Marca «agente de retención del IVA» vigente hoy (null sin localización). La API siempre la envía; opcional en el schema por compatibilidad',
+    },
 }
 
-export const LocalizacionEmpresa = definirEsquema('LocalizacionEmpresa', objeto(camposLocalizacionEmpresa))
+/** Campos que la API siempre envía pero que el schema deja opcionales (agregados después). */
+const opcionalesLocalizacion = ['agente_retenedor_iva']
+
+export const LocalizacionEmpresa = definirEsquema(
+    'LocalizacionEmpresa',
+    objeto(camposLocalizacionEmpresa, opcionalesLocalizacion),
+)
 
 export const ResultadoInstalacionFiscal = definirEsquema(
     'ResultadoInstalacionFiscal',
-    objeto({
-        ...camposLocalizacionEmpresa,
-        resumen: objeto({
-            empresa_id: id,
-            codigo: texto,
-            de_codigo: nulable(texto),
-            ya_instalada: {
-                ...booleano,
-                description: 'true: la empresa ya tenía esta versión; no se agregó nada',
-            },
-            cuentas: lista(texto),
-            parametros: lista(texto),
-            valores: lista(objeto({ clave: texto, vigente_desde: fecha, empresa_id: nulable(id) })),
-            impuestos: { ...lista(texto), description: 'codigo@vigente_desde' },
-            establecimientos: lista(id),
-            instalacion_id: nulable(id),
-        }),
-    }),
+    objeto(
+        {
+            ...camposLocalizacionEmpresa,
+            resumen: objeto({
+                empresa_id: id,
+                codigo: texto,
+                de_codigo: nulable(texto),
+                ya_instalada: {
+                    ...booleano,
+                    description: 'true: la empresa ya tenía esta versión; no se agregó nada',
+                },
+                cuentas: lista(texto),
+                parametros: lista(texto),
+                valores: lista(objeto({ clave: texto, vigente_desde: fecha, empresa_id: nulable(id) })),
+                impuestos: { ...lista(texto), description: 'codigo@vigente_desde' },
+                establecimientos: lista(id),
+                instalacion_id: nulable(id),
+            }),
+        },
+        opcionalesLocalizacion,
+    ),
 )
 
 const nivel = enumerado(['empresa', 'instalacion', 'global', 'paquete', 'derivado'])
@@ -261,14 +315,22 @@ export const HistorialImpuestoFiscal = definirEsquema(
 export const FraseFiscal = definirEsquema(
     'FraseFiscal',
     objeto({
-        id: { ...nulable(id), description: 'null en las del régimen (se derivan del régimen vigente)' },
+        id: {
+            ...nulable(id),
+            description:
+                'null en las derivadas: del régimen vigente o de una designación de la SAT (agente de retención del IVA)',
+        },
         empresa_id: id,
         clave: texto,
         tipo_frase: nulable(entero),
         escenario: nulable(entero),
         texto,
         tipos_dte: lista(texto),
-        origen: enumerado(['regimen', 'manual']),
+        origen: {
+            ...enumerado(['regimen', 'designacion', 'manual']),
+            description:
+                'regimen: del régimen vigente; designacion: de la marca de agente de retención del IVA (frase 2-1); manual: fiscal.frases',
+        },
         activa: booleano,
         vigente_desde: nulable(fecha),
         resolucion: nulable(objeto({ numero: texto, fecha })),
@@ -285,7 +347,10 @@ export const FrasesFiscales = definirEsquema(
     objeto({
         empresa_id: id,
         fecha,
-        vigentes: { ...lista(FraseFiscal), description: 'Las del régimen vigente y las manuales activas' },
+        vigentes: {
+            ...lista(FraseFiscal),
+            description: 'Las del régimen vigente, las de las designaciones de la SAT y las manuales activas',
+        },
         historial: { ...lista(FraseFiscal), description: 'Todas las filas de frases manuales' },
     }),
 )
@@ -301,6 +366,20 @@ export const RegimenCambiado = definirEsquema(
         aviso_sat: nulable(objeto({ numero: texto, fecha })),
         valor_id: id,
         frases: lista(FraseFiscal),
+    }),
+)
+
+export const AgenteRetenedorMarcado = definirEsquema(
+    'AgenteRetenedorMarcado',
+    objeto({
+        empresa_id: id,
+        activo: booleano,
+        vigente_desde: fecha,
+        anterior: { ...booleano, description: 'Lo que regía en vigente_desde antes de esta marca' },
+        resolucion: resolucionDesignacion,
+        valor_id: { ...id, description: 'Fila de fiscal.parametros_valores (agente_retencion_iva)' },
+        agente_retenedor_iva: AgenteRetenedorIva,
+        frases: { ...lista(FraseFiscal), description: 'Frases que aplican desde vigente_desde' },
     }),
 )
 
