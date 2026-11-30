@@ -1,6 +1,6 @@
 # Auditoría del sistema visual del panel (30 nov 2026)
 
-Pedida por el PM el 30 nov 2026. **Propuesta, pendiente de aprobación del PM**: nada de esto es regla hasta que la apruebe. Alcance: `apps/web` (Nuxt 4 + Nuxt UI v4) en `main` (`1b504ec1`), corrido con fixtures (`NUXT_PUBLIC_USE_FIXTURES=true`) y comparado con los tableros de `tableros/`.
+Pedida por el PM el 30 nov 2026. **Aprobada por el PM el 30 nov 2026 y fuente de verdad del sistema visual** (las preguntas quedan respondidas con las recomendaciones; antes decía: «nada de esto es regla hasta que la apruebe. Alcance: `apps/web` (Nuxt 4 + Nuxt UI v4) en `main` (`1b504ec1`), corrido con fixtures (`NUXT_PUBLIC_USE_FIXTURES=true`) y comparado con los tableros de `tableros/`.
 
 - Tablero: `tableros/AuditoriaTokens.dc.html` (página «Auditoría visual 30 nov (por aprobar)» de `canvas.json`), generador `generadores/auditoria_1130.py`.
 - Imágenes: `capturas/auditoria-1130/AuditoriaTokens.png` (todo el tablero) y una por sección: `pestanas.png`, `badges.png`, `alertas.png`, `agrupacion.png`, `confirmar.png`.
