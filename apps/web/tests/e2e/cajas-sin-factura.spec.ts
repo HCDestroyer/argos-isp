@@ -22,7 +22,8 @@ test('marcar una caja sin factura y crear una caja chica con encargado', async (
     await pestana(page, /Cajas/)
     const lista = page.locator('[data-prueba="vista-cajas"]')
     await expect(lista).toContainText('Ventanilla interna')
-    await expect(lista.locator('[data-caja="6"]').first()).toContainText('Sin factura')
+    const fila = (id: number) => lista.locator(`tr:has([data-caja="${id}"]), li[data-caja="${id}"]`).filter({ visible: true })
+    await expect(fila(6)).toContainText('Sin factura')
 
     // Configurar la Caja Mixco: sin factura, con la sugerencia y la confirmación.
     if (esTelefono(page)) {
@@ -37,19 +38,25 @@ test('marcar una caja sin factura y crear una caja chica con encargado', async (
     await expect(panel.locator('[data-prueba="aviso-fel"]')).toContainText('tiene la factura electrónica obligatoria')
     await expect(panel.locator('[data-prueba="como-funciona"]')).toContainText('nunca repartida')
     await expect(panel.getByRole('radio', { name: /^Solo estas personas/ })).toBeChecked()
+    // Mixco no tiene cajera: la lista empieza vacía y se agrega a alguien.
+    await panel.locator('[data-prueba="caja-agregar-persona"]').click()
+    await page.getByRole('option', { name: /Carlos Cajero/ }).click()
+    await expect(panel.locator('[data-prueba="caja-personas"]')).toContainText('Carlos Cajero')
     await page.emulateMedia({ colorScheme: 'dark' })
     await panel.locator('[data-prueba="caja-config-guardar"]').click()
     const confirmar = page.getByRole('dialog', { name: '¿Guardar Caja Mixco como caja sin factura?' })
     await expect(confirmar).toContainText('no se podrá cobrar aquí')
     await confirmar.locator('[data-prueba="confirmar-sin-factura-si"]').click()
     await expect(panel).toBeHidden()
-    await expect(lista.locator('[data-caja="3"]').first()).toContainText('Sin factura')
+    await expect(fila(3)).toContainText('Sin factura')
     await page.emulateMedia({ colorScheme: 'light' })
 
     // Nueva caja chica: el encargado es obligatorio (decisión 6).
     await page.locator(esTelefono(page) ? '[data-prueba="movil-nueva-caja"]' : '[data-prueba="nueva-caja"]').click()
     const nueva = page.getByRole('dialog', { name: 'Nueva caja' })
     await nueva.locator('[data-prueba="nueva-caja-nombre"]').fill('Caja chica Zona 4')
+    await nueva.locator('[data-prueba="nueva-caja-empresa"]').click()
+    await page.getByRole('option', { name: 'ArgosNet' }).click()
     await nueva.getByRole('radio', { name: /^Caja chica/ }).click()
     await expect(nueva).toContainText('Encargado')
     await nueva.locator('[data-prueba="crear-caja"]').click()
@@ -102,16 +109,16 @@ test('reporte de cobros sin factura, el recibo anulado y la factura pagada con r
 test('ajustes de cajas y conceptos que no se facturan', async ({ page }) => {
     await entrar(page, 'admin@argos.test')
     await ir(page, 'Cajas y efectivo', /\/configuracion\/cajas/)
-    const pantalla = page.locator('#configuracion-cajas')
+    const pantalla = page.locator('body')
     // Con «Todas las empresas» pide elegir una; con una empresa se ven los ajustes.
     if (await page.locator('[data-prueba="ajustes-cajas-elige-empresa"]').isVisible()) {
-        await pantalla.getByRole('button', { name: 'ArgosNet' }).first().click()
+        await page.getByRole('button', { name: 'ArgosNet', exact: true }).first().click()
     }
     await expect(page.locator('[data-prueba="ajuste-fondo-cobros"]')).toHaveValue('200.00')
     await expect(pantalla).toContainText('No hay tope por gasto')
     await page.locator('[data-prueba="ajuste-fondo-cobros"]').fill('250.00')
     await page.locator('[data-prueba="ajustes-cajas-guardar"]').click()
-    await expect(page.getByText('Ajustes de cajas guardados')).toBeVisible()
+    await expect(page.getByText('Ajustes de cajas guardados').first()).toBeVisible()
 
     await ir(page, 'Conceptos y adicionales', /\/configuracion\/plantillas-conceptos/)
     const conceptos = page.locator('[data-prueba="tabla-conceptos"]')
@@ -119,5 +126,5 @@ test('ajustes de cajas y conceptos que no se facturan', async ({ page }) => {
     await conceptos.locator('[data-concepto="6"]').click()
     const panel = page.getByRole('dialog', { name: 'Editar concepto' })
     await expect(panel.locator('[data-prueba="concepto-no-se-factura"]')).toContainText('Este cargo no se factura.')
-    await expect(panel).toContainText('4.3.01 Ingresos sin factura')
+    await expect(panel.getByLabel('Cuenta de ingreso')).toHaveValue('4.3.01 Ingresos sin factura')
 })

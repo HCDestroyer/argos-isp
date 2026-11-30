@@ -105,10 +105,23 @@ onMounted(() => {
     void cargarCajas()
 })
 
+/** Teléfono (bajo 1024 px): pestañas cortas del tablero B11ReporteRecibosMovil. */
+const telefono = ref(false)
+let consulta: MediaQueryList | null = null
+function medir() {
+    telefono.value = !(consulta?.matches ?? true)
+}
+onMounted(() => {
+    consulta = window.matchMedia('(min-width: 1024px)')
+    medir()
+    consulta.addEventListener('change', medir)
+})
+onBeforeUnmount(() => consulta?.removeEventListener('change', medir))
+
 const pestanas = computed<PestanaConta[]>(() => [
     { label: 'Todos', value: 'todos' },
-    { label: 'Caja sin factura', value: 'caja_sin_factura', icon: 'i-lucide-receipt-text' },
-    { label: 'Cargos que no se facturan', value: 'cargo_no_facturable', icon: 'i-lucide-tag' },
+    { label: 'Caja sin factura', value: 'caja_sin_factura', icon: telefono.value ? undefined : 'i-lucide-receipt-text' },
+    { label: telefono.value ? 'No se factura' : 'Cargos que no se facturan', value: 'cargo_no_facturable', icon: telefono.value ? undefined : 'i-lucide-tag' },
 ])
 
 const rango = computed(() => rangoRecibos(recibos.value))

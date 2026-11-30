@@ -77,7 +77,8 @@ test('el cajero ve solo lo suyo: 2 grupos de 8, sin grupos vacíos', async ({ pa
     await abrirAjustes(page)
     const indice = page.locator('[data-prueba="indice-ajustes"]')
     await expect(indice.locator('[data-grupo-ajustes]')).toHaveCount(2)
-    await expect(indice.locator('[data-ajuste]')).toHaveCount(5)
+    // Con `cajas.ver` también ve Ajustes › Cajas y efectivo (B11), de solo lectura.
+    await expect(indice.locator('[data-ajuste]')).toHaveCount(6)
     await expect(indice.getByRole('link', { name: 'Usuarios', exact: true })).toHaveCount(0)
     await buscador(page).fill('logo')
     await expect(page.locator('[data-prueba="ajustes-sin-resultados"]')).toContainText('Nada coincide con «logo»')
@@ -85,7 +86,7 @@ test('el cajero ve solo lo suyo: 2 grupos de 8, sin grupos vacíos', async ({ pa
     await expect(indice.locator('[data-grupo-ajustes]')).toHaveCount(2)
 })
 
-test('las 29 pantallas de Ajustes mantienen la lista en escritorio y «‹ Ajustes» en el teléfono', async ({ page }) => {
+test('las 30 pantallas de Ajustes mantienen la lista en escritorio y «‹ Ajustes» en el teléfono', async ({ page }) => {
     test.setTimeout(240_000)
     await entrar(page, 'admin@argos.test')
     for (const pagina of SECCIONES_CONFIGURACION.flatMap(seccion => seccion.paginas)) {
