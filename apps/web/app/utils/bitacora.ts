@@ -360,6 +360,11 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'iris.canjear_enlace': 'Iris se conectó con el enlace de Argos',
     'iris.autorizar': 'Conexión con Iris aprobada',
     'iris.informar_contrato': 'Iris informó su versión del contrato',
+    'iris.registrar_capacidades': 'Funciones de Iris actualizadas',
+    'cortes_manuales.solicitar': 'Corte manual de cable pedido a Iris',
+    'cortes_manuales.cancelar': 'Corte manual de cable cancelado',
+    'cortes_manuales.aplicar_estado': 'Iris informó el avance de un corte manual',
+    'cortes_manuales.seguir_servicio': 'Corte manual revisado por cambio de estado del servicio',
     // Contrato Iris 0.6.0 (mensajería, pagos y atención).
     'iris.recibir_webhook': 'Aviso recibido de Iris',
     'iris.revocar_conexion': 'Iris canceló la conexión que no completó',

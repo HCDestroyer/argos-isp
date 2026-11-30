@@ -166,3 +166,27 @@ certificados generados con `openssl`, un ACS por empresa, dos workers sobre la m
 `tests/integraciones/equipos_smartolt_genieacs.spec.ts` (SmartOLT y GenieACS simulados con
 servidores HTTP locales, `equipos_simulado.ts`) y `tests/integraciones/iris_equipos_090.spec.ts`
 (empresa sin integraciones).
+
+## Corte manual de respaldo avisado a Iris (lote T3a; Iris 0.15.0 §13.2)
+
+Argos **solo avisa**; Iris lleva la orden (`corte_catv` / `reconexion_catv`) y Argos guarda el estado
+que devuelve (`cortes_manuales.ts`, tabla `integraciones.cortes_manuales`). Sin cola de cortes.
+
+- **Cuándo:** `ConsumidorCortesManuales` (grupo `cortes_manuales` en `iris:worker`) toma cada
+  `servicio.estado_cambiado` de un servicio con el componente `cable` y llama a
+  `cortes_manuales.seguir_servicio`, que mira el estado **actual** del servicio: `suspendido` → pide el
+  corte si SmartOLT no puede (`sin_onu`: sin equipo con ONU registrada; `instancia_no_operativa`);
+  `activo` o `limitado` → cancela el corte abierto o, si ya está `resuelta`, pide la reconexión. Hasta el
+  lote T3b (CATV por SmartOLT) un servicio con ONU en una instancia operativa no se corta (`sin_respaldo`).
+- **Acciones** (anidadas, no por API): `cortes_manuales.solicitar` (una abierta por servicio y acción;
+  cancela la contraria; `solicitada` con un Iris ≥ 0.15.0 con la marca `corte_manual`, si no `sin_iris`),
+  `cortes_manuales.cancelar` (`sin_iris` → `cancelada`; con Iris, `cancelada_en` y `version` + 1 hasta que
+  Iris confirme `cancelada` o `resuelta`), `cortes_manuales.aplicar_estado` (webhook de Iris; tras un
+  `resuelta`, vuelve a `seguir_servicio`: un corte hecho después de reactivar pide la reconexión) y
+  `cortes_manuales.seguir_servicio`. Todas auditan; diff en `audit.cambios` (`corte_manual`).
+- **Eventos:** emite `servicio.corte_manual_solicitado`, `servicio.corte_manual_cancelado` (con
+  `estado_argos` interno) y `corte_manual.estado_aplicado` (interno). Consume `servicio.estado_cambiado`.
+  Alertas internas (notify): solicitud `sin_iris` y `no_realizada`.
+- **Ficha:** `GET /servicios/:id/cortes-manuales` (`servicios.ver`): las 20 más nuevas con `estado`
+  calculado (`sin_respuesta` a las 24 h de `solicitada_en` sin `en_curso`, no terminal;
+  `cancelacion_pedida` mientras Iris no confirma).

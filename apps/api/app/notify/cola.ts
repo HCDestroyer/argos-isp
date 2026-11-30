@@ -3,6 +3,7 @@ import logger from '@adonisjs/core/services/logger'
 import env from '#start/env'
 import { contextoSistema } from '#shared/contexto'
 import EnviarNotificacion, { type ResultadoEnviar } from '#notify/actions/enviar_notificacion'
+import { releerCapacidadesIris } from '#integraciones/iris/capacidades_iris'
 
 /**
  * Cola BullMQ de envíos (`notify-envios`). Cada job es `{ envioId }` con `jobId = envio-<id>`:
@@ -91,6 +92,9 @@ export async function procesarEnvio(
         contextoSistema('worker', `notify-envio-${job.data.envioId}-${job.attemptsMade + 1}`),
     )
     if (resultado.fallbackId) await cola.encolar([resultado.fallbackId])
+    if (resultado.respaldoIds?.length) await cola.encolar(resultado.respaldoIds)
+    // 0.15.0 (G3): fuera de la transacción; nunca lanza
+    if (resultado.releer) await releerCapacidadesIris(resultado.releer)
     // Lanzar hace que BullMQ reintente con backoff; el estado ya quedó registrado en notify.envios.
     if (resultado.estado === 'reintentar') throw new Error(resultado.error ?? 'reintentar')
     return resultado

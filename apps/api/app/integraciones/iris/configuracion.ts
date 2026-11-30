@@ -43,7 +43,12 @@ export const FORMATO_TOKEN_IRIS = /^iris_pat_[A-Za-z0-9]{16,}$/
 // y adjuntos del portal sin HEIC ni WebP (#311, #310). 0.14.3: bloque E, cobro de instalación y
 // `GET /facturas/origen-iris` (#313), `numero` null en `factura.*` sin DTE. Queda fuera A52 (Argos lee
 // las plantillas de WhatsApp de Iris para mostrarlas): es una lectura de Argos que Iris no espera.
-export const CONTRATO_IRIS = '0.14.3'
+// 0.15.0 (A6, 29 nov): bloques A, B y C (§4.6 y §13), cada uno solo con un Iris ≥ 0.15.0 **y** su marca
+// en `capacidades` (`capacidades_iris.ts`, leídas solo de `GET …/argosisp/capacidades`): A, `tipo_servicio`
+// y `componentes[]` en los webhooks (`envios.ts`); B, corte manual de respaldo (`#integraciones/equipos/
+// cortes_manuales`); C, entrega por Iris con `auto` (`#notify/entrega_iris`). Con un Iris 0.14.3 todo sigue
+// como antes. No incluye la 0.15.1 (cambiar el tipo, `aviso.bloqueado`, `contactos_registrados`) ni A52.
+export const CONTRATO_IRIS = '0.15.0'
 
 /**
  * Contrato que habla este Argos ahora: `CONTRATO_IRIS`, salvo en las pruebas, que pueden hablar otro

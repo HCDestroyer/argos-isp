@@ -32,6 +32,11 @@ export class ConsumidorAlertas implements ConsumidorEventos {
         const payload = evento.payload ?? {}
         // Un cierre de caja cuadrado no es un incidente: ni siquiera se audita.
         if (evento.evento === 'caja.cerrada' && esCero(payload.diferencia)) return
+        // Corte manual de respaldo: solo la solicitud sin Iris y lo que Iris no pudo hacer (T3a)
+        if (evento.evento === 'servicio.corte_manual_solicitado' && payload.estado_argos !== 'sin_iris') {
+            return
+        }
+        if (evento.evento === 'corte_manual.estado_aplicado' && payload.a !== 'no_realizada') return
         // Una revisión de declaración solo avisa cuando la hizo la cascada de remanentes (H34).
         if (evento.evento === 'declaracion.revisada' && payload.motivo !== 'cascada') return
         // Una verificación de cierre sin anomalías no es un incidente.

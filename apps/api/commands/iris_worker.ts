@@ -16,6 +16,14 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
  * cambios con cobro propuesto cuyo reintento ya toca, y concilia los vínculos de técnicos rechazados por
  * unicidad cuyo `id_externo` se liberó (`#inventario/verificacion_iris`). Cada fila se toma con una
  * actualización condicional: varias copias del worker no la consultan dos veces.
+ *
+ * Contrato 0.15.0 (§4.6, G3): relee las `capacidades` de Iris (`#integraciones/iris/capacidades_iris`)
+ * cuando Iris acaba de informar un contrato ≥ 0.15.0 (como mucho una vez por minuto mientras Iris no
+ * responda) y cada hora. Solo guarda si cambiaron; con varias copias, la acción compara con la fila
+ * bloqueada.
+ *
+ * Lote T3a (0.15.0 §13.2): el grupo `cortes_manuales` (`ConsumidorCortesManuales`) pide a Iris el corte o
+ * la reconexión del cable cuando SmartOLT no puede.
  */
 export default class IrisWorker extends BaseCommand {
     static commandName = 'iris:worker'
@@ -38,11 +46,25 @@ export default class IrisWorker extends BaseCommand {
         const { verificarPendientes, reevaluarVinculos } = await import('#inventario/verificacion_iris')
         const { default: ConciliarAvisosIris } = await import('#notify/actions/conciliar_avisos_iris')
         const { contextoSistema } = await import('#shared/contexto')
+        const { capacidadesIrisPendientes, releerCapacidadesIris } =
+            await import('#integraciones/iris/capacidades_iris')
         const CADA_CONCILIACION_MS = 3600 * 1000
+        const CADA_CAPACIDADES_MS = 3600 * 1000
+        const REINTENTO_CAPACIDADES_MS = 60 * 1000
         let ultimaConciliacion = 0
+        let ultimasCapacidades = 0
+        let ultimoIntentoCapacidades = 0
 
+        const { ConsumidorCortesManuales, GRUPO_CORTES_MANUALES } =
+            await import('#integraciones/equipos/consumidor_cortes')
         const grupo = new EjecutorGrupo({ grupo: GRUPO_IRIS, consumidores: [new ConsumidorIris()] })
         grupo.iniciar()
+        // 0.15.0 §13.2 (T3a): respaldo del corte de cable por Iris, por `servicio.estado_cambiado`
+        const cortes = new EjecutorGrupo({
+            grupo: GRUPO_CORTES_MANUALES,
+            consumidores: [new ConsumidorCortesManuales()],
+        })
+        cortes.iniciar()
         this.logger.info(`iris:worker consumiendo el grupo ${grupo.grupo} de ${grupo.stream}`)
 
         let activo = true
@@ -78,13 +100,39 @@ export default class IrisWorker extends BaseCommand {
                         `iris:worker: error verificando el inventario con Iris: ${(error as Error).message}`,
                     )
                 }
+                try {
+                    const ahora = Date.now()
+                    if (ahora - ultimasCapacidades >= CADA_CAPACIDADES_MS) {
+                        ultimasCapacidades = ahora
+                        ultimoIntentoCapacidades = ahora
+                        await releerCapacidadesIris('periodica')
+                    } else if (
+                        ahora - ultimoIntentoCapacidades >= REINTENTO_CAPACIDADES_MS &&
+                        (await capacidadesIrisPendientes())
+                    ) {
+                        ultimoIntentoCapacidades = ahora
+                        await releerCapacidadesIris('activacion')
+                    }
+                } catch (error) {
+                    this.logger.error(
+                        `iris:worker: error releyendo las capacidades de Iris: ${(error as Error).message}`,
+                    )
+                }
                 if (Date.now() - ultimaConciliacion >= CADA_CONCILIACION_MS) {
                     ultimaConciliacion = Date.now()
                     try {
-                        await new ConciliarAvisosIris().execute(
+                        const r = await new ConciliarAvisosIris().execute(
                             {},
                             contextoSistema('worker', `iris-conciliar-${ultimaConciliacion}`),
                         )
+                        // 0.15.0 (C12): respaldo por los canales de Argos y relectura de capacidades
+                        if (r.encolar.length > 0) {
+                            const { ColaEnviosBullmq } = await import('#notify/cola')
+                            const cola = new ColaEnviosBullmq()
+                            await cola.encolar(r.encolar)
+                            await cola.cerrar()
+                        }
+                        if (r.releer) await releerCapacidadesIris('canal_no_disponible')
                     } catch (error) {
                         this.logger.error(
                             `iris:worker: error conciliando avisos: ${(error as Error).message}`,
@@ -99,6 +147,7 @@ export default class IrisWorker extends BaseCommand {
         const terminar = async () => {
             activo = false
             await grupo.detener()
+            await cortes.detener()
             await vuelta
             await this.terminate()
         }

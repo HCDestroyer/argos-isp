@@ -22,6 +22,7 @@ import {
     EVENTOS_DESDE_0100,
     EVENTOS_DESDE_0120,
     EVENTOS_DESDE_0130,
+    EVENTOS_DESDE_0150,
     entregarPendientesIris,
     fijarFetchEnviosIris,
     registrarEnvioIris,
@@ -43,6 +44,7 @@ const EVENTOS_HASTA_050 = EVENTOS_A_IRIS.filter(
                 ...EVENTOS_DESDE_0100,
                 ...EVENTOS_DESDE_0120,
                 ...EVENTOS_DESDE_0130,
+                ...EVENTOS_DESDE_0150,
             ] as readonly string[]
         ).includes(e),
 )

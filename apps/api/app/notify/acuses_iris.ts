@@ -1,6 +1,10 @@
 import type { Transaccion } from '#shared/domain_action'
 import { EVENTO_BIENVENIDA } from '#notify/instalacion'
 import { seguirBienvenida } from '#notify/bienvenida'
+import { esEnvioAuto, respaldoDeAuto } from '#notify/entrega_iris'
+import type { Variables } from '#notify/variables'
+
+const CANALES_REALES = ['whatsapp', 'correo', 'telegram'] as const
 
 /**
  * Acuse de un aviso de WhatsApp que Iris tenía en cola (contrato Iris 0.6.0 §6.6): lo aplican el
@@ -14,6 +18,10 @@ import { seguirBienvenida } from '#notify/bienvenida'
  * - Idempotente: un acuse repetido o atrasado no cambia nada (`cambio: false`). Un `leido_en` que
  *   llega después de la entrega solo completa esa columna.
  * - Sin respaldo por correo: el aviso ya salió por todos los canales del cliente al programarse.
+ * - **0.15.0 (§13.3, C5 y C12):** en un envío `auto`, `canal` (el real de Iris) reemplaza al de la fila
+ *   (`whatsapp` hasta el acuse), salvo que ese origen ya tenga un envío propio por ese canal; un
+ *   `bloqueado` con `canal_no_disponible` crea el respaldo por los canales de Argos (`respaldo`, ids a
+ *   encolar).
  */
 
 export interface Acuse {
@@ -25,6 +33,8 @@ export interface Acuse {
     /** `vencido`, `numero_invalido`, `rechazado_por_canal`, `agotado` */
     motivo?: string | null
     detalle?: string | null
+    /** 0.15.0: el canal real con el que Iris entregó o falló un aviso `auto` */
+    canal?: string | null
 }
 
 export interface ResultadoAcuse {
@@ -33,6 +43,8 @@ export interface ResultadoAcuse {
     cliente_id: number | null
     empresa_id: number | null
     estado: string | null
+    /** 0.15.0 (C12): envíos de respaldo creados (hay que encolarlos) */
+    respaldo?: number[]
 }
 
 function instante(valor: string | null | undefined): string | null {
@@ -45,7 +57,17 @@ export async function aplicarAcuseIris(t: Transaccion, acuse: Acuse): Promise<Re
         .where('id', acuse.envioId)
         .where('canal', 'whatsapp')
         .forUpdate()
-        .select('id', 'origen', 'cliente_id', 'empresa_id', 'evento', 'estado', 'proveedor_id', 'leido_en')
+        .select(
+            'id',
+            'origen',
+            'cliente_id',
+            'empresa_id',
+            'evento',
+            'estado',
+            'proveedor_id',
+            'leido_en',
+            'variables',
+        )
         .first()) as {
         id: number
         origen: string
@@ -55,6 +77,7 @@ export async function aplicarAcuseIris(t: Transaccion, acuse: Acuse): Promise<Re
         estado: string
         proveedor_id: string | null
         leido_en: Date | null
+        variables: Variables
     } | null
     if (!envio) return { encontrado: false, cambio: false, cliente_id: null, empresa_id: null, estado: null }
     const base = {
@@ -86,7 +109,24 @@ export async function aplicarAcuseIris(t: Transaccion, acuse: Acuse): Promise<Re
                 motivo: `Iris: ${acuse.motivo ?? 'bloqueado'}`.slice(0, 500),
             })
         if (envio.evento === EVENTO_BIENVENIDA) await seguirBienvenida(t, envio.origen)
-        return { ...base, cambio: true, estado: 'omitido' }
+        const respaldo =
+            acuse.motivo === 'canal_no_disponible' && esEnvioAuto(envio.variables)
+                ? await respaldoDeAuto(t.trx, envio, t.ctx.requestId)
+                : []
+        return { ...base, cambio: true, estado: 'omitido', respaldo }
+    }
+    // 0.15.0 (C5): con `auto`, el envío queda con el canal real
+    let canal: (typeof CANALES_REALES)[number] = 'whatsapp'
+    const real = CANALES_REALES.find((c) => c === acuse.canal)
+    if (real && real !== 'whatsapp' && esEnvioAuto(envio.variables)) {
+        const consulta = t.trx.from('notify.envios').where('origen', envio.origen).where('canal', real)
+        if (envio.cliente_id === null) consulta.whereNull('cliente_id')
+        else consulta.where('cliente_id', envio.cliente_id)
+        const ocupado = await consulta.select('id').first()
+        if (!ocupado) canal = real
+    }
+    if (canal !== 'whatsapp') {
+        await t.trx.from('notify.envios').where('id', envio.id).update({ canal })
     }
     if (acuse.tipo === 'entregado') {
         const entregado = instante(acuse.entregadoEn)
@@ -118,7 +158,7 @@ export async function aplicarAcuseIris(t: Transaccion, acuse: Acuse): Promise<Re
     if (base.cliente_id !== null) {
         await t.emit('notificacion.enviada', {
             cliente_id: base.cliente_id,
-            canal: 'whatsapp',
+            canal,
             evento_origen: envio.evento,
             estado,
         })

@@ -11,6 +11,8 @@ import { VARIABLES_IRIS, esCodigoIris, estadoConectorWhatsapp } from '#notify/wh
 import type { AvisoIris } from '#notify/canales/canal'
 import { EVENTO_BIENVENIDA } from '#notify/instalacion'
 import { seguirBienvenida } from '#notify/bienvenida'
+import { esEnvioAuto, respaldoDeAuto, type AvisoIrisGuardado } from '#notify/entrega_iris'
+import type { MotivoRelecturaIris } from '#integraciones/iris/capacidades_iris'
 
 export interface EntradaEnviar {
     envioId: number
@@ -26,6 +28,10 @@ export interface ResultadoEnviar {
     error?: string
     /** envío por correo creado como fallback de un canal que falló; hay que encolarlo */
     fallbackId?: number
+    /** 0.15.0 (C12): envíos por los canales de Argos de un aviso `auto` que Iris bloqueó; hay que encolarlos */
+    respaldoIds?: number[]
+    /** 0.15.0 (G3): quien llama relee las capacidades de Iris después de la transacción */
+    releer?: MotivoRelecturaIris
 }
 
 interface FilaEnvio {
@@ -136,7 +142,18 @@ export default class EnviarNotificacion extends DomainAction<EntradaEnviar, Resu
                 aviso,
             })
             if (resultado.estado === 'bloqueado') {
-                return this.omitir(t, envio.id, `Iris: ${resultado.motivo ?? 'bloqueado'}`, resultado.id)
+                const omitido = await this.omitir(
+                    t,
+                    envio.id,
+                    `Iris: ${resultado.motivo ?? 'bloqueado'}`,
+                    resultado.id,
+                )
+                // 0.15.0 (C12): un `auto` sin canal en Iris sale por los canales propios de Argos
+                if (resultado.motivo === 'canal_no_disponible' && esEnvioAuto(envio.variables)) {
+                    const respaldoIds = await respaldoDeAuto(t.trx, envio, t.ctx.requestId)
+                    return { ...omitido, respaldoIds, releer: 'canal_no_disponible' }
+                }
+                return omitido
             }
             if (resultado.estado === 'en_cola') {
                 await t.trx
@@ -181,7 +198,14 @@ export default class EnviarNotificacion extends DomainAction<EntradaEnviar, Resu
 
             await this.emitir(t, envio, 'fallido')
             const fallbackId = await this.fallbackCorreo(t, envio)
-            return { estado: 'fallido', error: mensaje, fallbackId }
+            // 0.15.0 (G3): Iris rechazó los canales pedidos; se releen sus capacidades
+            const releer = envio.canal === 'whatsapp' && /canal_no_permitido/.test(mensaje)
+            return {
+                estado: 'fallido',
+                error: mensaje,
+                fallbackId,
+                ...(releer ? { releer: 'canal_no_permitido' as const } : {}),
+            }
         }
     }
 
@@ -250,11 +274,7 @@ export default class EnviarNotificacion extends DomainAction<EntradaEnviar, Resu
  * (`variables.iris`, `ProgramarNotificacion`). Sin ellas el envío no se puede pedir.
  */
 function avisoIris(envio: FilaEnvio): AvisoIris {
-    const iris = (envio.variables?.iris ?? null) as {
-        plantilla?: string
-        variables?: Record<string, string>
-        origen?: { tipo: 'iris_orden'; id: string }
-    } | null
+    const iris = (envio.variables?.iris ?? null) as Partial<AvisoIrisGuardado> | null
     const empresa = (envio.variables?.empresa ?? {}) as { id?: unknown }
     const servicio = (envio.variables?.servicio ?? {}) as { id?: unknown }
     const empresaId = envio.empresa_id ?? (Number(empresa.id) || null)
@@ -272,6 +292,11 @@ function avisoIris(envio: FilaEnvio): AvisoIris {
         servicioId: Number(servicio.id) || null,
         variables: ordenadas(iris.plantilla ?? '', iris.variables),
         ...(iris.origen ? { origen: iris.origen } : {}),
+        ...(iris.canal_preferido === 'auto'
+            ? { canalPreferido: 'auto' as const, canalesPermitidos: iris.canales_permitidos ?? [] }
+            : {}),
+        ...(iris.suscripcion_id ? { suscripcionId: iris.suscripcion_id } : {}),
+        ...(iris.recordatorio ? { recordatorio: iris.recordatorio } : {}),
     }
 }
 

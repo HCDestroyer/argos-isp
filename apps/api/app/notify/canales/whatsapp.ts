@@ -59,16 +59,25 @@ export function cuerpoAvisoIris(plantilla: string, aviso: NonNullable<OpcionesEn
         servicio_id: aviso.servicioId,
         plantilla,
         variables: aviso.variables,
-        canal_preferido: 'whatsapp',
+        canal_preferido: aviso.canalPreferido ?? 'whatsapp',
+        // 0.15.0 §6.2 (C10): solo con `auto`, la intersección del paso con lo que Iris declara
+        ...(aviso.canalPreferido === 'auto' && aviso.canalesPermitidos
+            ? { canales_permitidos: aviso.canalesPermitidos }
+            : {}),
         prioridad: 'normal',
         // 0.9.0 §6.2: solo en `bienvenida_servicio` y solo si vino de una orden de Iris
         ...(aviso.origen ? { origen: aviso.origen } : {}),
+        // 0.15.0 §13.3: opcionales, solo a un Iris ≥ 0.15.0 (los fija `ProgramarNotificacion`)
+        ...(aviso.suscripcionId ? { suscripcion_id: aviso.suscripcionId } : {}),
+        ...(aviso.recordatorio ? { recordatorio: aviso.recordatorio } : {}),
     })
 }
 
 /** `GET /mensajeria/avisos/:id` (Iris 0.6.1): `estado` en_cola | bloqueado | entregado | fallido. */
 export interface ConsultaAvisoIris {
     estado: string | null
+    /** 0.15.0: con `auto`, el canal real (`whatsapp`, `correo`, `telegram`) o null */
+    canal: string | null
     motivo: string | null
     detalle: string | null
     entregado_en: string | null
@@ -187,6 +196,7 @@ export class CanalWhatsappIris implements Canal {
         const json = JSON.parse(crudo) as Record<string, unknown>
         return {
             estado: texto(json.estado),
+            canal: texto(json.canal),
             motivo: texto(json.motivo),
             detalle: texto(json.detalle),
             entregado_en: texto(json.entregado_en),

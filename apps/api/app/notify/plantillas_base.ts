@@ -352,6 +352,25 @@ export const PLANTILLAS_ALERTA: PlantillaBase[] = [
             'RESUELTO · HORUS · {{empresa.nombre}} · Hallazgo {{alerta.tipo}}' +
             '{{#alerta.servicio}}\nServicio: {{alerta.servicio}}{{/alerta.servicio}}\nAbierto: {{alerta.desde}} ({{alerta.duracion}})',
     },
+    // Respaldo del corte de cable (T3a, Iris 0.15.0 §13.2)
+    {
+        evento: 'alerta.corte_manual.sin_iris',
+        canal: 'telegram',
+        asunto: null,
+        cuerpo:
+            'ALERTA · {{empresa.nombre}} · Hay que hacer a mano el {{alerta.accion}} del cable del servicio {{alerta.servicio_id}}' +
+            '{{#alerta.cliente}} ({{alerta.cliente}}){{/alerta.cliente}}\nSmartOLT no puede ({{alerta.causa}}) y no hay un Iris conectado que reciba la solicitud {{alerta.solicitud_id}}.' +
+            '\nLa solicitud queda en la ficha del servicio.',
+    },
+    {
+        evento: 'alerta.corte_manual.no_realizada',
+        canal: 'telegram',
+        asunto: null,
+        cuerpo:
+            'ALERTA · {{empresa.nombre}} · Iris no pudo hacer el {{alerta.accion}} del cable del servicio {{alerta.servicio_id}}' +
+            '{{#alerta.cliente}} ({{alerta.cliente}}){{/alerta.cliente}}\nMotivo: {{alerta.motivo}}{{#alerta.referencia}}\nReferencia en Iris: {{alerta.referencia}}{{/alerta.referencia}}' +
+            '\nUn nuevo intento es una solicitud nueva (solicitud {{alerta.solicitud_id}}).',
+    },
     {
         evento: 'alerta.horus.router',
         canal: 'telegram',

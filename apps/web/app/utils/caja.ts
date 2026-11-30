@@ -176,3 +176,18 @@ export function etiquetaCuadre(diferencia: string | Decimal): string {
     }
     return `${valor.isNegative() ? 'Falta' : 'Sobra'} ${formatearQuetzales(valor.abs())}`
 }
+
+/**
+ * Cuánto queda de fondo y cuánto se entrega al cerrar un turno (como `CerrarCaja` sin
+ * `fondo_siguiente`, B1): queda el fondo fijo de la caja, o todo lo contado si no alcanza.
+ */
+export function repartoCierre(contado: Decimal, fondoFijo: Decimal): { fondo: Decimal, entrega: Decimal } {
+    const fondo = Decimal.min(fondoFijo, contado)
+    return { fondo, entrega: contado.minus(fondo) }
+}
+
+/** «Marta Gómez · Supervisora»: el nombre y el rol (o roles) por el que puede recibir efectivo. */
+export function etiquetaReceptor(receptor: { nombre: string, rol: string }): string {
+    const rol = receptor.rol.trim().replace(/_/g, ' ')
+    return rol ? `${receptor.nombre} · ${rol.charAt(0).toUpperCase()}${rol.slice(1)}` : receptor.nombre
+}

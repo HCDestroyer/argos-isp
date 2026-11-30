@@ -404,6 +404,7 @@ function egresoDeCompra(compra: Compra, medio: Medio, solicitud: SolicitudFixtur
         proveedor: compra.proveedor_nombre,
         descripcion: `Compra ${documentoDe(compra)}`,
         comprobante: documentoDe(compra),
+        comprobante_tipo: 'factura',
         monto: compra.neto,
         metodo: medio.metodo,
         caja_id: medio.caja?.id ?? null,

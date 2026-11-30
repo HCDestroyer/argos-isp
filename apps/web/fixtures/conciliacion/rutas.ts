@@ -86,6 +86,10 @@ function depositar(solicitud: SolicitudFixture): RespuestaFixture {
         fecha: fecha.fecha,
         estado: 'en_transito',
         acreditado_en: null,
+        con_archivo: false,
+        archivo_tipo: null,
+        archivo_tamano: null,
+        archivo_nombre: null,
         registrado_por: usuarioDe(solicitud),
         created_at: ahora(),
     }
