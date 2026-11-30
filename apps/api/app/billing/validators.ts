@@ -862,7 +862,7 @@ export const cargoUnicoValidator = vine.compile(
         }),
         facturable: vine.boolean().nullable().optional().meta({
             description:
-                'B11: por defecto lo de sus conceptos; false = cargo no facturable (sin DTE ni IVA, a la cuenta interna 4.3.01; recibo al cobrarlo). Cambiar lo del concepto exige facturas.cargo_no_facturable',
+                'B11: por defecto lo de sus conceptos; false = cargo no facturable (sin DTE ni IVA, a la cuenta interna 4.3.01; recibo de pago al cobrarlo). Cambiar lo del concepto exige facturas.cargo_no_facturable',
         }),
         lineas: vine
             .array(

@@ -69,7 +69,10 @@ export const listarCajasValidator = vine.compile(vine.object({ empresas: empresa
 export const crearCajaValidator = vine.compile(
     vine.object({
         nombre: vine.string().trim().minLength(2).maxLength(80),
-        cajero_id: idEntidad().nullable().optional().meta({ description: 'Cajero asignado (opcional)' }),
+        cajero_id: idEntidad().nullable().optional().meta({
+            description:
+                'Caja de cobros: cajero asignado (opcional). Caja chica (tipo gastos): su encargado, obligatorio (422 en cajero_id)',
+        }),
         empresa_id: idEntidad().nullable().optional().meta({
             description: 'Empresa de la caja; por defecto la activa (X-Empresa-Id)',
         }),
@@ -82,7 +85,7 @@ export const crearCajaValidator = vine.compile(
         }),
         fiscal: vine.boolean().optional().meta({
             description:
-                'B11: false = caja sin factura (recibo no fiscal, cuentas internas; aviso con FEL obligatoria)',
+                'B11: false = caja sin factura (recibo de pago, cuentas internas; aviso con FEL obligatoria)',
         }),
         usuarios: vine.array(idEntidad()).maxLength(200).optional().meta({
             description: 'B11: quiénes ven y usan la caja (vacío = todos los que la alcanzan por el ACL)',
@@ -94,7 +97,10 @@ export const crearCajaValidator = vine.compile(
 export const editarCajaValidator = vine.compile(
     vine.object({
         version: vine.number().withoutDecimals().min(1).meta({ description: 'La de GET /cajas' }),
-        fiscal: vine.boolean().optional().meta({ description: 'false = caja sin factura' }),
+        fiscal: vine
+            .boolean()
+            .optional()
+            .meta({ description: 'false = caja sin factura; con un turno abierto, 409 caja_turno_abierto' }),
         usuarios: vine
             .array(idEntidad())
             .maxLength(200)
@@ -103,7 +109,7 @@ export const editarCajaValidator = vine.compile(
         cajero_id: idEntidad()
             .nullable()
             .optional()
-            .meta({ description: 'Cajero (en una caja chica, su encargado)' }),
+            .meta({ description: 'Cajero (en una caja chica, su encargado: no se puede quitar, 422)' }),
     }),
 )
 

@@ -10987,7 +10987,7 @@
       "post": {
         "operationId": "cajasCrear",
         "summary": "Crear caja de una empresa (crea su subcuenta de Cajas en el libro)",
-        "description": "La caja es de `empresa_id` o de la empresa activa (422 empresa_requerida, 403 empresa_no_permitida). Crea la subcuenta 1.1.01.NN marcada con esa empresa. 409 caja_duplicada si la empresa ya tiene una caja con ese nombre.",
+        "description": "La caja es de `empresa_id` o de la empresa activa (422 empresa_requerida, 403 empresa_no_permitida). Crea la subcuenta 1.1.01.NN marcada con esa empresa. 409 caja_duplicada si la empresa ya tiene una caja con ese nombre. Una caja chica (`tipo` gastos) exige su encargado en `cajero_id` (422 en ese campo); en una caja de cobros es opcional.",
         "tags": [
           "cajas"
         ],
@@ -11030,7 +11030,7 @@
                       "null"
                     ],
                     "minimum": 1,
-                    "description": "Cajero asignado (opcional)"
+                    "description": "Caja de cobros: cajero asignado (opcional). Caja chica (tipo gastos): su encargado, obligatorio (422 en cajero_id)"
                   },
                   "empresa_id": {
                     "type": [
@@ -11060,7 +11060,7 @@
                     ]
                   },
                   "fiscal": {
-                    "description": "B11: false = caja sin factura (recibo no fiscal, cuentas internas; aviso con FEL obligatoria)",
+                    "description": "B11: false = caja sin factura (recibo de pago, cuentas internas; aviso con FEL obligatoria)",
                     "type": "boolean"
                   },
                   "usuarios": {
@@ -11141,7 +11141,7 @@
       "put": {
         "operationId": "cajasEditar",
         "summary": "Editar una caja: sin factura, quiénes la ven y usan, cajero o encargado",
-        "description": "B11. `fiscal = false` = caja sin factura (de cobros o caja chica): sus cobros emiten un recibo no fiscal con numeración propia por empresa y no van a la SAT (la factura cubierta solo con cobros sin factura pasa a 4.3.01); sus gastos van a 5.7.01. Se permite con FEL obligatoria y la respuesta trae `aviso_sin_factura`. `usuarios`: quiénes ven y usan la caja ([] = todos los del ACL; con contabilidad.ver_cuentas_internas se ve igual). Solo cambia lo que se envía; `version` (409). Emite caja.cambiada.",
+        "description": "B11. `fiscal = false` = caja sin factura (de cobros o caja chica): sus cobros emiten un recibo de pago («No es factura») con numeración propia por empresa y no van a la SAT (la factura cubierta solo con cobros sin factura pasa a 4.3.01); sus gastos van a 5.7.01. Se permite con FEL obligatoria y la respuesta trae `aviso_sin_factura`. Cambiar `fiscal` con un turno abierto: 409 `caja_turno_abierto` (primero se cierra el turno). En una caja chica `cajero_id` (su encargado) no se puede quitar: 422 en `cajero_id`. `usuarios`: quiénes ven y usan la caja ([] = todos los del ACL; con contabilidad.ver_cuentas_internas se ve igual). Solo cambia lo que se envía; `version` (409). Emite caja.cambiada.",
         "tags": [
           "cajas"
         ],
@@ -11188,7 +11188,7 @@
                     "description": "La de GET /cajas"
                   },
                   "fiscal": {
-                    "description": "false = caja sin factura",
+                    "description": "false = caja sin factura; con un turno abierto, 409 caja_turno_abierto",
                     "type": "boolean"
                   },
                   "usuarios": {
@@ -11206,7 +11206,7 @@
                       "null"
                     ],
                     "minimum": 1,
-                    "description": "Cajero (en una caja chica, su encargado)"
+                    "description": "Cajero (en una caja chica, su encargado: no se puede quitar, 422)"
                   }
                 },
                 "required": [
@@ -18332,8 +18332,8 @@
     "/api/v1/cobros/{id}": {
       "get": {
         "operationId": "cobrosVer",
-        "summary": "Ver cobro repartido por empresa (recibo con una sección por empresa)",
-        "description": "Un cobro de POST /pagos: sus pagos (uno por empresa) con la marca de cada empresa (nombre, razón social, NIT, dirección, logo) para el recibo. Solo las secciones de las empresas del alcance del usuario; 403 si ninguna lo está.",
+        "summary": "Ver cobro repartido por empresa (comprobante de cobro con una sección por empresa)",
+        "description": "Un cobro de POST /pagos: sus pagos (uno por empresa) con la marca de cada empresa (nombre, razón social, NIT, dirección, logo) para el «Comprobante de cobro» (antes «recibo de cobro»; no es el «Recibo de pago» de una caja sin factura). Solo las secciones de las empresas del alcance del usuario; 403 si ninguna lo está.",
         "tags": [
           "pagos"
         ],
@@ -31633,7 +31633,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "B11: por defecto lo de sus conceptos; false = cargo no facturable (sin DTE ni IVA, a la cuenta interna 4.3.01; recibo al cobrarlo). Cambiar lo del concepto exige facturas.cargo_no_facturable"
+                    "description": "B11: por defecto lo de sus conceptos; false = cargo no facturable (sin DTE ni IVA, a la cuenta interna 4.3.01; recibo de pago al cobrarlo). Cambiar lo del concepto exige facturas.cargo_no_facturable"
                   },
                   "lineas": {
                     "type": "array",
@@ -67255,8 +67255,8 @@
     "/api/v1/pagos/{id}/recibo": {
       "get": {
         "operationId": "pagosRecibo",
-        "summary": "Recibo no fiscal del pago (caja sin factura o cargo no facturable)",
-        "description": "B11: lo que se entrega al cobrar en una caja sin factura o al cubrir un cargo no facturable. No es factura (sin DTE, serie ni número de la SAT); numeración propia por empresa. 404 si el pago no tiene recibo.",
+        "summary": "Recibo de pago del pago («No es factura»: caja sin factura o cargo no facturable)",
+        "description": "B11: el «Recibo de pago» («No es factura»; en el panel «Recibo #N») que se entrega al cobrar en una caja sin factura o al cubrir un cargo no facturable. Sin DTE, serie ni número de la SAT; numeración propia por empresa. `facturas[]` trae número, descripción y lo que este pago aplicó a cada factura. No es el «Comprobante de cobro» de un pago con factura (GET /cobros/:id). 404 si el pago no tiene recibo de pago.",
         "tags": [
           "pagos"
         ],
@@ -85373,8 +85373,8 @@
     "/api/v1/recibos": {
       "get": {
         "operationId": "recibosListar",
-        "summary": "Cobros en cajas sin factura (recibos no fiscales)",
-        "description": "B11: el reporte «Cobros en cajas sin factura» (con los cargos no facturables): número, caja, cliente, monto, si el pago se anuló y las facturas que quedaron fuera de la SAT. Filtros desde/hasta (fecha de Guatemala), caja_id, cliente_id, motivo; por empresa activa o `empresas=todas`.",
+        "summary": "Cobros en cajas sin factura (recibos de pago)",
+        "description": "B11: el reporte «Cobros en cajas sin factura» (con los cargos no facturables): número, caja, cliente, monto, qué pagó (`facturas[]`), si el pago se anuló y las facturas que quedaron fuera de la SAT. Filtros desde/hasta (fecha de Guatemala), caja_id, cliente_id, motivo; por empresa activa o `empresas=todas`. `resumen` cuenta todo el filtro, no solo la página: `total_vigente` (sin anulados), `anulados` (suma aparte), `cantidad` y `cantidad_anulados`.",
         "tags": [
           "pagos"
         ],
@@ -85473,29 +85473,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Página de recibos",
+            "description": "Página de recibos de pago con su resumen",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "data",
-                    "nextCursor"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Recibo"
-                      }
-                    },
-                    "nextCursor": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    }
-                  }
+                  "$ref": "#/components/schemas/PaginaRecibos"
                 }
               }
             }
@@ -85538,7 +85520,7 @@
     "/api/v1/recibos/{id}": {
       "get": {
         "operationId": "recibosVer",
-        "summary": "Ver un recibo no fiscal",
+        "summary": "Ver un recibo de pago («No es factura»)",
         "tags": [
           "pagos"
         ],
@@ -117299,7 +117281,7 @@
               "string",
               "null"
             ],
-            "description": "Cajero asignado a la caja"
+            "description": "Cajero asignado a la caja (en una caja chica, su encargado: siempre lo tiene)"
           },
           "cuenta_id": {
             "type": "integer",
@@ -117335,7 +117317,7 @@
               "pos_80",
               "carta"
             ],
-            "description": "Decisión del PM 20: formato del recibo de esta caja (pos_80 de fábrica)"
+            "description": "Decisión del PM 20: formato del comprobante de cobro o del recibo de pago de esta caja (pos_80 de fábrica)"
           },
           "formato_factura": {
             "type": "string",
@@ -117366,7 +117348,7 @@
           },
           "fiscal": {
             "type": "boolean",
-            "description": "B11: false = caja sin factura (recibo no fiscal, cuentas internas)"
+            "description": "B11: false = caja sin factura (recibo de pago, cuentas internas). Solo cambia sin turno abierto (409 caja_turno_abierto)"
           },
           "usuarios": {
             "type": "array",
@@ -117381,7 +117363,7 @@
               "string",
               "null"
             ],
-            "description": "B11: aviso de una caja sin factura en una empresa con FEL obligatoria"
+            "description": "B11: aviso de una caja sin factura en una empresa con FEL obligatoria: «Lo que se cobre en esta caja no va a la SAT: el cliente recibe un recibo, no una factura.» Si la empresa certifica al emitir, agrega que la caja solo cobra cargos que no se facturan. null en las demás"
           },
           "fondo_fijo_efectivo": {
             "$ref": "#/components/schemas/Dinero",
@@ -121105,7 +121087,7 @@
           },
           "facturable": {
             "type": "boolean",
-            "description": "B11: false = cargo no facturable: cobro de control sin DTE ni IVA, a la cuenta interna 4.3.01; se cubre con un recibo no fiscal"
+            "description": "B11: false = cargo no facturable: cobro de control sin DTE ni IVA, a la cuenta interna 4.3.01; se cubre con un recibo de pago"
           },
           "activo": {
             "type": "boolean",
@@ -132864,7 +132846,7 @@
               "integer",
               "null"
             ],
-            "description": "B11: número del recibo no fiscal vigente de un pago aplicado (o null)"
+            "description": "B11: número del recibo de pago vigente de un pago aplicado (o null; el panel dice «Pagada · Recibo #N»)"
           },
           "certificar_al": {
             "type": [
@@ -142336,6 +142318,31 @@
           }
         }
       },
+      "PaginaRecibos": {
+        "type": "object",
+        "required": [
+          "data",
+          "nextCursor",
+          "resumen"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Recibo"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resumen": {
+            "$ref": "#/components/schemas/ResumenRecibos"
+          }
+        }
+      },
       "PaginaReferidosLealtad": {
         "type": "object",
         "required": [
@@ -150941,10 +150948,9 @@
           "facturas": {
             "type": "array",
             "items": {
-              "type": "integer",
-              "minimum": 1
+              "$ref": "#/components/schemas/ReciboFactura"
             },
-            "description": "Facturas a las que se aplicó el pago"
+            "description": "Lo que pagó: cada factura con su número, su descripción y lo que este pago le aplicó"
           },
           "facturas_no_fiscales": {
             "type": "array",
@@ -150970,6 +150976,33 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ReciboFactura": {
+        "type": "object",
+        "required": [
+          "factura_id",
+          "numero",
+          "descripcion",
+          "monto"
+        ],
+        "properties": {
+          "factura_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "numero": {
+            "type": "string",
+            "description": "Número a la vista: serie y número del DTE («A 004512») o, sin DTE, «#<id>»"
+          },
+          "descripcion": {
+            "type": "string",
+            "description": "Conceptos de sus líneas, separados por « · »"
+          },
+          "monto": {
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Lo que este pago le aplicó (no el total de la factura)"
           }
         }
       },
@@ -158250,6 +158283,33 @@
           "traslados": {
             "type": "integer",
             "description": "Traslados en tránsito"
+          }
+        }
+      },
+      "ResumenRecibos": {
+        "type": "object",
+        "required": [
+          "total_vigente",
+          "anulados",
+          "cantidad",
+          "cantidad_anulados"
+        ],
+        "properties": {
+          "total_vigente": {
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Suma de los recibos vigentes de todo el filtro"
+          },
+          "anulados": {
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Suma de los recibos anulados (no entra en total_vigente)"
+          },
+          "cantidad": {
+            "type": "integer",
+            "description": "Recibos del filtro (todas las páginas), vigentes y anulados"
+          },
+          "cantidad_anulados": {
+            "type": "integer",
+            "description": "De cantidad, los anulados"
           }
         }
       },
