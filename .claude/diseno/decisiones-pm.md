@@ -180,9 +180,9 @@ Propuesta del 26 nov 2026 al pedido del PM sobre el menú lateral cortado, el me
 - **«Cerrar mi turno»** sigue el flujo de `PlanCajas`: el cierre de la caja de cobros termina en «paso 3 de 3: entregar», a nombre de quien recibe (o «Lo deposito yo» si la empresa lo permite). Reemplaza el último paso del cierre de `NuevoCierreCaja`.
 - **Se preparan los tableros que faltan** de la caja sin factura y de las cajas (página «Cajas sin factura: propuesta», pendiente de aprobación): configuración de la caja sin factura, recibo no fiscal impreso, «Pagada · Recibo #N» en facturas, «Este cargo no se factura», reporte «Cobros en cajas sin factura», Ajustes › Cajas y «Nueva caja» con tipo y fondo.
 
-## Cajas sin factura (pendiente de aprobación del PM)
+## Cajas sin factura (aprobada por el PM, 30 nov 2026)
 
-Propuesta del 29 nov 2026 para lo que el panel no pudo construir «sin tablero» (fila del 27 nov en `.claude/integration/a4.md`). Nada de esto es regla todavía. Generador `generadores/cajas_b11.py`, página «Cajas sin factura: propuesta (pendiente de aprobación)» de `canvas.json`, imágenes en `capturas/cajas-b11/`. Todo sale de la API que ya está en `main` (PR #331 y #350): `fiscal`, `usuarios` y `aviso_sin_factura` de la caja, `GET /pagos/:id/recibo`, `GET /recibos`, `Factura.no_fiscal` y `recibo_numero`, `facturable` en conceptos y en Nueva factura, `GET/PUT /cajas/ajustes`, `tipo` y `fondo_fijo` al crear una caja.
+Propuesta del 29 nov 2026 para lo que el panel no pudo construir «sin tablero» (fila del 27 nov en `.claude/integration/a4.md`), aprobada por el PM el 30 nov 2026 con las 10 recomendaciones (abajo). Generador `generadores/cajas_b11.py`, página «Cajas sin factura: aprobada» de `canvas.json`, imágenes en `capturas/cajas-b11/`. Todo sale de la API que ya está en `main` (PR #331 y #350): `fiscal`, `usuarios` y `aviso_sin_factura` de la caja, `GET /pagos/:id/recibo`, `GET /recibos`, `Factura.no_fiscal` y `recibo_numero`, `facturable` en conceptos y en Nueva factura, `GET/PUT /cajas/ajustes`, `tipo` y `fondo_fijo` al crear una caja.
 
 Lo que se propone:
 
@@ -208,3 +208,18 @@ Por decidir (cada una con su recomendación):
 8. **Qué se imprime en el recibo.** `Recibo` trae solo los números de las facturas; para escribir «Mensualidad noviembre 2026 · S-000412» el panel tendría que leer cada factura. Recomendación: pedir a A3 la descripción y el monto de cada factura dentro del recibo.
 9. **Pie del recibo** («no sirve para el IVA; si necesita factura, pídala antes de pagar»). Recomendación: aprobarlo y que el contador lo revise.
 10. **«Quiénes pueden usarla» al marcar una caja sin factura.** Recomendación: que se sugiera «Solo estas personas» con la cajera ya puesta.
+
+### Respuestas del PM (30 nov 2026): cajas sin factura
+
+El PM aprobó los tableros `B11*` y las 10 recomendaciones tal como se propusieron («Hazlo»):
+
+1. Las cajas se administran en la pestaña «Cajas» de Cajas y efectivo, que reemplaza «Cajas e impresión».
+2. «Con o sin factura» solo se cambia con el turno cerrado; la API responde 409 con un turno abierto.
+3. En empresas que certifican al emitir, la caja sin factura solo cobra cargos que no se facturan, y el aviso de la caja lo dice.
+4. El documento nuevo es «Recibo de pago N.º …» («No es factura»; en el panel «Recibo #N»); el de hoy pasa a «Comprobante de cobro».
+5. El aviso con FEL obligatoria usa el texto simple del tablero.
+6. La caja chica siempre tiene encargado (obligatorio en `POST /cajas` con `tipo` caja chica).
+7. `GET /recibos` trae un resumen del periodo (total vigente, anulados y cantidad); el reporte lo muestra.
+8. El recibo trae la descripción y el monto de cada factura que paga.
+9. Pie del recibo aprobado; queda para revisión del contador.
+10. Al marcar una caja sin factura se sugiere «Solo estas personas» con la cajera ya puesta.

@@ -1477,7 +1477,7 @@
       "kind": "title1",
       "maxW": 1910,
       "page": "cajas_b11",
-      "text": "Cajas sin factura y cajas · propuesta (pendiente de aprobación del PM)",
+      "text": "Cajas sin factura y cajas · aprobada por el PM (30 nov 2026)",
       "w": 240,
       "x": 0,
       "y": -300
@@ -1674,7 +1674,7 @@
     },
     {
       "id": "cajas_b11",
-      "name": "Cajas sin factura: propuesta (pendiente de aprobación)"
+      "name": "Cajas sin factura: aprobada"
     }
   ],
   "title": "Rediseño ArgosIsp"

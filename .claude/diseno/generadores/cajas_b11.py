@@ -1,4 +1,4 @@
-# Cajas sin factura (B11) y cajas (B1/B9) · propuesta (pendiente de aprobación del PM, 29 nov 2026).
+# Cajas sin factura (B11) y cajas (B1/B9) · aprobada por el PM (30 nov 2026).
 # Tableros (escritorio y teléfono):
 #   B11CajaSinFactura(+Movil)   configurar la caja sin factura y cobrar en ella (aviso, pago mixto bloqueado)
 #   B11Recibo(+Movil)           recibo no fiscal impreso: ticket 80 mm y hoja carta; numeración por empresa
