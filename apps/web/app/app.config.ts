@@ -8,7 +8,8 @@ export default defineAppConfig({
             primary: 'indigo',
             secondary: 'cyan',
             success: 'green',
-            info: 'blue',
+            // Celeste (auditoría 30 nov): «información» no se confunde con el índigo de la marca.
+            info: 'sky',
             warning: 'amber',
             error: 'red',
             neutral: 'slate',
@@ -28,10 +29,39 @@ export default defineAppConfig({
                     class:
                         'hover:bg-(--ui-color-primary-700) active:bg-(--ui-color-primary-800) dark:hover:bg-primary/90 dark:active:bg-primary/90',
                 },
+                {
+                    // Rojo sólido 600 con texto blanco (4.83:1, auditoría 30 nov); 700 al pasar el puntero.
+                    color: 'error',
+                    variant: 'solid',
+                    class: 'bg-(--ui-color-error-600) hover:bg-(--ui-color-error-700) active:bg-(--ui-color-error-800) dark:bg-error dark:hover:bg-error/90 dark:active:bg-error/90',
+                },
             ],
         },
+        // Paleta viva de estados (auditoría 30 nov, tokens `--ax-<estado>-*` en main.css): tinte 100,
+        // texto 700 y el ícono en el tono vivo (punto 500); sin anillo, semibold y radio completo.
         badge: {
-            slots: { base: 'rounded-full font-medium' },
+            slots: { base: 'rounded-full font-semibold' },
+            compoundVariants: [
+                { color: 'success', variant: ['subtle', 'soft'], class: { base: 'bg-(--ax-success-fondo) text-(--ax-success-texto) ring-0', leadingIcon: 'text-(--ax-success-punto)', trailingIcon: 'text-(--ax-success-punto)' } },
+                { color: 'warning', variant: ['subtle', 'soft'], class: { base: 'bg-(--ax-warning-fondo) text-(--ax-warning-texto) ring-0', leadingIcon: 'text-(--ax-warning-punto)', trailingIcon: 'text-(--ax-warning-punto)' } },
+                { color: 'error', variant: ['subtle', 'soft'], class: { base: 'bg-(--ax-error-fondo) text-(--ax-error-texto) ring-0', leadingIcon: 'text-(--ax-error-punto)', trailingIcon: 'text-(--ax-error-punto)' } },
+                { color: 'info', variant: ['subtle', 'soft'], class: { base: 'bg-(--ax-info-fondo) text-(--ax-info-texto) ring-0', leadingIcon: 'text-(--ax-info-punto)', trailingIcon: 'text-(--ax-info-punto)' } },
+                { color: 'neutral', variant: ['subtle', 'soft'], class: { base: 'bg-(--ax-neutral-fondo) text-(--ax-neutral-texto) ring-0', leadingIcon: 'text-(--ax-neutral-punto)', trailingIcon: 'text-(--ax-neutral-punto)' } },
+            ],
+        },
+        // Alertas (auditoría 30 nov): fondo 50, barra de 4 px a la izquierda en el tono vivo, título
+        // oscuro y texto gris oscuro (≥ 10:1); el ícono va blanco (oscuro en modo oscuro) sobre un
+        // círculo sólido del tono. El círculo lo dibuja `.alerta-estado` en main.css: el ícono es una
+        // máscara y no puede llevar fondo propio.
+        alert: {
+            slots: { title: 'font-semibold' },
+            compoundVariants: [
+                { color: 'success', variant: 'subtle', class: { root: 'alerta-estado alerta-success bg-(--ax-success-alerta) ring ring-inset ring-(--ax-success-fondo) shadow-[inset_4px_0_0_var(--ax-success-punto)] text-default', title: 'text-highlighted', description: 'text-toned opacity-100', icon: 'alerta-icono' } },
+                { color: 'warning', variant: 'subtle', class: { root: 'alerta-estado alerta-warning bg-(--ax-warning-alerta) ring ring-inset ring-(--ax-warning-fondo) shadow-[inset_4px_0_0_var(--ax-warning-punto)] text-default', title: 'text-highlighted', description: 'text-toned opacity-100', icon: 'alerta-icono' } },
+                { color: 'error', variant: 'subtle', class: { root: 'alerta-estado alerta-error bg-(--ax-error-alerta) ring ring-inset ring-(--ax-error-fondo) shadow-[inset_4px_0_0_var(--ax-error-punto)] text-default', title: 'text-highlighted', description: 'text-toned opacity-100', icon: 'alerta-icono' } },
+                { color: 'info', variant: 'subtle', class: { root: 'alerta-estado alerta-info bg-(--ax-info-alerta) ring ring-inset ring-(--ax-info-fondo) shadow-[inset_4px_0_0_var(--ax-info-punto)] text-default', title: 'text-highlighted', description: 'text-toned opacity-100', icon: 'alerta-icono' } },
+                { color: 'neutral', variant: 'subtle', class: { root: 'alerta-estado alerta-neutral bg-(--ax-neutral-alerta) ring ring-inset ring-(--ax-neutral-fondo) shadow-[inset_4px_0_0_var(--ax-neutral-punto)] text-default', title: 'text-highlighted', description: 'text-toned opacity-100', icon: 'alerta-icono' } },
+            ],
         },
         // Tarjetas: fondo de tarjeta, borde fino y radio 12 px, casi sin sombra (`--ax-*`, igual que el portal).
         card: {
@@ -55,14 +85,14 @@ export default defineAppConfig({
                 },
             },
         },
-        // Tablas: contenido en tarjeta; cabecera en versalitas sobre gris suave, filas altas con
-        // línea fina, sin cebra y con hover suave (el mismo de todas las listas del panel).
+        // Tablas (auditoría 30 nov): sin caja propia; viven dentro de su tarjeta y la cabecera gris va
+        // de borde a borde. Cabecera en versalitas, filas altas con línea fina, sin cebra. Fondo al
+        // pasar el puntero y mano solo en las filas que hacen algo (Nuxt UI les pone `data-selectable`).
         table: {
             slots: {
-                root: 'bg-(--hf-card) rounded-(--ax-radio) ring ring-(--ax-borde) dark:shadow-[0_12px_32px_rgb(0_0_0/0.22)]',
                 thead: 'bg-(--ax-cabecera-tabla)',
                 th: 'px-4 py-3 text-xs font-semibold uppercase tracking-[0.04em] text-muted',
-                tbody: '[&>tr]:transition-colors [&>tr:hover]:bg-(--ax-fila-hover)',
+                tbody: '[&>tr]:transition-colors [&>tr]:data-[selectable=true]:hover:bg-(--ax-fila-hover) [&>tr]:data-[selectable=true]:cursor-pointer',
                 td: 'px-4 py-3.5 text-sm text-default',
                 empty: 'py-10 text-center text-sm text-muted',
             },
@@ -78,8 +108,34 @@ export default defineAppConfig({
                 },
             ],
         },
+        // Pestañas (auditoría 30 nov): un solo estilo, segmentadas. Barra gris (`--ax-panel`), activa
+        // blanca con borde fino (`--ax-pestana-activa`) y texto índigo; nunca el `bg-inverted` (negro)
+        // de Nuxt UI, tampoco en el pseudo-elemento que pinta la activa antes de hidratar.
         tabs: {
-            slots: { trigger: 'cursor-pointer' },
+            slots: {
+                list: 'rounded-xl bg-(--ax-panel) p-1 gap-0.5',
+                indicator: 'rounded-lg bg-(--ax-pestana-activa) shadow-xs ring ring-(--ax-pestana-borde)',
+                trigger: 'cursor-pointer rounded-lg px-3 data-[state=inactive]:text-muted data-[state=active]:font-semibold',
+            },
+            compoundVariants: [
+                {
+                    color: 'neutral',
+                    variant: 'pill',
+                    class: {
+                        indicator: 'bg-(--ax-pestana-activa)',
+                        trigger: 'data-[state=active]:text-(--ax-pestana-texto) before:rounded-lg before:bg-(--ax-pestana-activa)',
+                    },
+                },
+                {
+                    color: 'primary',
+                    variant: 'pill',
+                    class: {
+                        indicator: 'bg-(--ax-pestana-activa)',
+                        trigger: 'data-[state=active]:text-(--ax-pestana-texto) before:rounded-lg before:bg-(--ax-pestana-activa)',
+                    },
+                },
+            ],
+            defaultVariants: { color: 'neutral', variant: 'pill' },
         },
         // Modales: vidrio fuerte, radio 16 px, fondo con desenfoque suave, pie con los botones a la
         // derecha. En el teléfono, hoja inferior a todo el ancho (formularios cortos con el teclado).
