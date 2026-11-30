@@ -619,7 +619,7 @@ test.group('Plantillas de documentos: recibo de cobro', (group) => {
         const legible = await reciboCobroPdf(cobroId, { comprimir: false, plantillaId: pos.body().id })
         const texto = textoDePdf(legible.pdf)
         for (const esperado of [
-            'Recibo de cobro',
+            'Comprobante de cobro',
             String(cobroId).padStart(6, '0'),
             empresaA.nombre_comercial,
             empresaB.nombre_comercial,

@@ -274,7 +274,7 @@ export async function pdfDesdePlantilla(
         'nota' in vista
             ? `${vista.nota.documento} ${vista.nota.numero}`
             : 'cobro' in vista
-              ? `Recibo de cobro ${vista.cobro.numero}`
+              ? `Comprobante de cobro ${vista.cobro.numero}`
               : `${vista.factura.documento} ${vista.factura.numero}`
     return htmlAPdf(renderizarHtml(html, vista), {
         titulo,

@@ -197,13 +197,13 @@ fábrica de su tipo y formato, que sigue a la versión instalada hasta que algui
 - **Al imprimir desde el panel** se puede elegir otra activa del mismo tipo con `?plantilla_id=`
   (otro tipo, inexistente o desactivada: 422 en `plantilla_id`).
 - **Migración** `1795226874225`: la fila que ya tenía cada tipo queda como predeterminada «Carta»; los
-  tipos sin fila reciben su «Carta» de fábrica, y el aviso y el recibo su «POS 80 mm» de fábrica.
+  tipos sin fila reciben su «Carta» de fábrica, y el aviso y el comprobante su «POS 80 mm» de fábrica.
 - **POS 80 mm** (`html_a_pdf.ts`, `formato: 'pos_80'`): 80 mm de ancho, márgenes de 3 mm, letra base de
   8 pt (los encabezados escalan con ella), todo en negro y sin fondos (la térmica no imprime grises). El
   alto sale del contenido: se dibuja una vez en una página de 200 pulgadas para medir y otra con el alto
   exacto, así la impresora corta donde termina. El tamaño lo pone el `formato` de la plantilla, no el
   HTML (`<style>` y `@page` se ignoran).
-- **Recibo de cobro** (`recibo_cobro`, `documentos/variables_recibo.ts`): datos de `verCobro` (A3,
+- **Comprobante de cobro** (`recibo_cobro`, `documentos/variables_recibo.ts`): datos de `verCobro` (A3,
   `GET /cobros/:id`), una sección por empresa (`{{#secciones}}` con `empresa.*`, `pago.*`,
   `{{#aplicaciones}}` y anticipo); `{{empresa.*}}` fuera de las secciones es la primera empresa.
   Variables: `cobro.numero`, `cobro.fecha`, `cobro.metodo`, `cobro.total`, `cobro.cajero`,
@@ -218,7 +218,7 @@ fábrica de su tipo y formato, que sigue a la versión instalada hasta que algui
 | `POST /api/v1/plantillas-documentos/:id/predeterminar`  | `documentos.predeterminar` | La anterior deja de serlo; 422 `plantilla_inactiva`                                              |
 | `POST /api/v1/plantillas-documentos/:id/desactivar`     | `documentos.desactivar`    | Nunca la predeterminada (422 `plantilla_predeterminada`)                                         |
 | `POST /api/v1/plantillas-documentos/:id/activar`        | `documentos.activar`       | Vuelve a ofrecerla al imprimir                                                                   |
-| `GET /api/v1/documentos/recibo-cobro/:cobroId`          | `pagos.ver`                | PDF del recibo de un cobro (solo las secciones de las empresas del usuario; 403 si ninguna)      |
+| `GET /api/v1/documentos/recibo-cobro/:cobroId`          | `pagos.ver`                | PDF del comprobante de un cobro (solo las secciones de las empresas del usuario; 403 si ninguna)      |
 
 Las rutas anteriores siguen igual: `GET/PUT /documentos/plantillas/:tipo` operan sobre la
 predeterminada (versión 0 = guardar la de fábrica como «Carta»), `…/fabrica` acepta `?formato=` y
@@ -680,7 +680,7 @@ salir y sesión vencida, extensión hasta el máximo, edición de contacto con a
 
 `tests/portal/plantillas_documentos.spec.ts`: migración (conserva la guardada como predeterminada),
 varias por tipo, una sola predeterminada, no desactivar la predeterminada, imprimir con y sin
-`plantilla_id` (otro tipo o desactivada: 422), PDF de 80 mm con alto según contenido, recibo de un
+`plantilla_id` (otro tipo o desactivada: 422), PDF de 80 mm con alto según contenido, comprobante de un
 cobro de dos empresas (y de un usuario de una sola) y lectura con `SET LOCAL ROLE argosisp_app`.
 `tests/portal/documentos.spec.ts`: HTML a PDF (tildes, tablas, listas, salto de página), escape de
 datos, PDF del portal con datos, montos y fechas de Guatemala, factura ajena 404 y sin sesión 401, FEL,
