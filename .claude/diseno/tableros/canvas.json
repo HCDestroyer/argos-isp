@@ -1360,6 +1360,15 @@
       "w": 390,
       "x": 1520,
       "y": 6000
+    },
+    "AuditoriaTokens.dc.html": {
+      "expand": "fill",
+      "h": 4896,
+      "page": "auditoria_1130",
+      "w": 1440,
+      "x": 0,
+      "y": 0,
+      "title": "Auditoría · pestañas segmentadas, paleta viva de estados, alertas, agrupación y confirmaciones (antes/después)"
     }
   },
   "createdOnFiles": {
@@ -1625,7 +1634,8 @@
     "B11AjustesCajas.dc.html",
     "B11AjustesCajasMovil.dc.html",
     "B11NuevaCaja.dc.html",
-    "B11NuevaCajaMovil.dc.html"
+    "B11NuevaCajaMovil.dc.html",
+    "AuditoriaTokens.dc.html"
   ],
   "pages": [
     {
@@ -1675,6 +1685,10 @@
     {
       "id": "cajas_b11",
       "name": "Cajas sin factura: aprobada"
+    },
+    {
+      "id": "auditoria_1130",
+      "name": "Auditoría visual 30 nov (por aprobar)"
     }
   ],
   "title": "Rediseño ArgosIsp"
