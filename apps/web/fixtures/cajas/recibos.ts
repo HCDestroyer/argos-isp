@@ -3,7 +3,7 @@ import Decimal from 'decimal.js'
 import type { RespuestaFixture, RutasFixture, SolicitudFixture } from '~/utils/fetchFixtures'
 import { bd, siguienteId, type BaseFixtures } from '../bd'
 import { ahora, conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, deLaEmpresa, empresaActivaDe, idDe, noEncontrado, paginar, problemaTipado, registrarAccion, usuariosPorToken } from '../comun'
-import { ajustesDe } from './efectivo'
+import { ajustesDe, certificaAlEmitir } from './efectivo'
 
 /**
  * Caja sin factura y recibos de pago (B11, A3: `ledger/cajas.ts`, `billing/recibos.ts`). Siembra la
@@ -24,8 +24,15 @@ const CUENTA_SIN_FACTURA_ID = 9601
 /** `AVISO_SIN_FACTURA` de la API (`ledger/cajas.ts`, texto del tablero: decisión 5 del PM). */
 export const AVISO_SIN_FACTURA = 'Lo que se cobre en esta caja no va a la SAT: el cliente recibe un recibo, no una factura.'
 
-/** Como `SQL_FACTURAS_DEL_RECIBO` (A3): número a la vista, conceptos y lo que el pago les aplicó. */
-export function facturasDelRecibo(pago: Pick<Pago, 'aplicaciones'>, facturas: readonly Factura[], lineasCargo: Record<number, readonly { concepto: string }[]> = {}): Schema<'ReciboFactura'>[] {
+type DatosRecibo = Pick<BaseFixtures, 'facturas' | 'servicios' | 'planes'> & { lineasCargoUnico?: Record<number, readonly { concepto: string }[]> }
+
+/**
+ * Como `SQL_FACTURAS_DEL_RECIBO` (A3): número a la vista, conceptos, lo que el pago les aplicó y el
+ * servicio de la factura («S-000412» y el nombre de su plan; null sin servicio).
+ */
+export function facturasDelRecibo(pago: Pick<Pago, 'aplicaciones'>, datos: DatosRecibo): Schema<'ReciboFactura'>[] {
+    const { facturas, servicios, planes } = datos
+    const lineasCargo = datos.lineasCargoUnico ?? {}
     const porFactura = new Map<number, Decimal>()
     for (const a of pago.aplicaciones) {
         porFactura.set(a.factura_id, (porFactura.get(a.factura_id) ?? new Decimal(0)).plus(a.monto))
@@ -33,19 +40,28 @@ export function facturasDelRecibo(pago: Pick<Pago, 'aplicaciones'>, facturas: re
     return [...porFactura.entries()].sort(([a], [b]) => a - b).map(([id, monto]) => {
         const factura = facturas.find(f => f.id === id)
         const lineas = lineasCargo[id]
+        const servicio = factura?.servicio_id ? servicios.find(x => x.id === factura.servicio_id) : undefined
         const periodo = factura ? new Date(`${factura.periodo}T12:00:00Z`).toLocaleDateString('es-GT', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''
         return {
             factura_id: id,
             numero: factura?.fel_serie && factura.fel_numero ? `${factura.fel_serie} ${factura.fel_numero}` : `#${id}`,
             descripcion: lineas?.length ? lineas.map(l => l.concepto).join(' · ') : (factura ? `Mensualidad ${periodo}` : `Factura #${id}`),
             monto: monto.toFixed(2),
+            servicio_codigo: servicio?.codigo ?? null,
+            servicio_descripcion: servicio ? (planes.find(p => p.id === servicio.plan_id)?.nombre ?? null) : null,
         }
     })
 }
 
-/** Como la API: el aviso solo con FEL obligatoria y la caja sin factura. */
-export function avisoSinFactura(caja: Pick<Caja, 'fiscal' | 'empresa_id'>): string | null {
-    return caja.fiscal === false && bd.fel.configuraciones[caja.empresa_id ?? 1]?.modo === 'obligatoria' ? AVISO_SIN_FACTURA : null
+/** `AVISO_SIN_FACTURA_AL_EMITIR` de la API: lo que agrega el aviso si la empresa certifica al emitir (decisión 3 del PM). */
+export const AVISO_SIN_FACTURA_AL_EMITIR = 'Esta empresa certifica sus facturas al emitirlas, así que esta caja solo cobra cargos que no se facturan.'
+
+/** Como la API: el aviso solo con FEL obligatoria y la caja sin factura; si certifica al emitir, con lo que agrega. */
+export function avisoSinFactura(caja: Pick<Caja, 'fiscal' | 'empresa_id'>, datos: Pick<BaseFixtures, 'servicios' | 'plantillas' | 'fel'> = bd): string | null {
+    if (caja.fiscal !== false || datos.fel.configuraciones[caja.empresa_id ?? 1]?.modo !== 'obligatoria') {
+        return null
+    }
+    return certificaAlEmitir(caja.empresa_id, datos) ? `${AVISO_SIN_FACTURA} ${AVISO_SIN_FACTURA_AL_EMITIR}` : AVISO_SIN_FACTURA
 }
 
 function nombreUsuario(id: number | null): string | null {
@@ -86,7 +102,9 @@ export function sembrarRecibos(datos: BaseFixtures): void {
         fondo_fijo: null,
         fiscal: false,
         usuarios: [1, 2],
-        aviso_sin_factura: AVISO_SIN_FACTURA,
+        aviso_sin_factura: avisoSinFactura({ fiscal: false, empresa_id: 1 }, datos),
+        certifica_al_emitir: certificaAlEmitir(1, datos),
+        ultimo_cierre: null,
         fondo_fijo_efectivo: '200.00',
         version: 4,
         created_at: creada,
@@ -112,11 +130,12 @@ export function sembrarRecibos(datos: BaseFixtures): void {
             caja_nombre: 'Ventanilla interna',
             cliente_id: pago.cliente_id,
             cliente_nombre: datos.clientes.find(c => c.id === pago.cliente_id)?.nombre ?? null,
+            cliente_codigo: datos.clientes.find(c => c.id === pago.cliente_id)?.codigo ?? null,
             monto: pago.monto,
             motivo: 'caja_sin_factura',
             anulado: false,
             metodo: pago.metodo,
-            facturas: facturasDelRecibo(pago, datos.facturas),
+            facturas: facturasDelRecibo(pago, datos),
             facturas_no_fiscales: [factura.id],
             emitido_por: 2,
             emitido_por_nombre: 'Carlos Cajero',
@@ -165,17 +184,50 @@ export function sembrarRecibos(datos: BaseFixtures): void {
         caja_nombre: 'Ventanilla interna',
         cliente_id: 5,
         cliente_nombre: datos.clientes.find(c => c.id === 5)?.nombre ?? null,
+        cliente_codigo: datos.clientes.find(c => c.id === 5)?.codigo ?? null,
         monto: anulado.monto,
         motivo: 'caja_sin_factura',
         anulado: true,
         metodo: 'caja',
-        facturas: facturasDelRecibo(anulado, datos.facturas),
+        facturas: facturasDelRecibo(anulado, datos),
         facturas_no_fiscales: [610],
         emitido_por: 2,
         emitido_por_nombre: 'Carlos Cajero',
         created_at: momento,
     })
     datos.recibos = recibos
+    // Como `columnasFactura` (A3): toda factura trae los datos B11, null o vacíos si no aplican.
+    for (const factura of datos.facturas) {
+        factura.no_fiscal ??= null
+        factura.recibo_numero ??= null
+        Object.assign(factura, datosB11Factura(factura.id, datos))
+    }
+}
+
+/**
+ * Como `columnasFactura` (A3, B11): los abonos vigentes de la factura (un renglón por pago no
+ * anulado, por `pago_id`, con su fecha UTC y su caja) y el número del último recibo anulado.
+ */
+export function datosB11Factura(facturaId: number, datos: Pick<BaseFixtures, 'pagos' | 'cajas' | 'recibos'> = bd): Pick<Factura, 'abonos' | 'recibo_anulado_numero'> {
+    const abonos = datos.pagos
+        .filter(p => p.estado !== 'anulado' && p.aplicaciones.some(a => a.factura_id === facturaId))
+        .sort((a, b) => a.id - b.id)
+        .map(p => ({
+            pago_id: p.id,
+            monto: p.aplicaciones.filter(a => a.factura_id === facturaId).reduce((suma, a) => suma.plus(a.monto), new Decimal(0)).toFixed(2),
+            fecha: new Date(p.created_at).toISOString(),
+            caja_id: p.caja_id ?? null,
+            caja_nombre: datos.cajas.find(c => c.id === p.caja_id)?.nombre ?? null,
+        }))
+    const anulado = datos.recibos
+        .filter(r => datos.pagos.some(p => p.id === r.pago_id && p.estado === 'anulado' && p.aplicaciones.some(a => a.factura_id === facturaId)))
+        .sort((a, b) => b.id - a.id)[0]
+    return { abonos, recibo_anulado_numero: anulado?.numero ?? null }
+}
+
+/** La factura como la devuelve la API, con sus abonos y su recibo anulado al día. */
+export function conDatosB11<T extends Factura>(factura: T): T {
+    return { ...factura, ...datosB11Factura(factura.id) }
 }
 
 function cargoNoFacturable(factura: Factura): boolean {
@@ -252,11 +304,12 @@ export function emitirReciboSiToca(pago: Pago): Recibo | null {
         caja_nombre: caja?.nombre ?? null,
         cliente_id: pago.cliente_id,
         cliente_nombre: bd.clientes.find(c => c.id === pago.cliente_id)?.nombre ?? null,
+        cliente_codigo: bd.clientes.find(c => c.id === pago.cliente_id)?.codigo ?? null,
         monto: pago.monto,
         motivo: sinFactura ? 'caja_sin_factura' : 'cargo_no_facturable',
         anulado: false,
         metodo: pago.metodo,
-        facturas: facturasDelRecibo(pago, bd.facturas, bd.lineasCargoUnico),
+        facturas: facturasDelRecibo(pago, bd),
         facturas_no_fiscales: fueraDeSat,
         emitido_por: pago.registrado_por ?? null,
         emitido_por_nombre: nombreUsuario(pago.registrado_por ?? null),
@@ -277,6 +330,7 @@ export function anularReciboDe(pago: Pago): void {
         if (factura.recibo_numero === recibo.numero) {
             factura.recibo_numero = null
         }
+        factura.recibo_anulado_numero = recibo.numero
         if (factura.no_fiscal === 'caja_sin_factura') {
             factura.no_fiscal = null
         }
@@ -386,6 +440,7 @@ export const rutasRecibos: RutasFixture = {
             caja.cajero_nombre = nombreUsuario(cajero)
         }
         caja.aviso_sin_factura = avisoSinFactura(caja)
+        caja.certifica_al_emitir = certificaAlEmitir(caja.empresa_id)
         caja.version += 1
         caja.updated_at = ahora()
         registrarAccion(solicitud, 'cajas.editar', { tipo: 'caja', id: caja.id }, cuerpo)

@@ -380,7 +380,7 @@ function detalleCaja(caja: Caja): string {
         const resumen = resumenes.value.get(caja.id)
         return resumen && 'turno_id' in resumen ? `Turno abierto desde ${formatearHora(resumen.abierto_en)}` : 'Turno abierto'
     }
-    return 'Cerrada'
+    return textoCajaCerrada(caja)
 }
 
 function abrirRecibir(entregaId: number | null) {

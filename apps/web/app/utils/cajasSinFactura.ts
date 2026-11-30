@@ -83,6 +83,49 @@ export function etiquetaPagadaConRecibo(factura: Pick<Schema<'Factura'>, 'estado
     return factura.estado === 'pagada' && typeof factura.recibo_numero === 'number' ? `Pagada · Recibo #${factura.recibo_numero}` : null
 }
 
+/**
+ * «Pendiente · Recibo #122 anulado» (tablero B11FacturaRecibo): la factura volvió a deberse porque se
+ * anuló el pago de su recibo y no tiene recibo vigente. `null` en las demás (manda su estado).
+ */
+export function etiquetaReciboAnulado(factura: Pick<Schema<'Factura'>, 'recibo_numero' | 'recibo_anulado_numero'>, estado: EstadoFactura): string | null {
+    if ((factura.recibo_numero ?? null) !== null || typeof factura.recibo_anulado_numero !== 'number') {
+        return null
+    }
+    if (estado !== 'emitida' && estado !== 'parcial' && estado !== 'vencida') {
+        return null
+    }
+    return `${estado === 'vencida' ? 'Vencida' : 'Pendiente'} · Recibo #${factura.recibo_anulado_numero} anulado`
+}
+
+/**
+ * Lo que ya se abonó a una factura, como lo dice el tablero B11CajaSinFactura: «abonó Q 100.00 el
+ * 12 oct en Caja Central» (fecha en hora de Guatemala). Con varios abonos, el total y el último.
+ * Sin `abonos`, solo lo pagado («abonó Q 100.00»).
+ */
+export function textoAbono(factura: Pick<Schema<'Factura'>, 'pagado' | 'abonos'>, ahora: Date = new Date()): string {
+    const abonos = factura.abonos ?? []
+    const ultimo = abonos.at(-1)
+    if (!ultimo) {
+        return `abonó ${formatearQuetzales(factura.pagado)}`
+    }
+    const donde = `el ${formatearFechaCorta(ultimo.fecha, ahora)}${ultimo.caja_nombre ? ` en ${ultimo.caja_nombre}` : ''}`
+    if (abonos.length === 1) {
+        return `abonó ${formatearQuetzales(ultimo.monto)} ${donde}`
+    }
+    return `abonó ${formatearQuetzales(sumaMontos(abonos.map(a => a.monto)))} en ${abonos.length} pagos, el último ${donde}`
+}
+
+/**
+ * Lo que agrega el aviso de una caja sin factura en una empresa que certifica al emitir (decisión 3
+ * del PM del 30 nov 2026; mismo texto que `AVISO_SIN_FACTURA_AL_EMITIR` de la API).
+ */
+export const AVISO_CERTIFICA_AL_EMITIR = 'Esta empresa certifica sus facturas al emitirlas, así que esta caja solo cobra cargos que no se facturan.'
+
+/** «Cerrada · ayer 18:10» (tableros B11CajaSinFactura y B11NuevaCaja); «Cerrada» si nunca se cerró. */
+export function textoCajaCerrada(caja: Pick<Schema<'Caja'>, 'ultimo_cierre'>, ahora: Date = new Date()): string {
+    return caja.ultimo_cierre ? `Cerrada · ${cuandoEfectivo(caja.ultimo_cierre, ahora)}` : 'Cerrada'
+}
+
 /** «Recibo #128»: como lo llama el panel. El papel dice «Recibo de pago N.º 128 · No es factura». */
 export function nombreRecibo(numero: number): string {
     return `Recibo #${numero}`
@@ -211,17 +254,27 @@ export const esquemaAjustesCajas = z.object({
 
 export type EntradaAjustesCajas = z.input<typeof esquemaAjustesCajas>
 
-/** Una línea del recibo: la factura que pagó, con su descripción y monto cuando la API los trae. */
+/**
+ * Una línea del recibo: la factura que pagó, con su descripción, lo que va debajo («S-000412 ·
+ * Fibra 50», o el número de la factura si no tiene servicio) y lo que este pago le aplicó.
+ */
 export interface LineaRecibo {
     facturaId: number
     descripcion: string
     numero: string
+    detalle: string
     monto: string
 }
 
 /** Las facturas del recibo con su descripción, número a la vista y lo que este pago les aplicó (A3). */
 export function lineasRecibo(recibo: Pick<Recibo, 'facturas'>): LineaRecibo[] {
-    return recibo.facturas.map(f => ({ facturaId: f.factura_id, descripcion: f.descripcion, numero: f.numero, monto: f.monto }))
+    return recibo.facturas.map(f => ({
+        facturaId: f.factura_id,
+        descripcion: f.descripcion,
+        numero: f.numero,
+        detalle: [f.servicio_codigo, f.servicio_descripcion].filter(Boolean).join(' · ') || f.numero,
+        monto: f.monto,
+    }))
 }
 
 /** Cómo pagó, en palabras («efectivo», «tarjeta»…). */
