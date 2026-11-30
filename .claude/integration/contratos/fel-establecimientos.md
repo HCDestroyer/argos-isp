@@ -984,6 +984,19 @@ que propone el plan.
       Haber y el sellado no cambian; quien tiene el permiso ve todo; la restricción es solo de
       visibilidad, con su bitácora.
 
+- **Caja sin factura · respuestas del PM (30-nov-2026, tableros `B11*`).** (1) `fiscal` de una caja
+  solo cambia sin turno abierto: 409 `caja_turno_abierto`. (2) Aviso con FEL obligatoria
+  (`Caja.aviso_sin_factura`): «Lo que se cobre en esta caja no va a la SAT: el cliente recibe un
+  recibo, no una factura.»; si la empresa certifica al emitir (algún servicio no retirado con
+  `certificar_al = emitir` efectivo, dato anterior al 25-nov) agrega «Esta empresa certifica sus
+  facturas al emitirlas, así que esta caja solo cobra cargos que no se facturan.» (3) La caja chica
+  siempre tiene encargado (`cajero_id`, obligatorio en `POST /cajas` con `tipo = gastos` y no se
+  quita en `PUT /cajas/:id`; 422 en `cajero_id`). (4) `GET /recibos` trae `resumen { total_vigente,
+  anulados, cantidad, cantidad_anulados }` de todo el filtro. (5) `Recibo.facturas[]` = `{ factura_id,
+  numero, descripcion, monto }` (monto = lo que ese pago aplicó). (6) Nombres: el documento no fiscal
+  es el **«Recibo de pago»** («No es factura»; en el panel «Recibo #N»); el comprobante de un pago con
+  factura (plantilla `recibo_cobro`, `GET /cobros/:id`) pasa a llamarse **«Comprobante de cobro»**.
+
 - **P1 · Cómo se elige la sucursal.** El plan usa la **zona del cliente** y, si no hay, el
   establecimiento por defecto. ¿Es ese el criterio, o debe ser la caja que cobra, el router o un
   campo propio del servicio? Lo confirma el contador: la SAT pide que el código exista y esté

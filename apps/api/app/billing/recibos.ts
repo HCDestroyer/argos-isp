@@ -328,6 +328,20 @@ export async function devolverALaSat(
 |--------------------------------------------------------------------------
 */
 
+/**
+ * Una factura dentro del recibo (decisión del PM del 30 nov 2026: el recibo trae la descripción y el
+ * monto de cada factura que paga, para imprimir «Mensualidad noviembre 2026» sin leer cada factura).
+ */
+export interface ReciboFactura {
+    factura_id: number
+    /** número a la vista: serie y número del DTE (`A 004512`) o, sin DTE, `#<id>` */
+    numero: string
+    /** conceptos de sus líneas, separados por « · » */
+    descripcion: string
+    /** lo que este pago le aplicó (no el total de la factura) */
+    monto: string
+}
+
 export interface ReciboVista {
     id: number
     empresa_id: number
@@ -342,7 +356,8 @@ export interface ReciboVista {
     /** el pago se anuló: el recibo queda como historia, anulado */
     anulado: boolean
     metodo: string
-    facturas: number[]
+    /** lo que pagó: cada factura con lo que este pago le aplicó (para imprimir el recibo) */
+    facturas: ReciboFactura[]
     /** facturas que este cobro dejó fuera de la SAT */
     facturas_no_fiscales: number[]
     emitido_por: number | null
@@ -350,10 +365,27 @@ export interface ReciboVista {
     created_at: Date
 }
 
+/** Las facturas de un recibo (`r`) con su número a la vista, sus conceptos y lo que este pago les aplicó. */
+const SQL_FACTURAS_DEL_RECIBO = `SELECT json_agg(json_build_object(
+        'factura_id', f.id,
+        'numero', coalesce((SELECT d.serie || ' ' || d.numero FROM fiscal.dte d
+                             WHERE d.documento_id = f.id
+                               AND d.documento_tipo = CASE WHEN f.tipo = 'mora' THEN 'nota_debito' ELSE 'factura' END
+                               AND d.estado <> 'rechazado'
+                             ORDER BY d.id DESC LIMIT 1), '#' || f.id),
+        'descripcion', coalesce((SELECT string_agg(l.concepto, ' · ' ORDER BY l.id) FROM billing.facturas_lineas l
+                                  WHERE l.factura_id = f.id), 'Factura #' || f.id),
+        'monto', x.monto::text) ORDER BY f.id)
+      FROM (SELECT pa.factura_id, sum(pa.monto) AS monto FROM billing.pagos_aplicaciones pa
+             WHERE pa.pago_id = r.pago_id GROUP BY pa.factura_id) x
+      JOIN billing.facturas f ON f.id = x.factura_id`
+
+function consultaBaseRecibos(cliente: QueryClientContract) {
+    return cliente.from('billing.recibos as r').join('billing.pagos as p', 'p.id', 'r.pago_id')
+}
+
 function consultaRecibos(cliente: QueryClientContract) {
-    return cliente
-        .from('billing.recibos as r')
-        .join('billing.pagos as p', 'p.id', 'r.pago_id')
+    return consultaBaseRecibos(cliente)
         .leftJoin('ledger.cajas as c', 'c.id', 'r.caja_id')
         .select(
             'r.id',
@@ -368,9 +400,7 @@ function consultaRecibos(cliente: QueryClientContract) {
             'r.motivo',
             cliente.raw(`(p.estado = 'anulado') AS anulado`),
             'p.metodo',
-            cliente.raw(
-                `coalesce((SELECT array_agg(DISTINCT pa.factura_id ORDER BY pa.factura_id) FROM billing.pagos_aplicaciones pa WHERE pa.pago_id = r.pago_id), '{}') AS facturas`,
-            ),
+            cliente.raw(`coalesce((${SQL_FACTURAS_DEL_RECIBO}), '[]'::json) AS facturas`),
             cliente.raw(
                 `coalesce((SELECT array_agg(nf.factura_id ORDER BY nf.factura_id) FROM billing.facturas_no_fiscales nf WHERE nf.recibo_id = r.id), '{}') AS facturas_no_fiscales`,
             ),
@@ -392,7 +422,12 @@ function normalizar(f: ReciboVista): ReciboVista {
         caja_id: f.caja_id === null ? null : Number(f.caja_id),
         cliente_id: Number(f.cliente_id),
         anulado: Boolean(f.anulado),
-        facturas: (f.facturas ?? []).map(Number),
+        facturas: (f.facturas ?? []).map((x) => ({
+            factura_id: Number(x.factura_id),
+            numero: String(x.numero),
+            descripcion: String(x.descripcion),
+            monto: aTexto(dec(x.monto)),
+        })),
         facturas_no_fiscales: (f.facturas_no_fiscales ?? []).map(Number),
         emitido_por: f.emitido_por === null ? null : Number(f.emitido_por),
     }
@@ -417,9 +452,27 @@ export interface FiltrosRecibos extends OpcionesPaginacion {
     motivo?: MotivoRecibo
 }
 
-/** `GET /recibos`: el reporte «Cobros en cajas sin factura» (con los cargos no facturables). */
-export async function listarRecibos(filtros: FiltrosRecibos, empresas: number[] | null) {
-    const consulta = consultaRecibos(db.connection())
+/**
+ * Resumen de `GET /recibos` sobre **todo** el filtro, no solo la página (decisión del PM del 30 nov
+ * 2026): lo vigente suma, lo anulado se cuenta aparte y no suma.
+ */
+export interface ResumenRecibos {
+    /** suma de los recibos vigentes */
+    total_vigente: string
+    /** suma de los recibos anulados (fuera de `total_vigente`) */
+    anulados: string
+    /** recibos del filtro, vigentes y anulados */
+    cantidad: number
+    /** de `cantidad`, los anulados */
+    cantidad_anulados: number
+}
+
+function filtrarRecibos<Q extends ReturnType<typeof consultaBaseRecibos>>(
+    consulta: Q,
+    filtros: FiltrosRecibos,
+    empresas: number[] | null,
+): Q {
+    consulta
         .if(filtros.desde, (q) =>
             q.whereRaw(`(r.created_at AT TIME ZONE 'America/Guatemala')::date >= ?`, [filtros.desde!]),
         )
@@ -430,6 +483,29 @@ export async function listarRecibos(filtros: FiltrosRecibos, empresas: number[] 
         .if(filtros.cliente_id, (q) => q.where('r.cliente_id', filtros.cliente_id!))
         .if(filtros.motivo, (q) => q.where('r.motivo', filtros.motivo!))
     filtrarPorEmpresa(consulta, empresas, (q, ids) => q.whereIn('r.empresa_id', ids))
+    return consulta
+}
+
+/** `GET /recibos`: el reporte «Cobros en cajas sin factura» (con los cargos no facturables). */
+export async function listarRecibos(filtros: FiltrosRecibos, empresas: number[] | null) {
+    const cliente = db.connection()
+    const consulta = filtrarRecibos(consultaRecibos(cliente), filtros, empresas)
     const pagina = await paginar<ReciboVista>(consulta, filtros, { columna: 'r.id' })
-    return { ...pagina, data: pagina.data.map(normalizar) }
+    const suma = (await filtrarRecibos(consultaBaseRecibos(cliente), filtros, empresas)
+        .select(
+            cliente.raw(
+                `coalesce(sum(r.monto) FILTER (WHERE p.estado <> 'anulado'), 0)::text AS total_vigente`,
+            ),
+            cliente.raw(`coalesce(sum(r.monto) FILTER (WHERE p.estado = 'anulado'), 0)::text AS anulados`),
+            cliente.raw('count(*)::int AS cantidad'),
+            cliente.raw(`(count(*) FILTER (WHERE p.estado = 'anulado'))::int AS cantidad_anulados`),
+        )
+        .first()) as { total_vigente: string; anulados: string; cantidad: number; cantidad_anulados: number }
+    const resumen: ResumenRecibos = {
+        total_vigente: aTexto(dec(suma.total_vigente)),
+        anulados: aTexto(dec(suma.anulados)),
+        cantidad: Number(suma.cantidad),
+        cantidad_anulados: Number(suma.cantidad_anulados),
+    }
+    return { ...pagina, data: pagina.data.map(normalizar), resumen }
 }

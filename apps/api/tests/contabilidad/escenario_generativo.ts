@@ -1855,7 +1855,14 @@ export class EscenarioGenerativo {
 
     private async prepararCajas() {
         const chica = await new CrearCaja().execute(
-            { nombre: `Chica ${this.corrida}`, tipo: 'gastos', empresa_id: this.e.C, fondo_fijo: '800.00' },
+            // siempre con encargado (PM, 30 nov 2026): el usuario del escenario responde por su efectivo
+            {
+                nombre: `Chica ${this.corrida}`,
+                tipo: 'gastos',
+                empresa_id: this.e.C,
+                fondo_fijo: '800.00',
+                cajero_id: this.e.usuarioId,
+            },
             this.ctx,
         )
         this.cajasChicas.set(this.e.C, chica.id)

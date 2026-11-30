@@ -71,7 +71,8 @@ async function cuadra(
     return estado
 }
 
-async function cajaChica(e: EmpresasGt, encargadoId: number | null = null, empresaId = e.B) {
+/** Caja chica con su encargado (obligatorio desde el 30 nov 2026; por defecto, el admin de la prueba). */
+async function cajaChica(e: EmpresasGt, encargadoId: number = e.usuarioId, empresaId = e.B) {
     return new CrearCaja().execute(
         { nombre: unico('Caja chica'), tipo: 'gastos', cajero_id: encargadoId, empresa_id: empresaId },
         e.ctx,

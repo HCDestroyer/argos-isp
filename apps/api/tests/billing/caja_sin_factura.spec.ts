@@ -7,14 +7,16 @@ import AnularPago from '#billing/actions/anular_pago'
 import CrearConceptoCargo from '#billing/actions/crear_concepto_cargo'
 import EmitirCargoUnico from '#billing/actions/emitir_cargo_unico'
 import AbrirCaja from '#ledger/actions/abrir_caja'
+import CerrarCaja from '#ledger/actions/cerrar_caja'
 import CrearCaja from '#ledger/actions/crear_caja'
 import EditarCaja from '#ledger/actions/editar_caja'
 import RegistrarGastoCajaChica from '#ledger/actions/registrar_gasto_caja_chica'
 import ReponerCajaChica from '#ledger/actions/reponer_caja_chica'
 import RegistrarEgreso from '#ledger/actions/registrar_egreso'
 import { avisosPorCertificar } from '#fiscal/fel/cola'
+import { Problema } from '#shared/errores'
 import { facturaNoFiscal, listarRecibos, reciboDePago } from '#billing/recibos'
-import { listarCajas } from '#ledger/cajas'
+import { AVISO_SIN_FACTURA, AVISO_SIN_FACTURA_AL_EMITIR, listarCajas } from '#ledger/cajas'
 import { libroMayor, listarCuentas } from '#ledger/consultas'
 import { estadoResultados } from '#ledger/estados_financieros'
 import { CUENTAS } from '#ledger/plan_cuentas'
@@ -55,6 +57,19 @@ async function libroCuadra(
         )
         .firstOrFail()
     assert.equal(fila.debe, fila.haber, `Debe = Haber en la empresa ${empresaId}`)
+}
+
+/** 422 de validación: los campos con error. */
+async function camposDe(promesa: Promise<unknown>): Promise<string[]> {
+    try {
+        await promesa
+    } catch (error) {
+        if (error instanceof Problema && error.status === 422) {
+            return (error.errores ?? []).map((x) => String(x.field))
+        }
+        throw error
+    }
+    throw new Error('Se esperaba un 422 y la acción terminó bien')
 }
 
 /** Caja de cobros sin factura de la empresa B, abierta. */
@@ -234,7 +249,13 @@ test.group('B11 · caja sin factura', (group) => {
     }) => {
         const e = await empresasFel('obligatoria')
         const chica = await new CrearCaja().execute(
-            { nombre: unico('Chica sin factura'), tipo: 'gastos', fiscal: false, empresa_id: e.B },
+            {
+                nombre: unico('Chica sin factura'),
+                tipo: 'gastos',
+                fiscal: false,
+                empresa_id: e.B,
+                cajero_id: e.usuarioId,
+            },
             e.ctx,
         )
         await new ReponerCajaChica().execute(
@@ -411,6 +432,217 @@ test.group('B11 · caja sin factura', (group) => {
             e.ctx,
         )
         assert.equal(eg.cuenta_codigo, GASTOS_INTERNOS)
+        await libroCuadra(assert, e.B)
+    })
+})
+
+test.group('B11 · pedidos del PM del 30 nov 2026', (group) => {
+    group.each.teardown(() => soloEmpresaPrincipal())
+
+    test('con o sin factura solo cambia sin turno abierto: 409 caja_turno_abierto, sin diff ni evento; cerrado el turno, sí', async ({
+        assert,
+    }) => {
+        const e = await empresasFel('obligatoria')
+        const caja = await cajaSinFactura(e)
+        const antes = await db
+            .from('audit.cambios')
+            .where({ entidad_tipo: 'caja', entidad_id: caja.id })
+            .count('* as n')
+        const error = await errorDe(
+            new EditarCaja().execute({ caja_id: caja.id, version: caja.version, fiscal: true }, e.ctx),
+        )
+        assert.deepEqual([error.status, error.codigo], [409, 'caja_turno_abierto'])
+        assert.include(error.detalle, 'cierra ese turno')
+        const despues = await db
+            .from('audit.cambios')
+            .where({ entidad_tipo: 'caja', entidad_id: caja.id })
+            .count('* as n')
+        assert.deepEqual(despues, antes)
+        // quiénes la usan sí se cambia con el turno abierto
+        const editada = await new EditarCaja().execute(
+            { caja_id: caja.id, version: caja.version, usuarios: [e.usuarioId] },
+            e.ctx,
+        )
+        assert.deepEqual(editada.usuarios, [e.usuarioId])
+
+        await new CerrarCaja().execute(
+            { caja_id: caja.id, contado: editada.fondo_fijo_efectivo, entregado_a: e.usuarioId },
+            e.ctx,
+        )
+        const fiscal = await new EditarCaja().execute(
+            { caja_id: caja.id, version: editada.version, fiscal: true },
+            e.ctx,
+        )
+        assert.isTrue(fiscal.fiscal)
+        assert.isNull(fiscal.aviso_sin_factura)
+        const evento = await db
+            .from('audit.outbox')
+            .where('evento', 'caja.cambiada')
+            .whereRaw(`(payload->>'caja_id')::bigint = ?`, [caja.id])
+            .orderBy('id', 'desc')
+            .select('payload')
+            .first()
+        assert.deepEqual(evento.payload.campos, ['fiscal'])
+        await libroCuadra(assert, e.B)
+    })
+
+    test('aviso con FEL obligatoria: el texto del tablero; si la empresa certifica al emitir, agrega que solo cobra cargos que no se facturan', async ({
+        assert,
+    }) => {
+        assert.equal(
+            AVISO_SIN_FACTURA,
+            'Lo que se cobre en esta caja no va a la SAT: el cliente recibe un recibo, no una factura.',
+        )
+        const e = await empresasFel('obligatoria')
+        const caja = await new CrearCaja().execute(
+            { nombre: unico('Sin factura'), empresa_id: e.B, fiscal: false },
+            e.ctx,
+        )
+        assert.equal(caja.aviso_sin_factura, AVISO_SIN_FACTURA)
+        // una caja con factura no lleva aviso
+        const conFactura = await new CrearCaja().execute(
+            { nombre: unico('Con factura'), empresa_id: e.B },
+            e.ctx,
+        )
+        assert.isNull(conFactura.aviso_sin_factura)
+
+        // dato anterior al 25 nov: un servicio que certifica al emitir
+        await servicioFel(e, 'emitir', '112.00', await crearClienteFila(datosNit()))
+        const cajas = await listarCajas(undefined, [e.B])
+        const vista = cajas.find((c) => c.id === caja.id)
+        assert.equal(vista!.aviso_sin_factura, `${AVISO_SIN_FACTURA} ${AVISO_SIN_FACTURA_AL_EMITIR}`)
+        assert.include(vista!.aviso_sin_factura!, 'solo cobra cargos que no se facturan')
+
+        // sin FEL obligatoria no hay aviso
+        const sinFel = await empresasFel('opcional')
+        const otra = await new CrearCaja().execute(
+            { nombre: unico('Sin factura'), empresa_id: sinFel.B, fiscal: false },
+            sinFel.ctx,
+        )
+        assert.isNull(otra.aviso_sin_factura)
+    })
+
+    test('caja chica: el encargado (cajero_id) es obligatorio al crearla y no se puede quitar; en la de cobros sigue opcional', async ({
+        assert,
+        client,
+    }) => {
+        const e = await empresasFel('obligatoria')
+        const sin = {
+            promesa: new CrearCaja().execute(
+                { nombre: unico('Chica'), tipo: 'gastos', empresa_id: e.B },
+                e.ctx,
+            ),
+        }
+        assert.deepEqual(await camposDe(sin.promesa), ['cajero_id'])
+        const http = await client
+            .post('/api/v1/cajas')
+            .bearerToken(e.token)
+            .header('X-Empresa-Id', String(e.B))
+            .json({ nombre: unico('Chica'), tipo: 'gastos', cajero_id: null })
+        assert.equal(http.status(), 422)
+        assert.equal(http.header('content-type')?.split(';')[0], 'application/problem+json')
+        assert.deepEqual(
+            (http.body() as { errors: Array<{ field: string }> }).errors.map((x) => x.field),
+            ['cajero_id'],
+        )
+
+        const chica = await new CrearCaja().execute(
+            { nombre: unico('Chica'), tipo: 'gastos', empresa_id: e.B, cajero_id: e.usuarioId },
+            e.ctx,
+        )
+        assert.equal(chica.cajero_id, e.usuarioId)
+        assert.deepEqual(
+            await camposDe(
+                new EditarCaja().execute(
+                    { caja_id: chica.id, version: chica.version, cajero_id: null },
+                    e.ctx,
+                ),
+            ),
+            ['cajero_id'],
+        )
+
+        const cobros = await new CrearCaja().execute({ nombre: unico('Cobros'), empresa_id: e.B }, e.ctx)
+        assert.isNull(cobros.cajero_id)
+    })
+
+    test('GET /recibos: resumen de todo el filtro (no de la página) y facturas[] con número, descripción y monto aplicado', async ({
+        assert,
+        client,
+    }) => {
+        const e = await empresasFel('obligatoria')
+        const caja = await cajaSinFactura(e)
+        const s = await servicioFel(e, 'pagar', '112.00', await crearClienteFila(datosNit()))
+        const f = s.facturas[0]!
+        const p1 = await new RegistrarPago().execute(
+            { cliente_id: s.clienteId, metodo: 'caja', monto: '12.00', caja_id: caja.id, empresa_id: e.B },
+            e.ctx,
+        )
+        const p2 = await new RegistrarPago().execute(
+            { cliente_id: s.clienteId, metodo: 'caja', monto: '100.00', caja_id: caja.id, empresa_id: e.B },
+            e.ctx,
+        )
+        const conceptos = (await db
+            .from('billing.facturas_lineas')
+            .where('factura_id', f.id)
+            .orderBy('id')
+            .select('concepto')) as Array<{ concepto: string }>
+        const r1 = await reciboDePago(p1.id)
+        assert.deepEqual(r1!.facturas, [
+            {
+                factura_id: f.id,
+                numero: `#${f.id}`,
+                descripcion: conceptos.map((c) => c.concepto).join(' · '),
+                monto: '12.00',
+            },
+        ])
+        assert.equal((await reciboDePago(p2.id))!.facturas[0]!.monto, '100.00')
+
+        await new AnularPago().execute({ pago_id: p2.id, motivo: 'billete falso' }, e.ctx)
+        const pagina = await listarRecibos({ limit: 1, caja_id: caja.id }, [e.B])
+        assert.lengthOf(pagina.data, 1)
+        assert.isNotNull(pagina.nextCursor)
+        assert.deepEqual(pagina.resumen, {
+            total_vigente: '12.00',
+            anulados: '100.00',
+            cantidad: 2,
+            cantidad_anulados: 1,
+        })
+        // otro filtro: otra caja, sin recibos
+        const otra = await cajaSinFactura(e)
+        const vacia = await listarRecibos({ limit: 1, caja_id: otra.id }, [e.B])
+        assert.deepEqual(vacia.resumen, {
+            total_vigente: '0.00',
+            anulados: '0.00',
+            cantidad: 0,
+            cantidad_anulados: 0,
+        })
+
+        const http = await client
+            .get(`/api/v1/recibos?limit=1&caja_id=${caja.id}`)
+            .bearerToken(e.token)
+            .header('X-Empresa-Id', String(e.B))
+        assert.equal(http.status(), 200)
+        const cuerpo = http.body() as {
+            data: Array<{ facturas: Array<Record<string, unknown>> }>
+            resumen: Record<string, unknown>
+        }
+        assert.deepEqual(cuerpo.resumen, {
+            total_vigente: '12.00',
+            anulados: '100.00',
+            cantidad: 2,
+            cantidad_anulados: 1,
+        })
+        assert.sameMembers(Object.keys(cuerpo.data[0]!.facturas[0]!), [
+            'factura_id',
+            'numero',
+            'descripcion',
+            'monto',
+        ])
+        const porPago = await client
+            .get(`/api/v1/pagos/${p1.id}/recibo`)
+            .bearerToken(e.token)
+            .header('X-Empresa-Id', String(e.B))
+        assert.deepEqual((porPago.body() as { facturas: unknown }).facturas, r1!.facturas)
         await libroCuadra(assert, e.B)
     })
 })

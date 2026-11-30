@@ -248,7 +248,10 @@ export const Caja = definirEsquema(
             id,
             nombre: texto,
             cajero_id: nulable(id),
-            cajero_nombre: { ...nulable(texto), description: 'Cajero asignado a la caja' },
+            cajero_nombre: {
+                ...nulable(texto),
+                description: 'Cajero asignado a la caja (en una caja chica, su encargado: siempre lo tiene)',
+            },
             cuenta_id: id,
             activa: booleano,
             turno_abierto_id: nulable(id),
@@ -256,7 +259,8 @@ export const Caja = definirEsquema(
             turno_abierto_por_nombre: nulable(texto),
             formato_recibo: {
                 ...enumerado(['pos_80', 'carta']),
-                description: 'Decisión del PM 20: formato del recibo de esta caja (pos_80 de fábrica)',
+                description:
+                    'Decisión del PM 20: formato del comprobante de cobro o del recibo de pago de esta caja (pos_80 de fábrica)',
             },
             formato_factura: {
                 ...enumerado(['pos_80', 'carta']),
@@ -269,7 +273,8 @@ export const Caja = definirEsquema(
             fondo_fijo: { ...nulable(Dinero), description: 'Fondo fijo propio; null = el de la empresa' },
             fiscal: {
                 ...booleano,
-                description: 'B11: false = caja sin factura (recibo no fiscal, cuentas internas)',
+                description:
+                    'B11: false = caja sin factura (recibo de pago, cuentas internas). Solo cambia sin turno abierto (409 caja_turno_abierto)',
             },
             usuarios: {
                 ...lista(id),
@@ -277,7 +282,8 @@ export const Caja = definirEsquema(
             },
             aviso_sin_factura: {
                 ...nulable(texto),
-                description: 'B11: aviso de una caja sin factura en una empresa con FEL obligatoria',
+                description:
+                    'B11: aviso de una caja sin factura en una empresa con FEL obligatoria: «Lo que se cobre en esta caja no va a la SAT: el cliente recibe un recibo, no una factura.» Si la empresa certifica al emitir, agrega que la caja solo cobra cargos que no se facturan. null en las demás',
             },
             fondo_fijo_efectivo: {
                 ...Dinero,

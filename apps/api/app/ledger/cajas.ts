@@ -145,8 +145,8 @@ export async function listarCajas(
             'c.usuarios',
             db.raw(
                 `CASE WHEN NOT c.fiscal AND (SELECT fc.modo FROM fiscal.fel_configuracion fc WHERE fc.empresa_id = c.empresa_id) = 'obligatoria'
-                      THEN ? END AS aviso_sin_factura`,
-                [AVISO_SIN_FACTURA],
+                      THEN CASE WHEN ${SQL_CERTIFICA_AL_EMITIR} THEN ? ELSE ? END END AS aviso_sin_factura`,
+                [`${AVISO_SIN_FACTURA} ${AVISO_SIN_FACTURA_AL_EMITIR}`, AVISO_SIN_FACTURA],
             ),
             'c.version',
             'c.created_at',
@@ -165,9 +165,32 @@ export async function listarCajas(
     return filas.map((f) => ({ ...f, usuarios: (f.usuarios ?? []).map(Number) }))
 }
 
-/** B11: texto del aviso de una caja sin factura con FEL obligatoria (decisión del PM del 25 nov). */
+/**
+ * B11: texto del aviso de una caja sin factura con FEL obligatoria (decisión del PM del 30 nov 2026:
+ * el texto simple del tablero `B11CajaSinFactura`).
+ */
 export const AVISO_SIN_FACTURA =
-    'La empresa tiene FEL obligatoria y esta caja es sin factura: sus cobros emiten un recibo no fiscal, no van a la SAT y su ingreso va a la cuenta interna'
+    'Lo que se cobre en esta caja no va a la SAT: el cliente recibe un recibo, no una factura.'
+
+/**
+ * B11: lo que agrega el aviso en una empresa que certifica al emitir (decisión del PM del 30 nov 2026):
+ * sus facturas ya están certificadas, así que la caja sin factura solo cobra cargos que no se facturan
+ * (cobrar una factura certificada responde 422 `pago_mixto_fiscal`).
+ */
+export const AVISO_SIN_FACTURA_AL_EMITIR =
+    'Esta empresa certifica sus facturas al emitirlas, así que esta caja solo cobra cargos que no se facturan.'
+
+/**
+ * La empresa de la caja (`c`) certifica al emitir: algún servicio no retirado con `certificar_al = emitir`
+ * efectivo (excepción del servicio o plantilla). Desde el 25 nov 2026 `emitir` ya no se acepta
+ * (`certificar_al_obsoleto`), así que solo queda en datos anteriores.
+ */
+const SQL_CERTIFICA_AL_EMITIR = `EXISTS (
+    SELECT 1 FROM core.servicios s
+      LEFT JOIN billing.plantillas_facturacion p ON p.id = s.plantilla_facturacion_id
+      LEFT JOIN core.servicios_excepciones x ON x.servicio_id = s.id AND x.campo = 'certificar_al'
+     WHERE s.empresa_id = c.empresa_id AND s.estado <> 'retirado'
+       AND coalesce(x.valor #>> '{}', p.certificar_al) = 'emitir')`
 
 /**
  * B11 (visibilidad por usuario): con `contabilidad.ver_cuentas_internas` se ven todas las cajas; sin

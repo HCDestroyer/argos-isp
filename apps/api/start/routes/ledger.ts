@@ -121,7 +121,7 @@ const cajas: Ruta[] = [
         cuerpo: v.crearCajaValidator,
         idempotente: true,
         descripcion:
-            'La caja es de `empresa_id` o de la empresa activa (422 empresa_requerida, 403 empresa_no_permitida). Crea la subcuenta 1.1.01.NN marcada con esa empresa. 409 caja_duplicada si la empresa ya tiene una caja con ese nombre.',
+            'La caja es de `empresa_id` o de la empresa activa (422 empresa_requerida, 403 empresa_no_permitida). Crea la subcuenta 1.1.01.NN marcada con esa empresa. 409 caja_duplicada si la empresa ya tiene una caja con ese nombre. Una caja chica (`tipo` gastos) exige su encargado en `cajero_id` (422 en ese campo); en una caja de cobros es opcional.',
         respuesta: { status: 201, descripcion: 'Caja creada', esquema: Caja },
         handler: (ctx, { cuerpo }) => new CrearCaja().execute(cuerpo, ctx.contextoAccion()),
     }),
@@ -135,7 +135,7 @@ const cajas: Ruta[] = [
         cuerpo: v.editarCajaValidator,
         idempotente: true,
         descripcion:
-            'B11. `fiscal = false` = caja sin factura (de cobros o caja chica): sus cobros emiten un recibo no fiscal con numeración propia por empresa y no van a la SAT (la factura cubierta solo con cobros sin factura pasa a 4.3.01); sus gastos van a 5.7.01. Se permite con FEL obligatoria y la respuesta trae `aviso_sin_factura`. `usuarios`: quiénes ven y usan la caja ([] = todos los del ACL; con contabilidad.ver_cuentas_internas se ve igual). Solo cambia lo que se envía; `version` (409). Emite caja.cambiada.',
+            'B11. `fiscal = false` = caja sin factura (de cobros o caja chica): sus cobros emiten un recibo de pago («No es factura») con numeración propia por empresa y no van a la SAT (la factura cubierta solo con cobros sin factura pasa a 4.3.01); sus gastos van a 5.7.01. Se permite con FEL obligatoria y la respuesta trae `aviso_sin_factura`. Cambiar `fiscal` con un turno abierto: 409 `caja_turno_abierto` (primero se cierra el turno). En una caja chica `cajero_id` (su encargado) no se puede quitar: 422 en `cajero_id`. `usuarios`: quiénes ven y usan la caja ([] = todos los del ACL; con contabilidad.ver_cuentas_internas se ve igual). Solo cambia lo que se envía; `version` (409). Emite caja.cambiada.',
         respuesta: { status: 200, descripcion: 'Caja', esquema: Caja },
         handler: async (ctx, { cuerpo, params }) => {
             const id = Number(params.id)
