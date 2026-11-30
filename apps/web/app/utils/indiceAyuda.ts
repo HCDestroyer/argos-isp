@@ -478,7 +478,7 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
     },
     '/configuracion/aviso-cobro': {
         titulo: 'Plantillas de documentos',
-        resumen: 'Aquí decides cómo se ven los PDF del aviso de cobro (que pasa a llamarse factura cuando está certificada en FEL), del recibo de cobro de la caja y de la nota de crédito. Cada plantilla es HTML con variables que Argos llena con los datos de cada documento.',
+        resumen: 'Aquí decides cómo se ven los PDF del aviso de cobro (que pasa a llamarse factura cuando está certificada en FEL), del comprobante de cobro y de la nota de crédito. Cada plantilla es HTML con variables que Argos llena con los datos de cada documento.',
         pagina: 'portal/plantillas-de-documentos',
         ancla: null,
         temas: [
@@ -719,7 +719,7 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
     },
     '/configuracion/plantillas-documentos/[id]': {
         titulo: 'Plantillas de documentos',
-        resumen: 'Aquí decides cómo se ven los PDF del aviso de cobro (que pasa a llamarse factura cuando está certificada en FEL), del recibo de cobro de la caja y de la nota de crédito. Cada plantilla es HTML con variables que Argos llena con los datos de cada documento.',
+        resumen: 'Aquí decides cómo se ven los PDF del aviso de cobro (que pasa a llamarse factura cuando está certificada en FEL), del comprobante de cobro y de la nota de crédito. Cada plantilla es HTML con variables que Argos llena con los datos de cada documento.',
         pagina: 'portal/plantillas-de-documentos',
         ancla: null,
         temas: [
@@ -732,7 +732,7 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
     },
     '/configuracion/plantillas-documentos/nueva': {
         titulo: 'Plantillas de documentos',
-        resumen: 'Aquí decides cómo se ven los PDF del aviso de cobro (que pasa a llamarse factura cuando está certificada en FEL), del recibo de cobro de la caja y de la nota de crédito. Cada plantilla es HTML con variables que Argos llena con los datos de cada documento.',
+        resumen: 'Aquí decides cómo se ven los PDF del aviso de cobro (que pasa a llamarse factura cuando está certificada en FEL), del comprobante de cobro y de la nota de crédito. Cada plantilla es HTML con variables que Argos llena con los datos de cada documento.',
         pagina: 'portal/plantillas-de-documentos',
         ancla: null,
         temas: [

@@ -2,7 +2,7 @@ import type { Problem, Schema } from '@argosisp/contracts'
 import Decimal from 'decimal.js'
 import type { RespuestaFixture, RutasFixture } from '~/utils/fetchFixtures'
 import { bd, siguienteId } from '../bd'
-import { ajustesDe, fondoFijoDeCaja, problemaReceptor, registrarEntregaDelCierre } from './efectivo'
+import { ajustesDe, certificaAlEmitir, fondoFijoDeCaja, problemaReceptor, registrarEntregaDelCierre } from './efectivo'
 import { avisoSinFactura } from './recibos'
 import { ahora, conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, empresaActivaDe, idDe, noEncontrado, paginar, problemaTipado, registrarAccion, usuariosPorToken } from '../comun'
 
@@ -150,6 +150,8 @@ export const rutasCajas: RutasFixture = {
             fiscal,
             usuarios,
             aviso_sin_factura: null,
+            certifica_al_emitir: certificaAlEmitir(empresaId),
+            ultimo_cierre: null,
             fondo_fijo_efectivo: fondoFijo === null ? (tipo === 'gastos' ? ajustesDe(empresaId).fondo_caja_chica : ajustesDe(empresaId).fondo_cobros) : new Decimal(fondoFijo).toFixed(2),
             version: 1,
             created_at: momento,
@@ -288,7 +290,7 @@ export const rutasCajas: RutasFixture = {
             version: turno.version + 1,
             updated_at: momento,
         })
-        Object.assign(caja, { turno_abierto_id: null, version: caja.version + 1, updated_at: momento })
+        Object.assign(caja, { turno_abierto_id: null, ultimo_cierre: momento, version: caja.version + 1, updated_at: momento })
         if (receptor) {
             registrarEntregaDelCierre(caja, turno.id, resto, receptor.id, quienCierra)
         }

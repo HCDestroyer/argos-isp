@@ -340,6 +340,10 @@ export interface ReciboFactura {
     descripcion: string
     /** lo que este pago le aplicó (no el total de la factura) */
     monto: string
+    /** código del servicio de la factura (`S-000412`), o null sin servicio */
+    servicio_codigo: string | null
+    /** plan del servicio (`Fibra 50`), o null */
+    servicio_descripcion: string | null
 }
 
 export interface ReciboVista {
@@ -351,6 +355,8 @@ export interface ReciboVista {
     caja_nombre: string | null
     cliente_id: number
     cliente_nombre: string | null
+    /** código del cliente (`C-000123`) */
+    cliente_codigo: string | null
     monto: string
     motivo: MotivoRecibo
     /** el pago se anuló: el recibo queda como historia, anulado */
@@ -375,7 +381,10 @@ const SQL_FACTURAS_DEL_RECIBO = `SELECT json_agg(json_build_object(
                              ORDER BY d.id DESC LIMIT 1), '#' || f.id),
         'descripcion', coalesce((SELECT string_agg(l.concepto, ' · ' ORDER BY l.id) FROM billing.facturas_lineas l
                                   WHERE l.factura_id = f.id), 'Factura #' || f.id),
-        'monto', x.monto::text) ORDER BY f.id)
+        'monto', x.monto::text,
+        'servicio_codigo', (SELECT sv.codigo FROM core.servicios sv WHERE sv.id = f.servicio_id),
+        'servicio_descripcion', (SELECT pl.nombre FROM core.servicios sv JOIN network.planes pl ON pl.id = sv.plan_id
+                                  WHERE sv.id = f.servicio_id)) ORDER BY f.id)
       FROM (SELECT pa.factura_id, sum(pa.monto) AS monto FROM billing.pagos_aplicaciones pa
              WHERE pa.pago_id = r.pago_id GROUP BY pa.factura_id) x
       JOIN billing.facturas f ON f.id = x.factura_id`
@@ -396,6 +405,7 @@ function consultaRecibos(cliente: QueryClientContract) {
             'c.nombre as caja_nombre',
             'r.cliente_id',
             cliente.raw('(SELECT k.nombre FROM core.clientes k WHERE k.id = r.cliente_id) AS cliente_nombre'),
+            cliente.raw('(SELECT k.codigo FROM core.clientes k WHERE k.id = r.cliente_id) AS cliente_codigo'),
             'r.monto',
             'r.motivo',
             cliente.raw(`(p.estado = 'anulado') AS anulado`),
@@ -427,6 +437,8 @@ function normalizar(f: ReciboVista): ReciboVista {
             numero: String(x.numero),
             descripcion: String(x.descripcion),
             monto: aTexto(dec(x.monto)),
+            servicio_codigo: x.servicio_codigo ?? null,
+            servicio_descripcion: x.servicio_descripcion ?? null,
         })),
         facturas_no_fiscales: (f.facturas_no_fiscales ?? []).map(Number),
         emitido_por: f.emitido_por === null ? null : Number(f.emitido_por),

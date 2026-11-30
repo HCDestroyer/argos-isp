@@ -44,6 +44,10 @@ export interface CajaVista {
     usuarios: number[]
     /** B11: aviso de una caja sin factura en una empresa con FEL obligatoria (o null) */
     aviso_sin_factura: string | null
+    /** B11: la empresa certifica al emitir (misma regla que el aviso): una caja sin factura solo cobra cargos que no se facturan */
+    certifica_al_emitir: boolean
+    /** B11: fin (UTC) del último turno cerrado de la caja, o null si nunca se cerró */
+    ultimo_cierre: Date | null
     version: number
     created_at: Date
     updated_at: Date
@@ -147,6 +151,10 @@ export async function listarCajas(
                 `CASE WHEN NOT c.fiscal AND (SELECT fc.modo FROM fiscal.fel_configuracion fc WHERE fc.empresa_id = c.empresa_id) = 'obligatoria'
                       THEN CASE WHEN ${SQL_CERTIFICA_AL_EMITIR} THEN ? ELSE ? END END AS aviso_sin_factura`,
                 [`${AVISO_SIN_FACTURA} ${AVISO_SIN_FACTURA_AL_EMITIR}`, AVISO_SIN_FACTURA],
+            ),
+            db.raw(`${SQL_CERTIFICA_AL_EMITIR} AS certifica_al_emitir`),
+            db.raw(
+                '(SELECT max(ut.cerrado_en) FROM ledger.cajas_turnos ut WHERE ut.caja_id = c.id AND ut.cerrado_en IS NOT NULL) AS ultimo_cierre',
             ),
             'c.version',
             'c.created_at',

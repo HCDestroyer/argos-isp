@@ -110,7 +110,7 @@ function alternar(factura: Factura) {
                     />
                 </span>
                 <span class="truncate text-xs text-muted">
-                    A-{{ factura.id }} · {{ vence(factura) }}<template v-if="servicioDe(factura)"> · {{ servicioDe(factura) }}</template><template v-if="noCobrables.get(factura.id)?.codigo === 'abono_con_factura'"> · abonó {{ formatearQuetzales(factura.pagado) }}</template><template v-else-if="noCobrables.get(factura.id)?.codigo === 'certificada' && factura.fel_serie"> · certificada {{ numeroFactura(factura) }}</template>
+                    A-{{ factura.id }} · {{ vence(factura) }}<template v-if="servicioDe(factura)"> · {{ servicioDe(factura) }}</template><template v-if="noCobrables.get(factura.id)?.codigo === 'abono_con_factura'"> · {{ textoAbono(factura) }}</template><template v-else-if="noCobrables.get(factura.id)?.codigo === 'certificada' && factura.fel_serie"> · certificada {{ numeroFactura(factura) }}</template>
                 </span>
                 <span
                     v-if="noCobrables.get(factura.id)"

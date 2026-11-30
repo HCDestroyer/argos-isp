@@ -3,6 +3,7 @@ import Decimal from 'decimal.js'
 import { bd } from '../bd'
 import { clavesHistoricas, dinero } from '../facturacion/datos'
 import { fechaGuatemala } from '../libro/datos'
+import { conDatosB11 } from '../cajas/recibos'
 
 type Movimiento = Schema<'MovimientoEstadoCuenta'>
 
@@ -147,7 +148,7 @@ function cuentaDe(clienteId: number, empresaId: number | null): Omit<Schema<'Est
         cliente_id: clienteId,
         saldo: dinero(saldo),
         saldo_a_favor: dinero(Decimal.max(aFavor, 0)),
-        facturas_pendientes: facturas.filter(factura => factura.estado !== 'pagada'),
+        facturas_pendientes: facturas.filter(factura => factura.estado !== 'pagada').map(conDatosB11),
         movimientos,
     }
 }

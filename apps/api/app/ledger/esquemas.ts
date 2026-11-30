@@ -285,6 +285,15 @@ export const Caja = definirEsquema(
                 description:
                     'B11: aviso de una caja sin factura en una empresa con FEL obligatoria: «Lo que se cobre en esta caja no va a la SAT: el cliente recibe un recibo, no una factura.» Si la empresa certifica al emitir, agrega que la caja solo cobra cargos que no se facturan. null en las demás',
             },
+            certifica_al_emitir: {
+                ...booleano,
+                description:
+                    'B11: la empresa certifica sus facturas al emitirlas (algún servicio vigente con certificar_al = emitir). Entonces una caja sin factura solo cobra cargos que no se facturan; es la misma regla que agrega ese texto a aviso_sin_factura',
+            },
+            ultimo_cierre: {
+                ...nulable(instante),
+                description: 'B11: fin (UTC) del último turno cerrado de la caja; null si nunca se cerró',
+            },
             fondo_fijo_efectivo: {
                 ...Dinero,
                 description: 'Fondo con el que abre la caja (el propio o el fondo de cambio de la empresa)',
@@ -305,6 +314,8 @@ export const Caja = definirEsquema(
             'fiscal',
             'usuarios',
             'aviso_sin_factura',
+            'certifica_al_emitir',
+            'ultimo_cierre',
         ],
     ),
 )
