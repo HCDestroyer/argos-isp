@@ -11,7 +11,10 @@ import Decimal from 'decimal.js'
  *   movimientos (entrega, depósito, gasto y reposición) con su número y estado;
  * - Caja chica: efectivo + comprobantes = fondo fijo, gastos sin reponer, gasto, reponer y contar;
  * - Custodia y depósitos: quién tiene el efectivo, desde cuándo y si pasa del plazo o del tope;
- *   recibir una entrega («Recibí» / «No lo recibí») y depositar.
+ *   recibir una entrega («Recibí» / «No lo recibí») y depositar;
+ * - Cajas (tableros B11CajaSinFactura y B11NuevaCaja, decisión 1 del PM del 30 nov 2026; reemplaza
+ *   «Cajas e impresión»): cada caja con para qué es, si da factura, a cargo de quién, quiénes la
+ *   usan, su fondo e impresión; configurarla (sin factura, quiénes la usan) y «Nueva caja».
  * En el teléfono las pestañas son Efectivo, Caja chica y Recibir, con su acción fija abajo.
  * Nada se calcula sobre lo que no se pudo leer: cada indicador muestra su error con «Reintentar».
  */
@@ -25,11 +28,11 @@ const { puede } = usePermisos()
 const usuario = useUsuarioActual()
 const miCaja = useMiCaja()
 
-type Vista = 'camino' | 'chica' | 'custodia'
+type Vista = 'camino' | 'chica' | 'custodia' | 'cajas'
 const vista = computed<Vista>({
-    get: () => (['chica', 'custodia'].includes(String(route.query.vista)) ? route.query.vista as Vista : 'camino'),
+    get: () => (['chica', 'custodia', 'cajas'].includes(String(route.query.vista)) ? route.query.vista as Vista : 'camino'),
     set: (valor) => {
-        void router.replace({ query: { ...route.query, vista: valor === 'camino' ? undefined : valor } })
+        void router.replace({ query: { ...route.query, vista: valor === 'camino' ? undefined : valor, nueva: undefined } })
     },
 })
 
@@ -305,12 +308,79 @@ const gastoAbierto = ref(false)
 const reponerAbierto = ref(false)
 const contarAbierto = ref(false)
 const cierreAbierto = ref(false)
+const configAbierta = ref(false)
+const cajaConfig = shallowRef<Caja | null>(null)
+const nuevaAbierta = ref(false)
+const aperturaAbierta = ref(false)
+const cajaApertura = shallowRef<Caja | null>(null)
 /** La caja que se cierra: se guarda al abrir para que el resultado siga visible cuando ya no está abierta. */
 const cajaCierre = shallowRef<Caja | null>(null)
 
 function abrirCierre() {
     cajaCierre.value = miCaja.abierta.value
     cierreAbierto.value = Boolean(cajaCierre.value)
+}
+
+function configurarCaja(caja: Caja) {
+    cajaConfig.value = caja
+    configAbierta.value = true
+}
+
+function abrirTurno(caja: Caja) {
+    cajaApertura.value = caja
+    aperturaAbierta.value = true
+}
+
+function cerrarTurno(caja: Caja) {
+    cajaCierre.value = caja
+    cierreAbierto.value = true
+}
+
+/** «Más › Nueva caja» de la pantalla Caja llega con `?vista=cajas&nueva=1`. */
+watch(() => route.query.nueva, (valor) => {
+    if (valor && puede('cajas.crear')) {
+        nuevaAbierta.value = true
+    }
+}, { immediate: true })
+watch(nuevaAbierta, (valor) => {
+    if (!valor && route.query.nueva) {
+        void router.replace({ query: { ...route.query, nueva: undefined } })
+    }
+})
+
+function alCambiarCaja(caja: Caja) {
+    cajas.value = (cajas.value ?? []).map(c => (c.id === caja.id ? caja : c))
+    if (cajaConfig.value?.id === caja.id) {
+        cajaConfig.value = caja
+    }
+}
+
+const toast = useToast()
+function alCrearCaja(caja: Caja) {
+    toast.add({ title: 'Caja creada', description: `${caja.nombre}${caja.fiscal === false ? ' · sin factura' : ''}`, icon: 'i-lucide-wallet', color: 'success' })
+    void cargarCajas()
+}
+
+function alAbrirTurno(turno: TurnoCaja) {
+    toast.add({ title: 'Caja abierta', description: `Fondo inicial ${formatearQuetzales(turno.fondo_inicial)}`, icon: 'i-lucide-lock-open', color: 'success' })
+    void miCaja.refrescar()
+    void cargarCajas()
+}
+
+/** Estado corto de cada caja en la lista de cajas: turno o lo que tiene la caja chica. */
+function detalleCaja(caja: Caja): string {
+    if (esCajaChica(caja)) {
+        const valor = estadosChica.value.get(caja.id)
+        if (valor && 'caja_id' in valor) {
+            return `${valor.cuadra ? 'Cuadra' : 'No cuadra'} · ${formatearQuetzales(valor.efectivo)}`
+        }
+        return 'Caja chica'
+    }
+    if (caja.turno_abierto_id) {
+        const resumen = resumenes.value.get(caja.id)
+        return resumen && 'turno_id' in resumen ? `Turno abierto desde ${formatearHora(resumen.abierto_en)}` : 'Turno abierto'
+    }
+    return 'Cerrada'
 }
 
 function abrirRecibir(entregaId: number | null) {
@@ -348,6 +418,12 @@ const pestanas = computed<PestanaConta[]>(() => [
         icon: telefono.value ? undefined : 'i-lucide-shield-check',
         contador: porRecibirMias.value.length || (telefono.value ? undefined : porRecibirTodas.value.length || undefined),
         tono: 'error',
+    },
+    {
+        label: 'Cajas',
+        value: 'cajas',
+        icon: telefono.value ? undefined : 'i-lucide-credit-card',
+        contador: telefono.value ? undefined : (cajas.value ? cajas.value.filter(c => c.activa).length : undefined),
     },
 ])
 </script>
@@ -722,6 +798,19 @@ const pestanas = computed<PestanaConta[]>(() => [
                     />
                 </div>
 
+                <!-- Cajas -->
+                <CajasLista
+                    v-else-if="vista === 'cajas'"
+                    :cajas="cajas"
+                    :problema="problemaCajas"
+                    :detalle="detalleCaja"
+                    @configurar="configurarCaja"
+                    @nueva="nuevaAbierta = true"
+                    @abrir="abrirTurno"
+                    @cerrar="cerrarTurno"
+                    @reintentar="cargarCajas"
+                />
+
                 <!-- Custodia y depósitos -->
                 <div
                     v-else
@@ -937,6 +1026,19 @@ const pestanas = computed<PestanaConta[]>(() => [
                 />
             </PanelBarraAccion>
             <PanelBarraAccion
+                v-else-if="vista === 'cajas' && puede('cajas.crear')"
+                estirar
+            >
+                <UButton
+                    label="Nueva caja"
+                    icon="i-lucide-plus"
+                    size="lg"
+                    class="glow-brand justify-center rounded-full"
+                    data-prueba="movil-nueva-caja"
+                    @click="nuevaAbierta = true"
+                />
+            </PanelBarraAccion>
+            <PanelBarraAccion
                 v-else-if="vista === 'custodia' && puedeDepositar"
                 estirar
             >
@@ -989,6 +1091,23 @@ const pestanas = computed<PestanaConta[]>(() => [
             v-model:open="cierreAbierto"
             :caja="cajaCierre"
             @hecho="cargarTodo"
+        />
+        <CajaAperturaModal
+            v-if="cajaApertura && puede('cajas.abrir')"
+            v-model:open="aperturaAbierta"
+            :caja="cajaApertura"
+            @hecho="alAbrirTurno"
+        />
+        <CajaConfigurarSlideover
+            v-if="cajaConfig && puede('cajas.editar')"
+            v-model:open="configAbierta"
+            :caja="cajaConfig"
+            @hecho="alCambiarCaja"
+        />
+        <CajaNuevaSlideover
+            v-if="puede('cajas.crear')"
+            v-model:open="nuevaAbierta"
+            @hecho="alCrearCaja"
         />
     </PanelPagina>
 </template>

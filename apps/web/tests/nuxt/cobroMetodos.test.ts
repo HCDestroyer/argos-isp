@@ -101,7 +101,7 @@ describe('cobro · cinco métodos', () => {
         await vista.get('form').trigger('submit')
         await esperar(() => expect(vista.find('[data-prueba="referencia-duplicada"]').exists()).toBe(true))
         expect(vista.text()).toContain('Ya está registrada en otro pago')
-        expect(vista.find('[aria-label="Recibo de pago"]').exists()).toBe(false)
+        expect(vista.find('[aria-label="Comprobante de cobro"]').exists()).toBe(false)
     })
 
     it('el recibo muestra banco de origen, cuenta de destino y referencia', async () => {

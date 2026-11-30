@@ -4,27 +4,36 @@ pantallas:
     - /configuracion/plantillas-conceptos
 ---
 
-# Plantillas y conceptos
+# Conceptos y adicionales
 
-Un resumen en una sola pantalla de lo que define cómo se cobra y qué se imprime: las plantillas de facturación, las plantillas de documentos y los conceptos de cargo único. Cada bloque tiene «Abrir» para ir a su pantalla completa.
+Lo que se puede cobrar aparte de la mensualidad: los **conceptos de cargo** (instalación, reconexión, equipo…) con su cuenta de ingreso, si llevan IVA y si **se facturan**, y los **adicionales** del servicio (con el tipo «IP pública»).
 
 ## Quién la usa
 
-- **Ver:** `plantillas.ver` o `documentos.ver`. Cada bloque aparece solo si tienes su permiso: plantillas de facturación con `plantillas.ver`, plantillas de documentos con `documentos.ver` y conceptos con `facturas.ver`.
+- **Ver:** `facturas.ver` (conceptos) o `adicionales.ver` (adicionales). Cada pestaña aparece solo si tienes su permiso.
+- **Crear o editar un concepto:** `facturas.configurar_conceptos`. **Cambiar «¿Se factura?»:** además `facturas.cargo_no_facturable`.
 
 Se llega desde **Ajustes → Facturación y cobro → Conceptos y adicionales**.
 
 ## Qué ves
 
-| Bloque                        | Qué muestra                                                                                              |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------- |
-| **Plantillas de facturación** | Cada plantilla vigente con su ciclo (día de emisión, vencimiento y corte). «Abrir» lleva a Plantillas.    |
-| **Plantillas de documentos**  | Aviso de cobro, factura, recibo y nota de crédito con el formato que usan (carta o POS 80 mm), o «De fábrica». |
-| **Conceptos de cargo único**  | Los conceptos activos (instalación, reconexión…) y si llevan IVA.                                         |
+| Columna               | Qué muestra                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------------------- |
+| **Concepto**          | El nombre; «de sistema» si Argos lo usa solo (la instalación).                                  |
+| **Tipo**              | Servicio o producto.                                                                            |
+| **Cuenta de ingreso** | La cuenta del plan; en uno que no se factura, «4.3.01 Ingresos sin factura».                    |
+| **Lleva IVA**         | Sí o No; en uno que no se factura, «No aplica».                                                 |
+| **¿Se factura?**      | «Se factura» o «No se factura».                                                                 |
 
-Cada bloque lee lo suyo: si uno falla, muestra el error con «Reintentar» y los demás siguen funcionando.
+## Acciones
+
+### Nuevo o editar concepto
+
+- **Dónde:** **Nuevo concepto**, o toca un concepto.
+- **Qué pide:** nombre, tipo, cuenta de ingreso, si lleva IVA y **¿Se factura?**.
+- **Un concepto que no se factura** se cobra con un recibo: no va a la SAT, no lleva IVA y su ingreso va a «Ingresos sin factura» (la cuenta la pone Argos). Úsalo solo para cobros de control. Cambiarlo no toca los cargos ya emitidos.
 
 ## Relacionado
 
-- [Plantillas de facturación](../facturacion/plantillas.md)
-- [Facturas](../facturacion/facturas.md)
+- [Facturas](../facturacion/facturas.md#un-cargo-que-no-se-factura-nueva-factura)
+- [Cajas y efectivo](../cobros/cajas-y-efectivo.md)

@@ -46,12 +46,12 @@ function aplicado(pago: Pago): Decimal {
     <article
         v-else
         class="recibo-ticket surface-card flex flex-col gap-3 p-4 text-sm"
-        aria-label="Recibo del cobro"
+        aria-label="Comprobante de cobro"
         data-prueba="recibo-cobro"
     >
         <header class="flex flex-col items-center gap-0.5 text-center">
             <p class="text-xs text-muted">
-                Recibo de cobro · {{ cobro.secciones.length }} {{ cobro.secciones.length === 1 ? 'empresa' : 'empresas' }}
+                Comprobante de cobro · {{ cobro.secciones.length }} {{ cobro.secciones.length === 1 ? 'empresa' : 'empresas' }}
             </p>
             <p class="font-mono text-lg font-semibold text-highlighted">
                 Cobro No. {{ String(cobro.id).padStart(6, '0') }}

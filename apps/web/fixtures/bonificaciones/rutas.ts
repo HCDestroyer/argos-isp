@@ -118,6 +118,16 @@ export function emitirCargoUnico(solicitud: SolicitudFixture): RespuestaFixture 
     if (errores.length) {
         return datosInvalidos(errores)
     }
+    // B11: un cargo se factura o no entero; mezclar conceptos sin decirlo es 422 `cargo_mixto`.
+    const marcas = new Set(lineas.map(l => l.concepto.facturable ?? true))
+    const pedido = typeof cuerpo.facturable === 'boolean' ? cuerpo.facturable : null
+    if (marcas.size > 1 && pedido === null) {
+        return regla('cargo_mixto', 'El cargo mezcla conceptos facturables y no facturables: emite un cargo para cada uno')
+    }
+    if (pedido !== null && !(solicitud.token ? usuariosPorToken[solicitud.token] : undefined)?.permisos.includes('facturas.cargo_no_facturable')) {
+        return problema(403, 'Sin permiso', 'Decidir si un cargo se factura requiere el permiso facturas.cargo_no_facturable')
+    }
+    const facturable = pedido ?? (marcas.size ? [...marcas][0]! : true)
     for (const l of lineas) {
         if (!l.concepto.activo) {
             return regla('concepto_inactivo', `El concepto ${l.concepto.nombre} está desactivado`)
@@ -148,8 +158,9 @@ export function emitirCargoUnico(solicitud: SolicitudFixture): RespuestaFixture 
         let subtotal = new Decimal(0)
         for (const l of lineas) {
             const lineaId = ++siguienteLinea
-            const baseBruto = baseSinIva(l.bruto, l.concepto.gravable)
-            filas.push({ id: lineaId, concepto: l.descripcion ?? l.concepto.nombre, tipo: l.concepto.tipo, cantidad: l.cantidad.toFixed(3), precio_unitario: l.precio.toFixed(2), gravable: l.concepto.gravable, iva: l.bruto.minus(baseBruto).toFixed(2), total: l.bruto.toFixed(2), cuenta_codigo: l.concepto.cuenta_codigo })
+            const gravable = facturable && l.concepto.gravable
+            const baseBruto = baseSinIva(l.bruto, gravable)
+            filas.push({ id: lineaId, concepto: l.descripcion ?? l.concepto.nombre, tipo: l.concepto.tipo, cantidad: l.cantidad.toFixed(3), precio_unitario: l.precio.toFixed(2), gravable, iva: l.bruto.minus(baseBruto).toFixed(2), total: l.bruto.toFixed(2), cuenta_codigo: facturable ? l.concepto.cuenta_codigo : '4.3.01' })
             subtotal = subtotal.plus(baseBruto)
             for (const d of l.descuentos) {
                 const baseD = baseSinIva(d.monto, l.concepto.gravable)
@@ -193,6 +204,9 @@ export function emitirCargoUnico(solicitud: SolicitudFixture): RespuestaFixture 
             motivo_sin_costo_id: null,
             motivo_sin_costo_nombre: null,
             motivo_sin_costo_texto: null,
+            no_fiscal: facturable ? null : 'cargo_no_facturable',
+            recibo_numero: null,
+            fel_accion: facturable ? base.fel_accion : 'ninguna',
             version: 1,
             created_at: momento,
             updated_at: momento,
@@ -339,6 +353,68 @@ function reporte(solicitud: SolicitudFixture): RespuestaFixture {
 
 export const rutasBonificaciones: RutasFixture = {
     'GET /api/v1/conceptos-cargo': conPermiso('facturas.ver', solicitud => ({ status: 200, cuerpo: soloActivos(deLaEmpresa(bd.conceptosCargo, solicitud), solicitud) })),
+    'POST /api/v1/conceptos-cargo': conPermiso('facturas.configurar_conceptos', (solicitud) => {
+        const cuerpo = cuerpoObjeto(solicitud)
+        const nombre = typeof cuerpo.nombre === 'string' ? cuerpo.nombre.trim() : ''
+        const cuenta = typeof cuerpo.cuenta_codigo === 'string' ? cuerpo.cuenta_codigo.trim() : ''
+        const empresaId = typeof cuerpo.empresa_id === 'number' ? cuerpo.empresa_id : (empresaActivaDe(solicitud) ?? 1)
+        const errores: Errores = []
+        if (nombre.length < 2) {
+            errores.push({ field: 'nombre', message: 'Escribe el nombre del concepto', rule: 'minLength' })
+        }
+        if (!/^4\.\d/.test(cuenta)) {
+            errores.push({ field: 'cuenta_codigo', message: 'La cuenta debe ser de ingreso (4.x) e imputable', rule: 'cuenta_codigo' })
+        }
+        if (errores.length) {
+            return datosInvalidos(errores)
+        }
+        if (bd.conceptosCargo.some(c => c.empresa_id === empresaId && c.nombre.toLowerCase() === nombre.toLowerCase())) {
+            return problemaTipado(409, 'concepto_cargo_duplicado', 'Concepto duplicado', `La empresa ${empresaId} ya tiene el concepto «${nombre}»`)
+        }
+        const momento = ahora()
+        const concepto: Schema<'ConceptoCargo'> = {
+            id: siguienteId(bd.conceptosCargo),
+            empresa_id: empresaId,
+            nombre,
+            tipo: cuerpo.tipo === 'producto' ? 'producto' : 'otro',
+            cuenta_codigo: cuenta,
+            cuenta_nombre: bd.cuentas.find(c => c.codigo === cuenta)?.nombre ?? null,
+            gravable: cuerpo.gravable !== false,
+            facturable: cuerpo.facturable !== false,
+            activo: cuerpo.activo !== false,
+            codigo_sistema: null,
+            version: 1,
+            created_at: momento,
+            updated_at: momento,
+        }
+        bd.conceptosCargo.push(concepto)
+        registrarAccion(solicitud, 'facturas.configurar_conceptos', { tipo: 'concepto_cargo', id: concepto.id }, cuerpo)
+        return { status: 201, cuerpo: concepto }
+    }),
+    'PUT /api/v1/conceptos-cargo/:id': conPermiso('facturas.configurar_conceptos', (solicitud) => {
+        const concepto = bd.conceptosCargo.find(c => c.id === idDe(solicitud))
+        if (!concepto) {
+            return noEncontrado('el concepto')
+        }
+        const cuerpo = cuerpoObjeto(solicitud)
+        if (cuerpo.version !== concepto.version) {
+            return problemaTipado(409, 'conflicto_version', 'Conflicto de versión', `El concepto ${concepto.id} cambió en otra sesión; recarga y vuelve a intentar`)
+        }
+        if (cuerpo.activo === false && concepto.codigo_sistema) {
+            return regla('concepto_de_sistema', 'El concepto de sistema no se desactiva')
+        }
+        Object.assign(concepto, {
+            ...(typeof cuerpo.nombre === 'string' ? { nombre: cuerpo.nombre.trim() } : {}),
+            ...(cuerpo.tipo === 'producto' || cuerpo.tipo === 'otro' ? { tipo: cuerpo.tipo } : {}),
+            ...(typeof cuerpo.gravable === 'boolean' ? { gravable: cuerpo.gravable } : {}),
+            ...(typeof cuerpo.facturable === 'boolean' ? { facturable: cuerpo.facturable } : {}),
+            ...(typeof cuerpo.activo === 'boolean' ? { activo: cuerpo.activo } : {}),
+            version: concepto.version + 1,
+            updated_at: ahora(),
+        })
+        registrarAccion(solicitud, 'facturas.configurar_conceptos', { tipo: 'concepto_cargo', id: concepto.id }, cuerpo)
+        return { status: 200, cuerpo: concepto }
+    }),
     'GET /api/v1/motivos-sin-costo': conPermiso('facturas.ver', solicitud => ({ status: 200, cuerpo: soloActivos(deLaEmpresa(bd.motivosSinCosto, solicitud), solicitud) })),
     'POST /api/v1/facturas/cargo-unico': conPermiso('facturas.emitir_cargo_unico', conIdempotencia(emitirCargoUnico)),
 

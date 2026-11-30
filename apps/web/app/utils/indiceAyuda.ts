@@ -502,6 +502,18 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
             'Relacionado',
         ],
     },
+    '/configuracion/cajas': {
+        titulo: 'Ajustes de cajas y efectivo',
+        resumen: 'Cuánto efectivo se queda en cada caja y cuánto tiempo puede tenerlo una persona. Cada empresa tiene los suyos.',
+        pagina: 'configuracion/cajas-y-efectivo',
+        ancla: null,
+        temas: [
+            'Quién la usa',
+            'Qué ves',
+            'Guardar',
+            'Relacionado',
+        ],
+    },
     '/configuracion/cuentas-bancarias': {
         titulo: 'Cuentas bancarias',
         resumen: 'Las cuentas bancarias propias de la empresa: donde entran los depósitos, transferencias, ACH y remesas de los clientes. Las activas en quetzales son las que aparecen en el cobro y en el portal del cliente.',
@@ -694,13 +706,14 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
         ],
     },
     '/configuracion/plantillas-conceptos': {
-        titulo: 'Plantillas y conceptos',
-        resumen: 'Un resumen en una sola pantalla de lo que define cómo se cobra y qué se imprime: las plantillas de facturación, las plantillas de documentos y los conceptos de cargo único. Cada bloque tiene «Abrir» para ir a su pantalla completa.',
+        titulo: 'Conceptos y adicionales',
+        resumen: 'Lo que se puede cobrar aparte de la mensualidad: los conceptos de cargo (instalación, reconexión, equipo…) con su cuenta de ingreso, si llevan IVA y si se facturan, y los adicionales del servicio (con el tipo «IP pública»).',
         pagina: 'configuracion/plantillas-y-conceptos',
         ancla: null,
         temas: [
             'Quién la usa',
             'Qué ves',
+            'Acciones',
             'Relacionado',
         ],
     },
@@ -1542,6 +1555,13 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
             'Registrar un pago a un proveedor',
         ],
     },
+    '/recibos/pago/[id]': {
+        titulo: 'Cobrar · Recibo de pago',
+        resumen: 'Cuando una persona paga por otros (por ejemplo, una empresa que paga los servicios de sus empleados, o un familiar):',
+        pagina: 'cobros/cobrar',
+        ancla: 'recibo-de-pago',
+        temas: [],
+    },
     '/red/acceso': {
         titulo: 'Red de acceso',
         resumen: 'Por dónde llega cada cliente: OLT → puerto PON → VLAN → servidor PPPoE → red. Sirve para ordenar y filtrar; ArgosIsp no se conecta a las OLT.',
@@ -1661,6 +1681,18 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
         temas: [
             'Quién la usa',
             'Qué ves',
+            'Relacionado',
+        ],
+    },
+    '/reportes/recibos': {
+        titulo: 'Cobros en cajas sin factura',
+        resumen: 'Los recibos de pago: lo cobrado en cajas sin factura y los cargos que no se facturan. Estos cobros no van a la SAT ni a la declaración.',
+        pagina: 'reportes/cobros-sin-factura',
+        ancla: null,
+        temas: [
+            'Quién la usa',
+            'Qué ves',
+            'Un recibo',
             'Relacionado',
         ],
     },

@@ -55,9 +55,10 @@ describe('tarea 11 · pagos', () => {
         const otraVez = await usePagos().anular(pago, 'Otra vez', nuevaClaveIdempotencia())
         expect(!otraVez.ok && otraVez.problema.type).toBe('urn:argosisp:problema:pago_anulado')
 
-        // Fuera del pago 7004 de los fixtures de la fase 4 (pasarela liquidada y anulada: contracargo).
+        // Fuera del pago 7004 de los fixtures de la fase 4 (pasarela liquidada y anulada: contracargo) y
+        // del 5611 de la caja sin factura (B11: su recibo #3 quedó anulado).
         const anulados = await usePagos().listar({ estado: 'anulado' })
-        expect(anulados.ok && anulados.data.data.map(p => p.id).filter(id => id !== 7004)).toEqual([pago])
+        expect(anulados.ok && anulados.data.data.map(p => p.id).filter(id => id !== 7004 && id !== 5611)).toEqual([pago])
     })
 
     it('anular exige pagos.anular: el cajero no puede', async () => {

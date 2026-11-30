@@ -135,6 +135,19 @@ const columnas: TableColumn<Factura>[] = [
 ]
 
 const facturaAbierta = computed(() => lista.filas.value.find(f => f.id === seleccionada.value) ?? null)
+
+/* B11: la factura abierta pagada con recibo enlaza a su recibo (el pago vigente que lo dejó). */
+const pagoReciboAbierta = ref<number | null>(null)
+watch(() => facturaAbierta.value?.id, async () => {
+    pagoReciboAbierta.value = null
+    const actual = facturaAbierta.value
+    if (!actual?.recibo_numero || !puede('pagos.ver')) {
+        return
+    }
+    const resultado = await usePagos().deFactura(actual.cliente_id, actual.id)
+    pagoReciboAbierta.value = resultado.ok ? resultado.data.find(p => p.estado !== 'anulado')?.id ?? null : null
+}, { immediate: true })
+const hayFueraDeSat = computed(() => lista.filas.value.some(f => numeroSinSat(f) !== null))
 const metaTabla = metaFilaElegida<Factura>(fila => fila.id === seleccionada.value)
 const hoy = hoyGuatemala()
 
@@ -472,12 +485,13 @@ onMounted(async () => {
                                                 :aria-label="`Factura #${row.original.id}`"
                                                 @click.stop
                                             >
-                                                {{ numeroFactura(row.original) }}
+                                                {{ numeroSinSat(row.original) ? '—' : numeroFactura(row.original) }}
                                             </ULink>
                                             <span
                                                 class="truncate text-xs text-muted"
-                                                :title="textoFel(row.original)"
-                                            >{{ textoFel(row.original) }}</span>
+                                                :title="numeroSinSat(row.original) ?? textoFel(row.original)"
+                                                :data-sin-sat="numeroSinSat(row.original) ? '' : undefined"
+                                            >{{ numeroSinSat(row.original) ?? textoFel(row.original) }}</span>
                                             <UBadge
                                                 v-if="row.original.sustituida_por"
                                                 :label="`Sustituida por #${row.original.sustituida_por}`"
@@ -515,7 +529,8 @@ onMounted(async () => {
                                             v-else
                                             class="font-bold whitespace-nowrap tabular-nums text-highlighted"
                                         >{{ row.original.estado === 'anulada' ? '—' : formatearQuetzales(saldoFactura(row.original)) }}</span>
-                                        <EstadoFacturaBadge
+                                        <FacturaEstadoRecibo
+                                            :factura="row.original"
                                             :estado="estadoVisible(row.original)"
                                             size="sm"
                                             class="mt-1 sm:hidden"
@@ -523,7 +538,8 @@ onMounted(async () => {
                                     </template>
 
                                     <template #estado-cell="{ row }">
-                                        <EstadoFacturaBadge
+                                        <FacturaEstadoRecibo
+                                            :factura="row.original"
                                             :estado="estadoVisible(row.original)"
                                             size="sm"
                                         />
@@ -557,6 +573,17 @@ onMounted(async () => {
                             </UContextMenu>
                         </div>
 
+                        <p
+                            v-if="hayFueraDeSat"
+                            class="flex items-center gap-2 border-t border-(--ax-borde) px-4 py-2 text-xs text-muted"
+                            data-prueba="nota-recibo"
+                        >
+                            <UIcon
+                                name="i-lucide-info"
+                                class="size-3.5 shrink-0"
+                            />
+                            «Pagada · Recibo #N»: se cobró en una caja sin factura o es un cargo que no se factura. Nunca dice «por certificar».
+                        </p>
                         <div class="border-t border-(--ax-borde) px-4 py-2">
                             <PaginacionCursor
                                 :pagina="lista.pagina.value"
@@ -582,7 +609,10 @@ onMounted(async () => {
                     data-prueba="detalle-factura"
                 >
                     <template #insignia>
-                        <EstadoFacturaBadge :estado="estadoVisible(facturaAbierta)" />
+                        <FacturaEstadoRecibo
+                            :factura="facturaAbierta"
+                            :estado="estadoVisible(facturaAbierta)"
+                        />
                     </template>
 
                     <div class="grid grid-cols-2 gap-2">
@@ -638,8 +668,17 @@ onMounted(async () => {
                                 Factura electrónica
                             </dt>
                             <dd>
+                                <UBadge
+                                    v-if="numeroSinSat(facturaAbierta)"
+                                    label="No va a la SAT"
+                                    icon="i-lucide-receipt-text"
+                                    color="neutral"
+                                    variant="subtle"
+                                    size="sm"
+                                    data-prueba="vista-sin-sat"
+                                />
                                 <EstadoDteBadge
-                                    v-if="estadoDteDe(facturaAbierta.fel_estado)"
+                                    v-else-if="estadoDteDe(facturaAbierta.fel_estado)"
                                     :estado="estadoDteDe(facturaAbierta.fel_estado) ?? 'pendiente'"
                                     size="sm"
                                 />
@@ -651,11 +690,58 @@ onMounted(async () => {
                         </div>
                     </dl>
 
+                    <template v-if="facturaAbierta.recibo_numero">
+                        <div class="flex justify-between gap-3 border-t border-(--ax-borde) pt-2 text-sm">
+                            <span class="text-muted">Recibo</span>
+                            <ULink
+                                v-if="pagoReciboAbierta"
+                                :to="`/recibos/pago/${pagoReciboAbierta}`"
+                                class="font-semibold text-primary"
+                            >#{{ facturaAbierta.recibo_numero }}</ULink>
+                            <span v-else>#{{ facturaAbierta.recibo_numero }}</span>
+                        </div>
+                    </template>
+                    <UAlert
+                        v-if="numeroSinSat(facturaAbierta)"
+                        color="primary"
+                        variant="subtle"
+                        icon="i-lucide-info"
+                        :description="facturaAbierta.no_fiscal === 'cargo_no_facturable'
+                            ? 'Es un cargo que no se factura: no se certifica en la SAT. Se cubre con un recibo de pago.'
+                            : 'Se cobró completa en una caja sin factura: no se certifica en la SAT. Si se anula el pago, vuelve a quedar pendiente y se certifica al cobrarla en una caja con factura.'"
+                        data-prueba="vista-nota-recibo"
+                    />
                     <section class="flex flex-col gap-2">
                         <h3 class="text-xs font-semibold tracking-[0.06em] text-muted uppercase">
                             Imprimir
                         </h3>
+                        <div
+                            v-if="numeroSinSat(facturaAbierta)"
+                            class="grid grid-cols-2 gap-2"
+                        >
+                            <UButton
+                                :to="pagoReciboAbierta ? `/recibos/pago/${pagoReciboAbierta}?formato=carta` : undefined"
+                                :disabled="!pagoReciboAbierta"
+                                label="Recibo · carta"
+                                icon="i-lucide-file"
+                                color="neutral"
+                                variant="outline"
+                                size="sm"
+                                class="justify-center"
+                            />
+                            <UButton
+                                :to="pagoReciboAbierta ? `/recibos/pago/${pagoReciboAbierta}?formato=pos_80` : undefined"
+                                :disabled="!pagoReciboAbierta"
+                                label="Recibo · 80 mm"
+                                icon="i-lucide-receipt"
+                                color="neutral"
+                                variant="outline"
+                                size="sm"
+                                class="justify-center"
+                            />
+                        </div>
                         <FacturaImpresion
+                            v-else
                             :factura-id="facturaAbierta.id"
                             compacta
                         />

@@ -5,6 +5,8 @@ export type TurnoCaja = Schema<'CajaTurno'>
 export type ResumenTurnoCaja = Schema<'ResumenTurnoCaja'>
 export type DatosCierre = paths['/api/v1/cajas/{id}/cerrar']['post']['requestBody']['content']['application/json']
 export type DatosDeposito = paths['/api/v1/cajas/{id}/depositar']['post']['requestBody']['content']['application/json']
+export type DatosNuevaCaja = paths['/api/v1/cajas']['post']['requestBody']['content']['application/json']
+export type DatosEditarCaja = paths['/api/v1/cajas/{id}']['put']['requestBody']['content']['application/json']
 
 /** Cajas y sus turnos: abrir con fondo inicial, cerrar con arqueo (contado y motivo). */
 export function useCajas() {
@@ -41,8 +43,12 @@ export function useCajas() {
         }))
     }
 
-    /** `POST /cajas` (`cajas.crear`): la caja y su subcuenta 1.1.01.NN en la empresa elegida. */
-    function crear(datos: DatosCrearCaja, claveIdempotencia: string): Promise<Resultado<Caja>> {
+    /**
+     * `POST /cajas` (`cajas.crear`): la caja y su subcuenta 1.1.01.NN en la empresa elegida, de
+     * cobros o caja chica (`tipo`), con o sin factura (`fiscal`, B11), su fondo propio (o el de la
+     * empresa) y quiénes la usan. 409 `caja_duplicada`; la caja chica sin encargado, 422.
+     */
+    function crear(datos: DatosNuevaCaja, claveIdempotencia: string): Promise<Resultado<Caja>> {
         return resolver(api.POST('/api/v1/cajas', {
             params: { header: { 'Idempotency-Key': claveIdempotencia } },
             body: datos,
@@ -70,5 +76,18 @@ export function useCajas() {
         return resolver(api.GET('/api/v1/cajas/turno-actual/resumen', { params: { query: cajaId ? { caja_id: cajaId } : {} } }))
     }
 
-    return { listar, turnos, abrir, cerrar, crear, depositar, resumen }
+    /**
+     * `PUT /cajas/:id` (`cajas.editar`, B11): con o sin factura (`fiscal`), quiénes la ven y usan
+     * (`usuarios`, [] = todos los del ACL) y su cajero o encargado. Solo lo que cambia, con la
+     * `version` (409 `conflicto_version`); con un turno abierto no cambia «con o sin factura» (409
+     * `caja_turno_abierto`, A3).
+     */
+    function editar(cajaId: number, cambios: DatosEditarCaja, claveIdempotencia: string): Promise<Resultado<Caja>> {
+        return resolver(api.PUT('/api/v1/cajas/{id}', {
+            params: { path: { id: cajaId }, header: { 'Idempotency-Key': claveIdempotencia } },
+            body: cambios,
+        }))
+    }
+
+    return { listar, turnos, abrir, cerrar, crear, editar, depositar, resumen }
 }

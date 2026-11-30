@@ -9,6 +9,10 @@ import Decimal from 'decimal.js'
  * recibido y ver el cambio justo debajo. Teclado en pantalla con punto y teclado físico (números,
  * punto, Retroceso, Tab, Enter cobra, Esc empieza otro cobro, F2 busca). En el teléfono son dos
  * pantallas: la lista y el cobro.
+ * Caja sin factura (tablero B11CajaSinFactura): aviso arriba, y las facturas que no se pueden cobrar
+ * en esa caja salen apagadas con el porqué (pago mixto prohibido; si llegara a pasar, 422
+ * `pago_mixto_fiscal` arriba con «No se cobró nada»). Al cobrar se entrega el recibo de pago
+ * (`GET /pagos/:id/recibo`): «Recibo de pago N.º … · No es factura».
  */
 definePageMeta({ permiso: 'pagos.registrar' })
 
@@ -101,6 +105,28 @@ const cajaDestino = computed<Caja | null>(() => (estado.caja_id === null
     ? (cajasActivas.value.find(c => c.turno_abierto_id !== null && (c.cajero_id === usuario.value?.id || c.turno_abierto_por === usuario.value?.id)) ?? null)
     : (cajasActivas.value.find(c => c.id === estado.caja_id) ?? null)))
 const cajasLeidas = ref(false)
+/** El efectivo va a una caja sin factura: recibo, no factura (B11). Otros métodos van siempre con factura. */
+const cobroSinFactura = computed(() => estado.metodo === 'caja' && esCajaSinFactura(cajaDestino.value))
+/** Por qué no se puede cobrar cada factura en la caja elegida (pago mixto prohibido, B11). */
+const noCobrables = computed(() => {
+    const mapa = new Map<number, NoCobrable>()
+    for (const factura of facturasPantalla.value) {
+        const motivo = porQueNoSeCobraEn(factura, cobroSinFactura.value)
+        if (motivo) {
+            mapa.set(factura.id, motivo)
+        }
+    }
+    return mapa
+})
+const cobrablesAqui = computed(() => facturasPantalla.value.length - noCobrables.value.size)
+watch(noCobrables, (mapa) => {
+    if (marcadas.value.some(id => mapa.has(id))) {
+        marcadas.value = marcadas.value.filter(id => !mapa.has(id))
+    }
+})
+const menuCajaAbierto = ref(false)
+const nombreEmpresaCobro = computed(() => nombreEmpresa(cajaDestino.value?.empresa_id ?? null))
+
 const avisoSinCaja = computed<{ titulo: string, detalle: string, opciones: Caja[] } | null>(() => {
     if (estado.metodo !== 'caja' || !puede('cajas.ver') || !cajasLeidas.value || problemaCajas.value || pago.value) {
         return null
@@ -237,7 +263,7 @@ const recibidoValor = computed(() => (/^\d{1,12}(\.\d{0,2})?$/.test(recibido.val
 /** Cambio (o lo que falta recibir) en efectivo; sin recibido escrito, se cobra exacto. */
 const cambio = computed(() => (estado.metodo === 'caja' && montoActual.value && recibidoValor.value ? recibidoValor.value.minus(montoActual.value) : null))
 const puedeCobrar = computed(() => Boolean(cliente.value && montoActual.value?.gt(0) && !cambio.value?.lt(0) && !enviando.value))
-const textoCobrar = computed(() => (montoActual.value?.gt(0) ? `Cobrar ${formatearQuetzales(montoActual.value)}` : 'Marca qué paga'))
+const textoCobrar = computed(() => (montoActual.value?.gt(0) ? `Cobrar ${formatearQuetzales(montoActual.value)}${cobroSinFactura.value ? ' y dar recibo' : ''}` : 'Marca qué paga'))
 
 /** Montos rápidos de lo recibido: exacto y billetes grandes. */
 const RAPIDOS = [
@@ -335,7 +361,7 @@ const gruposServicio = computed(() => {
 /** «Todas las vencidas»: del pagador y de las cuentas a su cargo ya abiertas. */
 function marcarVencidas() {
     const abiertas = grupos.value.filter(g => g.abierto).flatMap(g => resumenGrupo(g)?.facturas ?? [])
-    const vencidas = [...(resumen.value?.facturas ?? []), ...abiertas].filter(f => facturaVencida(f, hoy)).map(f => f.id)
+    const vencidas = [...(resumen.value?.facturas ?? []), ...abiertas].filter(f => facturaVencida(f, hoy) && !noCobrables.value.has(f.id)).map(f => f.id)
     marcadas.value = facturasPantalla.value.filter(f => vencidas.includes(f.id)).map(f => f.id)
 }
 
@@ -413,6 +439,8 @@ let claveIdempotencia = nuevaClaveIdempotencia()
 
 // Resultado
 const pago = shallowRef<Pago | null>(null)
+/** Recibo de pago del cobro en una caja sin factura o de un cargo que no se factura (B11). */
+const reciboPago = shallowRef<Recibo | null>(null)
 const facturasAntes = shallowRef<EstadoCuenta['facturas_pendientes']>([])
 const seguimiento = useSeguimientoReactivacion()
 
@@ -482,6 +510,9 @@ const restante = computed(() => (resumen.value && montoValido.value && !marcadas
 const nombresServicio = computed(() => new Map(serviciosPantalla.value.map(s => [s.id, etiquetaServicio(s)])))
 
 function marcar(facturaId: number, valor: boolean) {
+    if (valor && noCobrables.value.has(facturaId)) {
+        return
+    }
     const elegidas = new Set(marcadas.value)
     if (valor) {
         elegidas.add(facturaId)
@@ -497,7 +528,7 @@ function marcarGrupo(grupo: GrupoCobro, valor: boolean) {
     const ids = new Set((resumenGrupo(grupo)?.facturas ?? []).map(f => f.id))
     const elegidas = new Set(marcadas.value.filter(id => !ids.has(id)))
     if (valor) {
-        ids.forEach(id => elegidas.add(id))
+        ids.forEach(id => !noCobrables.value.has(id) && elegidas.add(id))
     }
     marcadas.value = facturasPantalla.value.filter(f => elegidas.has(f.id)).map(f => f.id)
 }
@@ -767,6 +798,13 @@ async function registrar(evento: FormSubmitEvent<SalidaCobro>) {
     facturasAntes.value = [...(cuenta.value?.facturas_pendientes ?? []), ...grupos.value.flatMap(g => g.cuenta?.facturas_pendientes ?? [])]
     cajaPedida.value = datos.metodo === 'caja' ? datos.caja_id : null
     pago.value = resultado.data
+    reciboPago.value = null
+    const conRecibo = cobroSinFactura.value || facturasAntes.value.some(f => marcadas.value.includes(f.id) && f.no_fiscal === 'cargo_no_facturable')
+    if (conRecibo && puede('pagos.ver')) {
+        // Recibo de pago (B11): el número que sigue de la empresa. Sin él (no se pudo leer) no se inventa.
+        const leido = await useRecibos().dePago(resultado.data.id)
+        reciboPago.value = leido.ok ? leido.data : null
+    }
     // `Pago.servicios[]` trae cómo quedó cada servicio de cada dueño de factura: la reactivación
     // se ve ya. Sin él, se sondean los del pagador.
     seguimiento.iniciar(cliente.value.id, serviciosPantalla.value, resultado.data.servicios)
@@ -786,6 +824,7 @@ async function registrar(evento: FormSubmitEvent<SalidaCobro>) {
 }
 
 function nuevoCobro() {
+    reciboPago.value = null
     pantalla.value = 'lista'
     cambioEntregado.value = null
     pago.value = null
@@ -797,7 +836,7 @@ function nuevoCobro() {
 
 /** Recibo con el formato de la caja (decisión 20): ticket de 80 mm en la impresora o PDF carta. */
 async function imprimirRecibo() {
-    if (formatoRecibo.value === 'pos_80' || !pago.value?.cobro_id || !puede('pagos.ver')) {
+    if (reciboPago.value || formatoRecibo.value === 'pos_80' || !pago.value?.cobro_id || !puede('pagos.ver')) {
         await nextTick()
         if (typeof window.print === 'function') {
             window.print()
@@ -1000,6 +1039,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                     />
                     <UDropdownMenu
                         v-if="puede('cajas.ver')"
+                        v-model:open="menuCajaAbierto"
                         :items="itemsCajaMenu"
                         :content="{ align: 'end' }"
                     >
@@ -1021,6 +1061,15 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                             </template>
                         </UButton>
                     </UDropdownMenu>
+                    <UBadge
+                        v-if="cobroSinFactura"
+                        label="Sin factura"
+                        icon="i-lucide-receipt-text"
+                        color="info"
+                        variant="subtle"
+                        class="rounded-full"
+                        data-prueba="chip-sin-factura"
+                    />
                     <UDropdownMenu
                         v-if="puede('pagos.ver')"
                         :items="itemsRecientes"
@@ -1107,6 +1156,20 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                         />
                     </div>
 
+                    <UAlert
+                        v-if="cobroSinFactura"
+                        color="warning"
+                        variant="subtle"
+                        icon="i-lucide-receipt-text"
+                        orientation="horizontal"
+                        :actions="puede('cajas.ver') ? [{ label: 'Cambiar de caja', color: 'primary', variant: 'link', onClick: () => { menuCajaAbierto = true } }] : []"
+                        data-prueba="aviso-caja-sin-factura"
+                    >
+                        <template #description>
+                            <strong>Esta caja no da factura.</strong> {{ cliente.nombre.split(' ')[0] }} recibe un recibo con el número que sigue de {{ nombreEmpresaCobro }}. Lo que pague aquí no va a la SAT.
+                        </template>
+                    </UAlert>
+
                     <section
                         v-if="puede('clientes.estado_cuenta')"
                         class="surface-card flex min-h-0 flex-col overflow-hidden rounded-2xl"
@@ -1116,7 +1179,15 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                             <h2 class="text-[0.9375rem] font-bold text-highlighted">
                                 ¿Qué paga?
                             </h2>
-                            <span class="hidden flex-1 text-xs text-muted sm:inline">marca las facturas</span>
+                            <span
+                                v-if="noCobrables.size"
+                                class="hidden flex-1 text-xs text-muted sm:inline"
+                                data-prueba="cobrables-aqui"
+                            >{{ cobrablesAqui }} de {{ facturasPantalla.length }} se pueden cobrar aquí</span>
+                            <span
+                                v-else
+                                class="hidden flex-1 text-xs text-muted sm:inline"
+                            >marca las facturas</span>
                             <span class="flex-1 sm:hidden" />
                             <UButton
                                 v-if="resumen?.vencidas"
@@ -1193,6 +1264,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                         :facturas="grupo.facturas"
                                         :marcadas="marcadas"
                                         :servicios="nombresServicio"
+                                        :no-cobrables="noCobrables"
                                         agrupadas
                                         @marcar="marcar"
                                     />
@@ -1292,6 +1364,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                             :facturas="resumenGrupo(grupo)?.facturas ?? []"
                                             :marcadas="marcadas"
                                             :servicios="nombresServicio"
+                                            :no-cobrables="noCobrables"
                                             :etiqueta="`Facturas pendientes de ${grupo.cliente.nombre}`"
                                             @marcar="marcar"
                                         />
@@ -1304,6 +1377,17 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                     </template>
                                 </div>
 
+                                <p
+                                    v-if="noCobrables.size || cobroSinFactura"
+                                    class="flex items-start gap-2 border-b border-(--ax-borde) px-4 py-2.5 text-xs text-muted"
+                                    data-prueba="nota-pago-mixto"
+                                >
+                                    <UIcon
+                                        name="i-lucide-info"
+                                        class="mt-0.5 size-3.5 shrink-0"
+                                    />
+                                    Una factura se cobra completa en un solo tipo de caja: con factura o sin factura. Así la SAT nunca queda con una factura a medias.
+                                </p>
                                 <div class="flex flex-wrap items-center gap-2 px-4 py-3">
                                     <UButton
                                         v-if="!agregando"
@@ -1883,6 +1967,15 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                             data-prueba="caja-no-abierta"
                         />
                         <UAlert
+                            v-else-if="problemaPago && codigoProblema(problemaPago) === 'pago_mixto_fiscal'"
+                            color="error"
+                            variant="subtle"
+                            icon="i-lucide-lock"
+                            title="No se cobró nada: una factura quedaría a medias"
+                            :description="problemaPago.detail ?? 'Una misma factura no se cobra una parte en una caja con factura y otra en una caja sin factura.'"
+                            data-prueba="pago-mixto-fiscal"
+                        />
+                        <UAlert
                             v-else-if="problemaPago"
                             color="error"
                             variant="subtle"
@@ -1935,7 +2028,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                         <UButton
                             type="submit"
                             :label="textoCobrar"
-                            icon="i-lucide-banknote"
+                            :icon="cobroSinFactura ? 'i-lucide-receipt-text' : 'i-lucide-banknote'"
                             size="xl"
                             color="success"
                             block
@@ -1955,8 +2048,16 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
             v-if="cliente && pago"
             class="pointer-events-none fixed top-0 -left-[200vw] w-[80mm] print:left-0"
         >
+            <ReciboNoFiscal
+                v-if="reciboPago"
+                :recibo="reciboPago"
+                :empresa="empresasUsuario.find(e => e.id === reciboPago?.empresa_id) ?? null"
+                :formato="formatoRecibo"
+                :cliente-codigo="cliente.codigo"
+                data-imprimir
+            />
             <ReciboCobro
-                v-if="cobroRepartido && pago.cobro_id && puede('pagos.ver')"
+                v-else-if="cobroRepartido && pago.cobro_id && puede('pagos.ver')"
                 :cobro-id="pago.cobro_id"
                 :cliente="cliente"
                 :cajero="usuario?.nombre ?? null"
@@ -1994,8 +2095,20 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                     <h2 class="text-xl font-bold text-highlighted">
                         ¡Cobro listo!
                     </h2>
-                    <p class="text-sm text-muted">
-                        Recibo <span class="font-mono">#{{ pago.cobro_id ?? pago.id }}</span> · {{ formatearQuetzales(totalCobrado) }} · {{ ETIQUETAS_METODO[pago.metodo] }}<template v-if="nombreCaja">
+                    <p
+                        v-if="reciboPago"
+                        class="text-sm text-muted"
+                        data-prueba="recibo-de-pago"
+                    >
+                        <strong class="text-highlighted">Recibo de pago N.º {{ reciboPago.numero }}</strong> · No es factura · {{ formatearQuetzales(totalCobrado) }}<template v-if="nombreCaja">
+                            · {{ nombreCaja }}
+                        </template>
+                    </p>
+                    <p
+                        v-else
+                        class="text-sm text-muted"
+                    >
+                        Comprobante de cobro <span class="font-mono">#{{ pago.cobro_id ?? pago.id }}</span> · {{ formatearQuetzales(totalCobrado) }} · {{ ETIQUETAS_METODO[pago.metodo] }}<template v-if="nombreCaja">
                             · {{ nombreCaja }}
                         </template>
                     </p>
@@ -2075,8 +2188,27 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                     />
                     <div class="grid w-full grid-cols-1 gap-2">
                         <!-- Reimprimir con el formato de la caja; «Elegir otra plantilla» abre el PDF con otra. -->
+                        <template v-if="reciboPago">
+                            <UButton
+                                :label="`Imprimir el recibo · ${formatoRecibo === 'carta' ? 'carta' : '80 mm'}`"
+                                :icon="ICONOS.imprimir"
+                                color="neutral"
+                                variant="outline"
+                                class="justify-center rounded-full"
+                                data-prueba="imprimir-recibo-pago"
+                                @click="imprimirRecibo"
+                            />
+                            <UButton
+                                :to="`/recibos/pago/${pago.id}`"
+                                label="Ver el recibo"
+                                icon="i-lucide-receipt-text"
+                                color="neutral"
+                                variant="link"
+                                class="justify-center"
+                            />
+                        </template>
                         <ImprimirConPlantilla
-                            v-if="pago.cobro_id && puede('pagos.ver')"
+                            v-else-if="pago.cobro_id && puede('pagos.ver')"
                             tipo="recibo_cobro"
                             etiqueta="Reimprimir"
                             :generando="generandoRecibo"

@@ -207,7 +207,7 @@ export function sembrarEfectivo(datos: BaseFixtures): void {
     }
 }
 
-function ajustesDe(empresaId: number): Schema<'AjustesCajas'> {
+export function ajustesDe(empresaId: number): Schema<'AjustesCajas'> {
     return bd.efectivo.ajustes.find(a => a.empresa_id === empresaId) ?? { ...AJUSTES_FABRICA, empresa_id: empresaId }
 }
 

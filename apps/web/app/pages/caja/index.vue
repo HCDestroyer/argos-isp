@@ -263,25 +263,20 @@ watch(mes, () => {
 
 // Acciones de la caja propia y de la lista
 const aperturaAbierta = ref(false)
-/** La caja que se abre: la propia (acción principal) o la elegida en «Cajas e impresión». */
+/** La caja que se abre: la propia (acción principal). Las demás se abren desde Cajas y efectivo › Cajas. */
 const cajaApertura = shallowRef<Caja | null>(null)
 const cierreAbierto = ref(false)
 const cajaCierre = shallowRef<Caja | null>(null)
 const depositoAbierto = ref(false)
-const altaAbierta = ref(false)
-const administrarAbierto = ref(false)
 const retiroAbierto = ref(false)
 const categorias = shallowRef<CategoriaEgresoApi[]>([])
 
 function abrirApertura(caja: Caja) {
-    // Una ventana nunca encima de otra: el panel «Cajas e impresión» se cierra antes.
-    administrarAbierto.value = false
     cajaApertura.value = caja
     aperturaAbierta.value = true
 }
 
 function abrirCierre(caja: Caja) {
-    administrarAbierto.value = false
     cajaCierre.value = caja
     cierreAbierto.value = true
 }
@@ -322,16 +317,12 @@ function alRetirar(egreso: Egreso) {
     void cargar()
 }
 
-async function alCrear(nueva: Caja) {
-    toast.add({ title: 'Caja creada', description: `${nueva.nombre} · ${nombreEmpresa(nueva.empresa_id)}`, icon: 'i-lucide-wallet', color: 'success' })
-    await cargar()
-}
-
 const itemsMas = computed<DropdownMenuItem[][]>(() => [[
     ...(puede('cajas.depositar') ? [{ label: 'Registrar depósito', icon: 'i-lucide-landmark', onSelect: () => { depositoAbierto.value = true } }] : []),
     ...(puede('egresos.registrar') ? [{ label: 'Registrar retiro', icon: 'i-lucide-banknote-arrow-down', onSelect: () => { void abrirRetiro() } }] : []),
-    { label: 'Cajas e impresión', icon: 'i-lucide-settings-2', onSelect: () => { administrarAbierto.value = true } },
-    ...(puede('cajas.crear') ? [{ label: 'Nueva caja', icon: 'i-lucide-plus', onSelect: () => { altaAbierta.value = true } }] : []),
+    // Decisión 1 del PM (30 nov 2026): las cajas se administran en Cajas y efectivo › Cajas.
+    { label: 'Cajas', icon: 'i-lucide-settings-2', to: '/caja/efectivo?vista=cajas' },
+    ...(puede('cajas.crear') ? [{ label: 'Nueva caja', icon: 'i-lucide-plus', to: '/caja/efectivo?vista=cajas&nueva=1' }] : []),
 ]])
 
 // Tabla de cierres
@@ -843,18 +834,6 @@ onMounted(() => {
             v-model:open="retiroAbierto"
             :categorias="categorias"
             @hecho="alRetirar"
-        />
-        <CajasAdministrarSlideover
-            v-model:open="administrarAbierto"
-            :cajas="cajas"
-            @abrir="abrirApertura"
-            @cerrar="abrirCierre"
-            @nueva="altaAbierta = true"
-        />
-        <CajaCrearModal
-            v-if="puede('cajas.crear')"
-            v-model:open="altaAbierta"
-            @hecho="alCrear"
         />
         <CajaCorteImpresion
             v-if="imprimiendo"

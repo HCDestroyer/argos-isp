@@ -2,6 +2,7 @@
 orden: 1
 pantallas:
     - /cobro
+    - /recibos/pago/[id]#recibo-de-pago
 ---
 
 # Cobrar
@@ -63,7 +64,7 @@ Abre tu caja (ver [Caja](./caja.md)). Si no la abriste, al elegir «Efectivo en 
 - Se registra el asiento en el libro y el sistema vuelve a evaluar cada servicio. Si ya no debe lo suficiente para estar limitado o suspendido, **vuelve a activo al instante**. Si sigue cortado, el panel dice por qué («Sigue suspendido: …»).
 - Si la reactivación tarda más de 30 segundos verás «El servicio no se ha reactivado»: puede que aún deba avisos vencidos; revisa la ficha del servicio.
 - Si las notificaciones están configuradas, el cliente recibe el aviso del pago.
-- Aparece el **recibo** con «Imprimir», «Recibo en PDF» y «Nuevo cobro».
+- Aparece el **comprobante de cobro** con «Imprimir», «Recibo en PDF» y «Nuevo cobro». En una caja sin factura (o con un cargo que no se factura) aparece en su lugar el **Recibo de pago N.º …** («No es factura»), ver abajo.
 
 ### Imprimir el recibo en PDF (carta o impresora POS)
 
@@ -72,6 +73,21 @@ Abre tu caja (ver [Caja](./caja.md)). Si no la abriste, al elegir «Efectivo en 
 - **Qué pasa:** abre el recibo en PDF en otra pestaña, con la plantilla **predeterminada** del recibo de cobro; desde ahí lo imprimes. La flecha de al lado (**Imprimir con…**) muestra las otras plantillas activas, por ejemplo **«POS 80 mm»** para la impresora térmica de rollo: el PDF sale de 80 mm de ancho y del largo justo del recibo. Si el cobro fue de varias empresas, el recibo trae una sección por empresa.
 - «Imprimir» sigue imprimiendo el recibo que ves en pantalla, como antes.
 - Las plantillas se crean y se eligen en **Ajustes → Facturación y cobro → Plantillas de documentos** ([ver](../portal/plantillas-de-documentos.md)).
+
+### Cobrar en una caja sin factura
+
+- **Dónde:** al elegir una caja **Sin factura** (chip junto a la caja).
+- **Qué ves:** arriba, «Esta caja no da factura: el cliente recibe un recibo con el número que sigue de la empresa; lo que pague aquí no va a la SAT», con **Cambiar de caja**. En la lista, las facturas que no se pueden cobrar ahí salen apagadas con **No se puede cobrar aquí** y el porqué: «Ya se cobró una parte en una caja con factura» o «Ya está certificada en la SAT». Los cargos que no se facturan llevan «No se factura» y se cobran en cualquier caja.
+- **El botón** dice «Cobrar Q … y dar recibo».
+- **Qué pasa:** se registra el pago y se entrega el **Recibo de pago N.º …** con número de la empresa, sin saltos en todas sus cajas sin factura. Las facturas pagadas completas quedan «Pagada · Recibo #N» y no se certifican. Si la pantalla no lo vio y la factura quedaría a medias, dice «No se cobró nada» y no se registra nada.
+- **Imprimir:** «Imprimir el recibo» sale en el formato de la caja (ticket de 80 mm o carta); «Ver el recibo» abre su página con los dos formatos.
+
+### Recibo de pago
+
+- **Permiso:** `pagos.ver`.
+- **Dónde:** al cobrar en una caja sin factura, desde la factura («Recibo #N») o desde el reporte [Cobros en cajas sin factura](../reportes/cobros-sin-factura.md).
+- **Qué ves:** a la izquierda el cobro (cliente, cuánto y cómo pagó, qué facturas cubrió y la caja); a la derecha el recibo para imprimir en **Carta** o **Ticket 80 mm**. Dice en grande «Recibo de pago N.º 128 · No es factura» y al pie que no sirve para el IVA y que, si necesita factura, la pida en una caja con factura antes de pagar.
+- **Pago anulado:** el recibo queda con el sello **Anulado**, el número no se vuelve a usar y la factura vuelve a quedar pendiente.
 
 ### Cobrar facturas de varios clientes (responsable de pago)
 

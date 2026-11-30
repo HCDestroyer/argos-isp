@@ -56,6 +56,8 @@ const CATEGORIA_REPORTE: Record<ClaveReporte, Categoria> = {
 
 const entradas = computed<EntradaCatalogo[]>(() => [
     ...CLAVES_REPORTE.map(clave => ({ clave, ...REPORTES[clave], to: `/reportes/${clave}`, categoria: CATEGORIA_REPORTE[clave] ?? 'contabilidad' })),
+    // B11 (decisión del PM del 30 nov 2026): solo con el permiso de ver las cuentas internas.
+    ...(puede('contabilidad.ver_cuentas_internas') ? [{ clave: 'recibos', titulo: 'Cobros en cajas sin factura', descripcion: 'Recibos de pago: lo cobrado en cajas sin factura y los cargos que no se facturan.', icono: 'i-lucide-receipt-text', to: '/reportes/recibos', categoria: 'ingresos' as const }] : []),
     { clave: 'lealtad', titulo: 'Lealtad', descripcion: 'Puntos emitidos, canjeados y vencidos, y lo que se debe en puntos contra 2.1.10.', icono: 'i-lucide-gem', to: '/reportes/lealtad', categoria: 'ingresos' as const },
     ...(puede('libro.ver')
         ? [
