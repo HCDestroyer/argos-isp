@@ -170,7 +170,7 @@ const HTML_FABRICA_NOTA = `{{#empresa.logo}}<img src="empresa:logo" height="48">
 <p class="tenue centro"><small>Generado el {{generado}}</small></p>
 `
 
-/** Variables del recibo de cobro, como `VARIABLES_RECIBO_COBRO` de la API (resumidas). */
+/** Variables del comprobante de cobro, como `VARIABLES_RECIBO_COBRO` de la API (resumidas). */
 export const variablesReciboCobro: Schema<'VariableDocumento'>[] = [
     { nombre: 'empresa.nombre', descripcion: 'Nombre comercial de la empresa del encabezado (la primera)' },
     { nombre: 'empresa.logo', descripcion: 'Sección: la empresa tiene logo. Se dibuja con <img src="empresa:logo" height="48">' },
@@ -205,7 +205,7 @@ const HTML_FABRICA_NOTA_POS = `<h2 class="centro">{{empresa.nombre}}</h2>
 `
 
 const HTML_FABRICA_RECIBO = `<h1>{{empresa.nombre}}</h1>
-<h2>Recibo de cobro No. {{cobro.numero}}</h2>
+<h2>Comprobante de cobro No. {{cobro.numero}}</h2>
 <p>Recibimos de <strong>{{cliente.nombre}}</strong> · NIT {{cliente.nit}}</p>
 {{#secciones}}<h3>{{empresa.nombre}}</h3>
 {{#aplicaciones}}<p>{{documento}} {{numero}} · {{periodo}} · {{monto}}</p>{{/aplicaciones}}
@@ -214,7 +214,7 @@ const HTML_FABRICA_RECIBO = `<h1>{{empresa.nombre}}</h1>
 `
 
 const HTML_FABRICA_RECIBO_POS = `<h2 class="centro">{{empresa.nombre}}</h2>
-<h3 class="centro">Recibo de cobro</h3>
+<h3 class="centro">Comprobante de cobro</h3>
 <p class="centro">No. <strong>{{cobro.numero}}</strong><br>{{cobro.fecha}}</p>
 {{#secciones}}<hr>{{#aplicaciones}}<p>{{documento}} {{numero}} {{monto}}</p>{{/aplicaciones}}{{/secciones}}
 <p class="grande"><strong>TOTAL {{cobro.total}}</strong></p>

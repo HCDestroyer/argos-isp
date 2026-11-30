@@ -206,6 +206,8 @@ export function emitirCargoUnico(solicitud: SolicitudFixture): RespuestaFixture 
             motivo_sin_costo_texto: null,
             no_fiscal: facturable ? null : 'cargo_no_facturable',
             recibo_numero: null,
+            recibo_anulado_numero: null,
+            abonos: [],
             fel_accion: facturable ? base.fel_accion : 'ninguna',
             version: 1,
             created_at: momento,

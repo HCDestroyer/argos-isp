@@ -8,7 +8,7 @@ pantallas:
 
 # Plantillas de documentos
 
-Aquí decides cómo se ven los PDF del **aviso de cobro** (que pasa a llamarse **factura** cuando está certificada en FEL), del **recibo de cobro** de la caja y de la **nota de crédito**. Cada plantilla es HTML con variables que Argos llena con los datos de cada documento.
+Aquí decides cómo se ven los PDF del **aviso de cobro** (que pasa a llamarse **factura** cuando está certificada en FEL), del **comprobante de cobro** y de la **nota de crédito**. Cada plantilla es HTML con variables que Argos llena con los datos de cada documento.
 
 Cada documento puede tener **varias plantillas**, cada una con su nombre y su formato:
 
@@ -17,7 +17,7 @@ Cada documento puede tener **varias plantillas**, cada una con su nombre y su fo
 
 Una de cada documento es la **predeterminada**: la que usan el portal del cliente, el correo y los procesos automáticos. Al imprimir desde el panel (factura, caja, nota de crédito) puedes elegir otra con **Imprimir con…**.
 
-Al actualizar, la plantilla que ya tenías queda como predeterminada con el nombre «Carta», y aparecen listas la «POS 80 mm» del aviso de cobro y la del recibo de cobro. Si trabajas con varias empresas, cada PDF sale con los datos y el logo de la empresa del documento.
+Al actualizar, la plantilla que ya tenías queda como predeterminada con el nombre «Carta», y aparecen listas la «POS 80 mm» del aviso de cobro y la del comprobante de cobro. Si trabajas con varias empresas, cada PDF sale con los datos y el logo de la empresa del documento.
 
 ## Quién la usa
 
@@ -28,7 +28,7 @@ Está en **Ajustes → Facturación y cobro → Plantillas de documentos**.
 
 ## Qué ves
 
-- Tres pestañas: «Aviso de cobro y factura», «Recibo de cobro» y «Nota de crédito».
+- Tres pestañas: «Aviso de cobro y factura», «Comprobante de cobro» y «Nota de crédito».
 - La lista de plantillas del documento: nombre, formato, «De fábrica» o «Versión N», cuándo se actualizó, y las etiquetas **Predeterminada** y **Desactivada**. La predeterminada va primero.
 - El botón **Nueva plantilla** y, en cada fila, el menú **⋮** con Editar, Duplicar, Usar como predeterminada, Desactivar o Activar.
 
@@ -58,7 +58,7 @@ Variables principales del aviso de cobro:
 | FEL      | `factura.fel` (sección), `factura.fel_uuid`, `factura.fel_serie`, `factura.fel_numero`, `factura.fel_fecha`, `factura.fel_tipo`, `factura.fel_anulado` (sección)                                                                                                                                          |
 | Otras    | `lineas`, `generado` (fecha y hora de generación)                                                                                                                                                                                                                                                         |
 
-Los montos ya salen en quetzales (`Q 175.00`) y las fechas en hora de Guatemala. La lista completa, con su descripción, está siempre en la pantalla. El **recibo de cobro** usa `cobro.numero`, `cobro.fecha`, `cobro.metodo`, `cobro.total`, `cobro.cajero`, `cliente.nombre`, `cliente.nit` y, por cada empresa del cobro, la lista `{{#secciones}}…{{/secciones}}` con `empresa.nombre`, `pago.numero`, `pago.monto` y sus `{{#aplicaciones}}` (`documento`, `numero`, `periodo`, `monto`). La nota de crédito tiene sus propias variables (`nota.numero`, `nota.fecha`, `nota.motivo`, `nota.monto`… y los datos del documento acreditado).
+Los montos ya salen en quetzales (`Q 175.00`) y las fechas en hora de Guatemala. La lista completa, con su descripción, está siempre en la pantalla. El **comprobante de cobro** usa `cobro.numero`, `cobro.fecha`, `cobro.metodo`, `cobro.total`, `cobro.cajero`, `cliente.nombre`, `cliente.nit` y, por cada empresa del cobro, la lista `{{#secciones}}…{{/secciones}}` con `empresa.nombre`, `pago.numero`, `pago.monto` y sus `{{#aplicaciones}}` (`documento`, `numero`, `periodo`, `monto`). La nota de crédito tiene sus propias variables (`nota.numero`, `nota.fecha`, `nota.motivo`, `nota.monto`… y los datos del documento acreditado).
 
 ## Acciones
 

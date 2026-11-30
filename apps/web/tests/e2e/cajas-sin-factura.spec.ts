@@ -36,6 +36,8 @@ test('marcar una caja sin factura y crear una caja chica con encargado', async (
     await expect(panel).toContainText('¿Esta caja da factura?')
     await panel.getByRole('radio', { name: /^Sin factura/ }).click()
     await expect(panel.locator('[data-prueba="aviso-fel"]')).toContainText('tiene la factura electrónica obligatoria')
+    // Decisión 3: ArgosNet certifica al emitir (plantilla de empresas), así que solo cobra lo que no se factura.
+    await expect(panel.locator('[data-prueba="aviso-al-emitir"]')).toHaveText('Esta empresa certifica sus facturas al emitirlas, así que esta caja solo cobra cargos que no se facturan.')
     await expect(panel.locator('[data-prueba="como-funciona"]')).toContainText('nunca repartida')
     await expect(panel.getByRole('radio', { name: /^Solo estas personas/ })).toBeChecked()
     // Mixco no tiene cajera: la lista empieza vacía y se agrega a alguien.
@@ -89,6 +91,8 @@ test('reporte de cobros sin factura, el recibo anulado y la factura pagada con r
     await expect(page.locator('[data-prueba="sello-anulado"]')).toBeVisible()
     await expect(page.locator('[data-prueba="recibo-no-fiscal"]')).toContainText('RECIBO DE PAGO N.º 3')
     await expect(page.locator('[data-prueba="recibo-titulo"]')).toHaveText('Recibo #3 · su pago se anuló')
+    // Bajo cada línea, el servicio y su plan («S-000412 · Fibra 50»).
+    await expect(page.locator('[data-prueba="recibo-no-fiscal"]')).toContainText(/S-\d{6} · \S/)
     await page.emulateMedia({ colorScheme: 'dark' })
     await expect(page.locator('[data-prueba="recibo-no-fiscal"]')).toBeVisible()
     await page.emulateMedia({ colorScheme: 'light' })
@@ -104,6 +108,10 @@ test('reporte de cobros sin factura, el recibo anulado y la factura pagada con r
     await expect(page.locator('[data-prueba="factura-estado"]')).toHaveText('Pagada · Recibo #2')
     await expect(page.locator('[data-prueba="factura-sin-sat"]')).toHaveText('No va a la SAT')
     await expect(page.locator('[data-prueba="imprimir-recibo-factura"]')).toContainText('Se imprime el recibo')
+
+    // La factura del recibo anulado vuelve a deberse y lo dice en la lista.
+    await page.goto('/facturas?cliente=5')
+    await expect(page.locator('[data-prueba="recibo-anulado"]').filter({ visible: true }).first()).toHaveText(/^(Pendiente|Vencida) · Recibo #3 anulado$/)
 })
 
 test('ajustes de cajas y conceptos que no se facturan', async ({ page }) => {

@@ -70,14 +70,14 @@ Abre tu caja (ver [Caja](./caja.md)). Si no la abriste, al elegir «Efectivo en 
 
 - **Permiso:** `pagos.ver`; para elegir la plantilla, `documentos.ver` (lo tienen `cajero`, `soporte`, `contabilidad`, `lectura` y `admin`).
 - **Dónde:** botón «Recibo en PDF», debajo del recibo.
-- **Qué pasa:** abre el recibo en PDF en otra pestaña, con la plantilla **predeterminada** del recibo de cobro; desde ahí lo imprimes. La flecha de al lado (**Imprimir con…**) muestra las otras plantillas activas, por ejemplo **«POS 80 mm»** para la impresora térmica de rollo: el PDF sale de 80 mm de ancho y del largo justo del recibo. Si el cobro fue de varias empresas, el recibo trae una sección por empresa.
+- **Qué pasa:** abre el recibo en PDF en otra pestaña, con la plantilla **predeterminada** del comprobante de cobro; desde ahí lo imprimes. La flecha de al lado (**Imprimir con…**) muestra las otras plantillas activas, por ejemplo **«POS 80 mm»** para la impresora térmica de rollo: el PDF sale de 80 mm de ancho y del largo justo del recibo. Si el cobro fue de varias empresas, el recibo trae una sección por empresa.
 - «Imprimir» sigue imprimiendo el recibo que ves en pantalla, como antes.
 - Las plantillas se crean y se eligen en **Ajustes → Facturación y cobro → Plantillas de documentos** ([ver](../portal/plantillas-de-documentos.md)).
 
 ### Cobrar en una caja sin factura
 
 - **Dónde:** al elegir una caja **Sin factura** (chip junto a la caja).
-- **Qué ves:** arriba, «Esta caja no da factura: el cliente recibe un recibo con el número que sigue de la empresa; lo que pague aquí no va a la SAT», con **Cambiar de caja**. En la lista, las facturas que no se pueden cobrar ahí salen apagadas con **No se puede cobrar aquí** y el porqué: «Ya se cobró una parte en una caja con factura» o «Ya está certificada en la SAT». Los cargos que no se facturan llevan «No se factura» y se cobran en cualquier caja.
+- **Qué ves:** arriba, «Esta caja no da factura: el cliente recibe un recibo con el número que sigue de la empresa; lo que pague aquí no va a la SAT», con **Cambiar de caja**. En la lista, las facturas que no se pueden cobrar ahí salen apagadas con **No se puede cobrar aquí** y el porqué: «Ya se cobró una parte en una caja con factura» (con el abono, su fecha y la caja: «abonó Q 100.00 el 12 oct en Caja Central») o «Ya está certificada en la SAT». Los cargos que no se facturan llevan «No se factura» y se cobran en cualquier caja.
 - **El botón** dice «Cobrar Q … y dar recibo».
 - **Qué pasa:** se registra el pago y se entrega el **Recibo de pago N.º …** con número de la empresa, sin saltos en todas sus cajas sin factura. Las facturas pagadas completas quedan «Pagada · Recibo #N» y no se certifican. Si la pantalla no lo vio y la factura quedaría a medias, dice «No se cobró nada» y no se registra nada.
 - **Imprimir:** «Imprimir el recibo» sale en el formato de la caja (ticket de 80 mm o carta); «Ver el recibo» abre su página con los dos formatos.

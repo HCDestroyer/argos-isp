@@ -42,7 +42,7 @@ test('crear una plantilla POS 80 mm del recibo y verla en la lista', async ({ pa
     await expect(page).toHaveURL(/\/configuracion\/plantillas-documentos\/6$/)
     await expect(page.locator('[data-prueba="version-plantilla"]')).toHaveText('De fábrica')
     await expect(page.locator('[data-prueba="nombre-plantilla"]')).toHaveValue('Ticket mostrador')
-    await expect(page.locator('textarea')).toHaveValue(/Recibo de cobro/)
+    await expect(page.locator('textarea')).toHaveValue(/Comprobante de cobro/)
     await sinScrollHorizontal(page)
     await sinViolaciones(page, 'editor de plantilla')
 
