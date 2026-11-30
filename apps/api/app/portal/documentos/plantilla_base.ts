@@ -206,7 +206,7 @@ export const PLANTILLA_RECIBO_COBRO = `{{#empresa.logo}}<img src="empresa:logo" 
             </p>
         </td>
         <td width="42%" class="derecha">
-            <h2>Recibo de cobro</h2>
+            <h2>Comprobante de cobro</h2>
             <p>No. <strong>{{cobro.numero}}</strong><br>{{cobro.fecha}}</p>
         </td>
     </tr>
@@ -234,7 +234,7 @@ export const PLANTILLA_RECIBO_COBRO = `{{#empresa.logo}}<img src="empresa:logo" 
     <tr><td width="70%" class="derecha grande"><strong>Total cobrado</strong></td><td width="30%" class="derecha grande"><strong>{{cobro.total}}</strong></td></tr>
 </table>
 <p>Forma de pago: {{cobro.metodo}}{{#cobro.cajero}}<br>Atendió: {{cobro.cajero}}{{/cobro.cajero}}</p>
-<p class="tenue centro"><small>Este recibo no es una factura electrónica (FEL). Generado el {{generado}}</small></p>
+<p class="tenue centro"><small>Este comprobante no es una factura electrónica (FEL). Generado el {{generado}}</small></p>
 `
 
 /** Recibo de un cobro de caja en rollo de 80 mm (el ticket que se entrega en ventanilla). */
@@ -247,7 +247,7 @@ export const PLANTILLA_RECIBO_COBRO_POS = `{{#empresa.logo}}<img src="empresa:lo
 {{#empresa.telefono}}Tel. {{empresa.telefono}}{{/empresa.telefono}}
 </small></p>
 <hr>
-<h3 class="centro">Recibo de cobro</h3>
+<h3 class="centro">Comprobante de cobro</h3>
 <p class="centro">No. <strong>{{cobro.numero}}</strong><br>{{cobro.fecha}}</p>
 <p>Cliente: <strong>{{cliente.nombre}}</strong><br>NIT {{cliente.nit}}</p>
 {{#secciones}}
@@ -266,5 +266,5 @@ export const PLANTILLA_RECIBO_COBRO_POS = `{{#empresa.logo}}<img src="empresa:lo
 </table>
 <p><small>Forma de pago: {{cobro.metodo}}{{#cobro.cajero}}<br>Atendió: {{cobro.cajero}}{{/cobro.cajero}}</small></p>
 <hr>
-<p class="centro"><small>Gracias por su pago.<br>Este recibo no es una factura electrónica (FEL).<br>{{generado}}</small></p>
+<p class="centro"><small>Gracias por su pago.<br>Este comprobante no es una factura electrónica (FEL).<br>{{generado}}</small></p>
 `
