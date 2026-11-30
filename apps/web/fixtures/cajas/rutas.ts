@@ -2,7 +2,8 @@ import type { Problem, Schema } from '@argosisp/contracts'
 import Decimal from 'decimal.js'
 import type { RespuestaFixture, RutasFixture } from '~/utils/fetchFixtures'
 import { bd, siguienteId } from '../bd'
-import { fondoFijoDeCaja, problemaReceptor, registrarEntregaDelCierre } from './efectivo'
+import { ajustesDe, fondoFijoDeCaja, problemaReceptor, registrarEntregaDelCierre } from './efectivo'
+import { avisoSinFactura } from './recibos'
 import { ahora, conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, empresaActivaDe, idDe, noEncontrado, paginar, problemaTipado, registrarAccion, usuariosPorToken } from '../comun'
 
 type Turno = Schema<'CajaTurno'>
@@ -98,6 +99,17 @@ export const rutasCajas: RutasFixture = {
         if (!bd.empresas.some(e => e.id === empresaId && e.activa) || !(usuario?.alcance_global || (usuario?.empresas ?? []).some(e => e.id === empresaId))) {
             return problemaTipado(403, 'empresa_no_permitida', 'Empresa no permitida', `No tienes acceso a la empresa ${empresaId}`)
         }
+        const tipo = cuerpo.tipo === 'gastos' ? 'gastos' : 'cobros'
+        // Decisión 6 del PM (30 nov 2026): la caja chica siempre tiene encargado.
+        if (tipo === 'gastos' && cajeroId === null) {
+            return datosInvalidos([{ field: 'cajero_id', message: 'La caja chica siempre tiene encargado', rule: 'required' }])
+        }
+        const fondoFijo = typeof cuerpo.fondo_fijo === 'string' && cuerpo.fondo_fijo ? cuerpo.fondo_fijo : null
+        if (fondoFijo !== null && !MONTO.test(fondoFijo)) {
+            return datosInvalidos([{ field: 'fondo_fijo', message: 'Monto con hasta 2 decimales, sin comas', rule: 'regex' }])
+        }
+        const fiscal = cuerpo.fiscal !== false
+        const usuarios = Array.isArray(cuerpo.usuarios) ? cuerpo.usuarios.filter((u): u is number => typeof u === 'number').sort((a, b) => a - b) : []
         const repetida = bd.cajas.find(c => c.empresa_id === empresaId && c.nombre === nombre)
         if (repetida) {
             return conflicto('caja_duplicada', 'Caja duplicada', `La empresa ${empresaId} ya tiene una caja "${nombre}" (${repetida.id})`)
@@ -131,12 +143,21 @@ export const rutasCajas: RutasFixture = {
             turno_abierto_id: null,
             turno_abierto_por: null,
             turno_abierto_por_nombre: null,
+            formato_recibo: 'pos_80',
+            formato_factura: 'carta',
+            tipo,
+            fondo_fijo: fondoFijo === null ? null : new Decimal(fondoFijo).toFixed(2),
+            fiscal,
+            usuarios,
+            aviso_sin_factura: null,
+            fondo_fijo_efectivo: fondoFijo === null ? (tipo === 'gastos' ? ajustesDe(empresaId).fondo_caja_chica : ajustesDe(empresaId).fondo_cobros) : new Decimal(fondoFijo).toFixed(2),
             version: 1,
             created_at: momento,
             updated_at: momento,
         }
+        caja.aviso_sin_factura = avisoSinFactura(caja)
         bd.cajas.push(caja)
-        registrarAccion(solicitud, 'cajas.crear', { tipo: 'caja', id: caja.id }, { nombre, cajero_id: cajeroId, empresa_id: empresaId })
+        registrarAccion(solicitud, 'cajas.crear', { tipo: 'caja', id: caja.id }, { nombre, cajero_id: cajeroId, empresa_id: empresaId, tipo, fondo_fijo: fondoFijo, fiscal, usuarios })
         return { status: 201, cuerpo: caja }
     })),
 

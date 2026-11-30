@@ -1413,7 +1413,10 @@ onMounted(cargar)
                                 <span class="font-semibold tabular-nums">{{ formatearQuetzales(row.original.total) }}</span>
                             </template>
                             <template #estado-cell="{ row }">
-                                <EstadoFacturaBadge :estado="row.original.estado" />
+                                <FacturaEstadoRecibo
+                                    :factura="row.original"
+                                    :estado="row.original.estado"
+                                />
                             </template>
                             <template #empty>
                                 <UEmpty

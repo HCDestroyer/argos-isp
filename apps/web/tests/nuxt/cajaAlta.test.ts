@@ -5,6 +5,7 @@ import { reiniciarFixtures, sesionFixture } from '~~/fixtures'
 import { bd } from '~~/fixtures/bd'
 import { meAdmin, meCajero } from '~~/fixtures/auth/sesiones'
 import PaginaCaja from '~/pages/caja/index.vue'
+import PaginaEfectivo from '~/pages/caja/efectivo.vue'
 import { esperar } from '../ayudas/esperar'
 
 /** Alta de caja por empresa (`POST /cajas`, `cajas.crear`, A3). */
@@ -44,19 +45,29 @@ describe('alta de caja', () => {
         expect(!resultado.ok && resultado.problema.status).toBe(403)
     })
 
-    it('en pantalla: «Nueva caja» (en «Más») muestra el error de la API; el cajero no la tiene', async () => {
+    it('en pantalla: «Más» de Caja lleva a Cajas y efectivo › Cajas; el cajero no ve «Nueva caja»', async () => {
         const vista = await mountSuspended(PaginaCaja, { route: '/caja' })
         await esperar(() => expect(vista.find('[data-prueba="mas-cajas"]').exists()).toBe(true))
-        const estado = (vista.vm as unknown as { $: { setupState: { administrarAbierto: boolean, altaAbierta: boolean } } }).$.setupState
-        // «Cajas e impresión»: cada caja dice de qué empresa es.
-        estado.administrarAbierto = true
-        await esperar(() => expect(document.querySelector('[data-caja="4"]')?.textContent).toContain('Fibra del Sur'))
-        estado.administrarAbierto = false
+        const items = (vista.vm as unknown as { $: { setupState: { itemsMas: { label: string, to?: string }[][] } } }).$.setupState.itemsMas.flat()
+        expect(items.find(i => i.label === 'Cajas')?.to).toBe('/caja/efectivo?vista=cajas')
+        expect(items.find(i => i.label === 'Nueva caja')?.to).toBe('/caja/efectivo?vista=cajas&nueva=1')
+        expect(items.map(i => i.label)).not.toContain('Cajas e impresión')
+        vista.unmount()
 
-        estado.altaAbierta = true
-        await esperar(() => expect(document.querySelector('#form-crear-caja')).not.toBeNull())
+        sesionFixture('fixture-cajero')
+        useUsuarioActual().value = meCajero
+        await flushPromises()
+        const cajero = await mountSuspended(PaginaCaja, { route: '/caja' })
+        await esperar(() => expect(cajero.find('[data-prueba="contadores-cajas"]').exists()).toBe(true))
+        const delCajero = (cajero.vm as unknown as { $: { setupState: { itemsMas: { label: string }[][] } } }).$.setupState.itemsMas
+        expect(delCajero.flat().map(i => i.label)).not.toContain('Nueva caja')
+        cajero.unmount()
+    })
+
+    it('en pantalla: «Nueva caja» crea la caja en la empresa elegida; sin empresa la API pide una', async () => {
+        const vista = await mountSuspended(PaginaEfectivo, { route: '/caja/efectivo?vista=cajas&nueva=1' })
+        await esperar(() => expect(document.querySelector('#form-crear-caja input')).not.toBeNull())
         const nombre = document.querySelector<HTMLInputElement>('#form-crear-caja input')
-        expect(nombre).not.toBeNull()
         if (!nombre) {
             return
         }
@@ -66,26 +77,14 @@ describe('alta de caja', () => {
         document.querySelector('#form-crear-caja')?.dispatchEvent(new Event('submit'))
         // Sin empresa elegida (Todas), la API responde 422 empresa_requerida y se ve.
         await esperar(() => expect(document.querySelector('#form-crear-caja')?.textContent).toContain('Elige la empresa de la caja'))
-        expect(bd.cajas).toHaveLength(5)
+        expect(bd.cajas).toHaveLength(6)
         vista.unmount()
-
-        sesionFixture('fixture-cajero')
-        useUsuarioActual().value = meCajero
-        await flushPromises()
-        const cajero = await mountSuspended(PaginaCaja, { route: '/caja' })
-        await esperar(() => expect(cajero.find('[data-prueba="contadores-cajas"]').exists()).toBe(true))
-        const items = (cajero.vm as unknown as { $: { setupState: { itemsMas: { label: string }[][] } } }).$.setupState.itemsMas
-        expect(items.flat().map(i => i.label)).not.toContain('Nueva caja')
-        cajero.unmount()
     })
 
     it('en pantalla: con la empresa elegida, la caja nueva queda en esa empresa', async () => {
         useEmpresaActiva().elegir(2)
         await flushPromises()
-        const vista = await mountSuspended(PaginaCaja, { route: '/caja' })
-        await esperar(() => expect(vista.find('[data-prueba="mas-cajas"]').exists()).toBe(true))
-        const estado = (vista.vm as unknown as { $: { setupState: { altaAbierta: boolean } } }).$.setupState
-        estado.altaAbierta = true
+        const vista = await mountSuspended(PaginaEfectivo, { route: '/caja/efectivo?vista=cajas&nueva=1' })
         await esperar(() => expect(document.querySelector('#form-crear-caja input')).not.toBeNull())
         const nombre = document.querySelector<HTMLInputElement>('#form-crear-caja input')
         if (!nombre) {
@@ -95,7 +94,7 @@ describe('alta de caja', () => {
         nombre.dispatchEvent(new Event('input'))
         await flushPromises()
         document.querySelector('#form-crear-caja')?.dispatchEvent(new Event('submit'))
-        await esperar(() => expect(bd.cajas.some(c => c.nombre === 'Ventanilla Sur' && c.empresa_id === 2)).toBe(true))
+        await esperar(() => expect(bd.cajas.some(c => c.nombre === 'Ventanilla Sur' && c.empresa_id === 2 && c.tipo === 'cobros' && c.fiscal === true)).toBe(true))
         vista.unmount()
     })
 })

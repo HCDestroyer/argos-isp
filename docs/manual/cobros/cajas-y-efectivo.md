@@ -24,6 +24,7 @@ Se llega desde **Finanzas → Bancos → Cajas y efectivo**.
 - **Camino del efectivo:** el efectivo solo se mueve por cuatro caminos: **entrega** (caja de cobros → custodia, al cerrar el turno), **depósito** (custodia → banco, con boleta), **reposición** (custodia o banco → caja chica, por lo gastado) y **gasto** (caja chica → gasto, con comprobante). La lista muestra cada uno con su número (`E-`, `D-`, `R-`, `G-`), de dónde a dónde, cuándo, el monto y su estado.
 - **Caja chica:** siempre se cumple «efectivo + comprobantes sin reponer = fondo fijo». Ves los gastos que aún no se reponen, la encargada, el fondo, la última reposición y el último conteo. Se avisa para reponer al bajar del 30 % del fondo.
 - **Custodia y depósitos** (en el teléfono, **Recibir**): quién tiene efectivo, cuánto, desde cuándo y si pasa del plazo o del tope (solo avisa, no bloquea), y las entregas que siguen a nombre del cajero porque nadie dijo «Recibí».
+- **Cajas:** todas las cajas de la empresa con para qué es (**Cobros** o **Caja chica**), si da factura (**Con factura** o **Sin factura**), a cargo de quién, quiénes la usan, su fondo (el de la empresa o uno propio) y cómo imprime (ticket de 80 mm o carta). Reemplaza el panel «Cajas e impresión» de la pantalla Caja. El efectivo de cada caja está siempre a nombre de una persona: el cajero del turno o el encargado de la caja chica.
 
 ## Acciones
 
@@ -42,6 +43,23 @@ Monto, tipo de gasto, en qué se gastó y el comprobante (foto o PDF), que es ob
 ### Reponer la caja chica
 
 Se repone siempre por lo gastado, desde tu custodia o desde el banco, nunca desde una caja de cobros. Los comprobantes quedan sellados como «repuestos».
+
+### Configurar una caja (con o sin factura)
+
+- **Permiso:** `cajas.editar`.
+- **Dónde:** pestaña **Cajas**, toca la caja (en el teléfono, la flecha de la fila).
+- **¿Esta caja da factura?:** **Con factura** (cada cobro se certifica en la SAT) o **Sin factura** (cada cobro entrega un **recibo de pago** con número de la empresa y no va a la SAT). Si la empresa tiene la factura electrónica obligatoria, un aviso lo recuerda.
+- **Quiénes pueden usarla:** todos los que tienen permiso de caja, o **solo estas personas**. Al marcarla sin factura se sugiere «Solo estas personas» con la cajera ya puesta. Contabilidad y el dueño la ven siempre.
+- **Cajera asignada** (en la caja chica, **Encargado**).
+- **Qué pasa:** al guardarla como sin factura, una ventana corta lo confirma: desde ahora sus cobros entregan recibo; lo ya cobrado no cambia. «Con o sin factura» solo se cambia con el **turno cerrado**; con el turno abierto dice «No se guardó nada». Si otra persona la cambió mientras la editabas, también lo dice: ciérrala y ábrela otra vez.
+- **Una factura se cobra completa en un solo tipo de caja.** Una factura que ya tiene un abono en una caja con factura, o que ya está certificada, no se puede cobrar en una caja sin factura; los **cargos que no se facturan** se cobran en cualquier caja.
+
+### Crear una caja
+
+- **Permiso:** `cajas.crear`.
+- **Dónde:** pestaña **Cajas** → **Nueva caja** (también desde **Caja → Más → Nueva caja**).
+- **Qué pide:** **Nombre** (único en la empresa), **Empresa**, **¿Para qué es?** (Cobros o Caja chica), **¿Da factura?**, el **fondo** (el de la empresa, de [Ajustes › Cajas y efectivo](../configuracion/cajas-y-efectivo.md), o uno propio), el **cajero** (opcional en cobros) o el **encargado** (obligatorio en la caja chica) y quiénes la usan.
+- **Qué pasa:** Argos le abre su cuenta en el libro. El tipo, la empresa y el fondo no se cambian después.
 
 ### Contar la caja chica
 

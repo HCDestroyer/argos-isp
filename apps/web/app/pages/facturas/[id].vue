@@ -229,9 +229,38 @@ const pestanas = computed<TabsItem[]>(() => [
 const hoy = hoyGuatemala()
 const diasVencida = computed(() => (factura.value ? diasVencidaFactura(factura.value, hoy) : 0))
 /** Insignia del estado: «Vencida hace 11 días» cuando aplica. */
+/** B11: fuera de la SAT (caja sin factura o cargo que no se factura): «Pagada · Recibo #N». */
+const sinSat = computed(() => (factura.value ? numeroSinSat(factura.value) : null))
+const pagadaConRecibo = computed(() => (factura.value ? etiquetaPagadaConRecibo(factura.value) : null))
+/** El pago vigente que dejó el recibo: el que imprime y al que enlaza «Recibo #N». */
+const pagoDelRecibo = computed(() => (factura.value?.recibo_numero ? pagosAplicados.value.find(a => a.pago.estado !== 'anulado')?.pago ?? null : null))
+const reciboFactura = shallowRef<Recibo | null>(null)
+const formatoRecibo = ref<'pos_80' | 'carta'>('pos_80')
+const imprimiendoRecibo = ref(false)
+watch(() => pagoDelRecibo.value?.id, async (id) => {
+    reciboFactura.value = null
+    if (!id) {
+        return
+    }
+    const resultado = await useRecibos().dePago(id)
+    reciboFactura.value = resultado.ok ? resultado.data : null
+    formatoRecibo.value = useImpresionCaja().formatoDe(resultado.ok ? resultado.data.caja_id : null)
+}, { immediate: true })
+async function imprimirReciboFactura() {
+    imprimiendoRecibo.value = true
+    await nextTick()
+    if (typeof window.print === 'function') {
+        window.print()
+    }
+    imprimiendoRecibo.value = false
+}
+const { empresas: empresasRecibo } = useEmpresaActiva()
 const textoEstado = computed(() => {
     if (!factura.value) {
         return ''
+    }
+    if (pagadaConRecibo.value) {
+        return pagadaConRecibo.value
     }
     const visual = estadoFacturaVisual(factura.value.estado)
     return diasVencida.value > 0 ? `Vencida hace ${diasVencida.value} ${diasVencida.value === 1 ? 'día' : 'días'}` : visual.etiqueta
@@ -332,13 +361,21 @@ onMounted(cargar)
                             </h1>
                             <UBadge
                                 :label="textoEstado"
-                                :icon="estadoFacturaVisual(factura.estado).icono"
+                                :icon="pagadaConRecibo ? 'i-lucide-receipt-text' : estadoFacturaVisual(factura.estado).icono"
                                 :color="diasVencida > 0 ? 'error' : estadoFacturaVisual(factura.estado).color"
                                 variant="subtle"
                                 data-prueba="factura-estado"
                             />
                             <UBadge
-                                v-if="factura.tipo_dte"
+                                v-if="sinSat"
+                                label="No va a la SAT"
+                                icon="i-lucide-receipt-text"
+                                color="neutral"
+                                variant="subtle"
+                                data-prueba="factura-sin-sat"
+                            />
+                            <UBadge
+                                v-else-if="factura.tipo_dte"
                                 :label="factura.fel_estado === 'certificado' ? 'Certificada' : (factura.aviso_cobro ? 'Aviso de cobro' : factura.tipo_dte)"
                                 :icon="factura.fel_estado === 'certificado' ? 'i-lucide-shield-check' : 'i-lucide-file-clock'"
                                 :color="factura.fel_estado === 'certificado' ? 'success' : 'neutral'"
@@ -640,6 +677,14 @@ onMounted(cargar)
                                         </ULink>
                                         <span class="text-xs text-muted">{{ formatearFechaHora(aplicado.pago.created_at) }}</span>
                                     </div>
+                                    <ULink
+                                        v-if="factura.recibo_numero && pagoDelRecibo?.id === aplicado.pago.id"
+                                        :to="`/recibos/pago/${aplicado.pago.id}`"
+                                        class="text-sm font-semibold text-primary"
+                                        data-prueba="enlace-recibo"
+                                    >
+                                        {{ nombreRecibo(factura.recibo_numero) }}
+                                    </ULink>
                                     <EstadoPagoBadge
                                         :estado="aplicado.pago.estado"
                                         size="sm"
@@ -710,7 +755,22 @@ onMounted(cargar)
                         class="p-4"
                         data-prueba="factura-fel"
                     >
+                        <UAlert
+                            v-if="sinSat"
+                            color="neutral"
+                            variant="subtle"
+                            icon="i-lucide-receipt-text"
+                            data-prueba="fel-sin-sat"
+                        >
+                            <template #description>
+                                <strong>No se certifica.</strong>
+                                {{ factura.no_fiscal === 'cargo_no_facturable' ? 'Es un cargo que no se factura' : 'Se pagó completa en una caja sin factura' }}, así que no va a la SAT ni al libro de ventas.<template v-if="factura.recibo_numero">
+                                    Lo que se entregó al cliente es el {{ nombreRecibo(factura.recibo_numero) }}.
+                                </template>
+                            </template>
+                        </UAlert>
                         <DteDocumento
+                            v-else
                             tipo="factura"
                             :documento-id="factura.id"
                             :dte-id="factura.dte_id ?? null"
@@ -798,7 +858,57 @@ onMounted(cargar)
                     </div>
                 </section>
 
-                <FacturaImpresion :factura-id="factura.id" />
+                <section
+                    v-if="sinSat"
+                    class="surface-card flex flex-col gap-3 rounded-[1.375rem] p-4"
+                    data-prueba="imprimir-recibo-factura"
+                >
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="flex flex-1 items-center gap-2 font-semibold text-highlighted">
+                            <UIcon
+                                :name="ICONOS.imprimir"
+                                class="size-4.5"
+                            />Imprimir
+                        </h2>
+                        <UTabs
+                            v-if="reciboFactura"
+                            v-model="formatoRecibo"
+                            :items="[{ label: 'Carta', value: 'carta' }, { label: 'Ticket 80 mm', value: 'pos_80' }]"
+                            :content="false"
+                            size="xs"
+                            aria-label="Formato del recibo"
+                        />
+                    </div>
+                    <div
+                        v-if="reciboFactura"
+                        class="flex justify-center rounded-xl bg-(--ax-panel) p-3"
+                    >
+                        <ReciboNoFiscal
+                            :recibo="reciboFactura"
+                            :empresa="empresasRecibo.find(e => e.id === reciboFactura?.empresa_id) ?? null"
+                            :formato="formatoRecibo"
+                            :data-imprimir="imprimiendoRecibo ? '' : undefined"
+                        />
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <p class="flex-1 text-xs text-muted">
+                            Se imprime el recibo: esta factura no tiene documento de la SAT.
+                        </p>
+                        <UButton
+                            v-if="reciboFactura"
+                            label="Imprimir"
+                            :icon="ICONOS.imprimir"
+                            size="sm"
+                            class="glow-brand"
+                            data-prueba="imprimir-recibo"
+                            @click="imprimirReciboFactura"
+                        />
+                    </div>
+                </section>
+                <FacturaImpresion
+                    v-else
+                    :factura-id="factura.id"
+                />
             </div>
 
             <NotaCreditoModal

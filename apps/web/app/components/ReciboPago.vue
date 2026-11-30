@@ -3,8 +3,9 @@ import type { Schema } from '@argosisp/contracts'
 import Decimal from 'decimal.js'
 
 /**
- * Recibo de un pago registrado. En pantalla es una tarjeta; al imprimir (`window.print()`) solo
- * sale este bloque, como ticket de 80 mm en blanco y negro (estilos `@media print` abajo).
+ * Comprobante de cobro de un pago registrado (antes «recibo de cobro»; decisión 4 del PM del 30 nov
+ * 2026: «Recibo de pago» es solo el de una caja sin factura). En pantalla es una tarjeta; al imprimir
+ * (`window.print()`) solo sale este bloque, como ticket de 80 mm en blanco y negro (`@media print`).
  */
 const props = withDefaults(defineProps<{
     pago: Pago
@@ -89,14 +90,14 @@ function periodo(facturaId: number): string {
 <template>
     <article
         class="recibo-ticket flex flex-col gap-3 surface-card p-4 text-sm"
-        aria-label="Recibo de pago"
+        aria-label="Comprobante de cobro"
     >
         <header class="flex flex-col items-center gap-0.5 text-center">
             <p class="text-base font-semibold text-highlighted">
                 ArgosIsp
             </p>
             <p class="text-xs text-muted">
-                Recibo de pago
+                Comprobante de cobro
             </p>
             <p class="font-mono text-lg font-semibold text-highlighted">
                 No. {{ String(pago.id).padStart(6, '0') }}

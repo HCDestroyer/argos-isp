@@ -26,6 +26,7 @@ import { dinero, estadoFactura } from './datos'
 import { notasDeFactura, rutasNotasCredito } from './notasCredito'
 import { extrasDetalle } from './detalle'
 import { accionFelDe, anularConFel, rutasFel } from '../fel/rutas'
+import { anularReciboDe, cajasVisibles, emitirReciboSiToca, exigirSinPagoMixto } from '../cajas/recibos'
 
 type Factura = Schema<'Factura'>
 type FacturaDetalle = Schema<'FacturaDetalle'>
@@ -471,6 +472,13 @@ export function procesarPago(solicitud: SolicitudFixture): RespuestaFixture {
         }
     }
 
+    for (const parte of partes) {
+        const mixto = exigirSinPagoMixto(metodo === 'caja' ? (cajasPorEmpresa.get(parte.empresaId) ?? null) : null, parte.facturas)
+        if (mixto) {
+            return mixto
+        }
+    }
+
     const momento = ahora()
     const usuario = usuarioDe(solicitud)
     const cobroId = siguienteId(bd.cobros)
@@ -509,6 +517,7 @@ export function procesarPago(solicitud: SolicitudFixture): RespuestaFixture {
         }
         bd.pagos.push(pago)
         bd.asientos.push(asientoPago(siguienteId(bd.asientos), pago))
+        emitirReciboSiToca(pago)
         registrarAccion(solicitud, 'pagos.registrar', { tipo: 'pago', id: pago.id }, cuerpo)
         pagos.push(pago)
     }
@@ -586,6 +595,7 @@ export const rutasFacturacion: RutasFixture = {
             diferencia.revertida_en = momento
         }
         desaplicar(pago)
+        anularReciboDe(pago)
         Object.assign(pago, { estado: 'anulado', anulado_en: momento, motivo_anulacion: motivo, version: pago.version + 1, updated_at: momento })
         const original = bd.asientos.find(a => a.origen_tipo === 'pago' && a.origen_id === pago.id && a.reversa_de === null)
         if (original) {
@@ -690,5 +700,5 @@ export const rutasFacturacion: RutasFixture = {
         return pago ? { status: 200, cuerpo: pago } : noEncontrado('el pago')
     }),
 
-    'GET /api/v1/cajas': conPermiso('cajas.ver', solicitud => ({ status: 200, cuerpo: deLaEmpresa(bd.cajas, solicitud) })),
+    'GET /api/v1/cajas': conPermiso('cajas.ver', solicitud => ({ status: 200, cuerpo: cajasVisibles(deLaEmpresa(bd.cajas, solicitud), solicitud) })),
 }

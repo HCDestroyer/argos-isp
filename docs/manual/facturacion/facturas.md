@@ -55,6 +55,14 @@ Se llega desde **Facturación → Facturas**.
 | **Castigada**      | gris     | Contabilidad la dio por incobrable. Sale de la cartera y del corte.                                                  |
 | **Anulada**        | gris     | Ya no se debe. Su asiento se revirtió.                                                                               |
 
+### Pagada con recibo («Pagada · Recibo #N»)
+
+Una factura cobrada completa en una **caja sin factura**, o un **cargo que no se factura**, no va a la SAT: en **Estado** dice «Pagada · Recibo #N» y en **Número** «Sin factura SAT» o «No se factura», nunca «por certificar». En la vista rápida, «Factura electrónica» dice «No va a la SAT», «Recibo» enlaza al recibo de pago y **Imprimir** imprime el recibo (carta o 80 mm). En la factura, «Factura electrónica» explica que no se certifica, el pago aplicado enlaza a su «Recibo #N» y el panel de imprimir muestra el recibo. Si se anula el pago, la factura vuelve a «Pendiente» y el recibo queda «Anulado».
+
+### Un cargo que no se factura (Nueva factura)
+
+En **Nueva factura**, el interruptor **«Este cargo no se factura»** sale encendido cuando sus conceptos no se facturan (se marcan en [Conceptos y adicionales](../configuracion/plantillas-y-conceptos.md)); solo quien tiene `facturas.cargo_no_facturable` lo puede cambiar. Encendido, el total va sin IVA, el botón dice **Guardar cargo** y al cobrarlo, en cualquier caja, se entrega un recibo de pago. Un cargo no puede mezclar conceptos que se facturan con conceptos que no: si pasa, arriba dice «No se guardó nada…» y la línea que sobra lo marca.
+
 ### Correr el corte ahora
 
 - **Permiso:** `facturas.generar` (`admin`, `contabilidad`).

@@ -126,6 +126,12 @@ export function sembrarEfectivo(datos: BaseFixtures): void {
     for (const caja of datos.cajas) {
         caja.tipo ??= 'cobros'
         caja.fiscal ??= true
+        // Como `listarCajas` (A3): el nombre del cajero y el fondo con el que abre (el de la empresa).
+        caja.cajero_nombre ??= datos.usuarios.find(u => u.id === caja.cajero_id)?.nombre ?? null
+        caja.fondo_fijo ??= null
+        caja.fondo_fijo_efectivo ??= AJUSTES_FABRICA.fondo_cobros
+        caja.usuarios ??= []
+        caja.aviso_sin_factura ??= null
     }
     datos.cajas.push({
         id: CAJA_CHICA_ID,
@@ -207,7 +213,7 @@ export function sembrarEfectivo(datos: BaseFixtures): void {
     }
 }
 
-function ajustesDe(empresaId: number): Schema<'AjustesCajas'> {
+export function ajustesDe(empresaId: number): Schema<'AjustesCajas'> {
     return bd.efectivo.ajustes.find(a => a.empresa_id === empresaId) ?? { ...AJUSTES_FABRICA, empresa_id: empresaId }
 }
 

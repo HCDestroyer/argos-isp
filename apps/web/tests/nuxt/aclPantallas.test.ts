@@ -192,7 +192,7 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'PuntosAjusteModal.vue': { permisos: ['lealtad.ajustar'], desde: ['components/ClientePuntos.vue'] },
     'ReglaLealtadModal.vue': { permisos: ['lealtad.configurar'], desde: ['pages/lealtad/index.vue'] },
     'CajaCierreModal.vue': { permisos: ['cajas.cerrar'], desde: ['pages/caja/index.vue'] },
-    'CajaCrearModal.vue': { permisos: ['cajas.crear'], desde: ['pages/caja/index.vue'] },
+    'CajaNuevaSlideover.vue': { permisos: ['cajas.crear'], desde: ['pages/caja/efectivo.vue'] },
     'ClienteEstadoCuenta.vue': { permisos: ['clientes.estado_cuenta'], desde: ['pages/clientes/[id]/index.vue'] },
     'ClienteResponsablePago.vue': { permisos: ['clientes.ver'], desde: ['pages/clientes/[id]/index.vue'] },
     // Rediseño (decisión 13): la revisión en una sola vista se abre desde la cola y desde la pantalla del comprobante.

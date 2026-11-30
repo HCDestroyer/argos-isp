@@ -128,12 +128,19 @@ export function empresaActiva(page: Page): Locator {
     return page.locator('[data-prueba="empresa-activa"]').first()
 }
 
-/** Nombres de los ajustes: no están en el menú, se llega por la página de Ajustes. */
-const AJUSTES = new Set(SECCIONES_CONFIGURACION.flatMap(grupo => grupo.paginas.map(pagina => pagina.etiqueta)))
+/**
+ * Los ajustes no están en el menú: se llega por la página de Ajustes. Un nombre puede estar en los
+ * dos («Cajas y efectivo» es la pantalla de Finanzas y también un ajuste): manda la URL esperada.
+ */
+const AJUSTES = SECCIONES_CONFIGURACION.flatMap(grupo => grupo.paginas)
+
+function esAjuste(seccion: string, url: RegExp): boolean {
+    return AJUSTES.some(pagina => pagina.etiqueta === seccion && url.test(pagina.ruta))
+}
 
 /** Va a una sección por el menú lateral (a un ajuste, por la página de Ajustes: `irAjuste`). */
 export async function ir(page: Page, seccion: string, url: RegExp): Promise<void> {
-    if (AJUSTES.has(seccion)) {
+    if (esAjuste(seccion, url)) {
         return irAjuste(page, seccion, url)
     }
     const contenedor = await menu(page)

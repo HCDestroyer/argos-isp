@@ -22,6 +22,7 @@ import { adicionales, adicionalesServicio, bloqueosAdicionales, credencialesAdic
 import { asientosBonificaciones, bonificaciones, conceptosCargo, motivosSinCosto } from './bonificaciones/datos'
 import { cierres, egresos } from './egresos/datos'
 import { sembrarEfectivo, type EfectivoFixtures } from './cajas/efectivo'
+import { sembrarRecibos } from './cajas/recibos'
 import { bloqueosLibro, excepcionesBloqueo, pendientesPorBloqueo, type PendientePorBloqueo } from './libro/bloqueos'
 import { acciones } from './bitacora/datos'
 import { emisionesLibros, habilitacionesLibros } from './libros/datos'
@@ -189,6 +190,8 @@ export interface BaseFixtures {
     egresos: Schema<'Egreso'>[]
     /** Cajas y efectivo (B1 y B9): entregas, reposiciones y conteos de caja chica, ajustes de cajas. */
     efectivo: EfectivoFixtures
+    /** Recibos de pago (B11): cobros en cajas sin factura y cargos que no se facturan; número por empresa. */
+    recibos: Schema<'Recibo'>[]
     cierres: Schema<'CierrePeriodo'>[]
     /* Fase 6 (A3): bloqueos del libro, excepciones y lo que una corrida dejó pendiente por un bloqueo. */
     bloqueosLibro: Schema<'BloqueoLibro'>[]
@@ -418,6 +421,7 @@ function inicial(): BaseFixtures {
         gestionesCobro: [],
         egresos,
         efectivo: { entregas: [], reposiciones: [], conteos: [], ajustes: [] },
+        recibos: [],
         cierres,
         bloqueosLibro,
         excepcionesBloqueo,
@@ -544,6 +548,7 @@ function inicial(): BaseFixtures {
     datos.cuentas.push(...structuredClone(cuentasFase4))
     datos.asientos.push(...asientosBonificaciones())
     sembrarEfectivo(datos)
+    sembrarRecibos(datos)
     return datos
 }
 

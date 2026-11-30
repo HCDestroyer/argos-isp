@@ -33,7 +33,9 @@ describe('menú lateral agrupado', () => {
         for (const grupo of GRUPOS_PANEL) {
             expect(grupo.secciones.length, grupo.id).toBeLessThanOrEqual(7)
             for (const subgrupo of grupo.subgrupos ?? []) {
-                expect(subgrupo.secciones.length, subgrupo.id).toBeLessThanOrEqual(7)
+                // «Facturación y cobro» de Ajustes lleva 8 (tablero B11AjustesCajas, aprobado por el PM
+                // el 30 nov 2026: «Cajas y efectivo» junto a «Conceptos y adicionales»).
+                expect(subgrupo.secciones.length, subgrupo.id).toBeLessThanOrEqual(subgrupo.id === 'config-cobro' ? 8 : 7)
             }
         }
         const configuracion = GRUPOS_PANEL.find(grupo => grupo.id === 'configuracion')

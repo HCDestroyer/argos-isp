@@ -37,11 +37,10 @@ Si no se pudieron leer los cobros, egresos o depósitos, no verás un esperado p
 
 ## Acciones
 
-### Crear una caja
+### Crear y administrar cajas
 
-- **Permiso:** `cajas.crear`.
-- **Dónde:** botón «Nueva caja».
-- **Qué pide:** **Nombre** (único dentro de la empresa, por ejemplo «Caja Sur»), **Empresa** y, opcional, **Cajero asignado**. Cada empresa (NIT) tiene sus propias cajas y cada caja cobra solo facturas de su empresa.
+- **Permiso:** `cajas.crear` para crear; `cajas.editar` para marcar una caja sin factura o decir quiénes la usan.
+- **Dónde:** **Más → Cajas** o **Más → Nueva caja** llevan a [Cajas y efectivo › Cajas](cajas-y-efectivo.md#crear-una-caja), donde están todas las cajas con su tipo, si dan factura, su fondo e impresión. Cada empresa (NIT) tiene sus propias cajas y cada caja cobra solo facturas de su empresa.
 
 ### Abrir caja
 

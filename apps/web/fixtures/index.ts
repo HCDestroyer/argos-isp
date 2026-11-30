@@ -16,6 +16,7 @@ import { rutasBancos } from './bancos/rutas'
 import { rutasBitacora } from './bitacora/rutas'
 import { rutasCajas } from './cajas/rutas'
 import { rutasEfectivo } from './cajas/efectivo'
+import { rutasRecibos } from './cajas/recibos'
 import { rutasVersion } from './version/rutas'
 import { rutasSistema } from './sistema/rutas'
 import { rutasCartera } from './cartera/rutas'
@@ -589,6 +590,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasEstadosFinancieros,
     ...rutasCajas,
     ...rutasEfectivo,
+    ...rutasRecibos,
     ...rutasComprobantes,
     ...rutasSimulador,
     ...rutasPromesas,

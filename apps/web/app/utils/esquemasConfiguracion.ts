@@ -106,7 +106,7 @@ const VARIABLES_LISTA = new Set(['lineas', 'secciones', 'aplicaciones'])
 /** Documentos con plantilla (A5), en el orden de las pestañas. */
 export const TIPOS_DOCUMENTO: { value: Schema<'PlantillaDocumento'>['tipo'], label: string, icon: string, descripcion: string }[] = [
     { value: 'aviso_cobro', label: 'Aviso de cobro y factura', icon: 'i-lucide-receipt-text', descripcion: 'El PDF de cada factura (o factura FEL), en el portal, el correo y el panel.' },
-    { value: 'recibo_cobro', label: 'Recibo de cobro', icon: 'i-lucide-ticket', descripcion: 'El recibo que se entrega al cobrar en caja.' },
+    { value: 'recibo_cobro', label: 'Comprobante de cobro', icon: 'i-lucide-ticket', descripcion: 'El comprobante que se entrega al cobrar en una caja con factura.' },
     { value: 'nota_credito', label: 'Nota de crédito', icon: 'i-lucide-file-minus', descripcion: 'El PDF de cada nota de crédito (o NCRE).' },
 ]
 

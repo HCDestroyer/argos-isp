@@ -17,6 +17,11 @@ import type Decimal from 'decimal.js'
  * Venta de inventario (A3, fase C; con `inventario.ver`): elegir un producto llena el concepto (el
  * suyo, si lo tiene), la descripción y el precio sugerido (`precio_venta`), pide la bodega de donde sale y, por serie, el equipo; la API
  * asienta el costo de ventas en la misma factura.
+ * Cargo que no se factura (tablero B11NuevaFacturaSinFactura): el interruptor «Este cargo no se
+ * factura» sale encendido cuando sus conceptos no se facturan (solo quien tiene
+ * `facturas.cargo_no_facturable` lo cambia, y entonces se manda `facturable`); el total va sin IVA
+ * y el botón dice «Guardar cargo». Mezclar conceptos es 422 `cargo_mixto`: arriba «No se guardó
+ * nada…» y en la línea que sobra.
  */
 const props = defineProps<{
     /**
@@ -37,6 +42,7 @@ const emit = defineEmits<{
 
 const { puede } = usePermisos()
 const usuario = useUsuarioActual()
+const { nombre: nombreEmpresaCargo } = useEmpresaActiva()
 const formulario = useTemplateRef('formulario')
 const estado = reactive<EntradaCargoUnico>(entradaCargoUnicoVacia())
 const enviando = ref(false)
@@ -114,6 +120,32 @@ const itemsMotivo = computed<SelectItem[]>(() => motivos.value
     .map(m => ({ label: m.nombre, value: m.id })))
 
 const total = computed(() => totalCargoUnico(estado.lineas))
+
+/* B11: si el cargo se factura lo dicen sus conceptos; quien tiene el permiso lo decide aquí. */
+const puedeDecidirFactura = computed(() => puede('facturas.cargo_no_facturable'))
+const conceptoDe = (id: number | null) => conceptos.value.find(c => c.id === id) ?? null
+const marcasFactura = computed(() => new Set(estado.lineas.map(l => conceptoDe(l.concepto_id)).filter((c): c is ConceptoCargo => c !== null).map(c => c.facturable ?? true)))
+const facturableManual = ref<boolean | null>(null)
+const noSeFactura = computed<boolean>({
+    get: () => (facturableManual.value !== null ? !facturableManual.value : marcasFactura.value.size === 1 && marcasFactura.value.has(false)),
+    set: (valor) => {
+        facturableManual.value = !valor
+    },
+})
+const muestraInterruptor = computed(() => puedeDecidirFactura.value || marcasFactura.value.has(false))
+const cargoMixto = computed(() => problema.value !== null && codigoProblema(problema.value) === 'cargo_mixto')
+/** En el 422 `cargo_mixto`, las líneas que no son como la primera: «emítelo en otro cargo». */
+function avisoMixto(indice: number): string | null {
+    if (!cargoMixto.value) {
+        return null
+    }
+    const primera = conceptoDe(estado.lineas[0]?.concepto_id ?? null)?.facturable ?? true
+    const esta = conceptoDe(estado.lineas[indice]?.concepto_id ?? null)?.facturable ?? true
+    if (indice === 0 || esta === primera) {
+        return null
+    }
+    return esta ? 'Este se factura y el otro no: emítelo en otro cargo.' : 'Este no se factura y el otro sí: emítelo en otro cargo.'
+}
 const sinCosto = computed(() => total.value?.isZero() ?? false)
 
 /* Inventario: productos, bodegas y equipos disponibles para vender. */
@@ -191,6 +223,7 @@ watch(abierto, (valor) => {
         servicioElegidoId.value = 0
         siguienteAccion.value = 'emitir'
         problema.value = null
+        facturableManual.value = null
         clave = nuevaClaveIdempotencia()
         void cargarListas()
     }
@@ -215,7 +248,8 @@ async function enviar(evento: FormSubmitEvent<EntradaCargoUnico>) {
     const destino = servicioId !== null
         ? { servicio_id: servicioId }
         : { cliente_id: cliente.value?.id ?? 0, empresa_id: empresaId.value }
-    const resultado = await useCargoUnico().emitir(cuerpoCargoUnico(destino, esquemaCargoUnico.parse(evento.data)), clave)
+    const cuerpo = cuerpoCargoUnico(destino, esquemaCargoUnico.parse(evento.data))
+    const resultado = await useCargoUnico().emitir(facturableManual.value !== null && puedeDecidirFactura.value ? { ...cuerpo, facturable: facturableManual.value } : cuerpo, clave)
     enviando.value = false
     if (resultado.ok) {
         abierto.value = false
@@ -257,6 +291,17 @@ async function enviar(evento: FormSubmitEvent<EntradaCargoUnico>) {
                 class="flex flex-col gap-4"
                 @submit="enviar"
             >
+                <UAlert
+                    v-if="cargoMixto"
+                    color="error"
+                    variant="subtle"
+                    icon="i-lucide-circle-alert"
+                    data-prueba="cargo-mixto"
+                >
+                    <template #description>
+                        <strong>No se guardó nada.</strong> Este cargo mezcla algo que se factura con algo que no. Emite un cargo para cada uno.
+                    </template>
+                </UAlert>
                 <UFormField
                     v-if="!destino"
                     label="Cliente"
@@ -334,9 +379,18 @@ async function enviar(evento: FormSubmitEvent<EntradaCargoUnico>) {
                                 :loading="cargandoListas"
                                 placeholder="Del catálogo de la empresa"
                                 class="w-full"
+                                :color="avisoMixto(indice) ? 'error' : undefined"
+                                :highlight="Boolean(avisoMixto(indice))"
                                 :data-prueba="`cargo-concepto-${indice + 1}`"
                                 @update:model-value="linea.concepto_id = typeof $event === 'number' ? $event : null"
                             />
+                            <p
+                                v-if="avisoMixto(indice)"
+                                class="mt-1 text-xs text-error"
+                                data-prueba="linea-mixta"
+                            >
+                                {{ avisoMixto(indice) }}
+                            </p>
                         </UFormField>
                         <template v-if="productos.length">
                             <UFormField
@@ -484,13 +538,58 @@ async function enviar(evento: FormSubmitEvent<EntradaCargoUnico>) {
                         />
                     </UFormField>
                     <div class="flex flex-col justify-end gap-0.5 sm:items-end">
-                        <span class="text-xs text-muted">Total con IVA</span>
+                        <span
+                            v-if="noSeFactura"
+                            class="text-xs text-muted"
+                        >Total · no lleva IVA</span>
+                        <span
+                            v-else
+                            class="text-xs text-muted"
+                        >Total con IVA</span>
                         <span
                             class="text-xl font-semibold tabular-nums text-highlighted"
                             data-prueba="cargo-total"
                         >{{ total ? formatearQuetzales(total) : '—' }}</span>
                     </div>
                 </div>
+
+                <div
+                    v-if="muestraInterruptor"
+                    class="flex items-center gap-3 rounded-2xl border border-(--ax-borde) px-4 py-3"
+                    data-prueba="interruptor-no-se-factura"
+                >
+                    <div class="min-w-0 flex-1">
+                        <p class="text-sm font-semibold text-highlighted">
+                            Este cargo no se factura
+                        </p>
+                        <p class="text-xs text-muted">
+                            Lo toma de sus conceptos. Solo quien tiene permiso puede cambiarlo aquí.
+                        </p>
+                    </div>
+                    <UBadge
+                        v-if="noSeFactura"
+                        label="Sin factura"
+                        icon="i-lucide-receipt-text"
+                        color="info"
+                        variant="subtle"
+                        size="sm"
+                    />
+                    <USwitch
+                        v-model="noSeFactura"
+                        size="lg"
+                        :disabled="!puedeDecidirFactura"
+                        aria-label="Este cargo no se factura"
+                        data-prueba="cargo-no-se-factura"
+                    />
+                </div>
+                <UAlert
+                    v-if="noSeFactura && !sinCosto"
+                    color="primary"
+                    variant="subtle"
+                    icon="i-lucide-receipt-text"
+                    :description="`No va a la SAT. Al cobrarlo, en cualquier caja, se entrega un recibo con el número que sigue de ${empresaId ? nombreEmpresaCargo(empresaId) : 'la empresa'}.`"
+                    data-prueba="cargo-recibo"
+                />
 
                 <template v-if="sinCosto">
                     <UAlert
@@ -537,7 +636,7 @@ async function enviar(evento: FormSubmitEvent<EntradaCargoUnico>) {
                 </template>
 
                 <ProblemaAlerta
-                    v-if="problema"
+                    v-if="problema && !cargoMixto"
                     :problema="problema"
                     data-prueba="cargo-problema"
                 />
@@ -569,7 +668,7 @@ async function enviar(evento: FormSubmitEvent<EntradaCargoUnico>) {
                 <UButton
                     type="submit"
                     form="form-cargo-unico"
-                    :label="sinCosto ? 'Registrar bonificación' : 'Emitir factura'"
+                    :label="sinCosto ? 'Registrar bonificación' : (noSeFactura ? 'Guardar cargo' : 'Emitir factura')"
                     :icon="sinCosto ? 'i-lucide-hand-heart' : 'i-lucide-check'"
                     :loading="enviando && siguienteAccion === 'emitir'"
                     :disabled="enviando || sinEmpresa || sinCliente || (sinCosto && !puedeSinCosto)"

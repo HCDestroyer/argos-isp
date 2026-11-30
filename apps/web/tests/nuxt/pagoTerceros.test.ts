@@ -118,8 +118,8 @@ describe('pago de terceros y responsable de pago', () => {
         await esperar(() => expect(vista.get('[data-prueba="total-marcadas"]').text()).toMatch(/de otros clientes \(Q [\d,]+\.\d{2}\)/))
 
         await vista.get('form').trigger('submit')
-        await esperar(() => expect(vista.find('article[aria-label="Recibo de pago"]').exists()).toBe(true))
-        expect(vista.get('article[aria-label="Recibo de pago"]').text()).toContain('pagado por Carlos Enrique Monterroso')
+        await esperar(() => expect(vista.find('article[aria-label="Comprobante de cobro"]').exists()).toBe(true))
+        expect(vista.get('article[aria-label="Comprobante de cobro"]').text()).toContain('pagado por Carlos Enrique Monterroso')
         await esperar(() => expect(vista.find('[data-prueba="total-marcadas"]').exists()).toBe(false))
     })
 })
