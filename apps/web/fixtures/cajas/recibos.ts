@@ -21,8 +21,27 @@ type Pago = Schema<'Pago'>
 export const CAJA_SIN_FACTURA_ID = 6
 const CUENTA_SIN_FACTURA_ID = 9601
 
-/** `AVISO_SIN_FACTURA` de la API (`ledger/cajas.ts`), tal como está en `main`. */
-export const AVISO_SIN_FACTURA = 'La empresa tiene FEL obligatoria y esta caja es sin factura: sus cobros emiten un recibo no fiscal, no van a la SAT y su ingreso va a la cuenta interna'
+/** `AVISO_SIN_FACTURA` de la API (`ledger/cajas.ts`, texto del tablero: decisión 5 del PM). */
+export const AVISO_SIN_FACTURA = 'Lo que se cobre en esta caja no va a la SAT: el cliente recibe un recibo, no una factura.'
+
+/** Como `SQL_FACTURAS_DEL_RECIBO` (A3): número a la vista, conceptos y lo que el pago les aplicó. */
+export function facturasDelRecibo(pago: Pick<Pago, 'aplicaciones'>, facturas: readonly Factura[], lineasCargo: Record<number, readonly { concepto: string }[]> = {}): Schema<'ReciboFactura'>[] {
+    const porFactura = new Map<number, Decimal>()
+    for (const a of pago.aplicaciones) {
+        porFactura.set(a.factura_id, (porFactura.get(a.factura_id) ?? new Decimal(0)).plus(a.monto))
+    }
+    return [...porFactura.entries()].sort(([a], [b]) => a - b).map(([id, monto]) => {
+        const factura = facturas.find(f => f.id === id)
+        const lineas = lineasCargo[id]
+        const periodo = factura ? new Date(`${factura.periodo}T12:00:00Z`).toLocaleDateString('es-GT', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''
+        return {
+            factura_id: id,
+            numero: factura?.fel_serie && factura.fel_numero ? `${factura.fel_serie} ${factura.fel_numero}` : `#${id}`,
+            descripcion: lineas?.length ? lineas.map(l => l.concepto).join(' · ') : (factura ? `Mensualidad ${periodo}` : `Factura #${id}`),
+            monto: monto.toFixed(2),
+        }
+    })
+}
 
 /** Como la API: el aviso solo con FEL obligatoria y la caja sin factura. */
 export function avisoSinFactura(caja: Pick<Caja, 'fiscal' | 'empresa_id'>): string | null {
@@ -97,7 +116,7 @@ export function sembrarRecibos(datos: BaseFixtures): void {
             motivo: 'caja_sin_factura',
             anulado: false,
             metodo: pago.metodo,
-            facturas: [factura.id],
+            facturas: facturasDelRecibo(pago, datos.facturas),
             facturas_no_fiscales: [factura.id],
             emitido_por: 2,
             emitido_por_nombre: 'Carlos Cajero',
@@ -150,7 +169,7 @@ export function sembrarRecibos(datos: BaseFixtures): void {
         motivo: 'caja_sin_factura',
         anulado: true,
         metodo: 'caja',
-        facturas: [610],
+        facturas: facturasDelRecibo(anulado, datos.facturas),
         facturas_no_fiscales: [610],
         emitido_por: 2,
         emitido_por_nombre: 'Carlos Cajero',
@@ -237,7 +256,7 @@ export function emitirReciboSiToca(pago: Pago): Recibo | null {
         motivo: sinFactura ? 'caja_sin_factura' : 'cargo_no_facturable',
         anulado: false,
         metodo: pago.metodo,
-        facturas: facturas.map(f => f.id),
+        facturas: facturasDelRecibo(pago, bd.facturas, bd.lineasCargoUnico),
         facturas_no_fiscales: fueraDeSat,
         emitido_por: pago.registrado_por ?? null,
         emitido_por_nombre: nombreUsuario(pago.registrado_por ?? null),
@@ -254,7 +273,7 @@ export function anularReciboDe(pago: Pago): void {
         return
     }
     recibo.anulado = true
-    for (const factura of bd.facturas.filter(f => recibo.facturas.includes(f.id))) {
+    for (const factura of bd.facturas.filter(f => recibo.facturas.some(x => x.factura_id === f.id))) {
         if (factura.recibo_numero === recibo.numero) {
             factura.recibo_numero = null
         }
@@ -389,7 +408,17 @@ export const rutasRecibos: RutasFixture = {
             .filter(r => cliente === null || r.cliente_id === cliente)
             .filter(r => !motivo || r.motivo === motivo)
             .sort((a, b) => b.numero - a.numero)
-        return { status: 200, cuerpo: paginar(filas, solicitud) }
+        // Como `listarRecibos` (A3): el resumen cuenta todo el filtro, no solo la página.
+        const vigentes = filas.filter(r => !r.anulado)
+        const anulados = filas.filter(r => r.anulado)
+        const resumen: Schema<'ResumenRecibos'> = {
+            total_vigente: vigentes.reduce((s, r) => s.plus(r.monto), new Decimal(0)).toFixed(2),
+            anulados: anulados.reduce((s, r) => s.plus(r.monto), new Decimal(0)).toFixed(2),
+            cantidad: filas.length,
+            cantidad_anulados: anulados.length,
+        }
+        const cuerpo: Schema<'PaginaRecibos'> = { ...paginar(filas, solicitud), resumen }
+        return { status: 200, cuerpo }
     }),
 
     'GET /api/v1/recibos/:id': conPermiso('contabilidad.ver_cuentas_internas', (solicitud) => {

@@ -1,5 +1,6 @@
-import type { paths } from '@argosisp/contracts'
+import type { Schema, paths } from '@argosisp/contracts'
 
+export type PaginaRecibos = Schema<'PaginaRecibos'>
 export type FiltrosRecibos = NonNullable<paths['/api/v1/recibos']['get']['parameters']['query']>
 
 /**
@@ -12,9 +13,10 @@ export function useRecibos() {
 
     /**
      * `GET /recibos` (`contabilidad.ver_cuentas_internas`): el reporte «Cobros en cajas sin factura»,
-     * con filtros de periodo (fecha de Guatemala), caja, cliente y motivo, paginado por cursor.
+     * con filtros de periodo (fecha de Guatemala), caja, cliente y motivo, paginado por cursor, y el
+     * `resumen` de todo el filtro (total vigente, anulados y cantidades; decisión 7 del PM).
      */
-    function listar(filtros: FiltrosRecibos): Promise<Resultado<Pagina<Recibo>>> {
+    function listar(filtros: FiltrosRecibos): Promise<Resultado<PaginaRecibos>> {
         return resolver(api.GET('/api/v1/recibos', { params: { query: filtros } }))
     }
 

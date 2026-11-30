@@ -96,11 +96,6 @@ export const MOTIVOS_RECIBO: Record<Recibo['motivo'], { etiqueta: string, corta:
     cargo_no_facturable: { etiqueta: 'Cargos que no se facturan', corta: 'No se factura', icono: 'i-lucide-tag', color: 'neutral' },
 }
 
-/** Suma de los recibos vigentes de la página (el resumen del periodo lo da la API cuando lo trae). */
-export function sumaRecibosVigentes(recibos: readonly Pick<Recibo, 'monto' | 'anulado'>[]): Decimal {
-    return recibos.filter(r => !r.anulado).reduce((suma, r) => suma.plus(r.monto), new Decimal(0))
-}
-
 /** «del #122 al #128, sin saltos» o «con saltos» (un número que falta en lo mostrado). */
 export function rangoRecibos(recibos: readonly Pick<Recibo, 'numero'>[]): { desde: number, hasta: number, sinSaltos: boolean } | null {
     if (!recibos.length) {
@@ -220,30 +215,13 @@ export type EntradaAjustesCajas = z.input<typeof esquemaAjustesCajas>
 export interface LineaRecibo {
     facturaId: number
     descripcion: string
-    numero: string | null
-    monto: string | null
+    numero: string
+    monto: string
 }
 
-/**
- * Las facturas del recibo. `Recibo.facturas` trae la descripción y el monto de cada una (decisión 8
- * del PM, A3); con la API anterior solo trae el número y la línea dice «Factura #N» sin monto (el
- * panel no inventa montos: el total del recibo sí es el de la API).
- */
+/** Las facturas del recibo con su descripción, número a la vista y lo que este pago les aplicó (A3). */
 export function lineasRecibo(recibo: Pick<Recibo, 'facturas'>): LineaRecibo[] {
-    const facturas: readonly unknown[] = recibo.facturas
-    return facturas.map((f): LineaRecibo => {
-        if (typeof f === 'number') {
-            return { facturaId: f, descripcion: `Factura #${f}`, numero: null, monto: null }
-        }
-        const fila = (typeof f === 'object' && f !== null ? f : {}) as Record<string, unknown>
-        const id = typeof fila.factura_id === 'number' ? fila.factura_id : 0
-        return {
-            facturaId: id,
-            descripcion: typeof fila.descripcion === 'string' && fila.descripcion ? fila.descripcion : `Factura #${id}`,
-            numero: typeof fila.numero === 'string' ? fila.numero : null,
-            monto: typeof fila.monto === 'string' ? fila.monto : null,
-        }
-    })
+    return recibo.facturas.map(f => ({ facturaId: f.factura_id, descripcion: f.descripcion, numero: f.numero, monto: f.monto }))
 }
 
 /** Cómo pagó, en palabras («efectivo», «tarjeta»…). */

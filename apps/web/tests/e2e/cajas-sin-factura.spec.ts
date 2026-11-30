@@ -71,7 +71,8 @@ test('reporte de cobros sin factura, el recibo anulado y la factura pagada con r
     await expect(page.locator('[data-prueba="aviso-cuentas-internas"]')).toContainText('Solo lo ven quienes tienen permiso')
     await expect(page.locator('[data-prueba="rango-recibos"]')).toContainText('del #2 al #3, sin saltos')
     // El anulado se tacha y no suma.
-    await expect(page.locator('[data-prueba="suma-recibos"]')).toContainText('Q 200.00')
+    await expect(page.locator('[data-prueba="suma-recibos"]')).toContainText('Total del periodo, sin anulados: Q 200.00')
+    await expect(page.locator('[data-prueba="suma-recibos"]')).toContainText('1 anulado (Q 200.00)')
 
     await page.locator('[data-recibo="3"]').filter({ visible: true }).first().click()
     const anulado = page.getByRole('dialog', { name: 'Recibo #3' })
@@ -91,7 +92,7 @@ test('reporte de cobros sin factura, el recibo anulado y la factura pagada con r
     await page.locator('[data-recibo="2"]').filter({ visible: true }).first().click()
     const vigente = page.getByRole('dialog', { name: 'Recibo #2' })
     await expect(vigente).toContainText('Vigente')
-    await vigente.getByRole('link', { name: 'Factura #810' }).click()
+    await vigente.getByRole('link', { name: /Mensualidad octubre/ }).click()
     await expect(page).toHaveURL(/\/facturas\/810/)
     await expect(page.locator('[data-prueba="factura-estado"]')).toHaveText('Pagada · Recibo #2')
     await expect(page.locator('[data-prueba="factura-sin-sat"]')).toHaveText('No va a la SAT')

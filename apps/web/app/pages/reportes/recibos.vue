@@ -7,8 +7,8 @@ import type { TableColumn } from '@nuxt/ui'
  * aprobados por el PM el 30 nov 2026): `GET /recibos` (`contabilidad.ver_cuentas_internas`, A3).
  * Pestañas Todos / Caja sin factura / Cargos que no se facturan, periodo, caja y cliente; número,
  * fecha, caja, cliente, qué pagó, por qué, monto y Vigente o Anulado (tachado y fuera de la suma).
- * Mientras `GET /recibos` no traiga el resumen del periodo (decisión 7, A3) se muestra «Suma de lo
- * mostrado»: lo que se leyó, nunca un total inventado. Un recibo se abre en un panel lateral.
+ * Abajo, el resumen de todo el periodo que da la API (`resumen`, decisión 7 del PM): total vigente,
+ * cantidad y lo anulado aparte, no solo lo de la página. Un recibo se abre en un panel lateral.
  */
 definePageMeta({ permiso: 'contabilidad.ver_cuentas_internas' })
 
@@ -31,6 +31,7 @@ const clienteId = ref(Number(route.query.cliente) || 0)
 const clienteElegido = shallowRef<Cliente | null>(null)
 
 const recibos = shallowRef<Recibo[]>([])
+const resumen = shallowRef<PaginaRecibos['resumen'] | null>(null)
 const siguiente = ref<string | null>(null)
 const cargando = ref(false)
 const leido = ref(false)
@@ -66,9 +67,11 @@ async function cargar(mas = false) {
         problema.value = resultado.problema
         if (!mas) {
             recibos.value = []
+            resumen.value = null
         }
         return
     }
+    resumen.value = resultado.data.resumen
     recibos.value = mas ? [...recibos.value, ...resultado.data.data] : resultado.data.data
     siguiente.value = resultado.data.nextCursor
 }
@@ -108,7 +111,6 @@ const pestanas = computed<PestanaConta[]>(() => [
     { label: 'Cargos que no se facturan', value: 'cargo_no_facturable', icon: 'i-lucide-tag' },
 ])
 
-const suma = computed(() => sumaRecibosVigentes(recibos.value))
 const rango = computed(() => rangoRecibos(recibos.value))
 
 const columnas: TableColumn<Recibo>[] = [
@@ -346,7 +348,15 @@ function exportar() {
                                 @click="cargar(true)"
                             />
                         </span>
-                        <span data-prueba="suma-recibos">Suma de lo mostrado, sin anulados: <strong class="tabular-nums text-highlighted">{{ formatearQuetzales(suma) }}</strong></span>
+                        <span
+                            v-if="resumen"
+                            data-prueba="suma-recibos"
+                        >
+                            Total del periodo, sin anulados: <strong class="tabular-nums text-highlighted">{{ formatearQuetzales(resumen.total_vigente) }}</strong>
+                            · {{ resumen.cantidad }} {{ resumen.cantidad === 1 ? 'recibo' : 'recibos' }}<template v-if="resumen.cantidad_anulados">
+                                · {{ resumen.cantidad_anulados }} {{ resumen.cantidad_anulados === 1 ? 'anulado' : 'anulados' }} ({{ formatearQuetzales(resumen.anulados) }})
+                            </template>
+                        </span>
                     </div>
                 </template>
             </section>

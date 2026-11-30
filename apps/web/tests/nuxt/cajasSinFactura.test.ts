@@ -46,7 +46,23 @@ describe('caja sin factura y recibo de pago (B11)', () => {
         useUsuarioActual().value = meAdmin
     })
 
+    /** Pantallas montadas: se desmontan al final aunque la prueba falle (sin arrastrar el DOM). */
+    const montadas: { unmount: () => void }[] = []
+    async function montar(...args: Parameters<typeof mountSuspended>) {
+        const vista = await mountSuspended(...args)
+        montadas.push(vista)
+        return vista
+    }
+
     afterEach(() => {
+        for (const vista of montadas.splice(0)) {
+            try {
+                vista.unmount()
+            }
+            catch {
+                // ya desmontada
+            }
+        }
         sesionFixture(null)
         useUsuarioActual().value = null
     })
@@ -68,7 +84,7 @@ describe('caja sin factura y recibo de pago (B11)', () => {
         expect(numeroSinSat({ no_fiscal: null })).toBeNull()
         expect(etiquetaPagadaConRecibo({ estado: 'pagada', recibo_numero: 128 })).toBe('Pagada · Recibo #128')
         expect(etiquetaPagadaConRecibo({ estado: 'vencida', recibo_numero: 128 })).toBeNull()
-        expect(lineasRecibo({ facturas: [809] })).toEqual([{ facturaId: 809, descripcion: 'Factura #809', numero: null, monto: null }])
+        expect(lineasRecibo({ facturas: [{ factura_id: 809, numero: '#809', descripcion: 'Mensualidad septiembre de 2026', monto: '200.00' }] })).toEqual([{ facturaId: 809, descripcion: 'Mensualidad septiembre de 2026', numero: '#809', monto: '200.00' }])
         expect(rangoRecibos([{ numero: 3 }, { numero: 1 }, { numero: 2 }])).toEqual({ desde: 1, hasta: 3, sinSaltos: true })
         expect(rangoRecibos([{ numero: 5 }, { numero: 1 }])?.sinSaltos).toBe(false)
         // Decisión 10: al marcarla sin factura se sugiere «Solo estas personas» con la cajera.
@@ -111,7 +127,7 @@ describe('caja sin factura y recibo de pago (B11)', () => {
             return
         }
         const recibo = await useRecibos().dePago(pago.data.id)
-        expect(recibo.ok && recibo.data).toMatchObject({ numero: 4, motivo: 'caja_sin_factura', anulado: false, facturas: [209] })
+        expect(recibo.ok && recibo.data).toMatchObject({ numero: 4, motivo: 'caja_sin_factura', anulado: false, facturas: [{ factura_id: 209, numero: '#209', monto: '150.00' }] })
         expect(bd.facturas.find(f => f.id === 209)).toMatchObject({ estado: 'pagada', no_fiscal: 'caja_sin_factura', recibo_numero: 4 })
 
         await usePagos().anular(pago.data.id, 'Cobrado por error', nuevaClaveIdempotencia())
@@ -123,6 +139,8 @@ describe('caja sin factura y recibo de pago (B11)', () => {
     it('API: reporte de recibos con filtros, sin el permiso 403; ajustes con 409 de versión', async () => {
         const todos = await useRecibos().listar({ desde: '2026-09-01', hasta: '2026-10-31' })
         expect(todos.ok && todos.data.data.map(r => r.numero)).toEqual([3, 2, 1])
+        // El resumen es de todo el filtro: lo vigente suma, lo anulado va aparte (decisión 7).
+        expect(todos.ok && todos.data.resumen).toEqual({ total_vigente: '400.00', anulados: '200.00', cantidad: 3, cantidad_anulados: 1 })
         const caja = await useRecibos().listar({ motivo: 'cargo_no_facturable' })
         expect(caja.ok && caja.data.data).toEqual([])
 
@@ -150,13 +168,16 @@ describe('caja sin factura y recibo de pago (B11)', () => {
     })
 
     it('pantalla: la pestaña Cajas lista la ventanilla sin factura y la configura con la sugerencia y la confirmación', async () => {
-        const vista = await mountSuspended(PaginaEfectivo, { route: '/caja/efectivo?vista=cajas' })
+        const vista = await montar(PaginaEfectivo, { route: '/caja/efectivo?vista=cajas' })
         await esperar(() => expect(vista.find(`[data-caja="${CAJA_SIN_FACTURA_ID}"]`).exists()).toBe(true))
         expect(vista.get('[data-prueba="vista-cajas"]').text()).toContain('Sin factura')
         expect(vista.get('[data-prueba="resumen-cajas"]').text()).toContain('1 caja chica')
 
+        const mixco = bd.cajas.find(c => c.id === 3)!
+        mixco.cajero_id = 2
+        mixco.cajero_nombre = 'Carlos Cajero'
         const estado = (vista.vm as unknown as { $: { setupState: { configurarCaja: (caja: Caja) => void } } }).$.setupState
-        estado.configurarCaja(bd.cajas.find(c => c.id === 3)!)
+        estado.configurarCaja(mixco)
         await esperar(() => expect(document.querySelector('#form-configurar-caja')).not.toBeNull())
         document.querySelector<HTMLButtonElement>('[data-prueba="caja-factura"] button[value="sin"], [data-prueba="caja-factura"] [value="sin"]')?.click()
         await esperar(() => expect(document.querySelector('[data-prueba="caja-personas"]')).not.toBeNull())
@@ -165,67 +186,65 @@ describe('caja sin factura y recibo de pago (B11)', () => {
         await esperar(() => expect(document.querySelector('[data-prueba="confirmar-sin-factura"]')).not.toBeNull())
         document.querySelector<HTMLButtonElement>('[data-prueba="confirmar-sin-factura-si"]')?.click()
         await esperar(() => expect(bd.cajas.find(c => c.id === 3)?.fiscal).toBe(false))
-        vista.unmount()
     })
 
     it('pantalla: cobrar en la caja sin factura avisa, apaga lo que no se puede cobrar y entrega el recibo', async () => {
         abrirVentanilla()
+        // Juan Carlos Ramírez (cliente 2): septiembre ya tiene un abono en una caja con factura.
+        const septiembre = bd.facturas.find(f => f.id === 209)!
+        septiembre.pagado = '50.00'
         sesionFixture('fixture-cajero')
         useUsuarioActual().value = meCajero
         await flushPromises()
-        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=22' })
-        await esperar(() => expect(vista.find('[data-factura="2309"]').exists()).toBe(true))
+        const vista = await montar(PaginaCobro, { route: '/cobro?cliente=2' })
+        await esperar(() => expect(vista.find('[data-factura="209"]').exists()).toBe(true))
         const estado = (vista.vm as unknown as { $: { setupState: { estado: { caja_id: number | null } } } }).$.setupState
         estado.estado.caja_id = CAJA_SIN_FACTURA_ID
         await esperar(() => expect(vista.find('[data-prueba="aviso-caja-sin-factura"]').exists()).toBe(true))
         expect(vista.get('[data-prueba="aviso-caja-sin-factura"]').text()).toContain('Esta caja no da factura.')
-        expect(vista.get('[data-factura="2309"]').attributes('data-no-cobrable')).toBe('abono_con_factura')
-        expect(vista.get('[data-factura="2309"]').text()).toContain('No se puede cobrar aquí')
-        expect(vista.find('[data-factura="2310"]').attributes('data-no-cobrable')).toBeUndefined()
+        expect(vista.get('[data-factura="209"]').attributes('data-no-cobrable')).toBe('abono_con_factura')
+        expect(vista.get('[data-factura="209"]').text()).toContain('No se puede cobrar aquí')
+        expect(vista.find('[data-factura="210"]').attributes('data-no-cobrable')).toBeUndefined()
         expect(vista.get('[data-prueba="cobrables-aqui"]').text()).toBe('1 de 2 se pueden cobrar aquí')
         expect(vista.get('[data-prueba="cobrar"]').text()).toContain('y dar recibo')
-        vista.unmount()
     })
 
     it('pantalla: el recibo del pago en ticket y carta, y el anulado con su sello', async () => {
-        const vista = await mountSuspended(PaginaRecibo, { route: '/recibos/pago/5810' })
+        const vista = await montar(PaginaRecibo, { route: '/recibos/pago/5810' })
         await esperar(() => expect(vista.find('[data-prueba="recibo-no-fiscal"]').exists()).toBe(true))
         expect(vista.get('[data-prueba="recibo-titulo"]').text()).toBe('Cobro registrado · Recibo #2')
         expect(vista.get('[data-prueba="recibo-no-fiscal"]').text()).toContain('RECIBO DE PAGO N.º 2')
         expect(vista.get('[data-prueba="recibo-no-fiscal"]').text()).toContain('NO ES FACTURA')
-        vista.unmount()
 
-        const anulado = await mountSuspended(PaginaRecibo, { route: '/recibos/pago/5611?formato=carta' })
+        const anulado = await montar(PaginaRecibo, { route: '/recibos/pago/5611?formato=carta' })
         await esperar(() => expect(anulado.find('[data-prueba="sello-anulado"]').exists()).toBe(true))
         expect(anulado.get('[data-prueba="recibo-no-fiscal"]').attributes('data-formato')).toBe('carta')
         expect(anulado.get('[data-prueba="recibo-no-fiscal"]').text()).toContain('pídala en una caja con factura antes de pagar')
         expect(anulado.get('[data-prueba="recibo-titulo"]').text()).toBe('Recibo #3 · su pago se anuló')
-        anulado.unmount()
     })
 
     it('pantalla: «Pagada · Recibo #N» y «Sin factura SAT» en la lista de facturas', async () => {
-        const vista = await mountSuspended(PaginaFacturas, { route: '/facturas?cliente=7' })
+        const vista = await montar(PaginaFacturas, { route: '/facturas?cliente=7' })
         await esperar(() => expect(vista.findAll('[data-prueba="pagada-con-recibo"]').length).toBeGreaterThan(0))
         const textos = vista.findAll('[data-prueba="pagada-con-recibo"]').map(b => b.text())
         expect(textos).toContain('Pagada · Recibo #2')
         expect(vista.text()).toContain('Sin factura SAT')
         expect(vista.text()).not.toContain('Por certificar · Recibo')
         expect(vista.find('[data-prueba="nota-recibo"]').exists()).toBe(true)
-        vista.unmount()
     })
 
     it('pantalla: el reporte muestra los recibos, tacha el anulado y suma sin él', async () => {
-        const vista = await mountSuspended(PaginaReporte, { route: '/reportes/recibos?desde=2026-09-01&hasta=2026-10-31' })
+        const vista = await montar(PaginaReporte, { route: '/reportes/recibos?desde=2026-09-01&hasta=2026-10-31' })
         await esperar(() => expect(vista.find('[data-recibo="3"]').exists()).toBe(true))
         expect(vista.get('[data-prueba="rango-recibos"]').text()).toContain('del #1 al #3, sin saltos')
         expect(vista.get('[data-prueba="suma-recibos"]').text()).toContain('Q 400.00')
-        vista.unmount()
+        expect(vista.get('[data-prueba="suma-recibos"]').text()).toContain('1 anulado (Q 200.00)')
     })
 
     it('pantalla: Ajustes › Cajas y efectivo muestra el 409 arriba y carga lo nuevo', async () => {
         useEmpresaActiva().elegir(1)
         await flushPromises()
-        const vista = await mountSuspended(PaginaAjustes, { route: '/configuracion/cajas' })
+        const vista = await montar(PaginaAjustes, { route: '/configuracion/cajas' })
         await esperar(() => expect(vista.find('[data-prueba="ajuste-fondo-cobros"]').exists()).toBe(true))
         // Otro guarda antes.
         const actual = await useAjustesCajas().ver(1)
@@ -236,17 +255,15 @@ describe('caja sin factura y recibo de pago (B11)', () => {
         vista.get('form').trigger('submit')
         await esperar(() => expect(vista.find('[data-prueba="ajustes-cajas-409"]').exists()).toBe(true))
         expect(vista.get('[data-prueba="ajustes-cajas-409"]').text()).toContain('No se guardó nada')
-        vista.unmount()
     })
 
     it('pantalla: conceptos con «¿Se factura?» y el concepto que no se factura', async () => {
         useEmpresaActiva().elegir(1)
         await flushPromises()
-        const vista = await mountSuspended(PaginaConceptos, { route: '/configuracion/plantillas-conceptos' })
+        const vista = await montar(PaginaConceptos, { route: '/configuracion/plantillas-conceptos' })
         await esperar(() => expect(vista.find('[data-concepto="6"]').exists()).toBe(true))
         expect(vista.findAll('[data-facturable="no"]')).toHaveLength(1)
         expect(vista.get('[data-prueba="tabla-conceptos"]').text()).toContain('4.3.01 Ingresos sin factura')
         expect(vista.get('[data-prueba="tabla-conceptos"]').text()).toContain('No aplica')
-        vista.unmount()
     })
 })
