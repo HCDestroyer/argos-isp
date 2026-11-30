@@ -343,7 +343,7 @@ test.group('B1 · cajas de cobros, custodia y entrega con «Recibí»', (group) 
         const turno = await new AbrirCaja().execute({ caja_id: caja.id }, e.ctx)
         assert.deepEqual([turno.fondo_inicial, turno.fondo_esperado], ['350.00', '350.00'])
         const chica = await new CrearCaja().execute(
-            { nombre: unico('Chica'), empresa_id: e.B, tipo: 'gastos' },
+            { nombre: unico('Chica'), empresa_id: e.B, tipo: 'gastos', cajero_id: e.usuarioId },
             e.ctx,
         )
         assert.containSubset(chica, { tipo: 'gastos', fondo_fijo: null, fondo_fijo_efectivo: '2000.00' })

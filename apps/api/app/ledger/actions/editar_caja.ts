@@ -1,5 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
-import { ConflictoVersion, NoEncontrado, ValidacionFallida } from '#shared/errores'
+import { Conflicto, ConflictoVersion, NoEncontrado, ValidacionFallida } from '#shared/errores'
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { listarCajas, usuariosDeCaja, type CajaVista } from '#ledger/cajas'
 
@@ -13,7 +13,10 @@ import { listarCajas, usuariosDeCaja, type CajaVista } from '#ledger/cajas'
  *   trae `aviso_sin_factura`.
  * - `usuarios`: quiénes ven y usan la caja (operar, cierres y movimientos). Vacío = todos los que la
  *   alcanzan por el ACL. Lo puede tener cualquier caja; en una sin factura es lo normal.
- * - `cajero_id` (en una caja chica, su encargado).
+ * - `cajero_id` (en una caja chica, su encargado, que es obligatorio: 422 en `cajero_id` si se quita;
+ *   decisión del PM del 30 nov 2026).
+ * - Con o sin factura solo se cambia con la caja sin turno abierto (decisión del PM del 30 nov 2026):
+ *   un turno no mezcla cobros con y sin factura. Con un turno abierto, 409 `caja_turno_abierto`.
  *
  * Solo cambia lo que se envía; `version` (409 `conflicto_version`). Diff en `audit.cambios` y evento
  * `caja.cambiada` con los nombres de los campos.
@@ -36,10 +39,12 @@ export default class EditarCaja extends DomainAction<EntradaEditarCaja, CajaVist
             .from('ledger.cajas')
             .where('id', input.caja_id)
             .forUpdate()
-            .select('id', 'empresa_id', 'fiscal', 'cajero_id', 'version')
+            .select('id', 'empresa_id', 'nombre', 'tipo', 'fiscal', 'cajero_id', 'version')
             .first()) as {
             id: number
             empresa_id: number
+            nombre: string
+            tipo: 'cobros' | 'gastos'
             fiscal: boolean
             cajero_id: number | null
             version: number
@@ -49,6 +54,16 @@ export default class EditarCaja extends DomainAction<EntradaEditarCaja, CajaVist
         exigirAccesoEmpresa(t.ctx, empresaId)
         t.fijarEmpresa(empresaId)
         if (Number(caja.version) !== input.version) throw new ConflictoVersion('caja', input.caja_id)
+
+        if (caja.tipo === 'gastos' && input.cajero_id === null) {
+            throw new ValidacionFallida([
+                {
+                    field: 'cajero_id',
+                    message: 'La caja chica siempre tiene un encargado: elige quién responde por su efectivo',
+                    rule: 'required',
+                },
+            ])
+        }
 
         const pedidos = [
             ...new Set([...(input.usuarios ?? []), ...(input.cajero_id ? [input.cajero_id] : [])]),
@@ -89,6 +104,24 @@ export default class EditarCaja extends DomainAction<EntradaEditarCaja, CajaVist
         if (campos.length === 0) {
             const cajas = await listarCajas(undefined, [empresaId], t.trx)
             return cajas.find((c) => c.id === caja.id)!
+        }
+
+        if (campos.includes('fiscal')) {
+            const turno = (await t.trx
+                .from('ledger.cajas_turnos as t')
+                .leftJoin('core.usuarios as u', 'u.id', 't.abierto_por')
+                .where('t.caja_id', caja.id)
+                .whereNull('t.cerrado_en')
+                .select('t.id', 'u.nombre')
+                .first()) as { id: number; nombre: string | null } | null
+            if (turno) {
+                const quien = turno.nombre ? ` (lo abrió ${turno.nombre})` : ''
+                throw new Conflicto(
+                    `La caja «${caja.nombre}» tiene un turno abierto${quien}. Para cambiar si da factura o no, primero cierra ese turno: un mismo turno no puede tener cobros con factura y sin factura.`,
+                    'caja_turno_abierto',
+                    'Caja con turno abierto',
+                )
+            }
         }
 
         await t.trx

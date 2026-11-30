@@ -18,7 +18,9 @@ import { listarCajas, type CajaVista } from '#ledger/cajas'
  * - B1 del plan de contabilidad (§5.7): `tipo` = `cobros` (de fábrica) o `gastos` (caja chica, B9) y
  *   `fondo_fijo` opcional (sin él, el de la empresa en `GET /cajas/ajustes`: `fondo_cobros` o
  *   `fondo_caja_chica`).
- * - B9: una caja chica no tiene turnos ni cobra; su `cajero_id` es su encargado. Nace vacía: la
+ * - B9: una caja chica no tiene turnos ni cobra; su `cajero_id` es su encargado, **obligatorio**
+ *   (decisión del PM del 30 nov 2026: el efectivo siempre tiene dueño; 422 en `cajero_id`). En una caja
+ *   de cobros sigue opcional: responde quien abre el turno. Nace vacía: la
  *   primera reposición (`POST /cajas/:id/reponer`) le pone su fondo fijo desde la custodia o el banco.
  * - B11: `fiscal = false` = caja sin factura (de cobros o caja chica; aviso si la empresa tiene FEL
  *   obligatoria) y `usuarios` = quiénes la ven y usan (vacío = todos los del ACL).
@@ -48,6 +50,15 @@ export default class CrearCaja extends DomainAction<EntradaCrearCaja, CajaVista>
             ])
         }
         const tipo = input.tipo ?? 'cobros'
+        if (tipo === 'gastos' && !input.cajero_id) {
+            throw new ValidacionFallida([
+                {
+                    field: 'cajero_id',
+                    message: 'La caja chica siempre tiene un encargado: elige quién responde por su efectivo',
+                    rule: 'required',
+                },
+            ])
+        }
         let fondoFijo: string | null = null
         if (input.fondo_fijo !== undefined && input.fondo_fijo !== null && input.fondo_fijo !== '') {
             const monto = dec(input.fondo_fijo)

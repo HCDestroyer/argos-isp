@@ -187,6 +187,7 @@ import {
     ResultadoCorte,
     ResultadoVencimiento,
     Recibo,
+    PaginaRecibos,
 } from '#billing/esquemas'
 
 /** Empresas de un reporte: la activa o el consolidado (`?empresas=todas`, columna de empresa). */
@@ -709,17 +710,17 @@ const pagos: Ruta[] = [
         metodo: 'get',
         ruta: '/pagos/:id/recibo',
         operacion: 'pagosRecibo',
-        resumen: 'Recibo no fiscal del pago (caja sin factura o cargo no facturable)',
+        resumen: 'Recibo de pago del pago («No es factura»: caja sin factura o cargo no facturable)',
         etiqueta: 'pagos',
         permiso: 'pagos.ver',
         descripcion:
-            'B11: lo que se entrega al cobrar en una caja sin factura o al cubrir un cargo no facturable. No es factura (sin DTE, serie ni número de la SAT); numeración propia por empresa. 404 si el pago no tiene recibo.',
+            'B11: el «Recibo de pago» («No es factura»; en el panel «Recibo #N») que se entrega al cobrar en una caja sin factura o al cubrir un cargo no facturable. Sin DTE, serie ni número de la SAT; numeración propia por empresa. `facturas[]` trae número, descripción y lo que este pago aplicó a cada factura. No es el «Comprobante de cobro» de un pago con factura (GET /cobros/:id). 404 si el pago no tiene recibo de pago.',
         respuesta: { status: 200, descripcion: 'Recibo', esquema: Recibo },
         handler: async (ctx, { params }) => {
             const id = Number(params.id)
             exigirAcceso(ctx, await dimensionesDePago(id))
             const recibo = await reciboDePago(id)
-            if (!recibo) throw new NoEncontrado(`El pago ${id} no tiene recibo no fiscal`)
+            if (!recibo) throw new NoEncontrado(`El pago ${id} no tiene recibo de pago`)
             return recibo
         },
     }),
@@ -727,20 +728,24 @@ const pagos: Ruta[] = [
         metodo: 'get',
         ruta: '/recibos',
         operacion: 'recibosListar',
-        resumen: 'Cobros en cajas sin factura (recibos no fiscales)',
+        resumen: 'Cobros en cajas sin factura (recibos de pago)',
         etiqueta: 'pagos',
         permiso: 'contabilidad.ver_cuentas_internas',
         query: v.listarRecibosValidator,
         descripcion:
-            'B11: el reporte «Cobros en cajas sin factura» (con los cargos no facturables): número, caja, cliente, monto, si el pago se anuló y las facturas que quedaron fuera de la SAT. Filtros desde/hasta (fecha de Guatemala), caja_id, cliente_id, motivo; por empresa activa o `empresas=todas`.',
-        respuesta: { status: 200, descripcion: 'Página de recibos', esquema: pagina(Recibo) },
+            'B11: el reporte «Cobros en cajas sin factura» (con los cargos no facturables): número, caja, cliente, monto, qué pagó (`facturas[]`), si el pago se anuló y las facturas que quedaron fuera de la SAT. Filtros desde/hasta (fecha de Guatemala), caja_id, cliente_id, motivo; por empresa activa o `empresas=todas`. `resumen` cuenta todo el filtro, no solo la página: `total_vigente` (sin anulados), `anulados` (suma aparte), `cantidad` y `cantidad_anulados`.',
+        respuesta: {
+            status: 200,
+            descripcion: 'Página de recibos de pago con su resumen',
+            esquema: PaginaRecibos,
+        },
         handler: (ctx, { query }) => listarRecibos(query, empresasDeLaLista(ctx.empresa, query.empresas)),
     }),
     definirRuta({
         metodo: 'get',
         ruta: '/recibos/:id',
         operacion: 'recibosVer',
-        resumen: 'Ver un recibo no fiscal',
+        resumen: 'Ver un recibo de pago («No es factura»)',
         etiqueta: 'pagos',
         permiso: 'pagos.ver',
         respuesta: { status: 200, descripcion: 'Recibo', esquema: Recibo },
@@ -791,11 +796,11 @@ const pagos: Ruta[] = [
         metodo: 'get',
         ruta: '/cobros/:id',
         operacion: 'cobrosVer',
-        resumen: 'Ver cobro repartido por empresa (recibo con una sección por empresa)',
+        resumen: 'Ver cobro repartido por empresa (comprobante de cobro con una sección por empresa)',
         etiqueta: 'pagos',
         permiso: 'pagos.ver',
         descripcion:
-            'Un cobro de POST /pagos: sus pagos (uno por empresa) con la marca de cada empresa (nombre, razón social, NIT, dirección, logo) para el recibo. Solo las secciones de las empresas del alcance del usuario; 403 si ninguna lo está.',
+            'Un cobro de POST /pagos: sus pagos (uno por empresa) con la marca de cada empresa (nombre, razón social, NIT, dirección, logo) para el «Comprobante de cobro» (antes «recibo de cobro»; no es el «Recibo de pago» de una caja sin factura). Solo las secciones de las empresas del alcance del usuario; 403 si ninguna lo está.',
         respuesta: { status: 200, descripcion: 'Cobro', esquema: Cobro },
         handler: (ctx, { params }) =>
             verCobro(Number(params.id), ctx.empresa?.permitidas ?? null, ctx.alcance),

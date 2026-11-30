@@ -418,7 +418,8 @@ export const Factura = definirEsquema(
             },
             recibo_numero: {
                 ...nulable(entero),
-                description: 'B11: número del recibo no fiscal vigente de un pago aplicado (o null)',
+                description:
+                    'B11: número del recibo de pago vigente de un pago aplicado (o null; el panel dice «Pagada · Recibo #N»)',
             },
             certificar_al: nulable(enumerado(['emitir', 'pagar', 'nunca'])),
             tipo_dte: { ...nulable(texto), description: 'FACT, FPEQ… (null sin FEL)' },
@@ -531,7 +532,7 @@ export const ConceptoCargo = definirEsquema(
             facturable: {
                 ...booleano,
                 description:
-                    'B11: false = cargo no facturable: cobro de control sin DTE ni IVA, a la cuenta interna 4.3.01; se cubre con un recibo no fiscal',
+                    'B11: false = cargo no facturable: cobro de control sin DTE ni IVA, a la cuenta interna 4.3.01; se cubre con un recibo de pago',
             },
             activo: {
                 ...booleano,
@@ -1939,7 +1940,24 @@ export const FacturasPeriodoEmitidas = definirEsquema(
     }),
 )
 
-/** B11: recibo no fiscal de pago (caja sin factura o cargo no facturable). */
+/** B11: una factura dentro del recibo de pago (decisión del PM del 30 nov 2026). */
+export const ReciboFactura = definirEsquema(
+    'ReciboFactura',
+    objeto({
+        factura_id: id,
+        numero: {
+            ...texto,
+            description: 'Número a la vista: serie y número del DTE («A 004512») o, sin DTE, «#<id>»',
+        },
+        descripcion: { ...texto, description: 'Conceptos de sus líneas, separados por « · »' },
+        monto: { ...Dinero, description: 'Lo que este pago le aplicó (no el total de la factura)' },
+    }),
+)
+
+/**
+ * B11: «Recibo de pago» («No es factura»; en el panel «Recibo #N»), de una caja sin factura o de un
+ * cargo no facturable. No es el «Comprobante de cobro» de un pago con factura.
+ */
 export const Recibo = definirEsquema(
     'Recibo',
     objeto({
@@ -1961,7 +1979,11 @@ export const Recibo = definirEsquema(
         },
         anulado: { ...booleano, description: 'Su pago se anuló (el recibo queda como historia)' },
         metodo: texto,
-        facturas: { ...lista(id), description: 'Facturas a las que se aplicó el pago' },
+        facturas: {
+            ...lista(ReciboFactura),
+            description:
+                'Lo que pagó: cada factura con su número, su descripción y lo que este pago le aplicó',
+        },
         facturas_no_fiscales: {
             ...lista(id),
             description: 'Las que este cobro dejó fuera de la SAT (sin DTE; ingreso a 4.3.01)',
@@ -1969,5 +1991,25 @@ export const Recibo = definirEsquema(
         emitido_por: nulable(id),
         emitido_por_nombre: nulable(texto),
         created_at: instante,
+    }),
+)
+
+/** B11: resumen de `GET /recibos` sobre todo el filtro (no solo la página). */
+export const ResumenRecibos = definirEsquema(
+    'ResumenRecibos',
+    objeto({
+        total_vigente: { ...Dinero, description: 'Suma de los recibos vigentes de todo el filtro' },
+        anulados: { ...Dinero, description: 'Suma de los recibos anulados (no entra en total_vigente)' },
+        cantidad: { ...entero, description: 'Recibos del filtro (todas las páginas), vigentes y anulados' },
+        cantidad_anulados: { ...entero, description: 'De cantidad, los anulados' },
+    }),
+)
+
+export const PaginaRecibos = definirEsquema(
+    'PaginaRecibos',
+    objeto({
+        data: lista(Recibo),
+        nextCursor: { type: ['string', 'null'] },
+        resumen: ResumenRecibos,
     }),
 )
