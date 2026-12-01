@@ -7,7 +7,7 @@ import {
     instanciaParaTraer,
 } from '#integraciones/equipos/smartolt_configuracion'
 import type { ContextoAccion } from '#shared/contexto'
-import { Conflicto, NoEncontrado, type ProblemaJson } from '#shared/errores'
+import { Conflicto, NoEncontrado, Problema, type ProblemaJson } from '#shared/errores'
 import { exigirEmpresaActivaDelContexto } from '#shared/empresa_activa'
 import { instanciaVisible, leerFilaInstancia } from '#integraciones/equipos/smartolt_instancias'
 import { paginar, type OpcionesPaginacion, type Pagina } from '#shared/paginacion'
@@ -274,9 +274,9 @@ export async function listarTraidas(
     opciones: OpcionesPaginacion,
     simular: (traida: FilaTraida) => Promise<{ deshacibles: number; conservados: Array<{ motivo: string }> }>,
 ): Promise<Pagina<ResumenTraida>> {
-    await instanciaParaTraer(ctx, instanciaId).catch(async (error) => {
+    await instanciaParaTraer(ctx, instanciaId).catch((error: unknown) => {
         // el token ilegible no impide ver el historial
-        if ((error as { status?: number }).status === 404) throw error
+        if (!(error instanceof Problema) || !error.tipo.endsWith(':token_ilegible')) throw error
     })
     const ultima = await ultimaTraida(instanciaId)
     const pagina = await paginar(db.from(TABLA_TRAIDAS).where('instancia_id', instanciaId), opciones, {
