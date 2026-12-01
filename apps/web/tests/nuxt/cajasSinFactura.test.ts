@@ -21,7 +21,7 @@ function factura(extra: Partial<Factura>): Factura {
     return {
         id: 1, empresa_id: 1, cliente_id: 1, servicio_id: 1, periodo: '2026-10-01', clave_unica: '1-1', emitida_en: '2026-10-01T14:00:00.000Z', vence_en: '2026-10-10',
         estado: 'vencida', subtotal: '250.00', iva: '0.00', total: '250.00', pagado: '0.00', fel_uuid: null, fel_serie: null, fel_numero: null, fel_estado: null,
-        fel_modo: 'obligatoria', fel_accion: 'al_cobrar', no_fiscal: null, recibo_numero: null, tipo: 'servicio', factura_origen_id: null, vencida_en: null,
+        fel_modo: 'obligatoria', fel_accion: 'al_cobrar', no_fiscal: null, recibo_numero: null, recibo_anulado_numero: null, abonos: [], tipo: 'servicio', factura_origen_id: null, vencida_en: null,
         version: 1, created_at: '2026-10-01T14:00:00.000Z', updated_at: '2026-10-01T14:00:00.000Z', ...extra,
     }
 }
@@ -84,7 +84,31 @@ describe('caja sin factura y recibo de pago (B11)', () => {
         expect(numeroSinSat({ no_fiscal: null })).toBeNull()
         expect(etiquetaPagadaConRecibo({ estado: 'pagada', recibo_numero: 128 })).toBe('Pagada · Recibo #128')
         expect(etiquetaPagadaConRecibo({ estado: 'vencida', recibo_numero: 128 })).toBeNull()
-        expect(lineasRecibo({ facturas: [{ factura_id: 809, numero: '#809', descripcion: 'Mensualidad septiembre de 2026', monto: '200.00' }] })).toEqual([{ facturaId: 809, descripcion: 'Mensualidad septiembre de 2026', numero: '#809', monto: '200.00' }])
+        // (h): bajo cada línea, «S-000412 · Fibra 50»; sin servicio, el número de la factura.
+        expect(lineasRecibo({ facturas: [
+            { factura_id: 809, numero: '#809', descripcion: 'Mensualidad septiembre de 2026', monto: '200.00', servicio_codigo: 'S-000412', servicio_descripcion: 'Fibra 50' },
+            { factura_id: 810, numero: '#810', descripcion: 'Instalación', monto: '50.00', servicio_codigo: null, servicio_descripcion: null },
+        ] })).toEqual([
+            { facturaId: 809, descripcion: 'Mensualidad septiembre de 2026', numero: '#809', detalle: 'S-000412 · Fibra 50', monto: '200.00' },
+            { facturaId: 810, descripcion: 'Instalación', numero: '#810', detalle: '#810', monto: '50.00' },
+        ])
+        // (f): «Pendiente · Recibo #122 anulado» solo sin recibo vigente y con la factura debiéndose.
+        expect(etiquetaReciboAnulado({ recibo_numero: null, recibo_anulado_numero: 122 }, 'emitida')).toBe('Pendiente · Recibo #122 anulado')
+        expect(etiquetaReciboAnulado({ recibo_numero: null, recibo_anulado_numero: 122 }, 'vencida')).toBe('Vencida · Recibo #122 anulado')
+        expect(etiquetaReciboAnulado({ recibo_numero: 128, recibo_anulado_numero: 122 }, 'pagada')).toBeNull()
+        expect(etiquetaReciboAnulado({ recibo_numero: null, recibo_anulado_numero: 122 }, 'pagada')).toBeNull()
+        expect(etiquetaReciboAnulado({ recibo_numero: null, recibo_anulado_numero: null }, 'emitida')).toBeNull()
+        // (d): «abonó Q 100.00 el 12 oct en Caja Central», fecha en hora de Guatemala (UTC-6).
+        const ahora = new Date('2026-11-30T18:00:00Z')
+        const abono = { pago_id: 1, monto: '100.00', fecha: '2026-10-13T03:00:00.000Z', caja_id: 1, caja_nombre: 'Caja Central' }
+        expect(textoAbono({ pagado: '100.00', abonos: [abono] }, ahora)).toBe('abonó Q 100.00 el 12 oct en Caja Central')
+        expect(textoAbono({ pagado: '150.00', abonos: [{ ...abono, caja_id: null, caja_nombre: null, fecha: '2026-10-01T15:00:00.000Z' }, { ...abono, pago_id: 2, monto: '50.00' }] }, ahora))
+            .toBe('abonó Q 150.00 en 2 pagos, el último el 12 oct en Caja Central')
+        expect(textoAbono({ pagado: '100.00', abonos: [{ ...abono, caja_id: null, caja_nombre: null }] }, ahora)).toBe('abonó Q 100.00 el 12 oct')
+        expect(textoAbono({ pagado: '100.00' }, ahora)).toBe('abonó Q 100.00')
+        // (e): «Cerrada · ayer 18:10».
+        expect(textoCajaCerrada({ ultimo_cierre: '2026-11-30T00:10:00.000Z' }, ahora)).toBe('Cerrada · ayer 18:10')
+        expect(textoCajaCerrada({ ultimo_cierre: null }, ahora)).toBe('Cerrada')
         expect(rangoRecibos([{ numero: 3 }, { numero: 1 }, { numero: 2 }])).toEqual({ desde: 1, hasta: 3, sinSaltos: true })
         expect(rangoRecibos([{ numero: 5 }, { numero: 1 }])?.sinSaltos).toBe(false)
         // Decisión 10: al marcarla sin factura se sugiere «Solo estas personas» con la cajera.
@@ -182,6 +206,9 @@ describe('caja sin factura y recibo de pago (B11)', () => {
         document.querySelector<HTMLButtonElement>('[data-prueba="caja-factura"] button[value="sin"], [data-prueba="caja-factura"] [value="sin"]')?.click()
         await esperar(() => expect(document.querySelector('[data-prueba="caja-personas"]')).not.toBeNull())
         await esperar(() => expect(document.querySelector('[data-prueba="aviso-fel"]')?.textContent).toContain('tiene la factura electrónica obligatoria'))
+        // (g) decisión 3: ArgosNet tiene servicios con «certificar al emitir» (plantilla de empresas).
+        expect(mixco.certifica_al_emitir).toBe(true)
+        expect(document.querySelector('[data-prueba="aviso-al-emitir"]')?.textContent).toBe('Esta empresa certifica sus facturas al emitirlas, así que esta caja solo cobra cargos que no se facturan.')
         document.querySelector('#form-configurar-caja')?.dispatchEvent(new Event('submit'))
         await esperar(() => expect(document.querySelector('[data-prueba="confirmar-sin-factura"]')).not.toBeNull())
         document.querySelector<HTMLButtonElement>('[data-prueba="confirmar-sin-factura-si"]')?.click()
@@ -193,6 +220,8 @@ describe('caja sin factura y recibo de pago (B11)', () => {
         // Juan Carlos Ramírez (cliente 2): septiembre ya tiene un abono en una caja con factura.
         const septiembre = bd.facturas.find(f => f.id === 209)!
         septiembre.pagado = '50.00'
+        const base = bd.pagos.find(p => p.estado === 'registrado')!
+        bd.pagos.push({ ...structuredClone(base), id: 9901, cliente_id: 2, monto: '50.00', caja_id: 1, aplicaciones: [{ factura_id: 209, monto: '50.00' }], created_at: '2026-10-12T16:00:00.000Z' })
         sesionFixture('fixture-cajero')
         useUsuarioActual().value = meCajero
         await flushPromises()
@@ -204,6 +233,8 @@ describe('caja sin factura y recibo de pago (B11)', () => {
         expect(vista.get('[data-prueba="aviso-caja-sin-factura"]').text()).toContain('Esta caja no da factura.')
         expect(vista.get('[data-factura="209"]').attributes('data-no-cobrable')).toBe('abono_con_factura')
         expect(vista.get('[data-factura="209"]').text()).toContain('No se puede cobrar aquí')
+        // (d): fecha y caja del abono, como el tablero.
+        expect(vista.get('[data-factura="209"]').text()).toContain('abonó Q 50.00 el 12 oct en Caja Central')
         expect(vista.find('[data-factura="210"]').attributes('data-no-cobrable')).toBeUndefined()
         expect(vista.get('[data-prueba="cobrables-aqui"]').text()).toBe('1 de 2 se pueden cobrar aquí')
         expect(vista.get('[data-prueba="cobrar"]').text()).toContain('y dar recibo')
@@ -215,6 +246,13 @@ describe('caja sin factura y recibo de pago (B11)', () => {
         expect(vista.get('[data-prueba="recibo-titulo"]').text()).toBe('Cobro registrado · Recibo #2')
         expect(vista.get('[data-prueba="recibo-no-fiscal"]').text()).toContain('RECIBO DE PAGO N.º 2')
         expect(vista.get('[data-prueba="recibo-no-fiscal"]').text()).toContain('NO ES FACTURA')
+        // (h): código del cliente y «S-000412 · Fibra 50» bajo cada línea, sin leer cada factura.
+        const recibo = bd.recibos.find(r => r.pago_id === 5810)!
+        const [linea] = recibo.facturas
+        expect(recibo.cliente_codigo).toMatch(/^C-\d{6}$/)
+        expect(linea?.servicio_codigo).toMatch(/^S-\d{6}$/)
+        expect(vista.get('[data-prueba="recibo-no-fiscal"]').text()).toContain(recibo.cliente_codigo!)
+        expect(vista.get('[data-prueba="recibo-no-fiscal"]').text()).toContain(`${linea!.servicio_codigo} · ${linea!.servicio_descripcion}`)
 
         const anulado = await montar(PaginaRecibo, { route: '/recibos/pago/5611?formato=carta' })
         await esperar(() => expect(anulado.find('[data-prueba="sello-anulado"]').exists()).toBe(true))
@@ -231,6 +269,29 @@ describe('caja sin factura y recibo de pago (B11)', () => {
         expect(vista.text()).toContain('Sin factura SAT')
         expect(vista.text()).not.toContain('Por certificar · Recibo')
         expect(vista.find('[data-prueba="nota-recibo"]').exists()).toBe(true)
+    })
+
+    it('pantalla: la factura del recibo anulado dice «Vencida · Recibo #3 anulado»', async () => {
+        expect(bd.facturas.find(f => f.id === 610)).toMatchObject({ recibo_numero: null, recibo_anulado_numero: 3 })
+        const vista = await montar(PaginaFacturas, { route: '/facturas?cliente=5' })
+        await esperar(() => expect(vista.findAll('[data-prueba="recibo-anulado"]').length).toBeGreaterThan(0))
+        const textos = vista.findAll('[data-prueba="recibo-anulado"]').map(b => b.text())
+        expect(textos.some(t => /^(Pendiente|Vencida) · Recibo #3 anulado$/.test(t))).toBe(true)
+    })
+
+    it('API: las cajas traen su último cierre y si la empresa certifica al emitir; la factura, sus abonos', async () => {
+        const cajas = await useCajas().listar()
+        expect(cajas.ok).toBe(true)
+        if (!cajas.ok) {
+            return
+        }
+        for (const caja of cajas.data) {
+            expect(typeof caja.certifica_al_emitir).toBe('boolean')
+            expect(caja.ultimo_cierre === null || typeof caja.ultimo_cierre === 'string').toBe(true)
+        }
+        expect(cajas.data.some(c => typeof c.ultimo_cierre === 'string')).toBe(true)
+        const factura = await useFacturas().ver(809)
+        expect(factura.ok && factura.data.abonos).toEqual([expect.objectContaining({ pago_id: 5809, caja_id: CAJA_SIN_FACTURA_ID, caja_nombre: 'Ventanilla interna' })])
     })
 
     it('pantalla: el reporte muestra los recibos, tacha el anulado y suma sin él', async () => {

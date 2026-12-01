@@ -824,7 +824,7 @@ export const VariableDocumento = definirEsquema(
 const TipoDocumento = {
     ...enumerado(['aviso_cobro', 'nota_credito', 'recibo_cobro']),
     description:
-        'aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (recibo de un cobro de caja)',
+        'aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (comprobante de cobro)',
 }
 
 const FormatoDocumento = {

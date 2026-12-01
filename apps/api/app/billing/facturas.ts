@@ -218,6 +218,10 @@ export interface FacturaFila {
     no_fiscal?: 'caja_sin_factura' | 'cargo_no_facturable' | null
     /** B11: número del último recibo no fiscal vigente de un pago aplicado (o null) */
     recibo_numero?: number | null
+    /** B11: número del último recibo no fiscal anulado de un pago que tocó la factura (o null) */
+    recibo_anulado_numero?: number | null
+    /** B11: abonos vigentes (pagos no anulados aplicados), del más antiguo al más reciente */
+    abonos?: AbonoFactura[]
     /** aviso de cobro: su IVA está en 2.1.11 hasta certificarse (§10.1) */
     aviso_cobro?: boolean
     certificar_al?: 'emitir' | 'pagar' | 'nunca' | null
@@ -238,6 +242,15 @@ export interface FacturaFila {
     version: number
     created_at: Date
     updated_at: Date
+}
+
+/** Un abono vigente de la factura: lo que un pago le aplicó, cuándo y en qué caja. */
+export interface AbonoFactura {
+    pago_id: number
+    monto: string
+    fecha: string
+    caja_id: number | null
+    caja_nombre: string | null
 }
 
 export function columnasFactura(cliente: QueryClientContract, alias = 'f') {
@@ -283,6 +296,20 @@ export function columnasFactura(cliente: QueryClientContract, alias = 'f') {
             `(select r.numero from billing.recibos r join billing.pagos_aplicaciones pa on pa.pago_id = r.pago_id
                join billing.pagos p on p.id = r.pago_id
               where pa.factura_id = ${alias}.id and p.estado <> 'anulado' order by r.id desc limit 1) as recibo_numero`,
+        ),
+        cliente.raw(
+            `(select r.numero from billing.recibos r join billing.pagos_aplicaciones pa on pa.pago_id = r.pago_id
+               join billing.pagos p on p.id = r.pago_id
+              where pa.factura_id = ${alias}.id and p.estado = 'anulado' order by r.id desc limit 1) as recibo_anulado_numero`,
+        ),
+        cliente.raw(
+            `coalesce((select json_agg(json_build_object('pago_id', x.pago_id, 'monto', x.monto::text,
+                    'fecha', x.fecha, 'caja_id', x.caja_id, 'caja_nombre', x.caja_nombre) order by x.pago_id)
+               from (select p.id as pago_id, sum(pa.monto) as monto, to_char(p.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as fecha, p.caja_id,
+                            (select cj.nombre from ledger.cajas cj where cj.id = p.caja_id) as caja_nombre
+                       from billing.pagos_aplicaciones pa join billing.pagos p on p.id = pa.pago_id
+                      where pa.factura_id = ${alias}.id and p.estado <> 'anulado'
+                      group by p.id, p.created_at, p.caja_id) x), '[]'::json) as abonos`,
         ),
         c('aviso_cobro'),
         c('certificar_al'),

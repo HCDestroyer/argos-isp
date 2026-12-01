@@ -57,7 +57,7 @@ Se llega desde **Facturación → Facturas**.
 
 ### Pagada con recibo («Pagada · Recibo #N»)
 
-Una factura cobrada completa en una **caja sin factura**, o un **cargo que no se factura**, no va a la SAT: en **Estado** dice «Pagada · Recibo #N» y en **Número** «Sin factura SAT» o «No se factura», nunca «por certificar». En la vista rápida, «Factura electrónica» dice «No va a la SAT», «Recibo» enlaza al recibo de pago y **Imprimir** imprime el recibo (carta o 80 mm). En la factura, «Factura electrónica» explica que no se certifica, el pago aplicado enlaza a su «Recibo #N» y el panel de imprimir muestra el recibo. Si se anula el pago, la factura vuelve a «Pendiente» y el recibo queda «Anulado».
+Una factura cobrada completa en una **caja sin factura**, o un **cargo que no se factura**, no va a la SAT: en **Estado** dice «Pagada · Recibo #N» y en **Número** «Sin factura SAT» o «No se factura», nunca «por certificar». En la vista rápida, «Factura electrónica» dice «No va a la SAT», «Recibo» enlaza al recibo de pago y **Imprimir** imprime el recibo (carta o 80 mm). En la factura, «Factura electrónica» explica que no se certifica, el pago aplicado enlaza a su «Recibo #N» y el panel de imprimir muestra el recibo. Si se anula el pago, la factura vuelve a «Pendiente» (en el estado dice «Pendiente · Recibo #N anulado», o «Vencida · …» si ya venció) y el recibo queda «Anulado».
 
 ### Un cargo que no se factura (Nueva factura)
 
