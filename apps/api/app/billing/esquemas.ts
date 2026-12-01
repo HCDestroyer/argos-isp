@@ -358,6 +358,18 @@ export const RetencionFacturaPendiente = definirEsquema(
     }),
 )
 
+/** B11: un abono vigente de la factura («abonó Q 100.00 el 12 oct en Caja Central»). */
+export const AbonoFactura = definirEsquema(
+    'AbonoFactura',
+    objeto({
+        pago_id: id,
+        monto: { ...Dinero, description: 'Lo que este pago le aplicó a la factura' },
+        fecha: { ...instante, description: 'Cuándo se registró el pago (UTC)' },
+        caja_id: nulable(id),
+        caja_nombre: { ...nulable(texto), description: 'Caja donde se cobró (null si no fue en caja)' },
+    }),
+)
+
 export const Factura = definirEsquema(
     'Factura',
     objeto(
@@ -422,6 +434,16 @@ export const Factura = definirEsquema(
                 ...nulable(entero),
                 description:
                     'B11: número del recibo de pago vigente de un pago aplicado (o null; el panel dice «Pagada · Recibo #N»)',
+            },
+            recibo_anulado_numero: {
+                ...nulable(entero),
+                description:
+                    'B11: número del último recibo de pago anulado de un pago que tocó la factura (o null); el panel dice «Pendiente · Recibo #122 anulado»',
+            },
+            abonos: {
+                ...lista(AbonoFactura),
+                description:
+                    'B11: abonos vigentes (pagos no anulados aplicados), del más antiguo al más reciente: monto, fecha UTC y caja',
             },
             certificar_al: nulable(enumerado(['emitir', 'pagar', 'nunca'])),
             tipo_dte: { ...nulable(texto), description: 'FACT, FPEQ… (null sin FEL)' },
@@ -513,6 +535,8 @@ export const Factura = definirEsquema(
             'tipo_dte',
             'no_fiscal',
             'recibo_numero',
+            'recibo_anulado_numero',
+            'abonos',
         ],
     ),
 )
@@ -1993,6 +2017,14 @@ export const ReciboFactura = definirEsquema(
         },
         descripcion: { ...texto, description: 'Conceptos de sus líneas, separados por « · »' },
         monto: { ...Dinero, description: 'Lo que este pago le aplicó (no el total de la factura)' },
+        servicio_codigo: {
+            ...nulable(texto),
+            description: 'Código del servicio de la factura («S-000412»); null en facturas sin servicio',
+        },
+        servicio_descripcion: {
+            ...nulable(texto),
+            description: 'Plan del servicio («Fibra 50»); el panel imprime «S-000412 · Fibra 50»',
+        },
     }),
 )
 
@@ -2014,6 +2046,7 @@ export const Recibo = definirEsquema(
         caja_nombre: nulable(texto),
         cliente_id: id,
         cliente_nombre: nulable(texto),
+        cliente_codigo: { ...nulable(texto), description: 'Código del cliente (`C-000123`)' },
         monto: Dinero,
         motivo: {
             ...enumerado(['caja_sin_factura', 'cargo_no_facturable']),

@@ -111670,6 +111670,45 @@
           }
         }
       },
+      "AbonoFactura": {
+        "type": "object",
+        "required": [
+          "pago_id",
+          "monto",
+          "fecha",
+          "caja_id",
+          "caja_nombre"
+        ],
+        "properties": {
+          "pago_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "monto": {
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Lo que este pago le aplicó a la factura"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Cuándo se registró el pago (UTC)"
+          },
+          "caja_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "caja_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Caja donde se cobró (null si no fue en caja)"
+          }
+        }
+      },
       "AccesosRapidos": {
         "type": "object",
         "required": [
@@ -118658,6 +118697,18 @@
               "null"
             ],
             "description": "B11: aviso de una caja sin factura en una empresa con FEL obligatoria: «Lo que se cobre en esta caja no va a la SAT: el cliente recibe un recibo, no una factura.» Si la empresa certifica al emitir, agrega que la caja solo cobra cargos que no se facturan. null en las demás"
+          },
+          "certifica_al_emitir": {
+            "type": "boolean",
+            "description": "B11: la empresa certifica sus facturas al emitirlas (algún servicio vigente con certificar_al = emitir). Entonces una caja sin factura solo cobra cargos que no se facturan; es la misma regla que agrega ese texto a aviso_sin_factura"
+          },
+          "ultimo_cierre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "B11: fin (UTC) del último turno cerrado de la caja; null si nunca se cerró"
           },
           "fondo_fijo_efectivo": {
             "$ref": "#/components/schemas/Dinero",
@@ -134353,6 +134404,20 @@
             ],
             "description": "B11: número del recibo de pago vigente de un pago aplicado (o null; el panel dice «Pagada · Recibo #N»)"
           },
+          "recibo_anulado_numero": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "B11: número del último recibo de pago anulado de un pago que tocó la factura (o null); el panel dice «Pendiente · Recibo #122 anulado»"
+          },
+          "abonos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AbonoFactura"
+            },
+            "description": "B11: abonos vigentes (pagos no anulados aplicados), del más antiguo al más reciente: monto, fecha UTC y caja"
+          },
           "certificar_al": {
             "type": [
               "string",
@@ -147255,7 +147320,7 @@
               "nota_credito",
               "recibo_cobro"
             ],
-            "description": "aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (recibo de un cobro de caja)"
+            "description": "aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (comprobante de cobro)"
           },
           "nombre": {
             "type": "string",
@@ -147321,7 +147386,7 @@
               "nota_credito",
               "recibo_cobro"
             ],
-            "description": "aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (recibo de un cobro de caja)"
+            "description": "aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (comprobante de cobro)"
           },
           "formato": {
             "type": "string",
@@ -147368,7 +147433,7 @@
               "nota_credito",
               "recibo_cobro"
             ],
-            "description": "aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (recibo de un cobro de caja)"
+            "description": "aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (comprobante de cobro)"
           },
           "nombre": {
             "type": "string",
@@ -152910,6 +152975,7 @@
           "caja_nombre",
           "cliente_id",
           "cliente_nombre",
+          "cliente_codigo",
           "monto",
           "motivo",
           "anulado",
@@ -152959,6 +153025,13 @@
               "string",
               "null"
             ]
+          },
+          "cliente_codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código del cliente (`C-000123`)"
           },
           "monto": {
             "$ref": "#/components/schemas/Dinero"
@@ -153018,7 +153091,9 @@
           "factura_id",
           "numero",
           "descripcion",
-          "monto"
+          "monto",
+          "servicio_codigo",
+          "servicio_descripcion"
         ],
         "properties": {
           "factura_id": {
@@ -153036,6 +153111,20 @@
           "monto": {
             "$ref": "#/components/schemas/Dinero",
             "description": "Lo que este pago le aplicó (no el total de la factura)"
+          },
+          "servicio_codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código del servicio de la factura («S-000412»); null en facturas sin servicio"
+          },
+          "servicio_descripcion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Plan del servicio («Fibra 50»); el panel imprime «S-000412 · Fibra 50»"
           }
         }
       },

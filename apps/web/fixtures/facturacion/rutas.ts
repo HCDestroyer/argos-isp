@@ -26,7 +26,8 @@ import { dinero, estadoFactura } from './datos'
 import { notasDeFactura, rutasNotasCredito } from './notasCredito'
 import { extrasDetalle } from './detalle'
 import { accionFelDe, anularConFel, rutasFel } from '../fel/rutas'
-import { anularReciboDe, cajasVisibles, emitirReciboSiToca, exigirSinPagoMixto } from '../cajas/recibos'
+import { anularReciboDe, cajasVisibles, conDatosB11, emitirReciboSiToca, exigirSinPagoMixto } from '../cajas/recibos'
+import { certificaAlEmitir, ultimoCierre } from '../cajas/efectivo'
 
 type Factura = Schema<'Factura'>
 type FacturaDetalle = Schema<'FacturaDetalle'>
@@ -88,7 +89,7 @@ function detalle(factura: Factura): FacturaDetalle {
     const lineasCargo = bd.lineasCargoUnico[factura.id]
     if (factura.cargo_unico && lineasCargo) {
         return {
-            ...factura,
+            ...conDatosB11(factura),
             ...accionFelDe(factura),
             acreditado: factura.acreditado ?? '0.00',
             notas_credito: notasDeFactura(factura.id),
@@ -98,7 +99,7 @@ function detalle(factura: Factura): FacturaDetalle {
         }
     }
     return {
-        ...factura,
+        ...conDatosB11(factura),
         ...accionFelDe(factura),
         acreditado: factura.acreditado ?? '0.00',
         notas_credito: notasDeFactura(factura.id),
@@ -624,7 +625,7 @@ export const rutasFacturacion: RutasFixture = {
             .filter(f => !periodo || f.periodo === periodo)
             .filter(f => !tipo || (f.tipo ?? 'servicio') === tipo)
             .sort((a, b) => b.id - a.id)
-        return { status: 200, cuerpo: paginar(filas.map(f => ({ ...f, ...accionFelDe(f) })), solicitud) }
+        return { status: 200, cuerpo: paginar(filas.map(f => ({ ...conDatosB11(f), ...accionFelDe(f) })), solicitud) }
     }),
 
     'GET /api/v1/facturas/:id': conPermiso('facturas.ver', (solicitud) => {
@@ -700,5 +701,10 @@ export const rutasFacturacion: RutasFixture = {
         return pago ? { status: 200, cuerpo: pago } : noEncontrado('el pago')
     }),
 
-    'GET /api/v1/cajas': conPermiso('cajas.ver', solicitud => ({ status: 200, cuerpo: cajasVisibles(deLaEmpresa(bd.cajas, solicitud), solicitud) })),
+    // Como `listarCajas` (A3, B11): `certifica_al_emitir` y `ultimo_cierre` se leen al listar.
+    'GET /api/v1/cajas': conPermiso('cajas.ver', solicitud => ({
+        status: 200,
+        cuerpo: cajasVisibles(deLaEmpresa(bd.cajas, solicitud), solicitud)
+            .map(c => ({ ...c, certifica_al_emitir: certificaAlEmitir(c.empresa_id), ultimo_cierre: ultimoCierre(c.id) })),
+    })),
 }

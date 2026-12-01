@@ -253,7 +253,7 @@ export const rutasDocumentos: RutasFixture = {
 
     'GET /api/v1/documentos/recibo-cobro/:cobroId': conPermiso('pagos.ver', (solicitud) => {
         const cobro = bd.cobros.find(c => c.id === Number(solicitud.params.cobroId))
-        return cobro ? pdfCon('recibo_cobro', solicitud.query, `Recibo de cobro ${cobro.id}`) : noEncontrado('el cobro')
+        return cobro ? pdfCon('recibo_cobro', solicitud.query, `Comprobante de cobro ${cobro.id}`) : noEncontrado('el cobro')
     }),
 
     'GET /api/v1/plantillas-documentos': conPermiso('documentos.ver', (solicitud) => {

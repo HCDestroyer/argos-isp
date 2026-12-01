@@ -17,6 +17,22 @@ type Egreso = Schema<'Egreso'>
 
 const MONTO = /^\d{1,12}(\.\d{1,2})?$/
 
+/**
+ * Como `SQL_CERTIFICA_AL_EMITIR` (A3): algún servicio no retirado de la empresa con `certificar_al =
+ * emitir` efectivo (la excepción del servicio o, sin ella, su plantilla).
+ */
+export function certificaAlEmitir(empresaId: number | null | undefined, datos: Pick<BaseFixtures, 'servicios' | 'plantillas'> = bd): boolean {
+    return datos.servicios.some(s => (s.empresa_id ?? 1) === (empresaId ?? 1)
+        && s.estado !== 'retirado'
+        && (s.excepciones?.certificar_al ?? datos.plantillas.find(p => p.id === s.plantilla_facturacion_id)?.certificar_al) === 'emitir')
+}
+
+/** Como `ultimo_cierre` de `listarCajas` (A3, B11): fin del último turno cerrado de la caja, o null. */
+export function ultimoCierre(cajaId: number, datos: Pick<BaseFixtures, 'turnos'> = bd): string | null {
+    const cierres = datos.turnos.filter(t => t.caja_id === cajaId && t.cerrado_en).map(t => t.cerrado_en as string).sort()
+    return cierres.at(-1) ?? null
+}
+
 /** La caja chica de la semilla: «Caja chica Central», de la empresa 1, con Ana como encargada. */
 export const CAJA_CHICA_ID = 5
 const CUENTA_CAJA_CHICA_ID = 95
@@ -132,6 +148,8 @@ export function sembrarEfectivo(datos: BaseFixtures): void {
         caja.fondo_fijo_efectivo ??= AJUSTES_FABRICA.fondo_cobros
         caja.usuarios ??= []
         caja.aviso_sin_factura ??= null
+        caja.certifica_al_emitir ??= certificaAlEmitir(caja.empresa_id, datos)
+        caja.ultimo_cierre ??= ultimoCierre(caja.id, datos)
     }
     datos.cajas.push({
         id: CAJA_CHICA_ID,
@@ -149,6 +167,8 @@ export function sembrarEfectivo(datos: BaseFixtures): void {
         fiscal: true,
         usuarios: [],
         aviso_sin_factura: null,
+        certifica_al_emitir: certificaAlEmitir(1, datos),
+        ultimo_cierre: null,
         fondo_fijo_efectivo: '2000.00',
         version: 1,
         created_at: momento,

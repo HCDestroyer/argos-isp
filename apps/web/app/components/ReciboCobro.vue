@@ -3,7 +3,7 @@ import type { Problem, Schema } from '@argosisp/contracts'
 import Decimal from 'decimal.js'
 
 /**
- * Recibo de un cobro repartido (`GET /cobros/:id`, A3): un pago por empresa, cada sección con la
+ * Comprobante de un cobro repartido (`GET /cobros/:id`, A3): un pago por empresa, cada sección con la
  * marca y los datos fiscales de su empresa (nombre comercial, razón social, NIT y dirección) y las
  * facturas que pagó. ArgosIsp solo va en el pie. Se imprime como el ticket de 80 mm.
  */

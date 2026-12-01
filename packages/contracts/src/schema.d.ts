@@ -15178,6 +15178,19 @@ export interface components {
                 perfil_por_servidor: boolean;
             };
         };
+        AbonoFactura: {
+            pago_id: number;
+            /** @description Lo que este pago le aplicó a la factura */
+            monto: components["schemas"]["Dinero"];
+            /**
+             * Format: date-time
+             * @description Cuándo se registró el pago (UTC)
+             */
+            fecha: string;
+            caja_id: number | null;
+            /** @description Caja donde se cobró (null si no fue en caja) */
+            caja_nombre: string | null;
+        };
         AccesosRapidos: {
             /** @description Ids de sección del panel, en orden */
             secciones: string[];
@@ -16958,6 +16971,13 @@ export interface components {
             usuarios?: number[];
             /** @description B11: aviso de una caja sin factura en una empresa con FEL obligatoria: «Lo que se cobre en esta caja no va a la SAT: el cliente recibe un recibo, no una factura.» Si la empresa certifica al emitir, agrega que la caja solo cobra cargos que no se facturan. null en las demás */
             aviso_sin_factura?: string | null;
+            /** @description B11: la empresa certifica sus facturas al emitirlas (algún servicio vigente con certificar_al = emitir). Entonces una caja sin factura solo cobra cargos que no se facturan; es la misma regla que agrega ese texto a aviso_sin_factura */
+            certifica_al_emitir?: boolean;
+            /**
+             * Format: date-time
+             * @description B11: fin (UTC) del último turno cerrado de la caja; null si nunca se cerró
+             */
+            ultimo_cierre?: string | null;
             /** @description Fondo con el que abre la caja (el propio o el fondo de cambio de la empresa) */
             fondo_fijo_efectivo?: components["schemas"]["Dinero"];
             /** @description Control optimista: envíala al editar */
@@ -20975,6 +20995,10 @@ export interface components {
             no_fiscal?: "caja_sin_factura" | "cargo_no_facturable" | null;
             /** @description B11: número del recibo de pago vigente de un pago aplicado (o null; el panel dice «Pagada · Recibo #N») */
             recibo_numero?: number | null;
+            /** @description B11: número del último recibo de pago anulado de un pago que tocó la factura (o null); el panel dice «Pendiente · Recibo #122 anulado» */
+            recibo_anulado_numero?: number | null;
+            /** @description B11: abonos vigentes (pagos no anulados aplicados), del más antiguo al más reciente: monto, fecha UTC y caja */
+            abonos?: components["schemas"]["AbonoFactura"][];
             /** @enum {string|null} */
             certificar_al?: "emitir" | "pagar" | "nunca" | null;
             /** @description FACT, FPEQ… (null sin FEL) */
@@ -24086,7 +24110,7 @@ export interface components {
             /** @description null: la de fábrica en carta, porque el tipo aún no tiene predeterminada guardada */
             id: number | null;
             /**
-             * @description aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (recibo de un cobro de caja)
+             * @description aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (comprobante de cobro)
              * @enum {string}
              */
             tipo: "aviso_cobro" | "nota_credito" | "recibo_cobro";
@@ -24113,7 +24137,7 @@ export interface components {
         };
         PlantillaDocumentoFabrica: {
             /**
-             * @description aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (recibo de un cobro de caja)
+             * @description aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (comprobante de cobro)
              * @enum {string}
              */
             tipo: "aviso_cobro" | "nota_credito" | "recibo_cobro";
@@ -24129,7 +24153,7 @@ export interface components {
         PlantillaDocumentoResumen: {
             id: number;
             /**
-             * @description aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (recibo de un cobro de caja)
+             * @description aviso_cobro (también la factura FEL), nota_credito (también la NCRE) o recibo_cobro (comprobante de cobro)
              * @enum {string}
              */
             tipo: "aviso_cobro" | "nota_credito" | "recibo_cobro";
@@ -25626,6 +25650,8 @@ export interface components {
             caja_nombre: string | null;
             cliente_id: number;
             cliente_nombre: string | null;
+            /** @description Código del cliente (`C-000123`) */
+            cliente_codigo: string | null;
             monto: components["schemas"]["Dinero"];
             /**
              * @description Cobro en una caja sin factura, o cobro de un cargo no facturable
@@ -25652,6 +25678,10 @@ export interface components {
             descripcion: string;
             /** @description Lo que este pago le aplicó (no el total de la factura) */
             monto: components["schemas"]["Dinero"];
+            /** @description Código del servicio de la factura («S-000412»); null en facturas sin servicio */
+            servicio_codigo: string | null;
+            /** @description Plan del servicio («Fibra 50»); el panel imprime «S-000412 · Fibra 50» */
+            servicio_descripcion: string | null;
         };
         ReconciliacionEncolada: {
             router_id: number;
