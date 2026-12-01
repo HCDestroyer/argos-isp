@@ -171,6 +171,8 @@ export const PERMISOS = {
     'facturas.ver': 'Ver facturas',
     'facturas.generar': 'Generar facturas',
     'facturas.anular': 'Anular facturas',
+    'facturas.enviar':
+        'Enviar la factura, el aviso de cobro o el recibo al cliente (correo; WhatsApp por Iris cuando lo admita)',
     'facturas.nota_credito': 'Emitir notas de crédito (parcial o total) sobre el saldo de una factura',
     'facturas.anular_nota_credito':
         'Anular una nota de crédito cuya NCRE rechazó la SAT en definitivo (con el reverso de su asiento)',
@@ -194,6 +196,9 @@ export const PERMISOS = {
     'pagos.ver': 'Ver pagos',
     'pagos.registrar': 'Registrar pagos',
     'pagos.anular': 'Anular pagos',
+    'pagos.desaplicar':
+        'Sacar una parte de un pago de una factura y dejarla como saldo a favor del cliente (también al anular una factura pagada)',
+    'pagos.reasignar': 'Pasar una parte de un pago a otra factura del mismo cliente y empresa',
     'cajas.ver': 'Ver cajas y turnos',
     'cajas.crear': 'Crear cajas de una empresa (multiempresa: cada NIT tiene sus cajas)',
     'cajas.abrir': 'Abrir turno de caja',
@@ -635,6 +640,8 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'facturas.emitir_cargo_unico',
             // pedido del PM (19 nov): cobrar meses adelantados en caja; sin periodos anteriores
             'facturas.emitir_periodos',
+            // tablero PlanFacturaAcciones (PM, 30 nov 2026): el cajero ve Cobrar, Imprimir y Enviar
+            'facturas.enviar',
             'pagos.ver',
             // imprimir con otra plantilla (POS 80 mm): ver cuáles hay activas
             'documentos.ver',
@@ -874,6 +881,10 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'documentos.ver',
             'pagos.registrar',
             'pagos.anular',
+            // anular una factura pagada (PM, 30 nov 2026): saldo a favor, otra factura o anular el pago
+            'pagos.desaplicar',
+            'pagos.reasignar',
+            'facturas.enviar',
             'cajas.ver',
             'cajas.crear',
             'cajas.configurar_impresion',

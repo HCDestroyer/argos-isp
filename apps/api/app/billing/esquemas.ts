@@ -1,4 +1,6 @@
 import { ACCIONES_FEL, MODOS_FEL } from '#fiscal/fel/accion'
+import { ACCIONES_FACTURA, GRUPOS_ACCION } from '#billing/factura_acciones'
+import { PESTANAS_FACTURAS } from '#billing/facturas_filtros'
 import {
     Dinero,
     auditable,
@@ -673,6 +675,26 @@ export const FacturaAsiento = definirEsquema(
     }),
 )
 
+const DocumentoFactura = enumerado(['factura_sat', 'aviso_cobro', 'recibo', 'factura'])
+
+export const AccionFactura = definirEsquema(
+    'AccionFactura',
+    objeto({
+        accion: enumerado([...ACCIONES_FACTURA]),
+        grupo: {
+            ...enumerado([...GRUPOS_ACCION]),
+            description: 'principal (barra), corregir, documento y cuidado (menú «Más»)',
+        },
+        permiso: { ...texto, description: 'Permiso que la habilita (el usuario lo tiene)' },
+        permitida: booleano,
+        motivo: {
+            ...nulable(objeto({ codigo: texto, texto })),
+            description: 'Por qué no se puede (null si se puede): codigo estable y texto para la persona',
+        },
+        detalle: { ...nulable(texto), description: 'Si se puede: aclaración («hasta el 31 ene 2027»)' },
+    }),
+)
+
 export const FacturaDetalle = definirEsquema('FacturaDetalle', {
     allOf: [
         Factura,
@@ -699,8 +721,28 @@ export const FacturaDetalle = definirEsquema('FacturaDetalle', {
                     description:
                         'Tope vigente de la empresa para POST /pagos/:id/cerrar-diferencia (diferencia_cobro_tope); null sin localización',
                 },
+                acciones: {
+                    ...lista(AccionFactura),
+                    description:
+                        'Solo en GET /facturas/:id: qué puede hacer quien la ve y por qué no (tablero PlanFacturaAcciones). Lo que su rol no permite no aparece',
+                },
+                anulable_hasta: {
+                    ...nulable(fecha),
+                    description:
+                        'Solo en GET /facturas/:id: último día para anular el DTE en la SAT (null sin DTE certificado)',
+                },
+                nota_hasta: {
+                    ...nulable(fecha),
+                    description:
+                        'Solo en GET /facturas/:id: último día de la ventana de notas de crédito (null sin DTE certificado)',
+                },
+                documento: {
+                    ...DocumentoFactura,
+                    description:
+                        'Solo en GET /facturas/:id: lo que sale al imprimir o enviar (GET /facturas/:id/pdf): factura_sat, aviso_cobro, recibo o factura',
+                },
             },
-            ['notas_credito', 'emisor'],
+            ['notas_credito', 'emisor', 'acciones', 'anulable_hasta', 'nota_hasta', 'documento'],
         ),
     ],
 })
@@ -2011,5 +2053,161 @@ export const PaginaRecibos = definirEsquema(
         data: lista(Recibo),
         nextCursor: { type: ['string', 'null'] },
         resumen: ResumenRecibos,
+    }),
+)
+
+/*
+|--------------------------------------------------------------------------
+| Factura: lista con conteos, anular con pagos, enviar (PM, 30 nov 2026)
+|--------------------------------------------------------------------------
+*/
+
+export const PaginaFacturas = definirEsquema(
+    'PaginaFacturas',
+    objeto({
+        data: lista(Factura),
+        nextCursor: { type: ['string', 'null'] },
+        conteos: {
+            ...nulable(objeto(Object.fromEntries(PESTANAS_FACTURAS.map((p) => [p, entero])))),
+            description:
+                'Facturas por pestaña con los demás filtros (sin estado, pestana ni sat); solo en la primera página (null con cursor)',
+        },
+    }),
+)
+
+const ResumenAnulacion = objeto({
+    factura_id: id,
+    motivo: texto,
+    pagos: {
+        ...lista(
+            objeto({
+                pago_id: id,
+                metodo: texto,
+                monto_pago: Dinero,
+                aplicado: { ...Dinero, description: 'Lo que tenía aplicado a la factura y sus moras' },
+                modo: enumerado(['saldo_a_favor', 'otra_factura', 'anular_pago']),
+                a_factura: nulable(objeto({ factura_id: id, monto: Dinero })),
+                a_saldo_a_favor: Dinero,
+                pago_anulado: booleano,
+            }),
+        ),
+        description: 'Qué pasa con cada pago (vacío si no tenía)',
+    },
+    facturas: {
+        ...lista(
+            objeto({
+                factura_id: id,
+                estado_antes: texto,
+                estado_despues: texto,
+                saldo_antes: Dinero,
+                saldo_despues: Dinero,
+            }),
+        ),
+        description: 'Facturas del cliente en la empresa que cambian de estado o de saldo',
+    },
+    sat: objeto({
+        camino: {
+            ...enumerado(['sin_dte', 'descartar_dte', 'anulacion_sat', 'nota_credito']),
+            description:
+                'sin_dte (no está en la SAT), descartar_dte (DTE en cola que no sale), anulacion_sat (se pide al certificador: dos pasos) o nota_credito (fuera de plazo: NCRE por el total)',
+        },
+        resultado: enumerado(['anulada', 'esperando_confirmacion', 'acreditada']),
+        dte_id: nulable(id),
+        anulable_hasta: nulable(fecha),
+        nota_hasta: nulable(fecha),
+        nota_credito: nulable(objeto({ id, monto: Dinero })),
+    }),
+    servicio: nulable(objeto({ servicio_id: id, de: texto, a: texto, cambiado: booleano })),
+    cliente: objeto({
+        cliente_id: id,
+        saldo_antes: Dinero,
+        saldo_despues: Dinero,
+        saldo_a_favor_antes: Dinero,
+        saldo_a_favor_despues: Dinero,
+    }),
+    asientos: {
+        ...lista(objeto({ id, origen_tipo: texto, descripcion: texto })),
+        description: 'Asientos que deja (en la simulación, los que dejaría; sus ids no existen)',
+    },
+})
+
+export const FacturaAnulada = definirEsquema('FacturaAnulada', {
+    allOf: [Factura, objeto({ anulacion: ResumenAnulacion })],
+})
+
+export const SimulacionAnulacion = definirEsquema(
+    'SimulacionAnulacion',
+    objeto({
+        simulacion: { type: 'boolean', const: true },
+        factura: { ...Factura, description: 'Cómo quedaría la factura' },
+        anulacion: ResumenAnulacion,
+        pagos_aplicados: {
+            ...lista(
+                objeto({
+                    pago_id: id,
+                    factura_id: id,
+                    monto: Dinero,
+                    pago_monto: Dinero,
+                    metodo: texto,
+                    cliente_id: id,
+                }),
+            ),
+            description: 'Pagos vigentes aplicados a la factura y sus moras (paso «El pago»)',
+        },
+        modos: {
+            ...lista(
+                objeto({
+                    modo: enumerado(['saldo_a_favor', 'otra_factura', 'anular_pago']),
+                    permitido: booleano,
+                    motivo: nulable(texto),
+                }),
+            ),
+            description: 'Las tres salidas del pago y si quien simula tiene el permiso de cada una',
+        },
+    }),
+)
+
+const Reasignacion = objeto({
+    reasignacion_id: id,
+    pago_id: id,
+    empresa_id: id,
+    cliente_id: id,
+    factura_origen_id: id,
+    destino: enumerado(['saldo_a_favor', 'factura']),
+    factura_destino_id: nulable(id),
+    monto: Dinero,
+    servicios: lista(id),
+})
+
+export const MovimientoPago = definirEsquema(
+    'MovimientoPago',
+    objeto({
+        reasignacion: Reasignacion,
+        aplicado_a: {
+            ...lista(objeto({ factura_id: id, monto: Dinero, estado: texto })),
+            description: 'Otras facturas que recibieron el saldo a favor (desaplicar)',
+        },
+        saldo_a_favor: { ...Dinero, description: 'Saldo a favor que le queda al cliente en la empresa' },
+        pago: Pago,
+        servicios: lista(
+            objeto({ servicio_id: id, estado: texto, de: texto, cambiado: booleano, motivo: texto }),
+        ),
+    }),
+)
+
+export const EnvioFactura = definirEsquema(
+    'EnvioFactura',
+    objeto({
+        factura_id: id,
+        documento: DocumentoFactura,
+        enviado: booleano,
+        canales: lista(
+            objeto({
+                canal: enumerado(['correo', 'whatsapp']),
+                estado: enumerado(['enviado', 'no_disponible', 'sin_destino', 'fallido']),
+                destino: nulable(texto),
+                detalle: nulable(texto),
+            }),
+        ),
     }),
 )
