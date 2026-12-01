@@ -1361,6 +1361,86 @@
       "x": 1520,
       "y": 6000
     },
+    "PlanSmartoltImportarEntrada.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "0 · v2 · Por dónde se entra: la cuenta de SmartOLT con aviso, traída a medias (retomar) y traídas hechas (deshacer, omitidos siempre) (interactiva, claro/oscuro)",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "PlanSmartoltImportarEntradaRed.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "0 · v2 · Red › Red de acceso › OLT vacía con «Traer de SmartOLT»",
+      "w": 1440,
+      "x": 0,
+      "y": 1200
+    },
+    "PlanSmartoltImportarVer.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "1 · v2 · Comparar: barras por categoría, lenguaje simple y dos caminos (Usar lo recomendado / Revisar uno por uno); retomar, 403 y 429 (interactiva)",
+      "w": 1440,
+      "x": 0,
+      "y": 2400
+    },
+    "PlanSmartoltImportarElegir.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "2 · v2 · Red: OLT, puertos, VLAN y zonas; ligar, crear, omitir esta vez u omitir siempre; VLAN nuevas apagadas (interactiva)",
+      "w": 1440,
+      "x": 0,
+      "y": 3600
+    },
+    "PlanSmartoltImportarPlanes.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "3 · v2 · Planes: emparejamiento con confianza (exacto, parecido, sin pareja), crear plan con precio sugerido y obligatorio (interactiva)",
+      "w": 1440,
+      "x": 0,
+      "y": 4800
+    },
+    "PlanSmartoltImportarConfirmar.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "4 · v2 · Revisar: qué cambia, cómo queda cada OLT (antes/después), lo que falta decidir; el botón es la confirmación; 409 (interactiva)",
+      "w": 1440,
+      "x": 0,
+      "y": 6000
+    },
+    "PlanSmartoltImportarResultado.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "5 · v2 · Resultado: hecho, falló, omitido; deshacer lo creado (qué sí y qué no, confirmación nivel 1) y etapa 2 como siguiente paso (interactiva)",
+      "w": 1440,
+      "x": 0,
+      "y": 7200
+    },
+    "PlanSmartoltImportarMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "smartolt_importar",
+      "title": "1–5 · v2 · Traer configuración de SmartOLT · teléfono (un paso por pantalla, acción fija abajo; estado p = 1…5)",
+      "w": 390,
+      "x": 1520,
+      "y": 2400
+    },
     "AuditoriaTokens.dc.html": {
       "expand": "fill",
       "h": 4896,
@@ -1492,7 +1572,7 @@
     "tituloPend",
     "tituloPortal",
     "tituloCajasB11",
-    "tituloFacturaServicioEmpresa"
+    "tituloSmartoltImportar"
   ],
   "notes": {
     "titulo": {
@@ -1588,6 +1668,15 @@
       "maxW": 1910,
       "page": "cajas_b11",
       "text": "Cajas sin factura y cajas · aprobada por el PM (30 nov 2026)",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloSmartoltImportar": {
+      "kind": "title1",
+      "maxW": 1910,
+      "page": "smartolt_importar",
+      "text": "SmartOLT: traer configuración a Argos · aprobada por el PM (1 dic 2026)",
       "w": 240,
       "x": 0,
       "y": -300
@@ -1745,17 +1834,14 @@
     "B11AjustesCajasMovil.dc.html",
     "B11NuevaCaja.dc.html",
     "B11NuevaCajaMovil.dc.html",
-    "AuditoriaTokens.dc.html",
-    "PlanFacturaEstados.dc.html",
-    "PlanFacturaEstadosMovil.dc.html",
-    "PlanFacturaAcciones.dc.html",
-    "PlanFacturaAccionesMovil.dc.html",
-    "PlanFacturaAnular.dc.html",
-    "PlanFacturaAnularMovil.dc.html",
-    "PlanServicioAcciones.dc.html",
-    "PlanServicioAccionesMovil.dc.html",
-    "PlanEmpresaConfig.dc.html",
-    "PlanEmpresaConfigMovil.dc.html"
+    "PlanSmartoltImportarEntrada.dc.html",
+    "PlanSmartoltImportarEntradaRed.dc.html",
+    "PlanSmartoltImportarVer.dc.html",
+    "PlanSmartoltImportarElegir.dc.html",
+    "PlanSmartoltImportarPlanes.dc.html",
+    "PlanSmartoltImportarConfirmar.dc.html",
+    "PlanSmartoltImportarResultado.dc.html",
+    "PlanSmartoltImportarMovil.dc.html"
   ],
   "pages": [
     {
@@ -1807,12 +1893,8 @@
       "name": "Cajas sin factura: aprobada"
     },
     {
-      "id": "auditoria_1130",
-      "name": "Auditoría visual 30 nov: aprobada (fuente de verdad)"
-    },
-    {
-      "id": "factura_servicio_empresa",
-      "name": "Factura, servicio y empresa: aprobada"
+      "id": "smartolt_importar",
+      "name": "SmartOLT: traer configuración v2: aprobada"
     }
   ],
   "title": "Rediseño ArgosIsp"
