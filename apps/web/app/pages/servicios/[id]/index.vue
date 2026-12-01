@@ -579,7 +579,7 @@ onMounted(cargar)
                 aria-label="Servicio"
                 data-prueba="franja-servicio"
             >
-                <div class="flex min-w-0 items-center gap-3">
+                <div class="flex min-w-0 flex-1 items-center gap-3">
                     <span
                         class="pastilla-icono pastilla-tono size-12 shrink-0 rounded-2xl"
                         :class="servicio.estado === 'activo' ? 'tono-exito' : servicio.estado === 'limitado' ? 'tono-aviso' : servicio.estado === 'suspendido' ? 'tono-error' : 'tono-marca'"
@@ -633,7 +633,7 @@ onMounted(cargar)
                                 data-prueba="empresa-servicio"
                             />
                         </div>
-                        <p class="flex flex-wrap items-center gap-x-1 text-meta text-muted">
+                        <p class="flex items-center gap-x-1 truncate text-meta whitespace-nowrap text-muted max-lg:flex-wrap max-lg:whitespace-normal">
                             <ULink
                                 :to="enlace(`/clientes/${servicio.cliente_id}`)"
                                 class="text-default underline underline-offset-2 hover:text-primary"

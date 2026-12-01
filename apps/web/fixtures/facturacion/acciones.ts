@@ -624,7 +624,6 @@ const TITULOS: Record<Schema<'ConfiguracionEmpresa'>['secciones'][number]['secci
     cajas: 'Cajas y efectivo',
 }
 
-
 export function configuracionEmpresa(empresaId: number): Schema<'ConfiguracionEmpresa'> | null {
     const empresa = bd.empresas.find(e => e.id === empresaId)
     if (!empresa) {

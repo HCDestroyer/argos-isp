@@ -35,7 +35,10 @@ test('el admin ve los 8 grupos, busca «correo» y abre el primero con Enter', a
 
 test('de un ajuste a otro con un clic, con la lista a la izquierda o «‹ Ajustes» en el teléfono', async ({ page }) => {
     await entrar(page, 'admin@argos.test')
-    await irAjuste(page, 'Datos de la empresa', /\/configuracion\/empresas$/)
+    // PlanEmpresaConfig (PM, 30 nov 2026): las secciones de cada empresa se abren desde «Empresas».
+    await irAjuste(page, 'Empresas', /\/configuracion\/empresas\/resumen$/)
+    await page.locator('[data-seccion="datos_marca"] button').click()
+    await expect(page).toHaveURL(/\/configuracion\/empresas$/)
     await expect(page.getByRole('heading', { name: 'Datos de la empresa', level: 1 })).toBeVisible()
     if (esTelefono(page)) {
         await expect(page.locator('[data-prueba="navegacion-ajustes"]')).toBeHidden()
@@ -45,8 +48,6 @@ test('de un ajuste a otro con un clic, con la lista a la izquierda o «‹ Ajust
         const isla = await page.locator('[data-prueba="isla-movil"]').boundingBox()
         const rectPie = await pie.boundingBox()
         expect(rectPie!.y + rectPie!.height).toBeLessThanOrEqual(isla!.y)
-        // La ficha de la empresa sigue cargando datos y crece después del primer desplazamiento:
-        // se baja hasta el fondo en cada intento hasta que la tarjeta termina encima del pie.
         await expect.poll(async () => {
             await page.locator('.panel-cuerpo').first().evaluate((cuerpo) => {
                 cuerpo.scrollTop = cuerpo.scrollHeight
@@ -56,19 +57,19 @@ test('de un ajuste a otro con un clic, con la lista a la izquierda o «‹ Ajust
         }).toBeLessThanOrEqual(rectPie!.y + 1)
         await page.locator('[data-prueba="volver-ajustes"]').click()
         await expect(page).toHaveURL(/\/configuracion$/)
-        await irAjuste(page, 'Régimen e impuestos', /\/configuracion\/fiscal$/)
+        await irAjuste(page, 'Plantillas de facturación', /\/plantillas$/)
     }
     else {
         const lateral = page.locator('[data-prueba="navegacion-ajustes"]')
-        await expect(lateral.locator('[aria-current="page"]')).toHaveText('Datos de la empresa')
+        // Una sección de la empresa resalta «Empresas» en la lista.
+        await expect(lateral.locator('[aria-current="page"]')).toContainText('Empresas')
         await expect(page.locator('[data-prueba="migas"]')).toContainText('Empresa y fiscal')
-        await lateral.getByRole('link', { name: 'Régimen e impuestos', exact: true }).click()
-        await expect(page).toHaveURL(/\/configuracion\/fiscal$/)
-        await expect(lateral.locator('[aria-current="page"]')).toHaveText('Régimen e impuestos')
-        // El buscador de la lista lleva a otro grupo.
-        await buscador(page).fill('mora')
-        await buscador(page).press('Enter')
+        await lateral.getByRole('link', { name: /Plantillas de facturación/ }).click()
         await expect(page).toHaveURL(/\/plantillas$/)
+        // El buscador de la lista sigue encontrando las secciones de la empresa.
+        await buscador(page).fill('regimen')
+        await buscador(page).press('Enter')
+        await expect(page).toHaveURL(/\/configuracion\/fiscal$/)
     }
 })
 
@@ -86,10 +87,11 @@ test('el cajero ve solo lo suyo: 2 grupos de 8, sin grupos vacíos', async ({ pa
     await expect(indice.locator('[data-grupo-ajustes]')).toHaveCount(2)
 })
 
-test('las 30 pantallas de Ajustes mantienen la lista en escritorio y «‹ Ajustes» en el teléfono', async ({ page }) => {
+test('las pantallas de la lista de Ajustes mantienen la lista en escritorio y «‹ Ajustes» en el teléfono', async ({ page }) => {
     test.setTimeout(240_000)
     await entrar(page, 'admin@argos.test')
-    for (const pagina of SECCIONES_CONFIGURACION.flatMap(seccion => seccion.paginas)) {
+    // Las secciones de cada empresa no están en la lista: se abren desde «Empresas» (PlanEmpresaConfig).
+    for (const pagina of SECCIONES_CONFIGURACION.flatMap(seccion => seccion.paginas).filter(p => !p.enEmpresa)) {
         // Por la SPA, como el usuario: la lista de la izquierda o, en el teléfono, «‹ Ajustes» y la lista.
         if (esTelefono(page) && (await page.locator('[data-prueba="volver-ajustes"]').isVisible())) {
             await page.locator('[data-prueba="volver-ajustes"]').click()
@@ -102,7 +104,7 @@ test('las 30 pantallas de Ajustes mantienen la lista en escritorio y «‹ Ajust
             await expect(page.locator('[data-prueba="navegacion-ajustes"]'), pagina.ruta).toBeHidden()
         }
         else {
-            await expect(page.locator('[data-prueba="navegacion-ajustes"] [aria-current="page"]'), pagina.ruta).toHaveText(pagina.etiqueta)
+            await expect(page.locator('[data-prueba="navegacion-ajustes"] [aria-current="page"]'), pagina.ruta).toContainText(pagina.etiqueta)
         }
         // Que la pantalla termine de cargar (y de elegir su fila) antes de pasar a la siguiente.
         await page.waitForLoadState('networkidle')

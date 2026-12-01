@@ -182,6 +182,19 @@ export async function abrirAjustes(page: Page): Promise<void> {
  * Va a un ajuste: desde la página de Ajustes (tarjetas en la computadora, lista en el teléfono) o,
  * si ya está dentro de un ajuste en la computadora, desde la lista de la izquierda. Un clic.
  */
+/**
+ * Secciones de cada empresa (tablero PlanEmpresaConfig, PM 30 nov 2026): no están en la lista de
+ * Ajustes; se abren desde «Empresas» con su tarjeta.
+ */
+const SECCIONES_DE_EMPRESA: Record<string, string> = {
+    'Datos de la empresa': 'datos_marca',
+    'Contacto y pagos': 'contacto_pago',
+    'Régimen e impuestos': 'regimen_impuestos',
+    'Factura electrónica (FEL)': 'factura_electronica',
+    'Cuentas bancarias': 'cuentas_bancarias',
+    'Cajas y efectivo': 'cajas',
+}
+
 export async function irAjuste(page: Page, nombre: string, url: RegExp): Promise<void> {
     const lateral = page.locator('[data-prueba="navegacion-ajustes"]')
     const indice = page.locator('[data-prueba="indice-ajustes"]')
@@ -189,6 +202,13 @@ export async function irAjuste(page: Page, nombre: string, url: RegExp): Promise
         await abrirAjustes(page)
     }
     const contenedor = (await lateral.isVisible()) ? lateral : indice
+    const seccion = SECCIONES_DE_EMPRESA[nombre]
+    if (seccion && !(await contenedor.getByRole('link', { name: nombre, exact: true }).count())) {
+        await contenedor.getByRole('link', { name: /^Empresas/ }).click()
+        await page.locator(`[data-seccion="${seccion}"] button`).click()
+        await expect(page).toHaveURL(url, { timeout: 20_000 })
+        return
+    }
     await contenedor.getByRole('link', { name: nombre, exact: true }).click()
     await expect(page).toHaveURL(url, { timeout: 20_000 })
 }

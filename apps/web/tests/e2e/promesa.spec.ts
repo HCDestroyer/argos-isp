@@ -29,7 +29,8 @@ test('crear promesa y ver la regla que aplicó', async ({ page }) => {
     await expect(cobertura.locator('[data-prueba="abono-requerido"]')).toContainText('No se exige')
     await expect(cobertura.locator('[data-prueba="fecha-maxima"]')).toContainText('20/10/2026')
     await expect(modal.getByLabel('Monto prometido')).toHaveCount(0)
-    await modal.getByRole('button', { name: 'Crear promesa' }).click()
+    // PlanServicioAcciones: el botón dice hasta cuándo («Dar promesa hasta el …»).
+    await modal.locator('[data-prueba="crear-promesa"]').click()
 
     const evaluacion = modal.getByLabel('Resultado de la evaluación')
     await expect(evaluacion.locator('[data-prueba="decision"]')).toHaveText('Aprobada')
@@ -56,7 +57,7 @@ test('crear promesa y ver la regla que aplicó', async ({ page }) => {
     // Segunda con la primera abierta: la simulación ya dice que crear daría 409 `promesa_abierta`.
     await accionServicio(page, 'Promesa de pago')
     await expect(modal.locator('[data-prueba="motivo-no-creable"]')).toContainText(/Ya tiene la promesa \d+ activa/)
-    await expect(modal.getByRole('button', { name: 'Crear promesa' })).toBeDisabled()
+    await expect(modal.locator('[data-prueba="crear-promesa"]')).toBeDisabled()
     await expect(evaluacion).toHaveCount(0)
 })
 
@@ -64,10 +65,8 @@ test('sin nada vencido no hay promesa que crear', async ({ page }) => {
     await fijarHoyFixtures(page)
     await entrar(page, 'admin@argos.test')
     await page.goto('/servicios/1')
-    await accionServicio(page, 'Promesa de pago')
-    const modal = page.getByRole('dialog')
-    await expect(modal.locator('[data-prueba="cobertura-sin-vencido"]')).toBeVisible()
-    await expect(modal.locator('[data-prueba="cobertura-total"]')).toHaveCount(0)
-    await expect(modal.locator('[data-prueba="motivo-no-creable"]')).toHaveText('El servicio no tiene facturas vencidas: no hace falta promesa')
-    await expect(modal.getByRole('button', { name: 'Crear promesa' })).toBeDisabled()
+    // PlanServicioAcciones: sin nada vencido, «Promesa de pago» se ve gris con su porqué.
+    const promesa = page.locator('[data-prueba="promesa-servicio"]:visible, [data-prueba="promesa-telefono"]:visible').first()
+    await expect(promesa).toBeDisabled({ timeout: 30_000 })
+    await expect(promesa).toHaveAttribute('title', 'No tiene nada vencido')
 })

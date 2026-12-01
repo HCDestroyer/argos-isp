@@ -535,6 +535,7 @@ function inicial(): BaseFixtures {
         constancias: constanciasIniciales(),
         activos: activosIniciales(),
         diferimientos: diferimientosIniciales(),
+        agentesRetenedores: {},
     })
     sembrarServidoresServicios(datos.servicios, datos.redAcceso, datos.redesIpv4)
     // Iris 0.14.1: el servicio por instalar cuyo cambio de titular a empresa quedó en revisión.
@@ -551,7 +552,6 @@ function inicial(): BaseFixtures {
     datos.asientos.push(...asientosBonificaciones())
     sembrarEfectivo(datos)
     sembrarRecibos(datos)
-    datos.agentesRetenedores = {}
     return datos
 }
 

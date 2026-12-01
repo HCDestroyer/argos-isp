@@ -39,7 +39,7 @@ function botonPorTexto(texto: string | RegExp): HTMLButtonElement | undefined {
 
 /** Una factura pagada con un pago vigente aplicado (de la empresa 1), sin FEL certificada. */
 function pagadaConPago() {
-    const pago = bd.pagos.find(p => p.estado === 'registrado' && p.aplicaciones.some(a => {
+    const pago = bd.pagos.find(p => p.estado === 'registrado' && p.aplicaciones.some((a) => {
         const f = bd.facturas.find(x => x.id === a.factura_id)
         return f?.estado === 'pagada' && f.fel_estado !== 'certificado' && (f.empresa_id ?? 1) === 1 && !f.no_fiscal && new Decimal(f.acreditado ?? '0').isZero()
     }))
@@ -72,6 +72,12 @@ afterEach(async () => {
     // Lo pendiente de la pantalla (navegación, cargas) termina antes de desmontarla.
     await new Promise(listo => setTimeout(listo, 300))
     for (const vista of montadas.splice(0)) {
+        try {
+            vista.unmount()
+        }
+        catch {
+            // Ya desmontada.
+        }
     }
     // Las transiciones del desmontaje terminan antes de limpiar el DOM.
     await new Promise(listo => setTimeout(listo, 100))

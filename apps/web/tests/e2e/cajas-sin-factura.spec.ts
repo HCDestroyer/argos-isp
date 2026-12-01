@@ -105,13 +105,14 @@ test('reporte de cobros sin factura, el recibo anulado y la factura pagada con r
     await expect(vigente).toContainText('Vigente')
     await vigente.getByRole('link', { name: /Mensualidad octubre/ }).click()
     await expect(page).toHaveURL(/\/facturas\/810/)
-    await expect(page.locator('[data-prueba="factura-estado"]')).toHaveText('Pagada · Recibo #2')
-    await expect(page.locator('[data-prueba="factura-sin-sat"]')).toHaveText('No va a la SAT')
-    await expect(page.locator('[data-prueba="imprimir-recibo-factura"]')).toContainText('Se imprime el recibo')
+    // PlanFacturaEstados: Cobro «Pagada · Recibo #2» y SAT «No va a la SAT»; se imprime el recibo.
+    await expect(page.locator('[data-prueba="franja-factura"] [data-cobro]')).toHaveText('Pagada · Recibo #2')
+    await expect(page.locator('[data-prueba="franja-factura"] [data-sat]')).toHaveText('No va a la SAT')
+    await expect(page.locator('[data-prueba="que-se-puede"] [data-accion="imprimir"]')).toContainText('Recibo de pago #2')
 
     // La factura del recibo anulado vuelve a deberse y lo dice en la lista.
     await page.goto('/facturas?cliente=5')
-    await expect(page.locator('[data-prueba="recibo-anulado"]').filter({ visible: true }).first()).toHaveText(/^(Pendiente|Vencida) · Recibo #3 anulado$/)
+    await expect(page.locator('[data-cobro]').filter({ visible: true, hasText: 'Recibo #3 anulado' }).first()).toHaveText(/^(Pendiente|Vencida)( · \d+ días?)? · Recibo #3 anulado$/)
 })
 
 test('ajustes de cajas y conceptos que no se facturan', async ({ page }) => {
