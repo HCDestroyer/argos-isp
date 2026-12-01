@@ -138,4 +138,98 @@ test.group('Auditor contable · anular factura pagada y reasignar pagos (5)', (g
             await db.rawQuery(`ALTER TABLE billing.facturas ENABLE TRIGGER USER`)
         }
     })
+
+    /*
+     * Negativas de las invariantes de reasignación: se fuerzan por SQL con los triggers de usuario
+     * apagados (las tablas son solo inserción) y se restauran al final.
+     */
+    async function conTriggersApagados(trabajo: () => Promise<void>) {
+        await db.rawQuery(`ALTER TABLE billing.pagos_aplicaciones DISABLE TRIGGER USER`)
+        await db.rawQuery(`ALTER TABLE billing.pagos_reasignaciones DISABLE TRIGGER USER`)
+        try {
+            await trabajo()
+        } finally {
+            await db.rawQuery(`ALTER TABLE billing.pagos_reasignaciones ENABLE TRIGGER USER`)
+            await db.rawQuery(`ALTER TABLE billing.pagos_aplicaciones ENABLE TRIGGER USER`)
+        }
+    }
+
+    async function violaciones(clienteId: number, prefijo: string) {
+        const { verificarLibro } = await import('#tests/contabilidad/verificar_libro')
+        const v = await verificarLibro(1, { clientes: [clienteId] })
+        return v.filter((x) => x.invariante.startsWith(prefijo))
+    }
+
+    test('5.reasignacion_filas_no_cuadran detecta una fila de reasignación alterada', async ({ assert }) => {
+        const { servicioId, clienteId } = await servicioCortado()
+        const [septiembre] = await facturasDe(servicioId)
+        const pago = await pagar(clienteId, '300.00')
+        await new AnularFactura().execute(
+            { factura_id: septiembre!.id, motivo: 'duplicada', pagos: { modo: 'saldo_a_favor' } },
+            contextoPrueba(),
+        )
+        assert.lengthOf(await violaciones(clienteId, '5.reasignacion_filas_no_cuadran'), 0)
+        const fila = await db
+            .from('billing.pagos_aplicaciones')
+            .where('pago_id', pago.id)
+            .where('monto', '<', 0)
+            .firstOrFail()
+        await conTriggersApagados(async () => {
+            try {
+                await db.from('billing.pagos_aplicaciones').where('id', fila.id).update({ monto: '-1.00' })
+                assert.lengthOf(await violaciones(clienteId, '5.reasignacion_filas_no_cuadran'), 1)
+            } finally {
+                await db.from('billing.pagos_aplicaciones').where('id', fila.id).update({ monto: fila.monto })
+            }
+        })
+        assert.lengthOf(await violaciones(clienteId, '5.reasignacion_filas_no_cuadran'), 0)
+        await verificar(assert, clienteId)
+    })
+
+    test('5.reasignacion_sin_asientos detecta una reasignación sin sus asientos pago', async ({ assert }) => {
+        const { servicioId, clienteId } = await servicioCortado()
+        const [septiembre] = await facturasDe(servicioId)
+        const pago = await pagar(clienteId, '150.00')
+        assert.lengthOf(await violaciones(clienteId, '5.reasignacion_sin_asientos'), 0)
+        // reasignación con sus filas cuadradas pero sin asientos del libro
+        let reasignacionId = 0
+        await conTriggersApagados(async () => {
+            let filaId = 0
+            try {
+                const [r] = await db
+                    .table('billing.pagos_reasignaciones')
+                    .insert({
+                        empresa_id: pago.empresa_id,
+                        pago_id: pago.id,
+                        cliente_id: clienteId,
+                        factura_origen_id: septiembre!.id,
+                        destino: 'saldo_a_favor',
+                        monto: '10.00',
+                        motivo: 'forzada por la prueba',
+                        origen: 'manual',
+                    })
+                    .returning('id')
+                reasignacionId = Number(r.id ?? r)
+                const [f] = await db
+                    .table('billing.pagos_aplicaciones')
+                    .insert({
+                        pago_id: pago.id,
+                        factura_id: septiembre!.id,
+                        monto: '-10.00',
+                        reasignacion_id: reasignacionId,
+                    })
+                    .returning('id')
+                filaId = Number(f.id ?? f)
+                assert.lengthOf(await violaciones(clienteId, '5.reasignacion_filas_no_cuadran'), 0)
+                assert.lengthOf(await violaciones(clienteId, '5.reasignacion_sin_asientos'), 1)
+            } finally {
+                if (filaId) await db.from('billing.pagos_aplicaciones').where('id', filaId).delete()
+                if (reasignacionId) {
+                    await db.from('billing.pagos_reasignaciones').where('id', reasignacionId).delete()
+                }
+            }
+        })
+        assert.lengthOf(await violaciones(clienteId, '5.reasignacion_sin_asientos'), 0)
+        await verificar(assert, clienteId)
+    })
 })
