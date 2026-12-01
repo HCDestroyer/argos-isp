@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { Problem } from '@argosisp/contracts'
 import type { SelectItem, TableColumn, TabsItem } from '@nuxt/ui'
 import { h } from 'vue'
 
@@ -127,8 +126,10 @@ const columnas: TableColumn<Factura>[] = [
     { accessorKey: 'cliente_id', header: 'Cliente y servicio' },
     { accessorKey: 'id', header: 'Número', meta: SOLO_ANCHO },
     { accessorKey: 'periodo', header: 'Concepto', meta: { class: { th: 'max-2xl:hidden', td: 'max-2xl:hidden' } } },
-    { accessorKey: 'vence_en', header: 'Vence', meta: { class: { th: 'max-xl:hidden', td: 'max-xl:hidden' } } },
-    { accessorKey: 'total', header: 'Total', meta: { class: { th: 'text-right max-sm:hidden', td: 'text-right max-sm:hidden' } } },
+    // Vence y Total desde 2xl: con el detalle abierto al lado, la tabla cabe en su tarjeta en 1280
+    // (auditoría visual del 30 nov 2026, P1); los dos están en el detalle.
+    { accessorKey: 'vence_en', header: 'Vence', meta: { class: { th: 'max-2xl:hidden', td: 'max-2xl:hidden' } } },
+    { accessorKey: 'total', header: 'Total', meta: { class: { th: 'text-right max-2xl:hidden', td: 'text-right max-2xl:hidden' } } },
     { id: 'pendiente', header: 'Saldo', meta: { class: { th: 'text-right', td: 'text-right' } } },
     { accessorKey: 'estado', header: 'Estado', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
     { id: 'acciones', header: () => h('span', { class: 'sr-only' }, 'Acciones'), meta: { class: { td: 'w-0 text-end', th: 'w-0' } } },
@@ -204,20 +205,32 @@ function accionesFactura(factura: Factura): AccionFila[] {
 
 const menuFila = useMenuFila(accionesFactura)
 
-/** «Generar las del mes»: `POST /facturas/generar`, todo lo pendiente hasta hoy (como el cron). */
-const generando = ref(false)
-const problemaGenerar = ref<Problem | null>(null)
+/**
+ * «Generar las del mes»: `POST /facturas/generar`, todo lo pendiente hasta hoy (como el cron). Emite
+ * el periodo entero: confirma antes (nivel 1, auditoría visual del 30 nov 2026, C1). La API no da
+ * cuántas ni cuánto antes de emitir (pedido a A3 en `a4.md`): el resumen dice empresa y periodo.
+ */
+const { nombre: nombreEmpresa } = useEmpresaActiva()
+const generarAbierto = ref(false)
+let claveGenerar = nuevaClaveIdempotencia()
+const mesGenerar = computed(() => etiquetaMes(mesDe(hoyGuatemala())))
+const resumenGenerar = computed<ResumenConfirmacion[]>(() => [
+    { etiqueta: 'Empresa', valor: empresaActivaId.value === null ? 'Todas las tuyas' : nombreEmpresa(empresaActivaId.value) },
+    { etiqueta: 'Periodo', valor: mesGenerar.value },
+    { etiqueta: 'Qué emite', valor: 'Todo lo pendiente hasta hoy' },
+])
 
-async function generarDelMes() {
-    generando.value = true
-    problemaGenerar.value = null
-    const resultado = await useFacturas().generar(nuevaClaveIdempotencia())
-    generando.value = false
-    if (!resultado.ok) {
-        problemaGenerar.value = resultado.problema
-        return
-    }
-    toast.add({ title: 'Facturas generadas', description: [`${resultado.data.generadas} nuevas`, `${resultado.data.omitidas} ya existían`, resultado.data.errores ? `${resultado.data.errores} con error` : null, resultado.data.bloqueados ? `${resultado.data.bloqueados} detenidas por el bloqueo del libro` : null].filter(Boolean).join(' · '), icon: 'i-lucide-zap', color: 'success' })
+function abrirGenerar() {
+    claveGenerar = nuevaClaveIdempotencia()
+    generarAbierto.value = true
+}
+
+function generarDelMes() {
+    return useFacturas().generar(claveGenerar)
+}
+
+function alGenerar(datos: ResultadoGeneracion) {
+    toast.add({ title: 'Facturas generadas', description: [`${datos.generadas} nuevas`, `${datos.omitidas} ya existían`, datos.errores ? `${datos.errores} con error` : null, datos.bloqueados ? `${datos.bloqueados} detenidas por el bloqueo del libro` : null].filter(Boolean).join(' · '), icon: 'i-lucide-zap', color: 'success' })
     void lista.recargar()
 }
 
@@ -341,9 +354,8 @@ onMounted(async () => {
                 :variant="puedeNueva ? 'outline' : 'solid'"
                 size="lg"
                 :class="puedeNueva ? 'boton-flotante' : 'glow-brand px-5'"
-                :loading="generando"
                 data-prueba="generar-del-mes"
-                @click="generarDelMes"
+                @click="abrirGenerar"
             />
         </template>
 
@@ -355,17 +367,23 @@ onMounted(async () => {
         />
 
         <div class="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
-            <ProblemaAlerta
-                v-if="problemaGenerar"
-                :problema="problemaGenerar"
-                :reintentar="generarDelMes"
-                :reintentando="generando"
+            <ConfirmacionModal
+                v-model:open="generarAbierto"
+                :titulo="`¿Generar las facturas de ${mesGenerar.toLocaleLowerCase('es-GT')}?`"
+                descripcion="Lo mismo que hace el cron el día 1, ahora."
+                :resumen="resumenGenerar"
+                efecto="No se puede deshacer: para corregir una factura se anula o se emite una nota de crédito."
+                confirmar="Generar facturas"
+                icono="i-lucide-zap"
+                color="primary"
+                :ejecutar="generarDelMes"
+                @hecho="alGenerar"
             />
 
             <div class="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]">
-                <section class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.375rem] lg:max-h-[calc(100dvh-11rem)]">
+                <section class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-isla lg:max-h-[calc(100dvh-11rem)]">
                     <div class="flex flex-col gap-3 border-b border-(--ax-borde) p-3 sm:p-4">
-                        <OperPestanas
+                        <Pestanas
                             v-model="estado"
                             :items="pestanas"
                             etiqueta="Facturas por estado"
@@ -467,7 +485,7 @@ onMounted(async () => {
                                     @contextmenu="menuFila.alContextmenu"
                                 >
                                     <template #cliente_id-cell="{ row }">
-                                        <div class="flex min-w-36 flex-col">
+                                        <div class="flex max-w-40 min-w-32 flex-col whitespace-normal sm:max-w-52">
                                             <span class="font-semibold text-highlighted">{{ nombres.nombre(row.original.cliente_id) }}</span>
                                             <span class="text-xs text-muted">
                                                 <template v-if="row.original.servicio_id">Servicio {{ row.original.servicio_id }}</template>
@@ -520,21 +538,23 @@ onMounted(async () => {
                                     </template>
 
                                     <template #pendiente-cell="{ row }">
-                                        <span
-                                            v-if="row.original.estado === 'por_certificar'"
-                                            class="text-xs text-muted"
-                                            title="Por certificar: todavía no es deuda"
-                                        >No es deuda aún</span>
-                                        <span
-                                            v-else
-                                            class="font-bold whitespace-nowrap tabular-nums text-highlighted"
-                                        >{{ row.original.estado === 'anulada' ? '—' : formatearQuetzales(saldoFactura(row.original)) }}</span>
-                                        <FacturaEstadoRecibo
-                                            :factura="row.original"
-                                            :estado="estadoVisible(row.original)"
-                                            size="sm"
-                                            class="mt-1 sm:hidden"
-                                        />
+                                        <div class="flex flex-col items-end">
+                                            <span
+                                                v-if="row.original.estado === 'por_certificar'"
+                                                class="text-xs text-muted"
+                                                title="Por certificar: todavía no es deuda"
+                                            >No es deuda aún</span>
+                                            <span
+                                                v-else
+                                                class="font-bold whitespace-nowrap tabular-nums text-highlighted"
+                                            >{{ row.original.estado === 'anulada' ? '—' : formatearQuetzales(saldoFactura(row.original)) }}</span>
+                                            <FacturaEstadoRecibo
+                                                :factura="row.original"
+                                                :estado="estadoVisible(row.original)"
+                                                size="sm"
+                                                class="mt-1 sm:hidden"
+                                            />
+                                        </div>
                                     </template>
 
                                     <template #estado-cell="{ row }">
@@ -768,7 +788,7 @@ onMounted(async () => {
                 </OperPanelLateral>
                 <div
                     v-else
-                    class="surface-card hidden items-center justify-center rounded-[1.375rem] p-6 lg:flex"
+                    class="surface-card hidden items-center justify-center rounded-isla p-6 lg:flex"
                 >
                     <UEmpty
                         icon="i-lucide-mouse-pointer-click"

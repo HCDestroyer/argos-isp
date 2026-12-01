@@ -100,7 +100,7 @@ async function enviar(evento: FormSubmitEvent<z.output<typeof esquema>>) {
     <USlideover
         v-model:open="abierto"
         :dismissible="!enviando"
-        :ui="{ content: 'sm:max-w-[32.5rem] sm:m-4 sm:rounded-[1.375rem] sm:h-[calc(100dvh-2rem)]', footer: 'justify-between gap-2' }"
+        :ui="{ content: 'sm:max-w-[32.5rem] sm:m-4 sm:rounded-isla sm:h-[calc(100dvh-2rem)]', footer: 'justify-between gap-2' }"
     >
         <template #title>
             <ModalTitulo

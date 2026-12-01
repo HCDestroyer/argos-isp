@@ -251,7 +251,7 @@ async function alProbar() {
             />
             <USkeleton
                 v-if="cargando"
-                class="h-24 w-full rounded-[1.375rem]"
+                class="h-24 w-full rounded-isla"
             />
             <UEmpty
                 v-else-if="problema?.status === 404 || (!problema && !nas)"
@@ -269,7 +269,7 @@ async function alProbar() {
             <template v-else-if="nas">
                 <!-- Cabecera (tablero RedRouterFicha): nombre, estados y acciones en una sola fila. -->
                 <header
-                    class="surface-card flex flex-col gap-3 rounded-[1.375rem] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                    class="surface-card flex flex-col gap-3 rounded-isla p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
                     aria-label="Router"
                     data-prueba="router-cabecera"
                 >
@@ -333,7 +333,7 @@ async function alProbar() {
                                 />
                             </div>
                             <p
-                                class="truncate text-[0.8125rem] text-muted"
+                                class="truncate text-meta text-muted"
                                 data-prueba="router-nas-ip"
                             >
                                 {{ lineaEquipo }}
@@ -416,10 +416,10 @@ async function alProbar() {
 
                 <!-- Pestañas segmentadas dentro de la tarjeta de su contenido. -->
                 <section
-                    class="surface-card flex min-w-0 flex-col gap-4 rounded-[1.375rem] p-3 sm:p-4"
+                    class="surface-card flex min-w-0 flex-col gap-4 rounded-isla p-3 sm:p-4"
                     aria-label="Detalle del router"
                 >
-                    <RedPestanas
+                    <Pestanas
                         v-model="pestana"
                         :items="pestanas"
                         etiqueta="Secciones del router"

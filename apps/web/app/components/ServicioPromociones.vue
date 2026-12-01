@@ -179,7 +179,7 @@ defineExpose({ abrirAgregar, puedeAgregar })
                 class="flex flex-col gap-3 rounded-2xl border border-info/40 p-3 sm:flex-row sm:items-center"
                 data-prueba="promocion-actual"
             >
-                <span class="pastilla-icono size-10 shrink-0 rounded-xl bg-info/10 text-info">
+                <span class="pastilla-icono size-10 shrink-0 rounded-xl bg-(--ax-info-fondo) text-info">
                     <UIcon
                         name="i-lucide-zap"
                         class="size-5"

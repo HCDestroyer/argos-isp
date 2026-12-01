@@ -153,7 +153,7 @@ async function enviar(evento: FormSubmitEvent<z.output<typeof esquemaCambioEquip
                 </UFormField>
 
                 <div class="grid items-center gap-2 sm:grid-cols-[1fr_auto_1fr]">
-                    <div class="rounded-xl border border-error/40 bg-error/5 p-3">
+                    <div class="rounded-xl border border-error/40 bg-(--ax-error-alerta) p-3">
                         <p class="text-xs font-bold uppercase tracking-wide text-error">
                             Sale
                         </p>
@@ -170,7 +170,7 @@ async function enviar(evento: FormSubmitEvent<z.output<typeof esquemaCambioEquip
                     />
                     <div
                         class="rounded-xl border p-3"
-                        :class="entra ? 'border-success/40 bg-success/5' : 'border-dashed border-(--ax-borde)'"
+                        :class="entra ? 'border-success/40 bg-(--ax-success-alerta)' : 'border-dashed border-(--ax-borde)'"
                         data-prueba="cambio-entra"
                     >
                         <p

@@ -21,7 +21,7 @@ withDefaults(defineProps<{
         </dt>
         <dd
             class="min-w-0 truncate text-end font-medium text-highlighted"
-            :class="mono ? 'font-mono text-[0.8125rem]' : ''"
+            :class="mono ? 'font-mono text-meta' : ''"
         >
             <slot>{{ valor ?? '—' }}</slot>
         </dd>

@@ -126,11 +126,11 @@ onMounted(cargar)
                     :key="cambio.id"
                     class="flex flex-col gap-1 py-2"
                 >
-                    <span class="text-[0.8125rem] text-muted">{{ nombreCampoCambio(cambio.campo) }}</span>
+                    <span class="text-meta text-muted">{{ nombreCampoCambio(cambio.campo) }}</span>
                     <div class="flex flex-wrap items-center gap-1.5 text-sm">
                         <span
                             class="rounded-md px-1.5 py-0.5 font-mono text-xs break-all"
-                            :class="cambio.antes === null ? 'text-dimmed' : 'bg-error/10 text-error line-through'"
+                            :class="cambio.antes === null ? 'text-dimmed' : 'bg-(--ax-error-fondo) text-error line-through'"
                         >{{ valorCambio(cambio.antes) }}</span>
                         <UIcon
                             name="i-lucide-chevron-right"
@@ -138,7 +138,7 @@ onMounted(cargar)
                         />
                         <span
                             class="rounded-md px-1.5 py-0.5 font-mono text-xs break-all"
-                            :class="cambio.despues === null ? 'text-dimmed' : 'bg-success/10 text-success'"
+                            :class="cambio.despues === null ? 'text-dimmed' : 'bg-(--ax-success-fondo) text-success'"
                             :data-campo="nombreCampoCambio(cambio.campo)"
                         >{{ valorCambio(cambio.despues) }}</span>
                     </div>

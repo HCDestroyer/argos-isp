@@ -129,3 +129,13 @@ export function sumarDiasFecha(fecha: string, dias: number): string {
 export function fechaGuatemala(instante: string): string {
     return hoyGuatemala(new Date(instante))
 }
+
+/** Una fila de `PartidaMovimientosTabla` (borrador o asiento del libro). */
+export interface MovimientoPartida {
+    codigo: string
+    nombre: string
+    /** Lo que acompaña a la cuenta: cliente o proveedor. */
+    detalle?: string
+    debe: string
+    haber: string
+}

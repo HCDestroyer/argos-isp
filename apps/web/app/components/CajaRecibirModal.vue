@@ -149,7 +149,7 @@ async function rechazar() {
                     </UFormField>
                     <p
                         v-if="diferencia && !diferencia.isZero()"
-                        class="flex items-center gap-2 rounded-xl bg-warning/10 px-3 py-2 text-sm text-warning"
+                        class="flex items-center gap-2 rounded-xl bg-(--ax-warning-fondo) px-3 py-2 text-sm text-warning"
                         data-prueba="recibir-diferencia"
                     >
                         <UIcon

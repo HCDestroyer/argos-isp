@@ -230,7 +230,7 @@ function alGuardar(guardado: Rol) {
         >
             <!-- Roles. -->
             <section
-                class="surface-card flex min-h-0 flex-col overflow-hidden rounded-[1.375rem] lg:max-h-[calc(100dvh-11rem)]"
+                class="surface-card flex min-h-0 flex-col overflow-hidden rounded-isla lg:max-h-[calc(100dvh-11rem)]"
                 aria-label="Roles"
                 data-prueba="tabla-roles"
             >
@@ -271,7 +271,7 @@ function alGuardar(guardado: Rol) {
             <!-- Permisos del rol abierto. -->
             <section
                 v-if="rol"
-                class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.375rem] lg:max-h-[calc(100dvh-11rem)]"
+                class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-isla lg:max-h-[calc(100dvh-11rem)]"
                 aria-labelledby="titulo-rol"
                 data-prueba="catalogo-permisos"
             >
@@ -289,7 +289,7 @@ function alGuardar(guardado: Rol) {
                                 size="sm"
                             />
                         </h2>
-                        <p class="text-[0.8125rem] text-muted">
+                        <p class="text-meta text-muted">
                             <template v-if="puede('usuarios.ver')">
                                 {{ usuariosDe(rol.nombre).length }} usuarios ·
                             </template>
@@ -402,7 +402,7 @@ function alGuardar(guardado: Rol) {
             <!-- Alcance. -->
             <section
                 v-if="rol"
-                class="surface-card flex min-h-0 flex-col overflow-hidden rounded-[1.375rem] lg:col-span-2 xl:col-span-1 xl:max-h-[calc(100dvh-11rem)]"
+                class="surface-card flex min-h-0 flex-col overflow-hidden rounded-isla lg:col-span-2 xl:col-span-1 xl:max-h-[calc(100dvh-11rem)]"
                 aria-labelledby="titulo-alcance"
             >
                 <header class="flex items-start gap-3 border-b border-(--ax-borde) p-4">
@@ -417,18 +417,18 @@ function alGuardar(guardado: Rol) {
                         >
                             Alcance
                         </h2>
-                        <p class="text-[0.8125rem] text-muted">
+                        <p class="text-meta text-muted">
                             Dónde vale este rol para cada persona
                         </p>
                     </div>
                 </header>
                 <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4 [&>*]:shrink-0">
-                    <OperPestanas
+                    <Pestanas
                         v-model="alcance"
                         :items="itemsAlcance"
                         etiqueta="Tipo de alcance"
                     />
-                    <p class="text-[0.8125rem] text-muted">
+                    <p class="text-meta text-muted">
                         {{ EXPLICACION_ALCANCE[alcance] }} Se elige al dar el rol a cada usuario.
                     </p>
                     <ul

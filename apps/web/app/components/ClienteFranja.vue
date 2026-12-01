@@ -52,7 +52,7 @@ const textoVencidas = computed(() => (resumen.value ? (resumen.value.vencidas ? 
 
 <template>
     <section
-        class="surface-card flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[1.375rem] transition-[padding] duration-200 motion-reduce:transition-none lg:flex-nowrap"
+        class="surface-card flex flex-wrap items-center gap-x-4 gap-y-3 rounded-isla transition-[padding] duration-200 motion-reduce:transition-none lg:flex-nowrap"
         :class="compacta ? 'px-3 py-2' : 'p-4 sm:px-5'"
         :aria-label="`Cliente ${cliente.nombre}`"
         data-prueba="franja-cliente"
@@ -81,7 +81,7 @@ const textoVencidas = computed(() => (resumen.value ? (resumen.value.vencidas ? 
                 </div>
                 <p
                     v-if="!compacta"
-                    class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.8125rem] text-muted"
+                    class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted"
                 >
                     <span class="font-mono">{{ cliente.codigo }}</span>
                     <span
@@ -121,7 +121,7 @@ const textoVencidas = computed(() => (resumen.value ? (resumen.value.vencidas ? 
             <template v-if="verCuenta">
                 <div
                     class="min-w-0 items-center gap-2.5 rounded-xl p-2.5 ring ring-(--ax-borde) sm:flex sm:pe-4"
-                    :class="[resumen?.debe ? 'bg-error/8 ring-error/30' : 'bg-(--ax-panel)', saldoEnTelefono ? 'col-span-3 flex' : 'hidden']"
+                    :class="[resumen?.debe ? 'bg-(--ax-error-alerta) ring-error/30' : 'bg-(--ax-panel)', saldoEnTelefono ? 'col-span-3 flex' : 'hidden']"
                     data-prueba="contador-saldo"
                 >
                     <span class="hidden shrink-0 min-[90rem]:block">
@@ -166,14 +166,14 @@ const textoVencidas = computed(() => (resumen.value ? (resumen.value.vencidas ? 
                         />
                         <span
                             v-if="resumen"
-                            class="hidden whitespace-nowrap text-[0.6875rem] text-muted min-[90rem]:block"
+                            class="hidden whitespace-nowrap text-mini text-muted min-[90rem]:block"
                         >{{ textoVencidas }}</span>
                     </span>
                 </div>
                 <!-- Teléfono: las vencidas (el monto va en la barra de abajo). -->
                 <div
                     class="flex min-w-0 flex-col rounded-xl p-2.5 ring sm:hidden"
-                    :class="resumen?.vencidas ? 'bg-error/8 ring-error/30' : 'bg-(--ax-panel) ring-(--ax-borde)'"
+                    :class="resumen?.vencidas ? 'bg-(--ax-error-alerta) ring-error/30' : 'bg-(--ax-panel) ring-(--ax-borde)'"
                 >
                     <span class="text-xs text-muted">Vencidas</span>
                     <span
@@ -199,7 +199,7 @@ const textoVencidas = computed(() => (resumen.value ? (resumen.value.vencidas ? 
                         >{{ resumen?.proxima ? formatearFechaCorta(resumen.proxima.vence_en) : '—' }}</span>
                         <span
                             v-if="resumen && !resumen.proxima"
-                            class="hidden whitespace-nowrap text-[0.6875rem] text-muted min-[90rem]:block"
+                            class="hidden whitespace-nowrap text-mini text-muted min-[90rem]:block"
                         >Nada por vencer</span>
                     </span>
                 </div>
@@ -227,7 +227,7 @@ const textoVencidas = computed(() => (resumen.value ? (resumen.value.vencidas ? 
                     </span>
                     <span
                         v-if="servicios?.length"
-                        class="hidden whitespace-nowrap text-[0.6875rem] text-muted min-[90rem]:block"
+                        class="hidden whitespace-nowrap text-mini text-muted min-[90rem]:block"
                     >{{ formatearQuetzales(sumarPrecios(servicios)) }} / mes</span>
                 </span>
             </div>

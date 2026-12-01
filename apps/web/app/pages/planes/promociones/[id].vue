@@ -56,7 +56,7 @@ onMounted(cargar)
         />
         <USkeleton
             v-else-if="cargando && !promocion"
-            class="h-96 w-full rounded-[1.375rem]"
+            class="h-96 w-full rounded-isla"
         />
         <div
             v-else-if="promocion"

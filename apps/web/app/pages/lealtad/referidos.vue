@@ -65,7 +65,7 @@ onMounted(() => {
         icono="i-lucide-user-plus"
         descripcion="Clientes que llegaron recomendados; el que refirió gana sus puntos cuando el referido califica"
     >
-        <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-[1.375rem]">
+        <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-isla">
             <LealtadPestanas actual="referidos">
                 <template #derecha>
                     <USelect

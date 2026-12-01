@@ -265,7 +265,7 @@ function alDesconectar() {
             <div class="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
                 <div class="surface-card flex min-w-0 flex-col overflow-hidden rounded-2xl">
                     <div class="flex flex-col gap-3 p-3 sm:p-4 lg:flex-row lg:items-center lg:justify-between">
-                        <RedPestanas
+                        <Pestanas
                             v-model="vista"
                             :items="pestanas"
                             etiqueta="Ver sesiones"

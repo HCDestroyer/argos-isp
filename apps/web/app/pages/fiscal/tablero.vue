@@ -130,7 +130,7 @@ const declaraciones = usePaginacionCursor(cursor => useDeclaraciones().listar({ 
 const route = useRoute()
 const PESTANAS_FISCAL = ['calendario', 'declaraciones', 'consejos', 'detalle']
 const pestana = ref(typeof route.query.tab === 'string' && PESTANAS_FISCAL.includes(route.query.tab) ? route.query.tab : (puede('declaraciones.ver') ? 'calendario' : 'consejos'))
-const pestanas = computed<PestanaConta[]>(() => [
+const pestanas = computed<PestanaItem[]>(() => [
     ...(verCalendario.value
         ? [
                 { label: 'Calendario', value: 'calendario', icon: 'i-lucide-calendar' },
@@ -246,7 +246,7 @@ onMounted(reintentar)
                                 class="size-4"
                             />
                         </span>
-                        <span class="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">Pequeño contribuyente</span>
+                        <span class="min-w-0 flex-1 truncate text-meta font-medium">Pequeño contribuyente</span>
                         <UBadge
                             v-if="pequeno"
                             :label="`${Math.round(Number(pequeno.porcentaje))} % del límite`"
@@ -288,8 +288,9 @@ onMounted(reintentar)
                     ancho-lateral="lg:w-[30rem]"
                 >
                     <template #cabecera>
-                        <ContaPestanas
+                        <Pestanas
                             v-model="pestana"
+                            data-prueba="pestanas-conta"
                             :items="pestanas"
                             etiqueta="Vistas de lo fiscal"
                         />

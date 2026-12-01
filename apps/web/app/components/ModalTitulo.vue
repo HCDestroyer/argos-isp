@@ -14,8 +14,8 @@ const props = withDefaults(defineProps<{
 
 const clase = computed(() => ({
     info: 'bg-primary/10 text-primary',
-    advertencia: 'bg-warning/10 text-warning',
-    peligro: 'bg-error/10 text-error',
+    advertencia: 'bg-(--ax-warning-fondo) text-warning',
+    peligro: 'bg-(--ax-error-fondo) text-error',
 })[props.tipo])
 </script>
 

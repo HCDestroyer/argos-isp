@@ -423,7 +423,7 @@ onMounted(() => {
                 description="Antes de esa fecha la API no cierra el corte (422 corte_no_vencido)."
             />
 
-            <div class="surface-card flex flex-col gap-3 rounded-[1.375rem] p-3 sm:flex-row sm:items-center sm:p-4">
+            <div class="surface-card flex flex-col gap-3 rounded-isla p-3 sm:flex-row sm:items-center sm:p-4">
                 <SorteoEstadoBadge
                     :estado="sorteo.estado"
                     class="self-start sm:self-center"
@@ -486,7 +486,7 @@ onMounted(() => {
                 <div class="flex min-w-0 flex-col gap-4">
                     <UPageCard
                         v-if="ejecutado"
-                        :ui="{ root: 'rounded-[1.375rem]' }"
+                        :ui="{ root: 'rounded-isla' }"
                         title="Resultado"
                         :description="`Ejecutado el ${sorteo.ejecutado_en ? formatearFechaHora(sorteo.ejecutado_en) : '—'} con ${sorteo.participantes} participantes y ${sorteo.boletos} boletos.`"
                         icon="i-lucide-trophy"
@@ -518,7 +518,7 @@ onMounted(() => {
                     </UPageCard>
 
                     <UPageCard
-                        :ui="{ root: 'rounded-[1.375rem]' }"
+                        :ui="{ root: 'rounded-isla' }"
                         title="Premios"
                         :description="sorteo.premios.length ? `${titularesSorteo(sorteo.premios)} titulares y ${sorteo.suplentes} suplentes · valor total ${formatearQuetzales(valorPremiosSorteo(sorteo.premios))}` : 'Aún sin premios.'"
                         icon="i-lucide-gift"
@@ -543,7 +543,7 @@ onMounted(() => {
 
                     <div class="grid gap-6 lg:grid-cols-2">
                         <UPageCard
-                            :ui="{ root: 'rounded-[1.375rem]' }"
+                            :ui="{ root: 'rounded-isla' }"
                             title="Bases"
                             icon="i-lucide-scroll-text"
                             variant="subtle"
@@ -609,7 +609,7 @@ onMounted(() => {
                         </UPageCard>
 
                         <UPageCard
-                            :ui="{ root: 'rounded-[1.375rem]' }"
+                            :ui="{ root: 'rounded-isla' }"
                             title="Participación"
                             icon="i-lucide-users"
                             variant="subtle"
@@ -660,7 +660,7 @@ onMounted(() => {
                 </div>
                 <div class="flex min-w-0 flex-col gap-4">
                     <UPageCard
-                        :ui="{ root: 'rounded-[1.375rem]' }"
+                        :ui="{ root: 'rounded-isla' }"
                         title="Lo que pide la ley"
                         description="Cada paso con su evidencia."
                         icon="i-lucide-scale"
@@ -678,7 +678,7 @@ onMounted(() => {
                     </UPageCard>
                     <UPageCard
                         v-if="sorteo.acta_hash"
-                        :ui="{ root: 'rounded-[1.375rem]' }"
+                        :ui="{ root: 'rounded-isla' }"
                         title="Acta"
                         :description="sorteo.acta_cerrada_en ? `Cerrada el ${formatearFechaHora(sorteo.acta_cerrada_en)}. El PDF se generó una sola vez; su SHA-256 lo identifica.` : 'El PDF se generó una sola vez; su SHA-256 lo identifica.'"
                         icon="i-lucide-file-signature"

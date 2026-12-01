@@ -361,3 +361,11 @@ export async function llenarFecha(campo: Locator, fecha: string): Promise<void> 
     await input.fill(`${dia}/${mes}/${anio}`)
     await expect(input).toHaveValue(`${dia}/${mes}/${anio}`)
 }
+
+/**
+ * Nivel 3 de la regla de confirmación (auditoría visual del 30 nov 2026): escribe en el campo lo
+ * que pide, que es su `placeholder` (el nombre o el año), para habilitar el botón.
+ */
+export async function escribirParaConfirmar(campo: Locator): Promise<void> {
+    await campo.fill(await campo.getAttribute('placeholder') ?? '')
+}

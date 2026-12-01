@@ -25,6 +25,11 @@ test('aprobar un comprobante del portal reactiva el servicio', async ({ page }) 
     await expect(revision.getByRole('list', { name: 'Cómo se aplicará el pago' })).toContainText('Aviso #210')
 
     await revision.locator('[data-prueba="aprobar-comprobante"]').click()
+    // Confirmación corta (C4 de la auditoría visual del 30 nov): resumen y Enter confirma.
+    const confirmar = page.getByRole('dialog', { name: '¿Aprobar y registrar el pago?' })
+    await expect(confirmar.locator('[data-prueba="resumen-confirmacion"]')).toContainText('Monto')
+    await expect(confirmar.locator('[data-prueba="confirmar-accion"]')).toBeFocused()
+    await page.keyboard.press('Enter')
 
     // Decisión 13: al aprobar la pantalla pasa al siguiente por revisar; el servicio reactivado
     // (de `pago.servicios[]`, sin sondear) se dice en el aviso.

@@ -128,8 +128,8 @@ const atender = computed<Atender[]>(() => {
 })
 
 const CLASE_ATENDER: Record<Atender['tono'], string> = {
-    aviso: 'border-warning/40 bg-warning/10',
-    error: 'border-error/40 bg-error/10',
+    aviso: 'border-warning/40 bg-(--ax-warning-fondo)',
+    error: 'border-error/40 bg-(--ax-error-fondo)',
     info: 'border-primary/30 bg-primary/5',
 }
 const TEXTO_ATENDER: Record<Atender['tono'], string> = {

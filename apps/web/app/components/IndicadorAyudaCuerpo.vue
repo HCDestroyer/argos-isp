@@ -57,7 +57,7 @@ const PARTES = [
             :key="parte.campo"
             class="flex flex-col gap-0.5"
         >
-            <h3 class="text-[0.6875rem] font-bold tracking-[0.08em] text-muted uppercase">
+            <h3 class="text-mini font-bold tracking-[0.08em] text-muted uppercase">
                 {{ parte.titulo }}
             </h3>
             <p class="text-sm text-default">

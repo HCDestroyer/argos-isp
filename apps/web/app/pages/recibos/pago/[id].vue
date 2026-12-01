@@ -101,11 +101,11 @@ async function imprimir() {
             data-prueba="recibo-pago"
         >
             <!-- El cobro -->
-            <section class="surface-card flex flex-col gap-3 rounded-[1.375rem] p-4 sm:p-5 lg:min-w-0 lg:flex-1">
+            <section class="surface-card flex flex-col gap-3 rounded-isla p-4 sm:p-5 lg:min-w-0 lg:flex-1">
                 <div class="flex items-center gap-3">
                     <span
                         class="pastilla-icono size-11.5 shrink-0 rounded-2xl"
-                        :class="recibo.anulado ? 'bg-error/10 text-error' : 'bg-success/15 text-success'"
+                        :class="recibo.anulado ? 'bg-(--ax-error-fondo) text-error' : 'bg-(--ax-success-fondo) text-success'"
                     >
                         <UIcon
                             :name="recibo.anulado ? 'i-lucide-x' : 'i-lucide-check'"
@@ -243,7 +243,7 @@ async function imprimir() {
             </section>
 
             <!-- Imprimir -->
-            <section class="surface-card flex flex-col overflow-hidden rounded-[1.375rem] lg:w-[35rem] lg:shrink-0">
+            <section class="surface-card flex flex-col overflow-hidden rounded-isla lg:w-[35rem] lg:shrink-0">
                 <div class="flex flex-wrap items-center gap-3 border-b border-(--ax-borde) px-4 py-3">
                     <UIcon
                         :name="ICONOS.imprimir"

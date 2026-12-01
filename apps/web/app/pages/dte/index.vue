@@ -12,7 +12,7 @@ useHead({ title: 'Facturación electrónica · ArgosIsp' })
 
 /** Pestañas de la pantalla (tablero ContaFel): documentos y libros legales, cada una su página. */
 const vista = ref('documentos')
-const VISTAS_FEL = computed<PestanaConta[]>(() => [
+const VISTAS_FEL = computed<PestanaItem[]>(() => [
     { label: 'Documentos', value: 'documentos', icon: 'i-lucide-zap', to: '/dte' },
     ...(puede('libros.ver') ? [{ label: 'Libros legales', value: 'libros', icon: 'i-lucide-book', to: '/libros' }] : []),
 ])
@@ -159,8 +159,9 @@ onMounted(() => void lista.recargar())
             <ContaIsla llenar>
                 <template #cabecera>
                     <div class="flex flex-wrap items-center gap-3">
-                        <ContaPestanas
+                        <Pestanas
                             v-model="vista"
+                            data-prueba="pestanas-conta"
                             :items="VISTAS_FEL"
                             etiqueta="Facturación electrónica y libros"
                         />

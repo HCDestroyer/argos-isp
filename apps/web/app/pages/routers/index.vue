@@ -322,7 +322,7 @@ function hace(marca: number | null): string {
 
             <div class="surface-card flex min-w-0 flex-col overflow-hidden rounded-2xl">
                 <div class="flex flex-col gap-3 p-3 sm:p-4 2xl:flex-row 2xl:items-center 2xl:justify-between">
-                    <RedPestanas
+                    <Pestanas
                         v-model="vista"
                         :items="pestanas"
                         etiqueta="Ver routers"

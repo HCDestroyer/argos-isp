@@ -364,10 +364,11 @@ const itemsMas = computed<DropdownMenuItem[][]>(() => [
                     v-model="pestana"
                     :items="itemsPestanas"
                     :content="false"
-                    color="neutral"
-                    variant="pill"
                     class="w-full sm:w-auto"
-                    :ui="{ list: 'rounded-xl bg-(--ax-panel) p-1 sm:w-fit', trigger: 'rounded-lg px-4 data-[state=active]:bg-(--ax-tarjeta) data-[state=active]:text-primary data-[state=active]:shadow-sm max-sm:flex-1' }"
+                    :ui="{
+                        list: 'sm:w-fit',
+                        trigger: 'max-sm:flex-1',
+                    }"
                     aria-label="Secciones del pago"
                 />
                 <dl

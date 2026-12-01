@@ -33,7 +33,7 @@ function idQuery(valor: unknown): number {
  */
 const pendientesAprobar = ref<number | null>(null)
 
-const pestanas = computed<PestanaConta[]>(() => [
+const pestanas = computed<PestanaItem[]>(() => [
     { label: 'Diario', value: 'diario', icon: 'i-lucide-list' },
     { label: 'Mayor', value: 'mayor', icon: 'i-lucide-book' },
     { label: 'Auxiliar de cliente', value: 'auxiliar', icon: 'i-lucide-user' },
@@ -385,8 +385,9 @@ onMounted(async () => {
                 ancho-lateral="lg:w-[26rem]"
             >
                 <template #cabecera>
-                    <ContaPestanas
+                    <Pestanas
                         v-model="pestana"
+                        data-prueba="pestanas-conta"
                         :items="pestanas"
                         etiqueta="Vistas del libro"
                     />
@@ -500,7 +501,7 @@ onMounted(async () => {
                                 <span class="whitespace-nowrap text-sm text-muted">{{ formatearFecha(row.original.fecha) }}</span>
                             </template>
                             <template #numero-cell="{ row }">
-                                <span class="font-mono text-[0.8125rem] whitespace-nowrap">{{ numeroAsientoConta(row.original) }}</span>
+                                <span class="font-mono text-meta whitespace-nowrap">{{ numeroAsientoConta(row.original) }}</span>
                             </template>
                             <template #descripcion-cell="{ row }">
                                 <div
@@ -725,7 +726,7 @@ onMounted(async () => {
                         data-prueba="plan-cuentas"
                     >
                         <template #codigo-cell="{ row }">
-                            <span class="font-mono text-[0.8125rem]">{{ row.original.codigo }}</span>
+                            <span class="font-mono text-meta">{{ row.original.codigo }}</span>
                         </template>
                         <template #nombre-cell="{ row }">
                             <span :class="row.original.imputable ? '' : 'font-semibold text-highlighted'">{{ row.original.nombre }}</span>

@@ -184,7 +184,7 @@ function alCrearPromesa() {
                     <dd>
                         <span
                             v-if="servicio.ipv4"
-                            class="rounded-md bg-(--ax-panel) px-1.5 py-0.5 font-mono text-[0.8125rem] text-highlighted"
+                            class="rounded-md bg-(--ax-panel) px-1.5 py-0.5 font-mono text-meta text-highlighted"
                         >{{ servicio.ipv4 }}</span>
                         <span
                             v-else

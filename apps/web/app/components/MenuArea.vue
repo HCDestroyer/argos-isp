@@ -48,7 +48,7 @@ function alTeclear(evento: KeyboardEvent) {
                 v-if="indice > 0"
                 class="my-1"
             />
-            <p class="px-2 pt-1 text-[0.6875rem] font-bold tracking-[0.06em] text-dimmed uppercase">
+            <p class="px-2 pt-1 text-mini font-bold tracking-[0.06em] text-dimmed uppercase">
                 {{ bloque.etiqueta }}
             </p>
             <ULink

@@ -68,7 +68,7 @@ async function confirmar() {
 <template>
     <div
         class="flex flex-col gap-3 rounded-xl p-3 ring sm:flex-row sm:items-center"
-        :class="verificado ? 'bg-success/8 ring-success/25' : 'bg-(--ax-panel) ring-(--ax-borde)'"
+        :class="verificado ? 'bg-(--ax-success-alerta) ring-success/25' : 'bg-(--ax-panel) ring-(--ax-borde)'"
         data-prueba="nit-verificacion"
     >
         <span

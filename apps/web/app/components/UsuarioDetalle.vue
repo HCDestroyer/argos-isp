@@ -51,7 +51,7 @@ const desde = computed(() => new Intl.DateTimeFormat('es-GT', { month: 'short', 
                         class="font-normal text-muted"
                     > (tú)</span>
                 </h2>
-                <p class="truncate text-[0.8125rem] text-muted">
+                <p class="truncate text-meta text-muted">
                     {{ usuario.email }} · desde {{ desde }}
                 </p>
             </div>

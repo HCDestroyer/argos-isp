@@ -150,11 +150,14 @@ onMounted(cargar)
                 Las frases del régimen se calculan del régimen vigente en la fecha del documento: cambian solas al cambiar el régimen.
             </p>
 
-            <UPageCard
+            <!-- Sección del mismo bloque, sin caja propia (un solo nivel de tarjeta). -->
+            <section
                 v-if="frases && frases.historial.length"
-                title="Historial de frases manuales"
-                variant="subtle"
+                class="flex min-w-0 flex-col gap-2 border-t border-(--ax-borde) pt-4"
             >
+                <h3 class="text-xs font-bold tracking-[0.06em] text-muted uppercase">
+                    Historial de frases manuales
+                </h3>
                 <UTable
                     :data="frases.historial"
                     :columns="columnasHistorial"
@@ -177,7 +180,7 @@ onMounted(cargar)
                         <span class="text-xs text-muted">{{ row.original.motivo ?? '—' }}</span>
                     </template>
                 </UTable>
-            </UPageCard>
+            </section>
         </template>
 
         <FraseFiscalModal

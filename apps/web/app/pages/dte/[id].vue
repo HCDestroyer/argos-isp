@@ -111,7 +111,7 @@ onMounted(() => {
             v-else-if="dte"
             class="flex flex-col gap-6"
         >
-            <section class="surface-card rounded-[1.375rem] p-4 sm:p-5">
+            <section class="surface-card rounded-isla p-4 sm:p-5">
                 <DteFicha
                     :dte="dte"
                     con-documento
@@ -120,7 +120,7 @@ onMounted(() => {
             </section>
 
             <section
-                class="surface-card flex flex-col gap-2 rounded-[1.375rem] p-4 sm:p-5"
+                class="surface-card flex flex-col gap-2 rounded-isla p-4 sm:p-5"
                 data-prueba="dte-intentos-lista"
             >
                 <h3 class="text-sm font-semibold text-highlighted">

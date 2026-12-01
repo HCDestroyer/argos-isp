@@ -268,7 +268,7 @@ async function enviar(evento: FormSubmitEvent<EntradaCargoUnico>) {
     <USlideover
         v-model:open="abierto"
         :dismissible="!enviando"
-        :ui="{ content: 'sm:max-w-[40rem] sm:m-4 sm:rounded-[1.375rem] sm:h-[calc(100dvh-2rem)]', footer: 'flex-wrap justify-between gap-2' }"
+        :ui="{ content: 'sm:max-w-[40rem] sm:m-4 sm:rounded-isla sm:h-[calc(100dvh-2rem)]', footer: 'flex-wrap justify-between gap-2' }"
     >
         <template #title>
             <ModalTitulo

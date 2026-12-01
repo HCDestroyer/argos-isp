@@ -82,13 +82,10 @@ async function enviar(evento: FormSubmitEvent<DatosDecisionIntento>) {
                     v-model="opcion"
                     :items="opciones"
                     :content="false"
-                    variant="pill"
-                    color="neutral"
                     class="w-full"
                     :ui="{
-                        list: 'w-full rounded-xl bg-(--ax-panel) p-1',
-                        indicator: 'rounded-lg bg-(--ax-tarjeta) shadow-sm ring ring-(--ax-borde)',
-                        trigger: 'flex-1 rounded-lg px-3 text-muted data-[state=active]:text-primary',
+                        list: 'w-full',
+                        trigger: 'flex-1',
                         leadingIcon: 'size-4',
                     }"
                     data-prueba="decision-opcion"

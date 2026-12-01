@@ -249,7 +249,7 @@ const columnasTabla = computed<TableColumn<FilaTabla>[]>(() => [
                             text-anchor="end"
                             dominant-baseline="middle"
                             :fill="tinta.muted"
-                            class="text-[11px] tabular-nums"
+                            class="text-mini tabular-nums"
                         >{{ etiquetaCompacta(marca, formato) }}</text>
                     </template>
                     <template
@@ -262,7 +262,7 @@ const columnasTabla = computed<TableColumn<FilaTabla>[]>(() => [
                             :y="alto - 6"
                             text-anchor="middle"
                             :fill="tinta.muted"
-                            class="text-[11px]"
+                            class="text-mini"
                         >{{ categoria }}</text>
                     </template>
                 </g>

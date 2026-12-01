@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { Problem } from '@argosisp/contracts'
+import type { TableColumn } from '@nuxt/ui'
+import { h } from 'vue'
 
 definePageMeta({ permiso: 'sistema.ver_crons' })
 
@@ -78,6 +80,21 @@ const visibles = computed(() => {
 })
 
 const seleccionada = computed(() => todas.value.find(t => t.clave === clave.value) ?? null)
+
+/**
+ * Lista de tareas como tabla con la fila elegida (auditoría visual del 30 nov 2026, P10). En el
+ * teléfono, la celda de la tarea lleva módulo, horario y el punto.
+ */
+const SOLO_MD = { class: { th: 'hidden md:table-cell', td: 'hidden md:table-cell' } }
+const columnasTareas: TableColumn<TareaProgramada>[] = [
+    { id: 'tarea', header: 'Tarea', meta: { class: { td: 'whitespace-normal' } } },
+    { id: 'modulo', header: 'Módulo', meta: SOLO_MD },
+    { id: 'horario', header: 'Horario', meta: SOLO_MD },
+    { id: 'ultima', header: 'Última corrida', meta: { class: { th: 'hidden md:table-cell', td: 'whitespace-normal' } } },
+    { id: 'proxima', header: 'Próxima', meta: SOLO_MD },
+    { id: 'punto', header: () => h('span', { class: 'sr-only' }, 'Atención'), meta: { class: { th: 'hidden w-0 md:table-cell', td: 'hidden w-0 md:table-cell' } } },
+]
+const metaTareas = metaFilaElegida<TareaProgramada>(t => t.clave === clave.value)
 
 function puedeEjecutar(tarea: TareaProgramada): boolean {
     return tarea.manual && tarea.activo && tarea.permisos.every(p => puede(p))
@@ -273,7 +290,10 @@ function textoLock(tarea: TareaProgramada): string {
                                 :items="pestanas"
                                 :content="false"
                                 size="sm"
-                                :ui="{ list: 'w-max', trigger: 'flex-none' }"
+                                :ui="{
+                                    list: 'w-max',
+                                    trigger: 'flex-none',
+                                }"
                                 aria-label="Filtrar por estado"
                             />
                         </div>
@@ -285,77 +305,75 @@ function textoLock(tarea: TareaProgramada): string {
                             class="w-full sm:ml-auto sm:w-48"
                         />
                     </div>
-                    <div
-                        class="hidden grid-cols-[minmax(0,2.3fr)_7rem_7.5rem_minmax(0,1.9fr)_6.5rem_1.5rem] gap-3 border-y border-default bg-elevated/60 px-4 py-2 text-xs font-semibold tracking-wide text-muted uppercase md:grid"
-                        aria-hidden="true"
-                    >
-                        <span>Tarea</span><span>Módulo</span><span>Horario</span><span>Última corrida</span><span>Próxima</span><span />
-                    </div>
                     <UEmpty
                         v-if="!visibles.length"
                         icon="i-lucide-calendar-search"
                         title="Ninguna tarea con ese filtro"
                         class="py-10"
                     />
-                    <ul
+                    <UTable
                         v-else
-                        class="flex flex-col"
+                        :data="visibles"
+                        :columns="columnasTareas"
+                        :meta="metaTareas"
+                        class="border-t border-default"
                         data-prueba="lista-tareas"
+                        @select="(_e: Event, fila: { original: TareaProgramada }) => clave = fila.original.clave"
                     >
-                        <li
-                            v-for="tarea in visibles"
-                            :key="tarea.clave"
-                            class="border-b border-default last:border-b-0"
-                        >
-                            <ULink
-                                as="button"
-                                type="button"
-                                class="grid w-full gap-x-3 gap-y-1 px-4 py-3 text-left transition-colors hover:bg-(--ax-fila-hover) md:grid-cols-[minmax(0,2.3fr)_7rem_7.5rem_minmax(0,1.9fr)_6.5rem_1.5rem] md:items-center"
-                                :class="tarea.clave === clave ? 'bg-primary/5 shadow-[inset_3px_0_0_var(--ui-primary)]' : ''"
-                                :aria-current="tarea.clave === clave ? 'true' : undefined"
+                        <template #tarea-cell="{ row: { original: tarea } }">
+                            <span
+                                class="flex min-w-0 items-start gap-2"
                                 :data-prueba="`tarea-${tarea.clave}`"
-                                @click="clave = tarea.clave"
+                                :aria-current="tarea.clave === clave ? 'true' : undefined"
                             >
-                                <span class="flex min-w-0 items-start gap-2">
-                                    <span class="flex min-w-0 flex-1 flex-col">
-                                        <span class="truncate text-sm font-semibold text-highlighted">{{ tarea.nombre }}</span>
-                                        <span class="truncate text-xs text-muted md:block">
-                                            <span class="md:hidden">{{ tarea.modulo_nombre }} · {{ tarea.horario?.texto ?? 'Apagada' }}</span>
-                                            <span class="hidden md:inline">{{ tarea.descripcion }}</span>
-                                        </span>
-                                    </span>
-                                    <span class="flex pt-1 md:hidden">
-                                        <span
-                                            class="inline-block rounded-full"
-                                            :class="[COLOR_PUNTO[ESTADOS_TAREA[tarea.estado].color], ESTADOS_TAREA[tarea.estado].atencion ? 'size-3.5 ring-4 ring-(--ui-bg-accented)' : 'size-2']"
-                                            aria-hidden="true"
-                                        />
+                                <span class="flex min-w-0 flex-1 flex-col">
+                                    <span class="truncate text-sm font-semibold text-highlighted">{{ tarea.nombre }}</span>
+                                    <span class="truncate text-xs text-muted">
+                                        <span class="md:hidden">{{ tarea.modulo_nombre }} · {{ tarea.horario?.texto ?? 'Apagada' }}</span>
+                                        <span class="hidden md:inline">{{ tarea.descripcion }}</span>
                                     </span>
                                 </span>
-                                <span class="hidden text-xs text-muted md:block">{{ tarea.modulo_nombre }}</span>
-                                <span class="hidden text-xs text-muted md:block">{{ tarea.horario?.texto ?? 'Apagada' }}</span>
-                                <span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 md:flex-col md:items-start">
-                                    <UBadge
-                                        :label="ESTADOS_TAREA[tarea.estado].etiqueta"
-                                        :color="ESTADOS_TAREA[tarea.estado].color"
-                                        :icon="ESTADOS_TAREA[tarea.estado].icono"
-                                        variant="subtle"
-                                        size="sm"
-                                    />
-                                    <span class="truncate text-xs text-muted md:max-w-full">{{ ultimaLegible(tarea, ahora) }}</span>
-                                </span>
-                                <span class="hidden text-xs tabular-nums text-muted md:block">{{ proximaLegible(tarea.proxima, ahora) }}</span>
-                                <span class="hidden justify-center md:flex">
+                                <span class="flex pt-1 md:hidden">
                                     <span
                                         class="inline-block rounded-full"
                                         :class="[COLOR_PUNTO[ESTADOS_TAREA[tarea.estado].color], ESTADOS_TAREA[tarea.estado].atencion ? 'size-3.5 ring-4 ring-(--ui-bg-accented)' : 'size-2']"
-                                        :data-prueba="ESTADOS_TAREA[tarea.estado].atencion ? 'punto-atencion' : 'punto'"
-                                        :title="ESTADOS_TAREA[tarea.estado].etiqueta"
+                                        aria-hidden="true"
                                     />
                                 </span>
-                            </ULink>
-                        </li>
-                    </ul>
+                            </span>
+                        </template>
+                        <template #modulo-cell="{ row: { original: tarea } }">
+                            <span class="text-xs text-muted">{{ tarea.modulo_nombre }}</span>
+                        </template>
+                        <template #horario-cell="{ row: { original: tarea } }">
+                            <span class="text-xs text-muted">{{ tarea.horario?.texto ?? 'Apagada' }}</span>
+                        </template>
+                        <template #ultima-cell="{ row: { original: tarea } }">
+                            <span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 md:flex-col md:items-start">
+                                <UBadge
+                                    :label="ESTADOS_TAREA[tarea.estado].etiqueta"
+                                    :color="ESTADOS_TAREA[tarea.estado].color"
+                                    :icon="ESTADOS_TAREA[tarea.estado].icono"
+                                    variant="subtle"
+                                    size="sm"
+                                />
+                                <span class="text-xs text-muted">{{ ultimaLegible(tarea, ahora) }}</span>
+                            </span>
+                        </template>
+                        <template #proxima-cell="{ row: { original: tarea } }">
+                            <span class="text-xs tabular-nums text-muted">{{ proximaLegible(tarea.proxima, ahora) }}</span>
+                        </template>
+                        <template #punto-cell="{ row: { original: tarea } }">
+                            <span class="flex justify-center">
+                                <span
+                                    class="inline-block rounded-full"
+                                    :class="[COLOR_PUNTO[ESTADOS_TAREA[tarea.estado].color], ESTADOS_TAREA[tarea.estado].atencion ? 'size-3.5 ring-4 ring-(--ui-bg-accented)' : 'size-2']"
+                                    :data-prueba="ESTADOS_TAREA[tarea.estado].atencion ? 'punto-atencion' : 'punto'"
+                                    :title="ESTADOS_TAREA[tarea.estado].etiqueta"
+                                />
+                            </span>
+                        </template>
+                    </UTable>
                 </section>
 
                 <aside
@@ -547,7 +565,7 @@ function textoLock(tarea: TareaProgramada): string {
                                             >{{ textoCorrida(corrida) }}</span>
                                             <span
                                                 v-if="corrida.instancia"
-                                                class="text-[11px] text-muted"
+                                                class="text-mini text-muted"
                                             >{{ corrida.instancia }}</span>
                                         </div>
                                     </li>

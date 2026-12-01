@@ -285,7 +285,7 @@ const columnasKardex: TableColumn<MovimientoInventario>[] = [
                     <div
                         v-for="orden in datos.traslados_pendientes ?? []"
                         :key="orden.id"
-                        class="flex items-center gap-3 rounded-2xl border border-info/40 bg-info/5 p-3"
+                        class="flex items-center gap-3 rounded-2xl border border-info/40 bg-(--ax-info-alerta) p-3"
                         :data-orden-pendiente="orden.numero"
                     >
                         <span class="pastilla-icono pastilla-tono tono-2 size-10 shrink-0 rounded-xl">

@@ -171,14 +171,11 @@ const ayudaIp = computed(() => {
                 v-model="modoTabs"
                 :items="itemsModo"
                 :content="false"
-                variant="pill"
-                color="neutral"
                 size="sm"
                 class="w-full sm:ms-auto sm:w-auto"
                 :ui="{
-                    list: 'w-full rounded-xl bg-(--ax-panel) p-1 sm:w-auto',
-                    indicator: 'rounded-lg bg-(--ax-tarjeta) shadow-sm ring ring-(--ax-borde)',
-                    trigger: 'grow rounded-lg px-3 text-muted data-[state=active]:text-primary sm:grow-0',
+                    list: 'w-full sm:w-auto',
+                    trigger: 'grow sm:grow-0',
                     leadingIcon: 'hidden size-4 sm:inline-flex',
                 }"
                 aria-label="Cómo se asigna la IP"
