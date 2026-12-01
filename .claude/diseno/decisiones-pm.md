@@ -224,7 +224,51 @@ El PM aprobó los tableros `B11*` y las 10 recomendaciones tal como se propusier
 9. Pie del recibo aprobado; queda para revisión del contador.
 10. Al marcar una caja sin factura se sugiere «Solo estas personas» con la cajera ya puesta.
 
-## SmartOLT: traer configuración (pendiente de aprobación del PM)
+## SmartOLT: traer configuración (v2, pendiente de aprobación del PM)
+
+**v2 (30 nov 2026).** El PM vio la v1 y dijo: «setup de SmartOLT semiaprobado, podemos mejorarlo aún más». La v2 se queda con las 6 recomendaciones de la v1 (abajo, «Por decidir»: VLAN nueva apagada por defecto, ligar conservando los datos de Argos, plan nuevo con precio obligatorio y limitada 1 Mbps / 512 kbps, empresa activa, ONU y servicios en etapa 2, entrada solo desde la cuenta y Red vacía) y se redibuja con el sistema visual aprobado (`auditoria-2026-11-30.md`): paleta viva (información en celeste), pestañas segmentadas, alertas con barra, un solo nivel de tarjeta (paneles grises sin borde dentro de la isla) y la regla de confirmación de 4 niveles. Mismo generador (`generadores/smartolt_importar.py`) y mismos tableros `PlanSmartoltImportar*`; imágenes nuevas en `capturas/smartolt-importar/v2/` (claro y oscuro, 1280 y 390). Las de la v1 quedan en `capturas/smartolt-importar/` para comparar.
+
+Qué cambió frente a la v1:
+
+- **Menos clics con «Usar lo recomendado».** El paso 1 («Comparar») termina con dos caminos: **Usar lo recomendado** (va directo al resumen con todas las sugerencias aplicadas; en la columna de pasos, Red y Planes salen como «Lo recomendado · cambiar») y **Revisar uno por uno** (pasos 2 y 3). Lo que necesita un dato tuyo no se inventa: el plan nuevo (pide precio) y las VLAN nuevas (escriben en el router) quedan en «Te falta decidir · opcional» dentro del resumen y, si no decides, se omiten. Con lo recomendado no se escribe en ningún router.
+- **Comparación más clara.** Una fila por categoría (OLT, Puertos PON, VLAN, Zonas, Planes) con una barra de avance de colores (ya en Argos, nuevo en SmartOLT, distinto, no aplica), la frase simple («2 nuevas, 1 ya ligada, 1 distinta») y lo que hará lo recomendado en esa categoría. Abajo: lo que solo está en Argos (no se toca), los ocultos porque los omitiste siempre y las ONU (etapa 2).
+- **Planes como tabla de emparejamiento.** Cada par de perfiles de SmartOLT (bajada · subida, con el preset que los usa) frente al plan de Argos, con la **confianza** a la vista: *Exacto* (misma velocidad), *Parecido* (hasta 5 %: «102.5 Mbps en SmartOLT · 100 en Argos») y *Sin pareja*. Para una velocidad sin plan, «Crear plan» con **precio sugerido** desde tus planes de velocidad parecida («Usar Q 450.00: como Fibra 100, Q 300, y Empresarial 200, Q 650»). El precio sigue siendo obligatorio: el campo queda vacío hasta que lo aceptas o lo escribes.
+- **Antes y después por OLT.** El resumen tiene dos pestañas: «Qué cambia» (Se crea · Se liga · Se omite, en paneles) y «Cómo queda cada OLT» (Hoy en Argos → Al terminar, con lo nuevo marcado y cuántas ONU esperan la etapa 2).
+- **El resumen es la confirmación** (nivel 1 de la regla: sale a otro sistema, pero la pantalla ya es el resumen, como en «Anular factura»): el botón dice el verbo y el número, «Traer 20 cambios». Sin ventana extra.
+- **Guardar y retomar.** «Guardar y salir» en todos los pasos. En la cuenta aparece «Tienes una traída a medias · guardada ayer 17:40 por Ana Castillo · iba en Planes» con Retomar y Descartar. Al retomar se lee SmartOLT otra vez; si algo cambió, el paso 1 lo dice («Desde entonces SmartOLT tiene 1 OLT nueva») y las elecciones se conservan donde sigan valiendo.
+- **Omitir esta vez u omitir siempre.** El «⋯» de cada fila: «Omitir esta vez» (se vuelve a sugerir) u «Omitir siempre» (no se vuelve a sugerir). En la cuenta, «Omitidos siempre (2) · volver a sugerir».
+- **Deshacer lo creado en esta traída**, mientras nada se use. El resultado lo explica en dos paneles. **Se deshace:** lo creado (OLT, puertos, zonas, planes; una VLAN creada en un router se quita del router si ningún PPPoE la usa) y las ligaduras y perfiles, que se sueltan. **No se deshace:** lo que ya se usó (un plan, puerto u OLT con un servicio, una zona con un cliente), lo que ya estaba en Argos, la auditoría (queda que se trajo y que se deshizo) y nada en SmartOLT (nunca se escribió). Confirmación nivel 1 con resumen («Deshacer 18 cambios», botón rojo). En la cuenta, cada traída dice si aún se puede deshacer o por qué ya no («Ya no: Fibra 25 tiene 38 servicios»).
+- **Etapa 2 al final**, sin construirla: «Siguiente paso · opcional · Etapa 2: ONU y servicios» con «Próximamente» y el número de ONU (sale de `onus_count` de los puertos, sin llamadas extra).
+- **Teléfono:** un paso por pantalla completa, barra de progreso arriba y la acción fija abajo (paso 1: «Usar lo recomendado» y «Revisar uno por uno»; paso 4: «Traer 20 cambios» y «Guardar y salir»).
+- Lenguaje: «Coincide / Solo en SmartOLT / Distinto» pasa a «Ya en Argos / Nueva / Distinta»; los 5 pasos son Comparar, Red, Planes, Revisar y Resultado.
+
+Revisado contra la API de SmartOLT (`openapi.json` «SmartOLT API 1.0», leído otra vez el 30 nov 2026), para no prometer lo que no da:
+
+- SmartOLT **no tiene fechas de cambio** ni «qué cambió desde»: el aviso al retomar lo calcula Argos comparando la lectura nueva con la guardada (huella por elemento).
+- **No da precios** ni velocidad limitada: el precio sugerido sale de los planes de Argos, nunca de SmartOLT.
+- Un perfil de velocidad tiene una sola velocidad y dirección (`speed`, `direction`, `type`); el par bajada · subida de cada plan sale de los presets de autorización (`applies.download_speed_name` / `upload_speed_name`). La API **no crea ni edita presets** (solo la web de SmartOLT).
+- `get_authorization_presets` **filtra por las restricciones de zona y VLAN del token**: si el token está restringido, lo que queda fuera no se ve. El paso 1 debe decirlo cuando la cuenta tenga un token restringido (pedido 11).
+- La lectura cuesta 3 + 3 llamadas por OLT (15 con 4 OLT) de las 1,000 por hora; retomar vuelve a leer. `get_olts` nunca como latido.
+- En SmartOLT no se escribe nada (existen `add_zone`, `add_vlan`, `add_odb`, pero el asistente no los usa): por eso deshacer nunca toca SmartOLT.
+
+Pedidos nuevos a la API (A6, con A1 para red de acceso y planes), además de los 6 de la v1:
+
+7. **Recomendado y resumen por categoría:** la lectura (`GET …/instancias/:id/configuracion`) devuelve por elemento `recomendado { accion, destino_id?, motivo, requiere_dato? (precio, router) }` y por categoría `{ total, ya, nuevas, distintas, no_aplica, frase }`; en planes, `confianza (exacto | parecido | sin_pareja)`, `diferencia_pct` y `precio_sugerido { monto, desde_planes[] }`.
+8. **Simular antes de traer:** `POST …/instancias/:id/traer/simular` (mismo cuerpo que `traer`, no guarda) → «Se crea / Se liga / Se omite», lo que falta decidir y la vista por OLT (hoy → al terminar, ONU que esperan). Así el panel no copia reglas.
+9. **Borrador guardado:** `GET`, `PUT` (con `version`, 409) y `DELETE /integraciones/smartolt/instancias/:id/borrador` con `paso`, `elecciones[]`, `lectura_id`, `huella`, `guardado_por` y `guardado_en`. Uno por cuenta, en Postgres (nada en memoria; varias instancias de la API). Al retomar, la lectura nueva marca `cambio_desde_borrador` por elemento.
+10. **Omitir siempre:** tabla `integraciones.smartolt_omitidos (instancia_id, tipo, smartolt_id, omitido_por, omitido_en)`; `POST` y `DELETE …/instancias/:id/omitidos`; la lectura los cuenta aparte (`ocultos`). Auditado (permiso `smartolt.traer_configuracion`).
+11. **Token restringido:** la lectura avisa `token_restringido: true` cuando SmartOLT filtró presets por zona o VLAN, para mostrarlo en el paso 1.
+12. **Deshacer:** `GET /integraciones/smartolt/instancias/:id/traidas` (historial), `POST …/traidas/:id/deshacer/simular` (por elemento `deshacible` y `motivo`: «plan con 38 servicios») y `POST …/traidas/:id/deshacer` con `Idempotency-Key`. Cada elemento pasa por su acción de dominio: eliminar solo sin historial (`contratos/eliminar.md`), desligar (`smartolt.vincular_olt` con `null`, `core.ids_externos`) y quitar del router una VLAN creada por la traída si ningún servidor PPPoE la usa (comando a RouterOS en `audit.red`). Lo que se empezó a usar mientras tanto se queda y la respuesta lo dice. Permiso nuevo `smartolt.deshacer_traida`; evento `red_acceso.cambiada` (accion `eliminada`) y `catalogo.cambiado` como ya existen.
+
+### Preguntas nuevas de la v2 (cada una con su recomendación)
+
+1. **¿Hasta cuándo se puede deshacer una traída?** Recomendación: sin plazo de días, mientras nada de lo creado se use y solo la última traída de esa cuenta (deshacer una vieja encima de otra más nueva confunde).
+2. **Con «Usar lo recomendado», lo que pide un dato (precio del plan nuevo, router de la VLAN nueva), ¿bloquea o se omite?** Recomendación: no bloquea; queda en «Te falta decidir · opcional» del resumen y, si no se decide, se omite esta vez.
+3. **Precio sugerido del plan nuevo: ¿botón «Usar Q 450.00» o ya escrito en el campo?** Recomendación: botón; el campo queda vacío y el precio sigue obligatorio, así nadie crea un plan con un precio que no miró.
+4. **Traída a medias: ¿una por cuenta (la ve cualquiera con permiso) o una por persona?** Recomendación: una por cuenta, diciendo quién la guardó, para que dos personas no traigan lo mismo a la vez.
+
+### v1 (base de la v2)
+
 
 Pedido del PM (30 nov 2026): «lo de SmartOLT debería permitir copiar la configuración que ya tiene allí; por ejemplo, si no tengo OLTs en Argos o no coinciden, puedo elegir replicar la configuración de SmartOLT a Argos, con un setup paso a paso donde se elige qué sí y qué no se quiere replicar, además de los perfiles de velocidad también según los planes». Generador `generadores/smartolt_importar.py`, página «SmartOLT: traer configuración (pendiente de aprobación)» de `canvas.json`, imágenes en `capturas/smartolt-importar/` (claro y oscuro, 1280 y 390).
 

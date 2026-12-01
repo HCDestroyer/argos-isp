@@ -1366,7 +1366,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "smartolt_importar",
-      "title": "0 · Por dónde se entra: aviso y «Traer configuración» en la cuenta de SmartOLT (Ajustes › Integraciones)",
+      "title": "0 · v2 · Por dónde se entra: la cuenta de SmartOLT con aviso, traída a medias (retomar) y traídas hechas (deshacer, omitidos siempre) (interactiva, claro/oscuro)",
       "w": 1440,
       "x": 0,
       "y": 0
@@ -1376,7 +1376,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "smartolt_importar",
-      "title": "0 · Por dónde se entra: Red › Red de acceso › OLT vacía con «Traer de SmartOLT»",
+      "title": "0 · v2 · Red › Red de acceso › OLT vacía con «Traer de SmartOLT»",
       "w": 1440,
       "x": 0,
       "y": 1200
@@ -1386,7 +1386,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "smartolt_importar",
-      "title": "1 · Ver qué hay: SmartOLT frente a Argos (coincide, solo en SmartOLT, distinto, solo en Argos); error 403 y límite 429 (interactiva)",
+      "title": "1 · v2 · Comparar: barras por categoría, lenguaje simple y dos caminos (Usar lo recomendado / Revisar uno por uno); retomar, 403 y 429 (interactiva)",
       "w": 1440,
       "x": 0,
       "y": 2400
@@ -1396,7 +1396,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "smartolt_importar",
-      "title": "2 · Elegir qué traer: casillas por elemento y por grupo; ligar, crear u omitir; VLAN con su router (interactiva)",
+      "title": "2 · v2 · Red: OLT, puertos, VLAN y zonas; ligar, crear, omitir esta vez u omitir siempre; VLAN nuevas apagadas (interactiva)",
       "w": 1440,
       "x": 0,
       "y": 3600
@@ -1406,7 +1406,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "smartolt_importar",
-      "title": "3 · Perfiles de velocidad ↔ planes: sugerido por velocidad, preset por OLT, crear plan desde un perfil o dejar sin plan (interactiva)",
+      "title": "3 · v2 · Planes: emparejamiento con confianza (exacto, parecido, sin pareja), crear plan con precio sugerido y obligatorio (interactiva)",
       "w": 1440,
       "x": 0,
       "y": 4800
@@ -1416,7 +1416,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "smartolt_importar",
-      "title": "4 · Revisar y confirmar: se crea, se liga, se omite; nada se borra; 409 si cambió desde la lectura (interactiva)",
+      "title": "4 · v2 · Revisar: qué cambia, cómo queda cada OLT (antes/después), lo que falta decidir; el botón es la confirmación; 409 (interactiva)",
       "w": 1440,
       "x": 0,
       "y": 6000
@@ -1426,7 +1426,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "smartolt_importar",
-      "title": "5 · Resultado: hecho, falló y omitido; reintentar lo que falló; en curso y todo bien (interactiva)",
+      "title": "5 · v2 · Resultado: hecho, falló, omitido; deshacer lo creado (qué sí y qué no, confirmación nivel 1) y etapa 2 como siguiente paso (interactiva)",
       "w": 1440,
       "x": 0,
       "y": 7200
@@ -1436,7 +1436,7 @@
       "h": 844,
       "is_interactive": true,
       "page": "smartolt_importar",
-      "title": "1–5 · Traer configuración de SmartOLT · teléfono (estado p = 1…5)",
+      "title": "1–5 · v2 · Traer configuración de SmartOLT · teléfono (un paso por pantalla, acción fija abajo; estado p = 1…5)",
       "w": 390,
       "x": 1520,
       "y": 2400
@@ -1894,7 +1894,7 @@
     },
     {
       "id": "smartolt_importar",
-      "name": "SmartOLT: traer configuración (pendiente de aprobación)"
+      "name": "SmartOLT: traer configuración v2 (pendiente de aprobación)"
     }
   ],
   "title": "Rediseño ArgosIsp"

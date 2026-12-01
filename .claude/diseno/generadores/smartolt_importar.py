@@ -1,19 +1,29 @@
-# SmartOLT: traer configuración · propuesta (pendiente de aprobación del PM, 30 nov 2026).
-# Pedido del PM: «replicar la configuración de SmartOLT a Argos, con un setup paso a paso donde se elige qué sí y
-# qué no se quiere replicar, además de los perfiles de velocidad también según los planes».
-# Tableros (escritorio y teléfono):
-#   PlanSmartoltImportarEntrada(Red) por dónde se entra: la cuenta de SmartOLT (Ajustes) y Red › OLT vacía
-#   PlanSmartoltImportarVer         paso 1 · ver qué hay en SmartOLT frente a Argos (coincide, solo en SmartOLT, distinto)
-#   PlanSmartoltImportarElegir      paso 2 · casillas por elemento y por grupo, y qué hacer con lo distinto
-#   PlanSmartoltImportarPlanes      paso 3 · perfiles de velocidad ↔ planes de Argos (sugerido, crear plan, sin plan)
-#   PlanSmartoltImportarConfirmar   paso 4 · resumen (crear, ligar, omitir; nada se borra) y confirmación (409)
-#   PlanSmartoltImportarResultado   paso 5 · hecho, omitido, falló y reintentar (idempotente)
-#   PlanSmartoltImportarMovil       los 5 pasos en el teléfono (estado {"p":"1".."5"})
-# Lo que dibuja sale de la API real de SmartOLT (openapi.json, oct 2026): get_olts (subscription_expired),
-# get_olt_pon_ports_details, get_vlans (scope), get_zones, get_speed_profiles (speed en kbps, direction, type) y
-# get_authorization_presets (upload/download_speed_name, vlan, zone_name). En Argos: network.olts, olt_puertos_pon,
-# vlans (siempre de un router), core.zonas, planes (bajada/subida kbps) e integraciones.equipos_perfiles (OLT + plan → preset).
-# Lo que la API de Argos aún no tiene está en decisiones-pm.md («SmartOLT: traer configuración»).
+# SmartOLT: traer configuración · VERSIÓN 2 (pendiente de aprobación del PM, 30 nov 2026).
+# v1 (commit ada7ca8e): el PM la dejó «semiaprobada, podemos mejorarlo aún más». v2 se dibuja con el sistema visual
+# aprobado el 30 nov (auditoria-2026-11-30.md, tablero AuditoriaTokens): paleta viva de estados (info en celeste),
+# pestañas segmentadas, alertas con barra de color, un solo nivel de tarjeta y la regla de confirmación de 4 niveles.
+# Qué cambia frente a v1:
+#   · paso 1 «Comparar» con barras por categoría y lenguaje simple, y dos caminos: «Usar lo recomendado» (salta al
+#     resumen con todas las sugerencias) o «Revisar uno por uno»;
+#   · planes como tabla de emparejamiento con confianza visible (exacto / parecido / sin pareja) y precio sugerido;
+#   · vista previa antes/después por OLT en el resumen;
+#   · guardar el avance y retomarlo, «Omitir siempre» (no se vuelve a sugerir) y «Deshacer lo creado» mientras nada se use;
+#   · etapa 2 (ONU y servicios) como siguiente paso opcional, sin construirla;
+#   · teléfono: un paso por pantalla con la acción fija abajo.
+# Tableros (escritorio 1440 y teléfono 390):
+#   PlanSmartoltImportarEntrada      la cuenta de SmartOLT: aviso, traída a medias (retomar) y traídas hechas (deshacer)
+#   PlanSmartoltImportarEntradaRed   Red › Red de acceso › OLT vacía con «Traer de SmartOLT»
+#   PlanSmartoltImportarVer          1 · Comparar: barras por categoría, qué hará lo recomendado y los dos caminos
+#   PlanSmartoltImportarElegir       2 · Red: OLT, puertos, VLAN y zonas (ligar, crear, omitir, omitir siempre)
+#   PlanSmartoltImportarPlanes       3 · Planes: emparejamiento con confianza y precio sugerido
+#   PlanSmartoltImportarConfirmar    4 · Revisar: qué cambia, cómo queda cada OLT (antes/después), lo que falta decidir
+#   PlanSmartoltImportarResultado    5 · Resultado: hecho/falló/omitido, deshacer y etapa 2
+#   PlanSmartoltImportarMovil        los pasos en el teléfono (estado {"p":"1".."5"})
+# Lo que dibuja sale de la API real de SmartOLT (openapi.json «SmartOLT API 1.0», leído el 30 nov 2026): get_olts
+# (subscription_expired), get_olt_pon_ports_details (onus_count, online_onus_count), get_vlans (scope), get_zones (id, name),
+# get_speed_profiles (speed, direction, type) y get_authorization_presets (applies.download_speed_name /
+# upload_speed_name, vlan, zone_name; filtrados por las restricciones de zona y VLAN del token). SmartOLT no da precios,
+# ni fechas de cambio, ni velocidad limitada; la API no escribe presets. Pedidos a la API de Argos en decisiones-pm.md.
 # Uso: python3 smartolt_importar.py   ·   SALIDA_TABLEROS=/otra/carpeta python3 smartolt_importar.py
 import os
 _GEN = os.path.dirname(os.path.abspath(__file__))
@@ -23,545 +33,655 @@ exec(_cp.split('# ============================ 1 ·')[0])
 ic.update({
     'vlan': '<path d="M4 6h16M4 12h16M4 18h16"/><path d="M8 4v4M14 10v4M10 16v4"/>',
     'traer': '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>',
-    'ligar': ic['link'],
+    'guardar': '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>',
+    'deshacer': '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+    'puntos': '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+    'ojo2': '<path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 22 12s-1 1.8-2.9 3.6M6.3 6.4C3.6 8.2 2 12 2 12s4 7 10 7c1.6 0 3-.4 4.3-1"/>',
+    'chk': '<path d="m5 12 5 5L20 7"/>',
+    'sig': '<path d="M5 12h14M13 6l6 6-6 6"/>',
 })
 
-CSSI = '''
-.sc>*{flex-shrink:0}
-.ck2.dis{background:#E2E8F0;border-color:#E2E8F0}
-.sgm{display:inline-flex;gap:2px;padding:3px;background:#F1F5F9;border-radius:11px}
-.sgm span{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:600;color:#64748B;white-space:nowrap;cursor:pointer}
-.sgm span.on{background:#fff;color:#4338CA;box-shadow:0 1px 4px rgba(15,23,42,.12)}
-.sgm span.off{opacity:.45;cursor:not-allowed}
-.gh{display:flex;align-items:center;gap:10px;padding:10px 18px;background:#FAFBFE;border-bottom:1px solid #EEF0F5;font-size:13px}
-.gh b{font-size:13.5px}
-.sel2{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:10px;border:1px solid #CBD5E1;background:#fff;font-size:12.5px;font-weight:600;color:#334155;white-space:nowrap;max-width:100%;overflow:hidden}
-.sel2.sug{border-color:#A5B4FC;background:#EEF2FF;color:#3730A3}
-.sel2.fal{border-color:#FCD34D;background:#FFFBEB;color:#92400E}
-.cnt3{display:flex;gap:10px;flex:0 0 auto}
-.cnt3 .kt{padding:10px 14px}.cnt3 .kt .kv{font-size:21px}
-.flecha{color:#94A3B8;display:flex;justify-content:center}
-.dif2{font-size:12px;color:#92400E;margin-top:3px}
-.pr5{display:flex;gap:4px}.pr5 i{flex:1;height:5px;border-radius:999px;background:#E2E8F0}.pr5 i.on{background:#4F46E5}.pr5 i.ok{background:#22C55E}
-.res{display:flex;flex-direction:column;gap:0;min-width:0}
-.res .rl{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #F1F5F9;font-size:13px}
-.res .rl:first-child{border-top:0}
-.pg{height:8px;border-radius:999px;background:#EEF0F5;overflow:hidden}.pg>i{display:block;height:100%;background:#4F46E5;border-radius:999px}
-.mini{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B}
-.osc .ck2.dis{background:#1E2638;border-color:#1E2638}
-.osc .sgm{background:#0F1524}.osc .sgm span{color:#94A3B8}.osc .sgm span.on{background:#1E2638;color:#C7D2FE;box-shadow:none}
-.osc .gh{background:#0F1524!important;border-color:#1A2235}
-.osc .sel2{background:#0F1524;border-color:#2A3550;color:#E2E8F0}
-.osc .sel2.sug{background:rgba(129,140,248,.14);border-color:#818CF8;color:#C7D2FE}
-.osc .sel2.fal{background:rgba(245,158,11,.10);border-color:rgba(245,158,11,.45);color:#FCD34D}
-.osc .dif2{color:#FCD34D}
-.osc .pr5 i{background:#1E2638}.osc .pr5 i.on{background:#818CF8}.osc .pr5 i.ok{background:#22C55E}
-.osc .res .rl{border-color:#1A2235}
-.osc .pg{background:#1E2638}.osc .pg>i{background:#818CF8}
-.osc .mini{color:#94A3B8}
+
+# ------------------------------------------------------------------ paleta viva (auditoría 30 nov, aprobada)
+def _rgb(h):
+    h = h.lstrip('#')
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def mezcla(fg, bg, a):
+    f, b = _rgb(fg), _rgb(bg)
+    return '#%02X%02X%02X' % tuple(round(f[i] * a + b[i] * (1 - a)) for i in range(3))
+
+
+TARJ_OSC = '#121828'
+# clase del panel → (tinte, texto, punto, fondo de alerta) en claro; (base, texto) en oscuro
+PAL = {
+    'ok': ('#DCFCE7', '#15803D', '#22C55E', '#F0FDF4', '#22C55E', '#4ADE80'),
+    'wa': ('#FEF3C7', '#B45309', '#F59E0B', '#FFFBEB', '#F59E0B', '#FBBF24'),
+    'er': ('#FEE2E2', '#B91C1C', '#EF4444', '#FEF2F2', '#EF4444', '#F87171'),
+    'cy': ('#E0F2FE', '#0369A1', '#0EA5E9', '#F0F9FF', '#0EA5E9', '#38BDF8'),   # información: celeste (sky)
+    'ne': ('#F1F5F9', '#475569', '#64748B', '#F8FAFC', '#94A3B8', '#CBD5E1'),
+}
+CSSV = ''
+for k, (bg, tx, dot, al, dbase, dtx) in PAL.items():
+    dbg, dal = mezcla(dbase, TARJ_OSC, .16), mezcla(dbase, TARJ_OSC, .10)
+    CSSV += (f'.b.{k}{{background:{bg};color:{tx}}}.b.{k} svg{{color:{dot}}}'
+             f'.ico.{k}{{background:{bg};color:{tx}}}'
+             f'.av2.{k}{{background:{al};border:1px solid {mezcla(dot, "#FFFFFF", .28)};box-shadow:inset 4px 0 0 {dot};color:#334155}}'
+             f'.av2.{k} .ai{{background:{dot};color:#fff}}'
+             f'.osc .b.{k}{{background:{dbg};color:{dtx}}}.osc .b.{k} svg{{color:{dtx}}}'
+             f'.osc .ico.{k}{{background:{dbg};color:{dtx}}}'
+             f'.osc .av2.{k}{{background:{dal};border-color:{mezcla(dbase, TARJ_OSC, .35)};box-shadow:inset 4px 0 0 {dbase};color:#CBD5E1}}'
+             f'.osc .av2.{k} .ai{{background:{dbase};color:#0B0F1A}}\n')
+# «nf» (índigo) queda para la marca: íconos de navegación y la selección, nunca para un estado
+CSSV += '''
+.b.nf{background:#E0F2FE;color:#0369A1}.osc .b.nf{background:#14304A;color:#38BDF8}
+.av2{border-radius:12px;padding:12px 14px 12px 16px;align-items:flex-start;line-height:1.45}
+.av2 b{color:#0F172A}.osc .av2 b{color:#F1F5F9}
+.av2 .ai{width:24px;height:24px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;margin-top:-1px}
+/* pestañas segmentadas: barra gris, activa blanca */
+.segb{background:#F3F5F7;border-radius:12px;padding:4px;gap:2px}
+.ts{border-radius:9px;padding:7px 12px;font-size:13.5px;font-weight:500;color:#475569}
+.ts.on{background:#fff;color:#4F46E5;font-weight:600;box-shadow:0 1px 2px rgba(16,24,40,.08);outline:1px solid #E7EAEE}
+.ts .c{background:#E2E8F0;color:#334155}.ts .c.rj{background:#FEE2E2;color:#B91C1C}
+.osc .segb{background:#0F1424}.osc .ts{color:#94A3B8}
+.osc .ts.on{background:#1E2440!important;color:#A5B4FC;outline-color:#2A3350;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+.osc .ts .c{background:#222A40;color:#CBD5E1}.osc .ts .c.rj{background:#3A1F2B;color:#F87171}
+/* un solo nivel de tarjeta: dentro de la isla, paneles grises sin borde y secciones con línea */
+.pn>.b{align-self:flex-start}
+.pn{background:#F3F5F7;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.osc .pn{background:#0F1424}
+.sx{border-top:1px solid #E7EAEE}.osc .sx{border-color:#222A40}
+.gt{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748B;display:flex;align-items:center;gap:8px}
+.osc .gt{color:#94A3B8}
+.lr{cursor:default}.lr:hover{background:transparent}
+.lh{background:#F8F9FA;border-color:#E7EAEE}.osc .lh{background:#0F1424!important;border-color:#222A40!important}
+.osc .lr{border-color:#1A2235}
+.isla{border-color:#E7EAEE}
+.btn.v{background:#15803D}
+/* opciones de una fila (ligar · crear · omitir): mismas pestañas segmentadas, en chico */
+.sgm{display:inline-flex;gap:2px;padding:3px;background:#F3F5F7;border-radius:10px}
+.sgm span{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:500;color:#475569;white-space:nowrap;cursor:pointer}
+.sgm span.on{background:#fff;color:#4F46E5;font-weight:600;box-shadow:0 1px 2px rgba(16,24,40,.08);outline:1px solid #E7EAEE}
+.osc .sgm{background:#0F1424}.osc .sgm span{color:#94A3B8}.osc .sgm span.on{background:#1E2440;color:#A5B4FC;outline-color:#2A3350}
+.sel2{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:9px;border:1px solid #CBD5E1;background:#fff;font-size:12.5px;font-weight:600;color:#334155;white-space:nowrap;max-width:100%;overflow:hidden}
+.sel2.fal{border-color:#F59E0B;background:#FFFBEB;color:#B45309}
+.osc .sel2{background:#0F1424;border-color:#2A3350;color:#E2E8F0}.osc .sel2.fal{background:#2A2418;border-color:#B45309;color:#FBBF24}
+.ck2.dis{background:#CBD5E1;border-color:#CBD5E1}.osc .ck2.dis{background:#2A3350;border-color:#2A3350}
+/* barra de avance por categoría */
+.bar3{display:flex;height:10px;border-radius:999px;overflow:hidden;background:#E7EAEE;gap:2px;min-width:0}
+.bar3 i{display:block;height:100%}
+.bar3 .ok{background:#22C55E}.bar3 .cy{background:#0EA5E9}.bar3 .wa{background:#F59E0B}.bar3 .ne{background:#CBD5E1}
+.osc .bar3{background:#222A40}.osc .bar3 .ok{background:#4ADE80}.osc .bar3 .cy{background:#38BDF8}.osc .bar3 .wa{background:#FBBF24}.osc .bar3 .ne{background:#475569}
+.ley{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#475569;white-space:nowrap}.ley i{width:8px;height:8px;border-radius:999px;display:inline-block}
+.osc .ley{color:#94A3B8}
+.cat{display:grid;grid-template-columns:36px minmax(0,190px) minmax(0,1fr) minmax(0,260px) 90px;gap:14px;align-items:center;padding:14px 20px}
+.cat .t{font-size:14.5px;font-weight:600}.cat .s{font-size:12.5px;color:#64748B}
+.osc .cat .s{color:#94A3B8}
+/* pasos a la izquierda */
+.stp{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:12px}
+.stp .n{width:26px;height:26px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12.5px;background:#F1F5F9;color:#475569;flex:0 0 auto}
+.stp b{display:block;font-size:13.5px}.stp small{display:block;font-size:12px;color:#64748B}
+.stp.on{background:#EEF2FF}.stp.on .n{background:#4F46E5;color:#fff}.stp.ok .n{background:#DCFCE7;color:#15803D}
+.stp.rec .n{background:#E0F2FE;color:#0369A1}
+.osc .stp.on{background:#1E2440}.osc .stp .n{background:#222A40;color:#CBD5E1}.osc .stp.on .n{background:#818CF8;color:#0B0F1A}
+.osc .stp.ok .n{background:#153431;color:#4ADE80}.osc .stp.rec .n{background:#112F47;color:#38BDF8}.osc .stp small{color:#94A3B8}
+/* confianza del emparejamiento */
+.conf{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.prc{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:9px;border:1px solid #CBD5E1;background:#fff;font-weight:600;font-variant-numeric:tabular-nums;font-size:13px}
+.prc.vacio{color:#94A3B8;border-color:#F59E0B}
+.osc .prc{background:#0F1424;border-color:#2A3350;color:#E2E8F0}.osc .prc.vacio{border-color:#B45309;color:#64748B}
+.sug{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#EEF2FF;color:#4338CA;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.osc .sug{background:#1E2440;color:#A5B4FC}
+/* antes / después */
+.ad{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr);gap:8px;align-items:stretch}
+.ad .fl{display:flex;align-items:center;justify-content:center;color:#94A3B8}
+.ad ul{margin:0;padding-left:18px;font-size:13px;line-height:1.6}
+.nv{color:#0369A1;font-weight:600}.osc .nv{color:#38BDF8}
+/* menú de «Omitir» */
+.menu{position:absolute;background:#fff;border:1px solid #E7EAEE;border-radius:12px;box-shadow:0 12px 32px -8px rgba(16,24,40,.22);padding:6px;width:300px;z-index:5}
+.menu .mi{display:flex;gap:10px;padding:9px 10px;border-radius:9px;font-size:13px;align-items:flex-start;cursor:pointer}
+.menu .mi:hover{background:#F3F5F7}.menu .mi small{display:block;color:#64748B;font-size:12px;font-weight:400}
+.osc .menu{background:#121828;border-color:#2A3350}.osc .menu .mi:hover{background:#1E2440}.osc .menu .mi small{color:#94A3B8}
+/* modal de confirmación (nivel 1) */
+.md{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:520px;background:#fff;border:1px solid #E7EAEE;border-radius:16px;box-shadow:0 24px 48px -12px rgba(16,24,40,.3);z-index:9;display:flex;flex-direction:column}
+.md .mh{display:flex;gap:12px;padding:18px 20px 0;align-items:flex-start}
+.md .mb{padding:14px 20px;display:flex;flex-direction:column;gap:10px;font-size:13.5px}
+.md .mf{display:flex;gap:8px;padding:14px 20px;border-top:1px solid #E7EAEE;background:#F8F9FA;border-radius:0 0 16px 16px}
+.res2{background:#F3F5F7;border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13px}
+.res2 span{color:#64748B}.res2 b{text-align:right;font-variant-numeric:tabular-nums}
+.osc .md{background:#121828;border-color:#2A3350}.osc .md .mf{background:#0F1424;border-color:#222A40}.osc .res2{background:#0F1424}.osc .res2 span{color:#94A3B8}
+.velo2{position:absolute;inset:0;background:rgba(15,23,42,.35);z-index:8}
+.osc .velo2{background:rgba(2,6,23,.65)}
+.mbar{flex-direction:column}
+.mbar .fila{display:flex;gap:8px}
+.osc .mbar{background:#0B0F1A;border-color:#222A40}
+.prog5{display:flex;gap:4px}.prog5 i{flex:1;height:5px;border-radius:999px;background:#E2E8F0}.prog5 i.on{background:#4F46E5}.prog5 i.ok{background:#22C55E}.prog5 i.rec{background:#0EA5E9}
+.osc .prog5 i{background:#222A40}.osc .prog5 i.on{background:#818CF8}.osc .prog5 i.ok{background:#4ADE80}.osc .prog5 i.rec{background:#38BDF8}
+.ml{padding:12px 14px;border-bottom:1px solid #E7EAEE;display:flex;flex-direction:column;gap:7px}
+.osc .ml{border-color:#222A40}
+.mini{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B}.osc .mini{color:#94A3B8}
+.osc [style*="color:#B45309"]{color:#FBBF24!important}.osc [style*="color:#B91C1C"]{color:#F87171!important}.osc [style*="color:#15803D"]{color:#4ADE80!important}
+.osc [style*="color:#0F172A"]{color:#F1F5F9!important}
 '''
-CSS_ALL = CSSP + CSSI
+CSS_ALL = CSSP + CSSV
 LUNA = '<button class="ib f" style="width:38px;height:38px;border-radius:999px" onClick="{{tTema}}" aria-label="Tema"><i:luna:17></button>'
 
-# ---------------- estados (ícono + texto + color) ----------------
-COIN = ('ok', 'check', 'Coincide')
-SOLO = ('cy', 'mas1', 'Solo en SmartOLT')
-DIST = ('wa', 'dif', 'Distinto')
+# ---------------- estados (ícono + texto + color), en lenguaje simple ----------------
+YA = ('ok', 'check', 'Ya en Argos')
+NUEVA = ('cy', 'mas1', 'Nueva')
+DIST = ('wa', 'dif', 'Distinta')
 SARG = ('ne', 'olt', 'Solo en Argos')
-NOAP = ('ne', 'info', 'No se usa en Argos')
+NOAP = ('ne', 'info', 'No aplica')
+EXACTO = ('ok', 'check', 'Exacto')
+PARECIDO = ('wa', 'dif', 'Parecido')
+SINPAR = ('ne', 'x', 'Sin pareja')
 c = lambda t: chip(*t)
+
+
+def alerta(cls, ico, titulo, texto, extra='', st=''):
+    return T('<div class="av2 <<c>>" style="<<st>>"><span class="ai"><i:<<i>>:14></span><div style="flex:1;min-width:0"><b><<t>></b> <<x>></div><<e>></div>', c=cls, i=ico, t=titulo, x=texto, e=extra, st=st)
 
 
 def ck(on=True, dis=False):
     return T('<span class="ck2 <<o>> <<d>>"><<k>></span>', o='on' if on else '', d='dis' if dis else '', k=T('<i:check:13>') if on else '')
 
 
-def sgm(sel, opts=('ligar', 'crear', 'omitir'), dis=()):
-    nom = {'ligar': ('link', 'Ligar'), 'crear': ('mas1', 'Crear nueva'), 'omitir': ('x', 'Omitir'), 'crearp': ('mas1', 'Crear'), 'nada': ('check', 'Nada que hacer')}
-    return '<span class="sgm">' + ''.join(T('<span class="<<c>>"><i:<<i>>:12><<t>></span>', c='on' if o == sel else ('off' if o in dis else ''), i=nom[o][0], t=nom[o][1]) for o in opts) + '</span>'
+def sgm(sel, opts=('ligar', 'crear', 'omitir')):
+    nom = {'ligar': ('link', 'Ligar'), 'crear': ('mas1', 'Crear'), 'omitir': ('x', 'Omitir')}
+    return '<span class="sgm">' + ''.join(T('<span class="<<c>>"><i:<<i>>:12><<t>></span>', c='on' if o == sel else '', i=nom[o][0], t=nom[o][1]) for o in opts) + '</span>'
 
 
 sel2 = lambda txt, cls='', ico='': T('<span class="sel2 <<c>>"><<i>><span class="el"><<t>></span><i:ab:12></span>', c=cls, t=txt, i=(f'<i:{ico}:13>' if ico else ''))
+MAS = '<button class="ib" aria-label="Más opciones" style="width:30px;height:30px"><i:puntos:16></button>'
 
 # =====================================================================================
 # Datos de ejemplo (formas de SmartOLT y de Argos)
 # =====================================================================================
-CUENTA = 'Principal · redesdelvalle.smartolt.com'
 EMPRESA = 'Redes del Valle'
-# OLT: (id, smartolt, hardware, ip, argos, estado, detalle/diferencia, aviso)
-OLTS = [
-    ('c01', 'OLT-CENTRO-01', 'Huawei MA5800-X7', '10.20.0.11', 'OLT Centro', COIN, 'Ya ligadas', ''),
-    ('n02', 'OLT-NORTE-02', 'ZTE C320', '10.20.0.12', 'OLT Norte', DIST, 'Modelo: ZTE C320 en SmartOLT · ZTE C300 en Argos', ''),
-    ('s04', 'OLT-SUR-04', 'Huawei MA5683T', '10.20.0.14', '', SOLO, '', ''),
-    ('p05', 'OLT-PLAYA-05', 'ZTE C600', '10.20.0.15', '', SOLO, '', 'Suscripción vencida en SmartOLT: no da sus puertos ni sus ONU'),
-]
-OLT_SOLO_ARGOS = ('OLT Escuintla', 'Huawei MA5608T · sin cuenta de SmartOLT')
-PUERTOS = [  # (olt, [(id smartolt, onus, argos, estado, dif)])
-    ('OLT-CENTRO-01', 'OLT Centro', [('0/1/1', 64, '0/1/1', COIN, ''), ('0/1/2', 58, '0/1/2', COIN, ''), ('0/1/3', 41, '0/1/3', COIN, ''), ('0/1/4', 37, '0/1/4', COIN, ''),
-                                     ('0/2/1', 22, '0/2/1', COIN, ''), ('0/2/2', 19, '0/2/2', COIN, ''), ('0/2/3', 6, '', SOLO, ''), ('0/2/4', 0, '', SOLO, '')]),
-    ('OLT-NORTE-02', 'OLT Norte', [('1/1', 52, '0/1/1', DIST, 'Argos lo escribe 0/1/1; SmartOLT 1/1 (sin marco)'), ('1/2', 47, '0/1/2', DIST, 'Argos lo escribe 0/1/2; SmartOLT 1/2'),
-                                   ('1/3', 12, '', SOLO, ''), ('1/4', 0, '', SOLO, '')]),
-    ('OLT-SUR-04', '', [('0/1/1', 33, '', SOLO, ''), ('0/1/2', 28, '', SOLO, ''), ('0/1/3', 9, '', SOLO, ''), ('0/1/4', 0, '', SOLO, '')]),
-]
-# VLAN: (olt, vlan, scope, argos, estado, detalle)
-VLANS = [
-    ('OLT-CENTRO-01', '101', 'Internet', 'VLAN 101 · RB-Centro (sfp-sfpplus1)', COIN, 'Puerto 0/1/1'),
-    ('OLT-CENTRO-01', '102', 'Internet', 'VLAN 102 · RB-Centro (sfp-sfpplus1)', COIN, 'Puerto 0/1/2'),
-    ('OLT-CENTRO-01', '900', 'IPTV', '', NOAP, 'Argos solo guarda VLAN de internet (PPPoE)'),
-    ('OLT-CENTRO-01', '4000', 'Gestión / VoIP', '', NOAP, 'Argos solo guarda VLAN de internet (PPPoE)'),
-    ('OLT-NORTE-02', '120', 'Internet', 'Existe en RB-Norte (detectada, sin registrar)', SOLO, 'Puertos 1/1 y 1/2'),
-    ('OLT-NORTE-02', '121', 'Internet', '', SOLO, 'Puerto 1/3'),
-    ('OLT-SUR-04', '130', 'Internet', '', SOLO, 'Puertos 0/1/1 a 0/1/4'),
-]
-ZONAS = [('Centro', 'Centro', COIN), ('Norte', 'Norte', COIN), ('Zona 4', 'Zona 4', COIN), ('San Lucas', '', SOLO), ('Parramos', '', SOLO), ('Chimaltenango', 'Chimaltenango (Chimal)', DIST)]
-# perfiles de velocidad (get_speed_profiles): (nombre, dirección, kbps, tipo, plan de Argos, estado)
-PERF = [
-    ('10M', '↓ bajada', '10,240', 'Internet', 'Fibra 10', COIN), ('25M', '↓ bajada', '25,600', 'Internet', 'Fibra 25', COIN),
-    ('50M', '↓ bajada', '51,200', 'Internet', 'Fibra 50', COIN), ('100M', '↓ bajada', '104,960', 'Internet', 'Fibra 100 (parecida: 102.5 Mbps)', COIN),
-    ('300M', '↓ bajada', '307,200', 'Internet', 'Ningún plan con 300 Mbps', ('cy', 'mas1', 'Sin plan')),
-    ('5M', '↑ subida', '5,120', 'Internet', 'Fibra 10', COIN), ('10M-UP', '↑ subida', '10,240', 'Internet', 'Fibra 25', COIN),
-    ('25M-UP', '↑ subida', '25,600', 'Internet', 'Fibra 50', COIN), ('50M-UP', '↑ subida', '51,200', 'Internet', 'Fibra 100', COIN),
-    ('100M-UP', '↑ subida', '102,400', 'Internet', 'Empresarial 200 (subida)', COIN),
-    ('IPTV_20M', '↓ bajada', '20,480', 'IPTV', 'Los perfiles de IPTV no se usan en planes', NOAP),
-]
-CUENTAS = {'olt': (1, 2, 1), 'pon': (10, 8, 2), 'vlan': (2, 3, 0), 'zona': (3, 2, 1), 'vel': (8, 2, 0)}  # coincide, solo SmartOLT, distinto
-
-PASOS = [('1', 'Ver qué hay', 'SmartOLT frente a Argos'), ('2', 'Elegir qué traer', 'OLT, puertos, VLAN y zonas'), ('3', 'Velocidades y planes', 'Perfiles de SmartOLT ↔ planes'),
-         ('4', 'Revisar y confirmar', 'Nada se borra'), ('5', 'Resultado', 'Lo hecho y lo que falló')]
+PASOS = [('1', 'Comparar', 'SmartOLT frente a Argos'), ('2', 'Red', 'OLT, puertos, VLAN y zonas'), ('3', 'Planes', 'Velocidades ↔ planes'),
+         ('4', 'Revisar', 'Qué cambia y cómo queda'), ('5', 'Resultado', 'Hecho, deshacer y etapa 2')]
 
 
-def pasos(actual):
+def pasos(actual, rapido=False):
     out = ''
     for n, t, s_ in PASOS:
         k = int(n)
-        cls = 'on' if k == actual else ('ok' if k < actual else '')
-        num = T('<i:check:14>') if k < actual else n
+        if rapido and k in (2, 3) and actual >= 4:
+            cls, num, s_ = 'rec', T('<i:rayo:13>'), 'Lo recomendado · cambiar'
+        else:
+            cls = 'on' if k == actual else ('ok' if k < actual else '')
+            num = T('<i:check:14>') if k < actual else n
         out += T('<div class="stp <<c>>"><span class="n"><<num>></span><div style="min-width:0"><b><<t>></b><small><<s>></small></div></div>', c=cls, num=num, t=t, s=s_)
     return out
 
 
-def lateral(actual, lectura=True):
-    lec = T('''<div class="cd" style="gap:6px;background:#F8FAFC">
+def lateral(actual, rapido=False, lectura=True):
+    lec = T('''<div class="pn" style="gap:4px">
  <div class="mini">Lectura de SmartOLT</div>
- <div style="font-size:13px"><b>Hoy 09:12</b> <span class="m2">· por Ana Castillo</span></div>
- <div class="m2">14 llamadas de las 1,000 por hora que permite SmartOLT. No se vuelve a leer sola.</div>
- <button class="btn o sm" style="align-self:flex-start;margin-top:2px"><i:refresh:13>Leer otra vez</button>
+ <div style="font-size:13px"><b>Hoy 09:12</b> <span class="m2">· Ana Castillo</span></div>
+ <div class="m2" style="font-size:12px">15 llamadas de las 1,000 por hora de la cuenta. No se lee sola.</div>
+ <button class="btn o sm" style="align-self:flex-start;margin-top:4px"><i:refresh:13>Leer otra vez</button>
 </div>''') if lectura else ''
-    return T('''<aside class="isla pan" style="width:268px;flex:0 0 auto;padding:12px;gap:4px">
- <div style="display:flex;align-items:center;gap:10px;padding:4px 6px 10px"><span class="ico nf" style="width:34px;height:34px;border-radius:11px"><i:olt:17></span><div style="min-width:0"><b class="el" style="display:block;font-size:13.5px">Principal</b><span class="m2 mono el" style="display:block;font-size:11.5px">redesdelvalle.smartolt.com</span></div></div>
+    return T('''<aside class="isla pan" style="width:262px;flex:0 0 auto;padding:12px;gap:2px">
+ <div style="display:flex;align-items:center;gap:10px;padding:4px 6px 10px"><span class="ico ne" style="width:34px;height:34px;border-radius:11px"><i:olt:17></span><div style="min-width:0"><b class="el" style="display:block;font-size:13.5px">Principal</b><span class="m2 mono el" style="display:block;font-size:11.5px">redesdelvalle.smartolt.com</span></div></div>
  <<p>>
  <div style="flex:1"></div>
  <<lec>>
- <div class="av2 ok" style="align-items:flex-start;font-size:12.5px;margin-top:8px"><span style="flex:0 0 auto;display:flex"><i:escudo:15></span><div>Nada se borra ni en SmartOLT ni en Argos. En SmartOLT no se escribe nada.</div></div>
-</aside>''', p=pasos(actual), lec=lec)
+ <div class="m2" style="font-size:12px;display:flex;gap:6px;padding:10px 6px 2px"><i:escudo:14>Nada se borra. En SmartOLT no se escribe nada.</div>
+</aside>''', p=pasos(actual, rapido), lec=lec)
 
 
-def wizard_head():
-    return head('Traer configuración de SmartOLT', 'Cuenta <b style="color:#0F172A">Principal</b> → empresa <b style="color:#0F172A">' + EMPRESA + '</b> · copia a Argos lo que ya tienes en SmartOLT',
-                TEMA_HINT, 'Ayuda: traer configuración de SmartOLT')
+def wizard_head(guardar=True):
+    return head('Traer configuración de SmartOLT', 'Cuenta <b style="color:#0F172A">Principal</b> → empresa <b style="color:#0F172A">' + EMPRESA + '</b>',
+                ('<button class="btn g"><i:guardar:15>Guardar y salir</button>' if guardar else '') + TEMA_HINT, 'Ayuda: traer configuración de SmartOLT')
 
 
 MIGAS = ['Ajustes', 'Integraciones', 'SmartOLT', 'Traer configuración']
 
 
-def wizard(actual, contenido, over='', lectura=True):
-    cuerpo = wizard_head() + T('<div style="flex:1;min-height:0;display:flex;gap:12px"><<l>><<c>></div>', l=lateral(actual, lectura), c=contenido)
+def wizard(actual, contenido, over='', rapido=False, lectura=True):
+    cuerpo = wizard_head(actual < 5) + T('<div style="flex:1;min-height:0;display:flex;gap:12px"><<l>><<c>></div>', l=lateral(actual, rapido, lectura), c=contenido)
     return shell2('aj', MIGAS, cuerpo, over)
 
 
 def pie(resumen, botones):
-    return T('<div class="pf"><span class="m2" style="flex:1;font-size:12.5px"><<r>></span><<b>></div>', r=resumen, b=botones)
+    return T('<div class="pf"><span class="m2" style="flex:1;font-size:12.5px;min-width:0"><<r>></span><<b>></div>', r=resumen, b=botones)
 
 
-ATRAS = '<button class="btn g"><i:izq:15>Atrás</button>'
+def cab(titulo, sub, der=''):
+    return T('<div class="ph2"><div style="flex:1;min-width:0"><b style="font-size:16px"><<t>></b><div class="m2"><<s>></div></div><<d>></div>', t=titulo, s=sub, d=der)
+
+
+ATRAS = '<button class="btn o"><i:izq:15>Atrás</button>'
 SIG = lambda t='Siguiente': T('<button class="btn p"><<t>><i:der:15></button>', t=t)
 
-
-def tabs_grupos(grp, con_vel=True, sufijo=None):
-    it = [('olt', 'OLT', 'olt', '4'), ('pon', 'Puertos PON', 'pon', '16'), ('vlan', 'VLAN', 'vlan', '7'), ('zona', 'Zonas', 'zona', '6')]
-    if con_vel:
-        it.append(('vel', 'Velocidades', 'vel', '11'))
-    if sufijo:
-        it = [(a, b, ci, sufijo[a]) for a, b, ci, _ in it]
-    return seg(grp, it)
-
-
 # =====================================================================================
-# 1 · Ver qué hay
+# 1 · Comparar
 # =====================================================================================
-def fila_cmp(cols, a, a_sub, b, b_sub, est, dif='', op=''):
-    return T('<div class="lr" style="grid-template-columns:<<c>>;cursor:default;<<op>>"><div style="min-width:0"><b class="el" style="display:block"><<a>></b><span class="m2 el" style="display:block"><<as>></span></div><span class="flecha"><i:flecha:15></span><div style="min-width:0"><<b>><span class="m2 el" style="display:block"><<bs>></span></div><div><<e>><<d>></div></div>',
-             c=cols, a=a, as_=a_sub, b=(f'<b class="el" style="display:block">{b}</b>' if b else '<span class="m2">—</span>'), bs=b_sub, e=c(est), d=(f'<div class="dif2">{dif}</div>' if dif else ''), op=op).replace('<<as>>', a_sub)
+# categoría: (id, ícono, nombre, total, ya, nuevas, distintas, no aplica, frase, recomendado)
+CATS = [
+    ('olt', 'olt', 'OLT', 4, 1, 2, 1, 0, '2 nuevas, 1 ya ligada, 1 distinta', 'Crea OLT-SUR-04 · liga OLT-NORTE-02 a «OLT Norte» · omite OLT-PLAYA-05 (suscripción vencida)'),
+    ('pon', 'pon', 'Puertos PON', 16, 6, 8, 2, 0, '8 nuevos, 6 ya en Argos, 2 escritos distinto', 'Crea 8 · liga 2 (1/1 es el 0/1/1 de Argos)'),
+    ('vlan', 'vlan', 'VLAN', 7, 2, 3, 0, 2, '3 nuevas, 2 ya en Argos, 2 no aplican (IPTV, gestión)', 'Liga la 120, que ya está en RB-Norte · las nuevas quedan apagadas: crearlas escribe en el router'),
+    ('zona', 'zona', 'Zonas', 6, 3, 2, 1, 0, '2 nuevas, 3 ya en Argos, 1 con otro nombre', 'Crea San Lucas y Parramos · liga Chimaltenango conservando el nombre de Argos'),
+    ('vel', 'vel', 'Planes', 6, 3, 1, 1, 1, '3 exactos, 1 parecido, 1 velocidad sin plan', 'Empareja 4 planes con sus perfiles · la velocidad 300/100 queda para ti (pide precio)'),
+]
 
 
-CV = 'minmax(0,1.1fr) 28px minmax(0,1fr) minmax(0,1.25fr)'
-LH1 = lambda a, b: T('<div class="lh" style="grid-template-columns:<<c>>;border-top:0"><span><<a>></span><span></span><span><<b>></span><span>Estado</span></div>', c=CV, a=a, b=b)
+def barra(t, a, b, d, n):
+    return T('<div class="bar3"><i class="ok" style="flex:<<a>>"></i><i class="cy" style="flex:<<b>>"></i><i class="wa" style="flex:<<d>>"></i><i class="ne" style="flex:<<n>>"></i></div>', a=a, b=b, d=d, n=n)
 
-v_olt = LH1('En SmartOLT', 'En Argos') + ''.join(
-    fila_cmp(CV, n, f'{h} · <span class="mono" style="font-size:11.5px">{ip}</span>', a, ('ligada' if e == COIN else ('parecida por el nombre' if e == DIST else 'no existe')), e, (d if e == DIST else '') + (f'<div class="dif2"><i:alerta:12> {w}</div>' if w else ''))
-    for i, n, h, ip, a, e, d, w in OLTS) + fila_cmp(CV, '<span class="m2">—</span>', '', OLT_SOLO_ARGOS[0], OLT_SOLO_ARGOS[1], SARG, 'No se toca', 'opacity:.85')
-v_pon = LH1('En SmartOLT', 'En Argos')
-for o, a, ps in PUERTOS:
-    v_pon += T('<div class="gh"><i:olt:15><b><<o>></b><span class="m2"><<n>> puertos · <<on>> ONU</span><span style="flex:1"></span><span class="m2"><<a>></span></div>', o=o, n=len(ps), on=sum(p[1] for p in ps), a=('en Argos: ' + a) if a else 'su OLT aún no está en Argos')
-    v_pon += ''.join(fila_cmp(CV, f'Puerto {p}', f'{onu} ONU', (f'Puerto {ar}' if ar else ''), '', e, d) for p, onu, ar, e, d in ps)
-v_pon += '<div class="gh"><i:olt:15><b>OLT-PLAYA-05</b><span class="m2">Suscripción vencida en SmartOLT: no dio sus puertos</span></div>'
-v_vlan = LH1('En SmartOLT', 'En Argos')
-for o in ['OLT-CENTRO-01', 'OLT-NORTE-02', 'OLT-SUR-04']:
-    v_vlan += T('<div class="gh"><i:olt:15><b><<o>></b></div>', o=o)
-    v_vlan += ''.join(fila_cmp(CV, f'VLAN {vl}', f'{sc} · {det}', ar, '', e, ('' if e != NOAP else '')) for oo, vl, sc, ar, e, det in VLANS if oo == o)
-v_zona = LH1('En SmartOLT', 'En Argos') + ''.join(fila_cmp(CV, z, 'Zona', a, '', e, 'Nombre distinto' if e == DIST else '') for z, a, e in ZONAS) + fila_cmp(CV, '<span class="m2">—</span>', '', 'El Tejar', 'Zona de Argos', SARG, 'No se toca', 'opacity:.85')
-v_vel = LH1('Perfil de SmartOLT', 'Plan de Argos con esa velocidad') + ''.join(fila_cmp(CV, n, f'{d} · <span class="num">{k} kbps</span> · {t}', a if e != NOAP else '', a if e == NOAP else '', e) for n, d, k, t, a, e in PERF)
 
-contadores = T('''<div class="cnt3">
- <div class="kt"><div class="kl"><span class="ico ok" style="width:26px;height:26px;border-radius:8px"><i:check:15></span>Coinciden</div><div class="kv">21</div><div class="ks">ya están en Argos</div></div>
- <div class="kt"><div class="kl"><span class="ico cy" style="width:26px;height:26px;border-radius:8px"><i:mas1:15></span>Solo en SmartOLT</div><div class="kv">16</div><div class="ks">se pueden crear en Argos</div></div>
- <div class="kt"><div class="kl"><span class="ico wa" style="width:26px;height:26px;border-radius:8px"><i:dif:15></span>Distintos</div><div class="kv">4</div><div class="ks">tú decides: ligar o crear</div></div>
- <div class="kt"><div class="kl"><span class="ico ne" style="width:26px;height:26px;border-radius:8px"><i:olt:15></span>Solo en Argos</div><div class="kv">2</div><div class="ks">no se tocan</div></div>
-</div>''')
-
+LEYENDA = ('<div style="display:flex;gap:14px;flex-wrap:wrap"><span class="ley"><i style="background:#22C55E"></i>Ya en Argos</span><span class="ley"><i style="background:#0EA5E9"></i>Nuevo en SmartOLT</span>'
+           '<span class="ley"><i style="background:#F59E0B"></i>Distinto</span><span class="ley"><i style="background:#CBD5E1"></i>No aplica</span></div>')
+cats_html = ''.join(T('''<div class="cat sx"><span class="ico ne" style="width:36px;height:36px;border-radius:11px"><i:<<i>>:17></span>
+ <div style="min-width:0"><div class="t"><<n>> <span class="m2 num" style="font-weight:500">· <<tot>></span></div><div class="s"><<f>></div></div>
+ <<bar>>
+ <div class="s" style="line-height:1.4"><<r>></div>
+ <button class="lnk" style="justify-self:end">Ver detalle</button></div>''', i=i, n=n, tot=t, f=f, bar=barra(t, a, b, d, na), r=r) for _, i, n, t, a, b, d, na, f, r in CATS)
+retomar = alerta('cy', 'refresh', 'Retomas la traída guardada ayer a las 17:40.', 'Desde entonces SmartOLT tiene 1 OLT nueva (OLT-ESTE-06). Tus elecciones se conservan; lo nuevo sale marcado como «Nuevo».',
+                 '<button class="lnk" style="flex:0 0 auto">Ver qué cambió</button>', 'margin:14px 20px 0')
 paso1_ok = T('''<div style="display:{{e.ok.v}};flex-direction:column;flex:1;min-height:0">
- <div style="padding:14px 18px 12px;display:flex;flex-direction:column;gap:12px;flex:0 0 auto"><<cnt>>
-  <div style="display:flex;align-items:center;gap:10px"><<tabs>><span style="flex:1"></span><span class="m2"><i:info:13> 1,284 ONU en estos puertos: no se traen aquí</span></div></div>
- <div class="sc" style="flex:1;border-top:1px solid #F1F5F9">
-  <div style="display:{{t.olt.b}}"><<a>></div><div style="display:{{t.pon.b}}"><<b>></div><div style="display:{{t.vlan.b}}"><<cc>></div><div style="display:{{t.zona.b}}"><<d>></div><div style="display:{{t.vel.b}}"><<ee>></div>
+ <div style="display:{{r.si.v}};flex-direction:column"><<ret>></div>
+ <div style="display:flex;align-items:center;gap:12px;padding:14px 20px 10px"><span class="gt" style="flex:1">Lo que hay en SmartOLT frente a Argos</span><<ley>></div>
+ <div class="sc" style="flex:1;min-height:0">
+  <<cats>>
+  <div class="sx" style="padding:12px 20px;display:flex;gap:16px;flex-wrap:wrap" >
+   <span class="m2" style="display:flex;gap:6px;align-items:center"><i:olt:14>Solo en Argos: OLT Escuintla y la zona El Tejar. No se tocan.</span>
+   <span class="m2" style="display:flex;gap:6px;align-items:center"><i:ojo2:14>2 ocultos porque los omitiste siempre · <button class="lnk">Ver</button></span>
+   <span class="m2" style="display:flex;gap:6px;align-items:center"><i:info:14>1,284 ONU en estos puertos: son la etapa 2, no se traen aquí.</span>
+  </div>
  </div>
-</div>''', cnt=contadores, tabs=tabs_grupos('t'), a=v_olt, b=v_pon, cc=v_vlan, d=v_zona, ee=v_vel)
+ <div class="sx" style="padding:16px 20px;display:flex;gap:16px;align-items:center;flex:0 0 auto">
+  <div style="flex:1;min-width:0"><b style="font-size:15px">¿Cómo sigues?</b><div class="m2" style="margin-top:2px">Con lo recomendado vas directo al resumen; ahí puedes cambiar lo que quieras antes de traer. Nada se guarda hasta ese momento.</div></div>
+  <button class="btn o" style="padding:11px 18px"><i:lista:15>Revisar uno por uno</button>
+  <button class="btn p" style="padding:11px 20px"><i:rayo:15>Usar lo recomendado</button>
+ </div>
+</div>''', ret=retomar, ley=LEYENDA, cats=cats_html)
 paso1_err = T('''<div style="display:{{e.err.v}};flex:1;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:40px;text-align:center">
  <span class="ico er" style="width:64px;height:64px;border-radius:20px"><i:alerta:30></span>
- <b style="font-size:18px">No se pudo leer la configuración de SmartOLT</b>
+ <b style="font-size:18px">No se pudo leer SmartOLT</b>
  <div class="m2" style="max-width:480px;font-size:13.5px;line-height:1.5">SmartOLT rechazó el token (403). No mostramos números ni comparaciones hasta poder leerla. No se cambió nada.</div>
  <div style="display:flex;gap:8px;margin-top:6px"><button class="btn o">Revisar la cuenta</button><button class="btn p"><i:refresh:15>Reintentar</button></div>
 </div>
 <div style="display:{{e.lim.v}};flex:1;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:40px;text-align:center">
  <span class="ico wa" style="width:64px;height:64px;border-radius:20px"><i:reloj:30></span>
  <b style="font-size:18px">SmartOLT pidió esperar</b>
- <div class="m2" style="max-width:480px;font-size:13.5px;line-height:1.5">Esta cuenta ya usó las llamadas de esta hora (límite de SmartOLT: 1,000 por hora). Se puede leer otra vez a las <b>10:00</b>. No se cambió nada.</div>
+ <div class="m2" style="max-width:480px;font-size:13.5px;line-height:1.5">Esta cuenta ya usó sus llamadas de esta hora (1,000 por hora). Se puede leer otra vez a las <b>10:00</b>. Tu avance guardado no se pierde.</div>
  <button class="btn p" style="margin-top:6px" disabled><i:reloj:15>Reintentar a las 10:00</button>
 </div>''')
-cab1 = T('''<div class="ph2"><div style="flex:1;min-width:0"><b style="font-size:16px">1 · Ver qué hay</b><div class="m2">Solo lectura: todavía no se cambia nada</div></div>
- <div><div class="mini" style="margin-bottom:3px">Cuenta de SmartOLT</div><<s1>></div>
- <div><div class="mini" style="margin-bottom:3px">Empresa</div><<s2>></div></div>''', s1=sel2(CUENTA, '', 'olt'), s2=sel2(EMPRESA, '', 'edif'))
-cont1 = T('<section class="isla pan" style="flex:1;min-width:0"><<h>><<a>><<b>><<p>></section>', h=cab1, a=paso1_ok, b=paso1_err,
-          p=pie('<span style="display:{{e.ok.i}}">Siguiente: eliges qué traer. Lo que ya coincide no se vuelve a crear.</span>', '<button class="btn g">Cancelar</button>' + '<span style="display:{{e.ok.i}}">' + SIG('Elegir qué traer') + '</span>'))
-nota1 = nota_estados('Estados del paso 1', 'e', [('ok', 'Leído'), ('err', 'Error 403'), ('lim', 'Límite de SmartOLT (429)')], 'left:126px;top:500px;bottom:auto;width:244px')
-EXI = "out.e.ok.i = (st.e || 'ok') === 'ok' ? 'inline-flex' : 'none';"
-pbuild('PlanSmartoltImportarVer.dc.html', 'SmartOLT: traer configuración · 1 Ver qué hay (coincide, solo en SmartOLT, distinto)', wizard(1, cont1, nota1),
-       tlogic({'t': (['olt', 'pon', 'vlan', 'zona', 'vel'], 'olt'), 'e': (['ok', 'err', 'lim'], 'ok')}, None, EXI), 900, CSS_ALL)
+cont1 = T('<section class="isla pan" style="flex:1;min-width:0"><<h>><<a>><<b>></section>',
+          h=cab('1 · Comparar', 'Solo lectura: todavía no se cambia nada', '<span class="sel2"><i:edif:13>' + EMPRESA + '<i:ab:12></span>'), a=paso1_ok, b=paso1_err)
+nota1 = nota_estados('Estados del paso 1', 'e', [('ok', 'Leído'), ('err', 'Error 403'), ('lim', 'Límite (429)')], 'left:126px;top:478px;bottom:auto;width:244px')
+nota1b = nota_estados('Al retomar', 'r', [('no', 'Primera vez'), ('si', 'Retomar guardado')], 'left:126px;top:592px;bottom:auto;width:244px')
+pbuild('PlanSmartoltImportarVer.dc.html', 'SmartOLT: traer configuración v2 · 1 Comparar (barras, lenguaje simple, usar lo recomendado o revisar uno por uno)',
+       wizard(1, cont1, nota1 + nota1b), tlogic({'e': (['ok', 'err', 'lim'], 'ok'), 'r': (['no', 'si'], 'no')}), 900, CSS_ALL)
 
 # =====================================================================================
-# 2 · Elegir qué traer
+# 2 · Red: OLT, puertos, VLAN y zonas
 # =====================================================================================
-CE = '22px minmax(0,1fr) 150px minmax(0,1.35fr)'
+CE = '22px minmax(0,1fr) 120px minmax(0,1.5fr) 34px'
 
 
-def fila_el(on, a, a_sub, est, accion, dis=False, extra='', op=''):
-    return T('<div class="lr" style="grid-template-columns:<<c>>;cursor:default;<<op>>"><<ck>><div style="min-width:0"><b class="el" style="display:block"><<a>></b><span class="m2 el" style="display:block"><<s>></span></div><div><<e>></div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0"><<ac>><<x>></div></div>',
-             c=CE, ck=ck(on, dis), a=a, s=a_sub, e=c(est), ac=accion, x=extra, op=op)
+def fila(on, a, sub, est, accion, dis=False, extra='', mas=True, op=''):
+    return T('<div class="lr" style="grid-template-columns:<<c>>;<<op>>"><<ck>><div style="min-width:0"><b class="el" style="display:block"><<a>></b><span class="m2 el" style="display:block"><<s>></span></div><div><<e>></div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0"><<ac>><<x>></div><<m>></div>',
+             c=CE, ck=ck(on, dis), a=a, s=sub, e=c(est), ac=accion, x=extra, m=(MAS if mas else '<span></span>'), op=op)
 
 
-def gh_ck(txt, sub, on=True, parcial=False):
-    k = T('<span class="ck2 on"><i:check:13></span>') if on and not parcial else (T('<span class="ck2 on"><span style="width:9px;height:2px;background:#fff;border-radius:2px"></span></span>') if parcial else ck(False))
-    return T('<div class="gh"><<k>><b><<t>></b><span class="m2"><<s>></span></div>', k=k, t=txt, s=sub)
+def grupo(txt, sub, estado='todo'):
+    k = {'todo': T('<span class="ck2 on"><i:check:13></span>'), 'parcial': T('<span class="ck2 on"><span style="width:9px;height:2px;background:#fff;border-radius:2px"></span></span>'), 'nada': ck(False)}[estado]
+    return T('<div class="sx" style="display:flex;align-items:center;gap:10px;padding:12px 18px 8px"><<k>><span class="gt" style="color:#0F172A;letter-spacing:.02em;text-transform:none;font-size:13.5px"><<t>></span><span class="m2"><<s>></span></div>', k=k, t=txt, s=sub)
 
 
-LH2 = T('<div class="lh" style="grid-template-columns:<<c>>;border-top:0"><span></span><span>De SmartOLT</span><span>Estado</span><span>Qué hacer en Argos</span></div>', c=CE)
-NADA = '<span class="m2"><i:check:13> Ya ligada · nada que hacer</span>'
-e_olt = LH2 + gh_ck('Todas las OLT de SmartOLT', '3 de 4 elegidas · las nuevas se crean en Redes del Valle', parcial=True)
-e_olt += fila_el(True, 'OLT-CENTRO-01', 'Huawei MA5800-X7 · 10.20.0.11', COIN, NADA, dis=True)
-e_olt += fila_el(True, 'OLT-NORTE-02', 'ZTE C320 · 10.20.0.12', DIST, sgm('ligar') + sel2('OLT Norte · ZTE C300', 'sug', 'olt'),
-                 extra='<span class="m2">Argos conserva su nombre y modelo; solo se liga.</span>')
-e_olt += fila_el(True, 'OLT-SUR-04', 'Huawei MA5683T · 10.20.0.14', SOLO, sgm('crear') + '<span class="m2">Se crea «OLT-SUR-04» · marca Huawei · modelo MA5683T, y se liga</span>')
-e_olt += fila_el(False, 'OLT-PLAYA-05', 'ZTE C600 · suscripción vencida en SmartOLT', SOLO, sgm('omitir') + '<span class="m2">Sugerido omitir: SmartOLT no da sus puertos mientras la suscripción esté vencida</span>')
-e_olt += T('<div class="pf m2" style="border-top:0"><i:info:14>«OLT Escuintla» solo está en Argos: no se toca.</div>')
+LH2 = T('<div class="lh" style="grid-template-columns:<<c>>"><span></span><span>De SmartOLT</span><span>Estado</span><span>Qué hacer en Argos</span><span></span></div>', c=CE)
+NADA = '<span class="m2" style="display:flex;gap:5px;align-items:center"><i:check:13>Nada que hacer</span>'
+e_olt = LH2 + grupo('Todas las OLT', '3 de 4 elegidas · lo nuevo se crea en Redes del Valle', 'parcial')
+e_olt += fila(True, 'OLT-CENTRO-01', 'Huawei MA5800-X7 · 10.20.0.11 · ligada a «OLT Centro»', YA, NADA, dis=True, mas=False)
+e_olt += fila(True, 'OLT-NORTE-02', 'ZTE C320 · 10.20.0.12', DIST, sgm('ligar') + sel2('OLT Norte · ZTE C300', '', 'olt'),
+              extra='<span class="m2">Distinto: modelo C320 en SmartOLT, C300 en Argos. Argos conserva sus datos; solo se liga.</span>')
+e_olt += fila(True, 'OLT-SUR-04', 'Huawei MA5683T · 10.20.0.14', NUEVA, sgm('crear') + '<span class="m2">Se crea «OLT-SUR-04» con su marca y modelo, y se liga</span>')
+e_olt += fila(False, 'OLT-PLAYA-05', 'ZTE C600 · suscripción vencida en SmartOLT', NUEVA, sgm('omitir') + '<span class="m2">Recomendado omitir: SmartOLT no da sus puertos mientras la suscripción esté vencida</span>')
+menu_omit = T('''<div class="menu" style="display:{{mo.si.v}};flex-direction:column;right:22px;top:398px">
+ <div class="mi"><i:x:15><div><b>Omitir esta vez</b><small>Se vuelve a sugerir la próxima vez que traigas.</small></div></div>
+ <div class="mi" style="background:#F3F5F7"><i:ojo2:15><div><b>Omitir siempre</b><small>No se vuelve a sugerir. Se puede deshacer en la cuenta: «Omitidos siempre».</small></div></div>
+</div>''')
 
-e_pon = LH2
-e_pon += gh_ck('OLT-CENTRO-01 → OLT Centro', '2 nuevos de 8 · los 6 que coinciden no cambian')
-e_pon += fila_el(True, 'Puerto 0/2/3', '6 ONU', SOLO, sgm('crearp', ('crearp', 'omitir')) + '<span class="m2">Se crea «0/2/3» en OLT Centro</span>')
-e_pon += fila_el(True, 'Puerto 0/2/4', '0 ONU', SOLO, sgm('crearp', ('crearp', 'omitir')) + '<span class="m2">Se crea «0/2/4» en OLT Centro</span>')
-e_pon += gh_ck('OLT-NORTE-02 → OLT Norte', '4 de 4')
-e_pon += fila_el(True, 'Puerto 1/1', '52 ONU', DIST, sgm('ligar', ('ligar', 'crear', 'omitir')) + sel2('Puerto 0/1/1 de OLT Norte', 'sug', 'pon'), extra='<span class="m2">Sugerido: es el mismo puerto escrito con el marco 0.</span>')
-e_pon += fila_el(True, 'Puerto 1/2', '47 ONU', DIST, sgm('ligar', ('ligar', 'crear', 'omitir')) + sel2('Puerto 0/1/2 de OLT Norte', 'sug', 'pon'))
-e_pon += fila_el(True, 'Puerto 1/3', '12 ONU', SOLO, sgm('crearp', ('crearp', 'omitir')) + '<span class="m2">Se crea «0/1/3» (con el marco, como los demás de OLT Norte)</span>')
-e_pon += fila_el(True, 'Puerto 1/4', '0 ONU', SOLO, sgm('crearp', ('crearp', 'omitir')))
-e_pon += gh_ck('OLT-SUR-04 → se crea', '4 de 4 · se crean con su OLT')
-e_pon += ''.join(fila_el(True, f'Puerto {p}', f'{n} ONU', SOLO, sgm('crearp', ('crearp', 'omitir'))) for p, n in [('0/1/1', 33), ('0/1/2', 28), ('0/1/3', 9), ('0/1/4', 0)])
-e_pon += gh_ck('OLT-PLAYA-05', 'se omite con su OLT', on=False)
+e_pon = LH2 + grupo('OLT-CENTRO-01 → OLT Centro', '2 nuevos · los 6 que ya están no cambian')
+e_pon += fila(True, 'Puerto 0/2/3', '6 ONU', NUEVA, sgm('crear', ('crear', 'omitir')) + '<span class="m2">Se crea «0/2/3» en OLT Centro</span>')
+e_pon += fila(True, 'Puerto 0/2/4', '0 ONU', NUEVA, sgm('crear', ('crear', 'omitir')))
+e_pon += grupo('OLT-NORTE-02 → OLT Norte', '4 de 4')
+e_pon += fila(True, 'Puerto 1/1', '52 ONU', DIST, sgm('ligar') + sel2('Puerto 0/1/1 de OLT Norte', '', 'pon'), extra='<span class="m2">Es el mismo puerto: SmartOLT no escribe el marco 0.</span>')
+e_pon += fila(True, 'Puerto 1/2', '47 ONU', DIST, sgm('ligar') + sel2('Puerto 0/1/2 de OLT Norte', '', 'pon'))
+e_pon += fila(True, 'Puerto 1/3', '12 ONU', NUEVA, sgm('crear', ('crear', 'omitir')) + '<span class="m2">Se crea «0/1/3», con el marco como los demás</span>')
+e_pon += fila(True, 'Puerto 1/4', '0 ONU', NUEVA, sgm('crear', ('crear', 'omitir')))
+e_pon += grupo('OLT-SUR-04 → se crea', '4 puertos · van con su OLT')
 
-e_vlan = LH2 + T('<div class="av2 nf" style="margin:10px 18px;align-items:flex-start"><i:info:16><div>En Argos una VLAN vive <b>en el router</b> que da el PPPoE, no en la OLT. Para traer una VLAN eliges su router: si ya existe allí, se liga; si no, Argos la crea en el router (sin cortar a nadie).</div></div>')
-e_vlan += gh_ck('OLT-CENTRO-01', 'nada que decidir')
-e_vlan += T('<div class="lr" style="grid-template-columns:<<c>>;cursor:default"><<k>><div><b>VLAN 101 y 102 · Internet</b><span class="m2" style="display:block">Puertos 0/1/1 y 0/1/2</span></div><div><<e>></div><span class="m2"><i:check:13> Ya ligadas a RB-Centro · nada que hacer</span></div>', c=CE, k=ck(True, True), e=c(COIN))
-e_vlan += T('<div class="lr" style="grid-template-columns:<<c>>;cursor:default;opacity:.75"><<k>><div><b>VLAN 900 (IPTV) y 4000 (gestión)</b></div><div><<e>></div><span class="m2">Argos solo guarda las VLAN de internet (PPPoE)</span></div>', c=CE, k=ck(False, True), e=c(NOAP))
-e_vlan += gh_ck('OLT-NORTE-02', '2 de 2')
-e_vlan += fila_el(True, 'VLAN 120 · Internet', 'Puertos 1/1 y 1/2', SOLO, sgm('ligar', ('ligar', 'crear', 'omitir')) + sel2('VLAN 120 de RB-Norte (ya está en el router)', 'sug', 'router'),
-                  extra='<span class="m2">Se registra como «adoptada»: Argos no la cambia en el router.</span>')
-e_vlan += fila_el(True, 'VLAN 121 · Internet', 'Puerto 1/3', SOLO, sgm('crear', ('ligar', 'crear', 'omitir'), dis=('ligar',)) + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + sel2('RB-Norte', '', 'router') + sel2('sfp-sfpplus1', '', 'cable') + '</div>',
-                  extra='<span class="m2" style="color:#92400E"><i:alerta:12> Argos la crea en el MikroTik RB-Norte. No corta sesiones.</span>')
-e_vlan += gh_ck('OLT-SUR-04', '1 de 1 · falta elegir el router', parcial=False)
-e_vlan += fila_el(True, 'VLAN 130 · Internet', 'Puertos 0/1/1 a 0/1/4', SOLO, sgm('crear', ('ligar', 'crear', 'omitir'), dis=('ligar',)) + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + sel2('Elegir router', 'fal', 'router') + sel2('Interfaz', '', 'cable') + '</div>',
-                  extra='<span class="m2" style="color:#92400E"><i:alerta:12> Falta el router: sin él no se puede traer.</span>')
+e_vlan = T('<div style="padding:12px 18px">') + alerta('cy', 'info', 'Una VLAN vive en el router del PPPoE, no en la OLT.', 'Si ya existe en el router, se liga sin tocarlo. Crearla escribe en el MikroTik: por eso las nuevas vienen apagadas y tú eliges router e interfaz.') + '</div>' + LH2
+e_vlan += grupo('OLT-NORTE-02', '1 de 2')
+e_vlan += fila(True, 'VLAN 120 · Internet', 'Puertos 1/1 y 1/2', NUEVA, sgm('ligar') + sel2('VLAN 120 de RB-Norte · ya está en el router', '', 'router'), extra='<span class="m2">Se registra como «adoptada»: Argos no la cambia en el router.</span>')
+e_vlan += fila(False, 'VLAN 121 · Internet', 'Puerto 1/3', NUEVA, sgm('omitir', ('crear', 'omitir')) + '<span class="m2">Apagada por defecto. Para crearla: elige «Crear», el router y la interfaz.</span>')
+e_vlan += grupo('OLT-SUR-04', '0 de 1', 'nada')
+e_vlan += fila(False, 'VLAN 130 · Internet', 'Puertos 0/1/1 a 0/1/4', NUEVA, sgm('crear', ('crear', 'omitir')) + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + sel2('Elegir router', 'fal', 'router') + sel2('Interfaz', '', 'cable') + '</div>',
+               extra='<span class="m2" style="color:#B45309">Falta el router. Al crearla se escribe en el MikroTik; no corta sesiones.</span>')
+e_vlan += T('<div class="lr" style="grid-template-columns:<<c>>;opacity:.8"><<k>><div><b>VLAN 900 (IPTV) y 4000 (gestión)</b><span class="m2" style="display:block">OLT-CENTRO-01</span></div><div><<e>></div><span class="m2">Argos solo guarda VLAN de internet (PPPoE)</span><span></span></div>', c=CE, k=ck(False, True), e=c(NOAP))
 
-e_zona = LH2 + gh_ck('Todas las zonas', '3 de 3 por decidir · las 3 que coinciden no cambian', parcial=False)
-e_zona += fila_el(True, 'San Lucas', 'Zona de SmartOLT', SOLO, sgm('crearp', ('crearp', 'omitir')) + '<span class="m2">Se crea la zona «San Lucas» en Redes del Valle</span>')
-e_zona += fila_el(True, 'Parramos', 'Zona de SmartOLT', SOLO, sgm('crearp', ('crearp', 'omitir')))
-e_zona += fila_el(True, 'Chimaltenango', 'Zona de SmartOLT', DIST, sgm('ligar') + sel2('Chimaltenango (Chimal)', 'sug', 'zona'), extra='<span class="m2">Argos conserva su nombre. Ligar sirve para la próxima vez.</span>')
-e_zona += T('<div class="pf m2" style="border-top:0"><i:info:14>Centro, Norte y Zona 4 ya coinciden. «El Tejar» solo está en Argos: no se toca.</div>')
+e_zona = LH2 + grupo('Todas las zonas', '3 por decidir · Centro, Norte y Zona 4 ya están')
+e_zona += fila(True, 'San Lucas', 'Zona de SmartOLT', NUEVA, sgm('crear', ('crear', 'omitir')) + '<span class="m2">Se crea en Redes del Valle</span>')
+e_zona += fila(True, 'Parramos', 'Zona de SmartOLT', NUEVA, sgm('crear', ('crear', 'omitir')))
+e_zona += fila(True, 'Chimaltenango', 'Zona de SmartOLT', DIST, sgm('ligar') + sel2('Chimaltenango (Chimal)', '', 'zona'), extra='<span class="m2">Argos conserva su nombre. Ligar evita que se vuelva a sugerir.</span>')
 
-cab2 = T('''<div class="ph2"><div style="flex:1;min-width:0"><b style="font-size:16px">2 · Elegir qué traer</b><div class="m2">Marca lo que quieres en Argos. Lo que dejes sin marcar se omite.</div></div><button class="btn o sm"><i:check:13>Sugerido</button><button class="btn o sm"><i:x:13>Quitar todo</button></div>''')
-cont2 = T('''<section class="isla pan" style="flex:1;min-width:0"><<h>>
- <div style="padding:12px 18px;flex:0 0 auto"><<tabs>></div>
- <div class="sc" style="flex:1;border-top:1px solid #F1F5F9"><div style="display:{{t.olt.b}}"><<a>></div><div style="display:{{t.pon.b}}"><<b>></div><div style="display:{{t.vlan.b}}"><<cc>></div><div style="display:{{t.zona.b}}"><<d>></div></div>
- <<p>></section>''', h=cab2, tabs=tabs_grupos('t', False, {'olt': '3', 'pon': '10', 'vlan': '3', 'zona': '3'}), a=e_olt, b=e_pon, cc=e_vlan, d=e_zona,
-            p=pie('<b style="color:#0F172A">Se crean 12 · se ligan 5 · se omiten 3</b> · <span style="color:#92400E"><i:alerta:12> VLAN 130: falta el router</span>', ATRAS + SIG('Velocidades y planes')))
-nota2 = ''
-pbuild('PlanSmartoltImportarElegir.dc.html', 'SmartOLT: traer configuración · 2 Elegir qué traer (casillas, ligar, crear u omitir)', wizard(2, cont2, nota2),
-       tlogic({'t': (['olt', 'pon', 'vlan', 'zona'], 'olt')}), 900, CSS_ALL)
+cont2 = T('''<section class="isla pan" style="flex:1;min-width:0;position:relative"><<h>>
+ <div style="padding:12px 18px;flex:0 0 auto;display:flex;align-items:center;gap:10px"><<tabs>><span style="flex:1"></span><button class="btn g sm"><i:rayo:13>Volver a lo recomendado</button></div>
+ <div class="sc" style="flex:1;border-top:1px solid #E7EAEE"><div style="display:{{t.olt.b}}"><<a>></div><div style="display:{{t.pon.b}}"><<b>></div><div style="display:{{t.vlan.b}}"><<cc>></div><div style="display:{{t.zona.b}}"><<d>></div></div>
+ <<p>><<menu>></section>''', h=cab('2 · Red', 'Marca lo que quieres en Argos. Lo que dejes sin marcar se omite esta vez.'),
+            tabs=seg('t', [('olt', 'OLT', 'olt', '3'), ('pon', 'Puertos PON', 'pon', '10'), ('vlan', 'VLAN', 'vlan', '1', 'rj'), ('zona', 'Zonas', 'zona', '3')]), a=e_olt, b=e_pon, cc=e_vlan, d=e_zona, menu=menu_omit,
+            p=pie('<b style="color:#0F172A">Se crean 11 · se ligan 5 · se omiten 3</b> · cambia lo que quieras: se guarda solo al traer', ATRAS + SIG('Planes')))
+nota2 = nota_estados('Paso 2', 'mo', [('no', 'Sin menú'), ('si', 'Menú «Omitir»')], 'left:126px;top:478px;bottom:auto;width:244px')
+pbuild('PlanSmartoltImportarElegir.dc.html', 'SmartOLT: traer configuración v2 · 2 Red: OLT, puertos, VLAN y zonas (ligar, crear, omitir, omitir siempre)', wizard(2, cont2, nota2),
+       tlogic({'t': (['olt', 'pon', 'vlan', 'zona'], 'olt'), 'mo': (['no', 'si'], 'no')}), 900, CSS_ALL)
 
 # =====================================================================================
-# 3 · Velocidades y planes
+# 3 · Planes: emparejamiento con confianza
 # =====================================================================================
-CP = 'minmax(0,1fr) 120px minmax(0,1.5fr) minmax(0,1.1fr)'
-PLANES = [
-    ('Fibra 10', '10 / 5 Mbps', '10M', '5M', 'sug', 'Residencial 10M · 3 de 3 OLT', 'ok', ''),
-    ('Fibra 25', '25 / 10 Mbps', '25M', '10M-UP', 'sug', 'Residencial 25M · 3 de 3 OLT', 'ok', ''),
-    ('Fibra 50', '50 / 25 Mbps', '50M', '25M-UP', 'sug', 'Residencial 50M · 3 de 3 OLT', 'ok', ''),
-    ('Fibra 100', '100 / 50 Mbps', '100M', '50M-UP', 'sug', 'Residencial 100M · 2 de 3 OLT', 'wa', 'En OLT-SUR-04 autoriza con su perfil por defecto'),
-    ('Empresarial 200', '200 / 100 Mbps', '', '100M-UP', 'fal', 'Sin perfil de autorización', 'ne', 'SmartOLT no tiene un perfil de bajada de 200 Mbps'),
-    ('Antena 5', '5 / 2 Mbps', '', '', 'no', '—', 'ne', 'Plan inalámbrico: no usa fibra'),
+CP = 'minmax(0,1.05fr) 150px minmax(0,1.15fr) 120px 34px'
+# (perfiles SmartOLT, kbps, preset, confianza, nota de confianza, plan Argos, precio)
+EMP = [
+    ('10M · 5M', '10,240 / 5,120 kbps', 'Residencial 10M · 3 OLT', EXACTO, 'Misma velocidad', sel2('Fibra 10 · 10/5 Mbps', '', 'vel'), 'Q 150.00'),
+    ('25M · 10M-UP', '25,600 / 10,240 kbps', 'Residencial 25M · 3 OLT', EXACTO, 'Misma velocidad', sel2('Fibra 25 · 25/10 Mbps', '', 'vel'), 'Q 200.00'),
+    ('50M · 25M-UP', '51,200 / 25,600 kbps', 'Residencial 50M · 3 OLT', EXACTO, 'Misma velocidad', sel2('Fibra 50 · 50/25 Mbps', '', 'vel'), 'Q 250.00'),
+    ('100M · 50M-UP', '104,960 / 51,200 kbps', 'Residencial 100M · 2 de 3 OLT', PARECIDO, '102.5 Mbps en SmartOLT · 100 en Argos (2.5 %)', sel2('Fibra 100 · 100/50 Mbps', '', 'vel'), 'Q 300.00'),
 ]
 
 
-def fila_plan(n, v, b, s_, mod, pre, pk, nota):
-    if mod == 'no':
-        perf = sgm('omitir', ('ligar', 'omitir')).replace('Omitir', 'Sin perfil').replace('Ligar', 'Elegir perfiles')
-    elif mod == 'fal':
-        perf = '<div style="display:flex;gap:6px;flex-wrap:wrap">' + sel2('Elegir perfil', 'fal', 'baja') + sel2(s_, 'sug', 'sube') + '</div>'
-    else:
-        perf = '<div style="display:flex;gap:6px;flex-wrap:wrap">' + sel2(b, 'sug', 'baja') + sel2(s_, 'sug', 'sube') + '</div>'
-    nt = f'<div class="m2" style="margin-top:4px">{nota}</div>' if nota else ('<div class="m2" style="margin-top:4px"><i:check:12> Sugerido: misma velocidad</div>' if mod == 'sug' else '')
-    prc = chip({'ok': 'ok', 'wa': 'wa', 'ne': 'ne'}[pk], {'ok': 'check', 'wa': 'alerta', 'ne': 'info'}[pk], pre) if pre != '—' else '<span class="m2">—</span>'
-    return T('<div class="lr" style="grid-template-columns:<<c>>;cursor:default"><div style="min-width:0"><b class="el" style="display:block"><<n>></b><span class="m2">plan de Argos</span></div><span class="num"><<v>></span><div style="min-width:0"><<p>><<nt>></div><div style="min-width:0"><<pr>></div></div>',
-             c=CP, n=n, v=v, p=perf, nt=nt, pr=prc)
+def fila_emp(perf, kb, pre, conf, cn, plan, precio):
+    return T('''<div class="lr" style="grid-template-columns:<<c>>"><div style="min-width:0"><b class="el" style="display:block"><<p>></b><span class="m2 num" style="display:block"><<k>></span><span class="m2" style="display:block;font-size:11.5px">Autoriza con «<<pr>>»</span></div>
+ <div class="conf"><<cf>><span class="m2" style="font-size:11.5px"><<cn>></span></div><div style="min-width:0"><<pl>></div><b class="num"><<$>></b><<m>></div>''',
+             c=CP, p=perf, k=kb, pr=pre, cf=c(conf), cn=cn, pl=plan, m=MAS).replace('<<$>>', precio)
 
 
-tab_planes = T('<div class="lh" style="grid-template-columns:<<c>>;border-top:0"><span>Plan</span><span>Velocidad</span><span>Perfiles de SmartOLT (bajada · subida)</span><span>Autoriza la ONU con</span></div>', c=CP) + ''.join(fila_plan(*p) for p in PLANES)
-tab_planes += T('<div class="pf m2" style="border-top:0;align-items:flex-start"><i:info:14><div>«Autoriza la ONU con» es el perfil de autorización (preset) de cada OLT que usa esas velocidades. Se guarda por OLT y plan: es el que Argos usa al instalar.</div></div>')
-
-crear_form = T('''<div style="display:{{pc.crear.v}};flex-direction:column;gap:10px;padding:12px 14px;border:1px solid #E6E8F0;border-radius:14px;background:#FAFBFE;margin-top:8px">
- <div class="g2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><<n>><div><div class="lb">Precio mensual<span class=req>*</span></div><div class="dest num" style="font-size:16px;padding:8px 12px">Q <span style="color:#94A3B8;font-weight:500">0.00</span></div><div class="ay" style="color:#92400E">Falta el precio: SmartOLT no lo tiene.</div></div></div>
- <div class="g2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><<vb>><<vs>></div>
- <div class="g2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><<lb>><<ls>></div>
- <div class="m2"><i:info:13> Vale para todos los routers de Redes del Valle. Lo demás (IPv6, tipo de cola, IP pública) se ajusta después en Red › Planes.</div>
-</div>''', n=campo('Nombre del plan', 'Fibra 300', True), vb=campo('Bajada', '300 Mbps · del perfil 300M', False, 'auto', '', 'baja'), vs=campo('Subida', '100 Mbps · del perfil 100M-UP', False, 'auto', '', 'sube'),
-            lb=campo('Bajada limitada (por mora)', '1 Mbps', True, '', 'Sugerida: la de tus planes de fibra', 'baja'), ls=campo('Subida limitada', '512 kbps', True, '', '', 'sube'))
-tab_sin = T('''<div class="lh" style="grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);border-top:0"><span>Velocidad de SmartOLT sin plan</span><span>Qué hacer</span></div>
-<div class="lr" style="grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);cursor:default;align-items:flex-start">
- <div style="min-width:0"><b>300 / 100 Mbps</b><div class="m2">↓ 300M (307,200 kbps) · ↑ 100M-UP (102,400 kbps)</div><div class="m2" style="margin-top:4px">La usa el perfil de autorización «Fibra 300» en 2 OLT</div></div>
- <div style="min-width:0"><span class="sgm"><span class="{{pc.crear.cls}}" onClick="{{pc.crear.ir}}"><i:mas1:12>Crear plan</span><span class="{{pc.dejar.cls}}" onClick="{{pc.dejar.ir}}"><i:x:12>Dejar sin plan</span></span><<f>></div>
-</div>
-<div class="lr" style="grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);cursor:default;opacity:.75">
- <div><b>IPTV_20M</b><div class="m2">↓ 20,480 kbps · IPTV</div></div><div class="m2"><i:info:13> Los perfiles de IPTV no se usan en planes de internet.</div>
-</div>''', f=crear_form)
-cab3 = T('''<div class="ph2"><div style="flex:1;min-width:0"><b style="font-size:16px">3 · Velocidades y planes</b><div class="m2">Cada plan de Argos con los perfiles de velocidad de SmartOLT que le corresponden</div></div><<ay>></div>''', ay=Q('q', 'ay'))
-pop3 = pop('q', 'ay', 'right:40px;top:200px', '¿Cómo se emparejan?', 'Un perfil de SmartOLT tiene una velocidad y una dirección (bajada o subida). Un plan de Argos lleva las dos.',
-           'Se sugiere el perfil cuya velocidad es igual o casi igual (hasta 5 % de diferencia: «100M» son 102.5 Mbps).', 'Cambia la sugerencia si no es la que usas, o deja el plan sin perfil.', 'perfil de velocidad / preset de autorización', 'Ver la cuenta de SmartOLT')
+crear = T('''<div style="display:{{pc.crear.v}};flex-direction:column;gap:12px;padding:14px 18px 16px 18px;background:#F8F9FA" class="sx crearbox">
+ <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px">
+  <div><div class="lb">Nombre del plan<span class=req>*</span></div><div class="sel2" style="width:100%;height:38px">Fibra 300</div></div>
+  <div><div class="lb">Precio mensual<span class=req>*</span></div>
+   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="prc vacio" style="height:38px;min-width:120px">Q 0.00</span><span class="sug"><i:rayo:12>Usar Q 450.00</span></div>
+   <div class="m2" style="font-size:12px;margin-top:5px">Sugerido entre tus planes de fibra de velocidad parecida: Fibra 100 (Q 300) y Empresarial 200 (Q 650). SmartOLT no tiene precios: confírmalo tú.</div></div>
+ </div>
+ <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px">
+  <div><div class="lb">Bajada</div><div class="m2"><b style="color:#0F172A">300 Mbps</b> · perfil 300M</div></div>
+  <div><div class="lb">Subida</div><div class="m2"><b style="color:#0F172A">100 Mbps</b> · perfil 100M-UP</div></div>
+  <div><div class="lb">Bajada limitada (mora)</div><div class="sel2" style="height:34px">1 Mbps</div></div>
+  <div><div class="lb">Subida limitada</div><div class="sel2" style="height:34px">512 kbps</div></div>
+ </div>
+ <div class="m2" style="font-size:12px">Vale para todos los routers de Redes del Valle. IPv6, tipo de cola e IP pública se ajustan después en Red › Planes.</div>
+</div>''')
+filas_emp = ''.join(fila_emp(*e) for e in EMP)
+filas_emp += T('''<div class="lr" style="grid-template-columns:<<c>>;background:#FFFBEB0D"><div style="min-width:0"><b>300M · 100M-UP</b><span class="m2 num" style="display:block">307,200 / 102,400 kbps</span><span class="m2" style="display:block;font-size:11.5px">Autoriza con «Fibra 300» · 2 OLT</span></div>
+ <div class="conf"><<cf>><span class="m2" style="font-size:11.5px">Ningún plan con 300 Mbps</span></div>
+ <div style="min-width:0"><span class="sgm"><span class="{{pc.crear.cls}}" onClick="{{pc.crear.ir}}"><i:mas1:12>Crear plan</span><span class="{{pc.dejar.cls}}" onClick="{{pc.dejar.ir}}"><i:x:12>Dejar sin plan</span></span></div>
+ <span class="m2" style="display:{{pc.crear.b}}">Falta precio</span><span></span></div>''', c=CP, cf=c(SINPAR)).replace('<span class="m2" style="display:{{pc.crear.b}}">Falta precio</span>', '<span style="display:{{pc.crear.b}};color:#B45309;font-size:12.5px;font-weight:600">Falta precio</span>')
+filas_emp += crear
+filas_emp += T('''<div class="lr" style="grid-template-columns:<<c>>"><div style="min-width:0"><b>— · 100M-UP</b><span class="m2" style="display:block">SmartOLT no tiene 200 Mbps de bajada</span></div>
+ <div class="conf"><<cf>><span class="m2" style="font-size:11.5px">Solo coincide la subida</span></div>
+ <div style="min-width:0"><b style="display:block">Empresarial 200 · 200/100 Mbps</b><span class="m2">Queda sin perfil · <button class="lnk">Elegir perfiles a mano</button></span></div><b class="num">Q 650.00</b><<m>></div>''', c=CP, cf=c(SINPAR), m=MAS)
+filas_emp += T('<div class="sx m2" style="padding:12px 18px;display:flex;gap:16px;flex-wrap:wrap"><span><i:info:13> IPTV_20M no se ofrece: es de IPTV.</span><span><i:info:13> Antena 5 no usa fibra: no lleva perfil.</span></div>')
+leyenda3 = T('''<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;padding:0 18px 12px">
+ <span class="m2" style="display:flex;gap:6px;align-items:center"><<a>>misma velocidad</span>
+ <span class="m2" style="display:flex;gap:6px;align-items:center"><<b>>hasta 5 % de diferencia: revísalo</span>
+ <span class="m2" style="display:flex;gap:6px;align-items:center"><<cc>>tú decides</span></div>''', a=c(EXACTO), b=c(PARECIDO), cc=c(SINPAR))
 cont3 = T('''<section class="isla pan" style="flex:1;min-width:0;position:relative"><<h>>
- <div style="padding:12px 18px;flex:0 0 auto"><<tabs>></div>
- <div class="sc" style="flex:1;border-top:1px solid #F1F5F9"><div style="display:{{t.pl.b}}"><<a>></div><div style="display:{{t.sin.b}}"><<b>></div></div>
- <<p>><<pop>></section>''', h=cab3, tabs=seg('t', [('pl', 'Tus planes', 'vel', 6), ('sin', 'Velocidades sin plan', 'mas1', 1)]), a=tab_planes, b=tab_sin, pop=pop3,
-            p=pie('<b style="color:#0F172A">4 planes con perfiles sugeridos</b> · 1 sin perfil de bajada · 1 sin fibra', ATRAS + SIG('Revisar')))
-nota3 = nota_estados('Velocidad sin plan', 'pc', [('crear', 'Crear plan'), ('dejar', 'Dejar sin plan')], 'left:126px;top:500px;bottom:auto;width:244px')
-pbuild('PlanSmartoltImportarPlanes.dc.html', 'SmartOLT: traer configuración · 3 Perfiles de velocidad ↔ planes (sugerido, crear plan, sin plan)', wizard(3, cont3, nota3),
-       tlogic({'t': (['pl', 'sin'], 'pl'), 'pc': (['crear', 'dejar'], 'crear'), 'q': (['no', 'ay'], 'no')}), 900, CSS_ALL)
+ <div style="padding:12px 18px 10px;flex:0 0 auto"><span class="gt">Cómo se empareja</span></div><<ley>>
+ <div class="lh" style="grid-template-columns:<<c>>"><span>Perfiles de SmartOLT (bajada · subida)</span><span>Confianza</span><span>Plan de Argos</span><span>Precio</span><span></span></div>
+ <div class="sc" style="flex:1"><<f>></div>
+ <<p>></section>''', h=cab('3 · Planes', 'Cada par de perfiles de SmartOLT con el plan de Argos de la misma velocidad'), ley=leyenda3, c=CP, f=filas_emp,
+            p=pie('<b style="color:#0F172A">4 emparejados</b> · 1 por decidir (300/100) · 1 plan sin perfil', ATRAS + SIG('Revisar')))
+nota3 = nota_estados('Velocidad sin pareja', 'pc', [('crear', 'Crear plan'), ('dejar', 'Dejar sin plan')], 'left:126px;top:478px;bottom:auto;width:244px')
+pbuild('PlanSmartoltImportarPlanes.dc.html', 'SmartOLT: traer configuración v2 · 3 Planes: emparejamiento con confianza (exacto, parecido, sin pareja) y precio sugerido',
+       wizard(3, cont3, nota3), tlogic({'pc': (['crear', 'dejar'], 'crear')}), 900, CSS_ALL)
 
 # =====================================================================================
-# 4 · Revisar y confirmar
+# 4 · Revisar: qué cambia, cómo queda cada OLT y lo que falta decidir
 # =====================================================================================
 
 
-def col_res(ico, cls, tit, n, filas):
-    rl = ''.join(T('<div class="rl"><i:<<i>>:15:#94A3B8><div style="min-width:0;flex:1"><b class="el" style="display:block;font-size:13px"><<a>></b><span class="m2"><<b>></span></div></div>', i=i, a=a, b=b) for i, a, b in filas)
-    return T('<section class="cd" style="flex:1;min-width:0;gap:6px"><div style="display:flex;align-items:center;gap:10px"><span class="ico <<c>>" style="width:34px;height:34px;border-radius:11px"><i:<<i>>:17></span><b style="font-size:15px;flex:1"><<t>></b><b class="num" style="font-size:20px"><<n>></b></div><div class="res sc" style="max-height:440px"><<r>></div></section>',
-             c=cls, i=ico, t=tit, n=n, r=rl)
+def col(ico, tit, n, filas, cls):
+    rl = ''.join(T('<div style="display:flex;gap:8px;padding:7px 0;border-top:1px solid rgba(100,116,139,.15);font-size:13px"><i:<<i>>:14:#94A3B8><div style="min-width:0"><b class="el" style="display:block;font-size:13px"><<a>></b><span class="m2" style="font-size:12px"><<b>></span></div></div>', i=i, a=a, b=b) for i, a, b in filas)
+    return T('<div class="pn" style="flex:1"><div style="display:flex;align-items:center;gap:8px"><span class="b <<cl>>"><i:<<i>>:13><<t>></span><span style="flex:1"></span><b class="num" style="font-size:20px"><<n>></b></div><<r>></div>', cl=cls, i=ico, t=tit, n=n, r=rl)
 
 
-R_CREAR = [('olt', 'OLT-SUR-04', 'OLT · Huawei MA5683T · Redes del Valle'), ('pon', '8 puertos PON', '2 en OLT Centro, 2 en OLT Norte, 4 en OLT-SUR-04'), ('vlan', 'VLAN 121 en RB-Norte', 'sfp-sfpplus1 · se escribe en el router'),
-           ('zona', 'Zonas San Lucas y Parramos', 'Redes del Valle'), ('vel', 'Plan Fibra 300', '300 / 100 Mbps · Q 425.00 · limitada 1 Mbps / 512 kbps')]
-R_LIGAR = [('olt', 'OLT-NORTE-02 → OLT Norte', 'Argos conserva su nombre y modelo'), ('pon', '2 puertos de OLT Norte', '1/1 → 0/1/1 · 1/2 → 0/1/2'), ('vlan', 'VLAN 120 → RB-Norte', 'adoptada: Argos no la cambia en el router'),
-           ('zona', 'Chimaltenango → Chimaltenango (Chimal)', ''), ('vel', 'Perfiles de 5 planes', 'Fibra 10, 25, 50, 100 y 300 · preset por OLT')]
-R_OMIT = [('olt', 'OLT-PLAYA-05 y sus puertos', 'suscripción vencida en SmartOLT'), ('vlan', 'VLAN 130', 'falta elegir el router'), ('vlan', 'VLAN 900 y 4000', 'IPTV y gestión: Argos no las usa'),
-          ('vel', 'Empresarial 200 y Antena 5', 'sin perfil de SmartOLT')]
-conf_ok = T('''<div style="display:{{c.ok.v}};flex-direction:column;gap:12px;flex:1;min-height:0;padding:14px 18px">
- <div style="display:flex;gap:12px;flex:1;min-height:0"><<a>><<b>><<cc>></div>
- <div class="av2 wa" style="align-items:flex-start;flex:0 0 auto"><i:router:16><div><b>Lo único que se escribe en un equipo:</b> la VLAN 121 en el MikroTik RB-Norte (sfp-sfpplus1). No corta sesiones. Todo lo demás solo se guarda en Argos.</div></div>
- <div class="av2 ok" style="align-items:flex-start;flex:0 0 auto"><i:escudo:16><div><b>Nada se borra.</b> Ni en SmartOLT (no se escribe nada allí) ni en Argos. Si lo repites más tarde, lo ya traído sale como «Coincide» y no se duplica.</div></div>
-</div>''', a=col_res('mas1', 'cy', 'Se crea en Argos', '13', R_CREAR), b=col_res('link', 'nf', 'Se liga', '10', R_LIGAR), cc=col_res('x', 'ne', 'Se omite', '6', R_OMIT))
+R_CREAR = [('olt', 'OLT-SUR-04', 'Huawei MA5683T'), ('pon', '8 puertos PON', '2 en OLT Centro · 2 en OLT Norte · 4 en OLT-SUR-04'), ('zona', 'Zonas San Lucas y Parramos', 'Redes del Valle')]
+R_LIGAR = [('olt', 'OLT-NORTE-02 → OLT Norte', 'Argos conserva nombre y modelo'), ('pon', '2 puertos de OLT Norte', '1/1 → 0/1/1 · 1/2 → 0/1/2'), ('vlan', 'VLAN 120 → RB-Norte', 'adoptada: no se toca el router'),
+           ('zona', 'Chimaltenango', 'conserva «Chimaltenango (Chimal)»'), ('vel', '4 planes con sus perfiles', 'Fibra 10, 25, 50 y 100 · preset por OLT')]
+R_OMIT = [('olt', 'OLT-PLAYA-05', 'suscripción vencida'), ('vlan', 'VLAN 121 y 130', 'nuevas: apagadas por defecto'), ('vlan', 'VLAN 900 y 4000', 'no aplican')]
+falta = T('''<div class="sx" style="padding:14px 18px 6px"><span class="gt">Te falta decidir · opcional</span></div>
+<div class="lr" style="grid-template-columns:30px minmax(0,1fr) auto"><span class="ico wa" style="width:30px;height:30px;border-radius:9px"><i:vel:15></span><div><b>Velocidad 300 / 100 Mbps sin plan</b><div class="m2">Si no decides, queda sin plan (no se crea nada).</div></div><div style="display:flex;gap:6px"><button class="btn o sm">Dejar sin plan</button><button class="btn o sm"><i:mas1:13>Crear plan…</button></div></div>
+<div class="lr" style="grid-template-columns:30px minmax(0,1fr) auto"><span class="ico wa" style="width:30px;height:30px;border-radius:9px"><i:vlan:15></span><div><b>VLAN 121 y 130 nuevas</b><div class="m2">Para crearlas se escribe en el MikroTik; eliges router e interfaz.</div></div><div style="display:flex;gap:6px"><button class="btn o sm"><i:router:13>Elegir router…</button></div></div>''')
+cambia = T('''<div style="display:{{v.cambia.v}};flex-direction:column;flex:1;min-height:0" class="sc">
+ <div style="display:flex;gap:10px;padding:4px 18px 14px"><<a>><<b>><<cc>></div>
+ <<f>>
+ <div style="padding:12px 18px 16px;display:flex;flex-direction:column;gap:8px" class="sx">
+  <<al1>><<al2>>
+ </div>
+</div>''', a=col('mas1', 'Se crea', '11', R_CREAR, 'cy'), b=col('link', 'Se liga', '9', R_LIGAR, 'ok'), cc=col('x', 'Se omite', '5', R_OMIT, 'ne'), f=falta,
+           al1=alerta('ok', 'escudo', 'Nada se borra, ni en SmartOLT ni en Argos.', 'Con lo recomendado tampoco se escribe en ningún router. Lo que crees se puede deshacer mientras nada lo use.'),
+           al2=alerta('cy', 'info', 'Al terminar podrás seguir con la etapa 2 (opcional):', 'emparejar las 1,284 ONU con sus servicios. No es parte de esta traída.'))
+
+
+def olt_ad(nombre, est, hoy, luego, nota=''):
+    return T('''<div class="sx" style="padding:14px 18px;display:flex;flex-direction:column;gap:10px">
+ <div style="display:flex;align-items:center;gap:10px"><i:olt:16><b style="font-size:14.5px"><<n>></b><<e>><span style="flex:1"></span><span class="m2"><<nt>></span></div>
+ <div class="ad"><div class="pn"><span class="mini">Hoy en Argos</span><ul><<h>></ul></div><div class="fl"><i:sig:18></div><div class="pn"><span class="mini">Al terminar</span><ul><<l>></ul></div></div>
+</div>''', n=nombre, e=c(est), h=''.join(f'<li>{x}</li>' for x in hoy), l=''.join(f'<li>{x}</li>' for x in luego), nt=nota)
+
+
+queda = T('''<div style="display:{{v.queda.v}};flex-direction:column;flex:1;min-height:0" class="sc"><<a>><<b>><<cc>><<d>></div>''',
+          a=olt_ad('OLT Norte', ('wa', 'link', 'Se liga'), ['ZTE C300 · sin cuenta de SmartOLT', '2 puertos: 0/1/1, 0/1/2', 'Sin VLAN registrada', 'Planes sin perfil de SmartOLT'],
+                   ['Ligada a <b>OLT-NORTE-02</b> · nombre y modelo de Argos', '4 puertos: 0/1/1, 0/1/2 <span class="nv">+ 0/1/3, 0/1/4</span>', '<span class="nv">VLAN 120 adoptada en RB-Norte</span>', '<span class="nv">4 planes con perfil y preset</span>'], '111 ONU esperan la etapa 2'),
+          b=olt_ad('OLT-SUR-04', ('cy', 'mas1', 'Nueva'), ['No existe'], ['<span class="nv">Huawei MA5683T · 10.20.0.14 · ligada</span>', '<span class="nv">4 puertos: 0/1/1 a 0/1/4</span>', 'Sin VLAN: la 130 está apagada (falta router)', '<span class="nv">Planes con preset en esta OLT</span>'], '70 ONU esperan la etapa 2'),
+          cc=olt_ad('OLT Centro', ('ok', 'check', 'Ya en Argos'), ['6 puertos · VLAN 101 y 102'], ['8 puertos <span class="nv">+ 0/2/3, 0/2/4</span> · VLAN 101 y 102 sin cambio'], ''),
+          d=T('<div class="sx m2" style="padding:12px 18px;display:flex;gap:6px"><i:x:14>OLT-PLAYA-05 se omite · OLT Escuintla solo está en Argos y no cambia.</div>'))
 conf_409 = T('''<div style="display:{{c.cambio.v}};flex:1;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:40px;text-align:center">
  <span class="ico wa" style="width:64px;height:64px;border-radius:20px"><i:refresh:30></span>
  <b style="font-size:18px">Algo cambió desde la lectura</b>
  <div class="m2" style="max-width:500px;font-size:13.5px;line-height:1.5">Otra persona trajo la OLT-SUR-04 hace 2 minutos, o SmartOLT cambió. <b>No se guardó nada.</b> Lee otra vez: tus elecciones se conservan donde sigan valiendo.</div>
  <button class="btn p" style="margin-top:6px"><i:refresh:15>Leer otra vez</button>
 </div>''')
-cab4 = T('<div class="ph2"><div style="flex:1;min-width:0"><b style="font-size:16px">4 · Revisar y confirmar</b><div class="m2">Esto es todo lo que va a pasar. Revisa antes de traer.</div></div></div>')
-cont4 = T('<section class="isla pan" style="flex:1;min-width:0"><<h>><<a>><<b>><<p>></section>', h=cab4, a=conf_ok, b=conf_409,
-          p=pie('<span style="display:{{c.ok.i}}">Lectura de hoy 09:12 · si SmartOLT cambió, te avisamos antes de guardar</span>', ATRAS + '<span style="display:{{c.ok.i}}"><button class="btn p"><i:traer:15>Traer configuración</button></span>'))
-nota4 = nota_estados('Estados del paso 4', 'c', [('ok', 'Resumen'), ('cambio', 'Cambió desde la lectura (409)')], 'left:126px;top:500px;bottom:auto;width:244px')
-pbuild('PlanSmartoltImportarConfirmar.dc.html', 'SmartOLT: traer configuración · 4 Revisar y confirmar (crear, ligar, omitir; nada se borra; 409)', wizard(4, cont4, nota4),
-       tlogic({'c': (['ok', 'cambio'], 'ok')}, None, "out.c.ok.i = (st.c || 'ok') === 'ok' ? 'inline-flex' : 'none';"), 900, CSS_ALL)
+cuerpo4 = T('''<div style="display:{{c.ok.v}};flex-direction:column;flex:1;min-height:0">
+ <div style="display:{{m.rap.v}};flex-direction:column;padding:12px 18px 0"><<rap>></div>
+ <div style="padding:12px 18px;flex:0 0 auto"><<tabs>></div>
+ <<a>><<b>>
+</div>''', rap=alerta('cy', 'rayo', 'Usaste lo recomendado.', 'Revisa y cambia aquí lo que quieras; o vuelve a <button class="lnk">Red</button> o <button class="lnk">Planes</button> para verlo uno por uno.'),
+            tabs=seg('v', [('cambia', 'Qué cambia', 'lista', '20'), ('queda', 'Cómo queda cada OLT', 'olt', '3')]), a=cambia, b=queda)
+cont4 = T('<section class="isla pan" style="flex:1;min-width:0"><<h>><<a>><<b>><<p>></section>', h=cab('4 · Revisar y traer', 'Esto es todo lo que va a pasar. El botón de abajo es la confirmación.'), a=cuerpo4, b=conf_409,
+          p=pie('<span style="display:{{c.ok.i}}">Lectura de hoy 09:12 · si SmartOLT cambió, te avisamos antes de guardar</span>', '<span style="display:{{m.uno.i}}">' + ATRAS + '</span><span style="display:{{c.ok.i}}"><button class="btn p" style="padding:11px 20px"><i:traer:15>Traer 20 cambios</button></span>'))
+nota4 = nota_estados('Paso 4', 'c', [('ok', 'Resumen'), ('cambio', 'Cambió (409)')], 'left:126px;top:478px;bottom:auto;width:244px')
+nota4b = nota_estados('Llegó por', 'm', [('rap', 'Lo recomendado'), ('uno', 'Uno por uno')], 'left:126px;top:592px;bottom:auto;width:244px')
+LOG4 = "out.c.ok.i = (st.c || 'ok') === 'ok' ? 'inline-flex' : 'none'; out.m.uno.i = (st.m || 'rap') === 'uno' ? 'inline-flex' : 'none';"
+pbuild('PlanSmartoltImportarConfirmar.dc.html', 'SmartOLT: traer configuración v2 · 4 Revisar: qué cambia, cómo queda cada OLT (antes/después) y lo que falta decidir; 409',
+       wizard(4, cont4, nota4 + nota4b, rapido=True), tlogic({'c': (['ok', 'cambio'], 'ok'), 'm': (['rap', 'uno'], 'rap'), 'v': (['cambia', 'queda'], 'cambia')}, None, LOG4), 900, CSS_ALL)
 
 # =====================================================================================
-# 5 · Resultado
+# 5 · Resultado: hecho, falló, omitido · deshacer · etapa 2
 # =====================================================================================
-FALLOS = [
-    ('vlan', 'VLAN 121 en RB-Norte', 'El router no respondió (502). Lo demás sí quedó.', '<button class="btn o sm"><i:refresh:13>Reintentar</button>'),
-    ('vel', 'Plan Fibra 300', 'Ya existe un plan con ese nombre (409).', '<button class="btn o sm"><i:editar:13>Cambiar nombre</button>'),
-]
-HECHO = [('olt', 'OLT-SUR-04 creada y ligada', 'Ver en Red › OLT'), ('pon', '8 puertos PON creados, 2 ligados', ''), ('vlan', 'VLAN 120 adoptada en RB-Norte', ''), ('zona', 'Zonas San Lucas y Parramos creadas · Chimaltenango ligada', ''),
-         ('olt', 'OLT-NORTE-02 ligada a OLT Norte', ''), ('vel', 'Perfiles de Fibra 10, 25, 50 y 100 guardados por OLT', 'Ver en la cuenta')]
-fal = ''.join(T('<div class="lr" style="grid-template-columns:38px minmax(0,1fr) auto;cursor:default"><span class="ico er" style="width:34px;height:34px;border-radius:11px"><i:<<i>>:16></span><div style="min-width:0"><b><<a>></b><div class="m2"><<b>></div></div><<x>></div>', i=i, a=a, b=b, x=x) for i, a, b, x in FALLOS)
-hec = ''.join(T('<div class="lr" style="grid-template-columns:38px minmax(0,1fr) auto;cursor:default"><span class="ico ok" style="width:34px;height:34px;border-radius:11px"><i:<<i>>:16></span><b><<a>></b><<l>></div>', i=i, a=a, l=(f'<button class="lnk">{l}</button>' if l else '<span></span>')) for i, a, l in HECHO)
-res_fin = T('''<div style="display:{{r.fin.v}};flex-direction:column;flex:1;min-height:0">
- <div style="padding:14px 18px;display:flex;gap:10px;flex:0 0 auto">
-  <div class="kt"><div class="kl"><span class="ico ok" style="width:26px;height:26px;border-radius:8px"><i:check:15></span>Hecho</div><div class="kv">21</div><div class="ks">creados y ligados</div></div>
-  <div class="kt"><div class="kl"><span class="ico er" style="width:26px;height:26px;border-radius:8px"><i:alerta:15></span>Falló</div><div class="kv">2</div><div class="ks">se pueden reintentar</div></div>
-  <div class="kt"><div class="kl"><span class="ico ne" style="width:26px;height:26px;border-radius:8px"><i:x:15></span>Omitido</div><div class="kv">6</div><div class="ks">como elegiste</div></div>
+FALLOS = [('zona', 'Zona Parramos', 'Ya existe una zona con ese nombre en otra empresa (409).', '<button class="btn o sm"><i:editar:13>Cambiar nombre</button>'),
+          ('pon', 'Puerto 1/4 de OLT Norte', 'Argos no respondió a tiempo. Lo demás sí quedó.', '<button class="btn o sm"><i:refresh:13>Reintentar</button>')]
+fal = ''.join(T('<div class="lr" style="grid-template-columns:34px minmax(0,1fr) auto"><span class="ico er" style="width:32px;height:32px;border-radius:10px"><i:<<i>>:15></span><div style="min-width:0"><b><<a>></b><div class="m2"><<b>></div></div><<x>></div>', i=i, a=a, b=b, x=x) for i, a, b, x in FALLOS)
+DESH_SI = ['OLT-SUR-04 y sus 4 puertos', '3 puertos nuevos en OLT Centro y OLT Norte', 'Zona San Lucas', 'Las ligaduras (OLT Norte, 2 puertos, VLAN 120, Chimaltenango) y los perfiles de los 4 planes: se sueltan']
+DESH_NO = ['Lo que ya se usó: un plan, puerto u OLT con un servicio, una zona con un cliente', 'Lo que ya estaba en Argos antes de traer', 'El registro en la auditoría: queda que se trajo y que se deshizo', 'Nada en SmartOLT: no se escribió nada allí']
+res_fin = T('''<div style="display:{{r.fin.v}};flex-direction:column;flex:1;min-height:0" class="sc">
+ <div style="padding:14px 18px;display:flex;gap:10px">
+  <div class="pn" style="flex:1"><span class="m2" style="display:flex;gap:6px;align-items:center"><span class="b ok"><i:check:13>Hecho</span></span><b class="num" style="font-size:24px">18</b><span class="m2">creados y ligados</span></div>
+  <div class="pn" style="flex:1"><span class="b er"><i:alerta:13>Falló</span><b class="num" style="font-size:24px">2</b><span class="m2">se pueden reintentar</span></div>
+  <div class="pn" style="flex:1"><span class="b ne"><i:x:13>Omitido</span><b class="num" style="font-size:24px">5</b><span class="m2">como elegiste · 1 «siempre»</span></div>
  </div>
- <div class="sc" style="flex:1;border-top:1px solid #F1F5F9">
-  <div class="gh"><i:alerta:15:#B91C1C><b>Falló (2)</b><span class="m2">Lo demás sí quedó guardado</span></div><<f>>
-  <div class="gh"><i:check:15:#166534><b>Hecho (21)</b></div><<h>>
-  <div class="gh"><i:x:15><b>Omitido (6)</b><button class="lnk" style="margin-left:auto">Ver lo omitido</button></div>
+ <div class="sx" style="padding:12px 18px 4px;display:flex;align-items:center"><span class="gt" style="flex:1">Falló · lo demás sí quedó</span><button class="btn o sm"><i:refresh:13>Reintentar lo que falló</button></div>
+ <<f>>
+ <div class="sx" style="padding:14px 18px;display:flex;flex-direction:column;gap:10px">
+  <div style="display:flex;align-items:center;gap:10px"><span class="gt" style="flex:1">Deshacer lo creado en esta traída</span><span class="b ok"><i:check:13>Se puede: nada se usó todavía</span><button class="btn r sm" onClick="{{md.si.ir}}"><i:deshacer:13>Deshacer…</button></div>
+  <div style="display:flex;gap:10px">
+   <div class="pn" style="flex:1"><span class="mini">Se deshace</span><ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.6"><<si>></ul></div>
+   <div class="pn" style="flex:1"><span class="mini">No se deshace</span><ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.6"><<no>></ul></div>
+  </div>
  </div>
-</div>''', f=fal, h=hec)
+ <div class="sx" style="padding:14px 18px 18px;display:flex;align-items:center;gap:14px">
+  <span class="ico ne" style="width:40px;height:40px;border-radius:12px"><i:pon:19></span>
+  <div style="flex:1;min-width:0"><div style="display:flex;gap:8px;align-items:center"><span class="gt">Siguiente paso · opcional</span><span class="b ne"><i:reloj:13>Próximamente</span></div><b style="font-size:14.5px;display:block;margin-top:3px">Etapa 2: ONU y servicios</b><div class="m2">Emparejar las 1,284 ONU de SmartOLT con los servicios de Argos por serie. Es aparte y no cambia lo de hoy.</div></div>
+  <button class="btn o" disabled style="opacity:.55">Aún no disponible</button>
+ </div>
+</div>''', f=fal, si=''.join(f'<li>{x}</li>' for x in DESH_SI), no=''.join(f'<li>{x}</li>' for x in DESH_NO))
 res_curso = T('''<div style="display:{{r.curso.v}};flex:1;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:40px;text-align:center">
- <span class="ico nf" style="width:64px;height:64px;border-radius:20px"><i:traer:30></span>
+ <span class="ico ne" style="width:64px;height:64px;border-radius:20px"><i:traer:30></span>
  <b style="font-size:18px">Trayendo la configuración…</b>
- <div style="width:420px"><div class="pg"><i style="width:62%"></i></div><div class="m2" style="margin-top:6px">14 de 23 · creando los puertos de OLT-SUR-04</div></div>
+ <div style="width:420px"><div class="bar3" style="height:8px"><i class="ok" style="flex:62"></i><i class="ne" style="flex:38;background:transparent"></i></div><div class="m2" style="margin-top:6px">12 de 20 · creando los puertos de OLT-SUR-04</div></div>
  <div class="m2" style="max-width:440px;font-size:13px;line-height:1.5">Puedes cerrar esta pantalla: sigue en segundo plano y te avisamos al terminar.</div>
 </div>''')
-res_ok = T('''<div style="display:{{r.ok.v}};flex:1;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:40px;text-align:center">
- <span class="ico ok" style="width:64px;height:64px;border-radius:20px"><i:check:30></span>
- <b style="font-size:18px">Configuración traída</b>
- <div class="m2" style="max-width:460px;font-size:13.5px;line-height:1.5">23 creados o ligados · 6 omitidos como elegiste. Ya puedes instalar en OLT-SUR-04 desde Argos.</div>
- <div style="display:flex;gap:8px;margin-top:6px"><button class="btn o"><i:olt:15>Ver OLT en Red</button><button class="btn o"><i:vel:15>Ver planes</button></div>
+res_desh = T('''<div style="display:{{r.desh.v}};flex:1;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:40px;text-align:center">
+ <span class="ico ne" style="width:64px;height:64px;border-radius:20px"><i:deshacer:30></span>
+ <b style="font-size:18px">Traída deshecha</b>
+ <div class="m2" style="max-width:480px;font-size:13.5px;line-height:1.5">Se quitaron 9 elementos creados y se soltaron 9 ligaduras. Argos quedó como antes de traer; la auditoría guarda las dos cosas. Puedes volver a traer cuando quieras.</div>
+ <div style="display:flex;gap:8px;margin-top:6px"><button class="btn o">Volver a la cuenta</button><button class="btn p"><i:traer:15>Traer otra vez</button></div>
 </div>''')
-cab5 = T('<div class="ph2"><div style="flex:1;min-width:0"><b style="font-size:16px">5 · Resultado</b><div class="m2">Hoy 09:20 · por Ana Castillo · queda en la auditoría</div></div></div>')
-cont5 = T('<section class="isla pan" style="flex:1;min-width:0"><<h>><<a>><<b>><<cc>><<p>></section>', h=cab5, a=res_fin, b=res_curso, cc=res_ok,
-          p=pie('<i:info:13> Puedes repetir esto cuando quieras desde la cuenta de SmartOLT: lo ya traído no se duplica.', '<span style="display:{{r.fin.i}}"><button class="btn o">Listo</button></span><span style="display:{{r.fin.i}}"><button class="btn p"><i:refresh:15>Reintentar lo que falló (2)</button></span><span style="display:{{r.ok.i}}"><button class="btn p">Listo</button></span>'))
-nota5 = nota_estados('Estados del paso 5', 'r', [('fin', 'Con fallos'), ('curso', 'En curso'), ('ok', 'Todo bien')], 'left:126px;top:500px;bottom:auto;width:244px')
-pbuild('PlanSmartoltImportarResultado.dc.html', 'SmartOLT: traer configuración · 5 Resultado (hecho, falló, omitido; reintentar)', wizard(5, cont5, nota5, lectura=False),
-       tlogic({'r': (['fin', 'curso', 'ok'], 'fin')}, None, "const r = st.r || 'fin'; out.r.fin.i = r === 'fin' ? 'inline-flex' : 'none'; out.r.ok.i = r === 'ok' ? 'inline-flex' : 'none';"), 900, CSS_ALL)
+modal = T('''<div style="display:{{md.si.b}}"><div class="velo2"></div><div class="md" role="dialog" aria-label="Deshacer la traída">
+ <div class="mh"><span class="ico er" style="width:36px;height:36px;border-radius:11px"><i:deshacer:18></span><div><b style="font-size:16.5px">¿Deshacer lo creado en esta traída?</b><div class="m2">Traída de hoy 09:20 · Ana Castillo</div></div></div>
+ <div class="mb">
+  <div class="res2"><span>Se quitan</span><b>9 creados</b><span>Se sueltan</span><b>9 ligaduras</b><span>En routers</span><b>nada que quitar</b><span>Empresa</span><b>Redes del Valle</b></div>
+  <div class="m2" style="font-size:13px">Argos vuelve a como estaba antes de traer. Si algo se empieza a usar mientras tanto, se queda y te lo decimos.</div>
+ </div>
+ <div class="mf"><button class="btn g" onClick="{{md.no.ir}}">Volver</button><span style="flex:1"></span><button class="btn rr"><i:deshacer:15>Deshacer 18 cambios</button></div>
+</div></div>''')
+cont5 = T('<section class="isla pan" style="flex:1;min-width:0;position:relative"><<h>><<a>><<b>><<d>><<p>><<m>></section>', h=cab('5 · Resultado', 'Hoy 09:20 · Ana Castillo · queda en la auditoría'), a=res_fin, b=res_curso, d=res_desh, m=modal,
+          p=pie('<i:info:13> Puedes repetirlo cuando quieras desde la cuenta: lo ya traído no se duplica.', '<span style="display:{{r.fin.i}}"><button class="btn p">Listo</button></span>'))
+nota5 = nota_estados('Paso 5', 'r', [('fin', 'Con fallos'), ('curso', 'En curso'), ('desh', 'Deshecha')], 'left:126px;top:478px;bottom:auto;width:244px')
+nota5b = nota_estados('Deshacer', 'md', [('no', 'Cerrado'), ('si', 'Confirmar (nivel 1)')], 'left:126px;top:592px;bottom:auto;width:244px')
+pbuild('PlanSmartoltImportarResultado.dc.html', 'SmartOLT: traer configuración v2 · 5 Resultado: hecho, falló, omitido; deshacer lo creado (qué sí y qué no) y etapa 2 como siguiente paso',
+       wizard(5, cont5, nota5 + nota5b, lectura=False), tlogic({'r': (['fin', 'curso', 'desh'], 'fin'), 'md': (['no', 'si'], 'no')}, None, "out.r.fin.i = (st.r || 'fin') === 'fin' ? 'inline-flex' : 'none';"), 900, CSS_ALL)
 
 # =====================================================================================
-# 0 · Por dónde se entra (cuenta de SmartOLT y Red › OLT vacía)
+# 0 · Por dónde se entra: la cuenta de SmartOLT (aviso, a medias, traídas) y Red › OLT vacía
 # =====================================================================================
-ent_cuenta = T('''<div style="display:{{v.cuenta.v}};flex-direction:column;gap:10px;flex:1;min-height:0">
+CO = 'minmax(0,1.1fr) minmax(0,1.3fr) 110px'
+olts_cuenta = T('<div class="lh" style="grid-template-columns:<<c>>"><span>OLT en SmartOLT</span><span>OLT en Argos</span><span>Perfiles</span></div>', c=CO) + ''.join(
+    T('<div class="lr" style="grid-template-columns:<<c>>"><div><b><<a>></b><div class="m2"><<h>></div></div><div><<b>></div><span class="m2"><<p>></span></div>', c=CO, a=a, h=h, b=b, p=p) for a, h, b, p in [
+        ('OLT-CENTRO-01', 'Huawei MA5800-X7', sel2('OLT Centro', '', 'olt'), '4 planes'), ('OLT-NORTE-02', 'ZTE C320', sel2('Sin ligar', 'fal', 'alerta'), '—'),
+        ('OLT-SUR-04', 'Huawei MA5683T', sel2('Sin ligar', 'fal', 'alerta'), '—'), ('OLT-PLAYA-05', 'ZTE C600 · suscripción vencida', sel2('Sin ligar', 'fal', 'alerta'), '—')])
+aviso_nuevo = alerta('cy', 'traer', '2 OLT nuevas, 1 sin ligar, 8 puertos y 2 zonas de esta cuenta no están en Argos.', 'Tráelos con lo recomendado en dos clics, o revisa uno por uno. Nada se borra.',
+                     '<button class="btn p sm" style="flex:0 0 auto"><i:traer:14>Traer configuración</button>')
+aviso_medias = alerta('wa', 'guardar', 'Tienes una traída a medias.', 'Guardada ayer 17:40 por Ana Castillo · iba en «Planes». Al retomar se lee SmartOLT otra vez y tus elecciones se conservan.',
+                      '<div style="display:flex;gap:6px;flex:0 0 auto"><button class="btn g sm">Descartar…</button><button class="btn p sm"><i:refresh:14>Retomar</button></div>')
+CT = '150px minmax(0,1fr) 150px minmax(0,1.2fr)'
+traidas = T('''<div class="sx" style="padding:14px 18px 8px;display:flex;align-items:center"><span class="gt" style="flex:1">Traídas</span><button class="lnk"><i:ojo2:13> Omitidos siempre (2) · volver a sugerir</button></div>
+<div class="lh" style="grid-template-columns:<<c>>"><span>Cuándo</span><span>Qué</span><span>Estado</span><span>Deshacer</span></div>
+<div class="lr" style="grid-template-columns:<<c>>"><div><b>Hoy 09:20</b><div class="m2">Ana Castillo</div></div><span>9 creados · 9 ligados · 5 omitidos</span><span><<e1>></span><div style="display:flex;gap:8px;align-items:center"><button class="btn o sm"><i:deshacer:13>Deshacer…</button><span class="m2">nada se usó todavía</span></div></div>
+<div class="lr" style="grid-template-columns:<<c>>"><div><b>12 nov 15:02</b><div class="m2">Luis Pérez</div></div><span>4 creados · 2 ligados</span><span><<e2>></span><span class="m2"><i:candado:13> Ya no: «Fibra 25» tiene 38 servicios. Lo demás quedó ligado.</span></div>''',
+            c=CT, e1=chip('wa', 'alerta', '2 fallaron'), e2=chip('ok', 'check', 'Completa'))
+ent_cuenta = T('''<div style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
 <<h>>
 <section class="isla pan" style="flex:1">
- <div class="ph2"><span class="ico nf"><i:olt:19></span><div style="flex:1"><b style="font-size:17px">Principal</b><div class="m2 mono">redesdelvalle.smartolt.com · compartida</div></div><<chp>><button class="btn o sm"><i:refresh:13>Probar conexión</button></div>
- <div class="av2 nf" style="margin:12px 18px 0;align-items:center"><i:traer:18><div style="flex:1"><b>2 OLT nuevas, 1 sin ligar, 8 puertos y 2 zonas de esta cuenta no están en Argos.</b> Puedes traerlos paso a paso y elegir qué sí y qué no. Nada se borra.</div><button class="btn p sm" style="flex:0 0 auto"><i:traer:14>Traer configuración</button></div>
- <div class="lh" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1.3fr) 120px;margin-top:12px"><span>OLT en SmartOLT</span><span>OLT en Argos</span><span>Perfiles</span></div>
- <<o>>
-</section></div>''', h=head('Integraciones', 'Los sistemas con los que Argos habla, con su estado', TEMA_HINT, 'Ayuda: SmartOLT'), chp=chip('ok', 'check', 'Probada hoy 08:40'),
-                 o=''.join(T('<div class="lr" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1.3fr) 120px;cursor:default"><div><b><<a>></b><div class="m2"><<h>></div></div><div><<b>></div><span class="m2"><<p>></span></div>', a=a, h=h, b=b, p=p) for a, h, b, p in [
-                     ('OLT-CENTRO-01', 'Huawei MA5800-X7', sel2('OLT Centro', '', 'olt'), '4 perfiles'), ('OLT-NORTE-02', 'ZTE C320', sel2('Elegir OLT de Argos', 'fal', 'alerta'), 'Sin perfiles'),
-                     ('OLT-SUR-04', 'Huawei MA5683T', sel2('Elegir OLT de Argos', 'fal', 'alerta'), 'Sin perfiles'), ('OLT-PLAYA-05', 'ZTE C600 · suscripción vencida', sel2('Elegir OLT de Argos', 'fal', 'alerta'), 'Sin perfiles')]))
-ent_red = T('''<div style="display:{{v.red.v}};flex-direction:column;gap:10px;flex:1;min-height:0">
+ <div class="ph2"><span class="ico ne"><i:olt:19></span><div style="flex:1"><b style="font-size:17px">Principal</b><div class="m2 mono">redesdelvalle.smartolt.com · compartida</div></div><<chp>><button class="btn o sm"><i:refresh:13>Probar conexión</button></div>
+ <div style="padding:14px 18px 0;display:{{e.nuevo.v}};flex-direction:column"><<an>></div>
+ <div style="padding:14px 18px 0;display:{{e.medias.v}};flex-direction:column"><<am>></div>
+ <div class="sc" style="flex:1;margin-top:14px">
+  <<o>>
+  <div style="display:{{e.hecha.b}}"><<t>></div>
+ </div>
+</section></div>''', h=head('Integraciones › SmartOLT', 'Cuenta Principal · Redes del Valle', TEMA_HINT, 'Ayuda: SmartOLT'), chp=chip('ok', 'check', 'Probada hoy 08:40'),
+                 an=aviso_nuevo, am=aviso_medias, o=olts_cuenta, t=traidas)
+pbuild('PlanSmartoltImportarEntrada.dc.html', 'SmartOLT: traer configuración v2 · se entra desde la cuenta: aviso, traída a medias (retomar) y traídas hechas (deshacer, omitidos siempre)',
+       shell2('aj', ['Ajustes', 'Integraciones', 'SmartOLT', 'Principal'], ent_cuenta, nota_estados('Cuenta', 'e', [('nuevo', 'Hay algo nuevo'), ('medias', 'A medias'), ('hecha', 'Con traídas')], 'left:126px;top:640px;bottom:auto;width:244px')),
+       tlogic({'e': (['nuevo', 'medias', 'hecha'], 'nuevo')}), 900, CSS_ALL)
+ent_red = T('''<div style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
 <<h>>
 <section class="isla pan" style="flex:1">
  <div class="ph2"><<seg>><span style="flex:1"></span><button class="btn o sm"><i:mas1:13>Agregar OLT</button></div>
  <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:40px;text-align:center">
-  <span class="ico nf" style="width:64px;height:64px;border-radius:20px"><i:olt:30></span>
+  <span class="ico ne" style="width:64px;height:64px;border-radius:20px"><i:olt:30></span>
   <b style="font-size:18px">Todavía no hay OLT en Argos</b>
-  <div class="m2" style="max-width:460px;font-size:13.5px;line-height:1.5">Tu cuenta de SmartOLT «Principal» tiene 4 OLT con 16 puertos PON. Tráelas con sus puertos, VLAN, zonas y velocidades, eligiendo qué sí y qué no.</div>
+  <div class="m2" style="max-width:460px;font-size:13.5px;line-height:1.5">Tu cuenta de SmartOLT «Principal» tiene 4 OLT con 16 puertos PON. Tráelas con sus puertos, VLAN, zonas y velocidades.</div>
   <div style="display:flex;gap:8px;margin-top:6px"><button class="btn o"><i:mas1:15>Agregar a mano</button><button class="btn p" style="padding:11px 22px"><i:traer:16>Traer de SmartOLT</button></div>
   <div class="m2" style="margin-top:4px">Sin cuenta de SmartOLT, este botón no aparece.</div>
  </div>
 </section></div>''', h=head('Red de acceso', 'OLT, puertos PON, VLAN y servidores PPPoE de Redes del Valle', TEMA_HINT, 'Ayuda: red de acceso'),
               seg=seg('ra', [('olt', 'OLT', 'olt', 0), ('vlan', 'VLAN', 'vlan'), ('srv', 'Servidores PPPoE', 'serv')]))
-pbuild('PlanSmartoltImportarEntrada.dc.html', 'SmartOLT: traer configuración · se entra desde la cuenta de SmartOLT (Ajustes › Integraciones)',
-       shell2('aj', ['Ajustes', 'Integraciones', 'SmartOLT'], ent_cuenta.replace('{{v.cuenta.v}}', 'flex')), tlogic({}), 900, CSS_ALL)
-pbuild('PlanSmartoltImportarEntradaRed.dc.html', 'SmartOLT: traer configuración · se entra desde Red › Red de acceso › OLT vacía',
-       shell2('red', ['Red', 'Red de acceso', 'OLT'], ent_red.replace('{{v.red.v}}', 'flex')), tlogic({'ra': (['olt', 'vlan', 'srv'], 'olt')}), 900, CSS_ALL)
+pbuild('PlanSmartoltImportarEntradaRed.dc.html', 'SmartOLT: traer configuración v2 · se entra desde Red › Red de acceso › OLT vacía',
+       shell2('red', ['Red', 'Red de acceso', 'OLT'], ent_red), tlogic({'ra': (['olt', 'vlan', 'srv'], 'olt')}), 900, CSS_ALL)
 
 # =====================================================================================
-# Teléfono · los 5 pasos
+# Teléfono: un paso por pantalla completa, acción fija abajo
 # =====================================================================================
 
 
-def mpant(top, cuerpo, barras):
-    return T('<div style="height:100%;display:flex;flex-direction:column;position:relative"><<t>><div class="sc" style="flex:1;padding:0 12px 12px;display:flex;flex-direction:column;gap:10px"><<c>></div><<b>></div>', t=top, c=cuerpo, b=barras)
+def mcat(ico, n, t, a, b, d, na, f):
+    return T('<div class="ml"><div style="display:flex;align-items:center;gap:10px"><span class="ico ne" style="width:32px;height:32px;border-radius:10px"><i:<<i>>:16></span><b style="flex:1;font-size:14.5px"><<n>> <span class="m2" style="font-weight:500">· <<t>></span></b><i:der:16:#94A3B8></div><<bar>><span class="m2" style="font-size:12.5px"><<f>></span></div>',
+             i=ico, n=n, t=t, bar=barra(t, a, b, d, na), f=f)
 
 
-def mgrupo(ico, tit, a, b, d, extra=''):
-    return T('<section class="cd" style="padding:12px 14px;gap:8px"><div style="display:flex;align-items:center;gap:10px"><span class="ico nf" style="width:32px;height:32px;border-radius:10px"><i:<<i>>:16></span><b style="flex:1;font-size:14.5px"><<t>></b><i:der:16:#94A3B8></div><div style="display:flex;gap:6px;flex-wrap:wrap"><<a>><<b>><<d>></div><<x>></section>',
-             i=ico, t=tit, a=chip('ok', 'check', f'{a} coincide' + ('n' if a > 1 else '')) if a else '', b=chip('cy', 'mas1', f'{b} solo en SmartOLT') if b else '', d=chip('wa', 'dif', f'{d} distinto' + ('s' if d > 1 else '')) if d else '', x=extra)
-
-
-m1 = T('''<div style="display:{{p.1.v}};flex-direction:column;gap:10px">
- <<s1>><<s2>>
- <div class="m2"><i:info:13> Solo lectura: todavía no se cambia nada. Leído hoy 09:12.</div>
- <<g1>><<g2>><<g3>><<g4>><<g5>>
- <div class="m2">Solo en Argos: OLT Escuintla y la zona El Tejar. No se tocan.</div>
-</div>''', s1=sel2(CUENTA, '', 'olt').replace('class="sel2 ', 'style="width:100%;height:40px" class="sel2 '), s2=sel2(EMPRESA, '', 'edif').replace('class="sel2 ', 'style="width:100%;height:40px" class="sel2 '),
-         g1=mgrupo('olt', 'OLT', 1, 2, 1, '<div class="m2" style="color:#92400E"><i:alerta:12> OLT-PLAYA-05: suscripción vencida en SmartOLT</div>'), g2=mgrupo('pon', 'Puertos PON', 6, 8, 2), g3=mgrupo('vlan', 'VLAN', 2, 3, 0, '<div class="m2">2 de IPTV y gestión: Argos no las usa</div>'),
-         g4=mgrupo('zona', 'Zonas', 3, 2, 1), g5=mgrupo('vel', 'Velocidades', 9, 1, 0))
+m1 = T('''<div style="display:{{p.1.v}};flex-direction:column">
+ <div style="padding:4px 14px 10px"><div class="m2" style="font-size:12.5px">Solo lectura. Leído hoy 09:12 · <<emp>></div></div>
+ <div style="padding:0 14px 8px"><<ley>></div>
+ <<c>>
+ <div class="m2" style="padding:12px 14px;font-size:12.5px">Solo en Argos: OLT Escuintla y El Tejar (no se tocan). 1,284 ONU: etapa 2.</div>
+</div>''', emp=EMPRESA, ley=LEYENDA, c=''.join(mcat(i, n, t, a, b, d, na, f) for _, i, n, t, a, b, d, na, f, _r in CATS))
 
 
 def mfila(on, a, b, est, acc, dis=False, extra=''):
-    return T('<div style="display:flex;gap:10px;padding:11px 12px;border-bottom:1px solid #F1F5F9;align-items:flex-start"><<k>><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b><<a>></b><<e>></div><span class="m2"><<b>></span><<ac>><<x>></div></div>',
+    return T('<div class="ml" style="flex-direction:row;gap:10px;align-items:flex-start"><<k>><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b><<a>></b><<e>></div><span class="m2"><<b>></span><<ac>><<x>></div></div>',
              k=ck(on, dis), a=a, b=b, e=c(est), ac=acc, x=extra)
 
 
-m2 = T('''<div style="display:{{p.2.v}};flex-direction:column;gap:10px">
- <div class="segb" style="display:flex;width:100%"><button class="ts on" style="flex:1;justify-content:center">OLT 3</button><button class="ts" style="flex:1;justify-content:center">Puertos 10</button><button class="ts" style="flex:1;justify-content:center">VLAN 3</button><button class="ts" style="flex:1;justify-content:center">Zonas 3</button></div>
- <section class="cd" style="padding:0;overflow:hidden">
-  <div class="gh" style="padding:10px 12px"><span class="ck2 on"><span style="width:9px;height:2px;background:#fff;border-radius:2px"></span></span><b>Todas las OLT</b><span class="m2">3 de 4</span></div>
-  <<r1>><<r2>><<r3>><<r4>>
- </section>
- <div class="m2">Las nuevas se crean en Redes del Valle. OLT Escuintla solo está en Argos: no se toca.</div>
-</div>''', r1=mfila(True, 'OLT-CENTRO-01', 'Ya ligada a OLT Centro', COIN, '', True), r2=mfila(True, 'OLT-NORTE-02', 'ZTE C320 · en Argos ZTE C300', DIST, sgm('ligar') + sel2('OLT Norte', 'sug', 'olt')),
-        r3=mfila(True, 'OLT-SUR-04', 'Huawei MA5683T', SOLO, sgm('crear', ('crear', 'omitir'))), r4=mfila(False, 'OLT-PLAYA-05', 'Suscripción vencida en SmartOLT', SOLO, sgm('omitir', ('crear', 'omitir'))))
+m2 = T('''<div style="display:{{p.2.v}};flex-direction:column">
+ <div style="padding:4px 14px 10px"><div class="segb" style="display:flex;width:100%"><button class="ts on" style="flex:1;justify-content:center">OLT <span class="c">3</span></button><button class="ts" style="flex:1;justify-content:center">Puertos</button><button class="ts" style="flex:1;justify-content:center">VLAN <span class="c rj">1</span></button><button class="ts" style="flex:1;justify-content:center">Zonas</button></div></div>
+ <<r1>><<r2>><<r3>><<r4>>
+ <div class="m2" style="padding:12px 14px;font-size:12.5px">Lo nuevo se crea en Redes del Valle. «⋯» en cada fila: omitir esta vez u omitir siempre.</div>
+</div>''', r1=mfila(True, 'OLT-CENTRO-01', 'Ya ligada a OLT Centro', YA, '', True), r2=mfila(True, 'OLT-NORTE-02', 'Modelo C320 en SmartOLT · C300 en Argos', DIST, sgm('ligar') + sel2('OLT Norte', '', 'olt')),
+        r3=mfila(True, 'OLT-SUR-04', 'Huawei MA5683T', NUEVA, sgm('crear', ('crear', 'omitir'))), r4=mfila(False, 'OLT-PLAYA-05', 'Suscripción vencida en SmartOLT', NUEVA, sgm('omitir', ('crear', 'omitir'))))
 
 
-def mplan(n, v, b, s_, pre, cls='sug', nota=''):
-    return T('<section class="cd" style="padding:12px 14px;gap:8px"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1"><<n>></b><span class="m2 num"><<v>></span></div><div style="display:flex;gap:6px;flex-wrap:wrap"><<b>><<s>></div><div class="m2"><<p>></div><<nt>></section>',
-             n=n, v=v, b=sel2(b, cls if b != 'Elegir perfil' else 'fal', 'baja'), s=sel2(s_, 'sug', 'sube'), p=pre, nt=(f'<div class="m2" style="color:#92400E">{nota}</div>' if nota else ''))
+def memp(perf, conf, cn, plan, precio):
+    return T('<div class="ml"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1"><<p>></b><<cf>></div><span class="m2" style="font-size:12px"><<cn>></span><div style="display:flex;gap:8px;align-items:center"><span style="flex:1;min-width:0"><<pl>></span><b class="num"><<$>></b></div></div>',
+             p=perf, cf=c(conf), cn=cn, pl=plan).replace('<<$>>', precio)
 
 
-m3 = T('''<div style="display:{{p.3.v}};flex-direction:column;gap:10px">
- <div class="segb" style="display:flex;width:100%"><button class="ts on" style="flex:1;justify-content:center">Tus planes 6</button><button class="ts" style="flex:1;justify-content:center">Sin plan 1</button></div>
- <<a>><<b>><<cc>><<d>>
- <div class="m2">Antena 5: plan inalámbrico, sin perfil.</div>
-</div>''', a=mplan('Fibra 50', '50 / 25 Mbps', '50M', '25M-UP', '<i:check:12> Autoriza con «Residencial 50M» en 3 de 3 OLT'), b=mplan('Fibra 100', '100 / 50 Mbps', '100M', '50M-UP', 'Autoriza con «Residencial 100M» en 2 de 3 OLT', nota='OLT-SUR-04 usa su perfil por defecto'),
-         cc=mplan('Empresarial 200', '200 / 100 Mbps', 'Elegir perfil', '100M-UP', 'Sin perfil de autorización', nota='SmartOLT no tiene bajada de 200 Mbps'), d=mplan('Fibra 25', '25 / 10 Mbps', '25M', '10M-UP', '<i:check:12> Autoriza con «Residencial 25M» en 3 de 3 OLT'))
-
-
-def mres(ico, cls, tit, n, items):
-    return T('<section class="cd" style="padding:12px 14px;gap:6px"><div style="display:flex;align-items:center;gap:10px"><span class="ico <<c>>" style="width:32px;height:32px;border-radius:10px"><i:<<i>>:16></span><b style="flex:1"><<t>></b><b class="num" style="font-size:18px"><<n>></b></div><div class="res"><<r>></div></section>',
-             c=cls, i=ico, t=tit, n=n, r=''.join(T('<div class="rl"><div style="min-width:0"><b style="font-size:13px;display:block"><<a>></b><span class="m2"><<b>></span></div></div>', a=a, b=b) for _, a, b in items[:3]) + (f'<div class="rl"><button class="lnk">Ver {len(items) - 3} más</button></div>' if len(items) > 3 else ''))
-
-
-m4 = T('''<div style="display:{{p.4.v}};flex-direction:column;gap:10px">
+m3 = T('''<div style="display:{{p.3.v}};flex-direction:column">
  <<a>><<b>><<cc>>
- <div class="av2 wa" style="align-items:flex-start"><i:router:16><div>Solo la VLAN 121 se escribe en el MikroTik RB-Norte. No corta sesiones.</div></div>
- <div class="av2 ok" style="align-items:flex-start"><i:escudo:16><div><b>Nada se borra</b> ni en SmartOLT ni en Argos.</div></div>
-</div>''', a=mres('mas1', 'cy', 'Se crea en Argos', '13', R_CREAR), b=mres('link', 'nf', 'Se liga', '10', R_LIGAR), cc=mres('x', 'ne', 'Se omite', '6', R_OMIT))
-m5 = T('''<div style="display:{{p.5.v}};flex-direction:column;gap:10px">
- <div style="display:flex;gap:8px"><div class="kt" style="padding:10px 12px"><div class="kl">Hecho</div><div class="kv" style="font-size:20px">21</div></div><div class="kt" style="padding:10px 12px"><div class="kl" style="color:#B91C1C">Falló</div><div class="kv" style="font-size:20px">2</div></div><div class="kt" style="padding:10px 12px"><div class="kl">Omitido</div><div class="kv" style="font-size:20px">6</div></div></div>
- <section class="cd" style="padding:0;overflow:hidden"><div class="gh" style="padding:10px 12px"><i:alerta:15:#B91C1C><b>Falló (2)</b></div>
-  <div style="padding:11px 12px;border-bottom:1px solid #F1F5F9"><b>VLAN 121 en RB-Norte</b><div class="m2">El router no respondió (502).</div></div>
-  <div style="padding:11px 12px"><b>Plan Fibra 300</b><div class="m2">Ya existe un plan con ese nombre (409).</div><button class="lnk" style="margin-top:4px">Cambiar nombre</button></div></section>
- <section class="cd" style="padding:4px 14px"><<k1>><<k2>><<k3>></section>
- <div class="m2"><i:info:13> Puedes repetirlo cuando quieras: lo ya traído no se duplica.</div>
-</div>''', k1=kv('OLT', '1 creada · 1 ligada'), k2=kv('Puertos PON', '8 creados · 2 ligados'), k3=kv('Zonas', '2 creadas · 1 ligada'))
-MSUB = {'1': 'Paso 1 de 5 · Ver qué hay', '2': 'Paso 2 de 5 · Elegir qué traer', '3': 'Paso 3 de 5 · Velocidades y planes', '4': 'Paso 4 de 5 · Revisar', '5': 'Paso 5 de 5 · Resultado'}
-mtopx = T('''<div style="flex:0 0 auto"><<t>><div style="padding:0 14px 10px"><div class="pr5"><i class="{{pr.1}}"></i><i class="{{pr.2}}"></i><i class="{{pr.3}}"></i><i class="{{pr.4}}"></i><i class="{{pr.5}}"></i></div></div></div>''',
+ <div class="ml"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">300M · 100M-UP</b><<sp>></div><span class="m2" style="font-size:12px">Ningún plan con 300 Mbps</span>
+  <div><div class="lb">Precio del plan nuevo «Fibra 300»<span class=req>*</span></div><div style="display:flex;gap:8px;align-items:center"><span class="prc vacio">Q 0.00</span><span class="sug"><i:rayo:12>Usar Q 450.00</span></div><div class="m2" style="font-size:12px;margin-top:4px">Como Fibra 100 (Q 300) y Empresarial 200 (Q 650).</div></div>
+  <button class="lnk" style="align-self:flex-start">Dejar sin plan</button></div>
+</div>''', a=memp('10M · 5M', EXACTO, 'Misma velocidad', sel2('Fibra 10', '', 'vel'), 'Q 150'), b=memp('100M · 50M-UP', PARECIDO, '102.5 Mbps en SmartOLT · 100 en Argos', sel2('Fibra 100', '', 'vel'), 'Q 300'),
+         cc=memp('50M · 25M-UP', EXACTO, 'Misma velocidad', sel2('Fibra 50', '', 'vel'), 'Q 250'), sp=c(SINPAR))
+
+
+def mres(cls, ico, tit, n, items):
+    return T('<div class="ml"><div style="display:flex;align-items:center;gap:8px"><span class="b <<c>>"><i:<<i>>:13><<t>></span><span style="flex:1"></span><b class="num" style="font-size:18px"><<n>></b></div><<r>></div>',
+             c=cls, i=ico, t=tit, n=n, r=''.join(T('<div style="font-size:13px"><b><<a>></b> <span class="m2"><<b>></span></div>', a=a, b=b) for _, a, b in items[:3]))
+
+
+m4 = T('''<div style="display:{{p.4.v}};flex-direction:column">
+ <div style="padding:4px 14px 10px"><<rap>></div>
+ <div style="padding:0 14px 10px"><div class="segb" style="display:flex;width:100%"><button class="ts on" style="flex:1;justify-content:center">Qué cambia</button><button class="ts" style="flex:1;justify-content:center">Cada OLT</button></div></div>
+ <<a>><<b>><<cc>>
+ <div class="ml"><b>Te falta decidir · opcional</b><span class="m2" style="font-size:12.5px">Plan para 300/100 · VLAN 121 y 130 (apagadas)</span><button class="lnk" style="align-self:flex-start">Decidir ahora</button></div>
+ <div style="padding:12px 14px"><<al>></div>
+</div>''', rap=alerta('cy', 'rayo', 'Usaste lo recomendado.', 'Cambia aquí lo que quieras.'), a=mres('cy', 'mas1', 'Se crea', '11', R_CREAR), b=mres('ok', 'link', 'Se liga', '9', R_LIGAR), cc=mres('ne', 'x', 'Se omite', '5', R_OMIT),
+         al=alerta('ok', 'escudo', 'Nada se borra.', 'No se escribe en ningún router.'))
+m5 = T('''<div style="display:{{p.5.v}};flex-direction:column">
+ <div style="padding:4px 14px 10px;display:flex;gap:8px"><div class="pn" style="flex:1;padding:10px 12px"><span class="m2">Hecho</span><b class="num" style="font-size:20px">18</b></div><div class="pn" style="flex:1;padding:10px 12px"><span class="m2" style="color:#B91C1C">Falló</span><b class="num" style="font-size:20px">2</b></div><div class="pn" style="flex:1;padding:10px 12px"><span class="m2">Omitido</span><b class="num" style="font-size:20px">5</b></div></div>
+ <div class="ml"><b>Zona Parramos</b><span class="m2">Ya existe con ese nombre (409).</span><button class="lnk" style="align-self:flex-start">Cambiar nombre</button></div>
+ <div class="ml"><b>Puerto 1/4 de OLT Norte</b><span class="m2">Argos no respondió a tiempo.</span></div>
+ <div class="ml"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">Deshacer lo creado</b><span class="b ok"><i:check:13>Se puede</span></div><span class="m2" style="font-size:12.5px">Nada se usó todavía. Se quita lo creado y se sueltan las ligaduras; lo usado y la auditoría se quedan.</span><button class="btn r sm" style="align-self:flex-start"><i:deshacer:13>Deshacer…</button></div>
+ <div class="ml"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">Etapa 2: ONU y servicios</b><span class="b ne"><i:reloj:13>Próximamente</span></div><span class="m2" style="font-size:12.5px">Emparejar las 1,284 ONU con sus servicios. Opcional y aparte.</span></div>
+</div>''')
+MSUB = {'1': 'Paso 1 de 5 · Comparar', '2': 'Paso 2 de 5 · Red', '3': 'Paso 3 de 5 · Planes', '4': 'Paso 4 de 5 · Revisar', '5': 'Paso 5 de 5 · Resultado'}
+mtopx = T('''<div style="flex:0 0 auto"><<t>><div style="padding:0 14px 10px"><div class="prog5"><i class="{{pr.1}}"></i><i class="{{pr.2}}"></i><i class="{{pr.3}}"></i><i class="{{pr.4}}"></i><i class="{{pr.5}}"></i></div></div></div>''',
           t=mtop('Traer de SmartOLT', '{{msub}}', LUNA))
-mbar = T('''<div class="mbar" style="display:{{p.1.v}}"><button class="btn o" style="flex:0 0 auto">Cancelar</button><button class="btn p">Elegir qué traer<i:der:15></button></div>
-<div class="mbar" style="display:{{p.2.v}}"><button class="btn o" style="flex:0 0 auto"><i:izq:15></button><button class="btn p">Velocidades y planes<i:der:15></button></div>
-<div class="mbar" style="display:{{p.3.v}}"><button class="btn o" style="flex:0 0 auto"><i:izq:15></button><button class="btn p">Revisar<i:der:15></button></div>
-<div class="mbar" style="display:{{p.4.v}}"><button class="btn o" style="flex:0 0 auto"><i:izq:15></button><button class="btn p"><i:traer:15>Traer configuración</button></div>
-<div class="mbar" style="display:{{p.5.v}}"><button class="btn o" style="flex:0 0 auto">Listo</button><button class="btn p"><i:refresh:15>Reintentar 2</button></div>''')
-LOGM = "const p = Number(st.p || 1); out.msub = " + JS(MSUB) + "[String(p)]; out.pr = {}; [1,2,3,4,5].forEach((k) => { out.pr[k] = k < p ? 'ok' : (k === p ? 'on' : ''); });"
-pmbuild('PlanSmartoltImportarMovil.dc.html', 'SmartOLT: traer configuración · teléfono (los 5 pasos)', mpant(mtopx, m1 + m2 + m3 + m4 + m5, mbar),
+mbar = T('''<div class="mbar" style="display:{{p.1.v}}"><button class="btn p"><i:rayo:15>Usar lo recomendado</button><button class="btn o">Revisar uno por uno</button></div>
+<div class="mbar" style="display:{{p.2.v}}"><div class="fila"><button class="btn o" style="flex:0 0 auto" aria-label="Atrás"><i:izq:15></button><button class="btn p" style="flex:1">Planes<i:der:15></button></div></div>
+<div class="mbar" style="display:{{p.3.v}}"><div class="fila"><button class="btn o" style="flex:0 0 auto" aria-label="Atrás"><i:izq:15></button><button class="btn p" style="flex:1">Revisar<i:der:15></button></div></div>
+<div class="mbar" style="display:{{p.4.v}}"><button class="btn p"><i:traer:15>Traer 20 cambios</button><button class="btn g"><i:guardar:15>Guardar y salir</button></div>
+<div class="mbar" style="display:{{p.5.v}}"><div class="fila"><button class="btn o" style="flex:1"><i:refresh:15>Reintentar 2</button><button class="btn p" style="flex:1">Listo</button></div></div>''')
+LOGM = ("const p = Number(st.p || 1); out.msub = " + JS(MSUB) + "[String(p)]; out.pr = {};"
+        " [1,2,3,4,5].forEach((k) => { out.pr[k] = k < p ? 'ok' : (k === p ? 'on' : ''); });")
+mcuerpo = T('<div style="height:100%;display:flex;flex-direction:column;position:relative"><<t>><div class="sc" style="flex:1;display:flex;flex-direction:column;border-top:1px solid #E7EAEE"><<c>></div><<b>></div>',
+            t=mtopx, c=m1 + m2 + m3 + m4 + m5, b=mbar)
+pmbuild('PlanSmartoltImportarMovil.dc.html', 'SmartOLT: traer configuración v2 · teléfono (un paso por pantalla, acción fija abajo)', mcuerpo,
         tlogic({'p': (['1', '2', '3', '4', '5'], '1')}, None, LOGM), CSS_ALL)
 print('listo')

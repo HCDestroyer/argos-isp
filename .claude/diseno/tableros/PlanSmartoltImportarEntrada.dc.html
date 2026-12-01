@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>SmartOLT: traer configuración · se entra desde la cuenta de SmartOLT (Ajustes › Integraciones)</title>
+<title>SmartOLT: traer configuración v2 · se entra desde la cuenta: aviso, traída a medias (retomar) y traídas hechas (deshacer, omitidos siempre)</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -242,39 +242,100 @@ button{font-family:inherit}
 .osc .stp:hover{background:#161E31}.osc .stp.on,.osc .sug.on,.osc .bl.on{background:rgba(129,140,248,.14)!important;border-color:#818CF8}
 .osc .stp .n{background:#1E2638;color:#CBD5E1}.osc .stp.on .n{background:#818CF8;color:#0B0F1A}.osc .stp.ok .n{background:rgba(34,197,94,.16);color:#86EFAC}.osc .stp.wa .n{background:rgba(245,158,11,.16);color:#FCD34D}
 .osc .tar,.osc .bl{border-color:#1A2235}
+.b.ok{background:#DCFCE7;color:#15803D}.b.ok svg{color:#22C55E}.ico.ok{background:#DCFCE7;color:#15803D}.av2.ok{background:#F0FDF4;border:1px solid #C1EFD2;box-shadow:inset 4px 0 0 #22C55E;color:#334155}.av2.ok .ai{background:#22C55E;color:#fff}.osc .b.ok{background:#153431;color:#4ADE80}.osc .b.ok svg{color:#4ADE80}.osc .ico.ok{background:#153431;color:#4ADE80}.osc .av2.ok{background:#14292D;border-color:#18553B;box-shadow:inset 4px 0 0 #22C55E;color:#CBD5E1}.osc .av2.ok .ai{background:#22C55E;color:#0B0F1A}
+.b.wa{background:#FEF3C7;color:#B45309}.b.wa svg{color:#F59E0B}.ico.wa{background:#FEF3C7;color:#B45309}.av2.wa{background:#FFFBEB;border:1px solid #FCE4BB;box-shadow:inset 4px 0 0 #F59E0B;color:#334155}.av2.wa .ai{background:#F59E0B;color:#fff}.osc .b.wa{background:#362D23;color:#FBBF24}.osc .b.wa svg{color:#FBBF24}.osc .ico.wa{background:#362D23;color:#FBBF24}.osc .av2.wa{background:#292525;border-color:#61471E;box-shadow:inset 4px 0 0 #F59E0B;color:#CBD5E1}.osc .av2.wa .ai{background:#F59E0B;color:#0B0F1A}
+.b.er{background:#FEE2E2;color:#B91C1C}.b.er svg{color:#EF4444}.ico.er{background:#FEE2E2;color:#B91C1C}.av2.er{background:#FEF2F2;border:1px solid #FBCBCB;box-shadow:inset 4px 0 0 #EF4444;color:#334155}.av2.er .ai{background:#EF4444;color:#fff}.osc .b.er{background:#351F2C;color:#F87171}.osc .b.er svg{color:#F87171}.osc .ico.er{background:#351F2C;color:#F87171}.osc .av2.er{background:#281C2B;border-color:#5F2732;box-shadow:inset 4px 0 0 #EF4444;color:#CBD5E1}.osc .av2.er .ai{background:#EF4444;color:#0B0F1A}
+.b.cy{background:#E0F2FE;color:#0369A1}.b.cy svg{color:#0EA5E9}.ico.cy{background:#E0F2FE;color:#0369A1}.av2.cy{background:#F0F9FF;border:1px solid #BCE6F9;box-shadow:inset 4px 0 0 #0EA5E9;color:#334155}.av2.cy .ai{background:#0EA5E9;color:#fff}.osc .b.cy{background:#112F47;color:#38BDF8}.osc .b.cy svg{color:#38BDF8}.osc .ico.cy{background:#112F47;color:#38BDF8}.osc .av2.cy{background:#12263B;border-color:#11496C;box-shadow:inset 4px 0 0 #0EA5E9;color:#CBD5E1}.osc .av2.cy .ai{background:#0EA5E9;color:#0B0F1A}
+.b.ne{background:#F1F5F9;color:#475569}.b.ne svg{color:#64748B}.ico.ne{background:#F1F5F9;color:#475569}.av2.ne{background:#F8FAFC;border:1px solid #D4D8DF;box-shadow:inset 4px 0 0 #64748B;color:#334155}.av2.ne .ai{background:#64748B;color:#fff}.osc .b.ne{background:#272E3F;color:#CBD5E1}.osc .b.ne svg{color:#CBD5E1}.osc .ico.ne{background:#272E3F;color:#CBD5E1}.osc .av2.ne{background:#1F2636;border-color:#40495A;box-shadow:inset 4px 0 0 #94A3B8;color:#CBD5E1}.osc .av2.ne .ai{background:#94A3B8;color:#0B0F1A}
 
-.sc>*{flex-shrink:0}
-.ck2.dis{background:#E2E8F0;border-color:#E2E8F0}
-.sgm{display:inline-flex;gap:2px;padding:3px;background:#F1F5F9;border-radius:11px}
-.sgm span{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:600;color:#64748B;white-space:nowrap;cursor:pointer}
-.sgm span.on{background:#fff;color:#4338CA;box-shadow:0 1px 4px rgba(15,23,42,.12)}
-.sgm span.off{opacity:.45;cursor:not-allowed}
-.gh{display:flex;align-items:center;gap:10px;padding:10px 18px;background:#FAFBFE;border-bottom:1px solid #EEF0F5;font-size:13px}
-.gh b{font-size:13.5px}
-.sel2{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:10px;border:1px solid #CBD5E1;background:#fff;font-size:12.5px;font-weight:600;color:#334155;white-space:nowrap;max-width:100%;overflow:hidden}
-.sel2.sug{border-color:#A5B4FC;background:#EEF2FF;color:#3730A3}
-.sel2.fal{border-color:#FCD34D;background:#FFFBEB;color:#92400E}
-.cnt3{display:flex;gap:10px;flex:0 0 auto}
-.cnt3 .kt{padding:10px 14px}.cnt3 .kt .kv{font-size:21px}
-.flecha{color:#94A3B8;display:flex;justify-content:center}
-.dif2{font-size:12px;color:#92400E;margin-top:3px}
-.pr5{display:flex;gap:4px}.pr5 i{flex:1;height:5px;border-radius:999px;background:#E2E8F0}.pr5 i.on{background:#4F46E5}.pr5 i.ok{background:#22C55E}
-.res{display:flex;flex-direction:column;gap:0;min-width:0}
-.res .rl{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #F1F5F9;font-size:13px}
-.res .rl:first-child{border-top:0}
-.pg{height:8px;border-radius:999px;background:#EEF0F5;overflow:hidden}.pg>i{display:block;height:100%;background:#4F46E5;border-radius:999px}
-.mini{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B}
-.osc .ck2.dis{background:#1E2638;border-color:#1E2638}
-.osc .sgm{background:#0F1524}.osc .sgm span{color:#94A3B8}.osc .sgm span.on{background:#1E2638;color:#C7D2FE;box-shadow:none}
-.osc .gh{background:#0F1524!important;border-color:#1A2235}
-.osc .sel2{background:#0F1524;border-color:#2A3550;color:#E2E8F0}
-.osc .sel2.sug{background:rgba(129,140,248,.14);border-color:#818CF8;color:#C7D2FE}
-.osc .sel2.fal{background:rgba(245,158,11,.10);border-color:rgba(245,158,11,.45);color:#FCD34D}
-.osc .dif2{color:#FCD34D}
-.osc .pr5 i{background:#1E2638}.osc .pr5 i.on{background:#818CF8}.osc .pr5 i.ok{background:#22C55E}
-.osc .res .rl{border-color:#1A2235}
-.osc .pg{background:#1E2638}.osc .pg>i{background:#818CF8}
-.osc .mini{color:#94A3B8}
+.b.nf{background:#E0F2FE;color:#0369A1}.osc .b.nf{background:#14304A;color:#38BDF8}
+.av2{border-radius:12px;padding:12px 14px 12px 16px;align-items:flex-start;line-height:1.45}
+.av2 b{color:#0F172A}.osc .av2 b{color:#F1F5F9}
+.av2 .ai{width:24px;height:24px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;margin-top:-1px}
+/* pestañas segmentadas: barra gris, activa blanca */
+.segb{background:#F3F5F7;border-radius:12px;padding:4px;gap:2px}
+.ts{border-radius:9px;padding:7px 12px;font-size:13.5px;font-weight:500;color:#475569}
+.ts.on{background:#fff;color:#4F46E5;font-weight:600;box-shadow:0 1px 2px rgba(16,24,40,.08);outline:1px solid #E7EAEE}
+.ts .c{background:#E2E8F0;color:#334155}.ts .c.rj{background:#FEE2E2;color:#B91C1C}
+.osc .segb{background:#0F1424}.osc .ts{color:#94A3B8}
+.osc .ts.on{background:#1E2440!important;color:#A5B4FC;outline-color:#2A3350;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+.osc .ts .c{background:#222A40;color:#CBD5E1}.osc .ts .c.rj{background:#3A1F2B;color:#F87171}
+/* un solo nivel de tarjeta: dentro de la isla, paneles grises sin borde y secciones con línea */
+.pn>.b{align-self:flex-start}
+.pn{background:#F3F5F7;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.osc .pn{background:#0F1424}
+.sx{border-top:1px solid #E7EAEE}.osc .sx{border-color:#222A40}
+.gt{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748B;display:flex;align-items:center;gap:8px}
+.osc .gt{color:#94A3B8}
+.lr{cursor:default}.lr:hover{background:transparent}
+.lh{background:#F8F9FA;border-color:#E7EAEE}.osc .lh{background:#0F1424!important;border-color:#222A40!important}
+.osc .lr{border-color:#1A2235}
+.isla{border-color:#E7EAEE}
+.btn.v{background:#15803D}
+/* opciones de una fila (ligar · crear · omitir): mismas pestañas segmentadas, en chico */
+.sgm{display:inline-flex;gap:2px;padding:3px;background:#F3F5F7;border-radius:10px}
+.sgm span{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:500;color:#475569;white-space:nowrap;cursor:pointer}
+.sgm span.on{background:#fff;color:#4F46E5;font-weight:600;box-shadow:0 1px 2px rgba(16,24,40,.08);outline:1px solid #E7EAEE}
+.osc .sgm{background:#0F1424}.osc .sgm span{color:#94A3B8}.osc .sgm span.on{background:#1E2440;color:#A5B4FC;outline-color:#2A3350}
+.sel2{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:9px;border:1px solid #CBD5E1;background:#fff;font-size:12.5px;font-weight:600;color:#334155;white-space:nowrap;max-width:100%;overflow:hidden}
+.sel2.fal{border-color:#F59E0B;background:#FFFBEB;color:#B45309}
+.osc .sel2{background:#0F1424;border-color:#2A3350;color:#E2E8F0}.osc .sel2.fal{background:#2A2418;border-color:#B45309;color:#FBBF24}
+.ck2.dis{background:#CBD5E1;border-color:#CBD5E1}.osc .ck2.dis{background:#2A3350;border-color:#2A3350}
+/* barra de avance por categoría */
+.bar3{display:flex;height:10px;border-radius:999px;overflow:hidden;background:#E7EAEE;gap:2px;min-width:0}
+.bar3 i{display:block;height:100%}
+.bar3 .ok{background:#22C55E}.bar3 .cy{background:#0EA5E9}.bar3 .wa{background:#F59E0B}.bar3 .ne{background:#CBD5E1}
+.osc .bar3{background:#222A40}.osc .bar3 .ok{background:#4ADE80}.osc .bar3 .cy{background:#38BDF8}.osc .bar3 .wa{background:#FBBF24}.osc .bar3 .ne{background:#475569}
+.ley{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#475569;white-space:nowrap}.ley i{width:8px;height:8px;border-radius:999px;display:inline-block}
+.osc .ley{color:#94A3B8}
+.cat{display:grid;grid-template-columns:36px minmax(0,190px) minmax(0,1fr) minmax(0,260px) 90px;gap:14px;align-items:center;padding:14px 20px}
+.cat .t{font-size:14.5px;font-weight:600}.cat .s{font-size:12.5px;color:#64748B}
+.osc .cat .s{color:#94A3B8}
+/* pasos a la izquierda */
+.stp{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:12px}
+.stp .n{width:26px;height:26px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12.5px;background:#F1F5F9;color:#475569;flex:0 0 auto}
+.stp b{display:block;font-size:13.5px}.stp small{display:block;font-size:12px;color:#64748B}
+.stp.on{background:#EEF2FF}.stp.on .n{background:#4F46E5;color:#fff}.stp.ok .n{background:#DCFCE7;color:#15803D}
+.stp.rec .n{background:#E0F2FE;color:#0369A1}
+.osc .stp.on{background:#1E2440}.osc .stp .n{background:#222A40;color:#CBD5E1}.osc .stp.on .n{background:#818CF8;color:#0B0F1A}
+.osc .stp.ok .n{background:#153431;color:#4ADE80}.osc .stp.rec .n{background:#112F47;color:#38BDF8}.osc .stp small{color:#94A3B8}
+/* confianza del emparejamiento */
+.conf{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.prc{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:9px;border:1px solid #CBD5E1;background:#fff;font-weight:600;font-variant-numeric:tabular-nums;font-size:13px}
+.prc.vacio{color:#94A3B8;border-color:#F59E0B}
+.osc .prc{background:#0F1424;border-color:#2A3350;color:#E2E8F0}.osc .prc.vacio{border-color:#B45309;color:#64748B}
+.sug{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#EEF2FF;color:#4338CA;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.osc .sug{background:#1E2440;color:#A5B4FC}
+/* antes / después */
+.ad{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr);gap:8px;align-items:stretch}
+.ad .fl{display:flex;align-items:center;justify-content:center;color:#94A3B8}
+.ad ul{margin:0;padding-left:18px;font-size:13px;line-height:1.6}
+.nv{color:#0369A1;font-weight:600}.osc .nv{color:#38BDF8}
+/* menú de «Omitir» */
+.menu{position:absolute;background:#fff;border:1px solid #E7EAEE;border-radius:12px;box-shadow:0 12px 32px -8px rgba(16,24,40,.22);padding:6px;width:300px;z-index:5}
+.menu .mi{display:flex;gap:10px;padding:9px 10px;border-radius:9px;font-size:13px;align-items:flex-start;cursor:pointer}
+.menu .mi:hover{background:#F3F5F7}.menu .mi small{display:block;color:#64748B;font-size:12px;font-weight:400}
+.osc .menu{background:#121828;border-color:#2A3350}.osc .menu .mi:hover{background:#1E2440}.osc .menu .mi small{color:#94A3B8}
+/* modal de confirmación (nivel 1) */
+.md{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:520px;background:#fff;border:1px solid #E7EAEE;border-radius:16px;box-shadow:0 24px 48px -12px rgba(16,24,40,.3);z-index:9;display:flex;flex-direction:column}
+.md .mh{display:flex;gap:12px;padding:18px 20px 0;align-items:flex-start}
+.md .mb{padding:14px 20px;display:flex;flex-direction:column;gap:10px;font-size:13.5px}
+.md .mf{display:flex;gap:8px;padding:14px 20px;border-top:1px solid #E7EAEE;background:#F8F9FA;border-radius:0 0 16px 16px}
+.res2{background:#F3F5F7;border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13px}
+.res2 span{color:#64748B}.res2 b{text-align:right;font-variant-numeric:tabular-nums}
+.osc .md{background:#121828;border-color:#2A3350}.osc .md .mf{background:#0F1424;border-color:#222A40}.osc .res2{background:#0F1424}.osc .res2 span{color:#94A3B8}
+.velo2{position:absolute;inset:0;background:rgba(15,23,42,.35);z-index:8}
+.osc .velo2{background:rgba(2,6,23,.65)}
+.mbar{flex-direction:column}
+.mbar .fila{display:flex;gap:8px}
+.osc .mbar{background:#0B0F1A;border-color:#222A40}
+.prog5{display:flex;gap:4px}.prog5 i{flex:1;height:5px;border-radius:999px;background:#E2E8F0}.prog5 i.on{background:#4F46E5}.prog5 i.ok{background:#22C55E}.prog5 i.rec{background:#0EA5E9}
+.osc .prog5 i{background:#222A40}.osc .prog5 i.on{background:#818CF8}.osc .prog5 i.ok{background:#4ADE80}.osc .prog5 i.rec{background:#38BDF8}
+.ml{padding:12px 14px;border-bottom:1px solid #E7EAEE;display:flex;flex-direction:column;gap:7px}
+.osc .ml{border-color:#222A40}
+.mini{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B}.osc .mini{color:#94A3B8}
+.osc [style*="color:#B45309"]{color:#FBBF24!important}.osc [style*="color:#B91C1C"]{color:#F87171!important}.osc [style*="color:#15803D"]{color:#4ADE80!important}
+.osc [style*="color:#0F172A"]{color:#F1F5F9!important}
 </style>
 </helmet>
 <div style="width:100%;height:100vh;min-height:560px;background:radial-gradient(1200px 500px at 20% -10%,#E0E7FF 0%,transparent 60%),radial-gradient(900px 400px at 100% 0%,#CFFAFE 0%,transparent 55%),#F4F6FB;position:relative;overflow:hidden">
@@ -290,24 +351,30 @@ button{font-family:inherit}
     <span class="f ci" title="Sistema"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="pt" style="background:#F59E0B"></span></span>
     <span class="f ci" title="Notificaciones"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/></svg><span class="pt" style="background:#06B6D4"></span></span>
     <span class="f ci" title="Tu cuenta" style="background:#E0E7FF;color:#3730A3;font-weight:700;font-size:13px;border-color:#C7D2FE">AC</span></header><main style="position:absolute;left:108px;right:16px;top:70px;bottom:16px;display:flex;flex-direction:column;gap:10px;min-height:0;padding:0 4px">
-<div class="migas">Ajustes › Integraciones › <b>SmartOLT</b></div>
+<div class="migas">Ajustes › Integraciones › SmartOLT › <b>Principal</b></div>
 <div style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
 <div style="display:flex;align-items:center;gap:10px;flex:0 0 auto">
- <div style="min-width:0"><h1 class="h1">Integraciones</h1><div class="sub">Los sistemas con los que Argos habla, con su estado</div></div><span style="flex:1"></span><button class="ib f" title="Ayuda: SmartOLT" aria-label="Ayuda: SmartOLT" style="width:40px;height:40px;border-radius:999px;cursor:help;flex:0 0 auto"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 17h.01"/></svg></button><button class="ib f" title="Tema claro u oscuro" aria-label="Tema" style="width:40px;height:40px;border-radius:999px" onClick="{{tTema}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button></div>
+ <div style="min-width:0"><h1 class="h1">Integraciones › SmartOLT</h1><div class="sub">Cuenta Principal · Redes del Valle</div></div><span style="flex:1"></span><button class="ib f" title="Ayuda: SmartOLT" aria-label="Ayuda: SmartOLT" style="width:40px;height:40px;border-radius:999px;cursor:help;flex:0 0 auto"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 17h.01"/></svg></button><button class="ib f" title="Tema claro u oscuro" aria-label="Tema" style="width:40px;height:40px;border-radius:999px" onClick="{{tTema}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button></div>
 <section class="isla pan" style="flex:1">
- <div class="ph2"><span class="ico nf"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="6" rx="1.5"/><path d="M7 8h.01M11 8h.01M6 11v4M12 11v6M18 11v4M4 19h4M10 19h4M16 19h4"/></svg></span><div style="flex:1"><b style="font-size:17px">Principal</b><div class="m2 mono">redesdelvalle.smartolt.com · compartida</div></div><span class="b ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Probada hoy 08:40</span><button class="btn o sm"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Probar conexión</button></div>
- <div class="av2 nf" style="margin:12px 18px 0;align-items:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><div style="flex:1"><b>2 OLT nuevas, 1 sin ligar, 8 puertos y 2 zonas de esta cuenta no están en Argos.</b> Puedes traerlos paso a paso y elegir qué sí y qué no. Nada se borra.</div><button class="btn p sm" style="flex:0 0 auto"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Traer configuración</button></div>
- <div class="lh" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1.3fr) 120px;margin-top:12px"><span>OLT en SmartOLT</span><span>OLT en Argos</span><span>Perfiles</span></div>
- <div class="lr" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1.3fr) 120px;cursor:default"><div><b>OLT-CENTRO-01</b><div class="m2">Huawei MA5800-X7</div></div><div><span class="sel2 "><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="6" rx="1.5"/><path d="M7 8h.01M11 8h.01M6 11v4M12 11v6M18 11v4M4 19h4M10 19h4M16 19h4"/></svg><span class="el">OLT Centro</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div><span class="m2">4 perfiles</span></div><div class="lr" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1.3fr) 120px;cursor:default"><div><b>OLT-NORTE-02</b><div class="m2">ZTE C320</div></div><div><span class="sel2 fal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><span class="el">Elegir OLT de Argos</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div><span class="m2">Sin perfiles</span></div><div class="lr" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1.3fr) 120px;cursor:default"><div><b>OLT-SUR-04</b><div class="m2">Huawei MA5683T</div></div><div><span class="sel2 fal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><span class="el">Elegir OLT de Argos</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div><span class="m2">Sin perfiles</span></div><div class="lr" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1.3fr) 120px;cursor:default"><div><b>OLT-PLAYA-05</b><div class="m2">ZTE C600 · suscripción vencida</div></div><div><span class="sel2 fal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><span class="el">Elegir OLT de Argos</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div><span class="m2">Sin perfiles</span></div>
+ <div class="ph2"><span class="ico ne"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="6" rx="1.5"/><path d="M7 8h.01M11 8h.01M6 11v4M12 11v6M18 11v4M4 19h4M10 19h4M16 19h4"/></svg></span><div style="flex:1"><b style="font-size:17px">Principal</b><div class="m2 mono">redesdelvalle.smartolt.com · compartida</div></div><span class="b ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Probada hoy 08:40</span><button class="btn o sm"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Probar conexión</button></div>
+ <div style="padding:14px 18px 0;display:{{e.nuevo.v}};flex-direction:column"><div class="av2 cy" style=""><span class="ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg></span><div style="flex:1;min-width:0"><b>2 OLT nuevas, 1 sin ligar, 8 puertos y 2 zonas de esta cuenta no están en Argos.</b> Tráelos con lo recomendado en dos clics, o revisa uno por uno. Nada se borra.</div><button class="btn p sm" style="flex:0 0 auto"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Traer configuración</button></div></div>
+ <div style="padding:14px 18px 0;display:{{e.medias.v}};flex-direction:column"><div class="av2 wa" style=""><span class="ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></svg></span><div style="flex:1;min-width:0"><b>Tienes una traída a medias.</b> Guardada ayer 17:40 por Ana Castillo · iba en «Planes». Al retomar se lee SmartOLT otra vez y tus elecciones se conservan.</div><div style="display:flex;gap:6px;flex:0 0 auto"><button class="btn g sm">Descartar…</button><button class="btn p sm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Retomar</button></div></div></div>
+ <div class="sc" style="flex:1;margin-top:14px">
+  <div class="lh" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) 110px"><span>OLT en SmartOLT</span><span>OLT en Argos</span><span>Perfiles</span></div><div class="lr" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) 110px"><div><b>OLT-CENTRO-01</b><div class="m2">Huawei MA5800-X7</div></div><div><span class="sel2 "><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="6" rx="1.5"/><path d="M7 8h.01M11 8h.01M6 11v4M12 11v6M18 11v4M4 19h4M10 19h4M16 19h4"/></svg><span class="el">OLT Centro</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div><span class="m2">4 planes</span></div><div class="lr" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) 110px"><div><b>OLT-NORTE-02</b><div class="m2">ZTE C320</div></div><div><span class="sel2 fal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><span class="el">Sin ligar</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div><span class="m2">—</span></div><div class="lr" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) 110px"><div><b>OLT-SUR-04</b><div class="m2">Huawei MA5683T</div></div><div><span class="sel2 fal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><span class="el">Sin ligar</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div><span class="m2">—</span></div><div class="lr" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) 110px"><div><b>OLT-PLAYA-05</b><div class="m2">ZTE C600 · suscripción vencida</div></div><div><span class="sel2 fal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg><span class="el">Sin ligar</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div><span class="m2">—</span></div>
+  <div style="display:{{e.hecha.b}}"><div class="sx" style="padding:14px 18px 8px;display:flex;align-items:center"><span class="gt" style="flex:1">Traídas</span><button class="lnk"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 22 12s-1 1.8-2.9 3.6M6.3 6.4C3.6 8.2 2 12 2 12s4 7 10 7c1.6 0 3-.4 4.3-1"/></svg> Omitidos siempre (2) · volver a sugerir</button></div>
+<div class="lh" style="grid-template-columns:150px minmax(0,1fr) 150px minmax(0,1.2fr)"><span>Cuándo</span><span>Qué</span><span>Estado</span><span>Deshacer</span></div>
+<div class="lr" style="grid-template-columns:150px minmax(0,1fr) 150px minmax(0,1.2fr)"><div><b>Hoy 09:20</b><div class="m2">Ana Castillo</div></div><span>9 creados · 9 ligados · 5 omitidos</span><span><span class="b wa"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>2 fallaron</span></span><div style="display:flex;gap:8px;align-items:center"><button class="btn o sm"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Deshacer…</button><span class="m2">nada se usó todavía</span></div></div>
+<div class="lr" style="grid-template-columns:150px minmax(0,1fr) 150px minmax(0,1.2fr)"><div><b>12 nov 15:02</b><div class="m2">Luis Pérez</div></div><span>4 creados · 2 ligados</span><span><span class="b ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Completa</span></span><span class="m2"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Ya no: «Fibra 25» tiene 38 servicios. Lo demás quedó ligado.</span></div></div>
+ </div>
 </section></div>
-</main></div>
+</main><div class="nota" style="left:126px;top:640px;bottom:auto;width:244px"><b>Cuenta</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"><button class="fc {{e.nuevo.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{e.nuevo.ir}}">Hay algo nuevo</button><button class="fc {{e.medias.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{e.medias.ir}}">A medias</button><button class="fc {{e.hecha.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{e.hecha.ir}}">Con traídas</button></div></div></div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
 renderVals() {
 const st = this.state || {};
-const G = {};
+const G = {"e": {"ids": ["nuevo", "medias", "hecha"], "def": "nuevo"}};
 const L = {};
 const out = {};
 const cur = (g) => (st[g] === undefined ? G[g].def : st[g]);
