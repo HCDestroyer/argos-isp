@@ -54,6 +54,7 @@ import { redAccesoInicial, sembrarServidoresServicios, type RedAccesoFixtures } 
 import { nodosPortal } from './nodosPortal/datos'
 import { portalCorteInicial } from './portalCorte/datos'
 import { operacionPmInicial, type OperacionPmFixtures } from './operacionPm/datos'
+import { smartoltTraerInicial, type SmartoltTraerFixtures } from './smartoltTraer/datos'
 import { asignacionesIniciales, promocionesIniciales } from './promociones/datos'
 import { portalContrasenasIniciales, type PortalContrasenasFixture } from './portalContrasena/datos'
 import { contactosIniciales } from './contactos/datos'
@@ -230,6 +231,8 @@ export interface BaseFixtures {
     portalCorte: Schema<'PortalCorte'>
     /** Ajustes y pantallas de «Pendientes del backend» (operación, cobro, reportes, equipos, inventario). */
     operacionPm: OperacionPmFixtures
+    /** «Traer configuración de SmartOLT» (lecturas, borradores, omitidos y traídas) */
+    smartoltTraer: SmartoltTraerFixtures
     /** Contraseña del portal (A5): la por defecto por empresa y la propia de cada cliente, sin hashes. */
     portalContrasenas: PortalContrasenasFixture
     /** Contactos de los clientes (A1, #281). */
@@ -449,6 +452,7 @@ function inicial(): BaseFixtures {
         nodosPortal,
         portalCorte: portalCorteInicial(),
         operacionPm: operacionPmInicial(),
+        smartoltTraer: smartoltTraerInicial(),
         portalContrasenas: portalContrasenasIniciales(),
         contactos: contactosIniciales(),
         revisionesTitularEmpresa: [],

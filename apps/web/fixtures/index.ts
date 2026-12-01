@@ -61,6 +61,7 @@ import { rutasPlanes } from './planes/rutas'
 import { rutasNodosPortal } from './nodosPortal/rutas'
 import { rutasPortalCorte } from './portalCorte/rutas'
 import { rutasOperacionPm } from './operacionPm/rutas'
+import { rutasSmartoltTraer } from './smartoltTraer/rutas'
 import { rutasPromocionesVelocidad } from './promociones/rutas'
 import { rutasPortalContrasena } from './portalContrasena/rutas'
 import { rutasContactos } from './contactos/rutas'
@@ -614,6 +615,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasEgresos,
     ...rutasHorus,
     ...rutasIris,
+    ...rutasSmartoltTraer,
     ...rutasOperacionPm,
     ...rutasPromocionesVelocidad,
 })
