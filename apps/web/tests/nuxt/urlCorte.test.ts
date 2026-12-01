@@ -7,7 +7,7 @@ import { reiniciarFixtures, sesionFixture } from '~~/fixtures'
 import { bd } from '~~/fixtures/bd'
 import { meAdmin } from '~~/fixtures/auth/sesiones'
 import EmpresaFormulario from '~/components/EmpresaFormulario.vue'
-import PaginaEmpresas from '~/pages/configuracion/empresas.vue'
+import PaginaEmpresas from '~/pages/configuracion/empresas/index.vue'
 import { esperar } from '../ayudas/esperar'
 
 /**

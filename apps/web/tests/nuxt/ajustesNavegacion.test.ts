@@ -9,7 +9,7 @@ import { meAdmin } from '~~/fixtures/auth/sesiones'
 import { configuracionFel } from '~~/fixtures/fel/rutas'
 import AjustesNavegacion from '~/components/AjustesNavegacion.vue'
 import PaginaAjustes from '~/pages/configuracion/index.vue'
-import PaginaEmpresas from '~/pages/configuracion/empresas.vue'
+import PaginaEmpresas from '~/pages/configuracion/empresas/index.vue'
 import { esperar } from '../ayudas/esperar'
 
 /**
@@ -77,7 +77,10 @@ describe('Ajustes · página de tarjetas', () => {
         await montar(PaginaAjustes, '/configuracion')
         expect(document.querySelector('h1')?.textContent).toContain('Ajustes')
         expect(todos('[data-grupo-ajustes]').map(g => g.dataset.grupoAjustes)).toEqual(SECCIONES_CONFIGURACION.map(s => s.id))
-        expect(todos('[data-ajuste]')).toHaveLength(30)
+        // PlanEmpresaConfig (PM, 30 nov 2026): las 6 secciones de cada empresa quedan dentro de «Empresas».
+        expect(todos('[data-ajuste]')).toHaveLength(25)
+        expect(document.querySelector('[data-ajuste="empresa-config"]')?.getAttribute('href')).toBe('/configuracion/empresas/resumen')
+        expect(document.querySelector('[data-ajuste="fiscal"]')).toBeNull()
         expect(document.querySelector('[data-ajuste="reglas-cobro"]')?.getAttribute('href')).toBe('/configuracion/reglas-cobro')
         expect(document.body.textContent).not.toContain('Configuración')
     })
@@ -129,8 +132,9 @@ describe('Ajustes · lista dentro de cada ajuste', () => {
     it('la pantalla abierta queda resaltada; migas y título salen del catálogo', async () => {
         await montar(PaginaEmpresas, '/configuracion/empresas')
         const lista = document.querySelector('[data-prueba="navegacion-ajustes"]')
-        expect(lista?.querySelector('[aria-current="page"]')?.getAttribute('data-ajuste')).toBe('empresas')
-        expect(lista?.querySelectorAll('[data-ajuste]')).toHaveLength(30)
+        // Una sección de la empresa resalta «Empresas», que la reúne (PlanEmpresaConfig).
+        expect(lista?.querySelector('[aria-current="page"]')?.getAttribute('data-ajuste')).toBe('empresa-config')
+        expect(lista?.querySelectorAll('[data-ajuste]')).toHaveLength(25)
         expect(document.querySelector('[data-prueba="migas"]')?.textContent).toMatch(/Ajustes.*Empresa y fiscal.*Datos de la empresa/)
         expect(document.querySelector('h1')?.textContent?.trim()).toBe('Datos de la empresa')
         expect(document.querySelector('[data-prueba="grupo-ajuste"]')?.textContent?.trim()).toBe('Empresa y fiscal')
@@ -151,7 +155,8 @@ describe('Ajustes · lista dentro de cada ajuste', () => {
         useEmpresaActiva().elegir(1)
         bd.fel.configuraciones[1] = { ...configuracionFel(1), contingencia_activa: true, contingencia_motivo: 'Caída del certificador', contingencia_desde: '2026-11-20T10:00:00.000Z' }
         await montar(AjustesNavegacion, '/configuracion/empresas', { variante: 'lateral' })
-        await esperar(() => expect(document.querySelector('[data-atencion="fel"]')?.getAttribute('title')).toBe('Contingencia activa'))
+        // La FEL es una sección de la empresa: el aviso sale en «Empresas».
+        await esperar(() => expect(document.querySelector('[data-atencion="empresa-config"]')?.getAttribute('title')).toBe('Contingencia activa'))
         for (const vista of montadas.splice(0)) {
             vista.unmount()
         }

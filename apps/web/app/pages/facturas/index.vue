@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SelectItem, TableColumn, TabsItem } from '@nuxt/ui'
+import type { SelectItem, TableColumn } from '@nuxt/ui'
 import { h } from 'vue'
 
 const { enlace, puede } = usePermisos()
@@ -60,15 +60,33 @@ const seleccionada = ref(idQuery(route.query.id))
 /** «Más filtros»: servicio del cliente y estado exacto (castigada, acreditada). */
 const filtrosAbiertos = ref(textoQuery(route.query.servicio) !== '')
 
-/** Pestañas del tablero: cada una es un estado de la API («Pendientes» = emitidas sin vencer). */
-const pestanas: TabsItem[] = [
-    { label: 'Todas', value: TODOS },
-    { label: 'Pendientes', value: 'emitida' },
-    { label: 'Abonadas', value: 'parcial' },
-    { label: 'Vencidas', value: 'vencida', icon: 'i-lucide-triangle-alert' },
-    { label: 'Pagadas', value: 'pagada' },
-    { label: 'Por certificar', value: 'por_certificar' },
-    { label: 'Anuladas', value: 'anulada' },
+function pestanaQuery(valor: unknown): PestanaFacturas {
+    const texto = textoQuery(valor)
+    return PESTANAS_FACTURAS.some(p => p.valor === texto) ? (texto as PestanaFacturas) : 'todas'
+}
+
+function satQuery(valor: unknown): FiltroSatFacturas | typeof TODOS {
+    const texto = textoQuery(valor)
+    return FILTROS_SAT.some(f => f.valor === texto) ? (texto as FiltroSatFacturas) : TODOS
+}
+
+/** Pestaña (tablero PlanFacturaEstados): `GET /facturas?pestana=`, con su conteo en la primera página. */
+const pestana = ref<PestanaFacturas>(pestanaQuery(route.query.pestana))
+/** Filtro «SAT» (`?sat=`). */
+const sat = ref<FiltroSatFacturas | typeof TODOS>(satQuery(route.query.sat))
+/** Conteos por pestaña con los demás filtros; `null` mientras no se leen (no se inventan ceros). */
+const conteos = shallowRef<ConteosFacturas | null>(null)
+
+const pestanas = computed<PestanaItem[]>(() => PESTANAS_FACTURAS.map(p => ({
+    label: p.etiqueta,
+    value: p.valor,
+    icon: p.icono,
+    contador: conteos.value ? conteos.value[p.valor] : undefined,
+    tono: p.alerta && conteos.value && conteos.value[p.valor] > 0 ? 'error' : undefined,
+})))
+const itemsSat: SelectItem[] = [
+    { label: 'SAT: todas', value: TODOS },
+    ...FILTROS_SAT.map(f => ({ label: f.etiqueta, value: f.valor })),
 ]
 const clienteId = ref(idQuery(route.query.cliente))
 const servicioId = ref(textoQuery(route.query.servicio) || TODOS)
@@ -103,6 +121,12 @@ const itemsServicio = computed<SelectItem[]>(() => {
 
 function filtros(): FiltrosFacturas {
     const resultado: FiltrosFacturas = {}
+    if (pestana.value !== 'todas') {
+        resultado.pestana = pestana.value
+    }
+    if (sat.value !== TODOS) {
+        resultado.sat = sat.value
+    }
     if (estado.value !== TODOS) {
         resultado.estado = estado.value
     }
@@ -118,20 +142,25 @@ function filtros(): FiltrosFacturas {
     return resultado
 }
 
-const lista = usePaginacionCursor(cursor => useFacturas().listar(filtros(), cursor))
+const lista = usePaginacionCursor(async (cursor) => {
+    const resultado = await useFacturas().listar(filtros(), cursor)
+    if (!cursor) {
+        conteos.value = resultado.ok ? resultado.data.conteos : null
+    }
+    return resultado
+})
 
 watch(lista.filas, filas => void nombres.cargar(filas.map(f => f.cliente_id)))
 
 const columnas: TableColumn<Factura>[] = [
-    { accessorKey: 'cliente_id', header: 'Cliente y servicio' },
+    { accessorKey: 'cliente_id', header: 'Cliente y concepto' },
     { accessorKey: 'id', header: 'Número', meta: SOLO_ANCHO },
-    { accessorKey: 'periodo', header: 'Concepto', meta: { class: { th: 'max-2xl:hidden', td: 'max-2xl:hidden' } } },
     // Vence y Total desde 2xl: con el detalle abierto al lado, la tabla cabe en su tarjeta en 1280
     // (auditoría visual del 30 nov 2026, P1); los dos están en el detalle.
-    { accessorKey: 'vence_en', header: 'Vence', meta: { class: { th: 'max-2xl:hidden', td: 'max-2xl:hidden' } } },
     { accessorKey: 'total', header: 'Total', meta: { class: { th: 'text-right max-2xl:hidden', td: 'text-right max-2xl:hidden' } } },
     { id: 'pendiente', header: 'Saldo', meta: { class: { th: 'text-right', td: 'text-right' } } },
-    { accessorKey: 'estado', header: 'Estado', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+    { accessorKey: 'estado', header: 'Cobro', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
+    { id: 'sat', header: 'SAT', meta: { class: { th: 'max-md:hidden', td: 'max-md:hidden' } } },
     { id: 'acciones', header: () => h('span', { class: 'sr-only' }, 'Acciones'), meta: { class: { td: 'w-0 text-end', th: 'w-0' } } },
 ]
 
@@ -150,12 +179,6 @@ watch(() => facturaAbierta.value?.id, async () => {
 }, { immediate: true })
 const hayFueraDeSat = computed(() => lista.filas.value.some(f => numeroSinSat(f) !== null))
 const metaTabla = metaFilaElegida<Factura>(fila => fila.id === seleccionada.value)
-const hoy = hoyGuatemala()
-
-/** Estado a la vista: la vencida con saldo cuenta como vencida aunque el cron no haya pasado. */
-function estadoVisible(factura: Factura): EstadoFactura {
-    return diasVencidaFactura(factura, hoy) > 0 ? 'vencida' : factura.estado
-}
 
 /** Concepto corto: el periodo, o «Factura manual · …» (la de «Nueva factura») y la mora con su etiqueta. */
 function concepto(factura: Factura): string {
@@ -164,18 +187,6 @@ function concepto(factura: Factura): string {
     }
     const tipo = tipoFacturaVisual(factura.tipo)
     return tipo ? `${tipo.etiqueta} · ${etiquetaPeriodo(factura.periodo)}` : etiquetaPeriodo(factura.periodo)
-}
-
-/** Lo que dice la factura electrónica bajo el número. */
-function textoFel(factura: Factura): string {
-    if (factura.fel_estado === 'certificado') {
-        return factura.estado === 'anulada' ? 'Anulada en SAT' : 'Certificada'
-    }
-    if (factura.fel_error) {
-        return `Rechazada: ${factura.fel_error}`
-    }
-    const dte = estadoDteDe(factura.fel_estado)
-    return dte ? ESTADOS_DTE[dte].etiqueta : (factura.aviso_cobro ? 'Aviso sin DTE' : 'Sin DTE')
 }
 
 function abrir(factura: Factura) {
@@ -234,7 +245,7 @@ function alGenerar(datos: ResultadoGeneracion) {
     void lista.recargar()
 }
 
-const hayFiltros = computed(() => estado.value !== TODOS || clienteId.value !== 0 || servicioId.value !== TODOS || periodo.value !== TODOS)
+const hayFiltros = computed(() => pestana.value !== 'todas' || sat.value !== TODOS || estado.value !== TODOS || clienteId.value !== 0 || servicioId.value !== TODOS || periodo.value !== TODOS)
 
 async function cargarServiciosCliente() {
     serviciosCliente.value = []
@@ -247,6 +258,12 @@ async function cargarServiciosCliente() {
 
 async function aplicarFiltros() {
     const query: Record<string, string> = {}
+    if (pestana.value !== 'todas') {
+        query.pestana = pestana.value
+    }
+    if (sat.value !== TODOS) {
+        query.sat = sat.value
+    }
     if (estado.value !== TODOS) {
         query.estado = estado.value
     }
@@ -274,6 +291,8 @@ function asegurarSeleccion() {
 }
 
 function limpiarFiltros() {
+    pestana.value = 'todas'
+    sat.value = TODOS
     estado.value = TODOS
     clienteId.value = 0
     clienteElegido.value = null
@@ -293,7 +312,7 @@ watch(clienteId, (nuevo, anterior) => {
     }
     void cargarServiciosCliente()
 })
-watch([estado, clienteId, servicioId, periodo], aplicarFiltros)
+watch([pestana, sat, estado, clienteId, servicioId, periodo], aplicarFiltros)
 
 watch(seleccionada, (id) => {
     if (id && String(id) !== route.query.id) {
@@ -384,7 +403,7 @@ onMounted(async () => {
                 <section class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-isla lg:max-h-[calc(100dvh-11rem)]">
                     <div class="flex flex-col gap-3 border-b border-(--ax-borde) p-3 sm:p-4">
                         <Pestanas
-                            v-model="estado"
+                            v-model="pestana"
                             :items="pestanas"
                             etiqueta="Facturas por estado"
                         />
@@ -403,6 +422,14 @@ onMounted(async () => {
                                 icon="i-lucide-calendar"
                                 aria-label="Filtrar por periodo"
                                 class="w-full sm:w-52"
+                            />
+                            <USelect
+                                v-model="sat"
+                                :items="itemsSat"
+                                icon="i-lucide-shield-check"
+                                aria-label="Filtrar por estado en la SAT"
+                                class="w-full sm:w-52"
+                                data-prueba="filtro-sat"
                             />
                             <UButton
                                 icon="i-lucide-filter"
@@ -487,10 +514,12 @@ onMounted(async () => {
                                     <template #cliente_id-cell="{ row }">
                                         <div class="flex max-w-40 min-w-32 flex-col whitespace-normal sm:max-w-52">
                                             <span class="font-semibold text-highlighted">{{ nombres.nombre(row.original.cliente_id) }}</span>
-                                            <span class="text-xs text-muted">
-                                                <template v-if="row.original.servicio_id">Servicio {{ row.original.servicio_id }}</template>
-                                                <template v-else>Sin servicio</template>
-                                                <span class="sm:hidden"> · {{ numeroFactura(row.original) }}</span>
+                                            <span
+                                                class="text-xs text-muted"
+                                                :data-tipo="row.original.tipo"
+                                            >
+                                                {{ concepto(row.original) }} · vence {{ formatearFechaCorta(row.original.vence_en) }}
+                                                <span class="sm:hidden"> · {{ numeroSinSat(row.original) ? '—' : numeroFactura(row.original) }}</span>
                                             </span>
                                         </div>
                                     </template>
@@ -505,11 +534,6 @@ onMounted(async () => {
                                             >
                                                 {{ numeroSinSat(row.original) ? '—' : numeroFactura(row.original) }}
                                             </ULink>
-                                            <span
-                                                class="truncate text-xs text-muted"
-                                                :title="numeroSinSat(row.original) ?? textoFel(row.original)"
-                                                :data-sin-sat="numeroSinSat(row.original) ? '' : undefined"
-                                            >{{ numeroSinSat(row.original) ?? textoFel(row.original) }}</span>
                                             <UBadge
                                                 v-if="row.original.sustituida_por"
                                                 :label="`Sustituida por #${row.original.sustituida_por}`"
@@ -520,17 +544,6 @@ onMounted(async () => {
                                                 class="mt-1 self-start"
                                             />
                                         </div>
-                                    </template>
-
-                                    <template #periodo-cell="{ row }">
-                                        <span
-                                            class="block max-w-44 truncate text-sm"
-                                            :data-tipo="row.original.tipo"
-                                        >{{ concepto(row.original) }}</span>
-                                    </template>
-
-                                    <template #vence_en-cell="{ row }">
-                                        <span class="text-sm whitespace-nowrap">{{ formatearFecha(row.original.vence_en) }}</span>
                                     </template>
 
                                     <template #total-cell="{ row }">
@@ -548,19 +561,26 @@ onMounted(async () => {
                                                 v-else
                                                 class="font-bold whitespace-nowrap tabular-nums text-highlighted"
                                             >{{ row.original.estado === 'anulada' ? '—' : formatearQuetzales(saldoFactura(row.original)) }}</span>
-                                            <FacturaEstadoRecibo
+                                            <FacturaEstados
                                                 :factura="row.original"
-                                                :estado="estadoVisible(row.original)"
                                                 size="sm"
-                                                class="mt-1 sm:hidden"
+                                                class="mt-1 justify-end sm:hidden"
                                             />
                                         </div>
                                     </template>
 
                                     <template #estado-cell="{ row }">
-                                        <FacturaEstadoRecibo
+                                        <FacturaEstados
                                             :factura="row.original"
-                                            :estado="estadoVisible(row.original)"
+                                            solo="cobro"
+                                            size="sm"
+                                        />
+                                    </template>
+
+                                    <template #sat-cell="{ row }">
+                                        <FacturaEstados
+                                            :factura="row.original"
+                                            solo="sat"
                                             size="sm"
                                         />
                                     </template>
@@ -629,9 +649,9 @@ onMounted(async () => {
                     data-prueba="detalle-factura"
                 >
                     <template #insignia>
-                        <FacturaEstadoRecibo
+                        <FacturaEstados
                             :factura="facturaAbierta"
-                            :estado="estadoVisible(facturaAbierta)"
+                            solo="cobro"
                         />
                     </template>
 
@@ -685,27 +705,15 @@ onMounted(async () => {
                         </div>
                         <div class="flex items-center justify-between gap-3 py-2">
                             <dt class="text-muted">
-                                Factura electrónica
+                                SAT
                             </dt>
                             <dd>
-                                <UBadge
-                                    v-if="numeroSinSat(facturaAbierta)"
-                                    label="No va a la SAT"
-                                    icon="i-lucide-receipt-text"
-                                    color="neutral"
-                                    variant="subtle"
+                                <FacturaEstados
+                                    :factura="facturaAbierta"
+                                    solo="sat"
                                     size="sm"
-                                    data-prueba="vista-sin-sat"
+                                    data-prueba="vista-sat"
                                 />
-                                <EstadoDteBadge
-                                    v-else-if="estadoDteDe(facturaAbierta.fel_estado)"
-                                    :estado="estadoDteDe(facturaAbierta.fel_estado) ?? 'pendiente'"
-                                    size="sm"
-                                />
-                                <span
-                                    v-else
-                                    class="text-xs text-muted"
-                                >{{ facturaAbierta.aviso_cobro ? 'Aviso sin DTE' : 'Sin DTE' }}</span>
                             </dd>
                         </div>
                     </dl>
@@ -731,6 +739,42 @@ onMounted(async () => {
                             : 'Se cobró completa en una caja sin factura: no se certifica en la SAT. Si se anula el pago, vuelve a quedar pendiente y se certifica al cobrarla en una caja con factura.'"
                         data-prueba="vista-nota-recibo"
                     />
+                    <template v-if="facturaAbierta.fel_estado === 'rechazado' && facturaAbierta.estado !== 'anulada'">
+                        <UAlert
+                            color="error"
+                            variant="subtle"
+                            icon="i-lucide-triangle-alert"
+                            data-prueba="vista-rechazada"
+                        >
+                            <template #description>
+                                <strong>La SAT dice:</strong> «{{ facturaAbierta.fel_error ?? 'sin detalle del certificador' }}». El cobro no cambia: solo falta corregir el dato y volver a enviarla.
+                            </template>
+                        </UAlert>
+                        <section class="flex flex-col gap-2">
+                            <h3 class="text-xs font-semibold tracking-[0.06em] text-muted uppercase">
+                                Para arreglarlo
+                            </h3>
+                            <ol class="flex flex-col divide-y divide-(--ax-borde) text-sm">
+                                <li class="flex items-center gap-3 py-2">
+                                    <span class="pastilla-icono pastilla-tono tono-neutro size-7 shrink-0 rounded-full text-xs font-bold">1</span>
+                                    <span class="flex-1">Corrige el NIT de {{ nombres.nombre(facturaAbierta.cliente_id) }}</span>
+                                    <UButton
+                                        v-if="puede('clientes.editar')"
+                                        :to="`/clientes/${facturaAbierta.cliente_id}/editar`"
+                                        label="Corregir"
+                                        icon="i-lucide-pencil"
+                                        color="neutral"
+                                        variant="outline"
+                                        size="xs"
+                                    />
+                                </li>
+                                <li class="flex items-center gap-3 py-2">
+                                    <span class="pastilla-icono pastilla-tono tono-neutro size-7 shrink-0 rounded-full text-xs font-bold">2</span>
+                                    <span class="flex-1">Reintenta la certificación desde la factura: sale con el NIT nuevo y el mismo total.</span>
+                                </li>
+                            </ol>
+                        </section>
+                    </template>
                     <section class="flex flex-col gap-2">
                         <h3 class="text-xs font-semibold tracking-[0.06em] text-muted uppercase">
                             Imprimir

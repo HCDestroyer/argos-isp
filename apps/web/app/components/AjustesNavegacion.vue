@@ -21,7 +21,7 @@ const props = withDefaults(defineProps<{
 })
 
 const route = useRoute()
-const { grupos, buscar } = usePaginasConfiguracion()
+const { gruposLista: grupos, buscar } = usePaginasConfiguracion()
 const { atencion, cargar } = useAjustesAtencion()
 const { empresaId } = useEmpresaActiva()
 
@@ -31,8 +31,22 @@ const lista = useTemplateRef<HTMLElement>('lista')
 
 const buscando = computed(() => busqueda.value.trim().length > 0)
 const resultados = computed(() => buscar(busqueda.value))
-const actual = computed(() => ubicacionConfiguracion(route.path)?.pagina.id ?? null)
+/** La pantalla abierta; una sección de la empresa resalta «Empresas», que la reúne (PlanEmpresaConfig). */
+const actual = computed(() => {
+    const pagina = ubicacionConfiguracion(route.path)?.pagina ?? null
+    if (pagina?.enEmpresa && !grupos.value.some(g => g.paginas.some(p => p.id === pagina.id))) {
+        return 'empresa-config'
+    }
+    return pagina?.id ?? null
+})
 const lateral = computed(() => props.variante === 'lateral')
+/** Lo que pide atención; en «Empresas», también lo de sus secciones (FEL en contingencia). */
+function atencionDe(id: string) {
+    if (atencion.value[id]) {
+        return atencion.value[id]
+    }
+    return id === 'empresa-config' ? Object.entries(atencion.value).find(([clave]) => SECCIONES_CONFIGURACION.some(g => g.paginas.some(p => p.id === clave && p.enEmpresa)))?.[1] : undefined
+}
 
 watch(busqueda, () => {
     activo.value = 0
@@ -241,14 +255,22 @@ watch(empresaId, () => void cargar())
                         />
                         <span class="min-w-0 flex-1 truncate">{{ pagina.etiqueta }}</span>
                         <UBadge
-                            v-if="atencion[pagina.id]"
+                            v-if="pagina.destacada"
+                            :label="pagina.destacada"
+                            color="info"
+                            variant="subtle"
+                            size="sm"
+                            class="shrink-0 rounded-full uppercase"
+                        />
+                        <UBadge
+                            v-if="atencionDe(pagina.id)"
                             icon="i-lucide-triangle-alert"
                             color="warning"
                             variant="soft"
                             size="sm"
                             class="rounded-full"
-                            :title="atencion[pagina.id]?.texto"
-                            :aria-label="atencion[pagina.id]?.texto"
+                            :title="atencionDe(pagina.id)?.texto"
+                            :aria-label="atencionDe(pagina.id)?.texto"
                             :data-atencion="pagina.id"
                         />
                     </ULink>
@@ -304,14 +326,22 @@ watch(empresaId, () => void cargar())
                                 />
                                 <span class="min-w-0 flex-1">{{ pagina.etiqueta }}</span>
                                 <UBadge
-                                    v-if="atencion[pagina.id]"
-                                    :label="atencion[pagina.id]?.corto"
+                                    v-if="pagina.destacada"
+                                    :label="pagina.destacada"
+                                    color="info"
+                                    variant="subtle"
+                                    size="sm"
+                                    class="shrink-0 rounded-full uppercase"
+                                />
+                                <UBadge
+                                    v-if="atencionDe(pagina.id)"
+                                    :label="atencionDe(pagina.id)?.corto"
                                     icon="i-lucide-triangle-alert"
                                     color="warning"
                                     variant="soft"
                                     size="sm"
                                     class="shrink-0 rounded-full"
-                                    :title="atencion[pagina.id]?.texto"
+                                    :title="atencionDe(pagina.id)?.texto"
                                     :data-atencion="pagina.id"
                                 />
                                 <UIcon

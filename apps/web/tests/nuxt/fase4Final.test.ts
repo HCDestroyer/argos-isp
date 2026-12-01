@@ -6,7 +6,7 @@ import { bd } from '~~/fixtures/bd'
 import { CAJA_SUR_ID, FACTURA_ACREDITADA_ID } from '~~/fixtures/facturacion/datos'
 import PaginaCaja from '~/pages/caja/index.vue'
 import PaginaFactura from '~/pages/facturas/[id].vue'
-import PaginaPago from '~/pages/pagos/[id].vue'
+import PaginaPago from '~/pages/pagos/[id]/index.vue'
 import { esperar } from '../ayudas/esperar'
 
 /**
@@ -53,7 +53,7 @@ describe('fase 4 final · acreditada, depósitos del cajero y proveedor del pago
     it('ficha de la acreditada: estado propio, aviso y sin botón Certificar (la API daría 409)', async () => {
         const vista = await mountSuspended(PaginaFactura, { route: `/facturas/${FACTURA_ACREDITADA_ID}` })
         await esperar(() => expect(vista.find('[data-prueba="dte-sin"]').exists()).toBe(true))
-        expect(vista.find('[data-prueba="factura-estado"]').text()).toBe('Acreditada')
+        expect(vista.find('[data-prueba="franja-factura"] [data-cobro]').text()).toMatch(/^Acreditada/)
         expect(vista.find('[data-prueba="factura-no-fiscal"]').text()).toContain('no se certifica')
         expect(vista.find('[data-prueba="dte-sin"]').text()).toContain('acreditada por notas de crédito internas')
         expect(vista.find('[data-prueba="dte-certificar"]').exists()).toBe(false)

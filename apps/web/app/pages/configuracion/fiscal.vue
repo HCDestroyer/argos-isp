@@ -52,6 +52,16 @@ onMounted(() => {
                 :key="`general-${empresaId}`"
                 :empresa-id="empresaId"
             />
+            <ConfiguracionBloque
+                id="fiscal-agente-retenedor"
+                titulo="Agente de retención del IVA"
+                icono="i-lucide-badge-percent"
+            >
+                <FiscalAgenteRetenedor
+                    :key="`agente-${empresaId}`"
+                    :empresa-id="empresaId"
+                />
+            </ConfiguracionBloque>
             <div class="grid gap-4 2xl:grid-cols-2">
                 <ConfiguracionBloque
                     id="fiscal-establecimientos"

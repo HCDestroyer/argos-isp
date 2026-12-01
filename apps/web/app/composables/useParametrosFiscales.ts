@@ -6,6 +6,9 @@ export type HistorialParametroFiscal = Schema<'HistorialParametroFiscal'>
 export type ValorParametroCreado = Schema<'ValorParametroCreado'>
 export type RegimenCambiado = Schema<'RegimenCambiado'>
 export type CuerpoValorParametro = paths['/api/v1/fiscal/parametros/{clave}/valores']['post']['requestBody']['content']['application/json']
+export type AgenteRetenedorIva = Schema<'AgenteRetenedorIva'>
+export type AgenteRetenedorMarcado = Schema<'AgenteRetenedorMarcado'>
+export type CuerpoAgenteRetenedor = paths['/api/v1/fiscal/agente-retenedor']['post']['requestBody']['content']['application/json']
 export type CuerpoRegimen = paths['/api/v1/fiscal/regimen']['post']['requestBody']['content']['application/json']
 
 /**
@@ -46,5 +49,22 @@ export function useParametrosFiscales() {
         }))
     }
 
-    return { listar, historial, agregarValor, cambiarRegimen }
+    /** `GET /fiscal/agente-retenedor` (`fiscal.ver`): la marca de agente de retención del IVA vigente e historial. */
+    function agenteRetenedor(empresaId?: number | null): Promise<Resultado<AgenteRetenedorIva>> {
+        return resolver(api.GET('/api/v1/fiscal/agente-retenedor', { params: { query: empresaId ? { empresa_id: empresaId } : {} } }))
+    }
+
+    /**
+     * `POST /fiscal/agente-retenedor` (`fiscal.configurar`): marca o termina la designación desde
+     * `vigente_desde` (la frase tipo 2 se agrega sola). 422 `sin_cambio`, `fecha_futura`,
+     * `vigencia_en_periodo_bloqueado`; 409 `vigencia_duplicada`.
+     */
+    function marcarAgenteRetenedor(cuerpo: CuerpoAgenteRetenedor, idempotencia: string): Promise<Resultado<AgenteRetenedorMarcado>> {
+        return resolver(api.POST('/api/v1/fiscal/agente-retenedor', {
+            params: { header: { 'Idempotency-Key': idempotencia } },
+            body: cuerpo,
+        }))
+    }
+
+    return { listar, historial, agregarValor, cambiarRegimen, agenteRetenedor, marcarAgenteRetenedor }
 }

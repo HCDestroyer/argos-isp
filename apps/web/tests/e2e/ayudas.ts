@@ -302,6 +302,12 @@ export async function accionServicio(page: Page, nombre: string | RegExp): Promi
         await directo.first().click()
         return
     }
+    // Teléfono (PlanServicioAccionesMovil): Factura y Promesa van en la barra de abajo.
+    const abajo = page.locator('[data-prueba="barra-telefono"]').getByRole('button', { name: nombre, exact: typeof nombre === 'string' })
+    if (await abajo.count() && await abajo.first().isVisible()) {
+        await abajo.first().click()
+        return
+    }
     const mas = page.locator('[data-prueba="mas-acciones-servicio"]:visible').or(page.locator('[data-prueba="barra-telefono"]').getByRole('button', { name: 'Más acciones del servicio' }))
     await mas.first().click()
     await page.getByRole('menuitem', { name: nombre }).click()
@@ -313,6 +319,10 @@ export async function hayAccionServicio(page: Page, nombre: string | RegExp): Pr
     await expect(fila).toBeVisible({ timeout: 30_000 })
     const directo = fila.getByRole('button', { name: nombre, exact: typeof nombre === 'string' })
     if (await directo.count() && await directo.first().isVisible()) {
+        return true
+    }
+    const abajo = page.locator('[data-prueba="barra-telefono"]').getByRole('button', { name: nombre, exact: typeof nombre === 'string' })
+    if (await abajo.count() && await abajo.first().isVisible()) {
         return true
     }
     const mas = page.locator('[data-prueba="mas-acciones-servicio"]:visible').or(page.locator('[data-prueba="barra-telefono"]').getByRole('button', { name: 'Más acciones del servicio' }))

@@ -56,7 +56,10 @@ async function cargarCobertura() {
         return
     }
     cargandoCobertura.value = true
-    const resultado = await usePromesas().cobertura(props.servicio.id, estado.canal)
+    // Con la fecha elegida, la simulación dice también qué decidirían las reglas (se aprueba sola, queda pendiente o se rechaza).
+    const resultado = estado.vence
+        ? await usePromesas().simular({ servicio_id: props.servicio.id, canal: estado.canal, vence_en: finDiaGuatemala(estado.vence) })
+        : await usePromesas().cobertura(props.servicio.id, estado.canal)
     if (actual !== consulta) {
         return
     }
@@ -81,11 +84,44 @@ watch(abierto, (valor) => {
     }
 }, { immediate: true })
 
-// El canal cambia los límites (plazo y fecha máxima).
-watch(() => estado.canal, () => {
+// El canal cambia los límites (plazo y fecha máxima); la fecha, lo que deciden las reglas.
+watch(() => [estado.canal, estado.vence], () => {
     if (abierto.value && !creada.value) {
         void cargarCobertura()
     }
+})
+
+/** Atajos de fecha (tablero PlanServicioAcciones): 3, 5 o 7 días, o «Otra fecha» con el calendario. */
+const ATAJOS = [3, 5, 7] as const
+const otraFecha = ref(false)
+function elegirAtajo(dias: number) {
+    otraFecha.value = false
+    estado.vence = sumarDiasFecha(hoy, dias)
+}
+const atajoElegido = computed(() => (otraFecha.value ? null : ATAJOS.find(d => sumarDiasFecha(hoy, d) === estado.vence) ?? null))
+watch(abierto, (valor) => {
+    if (valor) {
+        otraFecha.value = false
+    }
+})
+
+/** Lo que decidirían las reglas con la fecha elegida, antes de confirmar. */
+const decision = computed(() => {
+    const sim = simulacion.value
+    if (!sim || !estado.vence || motivo.value) {
+        return null
+    }
+    if (sim.resultado_creacion === 'error') {
+        const fallo = sim.validaciones.find(v => !v.ok)
+        return { color: 'error' as const, icono: 'i-lucide-circle-x', titulo: 'No se puede con esa fecha.', texto: fallo?.detalle ?? sim.motivo }
+    }
+    if (sim.resultado === 'aprobada') {
+        return { color: 'success' as const, icono: 'i-lucide-check', titulo: 'Se aprueba sola.', texto: `${sim.motivo} El servicio sigue activo hasta el ${formatearFechaCorta(estado.vence)}.` }
+    }
+    if (sim.resultado === 'pendiente_aprobacion') {
+        return { color: 'warning' as const, icono: 'i-lucide-clock', titulo: 'Queda pendiente de aprobación.', texto: sim.motivo }
+    }
+    return { color: 'error' as const, icono: 'i-lucide-circle-x', titulo: 'Se rechazaría.', texto: sim.motivo }
 })
 
 async function enviar(evento: FormSubmitEvent<DatosFormularioPromesa>) {
@@ -175,15 +211,43 @@ function otra() {
 
                 <div class="grid gap-4 sm:grid-cols-2">
                     <UFormField
-                        label="Pagará a más tardar"
+                        label="¿Hasta cuándo paga?"
                         name="vence"
                         required
+                        class="sm:col-span-2"
                         :help="cobertura ? `Hasta el final de ese día (hora de Guatemala); el último posible es el ${formatearFecha(cobertura.fechaMaxima)}.` : 'Hasta el final de ese día (hora de Guatemala).'"
                     >
+                        <div
+                            class="flex flex-wrap gap-2"
+                            data-prueba="atajos-promesa"
+                        >
+                            <UButton
+                                v-for="dias in ATAJOS"
+                                :key="dias"
+                                :label="atajoElegido === dias ? `${dias} días · ${formatearFechaCorta(sumarDiasFecha(hoy, dias))}` : `${dias} días`"
+                                :color="atajoElegido === dias ? 'primary' : 'neutral'"
+                                :variant="atajoElegido === dias ? 'solid' : 'outline'"
+                                size="sm"
+                                class="rounded-full"
+                                :disabled="cobertura !== null && sumarDiasFecha(hoy, dias) > cobertura.fechaMaxima"
+                                :data-prueba="`promesa-${dias}-dias`"
+                                @click="elegirAtajo(dias)"
+                            />
+                            <UButton
+                                label="Otra fecha"
+                                icon="i-lucide-calendar"
+                                :color="otraFecha || atajoElegido === null ? 'primary' : 'neutral'"
+                                :variant="otraFecha || atajoElegido === null ? 'soft' : 'outline'"
+                                size="sm"
+                                class="rounded-full"
+                                @click="otraFecha = true"
+                            />
+                        </div>
                         <CampoFecha
+                            v-if="otraFecha || atajoElegido === null"
                             v-model="estado.vence"
                             :min="hoy"
-                            class="w-full"
+                            class="mt-2 w-full sm:w-56"
                         />
                     </UFormField>
 
@@ -199,6 +263,17 @@ function otra() {
                         />
                     </UFormField>
                 </div>
+
+                <UAlert
+                    v-if="decision"
+                    :color="decision.color"
+                    variant="subtle"
+                    :icon="decision.icono"
+                    :title="decision.titulo"
+                    :description="decision.texto"
+                    :class="cargandoCobertura ? 'opacity-60' : ''"
+                    data-prueba="decision-promesa"
+                />
 
                 <p
                     v-if="motivo"
@@ -247,7 +322,7 @@ function otra() {
                     <UButton
                         type="submit"
                         form="form-promesa"
-                        label="Crear promesa"
+                        :label="estado.vence ? `Dar promesa hasta el ${formatearFechaCorta(estado.vence)}` : 'Crear promesa'"
                         icon="i-lucide-calendar-clock"
                         :loading="enviando"
                         :disabled="!creable"
