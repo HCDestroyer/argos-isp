@@ -24,7 +24,6 @@ import EmitirLibro from '#fiscal/actions/emitir_libro'
 import EmitirNotaCredito from '#billing/actions/emitir_nota_credito'
 import { cola, datosNit, dtesDe, empresasFel, servicioFel } from '#tests/fiscal/ayudas_fel'
 import { crearClienteFila } from '#tests/core/fabricas'
-import { hoyGuatemala } from '#ledger/fechas'
 
 /**
  * Auditor contable · libros legales con folio (fase 6 PR D; contrato de localización fiscal §7 y
@@ -301,11 +300,12 @@ test.group('Auditor contable · libros legales con folio', (group) => {
         assert.isTrue(Boolean(aviso.facturas[0]))
         const [ncre] = await dtesDe('nota_credito', nota.id)
         assert.equal(ncre?.estado, 'certificado')
-        const hoy = hoyGuatemala()
-        const anio = { desde: `${hoy.slice(0, 4)}-01-01`, hasta: `${hoy.slice(0, 4)}-12-31` }
-        const debito = async () => aTexto(CERO.minus(await neto(e.B, '2.1.02', anio.desde, anio.hasta)))
+        // del mes anterior al siguiente: los DTE se mueven un mes atrás y uno adelante, y en diciembre
+        // o enero el año calendario los dejaría fuera del rango
+        const rango = { desde: haceMeses(1), hasta: finDeMes(haceMeses(-1)) }
+        const debito = async () => aTexto(CERO.minus(await neto(e.B, '2.1.02', rango.desde, rango.hasta)))
         const resumen = async () => {
-            const l = await construirLibro('ventas', e.B, anio)
+            const l = await construirLibro('ventas', e.B, rango)
             return {
                 filas: l.reporte.filas.map((f) => [f.origen, f.estado, f.iva]),
                 iva: l.reporte.totales.iva,
