@@ -12,6 +12,8 @@ import { resolverEmpresaActiva } from '#core/empresas'
 import { exigirEmpresaPeticion } from '#billing/empresa'
 import * as v from '#fiscal/validators'
 import {
+    AgenteRetenedorIva,
+    AgenteRetenedorMarcado,
     EstablecimientoFiscal,
     FraseFiscal,
     FrasesFiscales,
@@ -41,6 +43,8 @@ import CambiarRegimen from '#fiscal/actions/cambiar_regimen'
 import CrearEstablecimiento from '#fiscal/actions/crear_establecimiento'
 import EditarEstablecimiento from '#fiscal/actions/editar_establecimiento'
 import AgregarFrase from '#fiscal/actions/agregar_frase'
+import MarcarAgenteRetenedor from '#fiscal/actions/marcar_agente_retenedor'
+import { agenteRetenedorDe } from '#fiscal/agente_retenedor'
 import { pagina } from '#shared/openapi/esquemas'
 import { NoEncontrado } from '#shared/errores'
 import { exigirAcceso } from '#billing/empresa'
@@ -345,6 +349,35 @@ const fiscal: Ruta[] = [
             'Solo inserción; activa = false la retira desde vigente_desde. Las del régimen salen del régimen (422 frase_del_regimen). 422 frase_inactiva, vigencia_en_periodo_bloqueado; 409 vigencia_duplicada.',
         respuesta: { status: 201, descripcion: 'Frase agregada o retirada', esquema: FraseFiscal },
         handler: (ctx, { cuerpo }) => new AgregarFrase().execute(cuerpo, ctx.contextoAccion()),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/fiscal/agente-retenedor',
+        operacion: 'fiscalAgenteRetenedor',
+        resumen: 'Marca «agente de retención del IVA» de la empresa en una fecha y su historial',
+        etiqueta: 'fiscal',
+        permiso: 'fiscal.ver',
+        query: v.consultaFechaValidator,
+        respuesta: { status: 200, descripcion: 'Marca vigente e historial', esquema: AgenteRetenedorIva },
+        handler: async (ctx, { query }) => {
+            const empresaId = await empresaConsulta(ctx, query.empresa_id)
+            await paisDe(empresaId)
+            return agenteRetenedorDe(empresaId, query.fecha ?? hoyFiscal())
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/fiscal/agente-retenedor',
+        operacion: 'fiscalMarcarAgenteRetenedor',
+        resumen: 'Marcar o desmarcar a la empresa como agente de retención del IVA (designación SAT)',
+        etiqueta: 'fiscal',
+        permiso: 'fiscal.configurar',
+        cuerpo: v.marcarAgenteRetenedorValidator,
+        idempotente: true,
+        descripcion:
+            'Agrega un valor de agente_retencion_iva con su vigencia y la resolución de la SAT (número y fecha opcionales); activo = false termina la designación. Con la marca vigente, la frase tipo 2 escenario 1 «Agente de Retención del IVA» se deriva sola en FACT, NCRE y NDEB y el envío del DTE la exige. 422 sin_cambio, vigencia_en_periodo_bloqueado, fecha_futura (resolucion.fecha); 409 vigencia_duplicada. Emite fiscal.parametros_cambiados y fiscal.config_cambiada (agente_retenedor_iva, frases).',
+        respuesta: { status: 201, descripcion: 'Marca registrada', esquema: AgenteRetenedorMarcado },
+        handler: (ctx, { cuerpo }) => new MarcarAgenteRetenedor().execute(cuerpo, ctx.contextoAccion()),
     }),
     ...fel(),
     ...calendario,

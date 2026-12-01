@@ -1257,7 +1257,16 @@ export interface CatalogoEventos {
     /** nunca lleva valores secretos */
     'fiscal.config_cambiada': {
         empresa_id: number
-        campos: Array<'regimen' | 'fel_modo' | 'proveedor' | 'credenciales' | 'establecimientos' | 'frases'>
+        campos: Array<
+            | 'regimen'
+            | 'fel_modo'
+            | 'proveedor'
+            | 'credenciales'
+            | 'establecimientos'
+            | 'frases'
+            /** marca «agente de retención del IVA» (designación SAT): siempre junto con `frases` */
+            | 'agente_retenedor_iva'
+        >
     }
     /**
      * Calendario fiscal (fase 7 PR A, §11.3 y §21): una obligación sin presentar alcanzó un umbral
