@@ -848,95 +848,132 @@ const pestanas = computed<PestanaItem[]>(() => [
                         v-else-if="!custodia"
                         class="m-4 h-32"
                     />
+                    <!-- Tabla con semántica (auditoría visual del 30 nov 2026, P10); en el teléfono cada fila se apila. -->
                     <div
                         v-if="custodia && !problemaCustodia"
-                        class="mt-3 hidden grid-cols-[minmax(0,1.2fr)_8rem_minmax(0,1.4fr)_12rem_8rem] gap-x-4 border-y border-(--ax-borde) bg-(--ax-cabecera-tabla) px-4 py-2 text-xs font-semibold text-muted uppercase lg:grid"
-                        aria-hidden="true"
+                        role="table"
+                        aria-label="Efectivo en custodia"
+                        class="flex min-h-0 flex-1 flex-col"
                     >
-                        <span>Quién lo tiene</span><span class="text-end">Cuánto</span><span>De qué</span><span>Estado</span><span />
+                        <div
+                            role="row"
+                            class="mt-3 hidden grid-cols-[minmax(0,1.2fr)_8rem_minmax(0,1.4fr)_12rem_8rem] gap-x-4 border-y border-(--ax-borde) bg-(--ax-cabecera-tabla) px-4 py-2 text-xs font-semibold text-muted uppercase lg:grid"
+                        >
+                            <span role="columnheader">Quién lo tiene</span><span
+                                role="columnheader"
+                                class="text-end"
+                            >Cuánto</span><span role="columnheader">De qué</span><span role="columnheader">Estado</span><span role="columnheader"><span class="sr-only">Acciones</span></span>
+                        </div>
+                        <ul
+                            role="rowgroup"
+                            class="mt-3 min-h-0 flex-1 divide-y divide-(--ax-borde) overflow-y-auto border-t border-(--ax-borde) lg:mt-0 lg:border-t-0"
+                            data-prueba="lista-custodia"
+                        >
+                            <li
+                                v-for="persona in custodia.personas"
+                                :key="`p-${persona.usuario_id}`"
+                                class="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 lg:grid-cols-[minmax(0,1.2fr)_8rem_minmax(0,1.4fr)_12rem_8rem]"
+                                :data-custodia="persona.usuario_id"
+                                role="row"
+                            >
+                                <span
+                                    role="cell"
+                                    class="min-w-0"
+                                >
+                                    <span class="block font-semibold text-highlighted">{{ persona.usuario_nombre ?? `Usuario ${persona.usuario_id}` }}{{ persona.usuario_id === yo ? ' (tú)' : '' }}</span>
+                                </span>
+                                <span
+                                    role="cell"
+                                    class="text-end font-bold tabular-nums text-highlighted"
+                                >{{ formatearQuetzales(persona.saldo) }}</span>
+                                <span
+                                    role="cell"
+                                    class="col-span-2 text-xs text-muted lg:col-span-1 lg:text-sm"
+                                >{{ detallePersona(persona) }}</span>
+                                <span role="cell">
+                                    <UBadge
+                                        :label="estadoPersona(persona).etiqueta"
+                                        :icon="estadoPersona(persona).icono"
+                                        :color="estadoPersona(persona).color"
+                                        variant="soft"
+                                        class="rounded-full"
+                                    />
+                                </span>
+                                <span
+                                    role="cell"
+                                    class="text-end"
+                                >
+                                    <UButton
+                                        v-if="persona.usuario_id === yo && puedeDepositar"
+                                        label="Depositar"
+                                        icon="i-lucide-landmark"
+                                        size="sm"
+                                        color="neutral"
+                                        variant="outline"
+                                        class="rounded-full max-lg:hidden"
+                                        data-prueba="abrir-depositar"
+                                        @click="depositarAbierto = true"
+                                    />
+                                </span>
+                            </li>
+                            <li
+                                v-for="entrega in porRecibirTodas"
+                                :key="`e-${entrega.id}`"
+                                class="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 lg:grid-cols-[minmax(0,1.2fr)_8rem_minmax(0,1.4fr)_12rem_8rem]"
+                                :data-entrega="entrega.id"
+                                role="row"
+                            >
+                                <span
+                                    role="cell"
+                                    class="min-w-0"
+                                >
+                                    <span class="block font-semibold text-highlighted">{{ entrega.entregado_por_nombre ?? 'Cajero' }}</span>
+                                    <span class="block text-xs text-muted">{{ entrega.caja_nombre }}</span>
+                                </span>
+                                <span
+                                    role="cell"
+                                    class="text-end font-bold tabular-nums text-highlighted"
+                                >{{ formatearQuetzales(entrega.monto) }}</span>
+                                <span
+                                    role="cell"
+                                    class="col-span-2 text-xs text-muted lg:col-span-1 lg:text-sm"
+                                >Entrega {{ numeroMovimiento('E', entrega.id) }}: {{ entrega.recibe_id === yo ? 'tú' : (entrega.recibe_nombre ?? 'quien recibe') }} aún no {{ entrega.recibe_id === yo ? 'dices' : 'dice' }} «Recibí»</span>
+                                <span role="cell">
+                                    <UBadge
+                                        label="Sigue a su nombre"
+                                        icon="i-lucide-clock"
+                                        color="info"
+                                        variant="soft"
+                                        class="rounded-full"
+                                    />
+                                </span>
+                                <span
+                                    role="cell"
+                                    class="text-end"
+                                >
+                                    <UButton
+                                        v-if="entrega.recibe_id === yo && puede('cajas.recibir_entrega')"
+                                        label="Recibir"
+                                        size="sm"
+                                        class="rounded-full max-lg:hidden"
+                                        :data-prueba="`custodia-recibir-${entrega.id}`"
+                                        @click="abrirRecibir(entrega.id)"
+                                    />
+                                </span>
+                            </li>
+                            <li
+                                v-if="!custodia.personas.length && !porRecibirTodas.length"
+                                role="row"
+                                class="px-4 py-8"
+                            >
+                                <UEmpty
+                                    icon="i-lucide-shield-check"
+                                    title="Nadie tiene efectivo en custodia"
+                                    variant="naked"
+                                />
+                            </li>
+                        </ul>
                     </div>
-                    <ul
-                        v-if="custodia && !problemaCustodia"
-                        class="mt-3 min-h-0 flex-1 divide-y divide-(--ax-borde) overflow-y-auto border-t border-(--ax-borde) lg:mt-0 lg:border-t-0"
-                        data-prueba="lista-custodia"
-                    >
-                        <li
-                            v-for="persona in custodia.personas"
-                            :key="`p-${persona.usuario_id}`"
-                            class="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 lg:grid-cols-[minmax(0,1.2fr)_8rem_minmax(0,1.4fr)_12rem_8rem]"
-                            :data-custodia="persona.usuario_id"
-                        >
-                            <span class="min-w-0">
-                                <span class="block font-semibold text-highlighted">{{ persona.usuario_nombre ?? `Usuario ${persona.usuario_id}` }}{{ persona.usuario_id === yo ? ' (tú)' : '' }}</span>
-                            </span>
-                            <span class="text-end font-bold tabular-nums text-highlighted">{{ formatearQuetzales(persona.saldo) }}</span>
-                            <span class="col-span-2 text-xs text-muted lg:col-span-1 lg:text-sm">{{ detallePersona(persona) }}</span>
-                            <span>
-                                <UBadge
-                                    :label="estadoPersona(persona).etiqueta"
-                                    :icon="estadoPersona(persona).icono"
-                                    :color="estadoPersona(persona).color"
-                                    variant="soft"
-                                    class="rounded-full"
-                                />
-                            </span>
-                            <span class="text-end">
-                                <UButton
-                                    v-if="persona.usuario_id === yo && puedeDepositar"
-                                    label="Depositar"
-                                    icon="i-lucide-landmark"
-                                    size="sm"
-                                    color="neutral"
-                                    variant="outline"
-                                    class="rounded-full max-lg:hidden"
-                                    data-prueba="abrir-depositar"
-                                    @click="depositarAbierto = true"
-                                />
-                            </span>
-                        </li>
-                        <li
-                            v-for="entrega in porRecibirTodas"
-                            :key="`e-${entrega.id}`"
-                            class="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 lg:grid-cols-[minmax(0,1.2fr)_8rem_minmax(0,1.4fr)_12rem_8rem]"
-                            :data-entrega="entrega.id"
-                        >
-                            <span class="min-w-0">
-                                <span class="block font-semibold text-highlighted">{{ entrega.entregado_por_nombre ?? 'Cajero' }}</span>
-                                <span class="block text-xs text-muted">{{ entrega.caja_nombre }}</span>
-                            </span>
-                            <span class="text-end font-bold tabular-nums text-highlighted">{{ formatearQuetzales(entrega.monto) }}</span>
-                            <span class="col-span-2 text-xs text-muted lg:col-span-1 lg:text-sm">Entrega {{ numeroMovimiento('E', entrega.id) }}: {{ entrega.recibe_id === yo ? 'tú' : (entrega.recibe_nombre ?? 'quien recibe') }} aún no {{ entrega.recibe_id === yo ? 'dices' : 'dice' }} «Recibí»</span>
-                            <span>
-                                <UBadge
-                                    label="Sigue a su nombre"
-                                    icon="i-lucide-clock"
-                                    color="info"
-                                    variant="soft"
-                                    class="rounded-full"
-                                />
-                            </span>
-                            <span class="text-end">
-                                <UButton
-                                    v-if="entrega.recibe_id === yo && puede('cajas.recibir_entrega')"
-                                    label="Recibir"
-                                    size="sm"
-                                    class="rounded-full max-lg:hidden"
-                                    :data-prueba="`custodia-recibir-${entrega.id}`"
-                                    @click="abrirRecibir(entrega.id)"
-                                />
-                            </span>
-                        </li>
-                        <li
-                            v-if="!custodia.personas.length && !porRecibirTodas.length"
-                            class="px-4 py-8"
-                        >
-                            <UEmpty
-                                icon="i-lucide-shield-check"
-                                title="Nadie tiene efectivo en custodia"
-                                variant="naked"
-                            />
-                        </li>
-                    </ul>
                     <p
                         v-if="custodia"
                         class="flex items-center gap-2 border-t border-(--ax-borde) px-4 py-3 text-xs text-muted"

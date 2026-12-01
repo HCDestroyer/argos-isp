@@ -20,7 +20,7 @@ const revertirAbierto = ref(false)
 
 const origen = computed(() => origenAsiento(props.asiento.origen_tipo))
 const ruta = computed(() => rutaOrigen(props.asiento))
-const totales = computed(() => totalesPartida(props.asiento.movimientos))
+const movimientosTabla = computed<MovimientoPartida[]>(() => props.asiento.movimientos.map(m => ({ codigo: m.cuenta_codigo, nombre: m.cuenta_nombre, detalle: m.cliente_id ? `cliente ${m.cliente_id}` : undefined, debe: m.debe, haber: m.haber })))
 const numero = computed(() => numeroAsientoConta(props.asiento))
 const puedeRevertir = computed(() => puede('libro.revertir_asiento'))
 
@@ -109,37 +109,7 @@ function alRevertir(reverso: Asiento) {
                 <h3 class="text-xs font-bold tracking-[0.06em] text-muted uppercase">
                     Movimientos
                 </h3>
-                <div class="overflow-hidden rounded-xl border border-(--ax-borde)">
-                    <div class="grid grid-cols-[minmax(0,1fr)_6rem_6rem] gap-2 bg-(--ax-panel) px-3 py-2 text-mini font-bold tracking-[0.05em] text-muted uppercase">
-                        <span>Cuenta</span>
-                        <span class="text-right">Debe</span>
-                        <span class="text-right">Haber</span>
-                    </div>
-                    <div
-                        v-for="(mov, indice) in asiento.movimientos"
-                        :key="indice"
-                        class="grid grid-cols-[minmax(0,1fr)_6rem_6rem] items-center gap-2 border-t border-(--ax-borde) px-3 py-2 text-sm"
-                    >
-                        <span class="flex min-w-0 flex-col">
-                            <span class="font-mono text-xs text-muted">{{ mov.cuenta_codigo }}</span>
-                            <span class="break-words">{{ mov.cuenta_nombre }}<template v-if="mov.cliente_id"> · cliente {{ mov.cliente_id }}</template></span>
-                        </span>
-                        <span class="text-right tabular-nums">{{ montoLado(mov.debe) }}</span>
-                        <span class="text-right tabular-nums">{{ montoLado(mov.haber) }}</span>
-                    </div>
-                    <div class="grid grid-cols-[minmax(0,1fr)_6rem_6rem] items-center gap-2 border-t border-(--ax-borde) bg-(--ax-panel) px-3 py-2 text-sm font-semibold">
-                        <span class="flex items-center gap-1">
-                            {{ cuadra(totales) ? 'Cuadra' : 'No cuadra' }}
-                            <UIcon
-                                :name="cuadra(totales) ? 'i-lucide-check' : 'i-lucide-octagon-alert'"
-                                :class="cuadra(totales) ? 'text-success' : 'text-error'"
-                                class="size-4"
-                            />
-                        </span>
-                        <span class="text-right tabular-nums">{{ formatearQuetzales(totales.debe).replace('Q ', '') }}</span>
-                        <span class="text-right tabular-nums">{{ formatearQuetzales(totales.haber).replace('Q ', '') }}</span>
-                    </div>
-                </div>
+                <PartidaMovimientosTabla :movimientos="movimientosTabla" />
             </section>
 
             <section class="flex flex-col gap-1">

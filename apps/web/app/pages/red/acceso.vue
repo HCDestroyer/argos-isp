@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Problem } from '@argosisp/contracts'
-import type { SelectItem } from '@nuxt/ui'
+import type { SelectItem, TableColumn } from '@nuxt/ui'
 
 /**
  * Red de acceso (tablero RedAcceso, decisión 29 del PM): por dónde llega cada cliente,
@@ -149,6 +149,15 @@ function elegirOlt(id: number) {
     oltElegida.value = id
     vistaMovil.value = id === SIN_OLT ? 'vlans' : 'puertos'
 }
+/** Puertos PON como tabla con la fila elegida (auditoría visual del 30 nov 2026, P10). */
+type PuertoFila = NonNullable<typeof olt.value>['puertos'][number]
+const columnasPuertos: TableColumn<PuertoFila>[] = [
+    { accessorKey: 'identificador', header: 'Puerto', meta: { class: { th: 'w-20', td: 'w-20' } } },
+    { id: 'vlans', header: 'VLAN (máx. 2)', meta: { class: { td: 'whitespace-normal' } } },
+    { id: 'clientes', header: 'Clientes', meta: { class: { th: 'w-16 text-end', td: 'w-16 text-end' } } },
+]
+const metaPuertos = metaFilaElegida<PuertoFila>(p => p.id === puertoElegido.value)
+
 function elegirPuerto(id: number) {
     puertoElegido.value = id
     vistaMovil.value = 'vlans'
@@ -337,53 +346,46 @@ function elegirPuerto(id: number) {
                             @click="oltsAbierto = true"
                         />
                     </div>
-                    <div class="grid grid-cols-[5rem_minmax(0,1fr)_4rem] gap-2 bg-(--ax-cabecera-tabla) px-3 py-2 text-xs font-semibold tracking-wide text-muted uppercase">
-                        <span>Puerto</span><span>VLAN (máx. 2)</span><span class="text-end">Clientes</span>
-                    </div>
-                    <ul class="flex flex-col">
-                        <li
-                            v-for="p in olt?.puertos ?? []"
-                            :key="p.id"
-                        >
-                            <UButton
-                                color="neutral"
-                                variant="ghost"
-                                block
-                                class="grid grid-cols-[5rem_minmax(0,1fr)_4rem] items-center gap-2 rounded-none border-s-2 px-3 py-2.5 text-start"
-                                :class="puertoElegido === p.id ? 'border-primary bg-primary/5' : 'border-transparent'"
-                                :aria-pressed="puertoElegido === p.id"
-                                @click="elegirPuerto(p.id)"
-                            >
-                                <span class="font-mono text-sm font-semibold text-highlighted">{{ p.identificador }}</span>
-                                <span class="flex flex-wrap gap-1">
-                                    <UBadge
-                                        v-for="v in vlansDePuerto(p.id)"
-                                        :key="v.id"
-                                        :label="`VLAN ${v.vlan_id}`"
-                                        color="primary"
-                                        variant="soft"
-                                        size="sm"
-                                    />
-                                    <span
-                                        v-if="!vlansDePuerto(p.id).length"
-                                        class="text-xs text-muted"
-                                    >Sin VLAN</span>
-                                </span>
-                                <span class="text-end text-sm font-semibold text-highlighted tabular-nums">{{ formatearEntero(clientesDePuerto(p.id)) }}</span>
-                            </UButton>
-                        </li>
-                        <li
-                            v-if="olt && !olt.puertos.length"
-                            class="p-4"
-                        >
+                    <UTable
+                        :data="olt?.puertos ?? []"
+                        :columns="columnasPuertos"
+                        :meta="metaPuertos"
+                        :ui="{ th: 'px-3 py-2', td: 'px-3 py-2.5' }"
+                        data-prueba="tabla-puertos"
+                        @select="(_e: Event, fila: { original: PuertoFila }) => elegirPuerto(fila.original.id)"
+                    >
+                        <template #identificador-cell="{ row }">
+                            <span class="font-mono text-sm font-semibold text-highlighted">{{ row.original.identificador }}</span>
+                        </template>
+                        <template #vlans-cell="{ row }">
+                            <span class="flex flex-wrap gap-1">
+                                <UBadge
+                                    v-for="v in vlansDePuerto(row.original.id)"
+                                    :key="v.id"
+                                    :label="`VLAN ${v.vlan_id}`"
+                                    color="primary"
+                                    variant="soft"
+                                    size="sm"
+                                />
+                                <span
+                                    v-if="!vlansDePuerto(row.original.id).length"
+                                    class="text-xs text-muted"
+                                >Sin VLAN</span>
+                            </span>
+                        </template>
+                        <template #clientes-cell="{ row }">
+                            <span class="text-sm font-semibold text-highlighted tabular-nums">{{ formatearEntero(clientesDePuerto(row.original.id)) }}</span>
+                        </template>
+                        <template #empty>
                             <UEmpty
+                                v-if="olt"
                                 icon="i-lucide-cable"
                                 title="Sin puertos"
                                 description="Agrega sus puertos PON para ordenar las VLAN."
                                 variant="naked"
                             />
-                        </li>
-                    </ul>
+                        </template>
+                    </UTable>
                 </section>
 
                 <!-- 3 · El camino de cada VLAN. -->

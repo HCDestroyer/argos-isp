@@ -521,85 +521,105 @@ onMounted(async () => {
                         </p>
                     </div>
                     <template v-else>
-                        <div class="hidden grid-cols-[minmax(0,1fr)_minmax(10rem,1.2fr)_5.5rem_2rem] gap-3 bg-(--ax-cabecera-tabla) px-4 py-2 text-xs font-semibold tracking-wide text-muted uppercase md:grid">
-                            <span>OLT en SmartOLT</span>
-                            <span>OLT en Argos</span>
-                            <span>Perfiles</span>
-                            <span />
-                        </div>
+                        <!-- Tabla con semántica (auditoría visual del 30 nov 2026, P10): en el teléfono cada fila se apila. -->
                         <div
-                            v-for="olt in instancia.olts"
-                            :key="olt.id"
-                            class="grid grid-cols-[minmax(0,1fr)_2rem] items-center gap-x-3 gap-y-2 border-t border-(--ax-borde) px-4 py-3 first:border-t-0 md:grid-cols-[minmax(0,1fr)_minmax(10rem,1.2fr)_5.5rem_2rem]"
-                            :class="olt.presente ? '' : 'opacity-80'"
-                            :data-olt="olt.smartolt_olt_id"
+                            role="table"
+                            aria-label="OLT de la instancia"
+                            class="contents"
                         >
-                            <div class="min-w-0">
-                                <p class="truncate font-semibold text-highlighted">
-                                    {{ olt.nombre ?? `OLT ${olt.smartolt_olt_id}` }}
-                                </p>
-                                <p class="truncate text-xs text-muted">
-                                    {{ olt.hardware ?? 'Sin datos' }}<template v-if="olt.ip">
-                                        · <span class="font-mono">{{ olt.ip }}</span>
-                                    </template>
-                                </p>
-                                <UBadge
-                                    v-if="!olt.presente"
-                                    label="Ya no aparece en SmartOLT"
-                                    icon="i-lucide-triangle-alert"
-                                    color="warning"
-                                    variant="subtle"
-                                    size="sm"
-                                    class="mt-1"
-                                />
-                            </div>
-                            <UDropdownMenu
-                                v-if="editable"
-                                :items="menuOlt(olt)"
-                                class="md:order-last"
+                            <div
+                                role="row"
+                                class="hidden grid-cols-[minmax(0,1fr)_minmax(10rem,1.2fr)_5.5rem_2rem] gap-3 bg-(--ax-cabecera-tabla) px-4 py-2 text-xs font-semibold tracking-wide text-muted uppercase md:grid"
                             >
-                                <UButton
-                                    icon="i-lucide-ellipsis"
-                                    color="neutral"
-                                    variant="ghost"
-                                    :aria-label="`Más de ${olt.nombre ?? olt.smartolt_olt_id}`"
-                                />
-                            </UDropdownMenu>
-                            <span
-                                v-else
-                                class="md:order-last"
-                            />
-                            <div class="col-span-2 min-w-0 md:col-span-1">
-                                <USelectMenu
-                                    v-if="puede('smartolt.vincular_olt') && !soloLectura && oltsArgos"
-                                    :model-value="olt.olt?.id"
-                                    :items="itemsLigar(olt)"
-                                    value-key="value"
-                                    :placeholder="'Elegir OLT de Argos'"
-                                    icon="i-lucide-server"
-                                    :color="olt.olt ? 'neutral' : 'warning'"
-                                    :highlight="!olt.olt"
-                                    :disabled="ligando"
-                                    class="w-full min-w-40 max-w-72"
-                                    :data-prueba="`ligar-${olt.smartolt_olt_id}`"
-                                    @update:model-value="v => ligar(olt, typeof v === 'number' ? v : null)"
-                                />
-                                <span
-                                    v-else
-                                    class="text-sm"
-                                    :class="olt.olt ? '' : 'text-muted'"
-                                >{{ olt.olt?.nombre ?? 'Sin ligar' }}</span>
-                                <p
-                                    v-if="ligadasPorNombre.includes(olt.id) && olt.olt"
-                                    class="mt-1 flex items-center gap-1 text-xs text-muted"
-                                >
-                                    <UIcon
-                                        name="i-lucide-link"
-                                        class="size-3"
-                                    />Ligada sola por el nombre
-                                </p>
+                                <span role="columnheader">OLT en SmartOLT</span>
+                                <span role="columnheader">OLT en Argos</span>
+                                <span role="columnheader">Perfiles</span>
+                                <span role="columnheader"><span class="sr-only">Acciones</span></span>
                             </div>
-                            <span class="col-span-2 text-sm text-muted md:col-span-1">{{ textoPerfiles(olt.perfiles.length) }}</span>
+                            <div
+                                v-for="olt in instancia.olts"
+                                :key="olt.id"
+                                class="grid grid-cols-[minmax(0,1fr)_2rem] items-center gap-x-3 gap-y-2 border-t border-(--ax-borde) px-4 py-3 first:border-t-0 md:grid-cols-[minmax(0,1fr)_minmax(10rem,1.2fr)_5.5rem_2rem]"
+                                :class="olt.presente ? '' : 'opacity-80'"
+                                :data-olt="olt.smartolt_olt_id"
+                                role="row"
+                            >
+                                <div
+                                    role="cell"
+                                    class="min-w-0"
+                                >
+                                    <p class="truncate font-semibold text-highlighted">
+                                        {{ olt.nombre ?? `OLT ${olt.smartolt_olt_id}` }}
+                                    </p>
+                                    <p class="truncate text-xs text-muted">
+                                        {{ olt.hardware ?? 'Sin datos' }}<template v-if="olt.ip">
+                                            · <span class="font-mono">{{ olt.ip }}</span>
+                                        </template>
+                                    </p>
+                                    <UBadge
+                                        v-if="!olt.presente"
+                                        label="Ya no aparece en SmartOLT"
+                                        icon="i-lucide-triangle-alert"
+                                        color="warning"
+                                        variant="subtle"
+                                        size="sm"
+                                        class="mt-1"
+                                    />
+                                </div>
+                                <div
+                                    role="cell"
+                                    class="order-2 col-span-2 min-w-0 md:order-none md:col-span-1"
+                                >
+                                    <USelectMenu
+                                        v-if="puede('smartolt.vincular_olt') && !soloLectura && oltsArgos"
+                                        :model-value="olt.olt?.id"
+                                        :items="itemsLigar(olt)"
+                                        value-key="value"
+                                        :placeholder="'Elegir OLT de Argos'"
+                                        icon="i-lucide-server"
+                                        :color="olt.olt ? 'neutral' : 'warning'"
+                                        :highlight="!olt.olt"
+                                        :disabled="ligando"
+                                        class="w-full min-w-40 max-w-72"
+                                        :data-prueba="`ligar-${olt.smartolt_olt_id}`"
+                                        @update:model-value="v => ligar(olt, typeof v === 'number' ? v : null)"
+                                    />
+                                    <span
+                                        v-else
+                                        class="text-sm"
+                                        :class="olt.olt ? '' : 'text-muted'"
+                                    >{{ olt.olt?.nombre ?? 'Sin ligar' }}</span>
+                                    <p
+                                        v-if="ligadasPorNombre.includes(olt.id) && olt.olt"
+                                        class="mt-1 flex items-center gap-1 text-xs text-muted"
+                                    >
+                                        <UIcon
+                                            name="i-lucide-link"
+                                            class="size-3"
+                                        />Ligada sola por el nombre
+                                    </p>
+                                </div>
+                                <span
+                                    role="cell"
+                                    class="order-3 col-span-2 text-sm text-muted md:order-none md:col-span-1"
+                                >{{ textoPerfiles(olt.perfiles.length) }}</span>
+                                <span
+                                    role="cell"
+                                    class="order-1 md:order-none"
+                                >
+                                    <UDropdownMenu
+                                        v-if="editable"
+                                        :items="menuOlt(olt)"
+                                    >
+                                        <UButton
+                                            icon="i-lucide-ellipsis"
+                                            color="neutral"
+                                            variant="ghost"
+                                            :aria-label="`Más de ${olt.nombre ?? olt.smartolt_olt_id}`"
+                                        />
+                                    </UDropdownMenu>
+                                </span>
+                            </div>
                         </div>
                         <p class="border-t border-(--ax-borde) px-4 py-2.5 text-xs text-muted">
                             Traídas de SmartOLT<template v-if="instancia.prueba_ok === false && instancia.olts_sincronizadas_en">

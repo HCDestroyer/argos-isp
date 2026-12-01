@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { Problem } from '@argosisp/contracts'
+import type { TableColumn } from '@nuxt/ui'
+import { h } from 'vue'
 
 /**
  * Configuración › Integraciones › SmartOLT (tableros PendSmartoltLista y PendSmartoltMovil): las
@@ -52,6 +54,20 @@ const visibles = computed(() => {
         .filter(i => filtro.value === 'todas' || (filtro.value === 'compartidas' ? i.compartida : i.prueba_ok === false))
         .filter(i => !texto || normalizarBusqueda(`${i.nombre} ${i.url}`).includes(texto))
 })
+
+/** Lista de instancias como tabla (auditoría visual del 30 nov 2026, P10); en el teléfono, una columna. */
+const columnas: TableColumn<InstanciaSmartOlt>[] = [
+    { id: 'instancia', header: 'Instancia', meta: { class: { td: 'whitespace-normal' } } },
+    { id: 'empresas', header: 'Empresas', meta: SOLO_ESCRITORIO },
+    { id: 'estado', header: 'Estado', meta: SOLO_ESCRITORIO },
+    { id: 'olt', header: 'OLT', meta: SOLO_ESCRITORIO },
+    { id: 'prueba', header: 'Última prueba', meta: SOLO_ESCRITORIO },
+    { id: 'ir', header: () => h('span', { class: 'sr-only' }, 'Abrir'), meta: { class: { th: 'w-0', td: 'w-0' } } },
+]
+
+function abrirInstancia(_evento: Event, fila: { original: InstanciaSmartOlt }) {
+    void navigateTo(`/configuracion/integraciones/smartolt/${fila.original.id}`)
+}
 
 function oltsDe(i: InstanciaSmartOlt): string {
     return i.olts_sincronizadas_en || i.olts.length ? String(i.olts.length) : '—'
@@ -192,59 +208,85 @@ onMounted(cargar)
                     Cada instancia es una cuenta de SmartOLT (un subdominio). Una puede ser <b>compartida</b> entre empresas y solo la administra quien tiene acceso a todas. Wi-Fi y PPPoE de la ONU no se configuran aquí: eso lo hace el <b>ACS</b>.
                 </template>
             </UAlert>
-            <div class="flex flex-col overflow-hidden rounded-xl border border-(--ax-borde)">
-                <div class="hidden grid-cols-[2.5rem_minmax(0,1.25fr)_minmax(0,1.1fr)_9rem_4.5rem_7.5rem_1.25rem] gap-3 bg-(--ax-cabecera-tabla) px-4 py-2 text-xs font-semibold tracking-wide text-muted uppercase lg:grid">
-                    <span />
-                    <span>Instancia</span>
-                    <span>Empresas</span>
-                    <span>Estado</span>
-                    <span>OLT</span>
-                    <span>Última prueba</span>
-                    <span />
-                </div>
-                <ULink
-                    v-for="i in visibles"
-                    :key="i.id"
-                    :to="`/configuracion/integraciones/smartolt/${i.id}`"
-                    class="grid grid-cols-[2.5rem_minmax(0,1fr)_1.25rem] items-center gap-x-3 gap-y-1 border-t border-(--ax-borde) px-4 py-3 first:border-t-0 hover:bg-(--ax-fila-hover) lg:grid-cols-[2.5rem_minmax(0,1.25fr)_minmax(0,1.1fr)_9rem_4.5rem_7.5rem_1.25rem]"
-                    :data-instancia="i.id"
-                >
-                    <span
-                        class="pastilla-icono pastilla-tono"
-                        :class="i.prueba_ok === false ? 'tono-error' : i.prueba_ok ? 'tono-exito' : 'tono-neutro'"
+            <UTable
+                :data="visibles"
+                :columns="columnas"
+                class="overflow-hidden rounded-xl ring ring-(--ax-borde)"
+                :ui="{ td: 'py-3' }"
+                data-prueba="tabla-instancias"
+                @select="abrirInstancia"
+            >
+                <template #instancia-cell="{ row: { original: i } }">
+                    <div
+                        class="flex min-w-0 items-start gap-3"
+                        :data-instancia="i.id"
                     >
-                        <UIcon
-                            name="i-lucide-server"
-                            class="size-4.5"
-                        />
-                    </span>
-                    <div class="min-w-0">
-                        <p class="truncate font-semibold text-highlighted">
-                            {{ i.nombre }}
-                        </p>
-                        <p class="truncate font-mono text-xs text-muted">
-                            {{ hostDe(i.url) }}
-                        </p>
-                    </div>
-                    <UIcon
-                        name="i-lucide-chevron-right"
-                        class="size-4 text-dimmed lg:order-last"
-                    />
-                    <div class="col-start-2 min-w-0 lg:col-start-auto">
-                        <UBadge
-                            v-if="i.compartida"
-                            label="Compartida"
-                            icon="i-lucide-globe"
-                            color="info"
-                            variant="subtle"
-                            size="sm"
-                        />
                         <span
-                            v-else
-                            class="truncate text-sm"
-                        >{{ nombre(i.empresa_id) }}</span>
+                            class="pastilla-icono pastilla-tono shrink-0"
+                            :class="i.prueba_ok === false ? 'tono-error' : i.prueba_ok ? 'tono-exito' : 'tono-neutro'"
+                        >
+                            <UIcon
+                                name="i-lucide-server"
+                                class="size-4.5"
+                            />
+                        </span>
+                        <div class="flex min-w-0 flex-col gap-1">
+                            <ULink
+                                :to="`/configuracion/integraciones/smartolt/${i.id}`"
+                                class="truncate font-semibold text-highlighted hover:text-primary"
+                            >
+                                {{ i.nombre }}
+                            </ULink>
+                            <span class="truncate font-mono text-xs text-muted">{{ hostDe(i.url) }}</span>
+                            <!-- Teléfono: lo de las otras columnas, debajo del nombre. -->
+                            <span class="flex flex-wrap items-center gap-2 lg:hidden">
+                                <UBadge
+                                    v-if="i.compartida"
+                                    label="Compartida"
+                                    icon="i-lucide-globe"
+                                    color="info"
+                                    variant="subtle"
+                                    size="sm"
+                                />
+                                <span
+                                    v-else
+                                    class="text-sm"
+                                >{{ nombre(i.empresa_id) }}</span>
+                                <UBadge
+                                    :label="estadoInstancia(i).etiqueta"
+                                    :icon="estadoInstancia(i).icono"
+                                    :color="estadoInstancia(i).color"
+                                    variant="subtle"
+                                    size="sm"
+                                />
+                                <span
+                                    v-if="!i.activo"
+                                    class="inline-flex items-center gap-1 text-xs text-muted"
+                                ><UIcon
+                                    name="i-lucide-power"
+                                    class="size-3"
+                                />Apagada</span>
+                            </span>
+                            <span class="text-sm lg:hidden"><b class="tabular-nums">{{ oltsDe(i) }}</b> <span class="text-muted">OLT · {{ i.probado_en ? formatearFechaHora(i.probado_en) : 'Nunca probada' }}</span></span>
+                        </div>
                     </div>
-                    <div class="col-start-2 flex flex-wrap items-center gap-x-2 lg:col-start-auto lg:flex-col lg:items-start">
+                </template>
+                <template #empresas-cell="{ row: { original: i } }">
+                    <UBadge
+                        v-if="i.compartida"
+                        label="Compartida"
+                        icon="i-lucide-globe"
+                        color="info"
+                        variant="subtle"
+                        size="sm"
+                    />
+                    <span
+                        v-else
+                        class="text-sm"
+                    >{{ nombre(i.empresa_id) }}</span>
+                </template>
+                <template #estado-cell="{ row: { original: i } }">
+                    <div class="flex flex-col items-start gap-1">
                         <UBadge
                             :label="estadoInstancia(i).etiqueta"
                             :icon="estadoInstancia(i).icono"
@@ -261,16 +303,27 @@ onMounted(cargar)
                             class="size-3"
                         />Apagada</span>
                     </div>
-                    <span class="col-start-2 text-sm lg:col-start-auto"><b class="tabular-nums">{{ oltsDe(i) }}</b> <span class="text-muted">OLT</span></span>
-                    <span class="col-start-2 text-sm text-muted lg:col-start-auto">{{ i.probado_en ? formatearFechaHora(i.probado_en) : 'Nunca' }}</span>
-                </ULink>
-                <p
-                    v-if="!visibles.length"
-                    class="px-4 py-6 text-center text-sm text-muted"
-                >
-                    Ninguna instancia con ese filtro.
-                </p>
-            </div>
+                </template>
+                <template #olt-cell="{ row: { original: i } }">
+                    <b class="tabular-nums">{{ oltsDe(i) }}</b>
+                </template>
+                <template #prueba-cell="{ row: { original: i } }">
+                    <span class="text-muted">{{ i.probado_en ? formatearFechaHora(i.probado_en) : 'Nunca' }}</span>
+                </template>
+                <template #ir-cell>
+                    <UIcon
+                        name="i-lucide-chevron-right"
+                        class="size-4 text-dimmed"
+                    />
+                </template>
+                <template #empty>
+                    <UEmpty
+                        icon="i-lucide-search-x"
+                        title="Ninguna instancia con ese filtro."
+                        variant="naked"
+                    />
+                </template>
+            </UTable>
         </template>
     </section>
 </template>
