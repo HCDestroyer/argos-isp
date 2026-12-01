@@ -240,7 +240,7 @@ const canales = computed<{ id: Canal, titulo: string, detalle: string, icono: st
                         }"
                         data-prueba="pestanas-notificaciones"
                     />
-                    <div class="flex items-center gap-2">
+                    <div class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                         <UBadge
                             v-if="origen"
                             :label="origen.etiqueta"
@@ -254,7 +254,7 @@ const canales = computed<{ id: Canal, titulo: string, detalle: string, icono: st
                             :items="itemsAmbito"
                             icon="i-lucide-building"
                             aria-label="Configuración de"
-                            class="w-48"
+                            class="w-48 max-w-full"
                             data-prueba="ambito-notificaciones"
                         />
                     </div>
