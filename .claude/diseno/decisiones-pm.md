@@ -223,3 +223,169 @@ El PM aprobó los tableros `B11*` y las 10 recomendaciones tal como se propusier
 8. El recibo trae la descripción y el monto de cada factura que paga.
 9. Pie del recibo aprobado; queda para revisión del contador.
 10. Al marcar una caja sin factura se sugiere «Solo estas personas» con la cajera ya puesta.
+
+## SmartOLT: traer configuración (v2, aprobada por el PM, 1 dic 2026)
+
+**v2 (30 nov 2026).** El PM vio la v1 y dijo: «setup de SmartOLT semiaprobado, podemos mejorarlo aún más». La v2 se queda con las 6 recomendaciones de la v1 (abajo, «Por decidir»: VLAN nueva apagada por defecto, ligar conservando los datos de Argos, plan nuevo con precio obligatorio y limitada 1 Mbps / 512 kbps, empresa activa, ONU y servicios en etapa 2, entrada solo desde la cuenta y Red vacía) y se redibuja con el sistema visual aprobado (`auditoria-2026-11-30.md`): paleta viva (información en celeste), pestañas segmentadas, alertas con barra, un solo nivel de tarjeta (paneles grises sin borde dentro de la isla) y la regla de confirmación de 4 niveles. Mismo generador (`generadores/smartolt_importar.py`) y mismos tableros `PlanSmartoltImportar*`; imágenes nuevas en `capturas/smartolt-importar/v2/` (claro y oscuro, 1280 y 390). Las de la v1 quedan en `capturas/smartolt-importar/` para comparar.
+
+Qué cambió frente a la v1:
+
+- **Menos clics con «Usar lo recomendado».** El paso 1 («Comparar») termina con dos caminos: **Usar lo recomendado** (va directo al resumen con todas las sugerencias aplicadas; en la columna de pasos, Red y Planes salen como «Lo recomendado · cambiar») y **Revisar uno por uno** (pasos 2 y 3). Lo que necesita un dato tuyo no se inventa: el plan nuevo (pide precio) y las VLAN nuevas (escriben en el router) quedan en «Te falta decidir · opcional» dentro del resumen y, si no decides, se omiten. Con lo recomendado no se escribe en ningún router.
+- **Comparación más clara.** Una fila por categoría (OLT, Puertos PON, VLAN, Zonas, Planes) con una barra de avance de colores (ya en Argos, nuevo en SmartOLT, distinto, no aplica), la frase simple («2 nuevas, 1 ya ligada, 1 distinta») y lo que hará lo recomendado en esa categoría. Abajo: lo que solo está en Argos (no se toca), los ocultos porque los omitiste siempre y las ONU (etapa 2).
+- **Planes como tabla de emparejamiento.** Cada par de perfiles de SmartOLT (bajada · subida, con el preset que los usa) frente al plan de Argos, con la **confianza** a la vista: *Exacto* (misma velocidad), *Parecido* (hasta 5 %: «102.5 Mbps en SmartOLT · 100 en Argos») y *Sin pareja*. Para una velocidad sin plan, «Crear plan» con **precio sugerido** desde tus planes de velocidad parecida («Usar Q 450.00: como Fibra 100, Q 300, y Empresarial 200, Q 650»). El precio sigue siendo obligatorio: el campo queda vacío hasta que lo aceptas o lo escribes.
+- **Antes y después por OLT.** El resumen tiene dos pestañas: «Qué cambia» (Se crea · Se liga · Se omite, en paneles) y «Cómo queda cada OLT» (Hoy en Argos → Al terminar, con lo nuevo marcado y cuántas ONU esperan la etapa 2).
+- **El resumen es la confirmación** (nivel 1 de la regla: sale a otro sistema, pero la pantalla ya es el resumen, como en «Anular factura»): el botón dice el verbo y el número, «Traer 20 cambios». Sin ventana extra.
+- **Guardar y retomar.** «Guardar y salir» en todos los pasos. En la cuenta aparece «Tienes una traída a medias · guardada ayer 17:40 por Ana Castillo · iba en Planes» con Retomar y Descartar. Al retomar se lee SmartOLT otra vez; si algo cambió, el paso 1 lo dice («Desde entonces SmartOLT tiene 1 OLT nueva») y las elecciones se conservan donde sigan valiendo.
+- **Omitir esta vez u omitir siempre.** El «⋯» de cada fila: «Omitir esta vez» (se vuelve a sugerir) u «Omitir siempre» (no se vuelve a sugerir). En la cuenta, «Omitidos siempre (2) · volver a sugerir».
+- **Deshacer lo creado en esta traída**, mientras nada se use. El resultado lo explica en dos paneles. **Se deshace:** lo creado (OLT, puertos, zonas, planes; una VLAN creada en un router se quita del router si ningún PPPoE la usa) y las ligaduras y perfiles, que se sueltan. **No se deshace:** lo que ya se usó (un plan, puerto u OLT con un servicio, una zona con un cliente), lo que ya estaba en Argos, la auditoría (queda que se trajo y que se deshizo) y nada en SmartOLT (nunca se escribió). Confirmación nivel 1 con resumen («Deshacer 18 cambios», botón rojo). En la cuenta, cada traída dice si aún se puede deshacer o por qué ya no («Ya no: Fibra 25 tiene 38 servicios»).
+- **Etapa 2 al final**, sin construirla: «Siguiente paso · opcional · Etapa 2: ONU y servicios» con «Próximamente» y el número de ONU (sale de `onus_count` de los puertos, sin llamadas extra).
+- **Teléfono:** un paso por pantalla completa, barra de progreso arriba y la acción fija abajo (paso 1: «Usar lo recomendado» y «Revisar uno por uno»; paso 4: «Traer 20 cambios» y «Guardar y salir»).
+- Lenguaje: «Coincide / Solo en SmartOLT / Distinto» pasa a «Ya en Argos / Nueva / Distinta»; los 5 pasos son Comparar, Red, Planes, Revisar y Resultado.
+
+Revisado contra la API de SmartOLT (`openapi.json` «SmartOLT API 1.0», leído otra vez el 30 nov 2026), para no prometer lo que no da:
+
+- SmartOLT **no tiene fechas de cambio** ni «qué cambió desde»: el aviso al retomar lo calcula Argos comparando la lectura nueva con la guardada (huella por elemento).
+- **No da precios** ni velocidad limitada: el precio sugerido sale de los planes de Argos, nunca de SmartOLT.
+- Un perfil de velocidad tiene una sola velocidad y dirección (`speed`, `direction`, `type`); el par bajada · subida de cada plan sale de los presets de autorización (`applies.download_speed_name` / `upload_speed_name`). La API **no crea ni edita presets** (solo la web de SmartOLT).
+- `get_authorization_presets` **filtra por las restricciones de zona y VLAN del token**: si el token está restringido, lo que queda fuera no se ve. El paso 1 debe decirlo cuando la cuenta tenga un token restringido (pedido 11).
+- La lectura cuesta 3 + 3 llamadas por OLT (15 con 4 OLT) de las 1,000 por hora; retomar vuelve a leer. `get_olts` nunca como latido.
+- En SmartOLT no se escribe nada (existen `add_zone`, `add_vlan`, `add_odb`, pero el asistente no los usa): por eso deshacer nunca toca SmartOLT.
+
+Pedidos nuevos a la API (A6, con A1 para red de acceso y planes), además de los 6 de la v1:
+
+7. **Recomendado y resumen por categoría:** la lectura (`GET …/instancias/:id/configuracion`) devuelve por elemento `recomendado { accion, destino_id?, motivo, requiere_dato? (precio, router) }` y por categoría `{ total, ya, nuevas, distintas, no_aplica, frase }`; en planes, `confianza (exacto | parecido | sin_pareja)`, `diferencia_pct` y `precio_sugerido { monto, desde_planes[] }`.
+8. **Simular antes de traer:** `POST …/instancias/:id/traer/simular` (mismo cuerpo que `traer`, no guarda) → «Se crea / Se liga / Se omite», lo que falta decidir y la vista por OLT (hoy → al terminar, ONU que esperan). Así el panel no copia reglas.
+9. **Borrador guardado:** `GET`, `PUT` (con `version`, 409) y `DELETE /integraciones/smartolt/instancias/:id/borrador` con `paso`, `elecciones[]`, `lectura_id`, `huella`, `guardado_por` y `guardado_en`. Uno por cuenta, en Postgres (nada en memoria; varias instancias de la API). Al retomar, la lectura nueva marca `cambio_desde_borrador` por elemento.
+10. **Omitir siempre:** tabla `integraciones.smartolt_omitidos (instancia_id, tipo, smartolt_id, omitido_por, omitido_en)`; `POST` y `DELETE …/instancias/:id/omitidos`; la lectura los cuenta aparte (`ocultos`). Auditado (permiso `smartolt.traer_configuracion`).
+11. **Token restringido:** la lectura avisa `token_restringido: true` cuando SmartOLT filtró presets por zona o VLAN, para mostrarlo en el paso 1.
+12. **Deshacer:** `GET /integraciones/smartolt/instancias/:id/traidas` (historial), `POST …/traidas/:id/deshacer/simular` (por elemento `deshacible` y `motivo`: «plan con 38 servicios») y `POST …/traidas/:id/deshacer` con `Idempotency-Key`. Cada elemento pasa por su acción de dominio: eliminar solo sin historial (`contratos/eliminar.md`), desligar (`smartolt.vincular_olt` con `null`, `core.ids_externos`) y quitar del router una VLAN creada por la traída si ningún servidor PPPoE la usa (comando a RouterOS en `audit.red`). Lo que se empezó a usar mientras tanto se queda y la respuesta lo dice. Permiso nuevo `smartolt.deshacer_traida`; evento `red_acceso.cambiada` (accion `eliminada`) y `catalogo.cambiado` como ya existen.
+
+### Preguntas nuevas de la v2 (cada una con su recomendación)
+
+1. **¿Hasta cuándo se puede deshacer una traída?** Recomendación: sin plazo de días, mientras nada de lo creado se use y solo la última traída de esa cuenta (deshacer una vieja encima de otra más nueva confunde).
+2. **Con «Usar lo recomendado», lo que pide un dato (precio del plan nuevo, router de la VLAN nueva), ¿bloquea o se omite?** Recomendación: no bloquea; queda en «Te falta decidir · opcional» del resumen y, si no se decide, se omite esta vez.
+3. **Precio sugerido del plan nuevo: ¿botón «Usar Q 450.00» o ya escrito en el campo?** Recomendación: botón; el campo queda vacío y el precio sigue obligatorio, así nadie crea un plan con un precio que no miró.
+4. **Traída a medias: ¿una por cuenta (la ve cualquiera con permiso) o una por persona?** Recomendación: una por cuenta, diciendo quién la guardó, para que dos personas no traigan lo mismo a la vez.
+
+### v1 (base de la v2)
+
+
+Pedido del PM (30 nov 2026): «lo de SmartOLT debería permitir copiar la configuración que ya tiene allí; por ejemplo, si no tengo OLTs en Argos o no coinciden, puedo elegir replicar la configuración de SmartOLT a Argos, con un setup paso a paso donde se elige qué sí y qué no se quiere replicar, además de los perfiles de velocidad también según los planes». Generador `generadores/smartolt_importar.py`, página «SmartOLT: traer configuración (pendiente de aprobación)» de `canvas.json`, imágenes en `capturas/smartolt-importar/` (claro y oscuro, 1280 y 390).
+
+Lo que se propone (todo por cuenta de SmartOLT y empresa activa):
+
+- **Por dónde se entra** (`PlanSmartoltImportarEntrada`, `PlanSmartoltImportarEntradaRed`): en la cuenta de SmartOLT (Ajustes › Integraciones), un aviso «2 OLT nuevas, 1 sin ligar, 8 puertos y 2 zonas de esta cuenta no están en Argos» con «Traer configuración»; y en Red › Red de acceso › OLT vacía, «Traer de SmartOLT» junto a «Agregar a mano» (sin cuenta de SmartOLT ese botón no aparece).
+- **Asistente en página, 5 pasos** (escritorio: pasos a la izquierda con la lectura de SmartOLT y «Nada se borra»; teléfono: una pantalla por paso con la barra de progreso y la acción fija abajo, `PlanSmartoltImportarMovil`):
+  1. **Ver qué hay** (`PlanSmartoltImportarVer`): cuenta y empresa arriba; cuatro contadores (Coinciden, Solo en SmartOLT, Distintos, Solo en Argos: «no se tocan») y pestañas OLT, Puertos PON, VLAN, Zonas y Velocidades con «En SmartOLT → En Argos → Estado» y la diferencia escrita («Modelo: ZTE C320 en SmartOLT · ZTE C300 en Argos»). Una OLT con la suscripción vencida en SmartOLT lo dice. Las ONU solo se cuentan («1,284 ONU: no se traen aquí»). Solo lectura. Error 403 y límite de SmartOLT (429, «se puede leer otra vez a las 10:00») sin números inventados.
+  2. **Elegir qué traer** (`PlanSmartoltImportarElegir`): casilla por elemento y por grupo (OLT, cada OLT con sus puertos), «Sugerido» y «Quitar todo»; en cada fila «Ligar / Crear nueva / Omitir» y, al ligar, a qué elemento de Argos (sugerido resaltado). Lo que ya coincide queda marcado y apagado («nada que hacer»). Las VLAN piden **su router** (en Argos una VLAN vive en el router del PPPoE, no en la OLT): si ya está en el router se liga como «adoptada»; si no, se crea en el router con su interfaz y lo avisa en ámbar. Las VLAN de IPTV y gestión salen apagadas («Argos solo guarda las VLAN de internet»). Los puertos sin marco (`1/1`) se sugieren ligados al de Argos con marco (`0/1/1`).
+  3. **Velocidades y planes** (`PlanSmartoltImportarPlanes`): cada plan de Argos con su perfil de bajada y de subida de SmartOLT sugerido por velocidad (hasta 5 % de diferencia: «100M» son 102.5 Mbps) y con qué perfil de autorización (preset) se autoriza la ONU en cada OLT («Residencial 100M · 2 de 3 OLT»; la que no tiene, usa su perfil por defecto). Un plan sin perfil parecido lo dice y se elige a mano o queda sin perfil. Pestaña «Velocidades sin plan»: «Crear plan» desde el perfil (nombre, **precio obligatorio** porque SmartOLT no lo tiene, velocidades del perfil y la limitada sugerida) o «Dejar sin plan». Los perfiles de IPTV no se ofrecen. «?» explica cómo se empareja.
+  4. **Revisar y confirmar** (`PlanSmartoltImportarConfirmar`): tres columnas «Se crea en Argos», «Se liga» y «Se omite» con el porqué; aviso de lo único que se escribe en un equipo (la VLAN nueva en el MikroTik, sin cortar sesiones) y «Nada se borra. Ni en SmartOLT (no se escribe nada allí) ni en Argos». Botón «Traer configuración». Si algo cambió desde la lectura: 409 «No se guardó nada · Leer otra vez» y las elecciones se conservan donde sigan valiendo.
+  5. **Resultado** (`PlanSmartoltImportarResultado`): en curso (sigue en segundo plano), con fallos (Hecho, Falló, Omitido; cada fallo con su causa y su arreglo: «Reintentar» o «Cambiar nombre»; «Reintentar lo que falló») y todo bien. Se puede repetir cuando se quiera: lo ya traído sale como «Coincide» y no se duplica.
+
+Lo que dice la API real de SmartOLT (`openapi.json`, oct 2026) y Argos ya usa o no:
+
+- Hoy Argos solo lee `get_olts` (nombre, hardware, IP) y las ONU; liga solas las OLT del mismo nombre al probar. Guarda el preset por OLT y plan (`integraciones.equipos_perfiles`).
+- SmartOLT da además: puertos PON por OLT (`get_olt_pon_ports_details`: board, port, tipo, ONU), VLAN por OLT (`get_vlans`: número, descripción, `scope` internet/iptv/mgmt), zonas (`get_zones`), perfiles de velocidad (`get_speed_profiles`: nombre, kbps, `direction` upload/download, `type` internet/iptv) y presets de autorización por OLT (`get_authorization_presets`: VLAN, zona, nombres de los perfiles de subida y bajada). Los presets solo se editan en la web de SmartOLT. Límite: 1,000 llamadas por hora; `get_olts` nunca como latido.
+- SmartOLT **no da** precios de plan ni velocidad limitada (por eso el precio se pide). Argos **no puede guardar**: VLAN sin router, VLAN de IPTV o gestión, el perfil de velocidad de SmartOLT de cada plan ni la marca de suscripción vencida (pedidos abajo).
+
+### Pedidos a la API (A6, con A1 para red de acceso y planes)
+
+1. `GET /integraciones/smartolt/instancias/:id/configuracion` (lectura comparada, permiso nuevo `smartolt.traer_configuracion`): lee `get_olts`, y por OLT `get_olt_pon_ports_details`, `get_vlans` y `get_authorization_presets`, más `get_zones` y `get_speed_profiles` (3 + 3 por OLT llamadas, solo a pedido, nunca en sondeo). Devuelve por elemento lo de SmartOLT y `argos { estado: coincide | solo_smartolt | distinto | solo_argos, id, diferencias[] }`, la sugerencia (ligar a cuál, crear, omitir y por qué), `lectura_id`, `huella`, `leido_en` y llamadas usadas. 403 y 429 (con `retry_after`) como `problem+json`, sin datos parciales.
+2. `POST /integraciones/smartolt/instancias/:id/traer` con `lectura_id` + `huella`, `elementos[] { tipo (olt, puerto_pon, vlan, zona, plan_perfil, plan_nuevo), smartolt_id, accion (ligar, crear, omitir), destino_id?, router_id?, interfaz_padre?, plan? { nombre, precio, bajada_limitada_kbps, subida_limitada_kbps } }`, `empresa_id` y `Idempotency-Key` → `202 { traida_id }`; `GET /integraciones/smartolt/traidas/:id` (estado, `hecho[]`, `fallido[] { causa, reintentable, problema }`, `omitido[]`) y `POST …/traidas/:id/reintentar` (solo lo fallido). 409 `smartolt_cambio` si la huella ya no coincide. Cada elemento pasa por la acción de dominio que ya existe (`olts.crear`, puertos PON, `vlans.crear`, `red_acceso.adoptar`, `CrearZona`, `CrearPlan`, `smartolt.vincular_olt`, perfiles de la instancia), con su auditoría y su evento; un fallo no deshace lo demás.
+3. Idempotencia por origen: `core.ids_externos` con `sistema = smartolt:<instancia_id>` y `entidad_tipo` olt, puerto_pon, vlan, zona y plan; repetir no duplica y lo ya traído sale como `coincide`.
+4. Nueva tabla de perfiles de velocidad por plan e instancia (`perfil_bajada_id`, `perfil_subida_id`, con sus nombres y kbps al leer), para que al cambiar de plan Argos pueda cambiar los perfiles de la ONU (`update_onu_speed_profiles`). Hoy solo se guarda el preset por OLT y plan.
+5. `listarOlts` debe traer `subscription_expired` y guardarlo en `smartolt_olts`, para avisarlo en la cuenta y en el asistente.
+6. Puertos: el identificador de Argos se arma con el marco que ya usa esa OLT (`0/1/3`) cuando SmartOLT lo da sin él (`1/3`); la comparación ignora el marco 0.
+
+### Por decidir (cada una con su recomendación)
+
+1. **VLAN que el router no tiene.** El asistente puede crearla en el MikroTik (sin cortar sesiones) o solo ligar las que ya existen. Recomendación: permitir crearla, pero apagada de fábrica, con el router y la interfaz elegidos a mano y el aviso en ámbar; Argos nunca la inventa.
+2. **Algo distinto (otro nombre o modelo).** Recomendación: ligar y que Argos conserve sus datos; la diferencia se muestra, no se copia.
+3. **Plan nuevo desde un perfil.** SmartOLT no tiene precio ni velocidad limitada. Recomendación: precio obligatorio en el asistente; limitada sugerida (la de tus planes de fibra, 1 Mbps / 512 kbps), editable; el plan vale para todos los routers de la empresa.
+4. **Cuenta compartida entre empresas.** Recomendación: lo nuevo se crea en la empresa activa; solo quien tiene acceso a todas puede elegir «compartido».
+5. **ONU y servicios.** Recomendación: no en este asistente; una segunda etapa aparte que empareje ONU con servicios por serie e id externo (son miles de filas).
+6. **Dónde se entra.** Recomendación: botón y aviso en la cuenta de SmartOLT y en Red › OLT vacía; sin avisos automáticos (SmartOLT pide no consultar en sondeo: se ve al «Probar conexión»).
+## Factura, servicio y empresa (aprobada por el PM, 30 nov 2026)
+
+Propuesta del 30 nov 2026 a tres pedidos del PM: estados y acciones de la factura (4), «Nueva factura» y promesa desde el servicio (5) y la empresa en un solo lugar (2). **Nada de esto es regla hasta que el PM lo apruebe.** Generador `generadores/factura_servicio_empresa.py`. Página «Factura, servicio y empresa: propuesta (pendiente de aprobación)» de `canvas.json`. Imágenes claras y oscuras, en 1280 y 390, en `capturas/factura-servicio-empresa/`.
+
+Lo que se propone:
+
+- **Dos estados en cada factura** (`PlanFacturaEstados`, `PlanFacturaEstadosMovil`).
+  - Cada factura muestra dos etiquetas. **Cobro**: Pendiente, Vencida · N días, Abonada · falta Q…, Pagada, Pagada · Recibo #N, Acreditada · NC #N, Anulada, Castigada. **SAT**: Certificada, Se certifica al cobrar, Certificando…, Reintentando sola, Rechazada por la SAT, En contingencia, Anulación en proceso, Anulada en la SAT, No va a la SAT y Sin factura electrónica.
+  - La etiqueta de la SAT se ve gris cuando todo está bien y solo se pinta cuando hay que hacer algo.
+  - En la lista son dos columnas, con la pestaña nueva «SAT por resolver» y el filtro «SAT».
+  - La vista rápida de una factura rechazada da el motivo de la SAT y dos pasos: «Corregir el NIT» y «Reintentar».
+  - La tabla «Estados de una factura» dice, para el equipo, de qué campo de la API sale cada etiqueta (`estado`, `fel_estado`, `fel_accion`, `no_fiscal`, `fel_modo`).
+- **Barra de acciones de la factura** (`PlanFacturaAcciones` y su `*Movil`).
+  - Los botones dependen de cómo está la factura:
+    - vencida y certificada: Cobrar Q…, Imprimir y Enviar;
+    - pagada: Imprimir y Enviar;
+    - rechazada: «Reintentar en la SAT», «Imprimir aviso» y el aviso con «Corregir NIT»;
+    - pagada con recibo: Imprimir recibo y Enviar recibo;
+    - anulada: solo Imprimir, con el motivo y quién la anuló.
+  - «Más» agrupa Corregir (Nota de crédito, Sustituir), Documento (XML, historial, comprobante) y Cuidado (Anular factura).
+  - Lo que no se puede hacer no sale en la barra. En «Más» y en la tarjeta «Qué se puede hacer y por qué» aparece gris, con el motivo («ya está pagada», «tiene un pago: usa Anular», «en la SAT hasta el 31 dic»).
+  - Lo que el rol no permite no aparece: un cajero ve Cobrar, Imprimir y Enviar.
+- **«Anular factura» guiado** (`PlanFacturaAnular` y su `*Movil`): panel lateral en 3 pasos.
+  - **1. Motivo:** se elige de una lista y se explica. Si solo está mal el NIT o el nombre, el panel sugiere «Sustituir».
+  - **2. El pago** (solo si tiene pagos): muestra el pago completo y a qué facturas fue. Hay tres salidas:
+    - **dejarlo como saldo a favor del cliente** (recomendada: la caja no cambia y se aplica sola a su próxima factura);
+    - **pasarlo a otra factura** del mismo cliente y empresa;
+    - **devolver el dinero: anular el pago**. Avisa qué otras facturas vuelven a quedar pendientes y pide marcar «Entiendo».
+  - **3. Revisar:** resumen de lo que pasará con el pago, la SAT, el libro, el servicio y el cliente. El botón rojo «Anular factura» es la confirmación. No hay ventana extra.
+  - **Hecho:** cada parte con su estado. La SAT queda «esperando confirmación».
+  - **Fuera del plazo de la SAT:** en el mismo flujo se hace una nota de crédito por el total («Anular con nota de crédito»).
+  - **Ya no se puede** (fuera de la ventana de notas): se explica por qué y hay un botón «Pasar a contabilidad».
+- **Barra del servicio** (`PlanServicioAcciones`, `PlanServicioAccionesMovil`).
+  - Botones: **Cobrar Q…** (si debe; con el servicio suspendido dice «y reactivar»), **Nueva factura** y **Promesa de pago**. Sin nada vencido, la promesa se ve gris con «No tiene nada vencido».
+  - **Nueva factura es la mensualidad del servicio.** Abre un panel lateral con los periodos (ya emitida, la que toca, futuros para adelantar), el desglose (plan, adicionales), el vencimiento, el corte y el saldo a favor que se aplica. El botón dice «Emitir diciembre · Q 325.00».
+  - «Otro cargo» (el cargo suelto de hoy) queda en el pie del panel y en «Más».
+  - La promesa es una ventana corta: qué cubre (todo lo vencido), fecha con atajos (3, 5 o 7 días) y el resultado de la simulación antes de confirmar.
+  - «Más» agrupa Facturar (Otro cargo, Varios meses o adelantado, Pausa sin cobro), Servicio (Cambiar plan, Suspender, Limitar…) y Cuidado (Cambiar empresa, Retirar). «Cambiar plan» y «Suspender» dejan la barra: Cambiar plan sigue en la tarjeta Plan y precio.
+  - Teléfono: barra con ⋯, Factura, Promesa y «Cobrar Q 250».
+- **Empresa en un solo lugar** (`PlanEmpresaConfig`, `PlanEmpresaConfigMovil`).
+  - En Ajustes, el grupo «Empresa y fiscal» tiene una sola entrada, **«Empresas»**. Cada empresa abre una página con su avance («Lista para facturar · 7 de 8» y «Completar lo que falta») y 8 secciones con su estado (✓, falta u opcional): Datos y marca, Contacto y cómo pagar, Régimen e impuestos, Frases de la factura, Establecimientos, Factura electrónica, Cuentas bancarias y Cajas y efectivo.
+  - Cuentas bancarias y Cajas y efectivo pasan a ser secciones de la empresa: son por empresa. Lo que es de todas las empresas se queda en «Facturación y cobro»: plantillas, conceptos, reglas, bancos de origen y proveedores de cobro. El buscador de Ajustes sigue encontrando cada sección.
+  - **Agente de retención del IVA:** interruptor en Régimen e impuestos. Explica lo que Argos hace solo:
+    - agrega la frase tipo 2 «Agente de Retención del IVA»;
+    - agrega «Retenciones de IVA» cada mes al calendario fiscal;
+    - aplica desde la fecha de la resolución; lo emitido antes no cambia.
+  - Al guardarlo, una ventana pide la fecha de la resolución («Desde») y el número de resolución, que es opcional. En «Frases de la factura», la tipo 2 sale con «Se agregó sola». Que los clientes le retengan IVA a la empresa no es una marca de la empresa: se marca en cada cliente.
+  - **Empresa nueva:** asistente con los mismos 8 pasos y su avance (Atrás, «Lo completo después», «Guardar y seguir»). Lo hecho queda guardado y la empresa dice qué le falta.
+
+Pedidos a la API (A3 billing/fiscal; A1 empresas):
+
+1. **Acciones de la factura:** que `FacturaDetalle` traiga `acciones[]`, cada una con `permitida` y `motivo` (código y texto), más `anulable_hasta` (el plazo de la SAT) y `nota_hasta` (la ventana de notas). Así el panel no copia las reglas del backend.
+2. **Anular con pagos en una sola operación:** `POST /facturas/:id/anular` acepta `pagos: { modo: 'saldo_a_favor' | 'otra_factura' | 'anular_pago', factura_destino_id? }`. Hace todo en una transacción y, con un DTE certificado fuera de plazo, emite la nota de crédito por el total. También `POST /facturas/:id/anular/simular`, que responde el plan del paso «Revisar» (qué pasa con cada pago y cada factura, el camino en la SAT y el servicio) sin cambiar nada. Errores 409 y 422 con su `type`. Hoy responde 409 `factura_con_pagos`. Permisos nuevos: `pagos.desaplicar` y `pagos.reasignar`.
+3. **Desaplicar y reasignar pagos:** que una parte de un pago pase a saldo a favor (Anticipos) o a otra factura del mismo cliente y empresa, con su asiento y su evento (`pago.reasignado`, nuevo en el catálogo).
+4. **Enviar la factura:** `POST /facturas/:id/enviar` (correo, y WhatsApp por Iris), que manda el PDF de la SAT, el aviso de cobro o el recibo según el caso, y un PDF único `GET /facturas/:id/pdf`.
+5. **Lista de facturas:** filtro `sat` (`por_resolver`, `certificada`, `no_fiscal`…) y conteos por pestaña.
+6. **Promesa desde el servicio:** ya existe (`POST /promesas`, `/promesas/simular`). Nueva factura del servicio: ya existe (`GET /servicios/:id/periodos-facturables`, `POST /servicios/:id/facturas-periodo`). No piden API nueva.
+7. **Empresa:** `GET /empresas/:id/configuracion` con el estado de cada sección (completa, falta u opcional, y qué falta). Marca `agente_retencion_iva` con `vigente_desde` y `resolucion` (A3 ya la está agregando). La frase tipo 2 en `GET /fiscal/frases` con su origen (`agente_retencion`).
+
+Preguntas para el PM (cada una con la recomendación):
+
+1. **¿Dos etiquetas por factura (Cobro y SAT), con la de la SAT en gris cuando todo está bien?** Recomendación: sí. Se ve de un vistazo qué falta cobrar y qué falta arreglar en la SAT, sin llenar la lista de colores.
+2. **Al anular una factura pagada, ¿qué opción viene marcada?** Recomendación: «Dejar como saldo a favor del cliente». No mueve efectivo, no descuadra la caja y el dinero se usa solo en la próxima factura.
+3. **¿Quién puede elegir «Devolver el dinero: anular el pago»?** Recomendación: solo quien tiene el permiso de anular pagos (contabilidad y admin de fábrica). Un cajero no anula facturas.
+4. **Si ya pasó el plazo de la SAT para anular, ¿se hace la nota de crédito en el mismo paso?** Recomendación: sí, con el botón «Anular con nota de crédito», sin mandar a otra pantalla.
+5. **¿Agregamos «Enviar al cliente» (correo y WhatsApp) en la factura?** Recomendación: sí. Necesita API nueva (pedido 4).
+6. **«Nueva factura» en el servicio = la mensualidad que toca, y «Otro cargo» aparte.** ¿De acuerdo con que «Cambiar plan» y «Suspender» pasen a «Más»? Recomendación: sí. Cambiar plan sigue en la tarjeta del plan.
+7. **Empresa: ¿una página con secciones y avance, y el asistente solo para una empresa nueva?** Recomendación: sí. Cuentas bancarias y Cajas y efectivo entran a la empresa y salen de «Facturación y cobro».
+8. **Agente de retención del IVA: ¿pedimos la fecha de la resolución y, opcional, su número?** Recomendación: fecha obligatoria (desde cuándo lleva la frase) y número opcional.
+
+### Respuestas del PM (30 nov 2026): diseño aprobado como fuente de verdad
+
+El PM: «diseño aprobado, guárdalo como fuente de verdad». Quedan aprobados, con todas las recomendaciones propuestas:
+
+- **Auditoría del sistema visual** (`auditoria-2026-11-30.md`, tablero `AuditoriaTokens`): paleta viva de estados con celeste para información, pestañas segmentadas como único estilo, un solo nivel de tarjeta (también en tableros ya aprobados: fichas del cliente y del servicio, Ajustes, Cajas y efectivo), alertas con barra de color y la regla de confirmación de 4 niveles con sus 12 acciones; aprobar comprobantes en serie lleva una confirmación corta (Enter confirma).
+- **Factura, servicio y empresa** (tableros `PlanFactura*`, `PlanServicioAcciones*`, `PlanEmpresaConfig*`): las 8 preguntas como se recomendaron: dos etiquetas (Cobro y SAT, la de SAT en gris cuando está bien); al anular una factura pagada viene marcado «Dejar como saldo a favor»; «Devolver el dinero: anular el pago» solo con permiso de anular pagos (contabilidad y admin); nota de crédito en el mismo paso si pasó el plazo de la SAT; «Enviar al cliente» por correo y WhatsApp; en el servicio «Nueva factura» es la mensualidad que toca, con «Otro cargo» aparte y Cambiar plan y Suspender en «Más»; Empresa en una página con secciones y avance, asistente solo para empresas nuevas, con Cuentas bancarias y Cajas y efectivo dentro; Agente de retención del IVA con fecha de resolución obligatoria y número opcional.
+
+### Respuestas del PM (1 dic 2026): SmartOLT v2 aprobada
+
+El PM aprobó la v2 («Hazlo») con las recomendaciones de la v1 y de la v2:
+1. Deshacer sin plazo de días, mientras nada de lo creado se use, y solo la última traída de la cuenta.
+2. Con «Usar lo recomendado», lo que pide un dato del usuario se omite y queda como opcional.
+3. El precio sugerido va en un botón «Usar Q …»; el campo empieza vacío y el precio es obligatorio para crear el plan.
+4. Una traída a medias por cuenta SmartOLT, mostrando quién la guardó.
