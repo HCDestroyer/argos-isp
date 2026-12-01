@@ -72,7 +72,7 @@ const FILA = {
                     >{{ iniciales }}</span>
                     <span class="flex min-w-0 flex-1 flex-col">
                         <span class="truncate text-base font-bold text-highlighted">{{ usuario?.nombre }}</span>
-                        <span class="truncate text-[0.8125rem] text-muted">{{ [rol, usuario?.email].filter(Boolean).join(' · ') }}</span>
+                        <span class="truncate text-meta text-muted">{{ [rol, usuario?.email].filter(Boolean).join(' · ') }}</span>
                     </span>
                     <UButton
                         icon="i-lucide-x"
@@ -92,7 +92,7 @@ const FILA = {
                 >
                     <h2
                         id="cuenta-empresa"
-                        class="px-1.5 text-[0.6875rem] font-bold tracking-[0.06em] text-muted uppercase"
+                        class="px-1.5 text-mini font-bold tracking-[0.06em] text-muted uppercase"
                     >
                         Empresa activa
                     </h2>
@@ -119,7 +119,7 @@ const FILA = {
                 >
                     <h2
                         id="cuenta-tema"
-                        class="px-1.5 text-[0.6875rem] font-bold tracking-[0.06em] text-muted uppercase"
+                        class="px-1.5 text-mini font-bold tracking-[0.06em] text-muted uppercase"
                     >
                         Tema
                     </h2>

@@ -147,7 +147,7 @@ const vistaMovil = ref<'lista' | 'categorias'>('lista')
             <div class="grid min-h-0 flex-1 gap-4 lg:grid-cols-[14.5rem_minmax(0,1fr)_20rem]">
                 <!-- Categorías. -->
                 <nav
-                    class="surface-card flex min-h-0 flex-col gap-1 overflow-auto rounded-[1.375rem] p-3"
+                    class="surface-card flex min-h-0 flex-col gap-1 overflow-auto rounded-isla p-3"
                     :class="vistaMovil === 'categorias' ? '' : 'max-lg:hidden'"
                     aria-label="Categorías de reportes"
                     data-prueba="categorias-reportes"
@@ -292,7 +292,7 @@ const vistaMovil = ref<'lista' | 'categorias'>('lista')
                 <!-- Envíos programados y descargas recientes. -->
                 <div class="flex min-h-0 flex-col gap-4 max-lg:hidden">
                     <section
-                        class="surface-card flex flex-col gap-2 rounded-[1.375rem] p-4"
+                        class="surface-card flex flex-col gap-2 rounded-isla p-4"
                         aria-labelledby="titulo-envios"
                         data-prueba="envios-programados"
                     >
@@ -325,7 +325,7 @@ const vistaMovil = ref<'lista' | 'categorias'>('lista')
                         />
                     </section>
                     <section
-                        class="surface-card flex min-h-0 flex-1 flex-col gap-2 rounded-[1.375rem] p-4"
+                        class="surface-card flex min-h-0 flex-1 flex-col gap-2 rounded-isla p-4"
                         aria-labelledby="titulo-descargas"
                     >
                         <h2

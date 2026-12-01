@@ -237,7 +237,7 @@ onMounted(() => {
                                     v-for="tipo in TIPOS"
                                     :key="tipo"
                                     class="flex flex-col gap-1 rounded-lg border p-3"
-                                    :class="tipo === 'duro' && empresa.vigentes.duro ? 'border-error/40 bg-error/5' : 'border-default'"
+                                    :class="tipo === 'duro' && empresa.vigentes.duro ? 'border-error/40 bg-(--ax-error-alerta)' : 'border-default'"
                                     :data-tipo="tipo"
                                 >
                                     <span class="flex items-center gap-2 text-sm font-medium text-highlighted">

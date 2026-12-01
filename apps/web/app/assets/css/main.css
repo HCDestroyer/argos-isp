@@ -15,6 +15,19 @@
         Arial, sans-serif;
     --font-mono:
         ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+
+    /*
+     * Medidas con nombre (auditoría 30 nov, T6): radio de isla (`rounded-isla`), escala de texto fuera
+     * de la de Tailwind (`text-mini` 11 px, `text-meta` 13 px, `text-cifra` 28 px) y los tres anchos de
+     * modal (`max-w-modal-corto`, `max-w-modal-medio`, `max-w-modal-ancho`).
+     */
+    --radius-isla: 1.375rem;
+    --text-mini: 0.6875rem;
+    --text-meta: 0.8125rem;
+    --text-cifra: 1.75rem;
+    --container-modal-corto: 28rem;
+    --container-modal-medio: 40rem;
+    --container-modal-ancho: 61rem;
 }
 
 /*
@@ -28,11 +41,11 @@
     /* Índigo eléctrico (decisión del PM): 600 en claro (#4f46e5, 6,3:1 sobre blanco). */
     --ui-primary: var(--ui-color-primary-600);
     --ui-secondary: var(--ui-color-secondary-700);
-    /* Estados un tono más oscuros: también pasan 4,5:1 sobre su propio fondo tintado (badges y
-         alertas "subtle", color/10), no solo sobre blanco. */
-    --ui-success: var(--ui-color-success-800);
+    /* Paleta viva (auditoría 30 nov): estados en 700, que pasan 4,5:1 sobre blanco y sobre su tinte 100
+         (`--ax-<estado>-fondo`, abajo). Badges y alertas usan los tokens `--ax-<estado>-*`. */
+    --ui-success: var(--ui-color-success-700);
     --ui-info: var(--ui-color-info-700);
-    --ui-warning: var(--ui-color-warning-800);
+    --ui-warning: var(--ui-color-warning-700);
     --ui-error: var(--ui-color-error-700);
     --ui-text-muted: var(--ui-color-neutral-600);
     /* Slate 500 queda justo bajo 4,5:1 sobre los fondos grises (#f8f9fa): un punto más oscuro. */
@@ -115,6 +128,38 @@
     --ax-fila-hover: #f8f9fb;
     /* Propio del panel: panel interno de tarjetas (mini gráficas, métricas). */
     --ax-panel: #f3f5f7;
+    /* Radio de las islas (tarjetas grandes del panel y del encabezado), auditoría 30 nov. */
+    --ax-radio-isla: 1.375rem;
+    /* Pestañas segmentadas (auditoría 30 nov): activa blanca con borde fino y texto índigo 600 (6.29:1). */
+    --ax-pestana-activa: #ffffff;
+    --ax-pestana-borde: #e7eaee;
+    --ax-pestana-texto: #4f46e5;
+    /*
+     * Paleta viva de estados (auditoría 30 nov, tabla «Paleta viva»): tinte 100 (`fondo`), texto 700,
+     * punto 500 y fondo de alerta 50. Contraste AA del texto sobre su tinte: 4.57, 4.51, 5.30, 5.17 y 6.92.
+     */
+    --ax-success-fondo: #dcfce7;
+    --ax-success-texto: #15803d;
+    --ax-success-punto: #22c55e;
+    --ax-success-alerta: #f0fdf4;
+    --ax-warning-fondo: #fef3c7;
+    --ax-warning-texto: #b45309;
+    --ax-warning-punto: #f59e0b;
+    --ax-warning-alerta: #fffbeb;
+    --ax-error-fondo: #fee2e2;
+    --ax-error-texto: #b91c1c;
+    --ax-error-punto: #ef4444;
+    --ax-error-alerta: #fef2f2;
+    --ax-info-fondo: #e0f2fe;
+    --ax-info-texto: #0369a1;
+    --ax-info-punto: #0ea5e9;
+    --ax-info-alerta: #f0f9ff;
+    --ax-neutral-fondo: #f1f5f9;
+    --ax-neutral-texto: #475569;
+    --ax-neutral-punto: #64748b;
+    --ax-neutral-alerta: #f8fafc;
+    /* Ícono de las alertas: blanco sobre el círculo del tono (texto 700). */
+    --ax-alerta-icono: #ffffff;
 }
 
 .dark {
@@ -128,6 +173,76 @@
     --ax-cabecera-tabla: #0f1424;
     --ax-fila-hover: #161c2e;
     --ax-panel: #0f1424;
+    --ax-pestana-activa: #1e2440;
+    --ax-pestana-borde: #2a3350;
+    --ax-pestana-texto: #a5b4fc;
+    /* Oscuro: tinte = tono base al 16 % sobre la tarjeta, texto 400 (5.49:1 a 9.13:1), alerta al 10 %. */
+    --ax-success-fondo: color-mix(in oklab, #22c55e 16%, var(--ax-tarjeta));
+    --ax-success-texto: #4ade80;
+    --ax-success-punto: #4ade80;
+    --ax-success-alerta: color-mix(in oklab, #22c55e 10%, var(--ax-tarjeta));
+    --ax-warning-fondo: color-mix(in oklab, #f59e0b 16%, var(--ax-tarjeta));
+    --ax-warning-texto: #fbbf24;
+    --ax-warning-punto: #fbbf24;
+    --ax-warning-alerta: color-mix(in oklab, #f59e0b 10%, var(--ax-tarjeta));
+    --ax-error-fondo: color-mix(in oklab, #ef4444 16%, var(--ax-tarjeta));
+    --ax-error-texto: #f87171;
+    --ax-error-punto: #f87171;
+    --ax-error-alerta: color-mix(in oklab, #ef4444 10%, var(--ax-tarjeta));
+    --ax-info-fondo: color-mix(in oklab, #0ea5e9 16%, var(--ax-tarjeta));
+    --ax-info-texto: #38bdf8;
+    --ax-info-punto: #38bdf8;
+    --ax-info-alerta: color-mix(in oklab, #0ea5e9 10%, var(--ax-tarjeta));
+    --ax-neutral-fondo: color-mix(in oklab, #94a3b8 16%, var(--ax-tarjeta));
+    --ax-neutral-texto: #cbd5e1;
+    --ax-neutral-punto: #cbd5e1;
+    --ax-neutral-alerta: color-mix(in oklab, #94a3b8 10%, var(--ax-tarjeta));
+    --ax-alerta-icono: #0b0f1a;
+}
+
+/*
+ * Ícono de las alertas «subtle» (auditoría 30 nov): blanco (oscuro en modo oscuro) sobre un círculo
+ * sólido del tono. El ícono es una máscara (no admite fondo), así que el círculo es el `::before` de la
+ * alerta, en el mismo sitio que el ícono (relleno de 16 px; centrado si la alerta va en horizontal).
+ */
+.alerta-success {
+    --alerta-circulo: var(--ax-success-texto);
+}
+.alerta-warning {
+    --alerta-circulo: var(--ax-warning-texto);
+}
+.alerta-error {
+    --alerta-circulo: var(--ax-error-texto);
+}
+.alerta-info {
+    --alerta-circulo: var(--ax-info-texto);
+}
+.alerta-neutral {
+    --alerta-circulo: var(--ax-neutral-texto);
+}
+
+.alerta-estado > .alerta-icono {
+    position: relative;
+    width: 0.875rem;
+    height: 0.875rem;
+    margin: 0.375rem;
+    color: var(--ax-alerta-icono);
+}
+
+.alerta-estado:has(> .alerta-icono)::before {
+    content: '';
+    position: absolute;
+    left: 1rem;
+    top: 1rem;
+    width: 1.625rem;
+    height: 1.625rem;
+    border-radius: 9999px;
+    background-color: var(--alerta-circulo);
+}
+
+.alerta-estado[data-orientation='horizontal']:has(> .alerta-icono)::before {
+    top: 50%;
+    transform: translateY(-50%);
 }
 
 @layer base {
@@ -177,13 +292,12 @@
         cursor: help;
     }
 
-    [data-menu-contextual] {
-        cursor: context-menu;
-    }
-
-    [data-menu-contextual] a[href],
-    [data-menu-contextual] [role='button'],
-    [data-menu-contextual] button {
+    /*
+     * Las listas con menú contextual (`data-menu-contextual`) no cambian el puntero (auditoría 30 nov,
+     * T5): la flecha con menú anunciaba una ventana. El menú sigue con clic derecho; la fila que se
+     * abre al clic lleva la mano (tema de `UTable`, `tr[data-selectable]`).
+     */
+    [data-menu-contextual] tr[data-selectable='true'] {
         cursor: pointer;
     }
 
@@ -375,13 +489,13 @@
 }
 /* Tonos de estado (contadores de Clientes, franja de la ficha): verde, ámbar y rojo de Nuxt UI. */
 .tono-exito {
-    --tono: var(--ui-color-success-500);
+    --tono: var(--ax-success-punto);
 }
 .tono-aviso {
-    --tono: var(--ui-color-warning-500);
+    --tono: var(--ax-warning-punto);
 }
 .tono-error {
-    --tono: var(--ui-color-error-500);
+    --tono: var(--ax-error-punto);
 }
 /* Gris de estados neutros (tareas programadas sin cambios, apagadas o sin datos). */
 .tono-neutro {
@@ -775,8 +889,8 @@
 
 /* Cobrar (IslasA5): verde claro con borde verde, el único acceso con color propio. */
 .boton-exito {
-    background-color: var(--ui-color-success-100);
-    color: var(--ui-color-success-800);
+    background-color: var(--ax-success-fondo);
+    color: var(--ax-success-texto);
     box-shadow:
         0 0 0 1px var(--ui-color-success-200),
         0 6px 16px -10px rgb(30 27 75 / 0.35);

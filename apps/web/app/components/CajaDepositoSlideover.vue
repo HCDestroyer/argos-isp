@@ -82,7 +82,7 @@ async function enviar(evento: FormSubmitEvent<SalidaDeposito>) {
     <USlideover
         v-model:open="abierto"
         :dismissible="!enviando"
-        :ui="{ content: 'sm:max-w-[28.75rem] sm:m-4 sm:rounded-[1.375rem] sm:h-[calc(100dvh-2rem)]', footer: 'justify-between' }"
+        :ui="{ content: 'sm:max-w-[28.75rem] sm:m-4 sm:rounded-isla sm:h-[calc(100dvh-2rem)]', footer: 'justify-between' }"
     >
         <template #title>
             <ModalTitulo
@@ -211,7 +211,7 @@ async function enviar(evento: FormSubmitEvent<SalidaDeposito>) {
                 <p
                     v-if="coincide !== null && opcion?.efectivo"
                     class="flex items-center gap-2 rounded-xl px-3 py-2 text-xs"
-                    :class="coincide ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'"
+                    :class="coincide ? 'bg-(--ax-success-fondo) text-success' : 'bg-(--ax-warning-fondo) text-warning'"
                     data-prueba="deposito-efectivo"
                 >
                     <UIcon

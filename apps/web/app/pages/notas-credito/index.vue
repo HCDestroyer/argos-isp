@@ -113,7 +113,7 @@ onMounted(async () => {
         icono="i-lucide-file-minus"
         descripcion="Rebajas sobre el saldo de una factura, con su asiento en el libro. Se emiten desde el detalle de la factura."
     >
-        <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-[1.375rem]">
+        <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-isla">
             <div class="flex flex-col gap-3 border-b border-(--ax-borde) p-3 sm:p-4">
                 <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto_auto]">
                     <ClienteSelector

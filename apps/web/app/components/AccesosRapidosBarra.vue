@@ -112,7 +112,7 @@ function personalizar() {
                         :key="area.etiqueta"
                         class="flex flex-col gap-0.5"
                     >
-                        <p class="flex items-center gap-1.5 px-1 text-[0.6875rem] font-bold tracking-[0.06em] text-dimmed uppercase">
+                        <p class="flex items-center gap-1.5 px-1 text-mini font-bold tracking-[0.06em] text-dimmed uppercase">
                             <UIcon
                                 :name="area.icono"
                                 class="size-3.5"

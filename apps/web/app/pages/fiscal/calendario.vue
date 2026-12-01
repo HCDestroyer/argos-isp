@@ -152,7 +152,7 @@ const metaTabla = {
         tr: (fila: { original: ObligacionFiscal }) => [
             'cursor-pointer',
             fila.original.estado === 'no_aplica' ? 'bg-elevated/50' : '',
-            fila.original.vencida ? 'bg-error/5' : '',
+            fila.original.vencida ? 'bg-(--ax-error-alerta)' : '',
         ].join(' '),
     },
 }

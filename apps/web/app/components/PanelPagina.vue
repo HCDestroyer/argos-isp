@@ -109,7 +109,7 @@ const migas = computed<BreadcrumbItem[]>(() => {
                         data-prueba="buscar"
                     >
                         <template #trailing>
-                            <span class="text-[0.6875rem] font-medium">Ctrl K</span>
+                            <span class="text-mini font-medium">Ctrl K</span>
                         </template>
                     </UDashboardSearchButton>
                     <AccesosRapidosBarra class="max-lg:hidden" />
@@ -136,7 +136,7 @@ const migas = computed<BreadcrumbItem[]>(() => {
                 v-else-if="encabezadoPropio && !sinMigas"
                 :items="migas"
                 class="hidden sm:flex"
-                :ui="{ link: 'text-[0.8125rem]', linkLeadingIcon: 'size-3.5' }"
+                :ui="{ link: 'text-meta', linkLeadingIcon: 'size-3.5' }"
                 data-prueba="migas"
             />
             <template v-else-if="encabezadoPropio" />
@@ -149,10 +149,10 @@ const migas = computed<BreadcrumbItem[]>(() => {
                     <UBreadcrumb
                         :items="migas"
                         class="hidden sm:flex"
-                        :ui="{ link: 'text-[0.8125rem]', linkLeadingIcon: 'size-3.5' }"
+                        :ui="{ link: 'text-meta', linkLeadingIcon: 'size-3.5' }"
                     />
                     <div class="flex items-center gap-1">
-                        <h1 class="text-2xl font-bold tracking-[-0.02em] text-highlighted sm:text-[1.75rem]">
+                        <h1 class="text-2xl font-bold tracking-[-0.02em] text-highlighted sm:text-cifra">
                             {{ titulo }}
                         </h1>
                         <AyudaBoton solo-icono />
@@ -190,7 +190,7 @@ const migas = computed<BreadcrumbItem[]>(() => {
                         v-if="ubicacion"
                         :items="migas"
                         class="hidden sm:flex"
-                        :ui="{ link: 'text-[0.8125rem]', linkLeadingIcon: 'size-3.5' }"
+                        :ui="{ link: 'text-meta', linkLeadingIcon: 'size-3.5' }"
                         data-prueba="migas"
                     />
                     <h1 class="flex min-w-0 items-center gap-2 text-xl font-bold tracking-[-0.02em] text-highlighted sm:text-2xl">

@@ -131,7 +131,7 @@ onMounted(() => {
         <div
             v-if="estadoAviso && cortados.length"
             class="flex flex-col gap-3 rounded-2xl p-4 ring sm:flex-row sm:items-center"
-            :class="estadoAviso === 'suspendido' ? 'bg-error/8 ring-error/30' : 'bg-warning/10 ring-warning/30'"
+            :class="estadoAviso === 'suspendido' ? 'bg-(--ax-error-alerta) ring-error/30' : 'bg-(--ax-warning-fondo) ring-warning/30'"
             role="status"
             data-prueba="aviso-corte"
         >
@@ -169,6 +169,7 @@ onMounted(() => {
         <div class="grid grid-cols-2 gap-3 lg:grid-cols-3">
             <TarjetaDato
                 v-if="puede('pagos.ver')"
+                variante="panel"
                 :etiqueta="`Pagado en ${anio}`"
                 icono="i-lucide-circle-check"
                 tono="tono-exito"
@@ -178,6 +179,7 @@ onMounted(() => {
                 @reintentar="cargarPagos"
             />
             <TarjetaDato
+                variante="panel"
                 etiqueta="Cliente desde"
                 icono="i-lucide-history"
                 tono="tono-marca"
@@ -186,6 +188,7 @@ onMounted(() => {
             />
             <TarjetaDato
                 v-if="puede('promesas.ver')"
+                variante="panel"
                 etiqueta="Promesas"
                 icono="i-lucide-hand"
                 tono="tono-aviso"
@@ -201,7 +204,7 @@ onMounted(() => {
         <div class="grid gap-4 lg:grid-cols-2">
             <section
                 v-if="puede('servicios.ver')"
-                class="surface-card flex flex-col gap-2 rounded-2xl p-4"
+                class="flex flex-col gap-2 rounded-xl bg-(--ax-panel) p-4"
                 aria-labelledby="resumen-servicios"
             >
                 <div class="flex items-center justify-between">
@@ -266,7 +269,7 @@ onMounted(() => {
 
             <section
                 v-if="puede('bitacora.ver')"
-                class="surface-card flex flex-col gap-2 rounded-2xl p-4"
+                class="flex flex-col gap-2 rounded-xl bg-(--ax-panel) p-4"
                 aria-labelledby="resumen-actividad"
             >
                 <div class="flex items-center justify-between">

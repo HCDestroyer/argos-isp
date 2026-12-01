@@ -33,7 +33,22 @@ function clic(prueba: string) {
     boton!.click()
 }
 
-const enviar = () => cuerpo().querySelector<HTMLFormElement>('#form-editar-servicio')!.requestSubmit()
+/**
+ * Guarda el formulario. Un cambio de red pide confirmación (C10 de la auditoría visual del 30 nov
+ * 2026: el cliente se desconecta unos segundos): si aparece, se confirma.
+ */
+function enviar() {
+    const observador = new MutationObserver(() => {
+        const confirmar = cuerpo().querySelector<HTMLButtonElement>('[data-prueba="confirmar-accion"]')
+        if (confirmar && !confirmar.disabled) {
+            observador.disconnect()
+            confirmar.click()
+        }
+    })
+    observador.observe(cuerpo(), { childList: true, subtree: true })
+    setTimeout(() => observador.disconnect(), 3000)
+    cuerpo().querySelector<HTMLFormElement>('#form-editar-servicio')!.requestSubmit()
+}
 const texto = () => cuerpo().textContent ?? ''
 
 async function abrir(servicio: Servicio) {

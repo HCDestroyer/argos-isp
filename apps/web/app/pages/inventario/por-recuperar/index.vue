@@ -163,7 +163,7 @@ function cobroDecidido(titulo: string) {
                         <li
                             v-for="equipo in porRecuperar"
                             :key="equipo.id"
-                            class="flex flex-col gap-3 rounded-2xl border border-warning/40 bg-warning/5 p-3 sm:flex-row sm:items-center"
+                            class="flex flex-col gap-3 rounded-2xl border border-warning/40 bg-(--ax-warning-alerta) p-3 sm:flex-row sm:items-center"
                             :data-por-recuperar="equipo.serie ?? equipo.mac ?? equipo.id"
                         >
                             <div class="flex min-w-0 flex-1 items-center gap-3">

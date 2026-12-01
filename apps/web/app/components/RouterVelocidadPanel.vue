@@ -258,7 +258,7 @@ async function guardarCapacidad(evento: FormSubmitEvent<DatosCapacidad>) {
                 <p class="text-sm text-default">
                     Qué se crea, cambia o borra en el router · cuántas sesiones reciben el cambio al instante · cuántas lo toman al reconectar.
                 </p>
-                <p class="flex items-center gap-2 rounded-xl border border-success/30 bg-success/10 px-3 py-2 text-sm font-medium text-success">
+                <p class="flex items-center gap-2 rounded-xl border border-success/30 bg-(--ax-success-fondo) px-3 py-2 text-sm font-medium text-success">
                     <UIcon
                         name="i-lucide-check"
                         class="size-4 shrink-0"

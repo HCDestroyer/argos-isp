@@ -4,7 +4,8 @@ import type { Problem } from '@argosisp/contracts'
 /**
  * Contador de una ficha (tablero NuevoClienteFicha): pastilla con ícono y tono, etiqueta, valor y
  * contexto. `valor` null mientras carga (esqueleto) o si falló (`problema`: «No se pudo leer» con
- * «Reintentar»): nunca un cero inventado.
+ * «Reintentar»): nunca un cero inventado. `variante="panel"` dentro de otra tarjeta: panel gris sin
+ * borde (un solo nivel de tarjeta, auditoría visual del 30 nov 2026).
  */
 withDefaults(defineProps<{
     etiqueta: string
@@ -15,11 +16,13 @@ withDefaults(defineProps<{
     detalle?: string
     peligro?: boolean
     problema?: Problem | null
+    variante?: 'isla' | 'panel'
 }>(), {
     tono: 'tono-marca',
     detalle: undefined,
     peligro: false,
     problema: null,
+    variante: 'isla',
 })
 
 const emit = defineEmits<{
@@ -28,7 +31,10 @@ const emit = defineEmits<{
 </script>
 
 <template>
-    <div class="surface-card flex min-w-0 items-center gap-3 rounded-2xl p-3 sm:p-4">
+    <div
+        class="flex min-w-0 items-center gap-3 p-3 sm:p-4"
+        :class="variante === 'panel' ? 'rounded-xl bg-(--ax-panel)' : 'surface-card rounded-2xl'"
+    >
         <span class="hidden shrink-0 sm:block">
             <span
                 class="pastilla-icono pastilla-tono size-10 shrink-0 rounded-xl"
@@ -41,7 +47,7 @@ const emit = defineEmits<{
             </span>
         </span>
         <div class="flex min-w-0 flex-col">
-            <span class="truncate text-[0.8125rem] text-muted">{{ etiqueta }}</span>
+            <span class="truncate text-meta text-muted">{{ etiqueta }}</span>
             <template v-if="problema">
                 <span class="text-sm font-semibold text-highlighted">No se pudo leer</span>
                 <UButton

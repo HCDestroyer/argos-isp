@@ -1,5 +1,5 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { flushPromises } from '@vue/test-utils'
+import { DOMWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Schema } from '@argosisp/contracts'
 import { reiniciarFixtures, sesionFixture, simularFalla } from '~~/fixtures'
@@ -9,6 +9,12 @@ import PaginaTareas from '~/pages/sistema/tareas.vue'
 import { esperar } from '../ayudas/esperar'
 
 /** Tareas programadas (`/sistema/tareas`, tablero `SistemaCrons.dc.html`). */
+
+/** La fila de una tarea (tabla de la auditoría visual del 30 nov 2026): la marca va en su celda. */
+function fila(vista: { find: (selector: string) => { element: Element } }, clave: string): DOMWrapper<Element> {
+    return new DOMWrapper(vista.find(`[data-prueba="tarea-${clave}"]`).element.closest('tr')!)
+}
+
 describe('tareas programadas', () => {
     beforeEach(async () => {
         reiniciarFixtures()
@@ -34,7 +40,7 @@ describe('tareas programadas', () => {
         const vista = await mountSuspended(PaginaTareas, { route: '/sistema/tareas' })
         await esperar(() => expect(vista.find('[data-prueba="lista-tareas"]').exists()).toBe(true))
         expect(vista.get('[data-prueba="resumen-tareas"]').text()).toContain('2 necesitan atención')
-        const corte = vista.get('[data-prueba="tarea-billing.corte"]')
+        const corte = fila(vista, 'billing.corte')
         expect(corte.text()).toContain('Corte por hora')
         expect(corte.text()).toContain('Correcta')
         expect(corte.text()).toContain('3 servicios cambiaron de estado')
@@ -52,7 +58,7 @@ describe('tareas programadas', () => {
     it('el detalle muestra lock e historial y «Ejecutar ahora» confirma y encola', async () => {
         const vista = await mountSuspended(PaginaTareas, { route: '/sistema/tareas' })
         await esperar(() => expect(vista.find('[data-prueba="tarea-billing.vencer"]').exists()).toBe(true))
-        await vista.get('[data-prueba="tarea-billing.vencer"]').trigger('click')
+        await fila(vista, 'billing.vencer').trigger('click')
         await esperar(() => expect(vista.findAll('[data-prueba^="corrida-"]').length).toBe(3))
         const detalle = vista.get('[data-prueba="detalle-tarea"]')
         expect(detalle.text()).toContain('Vencimiento y mora')
@@ -70,8 +76,8 @@ describe('tareas programadas', () => {
     it('una tarea en curso no se puede ejecutar y muestra quién tiene el lock', async () => {
         const vista = await mountSuspended(PaginaTareas, { route: '/sistema/tareas' })
         await esperar(() => expect(vista.find('[data-prueba="tarea-billing.generar"]').exists()).toBe(true))
-        expect(vista.get('[data-prueba="tarea-billing.generar"]').text()).toContain('en worker-2')
-        await vista.get('[data-prueba="tarea-billing.generar"]').trigger('click')
+        expect(fila(vista, 'billing.generar').text()).toContain('en worker-2')
+        await fila(vista, 'billing.generar').trigger('click')
         await esperar(() => expect(vista.get('[data-prueba="lock-tarea"]').text()).toContain('Tomado por worker-2'))
         expect(vista.get('[data-prueba="ejecutar-tarea"]').attributes('disabled')).toBeDefined()
     })

@@ -388,7 +388,6 @@ onMounted(cargar)
                             :items="pestanasPagos"
                             :content="false"
                             size="xs"
-                            color="neutral"
                             aria-label="Filtrar los últimos pagos"
                         />
                     </div>

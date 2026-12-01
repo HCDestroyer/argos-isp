@@ -229,9 +229,9 @@ onMounted(() => {
         descripcion="Un texto por evento y canal. Correo y Telegram se editan aquí; las de WhatsApp se editan en Iris y aquí solo se ven."
         sin-tarjeta
     >
-        <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-[1.375rem]">
+        <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-isla">
             <div class="border-b border-(--ax-borde) p-3 sm:p-4">
-                <OperPestanas
+                <Pestanas
                     v-model="pestana"
                     :items="pestanas"
                     etiqueta="Avisos"

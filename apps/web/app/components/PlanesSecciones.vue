@@ -34,7 +34,7 @@ const valor = computed({
         class="flex flex-wrap items-center gap-x-3 gap-y-1"
         data-prueba="secciones-planes"
     >
-        <RedPestanas
+        <Pestanas
             v-model="valor"
             :items="items"
             etiqueta="Planes y promociones"

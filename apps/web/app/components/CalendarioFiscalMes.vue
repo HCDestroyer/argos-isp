@@ -97,7 +97,7 @@ function etiquetaDe(obligacion: ObligacionFiscal): string {
                 </div>
                 <span
                     v-if="feriados[dia.fecha]"
-                    class="hidden truncate text-[11px] leading-tight text-muted sm:block"
+                    class="hidden truncate text-mini leading-tight text-muted sm:block"
                     data-prueba="calendario-feriado"
                 >{{ feriados[dia.fecha] }}</span>
                 <!-- Teléfono: puntos de color; el detalle va en la agenda del mes. -->

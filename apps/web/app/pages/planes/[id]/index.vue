@@ -57,12 +57,12 @@ const sincronizarAbierto = ref(false)
             />
             <USkeleton
                 v-else-if="cargando && !plan"
-                class="h-24 w-full rounded-[1.375rem]"
+                class="h-24 w-full rounded-isla"
             />
 
             <template v-else-if="plan">
                 <header
-                    class="surface-card flex flex-col gap-3 rounded-[1.375rem] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                    class="surface-card flex flex-col gap-3 rounded-isla p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
                     data-prueba="plan-cabecera"
                 >
                     <div class="flex min-w-0 items-center gap-3">
@@ -97,7 +97,7 @@ const sincronizarAbierto = ref(false)
                                     class="rounded-full"
                                 />
                             </div>
-                            <p class="text-[0.8125rem] text-muted">
+                            <p class="text-meta text-muted">
                                 {{ formatearVelocidad(plan.bajada_kbps) }} / {{ formatearVelocidad(plan.subida_kbps) }} · {{ formatearQuetzales(plan.precio) }} al mes · última modificación {{ formatearFechaHora(plan.updated_at) }}
                             </p>
                         </div>

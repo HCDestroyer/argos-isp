@@ -286,8 +286,8 @@ onBeforeUnmount(liberarFotos)
             v-if="cargando && !revision"
             class="flex flex-col gap-4"
         >
-            <USkeleton class="h-24 w-full rounded-[1.375rem]" />
-            <USkeleton class="h-64 w-full rounded-[1.375rem]" />
+            <USkeleton class="h-24 w-full rounded-isla" />
+            <USkeleton class="h-64 w-full rounded-isla" />
         </div>
 
         <UEmpty
@@ -310,7 +310,7 @@ onBeforeUnmount(liberarFotos)
             class="flex flex-col gap-4 pb-20 sm:pb-0"
         >
             <!-- Franja: estado, motivo de la revisión, NIT y servicio. -->
-            <section class="surface-card flex flex-col gap-3 rounded-[1.375rem] p-4 sm:p-5">
+            <section class="surface-card flex flex-col gap-3 rounded-isla p-4 sm:p-5">
                 <div class="flex flex-wrap items-center gap-2">
                     <UBadge
                         :label="ESTADOS_REVISION_TITULAR[revision.estado].etiqueta"
@@ -381,7 +381,7 @@ onBeforeUnmount(liberarFotos)
             <div class="grid gap-4 lg:grid-cols-2">
                 <!-- Representante y solicitud. -->
                 <section
-                    class="surface-card flex flex-col gap-4 rounded-[1.375rem] p-4 sm:p-5"
+                    class="surface-card flex flex-col gap-4 rounded-isla p-4 sm:p-5"
                     aria-labelledby="titulo-representante"
                 >
                     <h2
@@ -440,7 +440,7 @@ onBeforeUnmount(liberarFotos)
 
                 <!-- Fotos del documento: se piden solo aquí y cada una queda en la bitácora. -->
                 <section
-                    class="surface-card flex flex-col gap-4 rounded-[1.375rem] p-4 sm:p-5"
+                    class="surface-card flex flex-col gap-4 rounded-isla p-4 sm:p-5"
                     aria-labelledby="titulo-fotos"
                 >
                     <h2
@@ -496,7 +496,7 @@ onBeforeUnmount(liberarFotos)
 
             <!-- Empresas candidatas. -->
             <section
-                class="surface-card flex flex-col gap-2 rounded-[1.375rem] p-4 sm:p-5"
+                class="surface-card flex flex-col gap-2 rounded-isla p-4 sm:p-5"
                 aria-labelledby="titulo-candidatos"
             >
                 <h2

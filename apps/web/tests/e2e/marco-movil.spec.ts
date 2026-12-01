@@ -42,12 +42,15 @@ test('lista: «Nuevo servicio» con su texto, en la isla fija del teléfono o en
     await expect(boton).toContainText('Nuevo servicio')
     if (esTelefono(page)) {
         await encimaDeLaIsla(page, principal)
-        // La última fila de la lista se puede llevar por encima de la barra.
-        await alFinal(page)
+        // La última fila de la lista se puede llevar por encima de la barra. Llegar al fondo puede
+        // cargar más filas (la lista crece): se baja de nuevo en cada intento hasta que quede encima.
         const ultima = page.locator('.panel-cuerpo').first().locator(':scope > *').last()
-        const rectUltima = await caja(ultima)
         const rectBarra = await caja(principal)
-        expect(rectUltima.y + rectUltima.height).toBeLessThanOrEqual(rectBarra.y + 1)
+        await expect.poll(async () => {
+            await alFinal(page)
+            const rectUltima = await caja(ultima)
+            return rectUltima.y + rectUltima.height
+        }).toBeLessThanOrEqual(rectBarra.y + 1)
     }
     else {
         const encabezado = await caja(page.locator('[data-prueba="encabezado-pagina"], [data-prueba="encabezado-ficha"]').first())

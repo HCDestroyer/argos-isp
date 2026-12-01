@@ -245,7 +245,7 @@ const signo = (d: Decimal) => (d.isNegative() ? '− ' : d.isPositive() ? '+ ' :
             data-prueba="encabezado-conteo"
         >
             <div class="flex min-w-0 flex-wrap items-center gap-2">
-                <h1 class="text-xl font-bold tracking-[-0.02em] text-highlighted sm:text-[1.75rem]">
+                <h1 class="text-xl font-bold tracking-[-0.02em] text-highlighted sm:text-cifra">
                     {{ conteo ? `Conteo ${codigo} · ${conteo.bodega_nombre}` : 'Conteo' }}
                 </h1>
                 <UBadge

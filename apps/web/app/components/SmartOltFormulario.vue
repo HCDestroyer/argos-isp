@@ -244,7 +244,7 @@ async function guardar(evento: FormSubmitEvent<SalidaInstancia>) {
                             </p>
                         </div>
                         <div class="flex min-w-0 flex-col gap-3">
-                            <RedPestanas
+                            <Pestanas
                                 v-model="quien"
                                 :items="[{ label: 'Una empresa', value: 'una', icon: 'i-lucide-building' }, { label: 'Compartida', value: 'compartida', icon: 'i-lucide-globe' }]"
                                 etiqueta="Quién la usa"

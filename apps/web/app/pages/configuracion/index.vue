@@ -25,7 +25,7 @@ useHead({ title: 'Ajustes · ArgosIsp' })
             data-prueba="encabezado-pagina"
         >
             <div class="flex items-center gap-1">
-                <h1 class="text-[1.625rem] font-bold tracking-[-0.02em] text-highlighted sm:text-[1.75rem]">
+                <h1 class="text-[1.625rem] font-bold tracking-[-0.02em] text-highlighted sm:text-cifra">
                     Ajustes
                 </h1>
                 <AyudaBoton

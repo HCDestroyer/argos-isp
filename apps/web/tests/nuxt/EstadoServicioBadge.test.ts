@@ -4,10 +4,11 @@ import EstadoServicioBadge from '~/components/EstadoServicioBadge.vue'
 
 describe('EstadoServicioBadge', () => {
     it.each([
-        ['activo', 'Activo', 'success', 'text-success'],
-        ['limitado', 'Limitado', 'warning', 'text-warning'],
-        ['suspendido', 'Suspendido', 'error', 'text-error'],
-        ['retirado', 'Retirado', 'neutral', 'text-default'],
+        // Paleta viva (auditoría visual del 30 nov 2026): texto 700 del token de su estado.
+        ['activo', 'Activo', 'success', 'text-(--ax-success-texto)'],
+        ['limitado', 'Limitado', 'warning', 'text-(--ax-warning-texto)'],
+        ['suspendido', 'Suspendido', 'error', 'text-(--ax-error-texto)'],
+        ['retirado', 'Retirado', 'neutral', 'text-(--ax-neutral-texto)'],
     ] as const)('%s se muestra como %s en color %s', async (estado, etiqueta, color, clase) => {
         const wrapper = await mountSuspended(EstadoServicioBadge, { props: { estado } })
         expect(wrapper.text()).toContain(etiqueta)

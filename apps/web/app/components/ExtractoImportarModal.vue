@@ -329,7 +329,7 @@ function irAConciliar() {
                     >
                         <span
                             class="flex size-6 items-center justify-center rounded-full text-xs"
-                            :class="indice < indicePaso || (p.id === 'listo' && paso === 'listo') ? 'bg-success/15 text-success' : indice === indicePaso ? 'bg-primary text-inverted ring-4 ring-primary/15' : 'bg-(--ax-panel) text-muted'"
+                            :class="indice < indicePaso || (p.id === 'listo' && paso === 'listo') ? 'bg-(--ax-success-fondo) text-success' : indice === indicePaso ? 'bg-primary text-inverted ring-4 ring-primary/15' : 'bg-(--ax-panel) text-muted'"
                         >
                             <UIcon
                                 v-if="indice < indicePaso || p.id === 'listo'"
@@ -387,7 +387,7 @@ function irAConciliar() {
                     :disabled="!cuentaBancariaId"
                     :preview="false"
                     class="w-full"
-                    :ui="{ base: ['min-h-40 rounded-2xl border-2 border-dashed', vista && !desconocido ? 'border-success bg-success/5' : vista ? 'border-warning bg-warning/5' : 'border-primary/40 bg-primary/5'].join(' '), avatar: 'size-14 rounded-2xl bg-(--ax-tarjeta) shadow-sm', label: 'text-base font-bold text-highlighted' }"
+                    :ui="{ base: ['min-h-40 rounded-2xl border-2 border-dashed', vista && !desconocido ? 'border-success bg-(--ax-success-alerta)' : vista ? 'border-warning bg-(--ax-warning-alerta)' : 'border-primary/40 bg-primary/5'].join(' '), avatar: 'size-14 rounded-2xl bg-(--ax-tarjeta) shadow-sm', label: 'text-base font-bold text-highlighted' }"
                     data-prueba="extracto-archivo"
                 />
                 <p
@@ -453,7 +453,7 @@ function irAConciliar() {
                         class="flex w-36 shrink-0 flex-col overflow-hidden rounded-2xl border border-(--ax-borde)"
                         :data-columna="columna.letra"
                     >
-                        <p class="px-3 pt-2 text-[0.6875rem] font-semibold tracking-wide text-muted uppercase">
+                        <p class="px-3 pt-2 text-mini font-semibold tracking-wide text-muted uppercase">
                             Columna {{ columna.letra }}<template v-if="columna.encabezado">
                                 · «{{ columna.encabezado }}»
                             </template>
@@ -659,7 +659,7 @@ function irAConciliar() {
                 class="flex flex-col items-center gap-4 py-10 text-center"
                 data-prueba="importar-listo"
             >
-                <span class="flex size-20 items-center justify-center rounded-full bg-success/15 text-success">
+                <span class="flex size-20 items-center justify-center rounded-full bg-(--ax-success-fondo) text-success">
                     <UIcon
                         name="i-lucide-check"
                         class="size-10"
@@ -677,7 +677,7 @@ function irAConciliar() {
                     v-if="reglas"
                     class="grid w-full max-w-lg grid-cols-3 gap-2"
                 >
-                    <div class="rounded-xl bg-success/10 p-3 text-start">
+                    <div class="rounded-xl bg-(--ax-success-fondo) p-3 text-start">
                         <p class="text-xs text-muted">
                             Conciliados solos
                         </p>
@@ -685,7 +685,7 @@ function irAConciliar() {
                             {{ reglas.conciliadas.length }}
                         </p>
                     </div>
-                    <div class="rounded-xl bg-warning/10 p-3 text-start">
+                    <div class="rounded-xl bg-(--ax-warning-fondo) p-3 text-start">
                         <p class="text-xs text-muted">
                             Para confirmar
                         </p>

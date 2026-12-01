@@ -58,6 +58,8 @@ test('depositar desde la caja y conciliarlo con el extracto', async ({ page }) =
 
     // «Automático» aplica las reglas (tablero NuevoConciliacion).
     await page.locator('[data-prueba="aplicar-reglas"]').click()
+    // Concilia en lote: confirma con cuántas líneas y cuánto (C8 de la auditoría visual).
+    await page.getByRole('dialog', { name: '¿Conciliar en automático?' }).locator('[data-prueba="confirmar-accion"]').click()
     await expect(page.locator('[data-prueba="resultado-reglas"]')).toContainText('2 líneas conciliadas')
     await expect(page.locator('[data-prueba="avance-conciliacion"]')).toHaveText('3 de 6')
 

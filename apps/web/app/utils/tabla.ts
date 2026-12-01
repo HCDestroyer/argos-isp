@@ -20,3 +20,15 @@ export const SOLO_ESCRITORIO = {
         td: 'hidden lg:table-cell',
     },
 }
+
+/**
+ * Igual que `SOLO_ANCHO`, pero desde xl (1280 px). Para columnas secundarias de listas anchas
+ * (Router y Direcciones en Servicios): una tabla nunca es más ancha que su tarjeta (auditoría visual
+ * del 30 nov 2026, regla «Ancho»).
+ */
+export const SOLO_XL = {
+    class: {
+        th: 'hidden xl:table-cell',
+        td: 'hidden xl:table-cell',
+    },
+}

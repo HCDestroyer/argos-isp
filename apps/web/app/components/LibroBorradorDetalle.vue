@@ -23,7 +23,6 @@ const usuario = useUsuarioActual()
 const toast = useToast()
 const nombres = useNombresClientes()
 const rechazarAbierto = ref(false)
-const aprobando = ref(false)
 const problema = ref<Problem | null>(null)
 let clave = nuevaClaveIdempotencia()
 
@@ -37,6 +36,7 @@ const esMio = computed(() => usuario.value?.id !== undefined && props.borrador.c
 const puedeAprobar = computed(() => pendiente.value && puede('libro.aprobar_asiento') && !esMio.value)
 const puedeRechazar = computed(() => pendiente.value && puede('libro.rechazar_asiento'))
 const totales = computed(() => totalesPartida(props.borrador.movimientos.map(m => ({ debe: m.debe, haber: m.haber }))))
+const movimientosTabla = computed<MovimientoPartida[]>(() => props.borrador.movimientos.map(m => ({ codigo: m.cuenta, nombre: cuentaDe(m.cuenta)?.nombre ?? 'Cuenta', detalle: [m.cliente_id ? nombres.nombre(m.cliente_id) : null, m.proveedor_id ? `proveedor ${m.proveedor_id}` : null].filter(Boolean).join(' · ') || undefined, debe: m.debe, haber: m.haber })))
 
 watchEffect(() => {
     void nombres.cargar(props.borrador.movimientos.flatMap(m => (m.cliente_id ? [m.cliente_id] : [])))
@@ -46,20 +46,30 @@ function cuentaDe(codigo: string): Cuenta | undefined {
     return props.cuentas.find(c => c.codigo === codigo)
 }
 
-async function aprobar() {
-    aprobando.value = true
+/*
+ * «Aprobar y registrar» escribe en el libro inmutable: confirma antes con fecha, cuentas y monto
+ * (nivel 1, auditoría visual del 30 nov 2026, C3). El error de la API se muestra en la confirmación
+ * y el borrador sigue pendiente.
+ */
+const confirmarAprobar = ref(false)
+const resumenAprobar = computed<ResumenConfirmacion[]>(() => [
+    { etiqueta: 'Fecha', valor: props.borrador.fecha ? formatearFecha(props.borrador.fecha) : 'La de hoy' },
+    { etiqueta: 'Cuentas', valor: [...new Set(props.borrador.movimientos.map(m => m.cuenta))].join(', ') },
+    { etiqueta: 'Monto', valor: formatearQuetzales(totales.value.debe) },
+])
+
+async function aprobar(): Promise<Resultado<BorradorAsiento>> {
     problema.value = null
     const resultado = await useLibro().aprobarBorrador(props.borrador.id, clave)
-    aprobando.value = false
-    if (resultado.ok) {
-        toast.add({ title: 'Asiento aprobado y registrado', description: resultado.data.asiento_id ? `Asiento #${resultado.data.asiento_id} en el libro` : undefined, icon: 'i-lucide-check', color: 'success' })
-        emit('decidido', resultado.data)
-        return
-    }
-    if (resultado.problema.status >= 400 && resultado.problema.status < 500) {
+    if (!resultado.ok && resultado.problema.status >= 400 && resultado.problema.status < 500) {
         clave = nuevaClaveIdempotencia()
     }
-    problema.value = resultado.problema
+    return resultado
+}
+
+function alAprobar(borrador: BorradorAsiento) {
+    toast.add({ title: 'Asiento aprobado y registrado', description: borrador.asiento_id ? `Asiento #${borrador.asiento_id} en el libro` : undefined, icon: 'i-lucide-check', color: 'success' })
+    emit('decidido', borrador)
 }
 
 function rechazar(motivo: string, claveMotivo: string) {
@@ -112,37 +122,7 @@ function alRechazar(borrador: BorradorAsiento) {
                 <h3 class="text-xs font-bold tracking-[0.06em] text-muted uppercase">
                     Movimientos
                 </h3>
-                <div class="overflow-hidden rounded-xl border border-(--ax-borde)">
-                    <div class="grid grid-cols-[minmax(0,1fr)_6rem_6rem] gap-2 bg-(--ax-panel) px-3 py-2 text-[0.6875rem] font-bold tracking-[0.05em] text-muted uppercase">
-                        <span>Cuenta</span>
-                        <span class="text-right">Debe</span>
-                        <span class="text-right">Haber</span>
-                    </div>
-                    <div
-                        v-for="(mov, indice) in borrador.movimientos"
-                        :key="indice"
-                        class="grid grid-cols-[minmax(0,1fr)_6rem_6rem] items-center gap-2 border-t border-(--ax-borde) px-3 py-2 text-sm"
-                    >
-                        <span class="flex min-w-0 flex-col">
-                            <span class="font-mono text-xs text-muted">{{ mov.cuenta }}</span>
-                            <span class="break-words">{{ cuentaDe(mov.cuenta)?.nombre ?? 'Cuenta' }}<template v-if="mov.cliente_id"> · {{ nombres.nombre(mov.cliente_id) }}</template><template v-if="mov.proveedor_id"> · proveedor {{ mov.proveedor_id }}</template></span>
-                        </span>
-                        <span class="text-right tabular-nums">{{ montoLado(mov.debe) }}</span>
-                        <span class="text-right tabular-nums">{{ montoLado(mov.haber) }}</span>
-                    </div>
-                    <div class="grid grid-cols-[minmax(0,1fr)_6rem_6rem] items-center gap-2 border-t border-(--ax-borde) bg-(--ax-panel) px-3 py-2 text-sm font-semibold">
-                        <span class="flex items-center gap-1">
-                            {{ cuadra(totales) ? 'Cuadra' : 'No cuadra' }}
-                            <UIcon
-                                :name="cuadra(totales) ? 'i-lucide-check' : 'i-lucide-octagon-alert'"
-                                :class="cuadra(totales) ? 'text-success' : 'text-error'"
-                                class="size-4"
-                            />
-                        </span>
-                        <span class="text-right tabular-nums">{{ formatearQuetzales(totales.debe).replace('Q ', '') }}</span>
-                        <span class="text-right tabular-nums">{{ formatearQuetzales(totales.haber).replace('Q ', '') }}</span>
-                    </div>
-                </div>
+                <PartidaMovimientosTabla :movimientos="movimientosTabla" />
             </section>
 
             <section class="flex flex-col gap-1">
@@ -216,7 +196,6 @@ function alRechazar(borrador: BorradorAsiento) {
                 color="error"
                 variant="outline"
                 class="shrink-0 rounded-full"
-                :disabled="aprobando"
                 data-prueba="borrador-rechazar"
                 @click="rechazarAbierto = true"
             />
@@ -225,12 +204,24 @@ function alRechazar(borrador: BorradorAsiento) {
                 label="Aprobar y registrar"
                 icon="i-lucide-check"
                 class="shrink-0 rounded-full"
-                :loading="aprobando"
                 data-prueba="borrador-aprobar"
-                @click="aprobar"
+                @click="confirmarAprobar = true"
             />
         </div>
 
+        <ConfirmacionModal
+            v-if="puedeAprobar"
+            v-model:open="confirmarAprobar"
+            titulo="¿Aprobar y registrar el asiento?"
+            :descripcion="borrador.descripcion"
+            :resumen="resumenAprobar"
+            efecto="Queda en el libro: no se edita ni se borra; un error se corrige con un asiento de reverso."
+            confirmar="Aprobar y registrar"
+            icono="i-lucide-check"
+            color="primary"
+            :ejecutar="aprobar"
+            @hecho="alAprobar"
+        />
         <AccionMotivoModal
             v-if="puedeRechazar"
             v-model:open="rechazarAbierto"

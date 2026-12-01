@@ -7,7 +7,7 @@
 const route = useRoute()
 const { puede } = usePermisos()
 
-const items = computed<PestanaConta[]>(() => [
+const items = computed<PestanaItem[]>(() => [
     ...(puede('compras.ver') ? [{ label: 'Compras', value: '/compras', icon: 'i-lucide-shopping-cart', to: '/compras' }] : []),
     ...(puede('compras.cargar_borrador') ? [{ label: 'Borradores', value: '/compras/cargar', icon: 'i-lucide-file-up', to: '/compras/cargar' }] : []),
     ...(puede('proveedores.ver') ? [{ label: 'Proveedores', value: '/proveedores', icon: 'i-lucide-truck', to: '/proveedores' }] : []),
@@ -22,8 +22,9 @@ const actual = computed({
 </script>
 
 <template>
-    <ContaPestanas
+    <Pestanas
         v-model="actual"
+        data-prueba="pestanas-conta"
         :items="items"
         etiqueta="Compras y gastos"
     />

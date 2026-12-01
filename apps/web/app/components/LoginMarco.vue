@@ -71,7 +71,7 @@ const estiloFondo = computed(() => (fondo.value
                             <span class="truncate text-xl font-bold tracking-[-0.02em] text-highlighted">{{ marca }}</span>
                             <span
                                 v-if="eslogan"
-                                class="truncate text-[0.8125rem] text-muted"
+                                class="truncate text-meta text-muted"
                             >{{ eslogan }}</span>
                         </div>
                     </div>
