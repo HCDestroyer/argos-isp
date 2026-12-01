@@ -624,15 +624,13 @@ const TITULOS: Record<Schema<'ConfiguracionEmpresa'>['secciones'][number]['secci
     cajas: 'Cajas y efectivo',
 }
 
-/** Marca de agente de retención del IVA por empresa (fixture de `POST /fiscal/agente-retenedor`). */
-export const agentesRetenedores: Record<number, { activo: boolean, desde: string, numero: string | null }> = {}
 
 export function configuracionEmpresa(empresaId: number): Schema<'ConfiguracionEmpresa'> | null {
     const empresa = bd.empresas.find(e => e.id === empresaId)
     if (!empresa) {
         return null
     }
-    const agente = agentesRetenedores[empresaId] ?? null
+    const agente = bd.agentesRetenedores[empresaId] ?? null
     const fel = bd.fel.configuraciones[empresaId]
     const felActiva = fel ? fel.modo !== 'desactivada' : false
     const cuentas = bd.cuentasBancarias.filter(c => (c.empresa_id ?? 1) === empresaId && c.activa).length
@@ -677,7 +675,7 @@ export function configuracionEmpresa(empresaId: number): Schema<'ConfiguracionEm
 }
 
 function vistaAgente(empresaId: number): Schema<'AgenteRetenedorIva'> {
-    const agente = agentesRetenedores[empresaId] ?? null
+    const agente = bd.agentesRetenedores[empresaId] ?? null
     return {
         activo: agente?.activo ?? false,
         fecha: HOY_FIXTURES,
@@ -805,13 +803,13 @@ export function rutasAccionesFactura(evaluar: (ids: number[]) => Schema<'Servici
                 return regla('fecha_futura', 'Fecha futura', 'La vigencia no puede ser una fecha futura')
             }
             const activo = cuerpo.activo !== false
-            const anterior = agentesRetenedores[empresaId]?.activo ?? false
+            const anterior = bd.agentesRetenedores[empresaId]?.activo ?? false
             if (anterior === activo) {
                 return regla('sin_cambio', 'Sin cambio', activo ? 'Ya es agente de retención del IVA' : 'No es agente de retención del IVA')
             }
             const resolucion = typeof cuerpo.resolucion === 'object' && cuerpo.resolucion !== null ? cuerpo.resolucion as Record<string, unknown> : null
             const numero = resolucion && typeof resolucion.numero === 'string' ? resolucion.numero : null
-            agentesRetenedores[empresaId] = { activo, desde, numero }
+            bd.agentesRetenedores[empresaId] = { activo, desde, numero }
             registrarAccion(solicitud, 'fiscal.marcar_agente_retenedor', { tipo: 'empresa', id: empresaId }, { activo, vigente_desde: desde })
             const marcado: Schema<'AgenteRetenedorMarcado'> = {
                 empresa_id: empresaId,

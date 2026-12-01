@@ -263,10 +263,11 @@ describe('caja sin factura y recibo de pago (B11)', () => {
 
     it('pantalla: «Pagada · Recibo #N» y «Sin factura SAT» en la lista de facturas', async () => {
         const vista = await montar(PaginaFacturas, { route: '/facturas?cliente=7' })
-        await esperar(() => expect(vista.findAll('[data-prueba="pagada-con-recibo"]').length).toBeGreaterThan(0))
-        const textos = vista.findAll('[data-prueba="pagada-con-recibo"]').map(b => b.text())
+        // PlanFacturaEstados: la columna Cobro dice «Pagada · Recibo #N».
+        await esperar(() => expect(vista.findAll('[data-cobro="pagada_recibo"]').length).toBeGreaterThan(0))
+        const textos = vista.findAll('[data-cobro="pagada_recibo"]').map(b => b.text())
         expect(textos).toContain('Pagada · Recibo #2')
-        expect(vista.text()).toContain('Sin factura SAT')
+        expect(vista.findAll('[data-sat="no_fiscal"]').length).toBeGreaterThan(0)
         expect(vista.text()).not.toContain('Por certificar · Recibo')
         expect(vista.find('[data-prueba="nota-recibo"]').exists()).toBe(true)
     })
@@ -274,9 +275,9 @@ describe('caja sin factura y recibo de pago (B11)', () => {
     it('pantalla: la factura del recibo anulado dice «Vencida · Recibo #3 anulado»', async () => {
         expect(bd.facturas.find(f => f.id === 610)).toMatchObject({ recibo_numero: null, recibo_anulado_numero: 3 })
         const vista = await montar(PaginaFacturas, { route: '/facturas?cliente=5' })
-        await esperar(() => expect(vista.findAll('[data-prueba="recibo-anulado"]').length).toBeGreaterThan(0))
-        const textos = vista.findAll('[data-prueba="recibo-anulado"]').map(b => b.text())
-        expect(textos.some(t => /^(Pendiente|Vencida) · Recibo #3 anulado$/.test(t))).toBe(true)
+        await esperar(() => expect(vista.findAll('[data-cobro]').some(b => b.text().includes('Recibo #3 anulado'))).toBe(true))
+        const textos = vista.findAll('[data-cobro]').map(b => b.text())
+        expect(textos.some(t => /^(Pendiente|Vencida)( · \d+ días?)? · Recibo #3 anulado$/.test(t))).toBe(true)
     })
 
     it('API: las cajas traen su último cierre y si la empresa certifica al emitir; la factura, sus abonos', async () => {

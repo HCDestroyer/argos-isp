@@ -378,6 +378,8 @@ export interface BaseFixtures {
     horus: HorusFixtures
     /** Conector con Iris: conector, tokens `atk_` del usuario técnico y webhooks enviados. */
     iris: IrisFixtures
+    /** Agente de retención del IVA por empresa (`POST /fiscal/agente-retenedor`, PlanEmpresaConfig). */
+    agentesRetenedores: Record<number, { activo: boolean, desde: string, numero: string | null }>
 }
 
 function inicial(): BaseFixtures {
@@ -549,6 +551,7 @@ function inicial(): BaseFixtures {
     datos.asientos.push(...asientosBonificaciones())
     sembrarEfectivo(datos)
     sembrarRecibos(datos)
+    datos.agentesRetenedores = {}
     return datos
 }
 
