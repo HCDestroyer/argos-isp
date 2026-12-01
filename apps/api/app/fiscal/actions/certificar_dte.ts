@@ -16,6 +16,7 @@ import {
     type DteFila,
 } from '#fiscal/fel/dte'
 import type { ResultadoCertificacion } from '#fiscal/fel/proveedor'
+import { frasesObligatoriasFaltantes, traducirErroresCertificador } from '#fiscal/agente_retenedor'
 
 /**
  * `fel.certificar_dte`: envía un DTE `pendiente`, `error_temporal` o `contingencia` (ya sin
@@ -35,6 +36,9 @@ import type { ResultadoCertificacion } from '#fiscal/fel/proveedor'
  *   `POST /dte/:id/reintentar` crea un DTE nuevo. Evento `dte.rechazado`.
  * - `error_temporal`: reintento a los 1, 5, 15 y 60 minutos y luego cada hora; agotado el tope,
  *   `dte.rechazado` con `definitivo: false` (se reintenta a mano).
+ * - Antes de enviar: con la empresa marcada como agente de retención del IVA, un DTE sin la frase
+ *   2-1 no se envía (`rechazado` local con el mensaje de `#fiscal/agente_retenedor`); el rechazo 2615
+ *   del certificador se traduce a ese mismo mensaje (el texto crudo queda en `dte_intentos`).
  * - Antes de enviar: un aviso que dejó de estar cubierto (pago anulado) o un documento anulado no se
  *   envía: el DTE queda `rechazado` local (`aviso_sin_cubrir`, `documento_anulado`).
  */
@@ -117,9 +121,21 @@ export default class CertificarDte extends DomainAction<EntradaCertificarDte, Re
             }
         }
         if (!resultado) {
+            const envio = await dteParaEnviar(t.trx, dte)
+            // frases obligatorias (agente de retención del IVA): sin ellas no se envía
+            const faltan = await frasesObligatoriasFaltantes(
+                dte.empresa_id,
+                fechaGt(dte.fecha_emision),
+                dte.tipo_dte,
+                envio.frases,
+                t.trx,
+            )
+            if (faltan.length) {
+                await registrarIntento(t.trx, dte.id, 'validar', 'frase_obligatoria', { errores: faltan })
+                return this.rechazar(t, dte, faltan.join(' | '), true, false)
+            }
             // el intento queda registrado antes de enviar, fuera de esta transacción
             await registrarIntento(db.connection(), dte.id, 'certificar', 'enviando', {})
-            const envio = await dteParaEnviar(t.trx, dte)
             resultado = await proveedor.certificar(envio, cred, dte.ambiente).catch((error) => ({
                 resultado: 'error_temporal' as const,
                 error: (error as Error).message,
@@ -136,7 +152,13 @@ export default class CertificarDte extends DomainAction<EntradaCertificarDte, Re
         }
 
         if (resultado.resultado === 'rechazado') {
-            return this.rechazar(t, dte, resultado.errores.join(' | '), true, true)
+            return this.rechazar(
+                t,
+                dte,
+                traducirErroresCertificador(resultado.errores).join(' | '),
+                true,
+                true,
+            )
         }
         if (resultado.resultado === 'error_temporal') return this.errorTemporal(t, dte, resultado.error)
 

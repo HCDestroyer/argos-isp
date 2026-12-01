@@ -727,6 +727,10 @@ export async function dteParaEnviar(cliente: QueryClientContract, dte: DteFila):
     const frases = vigentes
         .filter((f) => f.tipos_dte.includes(dte.tipo_dte) && f.tipo_frase !== null && f.escenario !== null)
         .map((f) => ({ tipo: Number(f.tipo_frase), escenario: Number(f.escenario) }))
+        // la misma frase por dos orígenes (p. ej. la 2-1 manual y la de la marca de agente) va una vez
+        .filter(
+            (f, i, todas) => todas.findIndex((o) => o.tipo === f.tipo && o.escenario === f.escenario) === i,
+        )
     const totalIva = lineas.reduce(
         (s: Dec, l) => s.plus(dec(l.iva)).minus(dec(l.iva_descontado ?? '0')),
         CERO,

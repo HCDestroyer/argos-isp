@@ -18,7 +18,8 @@ import { definicion, filasValores, resolver, validarValor, type FilaValor } from
  *   `parametro_fuera_de_rango` (tipo, opciones, mínimo, máximo o tope), `vigencia_en_periodo_bloqueado`.
  * - 409 `vigencia_duplicada` si ya hay un valor de ese ámbito con la misma fecha.
  * - `audit.cambios` (`parametro_fiscal`, campo = clave: el valor vigente en esa fecha antes y
- *   después), evento `fiscal.parametros_cambiados` (y `fiscal.config_cambiada` con `fel_modo`).
+ *   después), evento `fiscal.parametros_cambiados` (y `fiscal.config_cambiada` con `fel_modo`, o con
+ *   `agente_retenedor_iva` y `frases` al cambiar `agente_retencion_iva`).
  */
 
 export interface EntradaEditarParametro {
@@ -37,7 +38,11 @@ export interface ValorCreado extends FilaValor {
 }
 
 /** Claves cuyo cambio también avisa `fiscal.config_cambiada` (contrato §10.3). */
-const CAMPOS_CONFIG: Record<string, 'fel_modo'> = { fel_modo: 'fel_modo' }
+const CAMPOS_CONFIG: Record<string, Array<'fel_modo' | 'agente_retenedor_iva' | 'frases'>> = {
+    fel_modo: ['fel_modo'],
+    // la marca de agente de retención (también con `fiscal.marcar_agente_retenedor`): deriva la frase 2-1
+    agente_retencion_iva: ['agente_retenedor_iva', 'frases'],
+}
 
 export default class EditarParametro extends DomainAction<EntradaEditarParametro, ValorCreado> {
     readonly nombre = 'fiscal.editar_parametros'
@@ -122,9 +127,9 @@ export default class EditarParametro extends DomainAction<EntradaEditarParametro
             claves: [input.clave],
             vigente_desde: vigenteDesde,
         })
-        const campo = CAMPOS_CONFIG[input.clave]
-        if (campo && empresaId !== null) {
-            await t.emit('fiscal.config_cambiada', { empresa_id: empresaId, campos: [campo] })
+        const campos = CAMPOS_CONFIG[input.clave]
+        if (campos && empresaId !== null) {
+            await t.emit('fiscal.config_cambiada', { empresa_id: empresaId, campos })
         }
         t.alConfirmar(() => invalidarParametros(empresaId))
 

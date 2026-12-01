@@ -3,6 +3,8 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { NoEncontrado } from '#shared/errores'
 import { PAQUETES, ULTIMO_PAQUETE } from '#fiscal/instalador'
 import type { DefinicionTipoDte } from '#fiscal/localizacion'
+import { agenteRetenedorDe, type AgenteRetenedorIva } from '#fiscal/agente_retenedor'
+import { hoyFiscal } from '#fiscal/comun'
 
 /**
  * Consultas de solo lectura de la localización (`GET /fiscal/localizaciones`,
@@ -65,6 +67,8 @@ export interface LocalizacionEmpresa {
     instalaciones: InstalacionVista[]
     /** catálogo de tipos de DTE de la localización vigente (vacío sin localización) */
     tipos_dte: DefinicionTipoDte[]
+    /** marca «agente de retención del IVA» vigente hoy (null sin localización) */
+    agente_retenedor_iva: AgenteRetenedorIva | null
 }
 
 export async function verLocalizacionEmpresa(
@@ -122,5 +126,6 @@ export async function verLocalizacionEmpresa(
             resumen: f.resumen,
         })),
         tipos_dte: vigente ? [...(PAQUETES[vigente.localizacion_codigo]?.tipos_dte ?? [])] : [],
+        agente_retenedor_iva: vigente ? await agenteRetenedorDe(empresaId, hoyFiscal(), cliente) : null,
     }
 }
