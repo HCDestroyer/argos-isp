@@ -86,21 +86,27 @@ async function apagar() {
     }
 }
 
-/* Eliminar (con confirmación; 409 instancia_en_uso). */
+/*
+ * Eliminar (con confirmación; 409 instancia_en_uso). Nivel 3 de la regla de confirmación (auditoría
+ * visual del 30 nov 2026, C12): hay que escribir el nombre de la instancia.
+ */
 const eliminarAbierto = ref(false)
-const problemaEliminar = ref<Problem | null>(null)
-async function eliminar() {
-    if (!instancia.value) {
-        return
+const resumenEliminar = computed<ResumenConfirmacion[]>(() => instancia.value
+    ? [
+            { etiqueta: 'OLT', valor: String(instancia.value.olts.length) },
+            { etiqueta: 'Perfiles de autorización', valor: String(instancia.value.olts.reduce((n, o) => n + o.perfiles.length, 0)) },
+        ]
+    : [])
+
+function eliminar() {
+    const actual = instancia.value
+    if (!actual) {
+        return Promise.resolve<Resultado<unknown>>({ ok: false, problema: { type: 'about:blank', title: 'No hay instancia', status: 400 } })
     }
-    cambiando.value = true
-    const r = await useSmartOlt().eliminar(instancia.value.id)
-    cambiando.value = false
-    if (!r.ok) {
-        problemaEliminar.value = r.problema
-        return
-    }
-    eliminarAbierto.value = false
+    return useSmartOlt().eliminar(actual.id)
+}
+
+function alEliminar() {
     toast.add({ title: 'Instancia eliminada', icon: 'i-lucide-circle-check', color: 'success' })
     void navigateTo('/configuracion/integraciones?ver=smartolt')
 }
@@ -382,7 +388,7 @@ onMounted(async () => {
                             variant="link"
                             class="mt-1 self-start p-0"
                             data-prueba="instancia-eliminar"
-                            @click="problemaEliminar = null; eliminarAbierto = true"
+                            @click="eliminarAbierto = true"
                         />
                     </ConfiguracionBloque>
 
@@ -661,40 +667,17 @@ onMounted(async () => {
             </template>
         </UModal>
 
-        <UModal
+        <ConfirmacionModal
             v-model:open="eliminarAbierto"
-            :title="`¿Eliminar «${instancia?.nombre}»?`"
-            :dismissible="!cambiando"
-        >
-            <template #body>
-                <div class="flex flex-col gap-3">
-                    <p class="text-sm text-muted">
-                        Se borran sus {{ instancia?.olts.length ?? 0 }} OLT y sus {{ instancia?.olts.reduce((n, o) => n + o.perfiles.length, 0) ?? 0 }} perfiles de autorización. <b>No se puede mientras haya equipos gestionados o pedidos en proceso</b> con esta instancia: si los hay, Argos te avisa y no borra nada.
-                    </p>
-                    <ProblemaAlerta
-                        v-if="problemaEliminar"
-                        :problema="problemaEliminar"
-                    />
-                </div>
-            </template>
-            <template #footer>
-                <div class="flex w-full justify-end gap-2">
-                    <UButton
-                        label="Volver"
-                        color="neutral"
-                        variant="ghost"
-                        @click="eliminarAbierto = false"
-                    />
-                    <UButton
-                        label="Eliminar"
-                        color="error"
-                        :loading="cambiando"
-                        data-prueba="confirmar-eliminar"
-                        @click="eliminar"
-                    />
-                </div>
-            </template>
-        </UModal>
+            :titulo="`¿Eliminar «${instancia?.nombre}»?`"
+            :resumen="resumenEliminar"
+            efecto="Se borran sus OLT y sus perfiles de autorización. No se puede mientras haya equipos gestionados o pedidos en proceso con esta instancia: si los hay, Argos te avisa y no borra nada."
+            confirmar="Eliminar instancia"
+            icono="i-lucide-trash-2"
+            :escribir="instancia?.nombre"
+            :ejecutar="eliminar"
+            @hecho="alEliminar"
+        />
 
         <UModal
             v-model:open="perfilesAbierto"

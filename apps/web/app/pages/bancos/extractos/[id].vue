@@ -35,9 +35,7 @@ const lineaElegida = ref<number | null>(null)
 const elegidas = ref<string[]>([])
 const conciliando = ref(false)
 const problemaConciliar = ref<Problem | null>(null)
-const aplicando = ref(false)
 const resultadoReglas = shallowRef<ResultadoAplicarReglas | null>(null)
-const problemaReglas = ref<Problem | null>(null)
 const importarAbierto = ref(false)
 
 useHead(() => ({ title: `Conciliación · ${extracto.value?.cuenta_nombre ?? `extracto #${route.params.id}`} · ArgosIsp` }))
@@ -171,16 +169,29 @@ async function conciliar() {
     await cargar()
 }
 
-async function aplicarReglas() {
-    aplicando.value = true
-    problemaReglas.value = null
-    const resultado = await useExtractos().aplicarReglas(extractoId.value, nuevaClaveIdempotencia())
-    aplicando.value = false
-    if (!resultado.ok) {
-        problemaReglas.value = resultado.problema
-        return
-    }
-    resultadoReglas.value = resultado.data
+/*
+ * «Automático» concilia en lote todas las líneas que coinciden: confirma antes con cuántas líneas y
+ * cuánto dinero quedan por revisar (nivel 1, auditoría visual del 30 nov 2026, C8). El resultado
+ * queda en la pantalla, como antes.
+ */
+const reglasAbierto = ref(false)
+let claveReglas = nuevaClaveIdempotencia()
+const resumenReglas = computed<ResumenConfirmacion[]>(() => [
+    { etiqueta: 'Líneas sin pareja', valor: String(sinPareja.value.length) },
+    { etiqueta: 'Suman', valor: formatearQuetzales(sinPareja.value.reduce((suma, l) => suma.plus(new Decimal(l.monto).abs()), new Decimal(0))) },
+])
+
+function pedirReglas() {
+    claveReglas = nuevaClaveIdempotencia()
+    reglasAbierto.value = true
+}
+
+function aplicarReglas() {
+    return useExtractos().aplicarReglas(extractoId.value, claveReglas)
+}
+
+async function alAplicarReglas(datos: ResultadoAplicarReglas) {
+    resultadoReglas.value = datos
     await cargar()
 }
 
@@ -397,14 +408,8 @@ onMounted(cargar)
                 />
             </p>
 
-            <ProblemaAlerta
-                v-if="problemaReglas"
-                :problema="problemaReglas"
-                :reintentar="aplicarReglas"
-                :reintentando="aplicando"
-            />
             <UAlert
-                v-else-if="resultadoReglas"
+                v-if="resultadoReglas"
                 :color="resultadoReglas.conciliadas.length ? 'success' : 'neutral'"
                 variant="subtle"
                 icon="i-lucide-zap"
@@ -512,7 +517,8 @@ onMounted(cargar)
                         data-prueba="conciliar"
                         @click="conciliar"
                     >
-                        <span class="font-bold">Conciliar</span>
+                        <!-- Nivel 0 (C11): la acción principal de la pantalla, sin confirmar; el botón dice el monto. -->
+                        <span class="font-bold">{{ linea && !linea.conciliada ? `Conciliar ${formatearQuetzales(new Decimal(linea.monto).abs())}` : 'Conciliar' }}</span>
                         <span class="text-mini font-normal">la pareja marcada</span>
                     </UButton>
                     <UButton
@@ -522,10 +528,21 @@ onMounted(cargar)
                         color="neutral"
                         variant="outline"
                         class="justify-center rounded-full"
-                        :loading="aplicando"
                         :disabled="!sinPareja.length"
                         data-prueba="aplicar-reglas"
-                        @click="aplicarReglas"
+                        @click="pedirReglas"
+                    />
+                    <ConfirmacionModal
+                        v-model:open="reglasAbierto"
+                        titulo="¿Conciliar en automático?"
+                        descripcion="Une por monto, fecha y referencia las líneas que coinciden."
+                        :resumen="resumenReglas"
+                        efecto="Cada pareja que se une queda conciliada; para deshacer una hay que anularla con motivo. Lo dudoso queda en amarillo para que lo confirmes."
+                        confirmar="Conciliar en automático"
+                        icono="i-lucide-zap"
+                        color="primary"
+                        :ejecutar="aplicarReglas"
+                        @hecho="alAplicarReglas"
                     />
                     <p class="text-center text-mini text-muted">
                         Une por monto, fecha y referencia. Lo dudoso queda en amarillo para que lo confirmes.

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { Problem } from '@argosisp/contracts'
 import type { SelectItem, TableColumn, TabsItem } from '@nuxt/ui'
 import { h } from 'vue'
 
@@ -206,20 +205,32 @@ function accionesFactura(factura: Factura): AccionFila[] {
 
 const menuFila = useMenuFila(accionesFactura)
 
-/** «Generar las del mes»: `POST /facturas/generar`, todo lo pendiente hasta hoy (como el cron). */
-const generando = ref(false)
-const problemaGenerar = ref<Problem | null>(null)
+/**
+ * «Generar las del mes»: `POST /facturas/generar`, todo lo pendiente hasta hoy (como el cron). Emite
+ * el periodo entero: confirma antes (nivel 1, auditoría visual del 30 nov 2026, C1). La API no da
+ * cuántas ni cuánto antes de emitir (pedido a A3 en `a4.md`): el resumen dice empresa y periodo.
+ */
+const { nombre: nombreEmpresa } = useEmpresaActiva()
+const generarAbierto = ref(false)
+let claveGenerar = nuevaClaveIdempotencia()
+const mesGenerar = computed(() => etiquetaMes(mesDe(hoyGuatemala())))
+const resumenGenerar = computed<ResumenConfirmacion[]>(() => [
+    { etiqueta: 'Empresa', valor: empresaActivaId.value === null ? 'Todas las tuyas' : nombreEmpresa(empresaActivaId.value) },
+    { etiqueta: 'Periodo', valor: mesGenerar.value },
+    { etiqueta: 'Qué emite', valor: 'Todo lo pendiente hasta hoy' },
+])
 
-async function generarDelMes() {
-    generando.value = true
-    problemaGenerar.value = null
-    const resultado = await useFacturas().generar(nuevaClaveIdempotencia())
-    generando.value = false
-    if (!resultado.ok) {
-        problemaGenerar.value = resultado.problema
-        return
-    }
-    toast.add({ title: 'Facturas generadas', description: [`${resultado.data.generadas} nuevas`, `${resultado.data.omitidas} ya existían`, resultado.data.errores ? `${resultado.data.errores} con error` : null, resultado.data.bloqueados ? `${resultado.data.bloqueados} detenidas por el bloqueo del libro` : null].filter(Boolean).join(' · '), icon: 'i-lucide-zap', color: 'success' })
+function abrirGenerar() {
+    claveGenerar = nuevaClaveIdempotencia()
+    generarAbierto.value = true
+}
+
+function generarDelMes() {
+    return useFacturas().generar(claveGenerar)
+}
+
+function alGenerar(datos: ResultadoGeneracion) {
+    toast.add({ title: 'Facturas generadas', description: [`${datos.generadas} nuevas`, `${datos.omitidas} ya existían`, datos.errores ? `${datos.errores} con error` : null, datos.bloqueados ? `${datos.bloqueados} detenidas por el bloqueo del libro` : null].filter(Boolean).join(' · '), icon: 'i-lucide-zap', color: 'success' })
     void lista.recargar()
 }
 
@@ -343,9 +354,8 @@ onMounted(async () => {
                 :variant="puedeNueva ? 'outline' : 'solid'"
                 size="lg"
                 :class="puedeNueva ? 'boton-flotante' : 'glow-brand px-5'"
-                :loading="generando"
                 data-prueba="generar-del-mes"
-                @click="generarDelMes"
+                @click="abrirGenerar"
             />
         </template>
 
@@ -357,11 +367,17 @@ onMounted(async () => {
         />
 
         <div class="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
-            <ProblemaAlerta
-                v-if="problemaGenerar"
-                :problema="problemaGenerar"
-                :reintentar="generarDelMes"
-                :reintentando="generando"
+            <ConfirmacionModal
+                v-model:open="generarAbierto"
+                :titulo="`¿Generar las facturas de ${mesGenerar.toLocaleLowerCase('es-GT')}?`"
+                descripcion="Lo mismo que hace el cron el día 1, ahora."
+                :resumen="resumenGenerar"
+                efecto="No se puede deshacer: para corregir una factura se anula o se emite una nota de crédito."
+                confirmar="Generar facturas"
+                icono="i-lucide-zap"
+                color="primary"
+                :ejecutar="generarDelMes"
+                @hecho="alGenerar"
             />
 
             <div class="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]">

@@ -3,8 +3,8 @@ import type { Problem } from '@argosisp/contracts'
 
 /**
  * Confirmar «Eliminar» de un servicio o un router que nunca se usó (`contratos/eliminar.md` §2):
- * el nombre, lo que se libera (IPs, prefijos, redes y pools) y una casilla de «no se puede
- * deshacer». `DELETE …?version=N` con `Idempotency-Key` (una por apertura). 409: otra sesión lo
+ * el nombre, lo que se libera (IPs, prefijos, redes y pools) y, como no se puede deshacer, escribir
+ * el nombre para confirmar (nivel 3 de la regla de confirmación, auditoría visual del 30 nov 2026, C12). `DELETE …?version=N` con `Idempotency-Key` (una por apertura). 409: otra sesión lo
  * cambió (recargar); 422 `*_con_historial`: la lista de lo que lo impide y la alternativa.
  * Permiso: `servicios.eliminar` / `routers.eliminar` (quien lo abre lo comprobó).
  */
@@ -24,14 +24,15 @@ const emit = defineEmits<{
     recargar: []
 }>()
 
-const entiende = ref(false)
+const escrito = ref('')
+const entiende = computed(() => coincideEscrito(escrito.value, props.nombre))
 const eliminando = ref(false)
 const problema = ref<Problem | null>(null)
 let clave = nuevaClaveIdempotencia()
 
 watch(abierto, (valor) => {
     if (valor) {
-        entiende.value = false
+        escrito.value = ''
         problema.value = null
         clave = nuevaClaveIdempotencia()
     }
@@ -130,19 +131,25 @@ const articulo = computed(() => (props.tipo === 'servicio' ? 'el servicio' : 'el
                     con-errores
                 />
 
-                <UCheckbox
-                    v-model="entiende"
-                    label="Entiendo que no se puede deshacer"
-                    :disabled="eliminando || conHistorial"
-                    data-prueba="eliminar-entiende"
-                />
+                <UFormField
+                    :label="`Escriba ${nombre} para confirmar`"
+                    name="eliminar-escribir"
+                >
+                    <UInput
+                        v-model="escrito"
+                        :placeholder="nombre"
+                        autocomplete="off"
+                        :disabled="eliminando || conHistorial"
+                        class="w-full"
+                        data-prueba="eliminar-escribir"
+                    />
+                </UFormField>
             </div>
         </template>
         <template #footer>
             <div class="flex w-full justify-end gap-2">
                 <UButton
-                    label="Cancelar"
-                    :icon="ICONOS.cancelar"
+                    label="Volver"
                     color="neutral"
                     variant="ghost"
                     :disabled="eliminando"

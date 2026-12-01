@@ -4,8 +4,10 @@ import type { ButtonProps, FormSubmitEvent } from '@nuxt/ui'
 
 /**
  * Confirmación con motivo de una acción explícita (`POST /facturas/:id/anular`,
- * `POST /pagos/:id/anular`…). Una `Idempotency-Key` por apertura: reintentar tras un corte de
- * red no repite la acción. Con 501, 409 o 422 el error se muestra aquí y nada cambia.
+ * `POST /pagos/:id/anular`…): nivel 2 de la regla de confirmación (`utils/confirmacion.ts`), con el
+ * `resumen` arriba y el botón con el verbo; con `escribir`, nivel 3 (teclear el nombre o el año
+ * habilita el botón). Una `Idempotency-Key` por apertura: reintentar tras un corte de red no repite
+ * la acción. Con 501, 409 o 422 el error se muestra aquí y nada cambia.
  */
 const props = withDefaults(defineProps<{
     titulo: string
@@ -18,9 +20,14 @@ const props = withDefaults(defineProps<{
     placeholder?: string
     /** Nombre del campo (por defecto «Motivo»; «Nota» al supervisar un check de cierre). */
     etiqueta?: string
+    resumen?: ResumenConfirmacion[]
+    /** Nivel 3: lo que hay que escribir para habilitar el botón (`RB-Centro`, `S-000412`). */
+    escribir?: string
     ejecutar: (motivo: string, claveIdempotencia: string) => Promise<Resultado<T>>
 }>(), {
     descripcion: undefined,
+    resumen: () => [],
+    escribir: undefined,
     icono: 'i-lucide-ban',
     color: 'error',
     placeholder: 'Ej.: se emitió con el plan equivocado',
@@ -37,17 +44,23 @@ const idFormulario = useId()
 const estado = reactive<{ motivo: string }>({ motivo: '' })
 const enviando = ref(false)
 const problema = ref<Problem | null>(null)
+const escrito = ref('')
+const listo = computed(() => !props.escribir || coincideEscrito(escrito.value, props.escribir))
 let claveIdempotencia = nuevaClaveIdempotencia()
 
 watch(abierto, (valor) => {
     if (valor) {
         estado.motivo = ''
+        escrito.value = ''
         problema.value = null
         claveIdempotencia = nuevaClaveIdempotencia()
     }
 })
 
 async function enviar(evento: FormSubmitEvent<DatosMotivo>) {
+    if (!listo.value) {
+        return
+    }
     enviando.value = true
     problema.value = null
     const resultado = await props.ejecutar(evento.data.motivo, claveIdempotencia)
@@ -67,6 +80,7 @@ async function enviar(evento: FormSubmitEvent<DatosMotivo>) {
         :title="titulo"
         :description="descripcion"
         :dismissible="!enviando"
+        :ui="{ content: 'sm:max-w-modal-corto' }"
     >
         <template #title>
             <ModalTitulo
@@ -83,12 +97,16 @@ async function enviar(evento: FormSubmitEvent<DatosMotivo>) {
                 class="flex flex-col gap-4"
                 @submit="enviar"
             >
-                <UAlert
-                    :color="color === 'error' ? 'error' : 'neutral'"
-                    variant="subtle"
-                    icon="i-lucide-info"
-                    :description="efecto"
+                <ConfirmacionResumen
+                    v-if="resumen.length"
+                    :filas="resumen"
                 />
+                <p
+                    class="text-sm text-muted"
+                    data-prueba="efecto-confirmacion"
+                >
+                    {{ efecto }}
+                </p>
 
                 <UFormField
                     :label="etiqueta"
@@ -105,6 +123,20 @@ async function enviar(evento: FormSubmitEvent<DatosMotivo>) {
                     />
                 </UFormField>
 
+                <UFormField
+                    v-if="escribir"
+                    :label="`Escriba ${escribir} para confirmar`"
+                    name="escribir"
+                >
+                    <UInput
+                        v-model="escrito"
+                        :placeholder="escribir"
+                        autocomplete="off"
+                        class="w-full"
+                        data-prueba="escribir-confirmar"
+                    />
+                </UFormField>
+
                 <ProblemaAlerta
                     v-if="problema"
                     :problema="problema"
@@ -115,10 +147,9 @@ async function enviar(evento: FormSubmitEvent<DatosMotivo>) {
         <template #footer>
             <div class="flex w-full justify-end gap-2">
                 <UButton
-                    label="Cancelar"
-                    :icon="ICONOS.cancelar"
+                    label="Volver"
                     color="neutral"
-                    variant="outline"
+                    variant="ghost"
                     :disabled="enviando"
                     @click="abierto = false"
                 />
@@ -129,6 +160,8 @@ async function enviar(evento: FormSubmitEvent<DatosMotivo>) {
                     :icon="icono"
                     :color="color"
                     :loading="enviando"
+                    :disabled="!listo"
+                    data-prueba="confirmar-motivo"
                 />
             </div>
         </template>

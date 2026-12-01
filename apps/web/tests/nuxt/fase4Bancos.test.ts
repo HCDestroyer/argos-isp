@@ -328,6 +328,9 @@ describe('fase 4 · cobros y bancos', () => {
             expect(vista.findAll('[data-conciliar]')).toHaveLength(5)
             expect(vista.findAll('[data-deshacer]')).toHaveLength(1)
             await vista.find('[data-prueba="aplicar-reglas"]').trigger('click')
+            // «Automático» confirma con cuántas líneas y cuánto (C8 de la auditoría visual).
+            await esperar(() => expect(document.body.querySelector('[data-prueba="confirmar-accion"]')).not.toBeNull())
+            document.body.querySelector<HTMLButtonElement>('[data-prueba="confirmar-accion"]')!.click()
             await esperar(() => expect(vista.find('[data-prueba="resultado-reglas"]').exists()).toBe(true))
             expect(vista.find('[data-prueba="resultado-reglas"]').text()).toContain('Automático: 2 líneas conciliadas')
             expect(vista.find('[data-prueba="resultado-reglas"]').text()).toContain('3 sin regla que aplique')

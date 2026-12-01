@@ -19,6 +19,14 @@ const nombres = useNombresClientes()
 const facturaId = computed(() => Number(route.params.id))
 
 const factura = shallowRef<FacturaDetalle | null>(null)
+/** Resumen de la confirmación de «Certificar» (C2 de la auditoría visual). */
+const resumenCertificar = computed<ResumenConfirmacion[]>(() => factura.value
+    ? [
+            { etiqueta: 'Factura', valor: factura.value.fel_serie && factura.value.fel_numero ? numeroFactura(factura.value) : `#${factura.value.id}` },
+            { etiqueta: 'Cliente', valor: nombres.nombre(factura.value.cliente_id) },
+            { etiqueta: 'Total', valor: formatearQuetzales(factura.value.total) },
+        ]
+    : [])
 const cargando = ref(true)
 const problema = ref<Problem | null>(null)
 
@@ -779,6 +787,7 @@ onMounted(cargar)
                             :refrescar="`${factura.version}-${factura.estado}-${factura.fel_estado ?? ''}`"
                             :accion="factura.fel_accion ?? null"
                             :modo="factura.fel_modo ?? null"
+                            :resumen="resumenCertificar"
                             @cambiado="alCambiarDte"
                         />
                     </div>

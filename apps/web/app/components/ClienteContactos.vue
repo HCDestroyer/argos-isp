@@ -24,7 +24,6 @@ const problema = ref<Problem | null>(null)
 const aCargo = shallowRef<ContactoCliente[] | null>(null)
 const problemaACargo = ref<Problem | null>(null)
 const agregando = ref(false)
-const quitando = ref<number | null>(null)
 
 const codigos = computed(() => new Map((props.servicios ?? []).map(s => [s.id, s.codigo ?? etiquetaServicio(s)])))
 
@@ -70,15 +69,36 @@ function textoTelefonos(contacto: ContactoCliente): string {
     return contacto.telefonos.map(t => `${telefonoLegible(t.numero)}${t.whatsapp ? ' · WhatsApp' : ''}`).join(' · ')
 }
 
-async function quitar(contacto: ContactoCliente) {
-    quitando.value = contacto.contacto_id
-    const resultado = await contactosApi.quitar(contacto, nuevaClaveIdempotencia())
-    quitando.value = null
-    if (!resultado.ok) {
-        toast.add({ title: 'No se pudo quitar el contacto', description: resultado.problema.detail ?? resultado.problema.title, color: 'error', icon: 'i-lucide-circle-alert' })
-        return
+/*
+ * «Quitar contacto» quita el contacto y sus permisos y sale a Iris: confirma antes con su nombre y
+ * los servicios a su cargo (nivel 1, auditoría visual del 30 nov 2026, C5).
+ */
+const aQuitar = shallowRef<ContactoCliente | null>(null)
+const quitarAbierto = ref(false)
+let claveQuitar = nuevaClaveIdempotencia()
+const resumenQuitar = computed<ResumenConfirmacion[]>(() => aQuitar.value
+    ? [
+            { etiqueta: 'Contacto', valor: aQuitar.value.nombre },
+            { etiqueta: 'A cargo de', valor: textoServicios(aQuitar.value) },
+        ]
+    : [])
+
+function pedirQuitar(contacto: ContactoCliente) {
+    aQuitar.value = contacto
+    claveQuitar = nuevaClaveIdempotencia()
+    quitarAbierto.value = true
+}
+
+function quitar(): Promise<Resultado<ContactoCliente>> {
+    const contacto = aQuitar.value
+    if (!contacto) {
+        return Promise.resolve({ ok: false, problema: { type: 'about:blank', title: 'No hay contacto', status: 400 } })
     }
-    toast.add({ title: 'Contacto quitado', description: contacto.nombre, color: 'success', icon: 'i-lucide-user-minus' })
+    return contactosApi.quitar(contacto, claveQuitar)
+}
+
+async function alQuitar() {
+    toast.add({ title: 'Contacto quitado', description: aQuitar.value?.nombre, color: 'success', icon: 'i-lucide-user-minus' })
     await cargar()
 }
 
@@ -180,10 +200,9 @@ onMounted(() => {
                             color="error"
                             variant="ghost"
                             size="sm"
-                            :loading="quitando === contacto.contacto_id"
                             title="Quitar contacto"
                             :aria-label="`Quitar a ${contacto.nombre}`"
-                            @click="quitar(contacto)"
+                            @click="pedirQuitar(contacto)"
                         />
                     </div>
                 </li>
@@ -235,6 +254,17 @@ onMounted(() => {
             v-model:open="agregando"
             :cliente-id="clienteId"
             @creado="cargar"
+        />
+        <ConfirmacionModal
+            v-if="puede('contactos.gestionar')"
+            v-model:open="quitarAbierto"
+            :titulo="`¿Quitar a ${aQuitar?.nombre ?? 'este contacto'}?`"
+            :resumen="resumenQuitar"
+            efecto="Pierde sus permisos sobre los servicios del cliente y se avisa a Iris."
+            confirmar="Quitar contacto"
+            icono="i-lucide-user-minus"
+            :ejecutar="quitar"
+            @hecho="alQuitar"
         />
     </div>
 </template>
