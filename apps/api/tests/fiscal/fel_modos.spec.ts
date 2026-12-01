@@ -289,7 +289,13 @@ test.group('FEL · modos y «primero se cobra»', (group) => {
         const cambios = await db
             .from('audit.cambios')
             .where('request_id', 'migracion:certificar_al_emitir_a_pagar')
-            .whereIn('entidad_id', [plantillaId, servicioId])
+            // Por tipo y id: una plantilla puede tener el mismo id que el servicio.
+            .where((q) => {
+                q.where({ entidad_tipo: 'plantilla_facturacion', entidad_id: plantillaId }).orWhere({
+                    entidad_tipo: 'servicio',
+                    entidad_id: servicioId,
+                })
+            })
             .select('entidad_tipo', 'campo', 'antes', 'despues')
         assert.sameDeepMembers(cambios, [
             {
