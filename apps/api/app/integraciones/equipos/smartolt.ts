@@ -45,6 +45,8 @@ export class ErrorSmartOlt extends Error {
         /** `error_code` de SmartOLT si vino */
         readonly codigo: string | null,
         readonly status: number | null,
+        /** segundos que pide esperar SmartOLT en un 429 (`retry_after` o `Retry-After`) */
+        readonly retryAfter: number | null = null,
     ) {
         super(message)
     }
@@ -86,10 +88,14 @@ async function pedir(
             typeof error.datos === 'object'
         ) {
             const d = error.datos as RespuestaSmartOlt
+            const espera = Number(d.retry_after)
+            const texto =
+                d.error ?? (typeof d.response === 'string' && d.response ? d.response : null) ?? null
             throw new ErrorSmartOlt(
-                d.error ? `SmartOLT: ${d.error}` : error.message,
-                d.error_code ?? null,
+                texto ? `SmartOLT: ${texto}` : error.message,
+                d.error_code ?? (typeof d.response_code === 'string' ? d.response_code : null),
                 error.status,
+                Number.isFinite(espera) && espera > 0 ? Math.ceil(espera) : null,
             )
         }
         throw error
@@ -110,6 +116,8 @@ export interface OltSmartOlt {
     /** `olt_hardware_version` */
     hardware: string | null
     ip: string | null
+    /** la suscripción de esa OLT en SmartOLT está vencida (pedido 5 del asistente) */
+    subscription_expired: boolean
 }
 
 /** Las OLT de la cuenta (prueba y sincronización a la vez; nunca como latido). */
@@ -122,7 +130,151 @@ export async function listarOlts(config: ConfigSmartOlt): Promise<OltSmartOlt[]>
         name: String(o.name ?? ''),
         hardware: texto(o.olt_hardware_version),
         ip: texto(o.ip),
+        subscription_expired: o.subscription_expired === true || o.subscription_expired === 1,
     }))
+}
+
+// ── Lectura de la configuración («Traer configuración de SmartOLT») ──────────────────────────
+//
+// Rutas de la especificación oficial: `GET /api/system/get_olt_pon_ports_details/{olt_id}`,
+// `GET /api/olt/get_vlans/{olt_id}`, `GET /api/system/get_zones`, `GET /api/system/get_speed_profiles`
+// y `GET /api/onu/get_authorization_presets?olt_id=`. Solo a pedido (nunca en sondeo) y sin reintentos
+// automáticos: cada llamada cuenta para las 1,000 por hora de la cuenta.
+
+const listaDe = (v: unknown) => (Array.isArray(v) ? (v as Array<Record<string, unknown>>) : [])
+const textoONulo = (v: unknown) =>
+    typeof v === 'string' && v.trim() !== '' ? v.trim() : typeof v === 'number' ? String(v) : null
+
+export interface PuertoPonSmartOlt {
+    board: string
+    port: string
+    pon_type: string | null
+    descripcion: string | null
+    admin_status: string | null
+    onus: number
+}
+
+export async function puertosPon(config: ConfigSmartOlt, oltId: string): Promise<PuertoPonSmartOlt[]> {
+    const d = await pedir(
+        config,
+        'GET',
+        `/api/system/get_olt_pon_ports_details/${encodeURIComponent(oltId)}`,
+        { reintentos: 0 },
+    )
+    return listaDe(d.response).map((p) => ({
+        board: String(p.board ?? ''),
+        port: String(p.pon_port ?? p.port ?? ''),
+        pon_type: textoONulo(p.pon_type),
+        descripcion: textoONulo(p.description),
+        admin_status: textoONulo(p.admin_status),
+        onus: Number.isFinite(Number(p.onus_count)) ? Number(p.onus_count) : 0,
+    }))
+}
+
+export interface VlanSmartOlt {
+    id: string
+    vlan: number
+    descripcion: string | null
+    /** `internet`, `iptv`, `mgmt`… */
+    scope: string | null
+}
+
+export async function vlansOlt(config: ConfigSmartOlt, oltId: string): Promise<VlanSmartOlt[]> {
+    const d = await pedir(config, 'GET', `/api/olt/get_vlans/${encodeURIComponent(oltId)}`, {
+        reintentos: 0,
+    })
+    return listaDe(d.response)
+        .map((v) => ({
+            id: String(v.id ?? v.vlan ?? ''),
+            vlan: Number(v.vlan),
+            descripcion: textoONulo(v.description),
+            scope: textoONulo(v.scope),
+        }))
+        .filter((v) => Number.isInteger(v.vlan) && v.vlan >= 1 && v.vlan <= 4094)
+}
+
+export interface ZonaSmartOlt {
+    id: string
+    nombre: string
+}
+
+export async function zonas(config: ConfigSmartOlt): Promise<ZonaSmartOlt[]> {
+    const d = await pedir(config, 'GET', '/api/system/get_zones', { reintentos: 0 })
+    return listaDe(d.response).map((z) => ({ id: String(z.id), nombre: String(z.name ?? '').trim() }))
+}
+
+export interface PerfilVelocidadSmartOlt {
+    id: string
+    nombre: string
+    kbps: number
+    direccion: 'download' | 'upload'
+    /** `internet` o `iptv` */
+    tipo: string | null
+}
+
+export async function perfilesVelocidad(config: ConfigSmartOlt): Promise<PerfilVelocidadSmartOlt[]> {
+    const d = await pedir(config, 'GET', '/api/system/get_speed_profiles', { reintentos: 0 })
+    return listaDe(d.response)
+        .map((p) => ({
+            id: String(p.id),
+            nombre: String(p.name ?? ''),
+            kbps: Number(p.speed),
+            direccion: (p.direction === 'upload' ? 'upload' : 'download') as 'download' | 'upload',
+            tipo: textoONulo(p.type),
+        }))
+        .filter((p) => Number.isFinite(p.kbps) && p.kbps > 0)
+}
+
+export interface PresetSmartOlt {
+    id: number
+    nombre: string
+    por_defecto: boolean
+    pon_type: 'gpon' | 'epon'
+    vlan: number | null
+    zona: string | null
+    /** nombres de los perfiles de velocidad (SmartOLT da nombres, no ids) */
+    bajada: string | null
+    subida: string | null
+}
+
+/**
+ * Perfiles de autorización (presets) de una OLT. SmartOLT los filtra por las restricciones de zona y
+ * VLAN del token. `null` si la cuenta no tiene presets habilitados (`authorization_presets_not_enabled`).
+ */
+export async function presetsAutorizacion(
+    config: ConfigSmartOlt,
+    oltId: string,
+): Promise<PresetSmartOlt[] | null> {
+    let d: RespuestaSmartOlt
+    try {
+        d = await pedir(
+            config,
+            'GET',
+            `/api/onu/get_authorization_presets?olt_id=${encodeURIComponent(oltId)}`,
+            { reintentos: 0 },
+        )
+    } catch (error) {
+        if (error instanceof ErrorSmartOlt && error.codigo === 'authorization_presets_not_enabled') {
+            return null
+        }
+        throw error
+    }
+    const r = d.response && typeof d.response === 'object' ? (d.response as Record<string, unknown>) : {}
+    return listaDe(r.authorization_presets).map((p) => {
+        const criterio = (p.criteria ?? {}) as Record<string, unknown>
+        const aplica = (p.applies ?? {}) as Record<string, unknown>
+        const vlan = Number(aplica.vlan)
+        return {
+            id: Number(p.id),
+            nombre: String(p.name ?? ''),
+            por_defecto: p.is_default === true,
+            pon_type: criterio.pon_type === 'epon' ? 'epon' : 'gpon',
+            vlan: Number.isInteger(vlan) ? vlan : null,
+            zona: textoONulo(aplica.zone_name),
+            bajada: textoONulo(aplica.download_speed_name),
+            subida: textoONulo(aplica.upload_speed_name),
+        }
+    })
 }
 
 export interface OnuSinConfigurar {

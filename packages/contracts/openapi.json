@@ -42085,6 +42085,10 @@
                     ],
                     "maxLength": 1000
                   },
+                  "token_restringido": {
+                    "description": "El token tiene restricciones de zona o VLAN en SmartOLT: la lectura de «Traer configuración» lo avisa",
+                    "type": "boolean"
+                  },
                   "compartida": {
                     "description": "Pasarla a compartida o devolverla a una empresa (alcance global)",
                     "type": "boolean"
@@ -42280,6 +42284,788 @@
         "x-implementado": true
       }
     },
+    "/api/v1/integraciones/smartolt/instancias/{id}/borrador": {
+      "get": {
+        "operationId": "smartoltBorradorVer",
+        "summary": "La traída a medias de la cuenta (una por cuenta, con quién la guardó); 404 si no hay",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Borrador",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BorradorSmartOlt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.traer_configuracion",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.traer_configuracion",
+        "x-implementado": true
+      },
+      "put": {
+        "operationId": "smartoltBorradorGuardar",
+        "summary": "Guardar y salir: la traída a medias (`version` 0 la primera vez; 409 si otro la guardó)",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "0 = no hay borrador aún"
+                  },
+                  "paso": {
+                    "type": "string",
+                    "enum": [
+                      "comparar",
+                      "red",
+                      "planes",
+                      "revisar"
+                    ]
+                  },
+                  "elecciones": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "tipo": {
+                          "type": "string",
+                          "enum": [
+                            "olt",
+                            "puerto_pon",
+                            "vlan",
+                            "zona",
+                            "plan_perfil",
+                            "plan_nuevo"
+                          ]
+                        },
+                        "smartolt_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "description": "Id del elemento en la lectura: OLT `id`; puerto `olt:board/port`; VLAN `olt:id`; zona `id`; plan `bajadaId:subidaId`"
+                        },
+                        "accion": {
+                          "type": "string",
+                          "enum": [
+                            "ligar",
+                            "crear",
+                            "adoptar",
+                            "omitir"
+                          ]
+                        },
+                        "destino_id": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "description": "Al ligar: el registro de Argos"
+                        },
+                        "router_id": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "description": "VLAN a crear o adoptar: su router"
+                        },
+                        "interfaz_padre": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 64
+                        },
+                        "nombre": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "description": "Otro nombre al crear (p. ej. si el de SmartOLT ya existe en Argos)"
+                        },
+                        "puerto_smartolt_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "description": "VLAN: el puerto de SmartOLT (`olt:board/port`) del que cuelga en Argos"
+                        },
+                        "plan": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "nombre": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            },
+                            "precio": {
+                              "type": "string",
+                              "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+                              "description": "Monto con hasta 2 decimales, como string",
+                              "examples": [
+                                "150.00"
+                              ]
+                            },
+                            "bajada_limitada_kbps": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1
+                            },
+                            "subida_limitada_kbps": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1
+                            }
+                          },
+                          "required": [
+                            "nombre",
+                            "precio"
+                          ],
+                          "additionalProperties": false,
+                          "description": "Plan nuevo: el precio es obligatorio (SmartOLT no lo tiene)"
+                        }
+                      },
+                      "required": [
+                        "tipo",
+                        "smartolt_id",
+                        "accion"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 2000
+                  },
+                  "lectura_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
+                  },
+                  "huella": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 128
+                  }
+                },
+                "required": [
+                  "version",
+                  "paso",
+                  "elecciones"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Borrador guardado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BorradorSmartOlt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.traer_configuracion; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.traer_configuracion",
+        "x-implementado": true
+      },
+      "delete": {
+        "operationId": "smartoltBorradorDescartar",
+        "summary": "Descartar la traída a medias",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Borrador descartado"
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.traer_configuracion; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.traer_configuracion",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/smartolt/instancias/{id}/configuracion": {
+      "get": {
+        "operationId": "smartoltConfiguracionLeer",
+        "summary": "Leer la configuración de SmartOLT y compararla con Argos (paso 1 del asistente)",
+        "description": "Llama a SmartOLT ahora (solo a pedido; 3 + 3 por OLT llamadas: `get_olts`, `get_zones`, `get_speed_profiles` y, por OLT, puertos PON, VLAN y presets) y guarda la lectura (`lectura_id`, `huella`). Por elemento: lo de SmartOLT, `argos { estado, id, ligado, diferencias[] }`, `recomendado { accion, destino_id, motivo, requiere_dato }` y, en planes, `confianza`, `diferencia_pct` y `precio_sugerido`. Por categoría `{ total, ya, nuevas, distintas, no_aplica, ocultos, frase, recomendado }`. Los omitidos siempre van en `ocultos`. Con borrador, `cambio_desde_borrador` por elemento y `borrador.desde_lectura`. SmartOLT `403` → `403 smartolt_acceso_negado`; `429` → `429 smartolt_limite` con `retry_after` y `Retry-After`; sin respuesta → `502 smartolt_no_responde`; nunca datos a medias.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuración comparada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfiguracionSmartOlt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.traer_configuracion",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.traer_configuracion",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/smartolt/instancias/{id}/omitidos": {
+      "get": {
+        "operationId": "smartoltOmitidosListar",
+        "summary": "Lo que se omitió siempre en esta cuenta (no se vuelve a sugerir)",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Omitidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OmitidoSmartOlt"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.traer_configuracion",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.traer_configuracion",
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "smartoltOmitidosAgregar",
+        "summary": "«Omitir siempre» un elemento de SmartOLT (idempotente)",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tipo": {
+                    "type": "string",
+                    "enum": [
+                      "olt",
+                      "puerto_pon",
+                      "vlan",
+                      "zona",
+                      "plan"
+                    ]
+                  },
+                  "smartolt_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "nombre": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "tipo",
+                  "smartolt_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Omitido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "creado"
+                  ],
+                  "properties": {
+                    "creado": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.traer_configuracion; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.traer_configuracion",
+        "x-implementado": true
+      },
+      "delete": {
+        "operationId": "smartoltOmitidosQuitar",
+        "summary": "«Volver a sugerir» un elemento omitido siempre (`?tipo=&smartolt_id=`)",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "olt",
+                "puerto_pon",
+                "vlan",
+                "zona",
+                "plan"
+              ]
+            }
+          },
+          {
+            "name": "smartolt_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "quitado"
+                  ],
+                  "properties": {
+                    "quitado": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.traer_configuracion; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.traer_configuracion",
+        "x-implementado": true
+      }
+    },
     "/api/v1/integraciones/smartolt/instancias/{id}/probar": {
       "post": {
         "operationId": "smartoltInstanciasProbar",
@@ -42350,6 +43136,640 @@
           }
         },
         "x-permiso": "smartolt.probar_instancia",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/smartolt/instancias/{id}/traer": {
+      "post": {
+        "operationId": "smartoltTraer",
+        "summary": "Traer la configuración elegida de SmartOLT a Argos (asíncrono)",
+        "description": "`202 { traida_id, estado: en_proceso }`; el avance en `GET /integraciones/smartolt/traidas/:id`. Cada elemento pasa por su acción de dominio (`olts.crear`, puertos PON, `vlans.crear`, `red_acceso.adoptar`, `zonas.crear`, `planes.crear`, `smartolt.vincular_olt`, perfiles del plan) con su auditoría y su evento; un fallo no deshace lo demás. `409 smartolt_cambio` si la huella ya no coincide (nada se guardó: leer otra vez), `409 traida_en_curso`. Una VLAN nueva se escribe en el MikroTik solo con `router_id` e `interfaz_padre`. Lo no enviado se omite esta vez. Ids de SmartOLT en `core.ids_externos` (`smartolt:<instancia_id>`): repetir no duplica. Nunca escribe en SmartOLT.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lectura_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "huella": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "empresa_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Dónde se crea lo nuevo: omitido = la empresa activa; null = compartido (alcance global)"
+                  },
+                  "elementos": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "tipo": {
+                          "type": "string",
+                          "enum": [
+                            "olt",
+                            "puerto_pon",
+                            "vlan",
+                            "zona",
+                            "plan_perfil",
+                            "plan_nuevo"
+                          ]
+                        },
+                        "smartolt_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "description": "Id del elemento en la lectura: OLT `id`; puerto `olt:board/port`; VLAN `olt:id`; zona `id`; plan `bajadaId:subidaId`"
+                        },
+                        "accion": {
+                          "type": "string",
+                          "enum": [
+                            "ligar",
+                            "crear",
+                            "adoptar",
+                            "omitir"
+                          ]
+                        },
+                        "destino_id": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "description": "Al ligar: el registro de Argos"
+                        },
+                        "router_id": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "description": "VLAN a crear o adoptar: su router"
+                        },
+                        "interfaz_padre": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 64
+                        },
+                        "nombre": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "description": "Otro nombre al crear (p. ej. si el de SmartOLT ya existe en Argos)"
+                        },
+                        "puerto_smartolt_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "description": "VLAN: el puerto de SmartOLT (`olt:board/port`) del que cuelga en Argos"
+                        },
+                        "plan": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "nombre": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            },
+                            "precio": {
+                              "type": "string",
+                              "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+                              "description": "Monto con hasta 2 decimales, como string",
+                              "examples": [
+                                "150.00"
+                              ]
+                            },
+                            "bajada_limitada_kbps": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1
+                            },
+                            "subida_limitada_kbps": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1
+                            }
+                          },
+                          "required": [
+                            "nombre",
+                            "precio"
+                          ],
+                          "additionalProperties": false,
+                          "description": "Plan nuevo: el precio es obligatorio (SmartOLT no lo tiene)"
+                        }
+                      },
+                      "required": [
+                        "tipo",
+                        "smartolt_id",
+                        "accion"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 2000
+                  }
+                },
+                "required": [
+                  "lectura_id",
+                  "huella",
+                  "elementos"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Traída aceptada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraidaSmartOltAceptada"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta el header Idempotency-Key (`idempotency_key_requerida`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.traer_configuracion; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.traer_configuracion",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/smartolt/instancias/{id}/traer/simular": {
+      "post": {
+        "operationId": "smartoltTraerSimular",
+        "summary": "Simular la traída: qué se crea, se liga y se omite, y cómo queda cada OLT (no guarda)",
+        "description": "Mismo cuerpo que traer. Corre las acciones reales en una transacción que se revierte: «Se crea · Se liga · Se omite», lo que fallaría, lo que falta decidir (precio, router), las VLAN que se escriben en el MikroTik y la vista por OLT (hoy → al terminar, ONU que esperan la etapa 2). Mismos 409 y 422 que traer. No llama a SmartOLT ni al router.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lectura_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "huella": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "empresa_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Dónde se crea lo nuevo: omitido = la empresa activa; null = compartido (alcance global)"
+                  },
+                  "elementos": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "tipo": {
+                          "type": "string",
+                          "enum": [
+                            "olt",
+                            "puerto_pon",
+                            "vlan",
+                            "zona",
+                            "plan_perfil",
+                            "plan_nuevo"
+                          ]
+                        },
+                        "smartolt_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "description": "Id del elemento en la lectura: OLT `id`; puerto `olt:board/port`; VLAN `olt:id`; zona `id`; plan `bajadaId:subidaId`"
+                        },
+                        "accion": {
+                          "type": "string",
+                          "enum": [
+                            "ligar",
+                            "crear",
+                            "adoptar",
+                            "omitir"
+                          ]
+                        },
+                        "destino_id": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "description": "Al ligar: el registro de Argos"
+                        },
+                        "router_id": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "description": "VLAN a crear o adoptar: su router"
+                        },
+                        "interfaz_padre": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 64
+                        },
+                        "nombre": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "description": "Otro nombre al crear (p. ej. si el de SmartOLT ya existe en Argos)"
+                        },
+                        "puerto_smartolt_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "description": "VLAN: el puerto de SmartOLT (`olt:board/port`) del que cuelga en Argos"
+                        },
+                        "plan": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "nombre": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            },
+                            "precio": {
+                              "type": "string",
+                              "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+                              "description": "Monto con hasta 2 decimales, como string",
+                              "examples": [
+                                "150.00"
+                              ]
+                            },
+                            "bajada_limitada_kbps": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1
+                            },
+                            "subida_limitada_kbps": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1
+                            }
+                          },
+                          "required": [
+                            "nombre",
+                            "precio"
+                          ],
+                          "additionalProperties": false,
+                          "description": "Plan nuevo: el precio es obligatorio (SmartOLT no lo tiene)"
+                        }
+                      },
+                      "required": [
+                        "tipo",
+                        "smartolt_id",
+                        "accion"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 2000
+                  }
+                },
+                "required": [
+                  "lectura_id",
+                  "huella",
+                  "elementos"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Simulación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulacionTraidaSmartOlt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.traer_configuracion; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.traer_configuracion",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/smartolt/instancias/{id}/traidas": {
+      "get": {
+        "operationId": "smartoltTraidasListar",
+        "summary": "Historial de traídas de la cuenta, con si la última aún se puede deshacer y por qué no",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de traídas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ResumenTraidaSmartOlt"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.traer_configuracion",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.traer_configuracion",
         "x-implementado": true
       }
     },
@@ -42455,6 +43875,425 @@
           }
         },
         "x-permiso": "smartolt.vincular_olt",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/smartolt/traidas/{id}": {
+      "get": {
+        "operationId": "smartoltTraidasVer",
+        "summary": "Seguimiento de una traída: hecho, fallido (con causa y arreglo) y omitido",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Traída",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraidaSmartOlt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.traer_configuracion",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.traer_configuracion",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/smartolt/traidas/{id}/deshacer": {
+      "post": {
+        "operationId": "smartoltTraidasDeshacer",
+        "summary": "Deshacer la última traída mientras nada de lo creado se use",
+        "description": "Elimina lo creado que nadie usa (una VLAN creada en el router se quita del router si ningún PPPoE la usa) y suelta lo ligado; lo que ya se usa se queda (`conservados[].motivo`). Nunca toca SmartOLT ni lo que ya estaba en Argos; la auditoría queda. `409 traida_no_es_la_ultima`, `traida_en_curso`, `traida_ya_deshecha`, `nada_que_deshacer`.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Traída deshecha",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeshacerTraidaSmartOlt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Falta el header Idempotency-Key (`idempotency_key_requerida`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.deshacer_traida; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.deshacer_traida",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/smartolt/traidas/{id}/deshacer/simular": {
+      "post": {
+        "operationId": "smartoltTraidasDeshacerSimular",
+        "summary": "Qué se desharía de la última traída y qué se queda porque ya se usa (no guarda)",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Simulación del deshacer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeshacerTraidaSmartOlt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.deshacer_traida; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.deshacer_traida",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/smartolt/traidas/{id}/reintentar": {
+      "post": {
+        "operationId": "smartoltTraidasReintentar",
+        "summary": "Reintentar solo lo que falló (opcional: otro nombre para lo que chocó)",
+        "description": "`202`; `409 traida_en_curso`, `traida_ya_deshecha` o `nada_que_reintentar`.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "cambios": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "elemento_id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "nombre": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        }
+                      },
+                      "required": [
+                        "elemento_id",
+                        "nombre"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 500
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Reintento aceptado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "traida_id",
+                    "estado",
+                    "elementos"
+                  ],
+                  "properties": {
+                    "traida_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "estado": {
+                      "type": "string",
+                      "enum": [
+                        "en_proceso"
+                      ]
+                    },
+                    "elementos": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.traer_configuracion; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.traer_configuracion",
         "x-implementado": true
       }
     },
@@ -91078,9 +92917,11 @@
                         "sistema.ver_registro",
                         "sistema.ver_salud",
                         "smartolt.crear_instancia",
+                        "smartolt.deshacer_traida",
                         "smartolt.editar_instancia",
                         "smartolt.eliminar_instancia",
                         "smartolt.probar_instancia",
+                        "smartolt.traer_configuracion",
                         "smartolt.ver",
                         "smartolt.vincular_olt",
                         "sorteos.ejecutar",
@@ -91580,9 +93421,11 @@
                         "sistema.ver_registro",
                         "sistema.ver_salud",
                         "smartolt.crear_instancia",
+                        "smartolt.deshacer_traida",
                         "smartolt.editar_instancia",
                         "smartolt.eliminar_instancia",
                         "smartolt.probar_instancia",
+                        "smartolt.traer_configuracion",
                         "smartolt.ver",
                         "smartolt.vincular_olt",
                         "sorteos.ejecutar",
@@ -108918,9 +110761,11 @@
                             "sistema.ver_registro",
                             "sistema.ver_salud",
                             "smartolt.crear_instancia",
+                            "smartolt.deshacer_traida",
                             "smartolt.editar_instancia",
                             "smartolt.eliminar_instancia",
                             "smartolt.probar_instancia",
+                            "smartolt.traer_configuracion",
                             "smartolt.ver",
                             "smartolt.vincular_olt",
                             "sorteos.ejecutar",
@@ -117688,6 +119533,91 @@
           }
         }
       },
+      "BorradorSmartOlt": {
+        "type": "object",
+        "required": [
+          "instancia_id",
+          "paso",
+          "elecciones",
+          "empresa_id",
+          "lectura_id",
+          "huella",
+          "guardado_por",
+          "guardado_en",
+          "version"
+        ],
+        "properties": {
+          "instancia_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "paso": {
+            "type": "string",
+            "enum": [
+              "comparar",
+              "red",
+              "planes",
+              "revisar"
+            ]
+          },
+          "elecciones": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "empresa_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "lectura_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "huella": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "guardado_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "guardado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer"
+          }
+        }
+      },
       "CaidaRepetida": {
         "type": "object",
         "required": [
@@ -123223,6 +125153,410 @@
           }
         }
       },
+      "ConfiguracionSmartOlt": {
+        "type": "object",
+        "required": [
+          "lectura_id",
+          "huella",
+          "leido_en",
+          "llamadas",
+          "instancia",
+          "empresa_id",
+          "token_restringido",
+          "token_restringido_origen",
+          "presets_no_habilitados",
+          "categorias",
+          "olts",
+          "puertos_pon",
+          "vlans",
+          "zonas",
+          "planes",
+          "ocultos",
+          "solo_argos",
+          "onus",
+          "borrador"
+        ],
+        "properties": {
+          "lectura_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "huella": {
+            "type": "string",
+            "description": "Se manda igual a traer y simular; si algo cambió: 409 `smartolt_cambio`"
+          },
+          "leido_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "llamadas": {
+            "type": "integer",
+            "description": "Llamadas a SmartOLT de esta lectura (3 + 3 por OLT, de las 1,000 por hora)"
+          },
+          "instancia": {
+            "type": "object",
+            "required": [
+              "id",
+              "nombre",
+              "compartida",
+              "empresa_id"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "compartida": {
+                "type": "boolean"
+              },
+              "empresa_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              }
+            }
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "token_restringido": {
+            "type": "boolean"
+          },
+          "token_restringido_origen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "cuenta",
+              "deteccion"
+            ]
+          },
+          "presets_no_habilitados": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categorias": {
+            "type": "object",
+            "required": [
+              "olt",
+              "puerto_pon",
+              "vlan",
+              "zona",
+              "plan"
+            ],
+            "properties": {
+              "olt": {
+                "$ref": "#/components/schemas/ResumenCategoriaSmartOlt"
+              },
+              "puerto_pon": {
+                "$ref": "#/components/schemas/ResumenCategoriaSmartOlt"
+              },
+              "vlan": {
+                "$ref": "#/components/schemas/ResumenCategoriaSmartOlt"
+              },
+              "zona": {
+                "$ref": "#/components/schemas/ResumenCategoriaSmartOlt"
+              },
+              "plan": {
+                "$ref": "#/components/schemas/ResumenCategoriaSmartOlt"
+              }
+            }
+          },
+          "olts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ElementoConfiguracionSmartOlt"
+            }
+          },
+          "puertos_pon": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ElementoConfiguracionSmartOlt"
+            }
+          },
+          "vlans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ElementoConfiguracionSmartOlt"
+            }
+          },
+          "zonas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ElementoConfiguracionSmartOlt"
+            }
+          },
+          "planes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ElementoConfiguracionSmartOlt"
+            }
+          },
+          "ocultos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OmitidoSmartOlt"
+            }
+          },
+          "solo_argos": {
+            "type": "object",
+            "required": [
+              "olts",
+              "puertos_pon",
+              "planes"
+            ],
+            "properties": {
+              "olts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "nombre"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "nombre": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "puertos_pon": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "nombre",
+                    "olt_id"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "nombre": {
+                      "type": "string"
+                    },
+                    "olt_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              },
+              "planes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "nombre"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "nombre": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "onus": {
+            "type": "object",
+            "required": [
+              "total",
+              "por_olt"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "por_olt": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "smartolt_olt_id",
+                    "nombre",
+                    "onus"
+                  ],
+                  "properties": {
+                    "smartolt_olt_id": {
+                      "type": "string"
+                    },
+                    "nombre": {
+                      "type": "string"
+                    },
+                    "onus": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "borrador": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "instancia_id",
+              "paso",
+              "elecciones",
+              "empresa_id",
+              "lectura_id",
+              "huella",
+              "guardado_por",
+              "guardado_en",
+              "version",
+              "desde_lectura",
+              "elecciones_vigentes",
+              "elecciones_descartadas"
+            ],
+            "properties": {
+              "instancia_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "paso": {
+                "type": "string",
+                "enum": [
+                  "comparar",
+                  "red",
+                  "planes",
+                  "revisar"
+                ]
+              },
+              "elecciones": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              },
+              "empresa_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "lectura_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "huella": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "guardado_por": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "id",
+                  "nombre"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "nombre": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "guardado_en": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "version": {
+                "type": "integer"
+              },
+              "desde_lectura": {
+                "type": "object",
+                "required": [
+                  "nuevos",
+                  "cambiados",
+                  "quitados",
+                  "frase"
+                ],
+                "properties": {
+                  "nuevos": {
+                    "type": "integer"
+                  },
+                  "cambiados": {
+                    "type": "integer"
+                  },
+                  "quitados": {
+                    "type": "integer"
+                  },
+                  "frase": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "elecciones_vigentes": {
+                "type": "integer"
+              },
+              "elecciones_descartadas": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "tipo",
+                    "smartolt_id",
+                    "motivo"
+                  ],
+                  "properties": {
+                    "tipo": {
+                      "type": "string"
+                    },
+                    "smartolt_id": {
+                      "type": "string"
+                    },
+                    "motivo": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "ConsejoFiscal": {
         "type": "object",
         "required": [
@@ -127624,6 +129958,145 @@
           }
         }
       },
+      "DeshacerTraidaSmartOlt": {
+        "type": "object",
+        "required": [
+          "traida_id",
+          "deshechos",
+          "conservados"
+        ],
+        "properties": {
+          "traida_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "deshechos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "elemento_id",
+                "tipo",
+                "smartolt_id",
+                "nombre",
+                "accion",
+                "entidad_tipo",
+                "entidad_id",
+                "motivo"
+              ],
+              "properties": {
+                "elemento_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "olt",
+                    "puerto_pon",
+                    "vlan",
+                    "zona",
+                    "plan_perfil",
+                    "plan_nuevo"
+                  ]
+                },
+                "smartolt_id": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "accion": {
+                  "type": "string",
+                  "enum": [
+                    "eliminar",
+                    "soltar"
+                  ]
+                },
+                "entidad_tipo": {
+                  "type": "string"
+                },
+                "entidad_id": {
+                  "type": "integer"
+                },
+                "motivo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "conservados": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "elemento_id",
+                "tipo",
+                "smartolt_id",
+                "nombre",
+                "accion",
+                "entidad_tipo",
+                "entidad_id",
+                "motivo"
+              ],
+              "properties": {
+                "elemento_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "olt",
+                    "puerto_pon",
+                    "vlan",
+                    "zona",
+                    "plan_perfil",
+                    "plan_nuevo"
+                  ]
+                },
+                "smartolt_id": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "accion": {
+                  "type": "string",
+                  "enum": [
+                    "eliminar",
+                    "soltar"
+                  ]
+                },
+                "entidad_tipo": {
+                  "type": "string"
+                },
+                "entidad_id": {
+                  "type": "integer"
+                },
+                "motivo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "boton": {
+            "type": "string"
+          }
+        }
+      },
       "DestinoCorte": {
         "type": "object",
         "required": [
@@ -129334,6 +131807,263 @@
           "encolada_en": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ElementoConfiguracionSmartOlt": {
+        "type": "object",
+        "required": [
+          "tipo",
+          "smartolt_id",
+          "nombre",
+          "huella",
+          "smartolt",
+          "argos",
+          "recomendado",
+          "plan",
+          "cambio_desde_borrador"
+        ],
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "olt",
+              "puerto_pon",
+              "vlan",
+              "zona",
+              "plan"
+            ]
+          },
+          "smartolt_id": {
+            "type": "string",
+            "description": "OLT `id`; puerto `olt:board/port`; VLAN `olt:id`; zona `id`; plan `bajadaId:subidaId`"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "huella": {
+            "type": "string"
+          },
+          "smartolt": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Lo de SmartOLT. OLT: nombre, hardware, marca, modelo, ip, subscription_expired, onus. Puerto: olt_id, board, port, pon_type, descripcion, onus, identificador_argos (con el marco de la OLT). VLAN: olt_id, vlan, descripcion, scope. Zona: nombre. Plan: bajada y subida `{ id, nombre, kbps }`, presets[] `{ olt_id, olt_nombre, preset_id, preset_nombre, pon_type }`, olts_con_preset, olts_total"
+          },
+          "argos": {
+            "type": "object",
+            "required": [
+              "estado",
+              "id",
+              "nombre",
+              "ligado",
+              "diferencias"
+            ],
+            "properties": {
+              "estado": {
+                "type": "string",
+                "enum": [
+                  "coincide",
+                  "solo_smartolt",
+                  "distinto",
+                  "no_aplica"
+                ]
+              },
+              "id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ligado": {
+                "type": "boolean"
+              },
+              "diferencias": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "campo",
+                    "smartolt",
+                    "argos"
+                  ],
+                  "properties": {
+                    "campo": {
+                      "type": "string"
+                    },
+                    "smartolt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "argos": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "recomendado": {
+            "type": "object",
+            "required": [
+              "accion",
+              "destino_id",
+              "motivo",
+              "requiere_dato"
+            ],
+            "properties": {
+              "accion": {
+                "type": "string",
+                "enum": [
+                  "ligar",
+                  "crear",
+                  "omitir",
+                  "nada"
+                ]
+              },
+              "destino_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "motivo": {
+                "type": "string"
+              },
+              "requiere_dato": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "precio",
+                  "router",
+                  "destino"
+                ]
+              }
+            }
+          },
+          "plan": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "confianza",
+              "diferencia_pct",
+              "precio_sugerido",
+              "plan_sugerido"
+            ],
+            "properties": {
+              "confianza": {
+                "type": "string",
+                "enum": [
+                  "exacto",
+                  "parecido",
+                  "sin_pareja"
+                ]
+              },
+              "diferencia_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "precio_sugerido": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "monto",
+                  "desde_planes"
+                ],
+                "properties": {
+                  "monto": {
+                    "$ref": "#/components/schemas/Dinero"
+                  },
+                  "desde_planes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "nombre",
+                        "precio",
+                        "bajada_kbps"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "nombre": {
+                          "type": "string"
+                        },
+                        "precio": {
+                          "$ref": "#/components/schemas/Dinero"
+                        },
+                        "bajada_kbps": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "plan_sugerido": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "nombre",
+                  "bajada_kbps",
+                  "subida_kbps",
+                  "bajada_limitada_kbps",
+                  "subida_limitada_kbps"
+                ],
+                "properties": {
+                  "nombre": {
+                    "type": "string"
+                  },
+                  "bajada_kbps": {
+                    "type": "integer"
+                  },
+                  "subida_kbps": {
+                    "type": "integer"
+                  },
+                  "bajada_limitada_kbps": {
+                    "type": "integer"
+                  },
+                  "subida_limitada_kbps": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          },
+          "cambio_desde_borrador": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "nuevo",
+              "cambiado"
+            ]
           }
         }
       },
@@ -136987,6 +139717,10 @@
             ],
             "format": "date-time"
           },
+          "token_restringido": {
+            "type": "boolean",
+            "description": "Marcado a mano: el token tiene restricciones de zona o VLAN en SmartOLT"
+          },
           "version": {
             "type": "integer"
           },
@@ -141030,9 +143764,11 @@
           "sistema.ver_registro",
           "sistema.ver_salud",
           "smartolt.crear_instancia",
+          "smartolt.deshacer_traida",
           "smartolt.editar_instancia",
           "smartolt.eliminar_instancia",
           "smartolt.probar_instancia",
+          "smartolt.traer_configuracion",
           "smartolt.ver",
           "smartolt.vincular_olt",
           "sorteos.ejecutar",
@@ -141424,9 +144160,11 @@
           "Ver el registro del sistema: errores de acciones, comandos de red fallidos, caídas de RADIUS y trabajos fallidos",
           "Ver la salud del sistema: base de datos, Redis, colas, RADIUS, routers, crons, respaldos y recursos del servidor",
           "Registrar una instancia (subdominio y token) de SmartOLT; compartida solo con alcance global",
+          "Deshacer lo creado y ligado en la última traída de configuración de SmartOLT mientras nada se use",
           "Editar una instancia de SmartOLT (nombre, URL, token, encendido y perfiles por OLT y plan)",
           "Eliminar una instancia de SmartOLT que ningún equipo ni pedido en curso usa",
           "Probar la conexión con una instancia de SmartOLT y sincronizar sus OLT",
+          "Leer y comparar la configuración de una cuenta de SmartOLT con Argos y traerla (OLT, puertos, VLAN, zonas y planes), con borrador y omitidos",
           "Ver las instancias de SmartOLT (sin token), sus OLT, a qué OLT de Argos están vinculadas y sus perfiles",
           "Vincular una OLT de SmartOLT con una OLT de la red de acceso de Argos",
           "Ejecutar un sorteo y cerrar su acta (con checklist legal completo)",
@@ -141956,6 +144694,10 @@
               "manual"
             ]
           },
+          "subscription_expired": {
+            "type": "boolean",
+            "description": "La suscripción de la OLT en SmartOLT está vencida (última sincronización)"
+          },
           "olt": {
             "type": [
               "object",
@@ -142004,6 +144746,47 @@
                 }
               }
             }
+          }
+        }
+      },
+      "OmitidoSmartOlt": {
+        "type": "object",
+        "required": [
+          "tipo",
+          "smartolt_id",
+          "nombre",
+          "omitido_por",
+          "omitido_en"
+        ],
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "olt",
+              "puerto_pon",
+              "vlan",
+              "zona",
+              "plan"
+            ]
+          },
+          "smartolt_id": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "omitido_por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "omitido_en": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -158317,6 +161100,45 @@
           }
         }
       },
+      "ResumenCategoriaSmartOlt": {
+        "type": "object",
+        "required": [
+          "total",
+          "ya",
+          "nuevas",
+          "distintas",
+          "no_aplica",
+          "ocultos",
+          "frase",
+          "recomendado"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "ya": {
+            "type": "integer"
+          },
+          "nuevas": {
+            "type": "integer"
+          },
+          "distintas": {
+            "type": "integer"
+          },
+          "no_aplica": {
+            "type": "integer"
+          },
+          "ocultos": {
+            "type": "integer"
+          },
+          "frase": {
+            "type": "string"
+          },
+          "recomendado": {
+            "type": "string"
+          }
+        }
+      },
       "ResumenCobrosPorLiquidar": {
         "type": "object",
         "required": [
@@ -158946,6 +161768,163 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ServicioSinSesion"
+            }
+          }
+        }
+      },
+      "ResumenTraidaSmartOlt": {
+        "type": "object",
+        "required": [
+          "id",
+          "estado",
+          "creada_por",
+          "creada_en",
+          "terminada_en",
+          "deshecha_en",
+          "deshecha_por",
+          "totales",
+          "deshacer"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "en_proceso",
+              "terminada",
+              "con_fallos"
+            ]
+          },
+          "creada_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "creada_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "terminada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "deshecha_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "deshecha_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "totales": {
+            "type": "object",
+            "required": [
+              "pendiente",
+              "hecho",
+              "fallido",
+              "omitido",
+              "deshecho"
+            ],
+            "properties": {
+              "pendiente": {
+                "type": "integer"
+              },
+              "hecho": {
+                "type": "integer"
+              },
+              "fallido": {
+                "type": "integer"
+              },
+              "omitido": {
+                "type": "integer"
+              },
+              "deshecho": {
+                "type": "integer"
+              }
+            }
+          },
+          "deshacer": {
+            "type": "object",
+            "required": [
+              "posible",
+              "motivo_codigo",
+              "motivo",
+              "deshacibles",
+              "conservados"
+            ],
+            "properties": {
+              "posible": {
+                "type": "boolean"
+              },
+              "motivo_codigo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "no_es_la_ultima",
+                  "ya_deshecha",
+                  "en_curso",
+                  "nada_que_deshacer",
+                  "en_uso"
+                ]
+              },
+              "motivo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "deshacibles": {
+                "type": "integer"
+              },
+              "conservados": {
+                "type": "integer"
+              }
             }
           }
         }
@@ -160073,9 +163052,11 @@
               "sistema.ver_registro",
               "sistema.ver_salud",
               "smartolt.crear_instancia",
+              "smartolt.deshacer_traida",
               "smartolt.editar_instancia",
               "smartolt.eliminar_instancia",
               "smartolt.probar_instancia",
+              "smartolt.traer_configuracion",
               "smartolt.ver",
               "smartolt.vincular_olt",
               "sorteos.ejecutar",
@@ -162389,6 +165370,499 @@
           "suspension_manual": {
             "type": "boolean",
             "description": "Suspendido a mano: la promesa no lo reactivaría"
+          }
+        }
+      },
+      "SimulacionTraidaSmartOlt": {
+        "type": "object",
+        "required": [
+          "se_crea",
+          "se_liga",
+          "se_omite",
+          "fallaria",
+          "falta_decidir",
+          "escribe_en_router",
+          "por_olt",
+          "total_cambios",
+          "boton"
+        ],
+        "properties": {
+          "se_crea": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "tipo",
+                "smartolt_id",
+                "nombre",
+                "accion",
+                "destino",
+                "motivo"
+              ],
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "olt",
+                    "puerto_pon",
+                    "vlan",
+                    "zona",
+                    "plan_perfil",
+                    "plan_nuevo"
+                  ]
+                },
+                "smartolt_id": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "accion": {
+                  "type": "string",
+                  "enum": [
+                    "ligar",
+                    "crear",
+                    "adoptar",
+                    "omitir"
+                  ]
+                },
+                "destino": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "id",
+                    "nombre"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "nombre": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "motivo": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "se_liga": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "tipo",
+                "smartolt_id",
+                "nombre",
+                "accion",
+                "destino",
+                "motivo"
+              ],
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "olt",
+                    "puerto_pon",
+                    "vlan",
+                    "zona",
+                    "plan_perfil",
+                    "plan_nuevo"
+                  ]
+                },
+                "smartolt_id": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "accion": {
+                  "type": "string",
+                  "enum": [
+                    "ligar",
+                    "crear",
+                    "adoptar",
+                    "omitir"
+                  ]
+                },
+                "destino": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "id",
+                    "nombre"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "nombre": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "motivo": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "se_omite": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "tipo",
+                "smartolt_id",
+                "nombre",
+                "accion",
+                "destino",
+                "motivo"
+              ],
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "olt",
+                    "puerto_pon",
+                    "vlan",
+                    "zona",
+                    "plan_perfil",
+                    "plan_nuevo"
+                  ]
+                },
+                "smartolt_id": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "accion": {
+                  "type": "string",
+                  "enum": [
+                    "ligar",
+                    "crear",
+                    "adoptar",
+                    "omitir"
+                  ]
+                },
+                "destino": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "id",
+                    "nombre"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "nombre": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "motivo": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "fallaria": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "tipo",
+                "smartolt_id",
+                "nombre",
+                "accion",
+                "destino",
+                "motivo",
+                "causa",
+                "problema"
+              ],
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "olt",
+                    "puerto_pon",
+                    "vlan",
+                    "zona",
+                    "plan_perfil",
+                    "plan_nuevo"
+                  ]
+                },
+                "smartolt_id": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "accion": {
+                  "type": "string",
+                  "enum": [
+                    "ligar",
+                    "crear",
+                    "adoptar",
+                    "omitir"
+                  ]
+                },
+                "destino": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "id",
+                    "nombre"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "nombre": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "motivo": {
+                  "type": "string"
+                },
+                "causa": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "problema": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "falta_decidir": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "tipo",
+                "smartolt_id",
+                "nombre",
+                "requiere_dato",
+                "motivo"
+              ],
+              "properties": {
+                "tipo": {
+                  "type": "string"
+                },
+                "smartolt_id": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "requiere_dato": {
+                  "type": "string"
+                },
+                "motivo": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "escribe_en_router": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "smartolt_id",
+                "router_id",
+                "interfaz_padre",
+                "vlan"
+              ],
+              "properties": {
+                "smartolt_id": {
+                  "type": "string"
+                },
+                "router_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "interfaz_padre": {
+                  "type": "string"
+                },
+                "vlan": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "por_olt": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "smartolt_olt_id",
+                "nombre",
+                "hoy",
+                "al_terminar",
+                "onus_esperan"
+              ],
+              "properties": {
+                "smartolt_olt_id": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "hoy": {
+                  "type": "object",
+                  "required": [
+                    "olt",
+                    "puertos",
+                    "vlans"
+                  ],
+                  "properties": {
+                    "olt": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "required": [
+                        "id",
+                        "nombre"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "nombre": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "puertos": {
+                      "type": "integer"
+                    },
+                    "vlans": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "al_terminar": {
+                  "type": "object",
+                  "required": [
+                    "olt",
+                    "puertos",
+                    "puertos_nuevos",
+                    "vlans",
+                    "vlans_nuevas"
+                  ],
+                  "properties": {
+                    "olt": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "required": [
+                        "id",
+                        "nombre"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1
+                        },
+                        "nombre": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "puertos": {
+                      "type": "integer"
+                    },
+                    "puertos_nuevos": {
+                      "type": "integer"
+                    },
+                    "vlans": {
+                      "type": "integer"
+                    },
+                    "vlans_nuevas": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "onus_esperan": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "total_cambios": {
+            "type": "integer"
+          },
+          "boton": {
+            "type": "string",
+            "description": "El verbo y el número: «Traer 20 cambios»"
           }
         }
       },
@@ -164737,6 +168211,1054 @@
             "type": "integer",
             "minimum": 1,
             "description": "Usuario técnico Iris"
+          }
+        }
+      },
+      "TraidaSmartOlt": {
+        "type": "object",
+        "required": [
+          "id",
+          "instancia_id",
+          "empresa_id",
+          "estado",
+          "creada_por",
+          "creada_en",
+          "terminada_en",
+          "deshecha_en",
+          "deshecha_por",
+          "totales",
+          "hecho",
+          "fallido",
+          "omitido",
+          "pendiente",
+          "deshecho"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "instancia_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "en_proceso",
+              "terminada",
+              "con_fallos"
+            ]
+          },
+          "creada_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "creada_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "terminada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "deshecha_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "deshecha_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "totales": {
+            "type": "object",
+            "required": [
+              "pendiente",
+              "hecho",
+              "fallido",
+              "omitido",
+              "deshecho"
+            ],
+            "properties": {
+              "pendiente": {
+                "type": "integer"
+              },
+              "hecho": {
+                "type": "integer"
+              },
+              "fallido": {
+                "type": "integer"
+              },
+              "omitido": {
+                "type": "integer"
+              },
+              "deshecho": {
+                "type": "integer"
+              }
+            }
+          },
+          "hecho": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "elemento_id",
+                "tipo",
+                "smartolt_id",
+                "nombre",
+                "accion",
+                "estado",
+                "resultado",
+                "causa",
+                "reintentable",
+                "problema",
+                "intentos",
+                "conservado_motivo"
+              ],
+              "properties": {
+                "elemento_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "olt",
+                    "puerto_pon",
+                    "vlan",
+                    "zona",
+                    "plan_perfil",
+                    "plan_nuevo"
+                  ]
+                },
+                "smartolt_id": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "accion": {
+                  "type": "string",
+                  "enum": [
+                    "ligar",
+                    "crear",
+                    "adoptar",
+                    "omitir"
+                  ]
+                },
+                "estado": {
+                  "type": "string",
+                  "enum": [
+                    "pendiente",
+                    "hecho",
+                    "fallido",
+                    "omitido",
+                    "deshecho"
+                  ]
+                },
+                "resultado": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "entidad_tipo",
+                    "entidad_id",
+                    "creado",
+                    "ligado",
+                    "externo_id"
+                  ],
+                  "properties": {
+                    "entidad_tipo": {
+                      "type": "string",
+                      "enum": [
+                        "olt",
+                        "puerto_pon",
+                        "vlan",
+                        "zona",
+                        "plan"
+                      ]
+                    },
+                    "entidad_id": {
+                      "type": "integer"
+                    },
+                    "creado": {
+                      "type": "boolean"
+                    },
+                    "ligado": {
+                      "type": "boolean"
+                    },
+                    "externo_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "smartolt_olt_ref_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "perfiles_creados": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      }
+                    },
+                    "plan_perfil": {
+                      "type": "boolean"
+                    },
+                    "nota": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "causa": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reintentable": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "problema": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                },
+                "intentos": {
+                  "type": "integer"
+                },
+                "conservado_motivo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "fallido": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "elemento_id",
+                "tipo",
+                "smartolt_id",
+                "nombre",
+                "accion",
+                "estado",
+                "resultado",
+                "causa",
+                "reintentable",
+                "problema",
+                "intentos",
+                "conservado_motivo"
+              ],
+              "properties": {
+                "elemento_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "olt",
+                    "puerto_pon",
+                    "vlan",
+                    "zona",
+                    "plan_perfil",
+                    "plan_nuevo"
+                  ]
+                },
+                "smartolt_id": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "accion": {
+                  "type": "string",
+                  "enum": [
+                    "ligar",
+                    "crear",
+                    "adoptar",
+                    "omitir"
+                  ]
+                },
+                "estado": {
+                  "type": "string",
+                  "enum": [
+                    "pendiente",
+                    "hecho",
+                    "fallido",
+                    "omitido",
+                    "deshecho"
+                  ]
+                },
+                "resultado": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "entidad_tipo",
+                    "entidad_id",
+                    "creado",
+                    "ligado",
+                    "externo_id"
+                  ],
+                  "properties": {
+                    "entidad_tipo": {
+                      "type": "string",
+                      "enum": [
+                        "olt",
+                        "puerto_pon",
+                        "vlan",
+                        "zona",
+                        "plan"
+                      ]
+                    },
+                    "entidad_id": {
+                      "type": "integer"
+                    },
+                    "creado": {
+                      "type": "boolean"
+                    },
+                    "ligado": {
+                      "type": "boolean"
+                    },
+                    "externo_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "smartolt_olt_ref_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "perfiles_creados": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      }
+                    },
+                    "plan_perfil": {
+                      "type": "boolean"
+                    },
+                    "nota": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "causa": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reintentable": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "problema": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                },
+                "intentos": {
+                  "type": "integer"
+                },
+                "conservado_motivo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "omitido": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "elemento_id",
+                "tipo",
+                "smartolt_id",
+                "nombre",
+                "accion",
+                "estado",
+                "resultado",
+                "causa",
+                "reintentable",
+                "problema",
+                "intentos",
+                "conservado_motivo"
+              ],
+              "properties": {
+                "elemento_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "olt",
+                    "puerto_pon",
+                    "vlan",
+                    "zona",
+                    "plan_perfil",
+                    "plan_nuevo"
+                  ]
+                },
+                "smartolt_id": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "accion": {
+                  "type": "string",
+                  "enum": [
+                    "ligar",
+                    "crear",
+                    "adoptar",
+                    "omitir"
+                  ]
+                },
+                "estado": {
+                  "type": "string",
+                  "enum": [
+                    "pendiente",
+                    "hecho",
+                    "fallido",
+                    "omitido",
+                    "deshecho"
+                  ]
+                },
+                "resultado": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "entidad_tipo",
+                    "entidad_id",
+                    "creado",
+                    "ligado",
+                    "externo_id"
+                  ],
+                  "properties": {
+                    "entidad_tipo": {
+                      "type": "string",
+                      "enum": [
+                        "olt",
+                        "puerto_pon",
+                        "vlan",
+                        "zona",
+                        "plan"
+                      ]
+                    },
+                    "entidad_id": {
+                      "type": "integer"
+                    },
+                    "creado": {
+                      "type": "boolean"
+                    },
+                    "ligado": {
+                      "type": "boolean"
+                    },
+                    "externo_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "smartolt_olt_ref_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "perfiles_creados": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      }
+                    },
+                    "plan_perfil": {
+                      "type": "boolean"
+                    },
+                    "nota": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "causa": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reintentable": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "problema": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                },
+                "intentos": {
+                  "type": "integer"
+                },
+                "conservado_motivo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "pendiente": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "elemento_id",
+                "tipo",
+                "smartolt_id",
+                "nombre",
+                "accion",
+                "estado",
+                "resultado",
+                "causa",
+                "reintentable",
+                "problema",
+                "intentos",
+                "conservado_motivo"
+              ],
+              "properties": {
+                "elemento_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "olt",
+                    "puerto_pon",
+                    "vlan",
+                    "zona",
+                    "plan_perfil",
+                    "plan_nuevo"
+                  ]
+                },
+                "smartolt_id": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "accion": {
+                  "type": "string",
+                  "enum": [
+                    "ligar",
+                    "crear",
+                    "adoptar",
+                    "omitir"
+                  ]
+                },
+                "estado": {
+                  "type": "string",
+                  "enum": [
+                    "pendiente",
+                    "hecho",
+                    "fallido",
+                    "omitido",
+                    "deshecho"
+                  ]
+                },
+                "resultado": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "entidad_tipo",
+                    "entidad_id",
+                    "creado",
+                    "ligado",
+                    "externo_id"
+                  ],
+                  "properties": {
+                    "entidad_tipo": {
+                      "type": "string",
+                      "enum": [
+                        "olt",
+                        "puerto_pon",
+                        "vlan",
+                        "zona",
+                        "plan"
+                      ]
+                    },
+                    "entidad_id": {
+                      "type": "integer"
+                    },
+                    "creado": {
+                      "type": "boolean"
+                    },
+                    "ligado": {
+                      "type": "boolean"
+                    },
+                    "externo_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "smartolt_olt_ref_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "perfiles_creados": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      }
+                    },
+                    "plan_perfil": {
+                      "type": "boolean"
+                    },
+                    "nota": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "causa": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reintentable": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "problema": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                },
+                "intentos": {
+                  "type": "integer"
+                },
+                "conservado_motivo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "deshecho": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "elemento_id",
+                "tipo",
+                "smartolt_id",
+                "nombre",
+                "accion",
+                "estado",
+                "resultado",
+                "causa",
+                "reintentable",
+                "problema",
+                "intentos",
+                "conservado_motivo"
+              ],
+              "properties": {
+                "elemento_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "olt",
+                    "puerto_pon",
+                    "vlan",
+                    "zona",
+                    "plan_perfil",
+                    "plan_nuevo"
+                  ]
+                },
+                "smartolt_id": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "accion": {
+                  "type": "string",
+                  "enum": [
+                    "ligar",
+                    "crear",
+                    "adoptar",
+                    "omitir"
+                  ]
+                },
+                "estado": {
+                  "type": "string",
+                  "enum": [
+                    "pendiente",
+                    "hecho",
+                    "fallido",
+                    "omitido",
+                    "deshecho"
+                  ]
+                },
+                "resultado": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "entidad_tipo",
+                    "entidad_id",
+                    "creado",
+                    "ligado",
+                    "externo_id"
+                  ],
+                  "properties": {
+                    "entidad_tipo": {
+                      "type": "string",
+                      "enum": [
+                        "olt",
+                        "puerto_pon",
+                        "vlan",
+                        "zona",
+                        "plan"
+                      ]
+                    },
+                    "entidad_id": {
+                      "type": "integer"
+                    },
+                    "creado": {
+                      "type": "boolean"
+                    },
+                    "ligado": {
+                      "type": "boolean"
+                    },
+                    "externo_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "smartolt_olt_ref_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "perfiles_creados": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      }
+                    },
+                    "plan_perfil": {
+                      "type": "boolean"
+                    },
+                    "nota": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "causa": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reintentable": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "problema": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                },
+                "intentos": {
+                  "type": "integer"
+                },
+                "conservado_motivo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "TraidaSmartOltAceptada": {
+        "type": "object",
+        "required": [
+          "traida_id",
+          "estado"
+        ],
+        "properties": {
+          "traida_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "en_proceso"
+            ]
           }
         }
       },

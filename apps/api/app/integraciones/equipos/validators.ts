@@ -1,5 +1,5 @@
 import vine from '@vinejs/vine'
-import { idEntidad, instanteIso } from '#shared/validadores'
+import { dinero, idEntidad, instanteIso } from '#shared/validadores'
 import { reglasPaginacion } from '#shared/paginacion'
 
 /**
@@ -179,6 +179,10 @@ export const editarInstanciaSmartOltValidator = vine.compile(
             .meta({ description: 'Omitido: se conserva. Nunca vuelve' }),
         activo: vine.boolean().optional(),
         nota: vine.string().trim().maxLength(1000).nullable().optional(),
+        token_restringido: vine.boolean().optional().meta({
+            description:
+                'El token tiene restricciones de zona o VLAN en SmartOLT: la lectura de «Traer configuración» lo avisa',
+        }),
         compartida: vine
             .boolean()
             .optional()
@@ -201,3 +205,92 @@ export const vincularOltSmartOltValidator = vine.compile(
 )
 
 export const listarInstanciasSmartOltValidator = vine.compile(vine.object({ ...reglasPaginacion }))
+
+// ── «Traer configuración de SmartOLT» ─────────────────────────────────────────────────────────
+
+const smartoltId = () => vine.string().trim().minLength(1).maxLength(100)
+
+const elementoTraer = () =>
+    vine.object({
+        tipo: vine.enum(['olt', 'puerto_pon', 'vlan', 'zona', 'plan_perfil', 'plan_nuevo'] as const),
+        smartolt_id: smartoltId().meta({
+            description:
+                'Id del elemento en la lectura: OLT `id`; puerto `olt:board/port`; VLAN `olt:id`; zona `id`; plan `bajadaId:subidaId`',
+        }),
+        accion: vine.enum(['ligar', 'crear', 'adoptar', 'omitir'] as const),
+        destino_id: idEntidad().nullable().optional().meta({ description: 'Al ligar: el registro de Argos' }),
+        router_id: idEntidad()
+            .nullable()
+            .optional()
+            .meta({ description: 'VLAN a crear o adoptar: su router' }),
+        interfaz_padre: vine.string().trim().maxLength(64).nullable().optional(),
+        nombre: vine.string().trim().minLength(1).maxLength(100).nullable().optional().meta({
+            description: 'Otro nombre al crear (p. ej. si el de SmartOLT ya existe en Argos)',
+        }),
+        puerto_smartolt_id: smartoltId().nullable().optional().meta({
+            description: 'VLAN: el puerto de SmartOLT (`olt:board/port`) del que cuelga en Argos',
+        }),
+        plan: vine
+            .object({
+                nombre: vine.string().trim().minLength(1).maxLength(100),
+                precio: dinero(),
+                bajada_limitada_kbps: vine.number().withoutDecimals().min(1).nullable().optional(),
+                subida_limitada_kbps: vine.number().withoutDecimals().min(1).nullable().optional(),
+            })
+            .nullable()
+            .optional()
+            .meta({ description: 'Plan nuevo: el precio es obligatorio (SmartOLT no lo tiene)' }),
+    })
+
+export const traerConfiguracionValidator = vine.compile(
+    vine.object({
+        lectura_id: idEntidad(),
+        huella: vine.string().trim().minLength(1).maxLength(128),
+        empresa_id: idEntidad().nullable().optional().meta({
+            description:
+                'Dónde se crea lo nuevo: omitido = la empresa activa; null = compartido (alcance global)',
+        }),
+        elementos: vine.array(elementoTraer()).maxLength(2000),
+    }),
+)
+
+export const reintentarTraidaValidator = vine.compile(
+    vine.object({
+        cambios: vine
+            .array(
+                vine.object({
+                    elemento_id: idEntidad(),
+                    nombre: vine.string().trim().minLength(1).maxLength(100),
+                }),
+            )
+            .maxLength(500)
+            .optional(),
+    }),
+)
+
+export const borradorSmartOltValidator = vine.compile(
+    vine.object({
+        version: vine.number().withoutDecimals().min(0).meta({ description: '0 = no hay borrador aún' }),
+        paso: vine.enum(['comparar', 'red', 'planes', 'revisar'] as const),
+        elecciones: vine.array(elementoTraer()).maxLength(2000),
+        lectura_id: idEntidad().nullable().optional(),
+        huella: vine.string().trim().maxLength(128).nullable().optional(),
+    }),
+)
+
+export const omitirSmartOltValidator = vine.compile(
+    vine.object({
+        tipo: vine.enum(['olt', 'puerto_pon', 'vlan', 'zona', 'plan'] as const),
+        smartolt_id: smartoltId(),
+        nombre: vine.string().trim().maxLength(200).nullable().optional(),
+    }),
+)
+
+export const volverASugerirValidator = vine.compile(
+    vine.object({
+        tipo: vine.enum(['olt', 'puerto_pon', 'vlan', 'zona', 'plan'] as const),
+        smartolt_id: smartoltId(),
+    }),
+)
+
+export const listarTraidasValidator = vine.compile(vine.object({ ...reglasPaginacion }))
