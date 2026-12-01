@@ -40,6 +40,7 @@ export interface FilaInstancia {
     prueba_latencia_ms: number | null
     probado_por_id: number | null
     olts_sincronizadas_en: Date | null
+    token_restringido: boolean
     version: number
     created_at: Date
     updated_at: Date
@@ -126,6 +127,7 @@ export interface FilaOltSmartOlt {
     presente: boolean
     origen: 'sincronizada' | 'manual'
     sincronizada_en: Date | null
+    subscription_expired: boolean
 }
 
 /** La OLT `smartolt_olt_id` de esa instancia (el id de SmartOLT solo vale dentro de su instancia). */
@@ -180,6 +182,8 @@ export interface VistaOltSmartOlt {
     ip: string | null
     presente: boolean
     origen: 'sincronizada' | 'manual'
+    /** la suscripción de la OLT en SmartOLT está vencida (de la última sincronización) */
+    subscription_expired: boolean
     olt: { id: number; nombre: string } | null
     perfiles: Array<{ plan_id: number | null; authorization_preset_id: number; pon_type: 'gpon' | 'epon' }>
 }
@@ -203,6 +207,8 @@ export interface VistaInstancia {
     /** quién hizo la última prueba (nombre), o null */
     probado_por: string | null
     olts_sincronizadas_en: string | null
+    /** marcado a mano: el token tiene restricciones de zona o VLAN */
+    token_restringido: boolean
     version: number
     olts: VistaOltSmartOlt[]
 }
@@ -263,6 +269,7 @@ export async function vistaInstancia(
         prueba_latencia_ms: fila.prueba_latencia_ms ?? null,
         probado_por: await nombreUsuario(fila.probado_por_id ?? null, cliente),
         olts_sincronizadas_en: iso(fila.olts_sincronizadas_en),
+        token_restringido: Boolean(fila.token_restringido),
         version: fila.version,
         olts: visibles.map((o) => ({
             id: Number(o.id),
@@ -272,6 +279,7 @@ export async function vistaInstancia(
             ip: o.ip,
             presente: o.presente,
             origen: o.origen,
+            subscription_expired: Boolean(o.subscription_expired),
             olt: o.olt_id === null ? null : { id: Number(o.olt_id), nombre: o.olt_nombre ?? '' },
             perfiles: perfiles
                 .filter((p) => Number(p.smartolt_olt_ref_id) === Number(o.id))
@@ -509,6 +517,7 @@ export function instanciaSinSecretos(fila: FilaInstancia, tokenNuevo = false): R
         url: fila.url,
         token: tokenNuevo ? '*** (nuevo)' : '***',
         activo: fila.activo,
+        token_restringido: Boolean(fila.token_restringido),
     }
 }
 
