@@ -361,6 +361,10 @@ export const PERMISOS = {
         'Eliminar una instancia de SmartOLT que ningún equipo ni pedido en curso usa',
     'smartolt.vincular_olt': 'Vincular una OLT de SmartOLT con una OLT de la red de acceso de Argos',
     'smartolt.probar_instancia': 'Probar la conexión con una instancia de SmartOLT y sincronizar sus OLT',
+    'smartolt.traer_configuracion':
+        'Leer y comparar la configuración de una cuenta de SmartOLT con Argos y traerla (OLT, puertos, VLAN, zonas y planes), con borrador y omitidos',
+    'smartolt.deshacer_traida':
+        'Deshacer lo creado y ligado en la última traída de configuración de SmartOLT mientras nada se use',
     'acs.ver': 'Ver la configuración del ACS (GenieACS) de la empresa (sin la clave)',
     'acs.configurar':
         'Configurar el ACS (GenieACS) de la empresa (URL, usuario, clave, certificado, PPPoE por ACS)',

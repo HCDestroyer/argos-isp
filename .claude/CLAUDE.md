@@ -260,6 +260,7 @@ Reglas que salen de los errores reales de los días 1 y 2. Son tan obligatorias 
 | `horus.estado_seguridad_cambiado` | integraciones (Horus) | webhook_id, servicio_id, cliente_id, empresa_id, ip, estado, estado_anterior, hallazgos_abiertos |
 | `horus.router_estado_cambiado` | integraciones (Horus) | webhook_id, router (id, nombre, estado, estado_anterior, motivo) |
 | `horus.servicio_infra_cambiado` | integraciones (Horus) | webhook_id, servicio_infra (id, nombre, estado, estado_anterior, motivo) |
+| `smartolt.configuracion_traida` / `smartolt.traida_deshecha` | integraciones (equipos, traer de SmartOLT) | traida_id, instancia_id, empresa_id (null = compartido); traída: estado (`terminada` \| `con_fallos`), hechos, fallidos, omitidos; deshecha: deshechos, conservados. No van a Iris |
 | `catv.estado_cambiado` | network (CATV por SmartOLT) | servicio_id, empresa_id, cliente_id, de, a (`habilitado` \| `deshabilitado` \| `no_soportado` \| null), orden_id (`contratos/tipos-servicio.md`) |
 | `catv.fallido` | network (CATV por SmartOLT) | servicio_id, empresa_id, orden_id, accion (`cortar` \| `reconectar`), error |
 | `corte_manual.estado_aplicado` | integraciones (equipos, interno) | solicitud_id, servicio_id, empresa_id, cliente_id, accion (`corte` \| `reconexion`), de, a (`en_curso` \| `resuelta` \| `cancelada` \| `no_realizada`), motivo_codigo (solo con `no_realizada`), referencia, referencia_tipo. Argos aplicó un `corte_manual.estado_cambiado` de Iris; nunca sale a Iris |

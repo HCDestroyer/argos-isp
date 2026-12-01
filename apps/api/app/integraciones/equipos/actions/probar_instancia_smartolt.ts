@@ -113,7 +113,12 @@ export default class ProbarInstanciaSmartOlt extends DomainAction<{ id: number }
         const candidatas: FilaOltSmartOlt[] = []
         for (const o of olts) {
             const previa = porId.get(o.id)
-            const datos = { nombre: o.name || null, hardware: o.hardware, ip: o.ip }
+            const datos = {
+                nombre: o.name || null,
+                hardware: o.hardware,
+                ip: o.ip,
+                subscription_expired: o.subscription_expired,
+            }
             if (!previa) {
                 const [nueva] = (await t.trx
                     .insertQuery()
@@ -135,6 +140,7 @@ export default class ProbarInstanciaSmartOlt extends DomainAction<{ id: number }
                 previa.nombre !== datos.nombre ||
                 previa.hardware !== datos.hardware ||
                 previa.ip !== datos.ip ||
+                Boolean(previa.subscription_expired) !== datos.subscription_expired ||
                 !previa.presente ||
                 previa.origen !== 'sincronizada'
             if (distinto) cambio = true

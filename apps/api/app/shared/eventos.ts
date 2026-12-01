@@ -2013,6 +2013,34 @@ export interface CatalogoEventos {
         /** operativa (encendida y probada) después del cambio */
         operativa: boolean
     }
+    /**
+     * Terminó una traída de configuración de SmartOLT (asistente «Traer configuración», v2 aprobada el
+     * 1 dic 2026): `terminada` o `con_fallos` (se reintenta lo fallido). Cada cosa creada o ligada ya
+     * emitió su propio evento (`red_acceso.cambiada`, `equipos.config_cambiada`…). Sin consumidores
+     * obligatorios; no va a Iris.
+     */
+    'smartolt.configuracion_traida': {
+        traida_id: number
+        instancia_id: number
+        /** dónde se creó lo nuevo; null = compartido */
+        empresa_id: number | null
+        estado: 'terminada' | 'con_fallos'
+        hechos: number
+        fallidos: number
+        omitidos: number
+    }
+    /**
+     * Se deshizo la última traída de SmartOLT: lo creado que nadie usaba se eliminó y lo ligado se soltó
+     * (cada uno con su evento: `red_acceso.cambiada` `eliminada`, `catalogo.cambiado`…); lo ya usado se
+     * conservó. Sin consumidores obligatorios; no va a Iris.
+     */
+    'smartolt.traida_deshecha': {
+        traida_id: number
+        instancia_id: number
+        empresa_id: number | null
+        deshechos: number
+        conservados: number
+    }
     /** Horus abrió un hallazgo de seguridad de un cliente (§3.4 `finding.opened`). */
     'horus.hallazgo_abierto': PayloadHallazgoHorus
     /** Horus resolvió un hallazgo (§3.4 `finding.resolved`). */
@@ -2468,6 +2496,8 @@ export const EVENTOS = [
     'lealtad.referido_calificado',
     'horus.config_cambiada',
     'equipos.config_cambiada',
+    'smartolt.configuracion_traida',
+    'smartolt.traida_deshecha',
     'horus.hallazgo_abierto',
     'horus.hallazgo_resuelto',
     'horus.estado_seguridad_cambiado',
