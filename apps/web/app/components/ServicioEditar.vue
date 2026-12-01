@@ -202,10 +202,10 @@ const avisoTipo = computed(() => {
 })
 
 /*
- * Un cambio de red (plan, IP, prefijo, tipo de conexión, MAC, servidor PPPoE) emite
- * `servicio.config_cambiada` y el cliente se desconecta unos segundos (Disconnect): confirma antes
- * (nivel 1, auditoría visual del 30 nov 2026, C10). Lo demás (dirección, contacto, precio…) se
- * guarda sin preguntar.
+ * Un cambio de red (plan, IP, prefijo, tipo de conexión, MAC, servidor PPPoE, usuario o contraseña
+ * PPPoE) emite `servicio.config_cambiada` y el cliente se desconecta unos segundos (Disconnect):
+ * confirma antes (nivel 1, auditoría visual del 30 nov 2026, C10). Lo demás (dirección, contacto,
+ * precio…) se guarda sin preguntar.
  */
 const CAMPOS_RED: Partial<Record<keyof CambiosServicio, string>> = {
     plan_id: 'Plan',
@@ -217,6 +217,8 @@ const CAMPOS_RED: Partial<Record<keyof CambiosServicio, string>> = {
     mac: 'MAC',
     amarre_ip_mac: 'Amarre IP-MAC',
     servidor_pppoe_id: 'Servidor PPPoE',
+    user_ppp: 'Usuario PPPoE',
+    pass_ppp: 'Contraseña PPPoE',
 }
 const pendienteRed = shallowRef<CambiosServicio | null>(null)
 const confirmarRed = ref(false)
