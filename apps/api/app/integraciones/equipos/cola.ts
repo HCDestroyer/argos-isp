@@ -9,6 +9,10 @@ import PrepararAprovisionamiento from '#integraciones/equipos/actions/preparar_a
 import ActivarAprovisionamiento from '#integraciones/equipos/actions/activar_aprovisionamiento'
 import FallarAprovisionamiento from '#integraciones/equipos/actions/fallar_aprovisionamiento'
 import AplicarWifi from '#integraciones/equipos/actions/aplicar_wifi'
+import TraerElementoSmartOlt from '#integraciones/equipos/actions/traer_elemento_smartolt'
+import CerrarTraidaSmartOlt from '#integraciones/equipos/actions/cerrar_traida_smartolt'
+import { elementosDe, leerTraida, type FilaTraida } from '#integraciones/equipos/smartolt_traidas'
+import type { ContextoAccion } from '#shared/contexto'
 
 /**
  * Cola BullMQ `equipos` (`node ace equipos:worker`):
@@ -17,7 +21,8 @@ import AplicarWifi from '#integraciones/equipos/actions/aplicar_wifi'
  * | --- | --- | --- |
  * | `aprovisionar` | al aceptar (`jobId` `aprov-<id>`) | `PrepararAprovisionamiento` → `ActivarAprovisionamiento` (o `FallarAprovisionamiento`) |
  * | `wifi` | al aceptar (`jobId` `wifi-<id>`) | `AplicarWifi` |
- * | `pendientes` | cada 30 s (`EQUIPOS_PENDIENTES_CADA_MS`) | todo lo `en_proceso` con `proximo_intento_en` vencido (reintentos y lo que se perdió en Redis) |
+ * | `traer` | al aceptar o reintentar una traída de SmartOLT (`jobId` `traer-<id>`) | `TraerElementoSmartOlt` por cada elemento pendiente → `CerrarTraidaSmartOlt` |
+ * | `pendientes` | cada 30 s (`EQUIPOS_PENDIENTES_CADA_MS`) | todo lo `en_proceso` con `proximo_intento_en` vencido (reintentos, traídas y lo que se perdió en Redis) |
  *
  * Lock: cada pedido toma un advisory lock de Postgres (`LOCK_EQUIPOS`, id del pedido); si otra
  * instancia lo tiene, el disparo se omite. El cron toma además su propio lock. Los jobs solo llaman
@@ -28,6 +33,7 @@ export const NOMBRE_COLA_EQUIPOS = 'equipos'
 const LOCK_EQUIPOS = 4161
 const LOCK_WIFI = 4162
 const LOCK_CRON = 4163
+const LOCK_TRAIDA = 4164
 
 function conexion(): RedisOptions {
     return {
@@ -59,13 +65,13 @@ function colaEquipos(): Queue {
 }
 
 /** Despierta al worker para un pedido recién aceptado. Si Redis falla, el cron lo toma igual. */
-export async function encolarEquipos(tipo: 'aprovisionar' | 'wifi', id: number): Promise<void> {
+export async function encolarEquipos(tipo: 'aprovisionar' | 'wifi' | 'traer', id: number): Promise<void> {
     if (process.env.EQUIPOS_SIN_COLA === 'true') return
     await colaEquipos().add(
         tipo,
         { id },
         {
-            jobId: `${tipo === 'aprovisionar' ? 'aprov' : 'wifi'}-${id}-${randomUUID()}`,
+            jobId: `${tipo === 'aprovisionar' ? 'aprov' : tipo}-${id}-${randomUUID()}`,
             removeOnComplete: { count: 200 },
             removeOnFail: { count: 500 },
         },
@@ -114,10 +120,42 @@ export async function procesarWifi(id: number): Promise<string | null> {
     })
 }
 
+/**
+ * El contexto de una traída en el worker: quien la pidió (su auditoría dice quién), canal `worker` y la
+ * empresa activa de entonces. El alcance se revisó al aceptar.
+ */
+function contextoTraida(traida: FilaTraida): ContextoAccion {
+    return {
+        actor:
+            traida.creada_por_id === null
+                ? { tipo: 'sistema', id: null }
+                : { tipo: 'usuario', id: Number(traida.creada_por_id) },
+        canal: 'worker',
+        requestId: `${traida.request_id ?? 'traida'}:traer-${traida.id}-${Date.now()}`,
+        empresaId: Number(traida.empresa_activa_id),
+        empresasPermitidas: null,
+    }
+}
+
+/** Lleva una traída de SmartOLT hasta el final (worker, cron y pruebas): un elemento a la vez, en orden. */
+export async function procesarTraida(id: number): Promise<string | null> {
+    return conLock(LOCK_TRAIDA, id, async () => {
+        const traida = await leerTraida(id)
+        if (!traida || traida.estado !== 'en_proceso') return traida?.estado ?? null
+        const ctx = contextoTraida(traida)
+        for (const e of await elementosDe(id)) {
+            if (e.estado !== 'pendiente') continue
+            await new TraerElementoSmartOlt().execute({ elemento_id: e.id }, ctx)
+        }
+        const r = await new CerrarTraidaSmartOlt().execute({ id }, ctx)
+        return r.estado
+    })
+}
+
 /** «Todo lo pendiente hasta ahora» (regla 6): pedidos `en_proceso` con su próximo intento vencido. */
 export async function procesarPendientesEquipos(
     ahora = new Date(),
-): Promise<{ aprovisionamientos: number; wifi: number }> {
+): Promise<{ aprovisionamientos: number; wifi: number; traidas: number }> {
     const r = await conLock(LOCK_CRON, 0, async () => {
         const aprov = (await db
             .from('integraciones.aprovisionamientos')
@@ -135,9 +173,17 @@ export async function procesarPendientesEquipos(
             .limit(50)
             .select('id')) as Array<{ id: number }>
         for (const w of wifi) await procesarWifi(Number(w.id))
-        return { aprovisionamientos: aprov.length, wifi: wifi.length }
+        const traidas = (await db
+            .from('integraciones.smartolt_traidas')
+            .where('estado', 'en_proceso')
+            .where('proximo_intento_en', '<=', ahora)
+            .orderBy('proximo_intento_en')
+            .limit(20)
+            .select('id')) as Array<{ id: number }>
+        for (const t of traidas) await procesarTraida(Number(t.id))
+        return { aprovisionamientos: aprov.length, wifi: wifi.length, traidas: traidas.length }
     })
-    return r ?? { aprovisionamientos: 0, wifi: 0 }
+    return r ?? { aprovisionamientos: 0, wifi: 0, traidas: 0 }
 }
 
 /**
@@ -152,6 +198,7 @@ export function crearWorkerEquipos(opciones: { concurrencia?: number } = {}): Wo
             if (job.name === 'pendientes') return procesarPendientesEquipos()
             const id = Number((job.data as { id?: unknown }).id)
             if (!Number.isSafeInteger(id) || id <= 0) return null
+            if (job.name === 'traer') return procesarTraida(id)
             return job.name === 'wifi' ? procesarWifi(id) : procesarAprovisionamiento(id)
         },
         { connection: conexion(), prefix: prefijo(), concurrency: opciones.concurrencia ?? 2 },

@@ -9,7 +9,12 @@ import { Conflicto } from '#shared/errores'
  * vinculado, el alta entera responde 409 `externo_duplicado` (nada se crea dos veces).
  */
 
-export type TipoEntidadExterna = 'cliente' | 'router' | 'plan' | 'servicio'
+/**
+ * `olt`, `puerto_pon`, `vlan` y `zona`: «Traer configuración de SmartOLT» (A6), con
+ * `sistema = smartolt:<instancia_id>`.
+ */
+export type TipoEntidadExterna =
+    'cliente' | 'router' | 'plan' | 'servicio' | 'olt' | 'puerto_pon' | 'vlan' | 'zona'
 
 export interface IdExterno {
     /** sistema de origen en minúsculas: `mikrowisp` */

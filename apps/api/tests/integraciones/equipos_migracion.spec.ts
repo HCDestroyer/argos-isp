@@ -7,6 +7,7 @@ import { crearClienteFila, crearServicioFila } from '#tests/core/fabricas'
 import { prepararEmpresas } from '#tests/contabilidad/ayudas_contabilidad'
 import { limpiarEquipos } from '#tests/integraciones/equipos_simulado'
 import MigracionSeparar from '#database/migrations/1795636688259_separar_smartolt_acs'
+import MigracionTraer from '#database/migrations/1796084957552_create_smartolt_traer_configuracions_table'
 
 /**
  * Migración `separar_smartolt_acs` (`contratos/equipos-olt-acs.md` §3.7, lote 1, casos 1 a 7): se
@@ -15,6 +16,8 @@ import MigracionSeparar from '#database/migrations/1795636688259_separar_smartol
  */
 
 const NOMBRE = '1795636688259_separar_smartolt_acs'
+/** posterior y con llaves a `smartolt_instancias`: se baja antes y se sube después */
+const NOMBRE_TRAER = '1796084957552_create_smartolt_traer_configuracions_table'
 const TOKEN = 'token-smartolt-migracion-1'
 const CLAVE = 'clave-acs-migracion-1'
 
@@ -24,9 +27,11 @@ async function enMigracionRevertida(
 ) {
     const trx = await db.transaction()
     try {
+        await new MigracionTraer(trx, NOMBRE_TRAER, false).execDown()
         await new MigracionSeparar(trx, NOMBRE, false).execDown()
         await preparar(trx)
         await new MigracionSeparar(trx, NOMBRE, false).execUp()
+        await new MigracionTraer(trx, NOMBRE_TRAER, false).execUp()
         await revisar(trx)
     } finally {
         await trx.rollback()

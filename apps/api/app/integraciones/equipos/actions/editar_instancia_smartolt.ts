@@ -38,6 +38,8 @@ export interface EntradaEditarInstancia {
     token?: string
     activo?: boolean
     nota?: string | null
+    /** el token de SmartOLT tiene restricciones de zona o VLAN (SmartOLT esconde lo de afuera) */
+    token_restringido?: boolean
     /** pasar a compartida o devolverla a una empresa (solo con alcance global) */
     compartida?: boolean
     /** la empresa dueña (sin `compartida`); con acceso a ella. Por defecto se conserva (o la activa) */
@@ -90,6 +92,9 @@ export default class EditarInstanciaSmartOlt extends DomainAction<EntradaEditarI
             }
         }
         if (input.activo !== undefined && input.activo !== antes.activo) cambios.activo = input.activo
+        if (input.token_restringido !== undefined && input.token_restringido !== antes.token_restringido) {
+            cambios.token_restringido = input.token_restringido
+        }
         if (input.nota !== undefined) {
             const nota = input.nota?.trim() || null
             if (nota !== (antes.nota ?? null)) cambios.nota = nota

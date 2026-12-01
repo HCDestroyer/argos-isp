@@ -198,46 +198,60 @@ const PruebaAcs = definirEsquema(
 
 const OltSmartOlt = definirEsquema(
     'OltSmartOlt',
-    objeto({
-        id: idEsquema,
-        smartolt_olt_id: texto,
-        nombre: nulable(texto),
-        hardware: nulable(texto),
-        ip: nulable(texto),
-        presente: booleano,
-        origen: enumerado(['sincronizada', 'manual']),
-        olt: nulable(objeto({ id: idEsquema, nombre: texto })),
-        perfiles: lista(
-            objeto({
-                plan_id: nulable(idEsquema),
-                authorization_preset_id: { type: 'integer' },
-                pon_type: enumerado(['gpon', 'epon']),
-            }),
-        ),
-    }),
+    objeto(
+        {
+            id: idEsquema,
+            smartolt_olt_id: texto,
+            nombre: nulable(texto),
+            hardware: nulable(texto),
+            ip: nulable(texto),
+            presente: booleano,
+            origen: enumerado(['sincronizada', 'manual']),
+            subscription_expired: {
+                ...booleano,
+                description: 'La suscripción de la OLT en SmartOLT está vencida (última sincronización)',
+            },
+            olt: nulable(objeto({ id: idEsquema, nombre: texto })),
+            perfiles: lista(
+                objeto({
+                    plan_id: nulable(idEsquema),
+                    authorization_preset_id: { type: 'integer' },
+                    pon_type: enumerado(['gpon', 'epon']),
+                }),
+            ),
+        },
+        ['subscription_expired'],
+    ),
 )
 
 const InstanciaSmartOlt = definirEsquema(
     'InstanciaSmartOlt',
-    objeto({
-        id: idEsquema,
-        empresa_id: nulable(idEsquema),
-        compartida: booleano,
-        nombre: texto,
-        nota: nulable(texto),
-        url: texto,
-        token: enumerado(['***']),
-        activo: booleano,
-        operativa: booleano,
-        probado_en: nulable(instante),
-        prueba_ok: nulable(booleano),
-        prueba_error: nulable(texto),
-        prueba_latencia_ms: nulable({ type: 'integer' }),
-        probado_por: nulable(texto),
-        olts_sincronizadas_en: nulable(instante),
-        version: { type: 'integer' },
-        olts: lista(OltSmartOlt),
-    }),
+    objeto(
+        {
+            id: idEsquema,
+            empresa_id: nulable(idEsquema),
+            compartida: booleano,
+            nombre: texto,
+            nota: nulable(texto),
+            url: texto,
+            token: enumerado(['***']),
+            activo: booleano,
+            operativa: booleano,
+            probado_en: nulable(instante),
+            prueba_ok: nulable(booleano),
+            prueba_error: nulable(texto),
+            prueba_latencia_ms: nulable({ type: 'integer' }),
+            probado_por: nulable(texto),
+            olts_sincronizadas_en: nulable(instante),
+            token_restringido: {
+                ...booleano,
+                description: 'Marcado a mano: el token tiene restricciones de zona o VLAN en SmartOLT',
+            },
+            version: { type: 'integer' },
+            olts: lista(OltSmartOlt),
+        },
+        ['token_restringido'],
+    ),
 )
 
 const PruebaInstanciaSmartOlt = definirEsquema(
