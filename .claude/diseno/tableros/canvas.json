@@ -1676,7 +1676,7 @@
       "kind": "title1",
       "maxW": 1910,
       "page": "smartolt_importar",
-      "text": "SmartOLT: traer configuración a Argos · pendiente de aprobación del PM (30 nov 2026)",
+      "text": "SmartOLT: traer configuración a Argos · aprobada por el PM (1 dic 2026)",
       "w": 240,
       "x": 0,
       "y": -300
@@ -1894,7 +1894,7 @@
     },
     {
       "id": "smartolt_importar",
-      "name": "SmartOLT: traer configuración v2 (pendiente de aprobación)"
+      "name": "SmartOLT: traer configuración v2: aprobada"
     }
   ],
   "title": "Rediseño ArgosIsp"

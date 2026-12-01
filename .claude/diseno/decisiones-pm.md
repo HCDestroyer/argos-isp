@@ -224,7 +224,7 @@ El PM aprobó los tableros `B11*` y las 10 recomendaciones tal como se propusier
 9. Pie del recibo aprobado; queda para revisión del contador.
 10. Al marcar una caja sin factura se sugiere «Solo estas personas» con la cajera ya puesta.
 
-## SmartOLT: traer configuración (v2, pendiente de aprobación del PM)
+## SmartOLT: traer configuración (v2, aprobada por el PM, 1 dic 2026)
 
 **v2 (30 nov 2026).** El PM vio la v1 y dijo: «setup de SmartOLT semiaprobado, podemos mejorarlo aún más». La v2 se queda con las 6 recomendaciones de la v1 (abajo, «Por decidir»: VLAN nueva apagada por defecto, ligar conservando los datos de Argos, plan nuevo con precio obligatorio y limitada 1 Mbps / 512 kbps, empresa activa, ONU y servicios en etapa 2, entrada solo desde la cuenta y Red vacía) y se redibuja con el sistema visual aprobado (`auditoria-2026-11-30.md`): paleta viva (información en celeste), pestañas segmentadas, alertas con barra, un solo nivel de tarjeta (paneles grises sin borde dentro de la isla) y la regla de confirmación de 4 niveles. Mismo generador (`generadores/smartolt_importar.py`) y mismos tableros `PlanSmartoltImportar*`; imágenes nuevas en `capturas/smartolt-importar/v2/` (claro y oscuro, 1280 y 390). Las de la v1 quedan en `capturas/smartolt-importar/` para comparar.
 
@@ -381,3 +381,11 @@ El PM: «diseño aprobado, guárdalo como fuente de verdad». Quedan aprobados, 
 
 - **Auditoría del sistema visual** (`auditoria-2026-11-30.md`, tablero `AuditoriaTokens`): paleta viva de estados con celeste para información, pestañas segmentadas como único estilo, un solo nivel de tarjeta (también en tableros ya aprobados: fichas del cliente y del servicio, Ajustes, Cajas y efectivo), alertas con barra de color y la regla de confirmación de 4 niveles con sus 12 acciones; aprobar comprobantes en serie lleva una confirmación corta (Enter confirma).
 - **Factura, servicio y empresa** (tableros `PlanFactura*`, `PlanServicioAcciones*`, `PlanEmpresaConfig*`): las 8 preguntas como se recomendaron: dos etiquetas (Cobro y SAT, la de SAT en gris cuando está bien); al anular una factura pagada viene marcado «Dejar como saldo a favor»; «Devolver el dinero: anular el pago» solo con permiso de anular pagos (contabilidad y admin); nota de crédito en el mismo paso si pasó el plazo de la SAT; «Enviar al cliente» por correo y WhatsApp; en el servicio «Nueva factura» es la mensualidad que toca, con «Otro cargo» aparte y Cambiar plan y Suspender en «Más»; Empresa en una página con secciones y avance, asistente solo para empresas nuevas, con Cuentas bancarias y Cajas y efectivo dentro; Agente de retención del IVA con fecha de resolución obligatoria y número opcional.
+
+### Respuestas del PM (1 dic 2026): SmartOLT v2 aprobada
+
+El PM aprobó la v2 («Hazlo») con las recomendaciones de la v1 y de la v2:
+1. Deshacer sin plazo de días, mientras nada de lo creado se use, y solo la última traída de la cuenta.
+2. Con «Usar lo recomendado», lo que pide un dato del usuario se omite y queda como opcional.
+3. El precio sugerido va en un botón «Usar Q …»; el campo empieza vacío y el precio es obligatorio para crear el plan.
+4. Una traída a medias por cuenta SmartOLT, mostrando quién la guardó.
