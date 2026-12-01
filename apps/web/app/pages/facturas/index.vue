@@ -127,8 +127,10 @@ const columnas: TableColumn<Factura>[] = [
     { accessorKey: 'cliente_id', header: 'Cliente y servicio' },
     { accessorKey: 'id', header: 'Número', meta: SOLO_ANCHO },
     { accessorKey: 'periodo', header: 'Concepto', meta: { class: { th: 'max-2xl:hidden', td: 'max-2xl:hidden' } } },
-    { accessorKey: 'vence_en', header: 'Vence', meta: { class: { th: 'max-xl:hidden', td: 'max-xl:hidden' } } },
-    { accessorKey: 'total', header: 'Total', meta: { class: { th: 'text-right max-sm:hidden', td: 'text-right max-sm:hidden' } } },
+    // Vence y Total desde 2xl: con el detalle abierto al lado, la tabla cabe en su tarjeta en 1280
+    // (auditoría visual del 30 nov 2026, P1); los dos están en el detalle.
+    { accessorKey: 'vence_en', header: 'Vence', meta: { class: { th: 'max-2xl:hidden', td: 'max-2xl:hidden' } } },
+    { accessorKey: 'total', header: 'Total', meta: { class: { th: 'text-right max-2xl:hidden', td: 'text-right max-2xl:hidden' } } },
     { id: 'pendiente', header: 'Saldo', meta: { class: { th: 'text-right', td: 'text-right' } } },
     { accessorKey: 'estado', header: 'Estado', meta: { class: { th: 'max-sm:hidden', td: 'max-sm:hidden' } } },
     { id: 'acciones', header: () => h('span', { class: 'sr-only' }, 'Acciones'), meta: { class: { td: 'w-0 text-end', th: 'w-0' } } },
@@ -467,7 +469,7 @@ onMounted(async () => {
                                     @contextmenu="menuFila.alContextmenu"
                                 >
                                     <template #cliente_id-cell="{ row }">
-                                        <div class="flex min-w-36 flex-col">
+                                        <div class="flex max-w-40 min-w-32 flex-col whitespace-normal sm:max-w-52">
                                             <span class="font-semibold text-highlighted">{{ nombres.nombre(row.original.cliente_id) }}</span>
                                             <span class="text-xs text-muted">
                                                 <template v-if="row.original.servicio_id">Servicio {{ row.original.servicio_id }}</template>
@@ -520,21 +522,23 @@ onMounted(async () => {
                                     </template>
 
                                     <template #pendiente-cell="{ row }">
-                                        <span
-                                            v-if="row.original.estado === 'por_certificar'"
-                                            class="text-xs text-muted"
-                                            title="Por certificar: todavía no es deuda"
-                                        >No es deuda aún</span>
-                                        <span
-                                            v-else
-                                            class="font-bold whitespace-nowrap tabular-nums text-highlighted"
-                                        >{{ row.original.estado === 'anulada' ? '—' : formatearQuetzales(saldoFactura(row.original)) }}</span>
-                                        <FacturaEstadoRecibo
-                                            :factura="row.original"
-                                            :estado="estadoVisible(row.original)"
-                                            size="sm"
-                                            class="mt-1 sm:hidden"
-                                        />
+                                        <div class="flex flex-col items-end">
+                                            <span
+                                                v-if="row.original.estado === 'por_certificar'"
+                                                class="text-xs text-muted"
+                                                title="Por certificar: todavía no es deuda"
+                                            >No es deuda aún</span>
+                                            <span
+                                                v-else
+                                                class="font-bold whitespace-nowrap tabular-nums text-highlighted"
+                                            >{{ row.original.estado === 'anulada' ? '—' : formatearQuetzales(saldoFactura(row.original)) }}</span>
+                                            <FacturaEstadoRecibo
+                                                :factura="row.original"
+                                                :estado="estadoVisible(row.original)"
+                                                size="sm"
+                                                class="mt-1 sm:hidden"
+                                            />
+                                        </div>
                                     </template>
 
                                     <template #estado-cell="{ row }">

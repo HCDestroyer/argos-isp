@@ -91,9 +91,9 @@ export default defineAppConfig({
         table: {
             slots: {
                 thead: 'bg-(--ax-cabecera-tabla)',
-                th: 'px-4 py-3 text-xs font-semibold uppercase tracking-[0.04em] text-muted',
+                th: 'px-3 py-3 text-xs font-semibold sm:px-4 uppercase tracking-[0.04em] text-muted',
                 tbody: '[&>tr]:transition-colors [&>tr]:data-[selectable=true]:hover:bg-(--ax-fila-hover) [&>tr]:data-[selectable=true]:cursor-pointer',
-                td: 'px-4 py-3.5 text-sm text-default',
+                td: 'px-3 py-3.5 text-sm text-default sm:px-4',
                 empty: 'py-10 text-center text-sm text-muted',
             },
         },
