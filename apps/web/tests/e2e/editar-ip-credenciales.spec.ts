@@ -14,7 +14,7 @@ import { entrar, pestanaServicio } from './ayudas'
  * (C10 de la auditoría visual del 30 nov 2026). Si aparece, se confirma.
  */
 async function guardar(page: Page, panel: Locator) {
-    await guardar(page, panel)
+    await panel.getByRole('button', { name: 'Guardar cambios' }).click()
     const confirmar = page.getByRole('dialog', { name: '¿Guardar el cambio de red?' })
     if (await confirmar.waitFor({ state: 'visible', timeout: 2_000 }).then(() => true, () => false)) {
         await expect(confirmar).toContainText('El cliente se desconecta unos segundos')
