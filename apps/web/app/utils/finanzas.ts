@@ -12,18 +12,6 @@ export interface TramoAntiguedad {
     monto: string
 }
 
-/** Pestaña de `ContaPestanas`. */
-export interface PestanaConta {
-    label: string
-    value: string
-    icon?: string
-    /** Contador junto a la etiqueta (nunca inventado: sin dato, sin contador). */
-    contador?: number | null
-    /** Tono del contador: `error` para lo que pide atención (rechazados, borradores). */
-    tono?: 'neutral' | 'error'
-    to?: string
-}
-
 type FilaCartera = Schema<'ReporteCarteraVencida'>['filas'][number]
 
 export const TRAMOS_ANTIGUEDAD = [

@@ -12,7 +12,7 @@ test('el admin revisa una tarea atrasada y la ejecuta ahora', async ({ page }) =
 
     await expect(page.locator('[data-prueba="resumen-tareas"]')).toContainText('2 necesitan atención')
     await expect(page.locator('[data-prueba="aviso-atrasada"]')).toContainText('Vencimiento y mora')
-    const fila = page.locator('[data-prueba="tarea-billing.vencer"]')
+    const fila = page.locator('tr', { has: page.locator('[data-prueba="tarea-billing.vencer"]') })
     await expect(fila).toContainText('Atrasada')
     await fila.click()
 

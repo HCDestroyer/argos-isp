@@ -19,6 +19,14 @@ const nombres = useNombresClientes()
 const facturaId = computed(() => Number(route.params.id))
 
 const factura = shallowRef<FacturaDetalle | null>(null)
+/** Resumen de la confirmación de «Certificar» (C2 de la auditoría visual). */
+const resumenCertificar = computed<ResumenConfirmacion[]>(() => factura.value
+    ? [
+            { etiqueta: 'Factura', valor: factura.value.fel_serie && factura.value.fel_numero ? numeroFactura(factura.value) : `#${factura.value.id}` },
+            { etiqueta: 'Cliente', valor: nombres.nombre(factura.value.cliente_id) },
+            { etiqueta: 'Total', valor: formatearQuetzales(factura.value.total) },
+        ]
+    : [])
 const cargando = ref(true)
 const problema = ref<Problem | null>(null)
 
@@ -316,8 +324,8 @@ onMounted(cargar)
             v-if="cargando && !factura"
             class="flex flex-col gap-4"
         >
-            <USkeleton class="h-20 w-full rounded-[1.375rem]" />
-            <USkeleton class="h-96 w-full rounded-[1.375rem]" />
+            <USkeleton class="h-20 w-full rounded-isla" />
+            <USkeleton class="h-96 w-full rounded-isla" />
         </div>
 
         <UEmpty
@@ -341,7 +349,7 @@ onMounted(cargar)
         >
             <!-- Franja: número, estado, saldo y acciones. -->
             <header
-                class="surface-card flex flex-col gap-4 rounded-[1.375rem] p-4 sm:flex-row sm:items-center"
+                class="surface-card flex flex-col gap-4 rounded-isla p-4 sm:flex-row sm:items-center"
                 data-prueba="franja-factura"
             >
                 <div class="flex min-w-0 flex-1 items-center gap-4">
@@ -390,7 +398,7 @@ onMounted(cargar)
                                 :data-tipo="factura.tipo"
                             />
                         </div>
-                        <p class="text-[0.8125rem] text-muted">
+                        <p class="text-meta text-muted">
                             <ULink
                                 :to="enlace(`/clientes/${factura.cliente_id}?tab=cuenta`)"
                                 class="text-primary underline"
@@ -518,9 +526,9 @@ onMounted(cargar)
             />
 
             <div class="grid gap-4 lg:min-h-0 lg:flex-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-                <section class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.375rem]">
+                <section class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-isla">
                     <div class="flex items-center justify-between gap-2 border-b border-(--ax-borde) p-3 sm:p-4">
-                        <OperPestanas
+                        <Pestanas
                             v-model="pestana"
                             :items="pestanas"
                             etiqueta="Secciones de la factura"
@@ -779,6 +787,7 @@ onMounted(cargar)
                             :refrescar="`${factura.version}-${factura.estado}-${factura.fel_estado ?? ''}`"
                             :accion="factura.fel_accion ?? null"
                             :modo="factura.fel_modo ?? null"
+                            :resumen="resumenCertificar"
                             @cambiado="alCambiarDte"
                         />
                     </div>
@@ -860,7 +869,7 @@ onMounted(cargar)
 
                 <section
                     v-if="sinSat"
-                    class="surface-card flex flex-col gap-3 rounded-[1.375rem] p-4"
+                    class="surface-card flex flex-col gap-3 rounded-isla p-4"
                     data-prueba="imprimir-recibo-factura"
                 >
                     <div class="flex flex-wrap items-center gap-2">

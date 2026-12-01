@@ -113,7 +113,7 @@ onMounted(() => void cargar())
                         v-for="corrida in empresa.procesos"
                         :key="corrida.proceso"
                         class="flex flex-col gap-2 rounded-lg border p-3"
-                        :class="corrida.bloqueados ? 'border-warning/40 bg-warning/5' : 'border-default'"
+                        :class="corrida.bloqueados ? 'border-warning/40 bg-(--ax-warning-alerta)' : 'border-default'"
                         :data-proceso="PROCESO_DE_CORRIDA[corrida.proceso]"
                     >
                         <div class="flex flex-wrap items-center justify-between gap-2">

@@ -133,14 +133,7 @@ const opciones = computed(() => (props.definicion.opciones ?? []).map(o => ({ la
                 v-model="opcion"
                 :items="opciones"
                 :content="false"
-                variant="pill"
-                color="neutral"
                 size="sm"
-                :ui="{
-                    list: 'rounded-xl bg-(--ax-panel) p-1',
-                    indicator: 'rounded-lg bg-(--ax-tarjeta) shadow-sm ring ring-(--ax-borde)',
-                    trigger: 'rounded-lg px-3 text-muted data-[state=active]:text-primary',
-                }"
             />
         </div>
     </div>

@@ -202,7 +202,7 @@ function nombreEstadoPlantilla(plantilla: PlantillaFacturacion): { etiqueta: str
         >
             <!-- Plantillas. -->
             <section
-                class="surface-card flex min-h-0 flex-col overflow-hidden rounded-[1.375rem] lg:max-h-[calc(100dvh-11rem)]"
+                class="surface-card flex min-h-0 flex-col overflow-hidden rounded-isla lg:max-h-[calc(100dvh-11rem)]"
                 data-prueba="tabla-plantillas"
             >
                 <div class="border-b border-(--ax-borde) p-3">
@@ -264,7 +264,7 @@ function nombreEstadoPlantilla(plantilla: PlantillaFacturacion): { etiqueta: str
             <!-- La plantilla abierta. -->
             <section
                 v-if="abierta"
-                class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.375rem] lg:max-h-[calc(100dvh-11rem)]"
+                class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-isla lg:max-h-[calc(100dvh-11rem)]"
                 data-prueba="plantilla-abierta"
             >
                 <header class="flex flex-wrap items-center gap-3 border-b border-(--ax-borde) p-4">
@@ -279,11 +279,11 @@ function nombreEstadoPlantilla(plantilla: PlantillaFacturacion): { etiqueta: str
                                 size="sm"
                             />
                         </h2>
-                        <p class="text-[0.8125rem] text-muted">
+                        <p class="text-meta text-muted">
                             Última edición: {{ formatearFechaHora(abierta.updated_at) }} · versión {{ abierta.version }}
                         </p>
                     </div>
-                    <OperPestanas
+                    <Pestanas
                         v-model="seccion"
                         :items="secciones"
                         etiqueta="Secciones de la plantilla"
@@ -440,7 +440,7 @@ function nombreEstadoPlantilla(plantilla: PlantillaFacturacion): { etiqueta: str
             </section>
             <div
                 v-else
-                class="surface-card hidden items-center justify-center rounded-[1.375rem] p-6 lg:flex"
+                class="surface-card hidden items-center justify-center rounded-isla p-6 lg:flex"
             >
                 <UEmpty
                     icon="i-lucide-mouse-pointer-click"

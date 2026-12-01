@@ -109,7 +109,7 @@ onMounted(() => {
             />
         </template>
 
-        <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-[1.375rem]">
+        <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-isla">
             <div class="flex flex-col gap-3 border-b border-(--ax-borde) p-3 sm:p-4">
                 <UAlert
                     color="neutral"

@@ -90,7 +90,7 @@ const COLOR_RESULTADO = { enviado: 'bg-success', omitido: 'bg-warning', fallido:
                         </template>
                         <span
                             v-else
-                            class="truncate font-mono text-[0.8125rem]"
+                            class="truncate font-mono text-meta"
                             :class="destino.retirado ? 'text-dimmed line-through' : 'text-highlighted'"
                         >{{ destino.correo ?? destino.nombre ?? '—' }}</span>
                     </span>

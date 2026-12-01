@@ -22,7 +22,7 @@ useHead({ title: 'Balance general · ArgosIsp' })
         </template>
 
         <ContaCuerpo libre>
-            <section class="surface-card flex min-w-0 flex-col gap-4 rounded-[1.375rem] p-4 sm:p-5">
+            <section class="surface-card flex min-w-0 flex-col gap-4 rounded-isla p-4 sm:p-5">
                 <LibroEstadoFinanciero tipo="balance" />
             </section>
         </ContaCuerpo>

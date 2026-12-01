@@ -12,7 +12,7 @@ const ruta = computed(() => typeof route.query.ruta === 'string' ? route.query.r
         icono="i-lucide-shield-x"
         descripcion="Tu rol no incluye esta sección"
     >
-        <section class="surface-card mx-auto w-full max-w-2xl rounded-[1.375rem] p-6 sm:p-8">
+        <section class="surface-card mx-auto w-full max-w-2xl rounded-isla p-6 sm:p-8">
             <UEmpty
                 icon="i-lucide-shield-x"
                 title="No tienes acceso a esta sección"

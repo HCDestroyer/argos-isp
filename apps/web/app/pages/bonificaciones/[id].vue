@@ -128,7 +128,7 @@ onMounted(cargar)
 
             <div class="grid gap-6 lg:grid-cols-2">
                 <UPageCard
-                    :ui="{ root: 'rounded-[1.375rem]' }"
+                    :ui="{ root: 'rounded-isla' }"
                     title="Bonificación"
                     icon="i-lucide-hand-heart"
                     variant="subtle"
@@ -181,7 +181,7 @@ onMounted(cargar)
                 </UPageCard>
 
                 <UPageCard
-                    :ui="{ root: 'rounded-[1.375rem]' }"
+                    :ui="{ root: 'rounded-isla' }"
                     title="Valor"
                     icon="i-lucide-scale"
                     variant="subtle"

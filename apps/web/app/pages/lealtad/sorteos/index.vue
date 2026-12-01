@@ -67,7 +67,7 @@ onMounted(() => {
             />
         </template>
 
-        <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-[1.375rem]">
+        <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-isla">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-(--ax-borde) p-3 sm:p-4">
                 <p class="text-sm text-muted">
                     Cada sorteo pasa por bases, participación, corte, sorteo, entrega y acta, con su evidencia.

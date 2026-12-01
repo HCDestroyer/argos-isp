@@ -496,7 +496,7 @@ function cerrar() {
         encabezado-propio
     >
         <div
-            class="surface-card flex min-h-[calc(100dvh-9rem)] flex-col overflow-hidden rounded-[1.375rem]"
+            class="surface-card flex min-h-[calc(100dvh-9rem)] flex-col overflow-hidden rounded-isla"
             data-prueba="conectar-router"
         >
             <!-- Encabezado: título, progreso compacto de 4 pasos, ayuda y cerrar. -->
@@ -528,7 +528,7 @@ function cerrar() {
                     >
                         <span
                             class="flex size-6 items-center justify-center rounded-full text-xs font-semibold"
-                            :class="indice + 1 < paso ? 'bg-success/15 text-success' : indice + 1 === paso ? 'bg-primary text-inverted ring-4 ring-primary/15' : 'bg-(--ax-panel) text-muted'"
+                            :class="indice + 1 < paso ? 'bg-(--ax-success-fondo) text-success' : indice + 1 === paso ? 'bg-primary text-inverted ring-4 ring-primary/15' : 'bg-(--ax-panel) text-muted'"
                         >
                             <UIcon
                                 v-if="indice + 1 < paso"

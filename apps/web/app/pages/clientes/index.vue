@@ -235,7 +235,7 @@ onMounted(async () => {
                         />
                     </span>
                     <span class="flex min-w-0 flex-col">
-                        <span class="truncate text-[0.8125rem] font-semibold text-highlighted sm:text-base">{{ contador.etiqueta }}</span>
+                        <span class="truncate text-meta font-semibold text-highlighted sm:text-base">{{ contador.etiqueta }}</span>
                         <span class="hidden truncate text-xs font-normal text-muted sm:block">{{ contador.detalle }}</span>
                     </span>
                 </UButton>

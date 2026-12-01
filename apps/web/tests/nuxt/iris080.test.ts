@@ -108,6 +108,9 @@ describe('iris 0.8.0 · cuenta desactivada en llano', () => {
         })))
         await esperar(() => expect(vista.find('[data-prueba="aprobar-comprobante"]').exists()).toBe(true))
         await vista.find('[data-prueba="aprobar-comprobante"]').trigger('click')
+        // Confirmación corta (C4 de la auditoría visual): el botón del modal confirma.
+        await esperar(() => expect(document.body.querySelector('[data-prueba="confirmar-accion"]')).not.toBeNull())
+        document.body.querySelector<HTMLButtonElement>('[data-prueba="confirmar-accion"]')!.click()
         await esperar(() => expect(vista.find('[data-prueba="cuenta-inactiva"]').exists()).toBe(true))
         expect(vista.find('[data-prueba="cuenta-inactiva"]').text()).toContain('cuenta desactivada')
         expect(vista.find('[data-prueba="cuenta-inactiva"]').text()).toContain('Ajustes → Cuentas bancarias')

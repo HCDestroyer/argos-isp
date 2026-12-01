@@ -118,7 +118,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => consulta?.removeEventListener('change', medir))
 
-const pestanas = computed<PestanaConta[]>(() => [
+const pestanas = computed<PestanaItem[]>(() => [
     { label: 'Todos', value: 'todos' },
     { label: 'Caja sin factura', value: 'caja_sin_factura', icon: telefono.value ? undefined : 'i-lucide-receipt-text' },
     { label: telefono.value ? 'No se factura' : 'Cargos que no se facturan', value: 'cargo_no_facturable', icon: telefono.value ? undefined : 'i-lucide-tag' },
@@ -175,8 +175,9 @@ function exportar() {
 
             <section class="surface-card flex flex-col rounded-2xl lg:min-h-0 lg:flex-1 lg:overflow-hidden">
                 <div class="flex flex-wrap items-center gap-3 border-b border-(--ax-borde) p-3 sm:px-4">
-                    <ContaPestanas
+                    <Pestanas
                         v-model="motivo"
+                        data-prueba="pestanas-conta"
                         :items="pestanas"
                         etiqueta="Por qué se dio el recibo"
                         class="max-lg:w-full"

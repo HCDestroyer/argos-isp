@@ -181,10 +181,37 @@ const servicioCortado = computed(() => pendiente.value && servicio.value !== nul
  */
 const MOTIVO_SIN_RECONEXION = 'El panel todavía no puede dar la reconexión temporal (llega con la API de la decisión 15). Mientras tanto, revisa el comprobante o da una promesa desde el servicio.'
 
-async function aprobar() {
+/*
+ * «Aprobar y registrar el pago» registra el pago y puede reactivar el servicio: confirmación corta
+ * (nivel 1 compacta, auditoría visual del 30 nov 2026, C4) con el foco en el botón para que Enter
+ * confirme y la revisión en serie no se frene (decisión 13). Un error vuelve a la pantalla, que
+ * ofrece lo que corresponde (cuenta inactiva, referencia duplicada, ya revisado).
+ */
+const confirmarAprobar = ref(false)
+const resumenAprobar = computed<ResumenConfirmacion[]>(() => {
     const actual = comprobante.value
     if (!actual) {
-        return
+        return []
+    }
+    const filas: ResumenConfirmacion[] = [
+        { etiqueta: 'Monto', valor: formatearQuetzales(actual.monto) },
+        { etiqueta: 'Cliente', valor: actual.cliente_nombre ?? `Cliente ${actual.cliente_id}` },
+    ]
+    if (servicio.value) {
+        filas.push({
+            etiqueta: 'Servicio',
+            valor: servicio.value.estado === 'suspendido' || servicio.value.estado === 'limitado'
+                ? `${ESTADOS_SERVICIO[servicio.value.estado].etiqueta}: se reactiva si cubre lo vencido`
+                : ESTADOS_SERVICIO[servicio.value.estado].etiqueta,
+        })
+    }
+    return filas
+})
+
+async function aprobar(): Promise<Resultado<Comprobante>> {
+    const actual = comprobante.value
+    if (!actual) {
+        return { ok: false, problema: { type: 'about:blank', title: 'No hay comprobante', status: 400 } }
     }
     aprobando.value = true
     problemaAprobar.value = null
@@ -195,23 +222,27 @@ async function aprobar() {
     const resultado = await useComprobantes().aprobar(actual.id, datos, claveIdempotencia)
     aprobando.value = false
     if (!resultado.ok) {
+        confirmarAprobar.value = false
         problemaAprobar.value = resultado.problema
         if (esComprobanteRevisado(resultado.problema)) {
             void cargar()
         }
-        return
     }
-    comprobante.value = resultado.data
-    pagoRegistrado.value = resultado.data.pago ?? null
+    return resultado
+}
+
+function alAprobar(aprobado: Comprobante) {
+    comprobante.value = aprobado
+    pagoRegistrado.value = aprobado.pago ?? null
     // Al decidir la pantalla pasa al siguiente (decisión 13): el cambio de estado va en el aviso.
     const cambios = reactivados.value.map(r => `Servicio ${r.servicio_id}: ${ESTADOS_SERVICIO[r.de].etiqueta} → ${ESTADOS_SERVICIO[r.estado].etiqueta}`)
     toast.add({
         title: 'Comprobante aprobado',
-        description: [`Pago${resultado.data.pago_id ? ` #${resultado.data.pago_id}` : ''} de ${formatearQuetzales(resultado.data.monto)} registrado`, ...cambios].join(' · '),
+        description: [`Pago${aprobado.pago_id ? ` #${aprobado.pago_id}` : ''} de ${formatearQuetzales(aprobado.monto)} registrado`, ...cambios].join(' · '),
         icon: 'i-lucide-badge-check',
         color: 'success',
     })
-    emit('decidido', resultado.data)
+    emit('decidido', aprobado)
 }
 
 function alRechazar(rechazado: Comprobante) {
@@ -245,7 +276,7 @@ defineExpose({ comprobante })
 <template>
     <div
         class="flex min-h-0 min-w-0 flex-col"
-        :class="movil ? 'gap-3 pb-24 lg:pb-0' : 'surface-card h-full overflow-hidden rounded-[1.375rem]'"
+        :class="movil ? 'gap-3 pb-24 lg:pb-0' : 'surface-card h-full overflow-hidden rounded-isla'"
         data-prueba="revision-comprobante"
     >
         <div
@@ -303,7 +334,7 @@ defineExpose({ comprobante })
                         </ULink>
                     </h2>
                     <p
-                        class="text-[0.8125rem] text-muted"
+                        class="text-meta text-muted"
                         :class="movil ? '' : 'truncate'"
                     >
                         Comprobante #{{ comprobante.id }} · {{ subtitulo }}
@@ -716,9 +747,23 @@ defineExpose({ comprobante })
                     :loading="aprobando"
                     :disabled="problemaAprobar !== null && esComprobanteRevisado(problemaAprobar)"
                     data-prueba="aprobar-comprobante"
-                    @click="aprobar"
+                    @click="confirmarAprobar = true"
                 />
             </footer>
+
+            <ConfirmacionModal
+                v-if="puede('comprobantes.aprobar')"
+                v-model:open="confirmarAprobar"
+                titulo="¿Aprobar y registrar el pago?"
+                :resumen="resumenAprobar"
+                efecto="Registra el pago de hoy; para deshacerlo hay que anular el pago con motivo."
+                :confirmar="`Aprobar ${formatearQuetzales(comprobante.monto)}`"
+                icono="i-lucide-check"
+                color="success"
+                compacta
+                :ejecutar="aprobar"
+                @hecho="alAprobar"
+            />
 
             <ComprobanteRechazarModal
                 v-model:open="rechazarAbierto"

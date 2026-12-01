@@ -122,7 +122,6 @@ onMounted(() => {
                 :items="itemsFiltro"
                 :content="false"
                 size="xs"
-                variant="link"
                 aria-label="Filtrar por estado"
             />
         </template>

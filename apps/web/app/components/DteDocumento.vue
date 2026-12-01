@@ -25,7 +25,10 @@ const props = withDefaults(defineProps<{
      */
     accion?: Schema<'Factura'>['fel_accion'] | null
     modo?: Schema<'Factura'>['fel_modo'] | null
+    /** Número, cliente y total de la factura: el resumen de la confirmación de «Certificar». */
+    resumen?: ResumenConfirmacion[]
 }>(), {
+    resumen: () => [],
     dteId: undefined,
     certificable: false,
     sinCertificar: null,
@@ -115,31 +118,31 @@ async function cargar(silencioso = false) {
     }
 }
 
-/* Certificar a mano (opcional, o un aviso que se quiere certificar antes del pago). */
-const certificando = ref(false)
-const problemaCertificar = ref<Problem | null>(null)
+/*
+ * Certificar a mano (opcional, o un aviso que se quiere certificar antes del pago). Manda la factura
+ * a la SAT y después solo se anula: confirma antes con número, cliente y total (nivel 1, auditoría
+ * visual del 30 nov 2026, C2). El error de la API se muestra en la confirmación.
+ */
+const confirmarCertificar = ref(false)
 let claveCertificar = nuevaClaveIdempotencia()
 
-async function certificar() {
-    certificando.value = true
-    problemaCertificar.value = null
+async function certificar(): Promise<Resultado<SolicitudCertificacion>> {
     const resultado = await useDte().certificarFactura(props.documentoId, claveCertificar)
-    certificando.value = false
-    if (!resultado.ok) {
-        problemaCertificar.value = problemaFelLegible(resultado.problema)
-        return
-    }
+    return resultado.ok ? resultado : { ok: false, problema: problemaFelLegible(resultado.problema) }
+}
+
+function alCertificar(solicitud: SolicitudCertificacion) {
     claveCertificar = nuevaClaveIdempotencia()
     toast.add({
-        title: resultado.data.creado ? 'Certificación pedida' : 'La factura ya tenía DTE',
-        description: resultado.data.motivo ?? (resultado.data.dte?.estado === 'contingencia' ? 'En contingencia: se transmite al levantarla.' : 'El worker la enviará al certificador.'),
+        title: solicitud.creado ? 'Certificación pedida' : 'La factura ya tenía DTE',
+        description: solicitud.motivo ?? (solicitud.dte?.estado === 'contingencia' ? 'En contingencia: se transmite al levantarla.' : 'El worker la enviará al certificador.'),
         icon: 'i-lucide-badge-check',
         color: 'success',
     })
-    dte.value = resultado.data.dte
-    emit('cargado', resultado.data.dte)
-    emit('cambiado', resultado.data.dte)
-    if (resultado.data.dte && EN_COLA.includes(resultado.data.dte.estado)) {
+    dte.value = solicitud.dte
+    emit('cargado', solicitud.dte)
+    emit('cambiado', solicitud.dte)
+    if (solicitud.dte && EN_COLA.includes(solicitud.dte.estado)) {
         temporizador = setTimeout(() => void cargar(true), RELECTURA_MS)
     }
 }
@@ -205,15 +208,21 @@ onBeforeUnmount(detener)
                 :color="accion === 'certificar_opcional' ? 'primary' : 'neutral'"
                 icon="i-lucide-badge-check"
                 variant="outline"
-                :loading="certificando"
                 data-prueba="dte-certificar"
-                @click="certificar"
+                @click="confirmarCertificar = true"
             />
         </div>
-        <ProblemaAlerta
-            v-if="problemaCertificar"
-            :problema="problemaCertificar"
-            data-prueba="dte-certificar-error"
+        <ConfirmacionModal
+            v-if="mostrarCertificar"
+            v-model:open="confirmarCertificar"
+            titulo="¿Certificar la factura en la SAT?"
+            :resumen="resumen"
+            efecto="Sale del sistema: una vez certificada solo se anula ante la SAT."
+            confirmar="Certificar"
+            icono="i-lucide-badge-check"
+            color="primary"
+            :ejecutar="certificar"
+            @hecho="alCertificar"
         />
     </div>
 </template>

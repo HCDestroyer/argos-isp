@@ -181,7 +181,7 @@ async function enviar(evento: FormSubmitEvent<Datos>) {
     <USlideover
         v-model:open="abierto"
         :dismissible="!enviando"
-        :ui="{ content: 'sm:max-w-[40rem] sm:m-4 sm:rounded-[1.375rem] sm:h-[calc(100dvh-2rem)]', footer: 'justify-between' }"
+        :ui="{ content: 'sm:max-w-[40rem] sm:m-4 sm:rounded-isla sm:h-[calc(100dvh-2rem)]', footer: 'justify-between' }"
     >
         <template #title>
             <ModalTitulo

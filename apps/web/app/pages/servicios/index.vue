@@ -119,15 +119,26 @@ const ocultosRetirados = computed(() => lista.filas.value.length - filasVisibles
 /** Insignia "Seguridad" de Horus por fila (solo con `horus.ver` y el conector activo). */
 const seguridad = useSeguridadServicios(lista.filas)
 
+/** Vista rápida (clic en la fila fuera de los enlaces). */
+const vistaAbierta = ref(false)
+const vistaServicio = shallowRef<Servicio | null>(null)
+
 const columnas = computed<TableColumn<Servicio>[]>(() => {
     // El plan va dentro de la celda "Servicio" para que el estado quepa a 1280 px. Los nombres
     // vienen en `Servicio` (`cliente_nombre`, `router_nombre`…): no hace falta `routers.ver`.
     return [
         { accessorKey: 'user_ppp', header: 'Servicio' },
         { accessorKey: 'cliente_id', header: 'Cliente', meta: SOLO_ANCHO },
-        { accessorKey: 'router_id', header: 'Router', meta: SOLO_ESCRITORIO },
-        { accessorKey: 'ipv4', header: 'Direcciones', meta: SOLO_ANCHO },
-        { accessorKey: 'estado', header: 'Estado' },
+        // Con la vista rápida abierta, Router y Direcciones se ven en ella: la tabla cabe en lo que
+        // queda visible de la tarjeta (auditoría visual del 30 nov 2026, P1).
+        ...(vistaAbierta.value
+            ? []
+            : [
+                    { accessorKey: 'router_id', header: 'Router', meta: SOLO_XL },
+                    { accessorKey: 'ipv4', header: 'Direcciones', meta: SOLO_XL },
+                ] as TableColumn<Servicio>[]),
+        // En el teléfono el estado va dentro de la celda del servicio (la fila no se ensancha).
+        { accessorKey: 'estado', header: 'Estado', meta: SOLO_ANCHO },
         { id: 'acciones', header: () => h('span', { class: 'sr-only' }, 'Acciones'), meta: { class: { td: 'w-0 text-end', th: 'w-0' } } },
     ]
 })
@@ -136,8 +147,6 @@ const columnas = computed<TableColumn<Servicio>[]>(() => {
  * Vista rápida (clic en la fila fuera de los enlaces) y acciones por fila: iconos con tooltip y
  * menú contextual agrupado (clic derecho). Las acciones de estado viven en la ficha, con su motivo.
  */
-const vistaAbierta = ref(false)
-const vistaServicio = shallowRef<Servicio | null>(null)
 const toastCopia = useToast()
 
 function abrirVista(servicio: Servicio) {
@@ -487,6 +496,7 @@ onMounted(async () => {
                         :loading="lista.cargando.value"
                         sticky
                         :ui="{ thead: 'bg-(--ax-cabecera-tabla)', th: 'text-xs', td: 'py-3' }"
+                        :class="vistaAbierta ? 'lg:pe-[22rem]' : ''"
                         data-menu-contextual
                         @select="alElegirFila"
                         @contextmenu="menuFila.alContextmenu"
@@ -499,7 +509,7 @@ onMounted(async () => {
                         </template>
 
                         <template #user_ppp-cell="{ row }">
-                            <div class="flex min-w-44 items-start gap-3">
+                            <div class="flex max-w-72 min-w-44 items-start gap-3 whitespace-normal">
                                 <span class="pastilla-icono tono-marca pastilla-tono hidden sm:inline-flex">
                                     <UIcon
                                         name="i-lucide-wifi"
@@ -524,6 +534,20 @@ onMounted(async () => {
                                         class="mt-1 self-start"
                                     />
                                     <span class="truncate text-xs text-muted sm:hidden">{{ nombreCliente(row.original) }}</span>
+                                    <span class="mt-1 flex flex-wrap gap-1 sm:hidden">
+                                        <EstadoServicioBadge
+                                            :estado="row.original.estado"
+                                            size="sm"
+                                        />
+                                        <UBadge
+                                            v-if="row.original.promesa_activa"
+                                            :label="PROMESA_ACTIVA.etiqueta"
+                                            :icon="PROMESA_ACTIVA.icono"
+                                            :color="PROMESA_ACTIVA.color"
+                                            variant="outline"
+                                            size="sm"
+                                        />
+                                    </span>
                                     <span
                                         v-if="row.original.ipv4"
                                         class="font-mono text-xs text-muted sm:hidden"
@@ -533,7 +557,7 @@ onMounted(async () => {
                         </template>
 
                         <template #cliente_id-cell="{ row }">
-                            <div class="flex min-w-32 flex-col">
+                            <div class="flex max-w-56 min-w-32 flex-col whitespace-normal">
                                 <ULink
                                     :to="enlace(`/clientes/${row.original.cliente_id}`)"
                                     class="text-sm text-default hover:text-primary"
@@ -562,7 +586,7 @@ onMounted(async () => {
                         </template>
 
                         <template #estado-cell="{ row }">
-                            <div class="flex flex-wrap items-center gap-1">
+                            <div class="flex max-w-48 flex-wrap items-center gap-1">
                                 <EstadoServicioBadge
                                     :estado="row.original.estado"
                                     size="sm"

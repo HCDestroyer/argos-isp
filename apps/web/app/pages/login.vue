@@ -368,7 +368,7 @@ const demasiadasSolicitudes = computed(() => problemaRecuperar.value !== null &&
             class="flex flex-col items-center gap-3 text-center"
             data-prueba="recuperar-enviado"
         >
-            <span class="flex size-12 items-center justify-center rounded-2xl bg-success/10 text-success">
+            <span class="flex size-12 items-center justify-center rounded-2xl bg-(--ax-success-fondo) text-success">
                 <UIcon
                     name="i-lucide-mail"
                     class="size-6"

@@ -28,7 +28,7 @@ const slots = defineSlots<{
 
 <template>
     <section
-        class="surface-card flex min-w-0 flex-col overflow-hidden rounded-[1.375rem]"
+        class="surface-card flex min-w-0 flex-col overflow-hidden rounded-isla"
         :class="llenar ? 'lg:min-h-0 lg:flex-1' : ''"
         data-prueba="isla-conta"
     >

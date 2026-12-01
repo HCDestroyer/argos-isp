@@ -73,7 +73,7 @@ const activo = computed(() => {
 const COLUMNAS: Record<number, string> = { 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5' }
 
 function claseDestino(destino: { id: string, exito?: boolean }): string {
-    const base = 'min-h-14 w-full flex-col justify-center gap-1 rounded-2xl px-1 py-1.5 text-[0.6875rem] leading-none font-semibold'
+    const base = 'min-h-14 w-full flex-col justify-center gap-1 rounded-2xl px-1 py-1.5 text-mini leading-none font-semibold'
     if (destino.exito) {
         return `${base} isla-exito ${activo.value === destino.id ? 'isla-exito-activo' : ''}`
     }

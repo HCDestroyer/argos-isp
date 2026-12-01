@@ -201,12 +201,55 @@ const avisoTipo = computed(() => {
     return null
 })
 
-async function enviar(evento: FormSubmitEvent<SalidaEdicionServicio>) {
+/*
+ * Un cambio de red (plan, IP, prefijo, tipo de conexión, MAC, servidor PPPoE, usuario o contraseña
+ * PPPoE) emite `servicio.config_cambiada` y el cliente se desconecta unos segundos (Disconnect):
+ * confirma antes (nivel 1, auditoría visual del 30 nov 2026, C10). Lo demás (dirección, contacto,
+ * precio…) se guarda sin preguntar.
+ */
+const CAMPOS_RED: Partial<Record<keyof CambiosServicio, string>> = {
+    plan_id: 'Plan',
+    ipv4: 'IPv4',
+    prefijo_delegado_v6: 'Prefijo IPv6',
+    ipv6_modo: 'Modo IPv6',
+    ipv6_duid: 'DUID',
+    tipo_conexion: 'Tipo de conexión',
+    mac: 'MAC',
+    amarre_ip_mac: 'Amarre IP-MAC',
+    servidor_pppoe_id: 'Servidor PPPoE',
+    user_ppp: 'Usuario PPPoE',
+    pass_ppp: 'Contraseña PPPoE',
+}
+const pendienteRed = shallowRef<CambiosServicio | null>(null)
+const confirmarRed = ref(false)
+const resumenRed = computed<ResumenConfirmacion[]>(() => [
+    { etiqueta: 'Servicio', valor: etiquetaServicio(props.servicio) },
+    { etiqueta: 'Qué cambia', valor: Object.keys(pendienteRed.value ?? {}).flatMap(c => CAMPOS_RED[c as keyof CambiosServicio] ?? []).join(', ') },
+])
+
+async function guardarRed(): Promise<Resultado<null>> {
+    const cambios = pendienteRed.value
+    if (cambios) {
+        await guardar(cambios)
+    }
+    return { ok: true, data: null }
+}
+
+function enviar(evento: FormSubmitEvent<SalidaEdicionServicio>) {
     const cambios = cambiosServicio(evento.data, props.servicio)
     if (Object.keys(cambios).length === 1) {
         abierto.value = false
         return
     }
+    if (Object.keys(cambios).some(c => c in CAMPOS_RED)) {
+        pendienteRed.value = cambios
+        confirmarRed.value = true
+        return
+    }
+    void guardar(cambios)
+}
+
+async function guardar(cambios: CambiosServicio) {
     enviando.value = true
     problema.value = null
     const resultado = await useServicios().editar(props.servicio.id, cambios)
@@ -714,4 +757,14 @@ const accionProblema = computed(() => {
             </div>
         </template>
     </USlideover>
+    <ConfirmacionModal
+        v-model:open="confirmarRed"
+        titulo="¿Guardar el cambio de red?"
+        :resumen="resumenRed"
+        efecto="El cliente se desconecta unos segundos y vuelve a conectarse con la configuración nueva."
+        confirmar="Guardar y reconectar"
+        icono="i-lucide-save"
+        color="primary"
+        :ejecutar="guardarRed"
+    />
 </template>

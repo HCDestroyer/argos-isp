@@ -302,9 +302,9 @@ onMounted(async () => {
     >
         <div class="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
             <!-- La cola. -->
-            <section class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.375rem] lg:max-h-[calc(100dvh-11rem)]">
+            <section class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-isla lg:max-h-[calc(100dvh-11rem)]">
                 <div class="flex flex-col gap-3 border-b border-(--ax-borde) p-3 sm:p-4">
-                    <OperPestanas
+                    <Pestanas
                         v-model="estado"
                         :items="pestanas"
                         etiqueta="Estado de los comprobantes"
@@ -567,7 +567,7 @@ onMounted(async () => {
                 />
                 <div
                     v-else
-                    class="surface-card flex h-full items-center justify-center rounded-[1.375rem] p-6"
+                    class="surface-card flex h-full items-center justify-center rounded-isla p-6"
                 >
                     <UEmpty
                         icon="i-lucide-mouse-pointer-click"

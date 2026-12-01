@@ -112,7 +112,7 @@ function estadoSeccion(id: string): string | undefined {
  * Enlace de una sección en el menú expandido (IslasA5): sin icono, alineado con el texto del área
  * (42 px) y a 13 px; dentro de un subgrupo, un nivel más adentro. Descripción en el tooltip.
  */
-const CLASE_SECCION = 'rounded-[0.5625rem] py-1.5 text-[0.8125rem] font-normal before:rounded-[0.5625rem]'
+const CLASE_SECCION = 'rounded-[0.5625rem] py-1.5 text-meta font-normal before:rounded-[0.5625rem]'
 
 function itemSeccion(seccion: SeccionPanel, enSubgrupo = false): NavigationMenuItem {
     return {
@@ -325,7 +325,7 @@ const gruposBusqueda = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() =>
                         @click="abrirCuentaDesdeMas"
                     >
                         <span
-                            class="flex size-[2.625rem] shrink-0 items-center justify-center rounded-full bg-primary/10 text-[0.8125rem] font-bold text-primary"
+                            class="flex size-[2.625rem] shrink-0 items-center justify-center rounded-full bg-primary/10 text-meta font-bold text-primary"
                             aria-hidden="true"
                         >{{ cuenta.iniciales.value }}</span>
                         <span class="flex min-w-0 flex-1 flex-col">

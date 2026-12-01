@@ -146,7 +146,7 @@ function detalle(servicio: Servicio): string {
                 v-for="servicio in elegidos"
                 :key="servicio.id"
                 class="flex items-start gap-3 px-3 py-2.5"
-                :class="falla?.servicioId === servicio.id ? 'bg-error/5' : ''"
+                :class="falla?.servicioId === servicio.id ? 'bg-(--ax-error-alerta)' : ''"
             >
                 <span class="mt-0.5 shrink-0 rounded-md bg-(--ax-panel) px-1.5 py-0.5 font-mono text-xs text-default">{{ servicio.codigo }}</span>
                 <div class="flex min-w-0 flex-1 flex-col">
