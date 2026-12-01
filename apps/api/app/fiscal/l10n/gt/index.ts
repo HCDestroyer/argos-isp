@@ -109,6 +109,31 @@ export const FRASES_POR_REGIMEN_GT: Readonly<Record<RegimenGt, readonly Definici
     ],
 }
 
+/**
+ * Frases que se derivan de una **designación de la SAT** vigente en la fecha del documento, no del
+ * régimen (caso del PM, 30 nov 2026: INFILE rechazó un DTE con «FEL-GUI-30 | 2.6.1 | No. 5 | El Tipo
+ * de Frase "Agente de Retención del IVA" debe estar presente (2615)»). La designación es el
+ * parámetro `agente_retencion_iva` (alcance E, con vigencia) que marca `fiscal.marcar_agente_retenedor`.
+ *
+ * No forma parte del paquete versionado (su checksum no cambia): es una regla del FEL que vale para
+ * toda versión `gt-*`. Tipos de DTE sin verificar en «Reglas y Validaciones» v2.x: FACT, NCRE y NDEB
+ * por analogía con las del régimen; FCAM queda para el contador (§15 #106).
+ */
+export const FRASES_POR_DESIGNACION_GT: Readonly<Record<'agente_retencion_iva', readonly DefinicionFrase[]>> =
+    {
+        agente_retencion_iva: [
+            {
+                clave: 'agente_retencion_iva',
+                tipo_frase: 2,
+                escenario: 1,
+                texto: 'Agente de Retención del IVA',
+                tipos_dte: ['FACT', 'NCRE', 'NDEB'],
+                fuente: 'FEL Reglas y Validaciones (FEL-GUI-30, 2.6.1 No. 5, rechazo 2615 de INFILE); tipos de DTE NO VERIFICADOS (§15 #106)',
+                confirmar_contador: true,
+            },
+        ],
+    }
+
 /** `core.empresas.regimen_isr` (A1) → régimen del paquete (contrato §11.2). */
 export const REGIMEN_DESDE_ISR: Readonly<Record<string, RegimenGt>> = {
     sujeto_pagos_trimestrales: 'utilidades',

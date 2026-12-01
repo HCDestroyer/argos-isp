@@ -33254,6 +33254,242 @@
         "x-implementado": true
       }
     },
+    "/api/v1/fiscal/agente-retenedor": {
+      "get": {
+        "operationId": "fiscalAgenteRetenedor",
+        "summary": "Marca «agente de retención del IVA» de la empresa en una fecha y su historial",
+        "tags": [
+          "fiscal"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "fecha",
+            "in": "query",
+            "required": false,
+            "description": "Fecha de vigencia (YYYY-MM-DD); por defecto hoy en Guatemala",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+              "format": "date"
+            }
+          },
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "required": false,
+            "description": "Empresa; por defecto la activa (X-Empresa-Id)",
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Marca vigente e historial",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgenteRetenedorIva"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso fiscal.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "fiscal.ver",
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "fiscalMarcarAgenteRetenedor",
+        "summary": "Marcar o desmarcar a la empresa como agente de retención del IVA (designación SAT)",
+        "description": "Agrega un valor de agente_retencion_iva con su vigencia y la resolución de la SAT (número y fecha opcionales); activo = false termina la designación. Con la marca vigente, la frase tipo 2 escenario 1 «Agente de Retención del IVA» se deriva sola en FACT, NCRE y NDEB y el envío del DTE la exige. 422 sin_cambio, vigencia_en_periodo_bloqueado, fecha_futura (resolucion.fecha); 409 vigencia_duplicada. Emite fiscal.parametros_cambiados y fiscal.config_cambiada (agente_retenedor_iva, frases).",
+        "tags": [
+          "fiscal"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "activo": {
+                    "description": "true (por defecto) marca; false termina la designación desde vigente_desde",
+                    "type": "boolean"
+                  },
+                  "vigente_desde": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                    "format": "date"
+                  },
+                  "resolucion": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "numero": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 60
+                      },
+                      "fecha": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                        "format": "date"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Resolución de la SAT que designa a la empresa (número y fecha opcionales)"
+                  },
+                  "motivo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  },
+                  "empresa_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Empresa; por defecto la activa (X-Empresa-Id)"
+                  }
+                },
+                "required": [
+                  "vigente_desde"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Marca registrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgenteRetenedorMarcado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso fiscal.configurar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "fiscal.configurar",
+        "x-implementado": true
+      }
+    },
     "/api/v1/fiscal/comparador": {
       "get": {
         "operationId": "fiscalComparador",
@@ -113236,6 +113472,240 @@
           }
         }
       },
+      "AgenteRetenedorIva": {
+        "type": "object",
+        "required": [
+          "activo",
+          "fecha",
+          "desde",
+          "resolucion",
+          "frase",
+          "historial"
+        ],
+        "properties": {
+          "activo": {
+            "type": "boolean",
+            "description": "La empresa es agente de retención del IVA en fecha"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date"
+          },
+          "desde": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Desde cuándo rige el valor vigente (null: nunca se marcó)"
+          },
+          "resolucion": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "numero",
+              "fecha"
+            ],
+            "properties": {
+              "numero": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "fecha": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              }
+            },
+            "description": "Resolución de la SAT del valor vigente"
+          },
+          "frase": {
+            "type": "object",
+            "required": [
+              "tipo_frase",
+              "escenario",
+              "texto",
+              "tipos_dte",
+              "confirmar_contador"
+            ],
+            "properties": {
+              "tipo_frase": {
+                "type": "integer"
+              },
+              "escenario": {
+                "type": "integer"
+              },
+              "texto": {
+                "type": "string"
+              },
+              "tipos_dte": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "confirmar_contador": {
+                "type": "boolean"
+              }
+            },
+            "description": "Frase que exige la marca en el DTE (se deriva sola)"
+          },
+          "historial": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "valor_id",
+                "activo",
+                "vigente_desde",
+                "origen",
+                "resolucion",
+                "motivo",
+                "creado_por",
+                "created_at"
+              ],
+              "properties": {
+                "valor_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "activo": {
+                  "type": "boolean"
+                },
+                "vigente_desde": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "origen": {
+                  "type": "string"
+                },
+                "resolucion": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "numero",
+                    "fecha"
+                  ],
+                  "properties": {
+                    "numero": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "fecha": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date"
+                    }
+                  }
+                },
+                "motivo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "creado_por": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            },
+            "description": "Valores de la empresa, el más antiguo primero"
+          }
+        }
+      },
+      "AgenteRetenedorMarcado": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "activo",
+          "vigente_desde",
+          "anterior",
+          "resolucion",
+          "valor_id",
+          "agente_retenedor_iva",
+          "frases"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "activo": {
+            "type": "boolean"
+          },
+          "vigente_desde": {
+            "type": "string",
+            "format": "date"
+          },
+          "anterior": {
+            "type": "boolean",
+            "description": "Lo que regía en vigente_desde antes de esta marca"
+          },
+          "resolucion": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "numero",
+              "fecha"
+            ],
+            "properties": {
+              "numero": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "fecha": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              }
+            }
+          },
+          "valor_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Fila de fiscal.parametros_valores (agente_retencion_iva)"
+          },
+          "agente_retenedor_iva": {
+            "$ref": "#/components/schemas/AgenteRetenedorIva"
+          },
+          "frases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FraseFiscal"
+            },
+            "description": "Frases que aplican desde vigente_desde"
+          }
+        }
+      },
       "AjusteFiscal": {
         "type": "object",
         "required": [
@@ -136703,7 +137173,7 @@
               "null"
             ],
             "minimum": 1,
-            "description": "null en las del régimen (se derivan del régimen vigente)"
+            "description": "null en las derivadas: del régimen vigente o de una designación de la SAT (agente de retención del IVA)"
           },
           "empresa_id": {
             "type": "integer",
@@ -136737,8 +137207,10 @@
             "type": "string",
             "enum": [
               "regimen",
+              "designacion",
               "manual"
-            ]
+            ],
+            "description": "regimen: del régimen vigente; designacion: de la marca de agente de retención del IVA (frase 2-1); manual: fiscal.frases"
           },
           "activa": {
             "type": "boolean"
@@ -136822,7 +137294,7 @@
             "items": {
               "$ref": "#/components/schemas/FraseFiscal"
             },
-            "description": "Las del régimen vigente y las manuales activas"
+            "description": "Las del régimen vigente, las de las designaciones de la SAT y las manuales activas"
           },
           "historial": {
             "type": "array",
@@ -140676,6 +141148,17 @@
               }
             },
             "description": "Catálogo de tipos de DTE de la localización vigente (vacío sin localización)"
+          },
+          "agente_retenedor_iva": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgenteRetenedorIva"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Marca «agente de retención del IVA» vigente hoy (null sin localización). La API siempre la envía; opcional en el schema por compatibilidad"
           }
         }
       },
@@ -160161,6 +160644,17 @@
               }
             },
             "description": "Catálogo de tipos de DTE de la localización vigente (vacío sin localización)"
+          },
+          "agente_retenedor_iva": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgenteRetenedorIva"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Marca «agente de retención del IVA» vigente hoy (null sin localización). La API siempre la envía; opcional en el schema por compatibilidad"
           },
           "resumen": {
             "type": "object",

@@ -227,6 +227,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'fiscal.editar_impuesto': 'Impuesto editado',
     'fiscal.cambiar_regimen': 'Régimen fiscal cambiado',
     'fiscal.agregar_frase': 'Frase fiscal agregada',
+    'fiscal.marcar_agente_retenedor': 'Designación de agente de retención del IVA registrada',
     'fiscal.agregar_feriado': 'Feriado agregado o retirado',
     'declaraciones.calcular': 'Declaración calculada',
     'declaraciones.revisar': 'Declaración revisada y liquidada',
