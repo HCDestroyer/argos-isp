@@ -148,6 +148,19 @@ export default class extends BaseSchema {
                     actualizado_en timestamptz NOT NULL DEFAULT now(),
                     UNIQUE (instancia_id, plan_id)
                 );
+
+                DO $do$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'argosisp_app') THEN
+                        GRANT SELECT, INSERT, UPDATE, DELETE ON
+                            integraciones.smartolt_lecturas, integraciones.smartolt_borradores,
+                            integraciones.smartolt_omitidos, integraciones.smartolt_traidas,
+                            integraciones.smartolt_traida_elementos, integraciones.smartolt_planes_perfiles
+                            TO argosisp_app;
+                        GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA integraciones TO argosisp_app;
+                    END IF;
+                END
+                $do$;
             `)
 
             for (const [nombre, descripcion] of Object.entries(PERMISOS)) {
