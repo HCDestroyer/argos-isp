@@ -18,6 +18,7 @@ definePageMeta({
 })
 
 const { canjear, vincular } = useSso()
+const toast = useToast()
 
 type Fase = 'canjeando' | 'vincular' | 'error' | 'entrando'
 const fase = ref<Fase>('canjeando')
@@ -32,9 +33,19 @@ const estado = reactive<Partial<DatosLogin>>({ email: '', password: '' })
 const enviando = ref(false)
 const problemaLogin = ref<Problem | null>(null)
 
-async function entrar(canje: CanjeSso) {
+/**
+ * Abre la ruta del canje y siempre avisa con qué usuario de ArgosIsp quedó la sesión: sin el aviso,
+ * un ticket ya vinculado (o una vinculación recién hecha) llevaba al inicio sin decir nada y quien
+ * pulsó «Vincular mi usuario de Argos» en Iris creía que no había pasado nada.
+ */
+async function entrar(canje: CanjeSso, recienVinculada: boolean) {
     fase.value = 'entrando'
     await navigateTo(rutaLocalSegura(canje.ruta), { replace: true })
+    // Después de navegar: la ruta puede tardar en cargar y el aviso no debe vencer antes de verse.
+    const aviso = avisoEntradaSso(canje, recienVinculada)
+    if (aviso) {
+        toast.add({ ...aviso, color: 'success', icon: 'i-lucide-link', duration: 10_000 })
+    }
 }
 
 onMounted(async () => {
@@ -53,7 +64,7 @@ onMounted(async () => {
         return
     }
     if (resultado.data.resultado === 'sesion') {
-        await entrar(resultado.data)
+        await entrar(resultado.data, false)
         return
     }
     conector.value = resultado.data.conector
@@ -70,7 +81,7 @@ async function alEnviar(evento: FormSubmitEvent<DatosLogin>) {
     const resultado = await vincular({ token_vinculacion: vinculacion.value.token, ...evento.data })
     enviando.value = false
     if (resultado.ok) {
-        await entrar(resultado.data)
+        await entrar(resultado.data, true)
         return
     }
     const { status } = resultado.problema
