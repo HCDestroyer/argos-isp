@@ -72,7 +72,7 @@ function alGuardar(premio: PremioLealtad) {
             />
         </template>
 
-        <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-[1.375rem]">
+        <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-isla">
             <ProblemaAlerta
                 v-if="problemaPrograma"
                 :problema="problemaPrograma"

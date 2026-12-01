@@ -245,7 +245,7 @@ defineExpose({ comprobante })
 <template>
     <div
         class="flex min-h-0 min-w-0 flex-col"
-        :class="movil ? 'gap-3 pb-24 lg:pb-0' : 'surface-card h-full overflow-hidden rounded-[1.375rem]'"
+        :class="movil ? 'gap-3 pb-24 lg:pb-0' : 'surface-card h-full overflow-hidden rounded-isla'"
         data-prueba="revision-comprobante"
     >
         <div
@@ -303,7 +303,7 @@ defineExpose({ comprobante })
                         </ULink>
                     </h2>
                     <p
-                        class="text-[0.8125rem] text-muted"
+                        class="text-meta text-muted"
                         :class="movil ? '' : 'truncate'"
                     >
                         Comprobante #{{ comprobante.id }} · {{ subtitulo }}

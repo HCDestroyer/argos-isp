@@ -173,7 +173,7 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
 
 <template>
     <div
-        class="surface-card flex min-w-0 flex-col overflow-clip rounded-[1.375rem]"
+        class="surface-card flex min-w-0 flex-col overflow-clip rounded-isla"
         data-prueba="plan-formulario"
     >
         <header class="flex items-center gap-3 border-b border-(--ax-borde) px-4 py-3 sm:px-5">

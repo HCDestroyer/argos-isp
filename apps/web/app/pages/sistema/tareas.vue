@@ -273,7 +273,10 @@ function textoLock(tarea: TareaProgramada): string {
                                 :items="pestanas"
                                 :content="false"
                                 size="sm"
-                                :ui="{ list: 'w-max', trigger: 'flex-none' }"
+                                :ui="{
+                                    list: 'w-max',
+                                    trigger: 'flex-none',
+                                }"
                                 aria-label="Filtrar por estado"
                             />
                         </div>
@@ -547,7 +550,7 @@ function textoLock(tarea: TareaProgramada): string {
                                             >{{ textoCorrida(corrida) }}</span>
                                             <span
                                                 v-if="corrida.instancia"
-                                                class="text-[11px] text-muted"
+                                                class="text-mini text-muted"
                                             >{{ corrida.instancia }}</span>
                                         </div>
                                     </li>

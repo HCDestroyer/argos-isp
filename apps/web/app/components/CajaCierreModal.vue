@@ -245,7 +245,7 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
     <UModal
         v-model:open="abierto"
         :dismissible="!enviando && paso !== 2 && paso !== 3"
-        :ui="{ content: `${paso >= 3 ? 'sm:max-w-[32.5rem]' : 'sm:max-w-[61.25rem]'} max-sm:h-dvh max-sm:max-h-dvh max-sm:rounded-none`, header: 'gap-3', body: 'p-0 sm:p-0', footer: 'bg-(--ax-cabecera-tabla)' }"
+        :ui="{ content: `${paso >= 3 ? 'sm:max-w-[32.5rem]' : 'sm:max-w-modal-ancho'} max-sm:h-dvh max-sm:max-h-dvh max-sm:rounded-none`, header: 'gap-3', body: 'p-0 sm:p-0', footer: 'bg-(--ax-cabecera-tabla)' }"
     >
         <template #title>
             <span class="flex items-center gap-3">
@@ -477,7 +477,7 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                     v-else-if="resumen"
                     class="overflow-hidden rounded-2xl border border-(--ax-borde)"
                 >
-                    <div class="flex justify-between bg-(--ax-cabecera-tabla) px-4 py-2 text-[0.6875rem] font-semibold tracking-wider text-muted uppercase">
+                    <div class="flex justify-between bg-(--ax-cabecera-tabla) px-4 py-2 text-mini font-semibold tracking-wider text-muted uppercase">
                         <span>Método</span>
                         <span>Total</span>
                     </div>

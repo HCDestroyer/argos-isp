@@ -126,7 +126,7 @@ onMounted(cargar)
                     :key="cambio.id"
                     class="flex flex-col gap-1 py-2"
                 >
-                    <span class="text-[0.8125rem] text-muted">{{ nombreCampoCambio(cambio.campo) }}</span>
+                    <span class="text-meta text-muted">{{ nombreCampoCambio(cambio.campo) }}</span>
                     <div class="flex flex-wrap items-center gap-1.5 text-sm">
                         <span
                             class="rounded-md px-1.5 py-0.5 font-mono text-xs break-all"

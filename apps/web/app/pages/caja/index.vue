@@ -401,10 +401,8 @@ onMounted(() => {
                 v-model="pestana"
                 :items="pestanas"
                 :content="false"
-                color="neutral"
-                variant="pill"
                 class="max-sm:w-full"
-                :ui="{ list: 'rounded-xl bg-(--ax-panel) p-1', trigger: 'rounded-lg px-4 data-[state=active]:bg-(--ax-tarjeta) data-[state=active]:text-primary data-[state=active]:shadow-sm max-sm:flex-1', trailingBadge: 'bg-warning/15 text-warning' }"
+                :ui="{ trigger: 'max-sm:flex-1' }"
                 aria-label="Vista de cajas"
                 data-prueba="pestanas-cajas"
             />
@@ -484,7 +482,7 @@ onMounted(() => {
                                 />
                                 <template v-else>{{ c.valor }}</template>
                             </span>
-                            <span class="hidden truncate text-[0.6875rem] text-muted sm:block">{{ c.detalle }}</span>
+                            <span class="hidden truncate text-mini text-muted sm:block">{{ c.detalle }}</span>
                         </span>
                     </div>
                 </div>

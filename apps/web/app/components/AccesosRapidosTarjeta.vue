@@ -45,7 +45,7 @@ const personalizando = ref(false)
                 class="flex flex-col gap-0.5"
                 :aria-label="area.etiqueta"
             >
-                <p class="px-1 text-[0.6875rem] font-bold tracking-[0.06em] text-dimmed uppercase">
+                <p class="px-1 text-mini font-bold tracking-[0.06em] text-dimmed uppercase">
                     {{ area.etiqueta }}
                 </p>
                 <ULink

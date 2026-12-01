@@ -123,7 +123,7 @@ onBeforeUnmount(liberar)
 
     <section
         v-else
-        class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.375rem]"
+        class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-isla"
         aria-labelledby="titulo-imprimir"
         data-prueba="aviso-pdf"
     >
@@ -138,7 +138,7 @@ onBeforeUnmount(liberar)
                 />
                 Imprimir
             </h2>
-            <OperPestanas
+            <Pestanas
                 v-if="papeles.length > 1"
                 v-model="papel"
                 :items="papeles"

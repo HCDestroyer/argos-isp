@@ -16,7 +16,7 @@ useHead({ title: 'Libros legales · ArgosIsp' })
 
 /** Pestañas de la pantalla (tablero ContaFel): documentos y libros legales, cada una su página. */
 const vistaFel = ref('libros')
-const VISTAS_FEL = computed<PestanaConta[]>(() => [
+const VISTAS_FEL = computed<PestanaItem[]>(() => [
     ...(puede('fel.ver') ? [{ label: 'Documentos electrónicos', value: 'documentos', icon: 'i-lucide-zap', to: '/dte' }] : []),
     { label: 'Libros legales', value: 'libros', icon: 'i-lucide-book', to: '/libros' },
 ])
@@ -243,8 +243,9 @@ onBeforeUnmount(liberarPdf)
         <ContaCuerpo libre>
             <ContaIsla>
                 <template #cabecera>
-                    <ContaPestanas
+                    <Pestanas
                         v-model="vistaFel"
+                        data-prueba="pestanas-conta"
                         :items="VISTAS_FEL"
                         etiqueta="Facturación electrónica y libros"
                     />
@@ -460,7 +461,6 @@ onBeforeUnmount(liberarPdf)
                                 v-model="vista"
                                 :items="itemsVista"
                                 :content="false"
-                                variant="link"
                                 size="sm"
                                 data-prueba="libros-vista"
                             />

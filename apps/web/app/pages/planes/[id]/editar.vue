@@ -50,7 +50,7 @@ function alGuardar(actualizado: Plan) {
     >
         <USkeleton
             v-if="cargando"
-            class="h-96 w-full rounded-[1.375rem]"
+            class="h-96 w-full rounded-isla"
         />
         <ProblemaAlerta
             v-else-if="problema"

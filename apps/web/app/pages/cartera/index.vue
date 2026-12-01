@@ -144,7 +144,7 @@ const tramosPorCobrar = computed(() => (porCobrar.value ? tramosCartera(porCobra
 /* Pestañas y la lista por cobrar. */
 const route = useRoute()
 const pestana = ref(['castigos', 'estimacion'].includes(String(route.query.tab)) ? String(route.query.tab) : 'cobrar')
-const pestanas: PestanaConta[] = [
+const pestanas: PestanaItem[] = [
     { label: 'Por cobrar', value: 'cobrar', icon: 'i-lucide-clock' },
     { label: 'Castigos', value: 'castigos', icon: 'i-lucide-triangle-alert' },
     { label: 'Estimación', value: 'estimacion', icon: 'i-lucide-shield' },
@@ -312,7 +312,7 @@ onMounted(() => {
                 data-prueba="kpis-cartera"
             >
                 <div class="surface-card flex min-w-0 flex-col gap-2 rounded-2xl p-4 sm:col-span-2 xl:col-span-1">
-                    <span class="text-[0.8125rem] font-medium">Vencido por antigüedad</span>
+                    <span class="text-meta font-medium">Vencido por antigüedad</span>
                     <ProblemaAlerta
                         v-if="problemaPorCobrar"
                         :problema="problemaPorCobrar"
@@ -402,8 +402,9 @@ onMounted(() => {
 
             <ContaIsla llenar>
                 <template #cabecera>
-                    <ContaPestanas
+                    <Pestanas
                         v-model="pestana"
+                        data-prueba="pestanas-conta"
                         :items="pestanas"
                         etiqueta="Vistas de la cartera"
                     />

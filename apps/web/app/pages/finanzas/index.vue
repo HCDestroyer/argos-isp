@@ -284,7 +284,7 @@ const masDe60 = computed(() => {
 
 /* Teléfono: por pantallas (Resumen, Empresas, Reportes; tablero ContaPanelMovil2). */
 const vistaMovil = ref('resumen')
-const pestanasMovil: PestanaConta[] = [
+const pestanasMovil: PestanaItem[] = [
     { label: 'Resumen', value: 'resumen' },
     { label: 'Empresas', value: 'empresas' },
     { label: 'Reportes', value: 'reportes' },
@@ -321,8 +321,9 @@ const TONO_AVISO = {
 
         <ContaCuerpo libre>
             <div class="lg:hidden">
-                <ContaPestanas
+                <Pestanas
                     v-model="vistaMovil"
+                    data-prueba="pestanas-conta"
                     :items="pestanasMovil"
                     etiqueta="Vistas del panel"
                 />
@@ -483,7 +484,7 @@ const TONO_AVISO = {
                 :class="vistaMovil === 'resumen' ? '' : 'max-lg:hidden'"
             >
                 <section
-                    class="surface-card flex min-w-0 flex-col gap-2 rounded-[1.375rem] p-4 sm:p-5"
+                    class="surface-card flex min-w-0 flex-col gap-2 rounded-isla p-4 sm:p-5"
                     aria-labelledby="titulo-cobranza"
                     data-prueba="grafica-cobranza"
                 >
@@ -516,7 +517,7 @@ const TONO_AVISO = {
                 </section>
 
                 <section
-                    class="surface-card flex min-w-0 flex-col gap-3 rounded-[1.375rem] p-4 sm:p-5"
+                    class="surface-card flex min-w-0 flex-col gap-3 rounded-isla p-4 sm:p-5"
                     aria-labelledby="titulo-vencido"
                     data-prueba="cartera-panel"
                 >
@@ -574,7 +575,7 @@ const TONO_AVISO = {
 
                 <section
                     v-if="verFiscal"
-                    class="surface-card flex min-w-0 flex-col gap-3 rounded-[1.375rem] p-4 sm:p-5"
+                    class="surface-card flex min-w-0 flex-col gap-3 rounded-isla p-4 sm:p-5"
                     aria-labelledby="titulo-impuestos"
                     data-prueba="impuestos-panel"
                 >
@@ -658,7 +659,7 @@ const TONO_AVISO = {
                 :class="vistaMovil === 'empresas' ? '' : 'max-lg:hidden'"
             >
                 <section
-                    class="surface-card flex min-w-0 flex-col gap-2 rounded-[1.375rem] p-4 sm:p-5 max-lg:hidden"
+                    class="surface-card flex min-w-0 flex-col gap-2 rounded-isla p-4 sm:p-5 max-lg:hidden"
                     aria-labelledby="titulo-efectivo"
                 >
                     <h2
@@ -674,7 +675,7 @@ const TONO_AVISO = {
                     />
                 </section>
                 <section
-                    class="surface-card flex min-w-0 flex-col gap-2 rounded-[1.375rem] p-4 sm:p-5"
+                    class="surface-card flex min-w-0 flex-col gap-2 rounded-isla p-4 sm:p-5"
                     aria-labelledby="titulo-empresas"
                     data-prueba="empresas-panel"
                 >
@@ -707,7 +708,7 @@ const TONO_AVISO = {
 
             <!-- Teléfono: reportes a un toque y la regla de consulta. -->
             <section
-                class="surface-card flex flex-col rounded-[1.375rem] lg:hidden"
+                class="surface-card flex flex-col rounded-isla lg:hidden"
                 :class="vistaMovil === 'reportes' ? '' : 'hidden'"
                 aria-label="Reportes"
             >

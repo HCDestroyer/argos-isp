@@ -134,7 +134,7 @@ const columnas: TableColumn<PromocionVelocidad>[] = [
         <div class="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_23rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]">
             <div class="surface-card flex min-w-0 flex-col overflow-hidden rounded-2xl">
                 <div class="flex flex-col gap-3 p-3 sm:p-4 2xl:flex-row 2xl:items-center">
-                    <RedPestanas
+                    <Pestanas
                         v-model="vigencia"
                         :items="pestanas"
                         etiqueta="Promociones por vigencia"

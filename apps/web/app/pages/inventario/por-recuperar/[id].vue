@@ -145,7 +145,7 @@ const coordenadas = (i: IntentoRecuperacionVerificado) => `${Number(i.lat).toFix
             </span>
             <div class="flex min-w-0 flex-1 flex-col">
                 <div class="flex flex-wrap items-center gap-2">
-                    <h1 class="text-xl font-bold tracking-[-0.02em] text-highlighted sm:text-[1.75rem]">
+                    <h1 class="text-xl font-bold tracking-[-0.02em] text-highlighted sm:text-cifra">
                         Declarar no recuperado<template v-if="unidad">
                             · {{ unidad.producto_nombre }}
                         </template>

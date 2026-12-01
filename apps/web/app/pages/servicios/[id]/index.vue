@@ -522,8 +522,8 @@ onMounted(cargar)
             v-if="cargando && !servicio"
             class="flex flex-col gap-4"
         >
-            <USkeleton class="h-24 w-full rounded-[1.375rem]" />
-            <USkeleton class="h-96 w-full rounded-[1.375rem]" />
+            <USkeleton class="h-24 w-full rounded-isla" />
+            <USkeleton class="h-96 w-full rounded-isla" />
         </div>
 
         <UEmpty
@@ -547,7 +547,7 @@ onMounted(cargar)
         >
             <!-- Franja (tablero OperServicioFicha): código, nombre, estado, lo que debe y las acciones en una fila. -->
             <header
-                class="surface-card flex flex-col gap-3 rounded-[1.375rem] p-4 lg:flex-row lg:items-center lg:justify-between sm:px-5"
+                class="surface-card flex flex-col gap-3 rounded-isla p-4 lg:flex-row lg:items-center lg:justify-between sm:px-5"
                 aria-label="Servicio"
                 data-prueba="franja-servicio"
             >
@@ -605,7 +605,7 @@ onMounted(cargar)
                                 data-prueba="empresa-servicio"
                             />
                         </div>
-                        <p class="flex flex-wrap items-center gap-x-1 text-[0.8125rem] text-muted">
+                        <p class="flex flex-wrap items-center gap-x-1 text-meta text-muted">
                             <ULink
                                 :to="enlace(`/clientes/${servicio.cliente_id}`)"
                                 class="text-default underline underline-offset-2 hover:text-primary"
@@ -808,11 +808,11 @@ onMounted(cargar)
 
             <!-- Pestañas segmentadas dentro de la tarjeta de su contenido. -->
             <section
-                class="surface-card flex min-w-0 flex-col gap-4 rounded-[1.375rem] p-3 sm:p-4"
+                class="surface-card flex min-w-0 flex-col gap-4 rounded-isla p-3 sm:p-4"
                 aria-label="Detalle del servicio"
             >
                 <div class="flex items-center justify-between gap-2">
-                    <RedPestanas
+                    <Pestanas
                         v-model="pestana"
                         :items="pestanas"
                         etiqueta="Secciones del servicio"

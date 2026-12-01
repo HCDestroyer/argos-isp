@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
- * Bloque dentro de la tarjeta de una sección de Configuración (tableros OperConfig*): recuadro con
- * borde fino, título corto en versalitas con su icono y, a la derecha, un enlace de acción
- * («Agregar», «Editar», «Ver todo»). Las filas van en el slot; `#pie` para una nota al final.
+ * Bloque dentro de la tarjeta de una sección de Configuración (tableros OperConfig*): sección sin caja
+ * propia (un solo nivel de tarjeta, auditoría visual del 30 nov 2026), separada de la anterior por una
+ * línea, con título corto en versalitas e icono y, a la derecha, un enlace de acción («Agregar»,
+ * «Editar», «Ver todo»). Con `tono="aviso"` es un panel ámbar sin borde. Las filas van en el slot;
+ * `#pie` para una nota al final.
  */
 const props = withDefaults(defineProps<{
     titulo: string
@@ -25,8 +27,8 @@ const slots = useSlots()
 
 <template>
     <section
-        class="flex min-w-0 flex-col gap-1 rounded-2xl border p-4"
-        :class="props.tono === 'aviso' ? 'border-warning/40 bg-warning/5' : 'border-(--ax-borde)'"
+        class="flex min-w-0 flex-col gap-1"
+        :class="props.tono === 'aviso' ? 'rounded-xl bg-(--ax-warning-alerta) p-4' : 'border-t border-(--ax-borde) pt-4'"
     >
         <header class="flex items-center justify-between gap-2 pb-1">
             <h2 class="flex min-w-0 items-center gap-2 text-xs font-bold tracking-[0.06em] text-muted uppercase">

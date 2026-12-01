@@ -22,7 +22,7 @@ withDefaults(defineProps<{
 </script>
 
 <template>
-    <section class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.375rem]">
+    <section class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-isla">
         <header
             v-if="titulo || $slots.encabezado"
             class="flex items-start gap-3 border-b border-(--ax-borde) p-4"
@@ -47,7 +47,7 @@ withDefaults(defineProps<{
                     </h2>
                     <p
                         v-if="subtitulo"
-                        class="truncate text-[0.8125rem] text-muted"
+                        class="truncate text-meta text-muted"
                     >
                         {{ subtitulo }}
                     </p>

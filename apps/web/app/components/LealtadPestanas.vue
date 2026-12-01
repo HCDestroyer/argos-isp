@@ -32,7 +32,7 @@ const valor = computed({
 
 <template>
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-(--ax-borde) p-3 sm:p-4">
-        <OperPestanas
+        <Pestanas
             v-model="valor"
             :items="items"
             etiqueta="Lealtad"

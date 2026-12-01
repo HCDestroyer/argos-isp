@@ -20,7 +20,7 @@ withDefaults(defineProps<{
 
 <template>
     <div
-        class="flex min-w-0 flex-1 flex-col gap-0.5 rounded-2xl border-[1.5px] border-(--ax-borde) bg-(--ax-tarjeta) px-3.5 py-3"
+        class="flex min-w-0 flex-1 flex-col gap-0.5 rounded-xl bg-(--ax-panel) px-3.5 py-3"
         data-prueba="nodo-efectivo"
     >
         <div class="flex items-center gap-2">

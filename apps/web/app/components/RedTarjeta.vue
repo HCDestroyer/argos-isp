@@ -2,7 +2,9 @@
 /**
  * Tarjeta de sección de las fichas de Red y del servicio (tableros RedRouterFicha y
  * OperServicioFicha): ícono y título en versalitas, una marca opcional, la acción a la derecha
- * (`#accion`, un enlace corto) y el contenido. El título es el nombre accesible de la sección.
+ * (`#accion`, un enlace corto) y el contenido. El título es el nombre accesible de la sección. Vive
+ * dentro de la tarjeta de pestañas de la ficha: panel gris sin borde (un solo nivel de tarjeta,
+ * auditoría visual del 30 nov 2026).
  */
 withDefaults(defineProps<{
     titulo: string
@@ -22,7 +24,7 @@ const tituloId = computed(() => `red-tarjeta-${id}`)
 
 <template>
     <section
-        class="flex min-w-0 flex-col rounded-2xl border border-(--ax-borde) bg-(--ax-tarjeta)"
+        class="flex min-w-0 flex-col rounded-xl bg-(--ax-panel)"
         :aria-labelledby="tituloId"
     >
         <header class="flex min-h-12 items-center justify-between gap-2 px-4 pt-3.5 pb-2">

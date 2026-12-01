@@ -120,7 +120,7 @@ function elegir(accion: AccionEquipo) {
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div class="rounded-xl bg-(--ax-panel) p-3">
-                        <p class="text-[0.8125rem] text-muted">
+                        <p class="text-meta text-muted">
                             Costo
                         </p>
                         <p class="text-lg font-bold tabular-nums text-highlighted">
@@ -128,7 +128,7 @@ function elegir(accion: AccionEquipo) {
                         </p>
                     </div>
                     <div class="rounded-xl bg-(--ax-panel) p-3">
-                        <p class="text-[0.8125rem] text-muted">
+                        <p class="text-meta text-muted">
                             Condición
                         </p>
                         <p class="text-lg font-bold text-highlighted">

@@ -496,7 +496,7 @@ function cerrar() {
         encabezado-propio
     >
         <div
-            class="surface-card flex min-h-[calc(100dvh-9rem)] flex-col overflow-hidden rounded-[1.375rem]"
+            class="surface-card flex min-h-[calc(100dvh-9rem)] flex-col overflow-hidden rounded-isla"
             data-prueba="conectar-router"
         >
             <!-- Encabezado: título, progreso compacto de 4 pasos, ayuda y cerrar. -->

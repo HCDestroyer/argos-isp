@@ -223,7 +223,7 @@ onMounted(() => {
                 />
             </div>
 
-            <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-[1.375rem]">
+            <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-isla">
                 <LealtadPestanas actual="programa">
                     <template
                         v-if="programa"
@@ -339,14 +339,14 @@ onMounted(() => {
                                             @click="abrirRegla(regla)"
                                         >
                                             <span class="font-semibold text-highlighted">{{ TIPOS_REGLA_LEALTAD[regla.tipo].etiqueta }}</span>
-                                            <span class="text-[0.8125rem] text-muted">{{ formatearPuntos(regla.puntos) }} · {{ resumenCondiciones(regla) }}</span>
+                                            <span class="text-meta text-muted">{{ formatearPuntos(regla.puntos) }} · {{ resumenCondiciones(regla) }}</span>
                                         </ULink>
                                         <div
                                             v-else
                                             class="flex min-w-0 flex-1 flex-col"
                                         >
                                             <span class="font-semibold text-highlighted">{{ TIPOS_REGLA_LEALTAD[regla.tipo].etiqueta }}</span>
-                                            <span class="text-[0.8125rem] text-muted">{{ formatearPuntos(regla.puntos) }} · {{ resumenCondiciones(regla) }}</span>
+                                            <span class="text-meta text-muted">{{ formatearPuntos(regla.puntos) }} · {{ resumenCondiciones(regla) }}</span>
                                         </div>
                                         <USwitch
                                             :model-value="regla.activa"

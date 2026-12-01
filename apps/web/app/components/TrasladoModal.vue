@@ -52,7 +52,7 @@ async function enviar(evento: FormSubmitEvent<SalidaTraslado>) {
         title="Trasladar entre bancos"
         description="El dinero sale hoy de la cuenta de origen y queda en tránsito hasta que el extracto del destino lo acredite."
         :dismissible="!enviando"
-        :ui="{ content: 'sm:max-w-lg sm:m-4 sm:rounded-[1.375rem] sm:h-[calc(100dvh-2rem)]' }"
+        :ui="{ content: 'sm:max-w-lg sm:m-4 sm:rounded-isla sm:h-[calc(100dvh-2rem)]' }"
     >
         <template #body>
             <UForm

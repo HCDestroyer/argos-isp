@@ -79,7 +79,7 @@ const conPastillas = computed(() => props.empresas && listaEmpresas.value.length
         <UBreadcrumb
             :items="migas"
             class="hidden lg:flex"
-            :ui="{ link: 'text-[0.8125rem]' }"
+            :ui="{ link: 'text-meta' }"
             data-prueba="migas"
         />
         <div
@@ -128,7 +128,7 @@ const conPastillas = computed(() => props.empresas && listaEmpresas.value.length
                         <!-- Teléfono: el grupo debajo del título (la lista quedó atrás); computadora: la frase. -->
                         <p
                             v-if="ubicacion"
-                            class="text-[0.8125rem] text-muted lg:hidden"
+                            class="text-meta text-muted lg:hidden"
                             data-prueba="grupo-ajuste"
                         >
                             {{ ubicacion.seccion.etiqueta }}
@@ -196,7 +196,7 @@ const conPastillas = computed(() => props.empresas && listaEmpresas.value.length
                      con la lista de Ajustes quieta a la izquierda. -->
                 <div
                     v-if="props.sinTarjeta"
-                    class="flex min-w-0 flex-col gap-4 lg:-m-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-1"
+                    class="flex min-w-0 flex-col gap-4 *:shrink-0 lg:-m-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-1"
                     data-prueba="contenido-ajuste"
                 >
                     <slot />
@@ -212,7 +212,8 @@ const conPastillas = computed(() => props.empresas && listaEmpresas.value.length
                     >
                         <slot name="cabecera" />
                     </div>
-                    <div class="flex min-w-0 flex-col gap-4 p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-5">
+                    <!-- Lo de adentro no se encoge al desplazarse (una alerta quedaba recortada: auditoría 30 nov, P8). -->
+                    <div class="flex min-w-0 flex-col gap-4 p-4 *:shrink-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-5">
                         <slot />
                     </div>
                     <!-- El pie («Descartar / Guardar»): en escritorio, fijo al final de la tarjeta; en el

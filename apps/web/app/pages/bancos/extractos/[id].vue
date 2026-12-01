@@ -513,7 +513,7 @@ onMounted(cargar)
                         @click="conciliar"
                     >
                         <span class="font-bold">Conciliar</span>
-                        <span class="text-[0.6875rem] font-normal">la pareja marcada</span>
+                        <span class="text-mini font-normal">la pareja marcada</span>
                     </UButton>
                     <UButton
                         v-if="puede('bancos.conciliar')"
@@ -527,7 +527,7 @@ onMounted(cargar)
                         data-prueba="aplicar-reglas"
                         @click="aplicarReglas"
                     />
-                    <p class="text-center text-[0.6875rem] text-muted">
+                    <p class="text-center text-mini text-muted">
                         Une por monto, fecha y referencia. Lo dudoso queda en amarillo para que lo confirmes.
                     </p>
                     <p

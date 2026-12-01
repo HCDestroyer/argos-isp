@@ -229,7 +229,7 @@ pruebas de axe (`tests/e2e/accesibilidad.spec.ts`) recorren las pantallas princi
 ## Operación, facturas y cuenta (fase 3 del rediseño)
 
 - **Lista + detalle a la derecha** (OperComprobantes, OperPromesas, OperFacturas, OperBitacora,
-  OperUsuarios): tarjeta de la lista con `OperPestanas` (segmentadas, dentro de la tarjeta),
+  OperUsuarios): tarjeta de la lista con `Pestanas` (segmentadas, dentro de la tarjeta),
   buscador y «Más filtros»; la fila abierta lleva el filete índigo (`metaFilaElegida`,
   `utils/operacion.ts`) y su detalle va en `OperPanelLateral` (encabezado, cuerpo que se desplaza
   y pie con las acciones). En el teléfono la fila abre la pantalla del elemento o un panel lateral

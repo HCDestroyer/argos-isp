@@ -107,7 +107,7 @@ const descuadres = computed(() => (reporte.value?.cuadre ?? []).filter(c => !new
                         />
                     </span>
                     <div class="flex min-w-0 flex-col">
-                        <span class="text-[0.8125rem] text-muted">Cuadre con 1.1.14 Inventarios</span>
+                        <span class="text-meta text-muted">Cuadre con 1.1.14 Inventarios</span>
                         <USkeleton
                             v-if="!reporte"
                             class="mt-1 h-5 w-40"

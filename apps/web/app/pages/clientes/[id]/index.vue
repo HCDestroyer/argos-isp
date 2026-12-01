@@ -378,8 +378,8 @@ onMounted(cargar)
             v-if="cargando"
             class="flex flex-col gap-4"
         >
-            <USkeleton class="h-24 w-full rounded-[1.375rem]" />
-            <USkeleton class="h-80 w-full rounded-[1.375rem]" />
+            <USkeleton class="h-24 w-full rounded-isla" />
+            <USkeleton class="h-80 w-full rounded-isla" />
         </div>
 
         <UEmpty
@@ -635,19 +635,16 @@ onMounted(cargar)
             </section>
 
             <!-- Pestañas segmentadas dentro de la misma tarjeta que su contenido. -->
-            <section class="surface-card flex min-w-0 flex-col rounded-[1.375rem]">
+            <section class="surface-card flex min-w-0 flex-col rounded-isla">
                 <div class="border-b border-(--ax-borde) p-3 sm:p-4">
                     <UTabs
                         v-model="pestana"
                         :items="pestanas"
-                        variant="pill"
-                        color="neutral"
                         :content="false"
                         class="w-full"
                         :ui="{
-                            list: 'w-auto max-w-full justify-start self-start overflow-x-auto rounded-xl bg-(--ax-panel) p-1',
-                            indicator: 'rounded-lg bg-(--ax-tarjeta) shadow-sm ring ring-(--ax-borde)',
-                            trigger: 'shrink-0 grow-0 rounded-lg px-3 text-muted data-[state=active]:text-primary',
+                            list: 'w-auto max-w-full self-start overflow-x-auto',
+                            trigger: 'shrink-0 grow-0',
                             leadingIcon: 'size-4',
                         }"
                         data-prueba="pestanas-cliente"

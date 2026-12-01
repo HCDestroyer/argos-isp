@@ -117,7 +117,7 @@ function quitarConFalla() {
 
 <template>
     <div
-        class="surface-card flex min-w-0 flex-col overflow-clip rounded-[1.375rem]"
+        class="surface-card flex min-w-0 flex-col overflow-clip rounded-isla"
         data-prueba="promocion-formulario"
     >
         <header class="flex items-center gap-3 border-b border-(--ax-borde) px-4 py-3 sm:px-5">
@@ -211,16 +211,9 @@ function quitarConFalla() {
                         <UTabs
                             v-model="estado.tipo_velocidad"
                             :items="[{ label: 'Multiplicar su plan', value: 'multiplicador', icon: 'i-lucide-zap' }, { label: 'Pasar a otro plan', value: 'plan_destino', icon: 'i-lucide-gauge' }]"
-                            variant="pill"
-                            color="neutral"
                             :content="false"
                             aria-label="Cómo sube la velocidad"
                             class="w-fit max-w-full"
-                            :ui="{
-                                list: 'rounded-xl bg-(--ax-panel) p-1',
-                                indicator: 'rounded-lg bg-(--ax-tarjeta) shadow-sm ring ring-(--ax-borde)',
-                                trigger: 'rounded-lg px-3 text-muted data-[state=active]:text-primary',
-                            }"
                             data-prueba="promocion-tipo-velocidad"
                         />
                         <div
@@ -325,16 +318,9 @@ function quitarConFalla() {
                         <UTabs
                             v-model="estado.modo"
                             :items="[{ label: 'Días completos', value: 'dias', icon: 'i-lucide-calendar' }, { label: 'Franja diaria', value: 'franja', icon: 'i-lucide-clock' }]"
-                            variant="pill"
-                            color="neutral"
                             :content="false"
                             aria-label="Cuándo sube la velocidad"
                             class="w-fit max-w-full"
-                            :ui="{
-                                list: 'rounded-xl bg-(--ax-panel) p-1',
-                                indicator: 'rounded-lg bg-(--ax-tarjeta) shadow-sm ring ring-(--ax-borde)',
-                                trigger: 'rounded-lg px-3 text-muted data-[state=active]:text-primary',
-                            }"
                             data-prueba="promocion-modo"
                         />
                         <template v-if="estado.modo === 'franja'">
@@ -512,7 +498,7 @@ function quitarConFalla() {
                             :key="dia.dia"
                             class="flex items-center gap-2"
                         >
-                            <span class="w-3 text-[0.6875rem] text-muted">{{ LETRAS_DIAS[dia.dia - 1] }}</span>
+                            <span class="w-3 text-mini text-muted">{{ LETRAS_DIAS[dia.dia - 1] }}</span>
                             <span class="relative h-2 flex-1 overflow-hidden rounded-full bg-(--ax-panel)">
                                 <span
                                     v-for="(tramo, i) in dia.tramos"
@@ -522,7 +508,7 @@ function quitarConFalla() {
                                 />
                             </span>
                         </div>
-                        <div class="flex justify-between ps-5 text-[0.6875rem] text-muted">
+                        <div class="flex justify-between ps-5 text-mini text-muted">
                             <span>0 h</span><span>12 h</span><span>24 h</span>
                         </div>
                     </div>

@@ -239,11 +239,9 @@ async function enviar(evento: FormSubmitEvent<EntradaGastoCajaChica>) {
                         v-model="factura"
                         :items="itemsFactura"
                         :content="false"
-                        color="neutral"
-                        variant="pill"
                         class="w-full"
                         aria-label="¿Tiene factura a nombre de la empresa?"
-                        :ui="{ list: 'rounded-xl bg-(--ax-panel) p-1', trigger: 'flex-1 rounded-lg px-3 data-[state=active]:bg-(--ax-tarjeta) data-[state=active]:text-primary data-[state=active]:shadow-sm' }"
+                        :ui="{ trigger: 'flex-1' }"
                     />
                     <template #help>
                         Con factura se registra como compra pagada con caja chica, para aprovechar el IVA.

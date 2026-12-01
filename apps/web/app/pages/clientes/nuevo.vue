@@ -78,7 +78,7 @@ async function cerrar() {
         sin-migas
     >
         <section
-            class="surface-card mx-auto flex w-full max-w-5xl min-w-0 flex-col rounded-[1.375rem]"
+            class="surface-card mx-auto flex w-full max-w-5xl min-w-0 flex-col rounded-isla"
             aria-labelledby="titulo-alta"
             data-prueba="alta-cliente"
         >

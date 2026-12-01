@@ -119,7 +119,7 @@ watch(empresaId, () => void cargar())
             <template v-if="buscando">
                 <template v-if="resultados.length">
                     <p
-                        class="text-[0.6875rem] font-bold tracking-[0.06em] text-muted uppercase"
+                        class="text-mini font-bold tracking-[0.06em] text-muted uppercase"
                         :class="lateral ? 'px-2.5 py-1.5' : 'px-1.5 pt-1.5 pb-0.5'"
                         aria-live="polite"
                         data-prueba="resultados-ajustes"
@@ -149,7 +149,7 @@ watch(empresaId, () => void cargar())
                                 />
                             </span>
                             <span class="flex min-w-0 flex-1 flex-col">
-                                <span class="text-[0.8125rem] font-semibold text-highlighted">{{ resultado.pagina.etiqueta }}</span>
+                                <span class="text-meta font-semibold text-highlighted">{{ resultado.pagina.etiqueta }}</span>
                                 <span class="text-[0.71875rem] text-muted">
                                     {{ resultado.seccion.etiqueta }}<template v-if="resultado.fragmento"> · <template
                                         v-for="(trozo, n) in resaltar(resultado.fragmento, busqueda)"
@@ -222,14 +222,14 @@ watch(empresaId, () => void cargar())
                     class="flex flex-col"
                     :data-grupo-ajustes="grupo.id"
                 >
-                    <p class="px-2.5 pt-3 pb-1 text-[0.6875rem] font-bold tracking-[0.06em] text-muted uppercase">
+                    <p class="px-2.5 pt-3 pb-1 text-mini font-bold tracking-[0.06em] text-muted uppercase">
                         {{ grupo.etiqueta }}
                     </p>
                     <ULink
                         v-for="pagina in grupo.paginas"
                         :key="pagina.id"
                         :to="pagina.ruta"
-                        class="flex h-8 items-center gap-2.5 rounded-[0.5625rem] px-2.5 text-[0.8125rem] whitespace-nowrap transition-colors"
+                        class="flex h-8 items-center gap-2.5 rounded-[0.5625rem] px-2.5 text-meta whitespace-nowrap transition-colors"
                         :class="actual === pagina.id ? 'bg-primary/10 font-semibold text-primary' : 'text-toned hover:bg-(--ax-fila-hover)'"
                         :aria-current="actual === pagina.id ? 'page' : undefined"
                         :data-ajuste="pagina.id"
@@ -269,7 +269,7 @@ watch(empresaId, () => void cargar())
                 >
                     <h2
                         :id="`grupo-${grupo.id}`"
-                        class="px-1.5 pt-3.5 pb-1.5 text-[0.6875rem] font-bold tracking-[0.06em] text-muted uppercase lg:sr-only"
+                        class="px-1.5 pt-3.5 pb-1.5 text-mini font-bold tracking-[0.06em] text-muted uppercase lg:sr-only"
                     >
                         {{ grupo.etiqueta }}
                     </h2>

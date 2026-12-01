@@ -62,7 +62,7 @@ function alQuitar(vinculacion: VinculacionExterna) {
         <div class="mx-auto flex w-full max-w-4xl flex-col gap-4">
             <section
                 v-if="usuario"
-                class="surface-card flex flex-col gap-4 rounded-[1.375rem] p-4 sm:flex-row sm:items-center sm:p-5"
+                class="surface-card flex flex-col gap-4 rounded-isla p-4 sm:flex-row sm:items-center sm:p-5"
                 aria-label="Mis datos"
             >
                 <AvatarIniciales
@@ -91,7 +91,7 @@ function alQuitar(vinculacion: VinculacionExterna) {
             </section>
 
             <section
-                class="surface-card flex flex-col gap-4 rounded-[1.375rem] p-4 sm:p-5"
+                class="surface-card flex flex-col gap-4 rounded-isla p-4 sm:p-5"
                 aria-labelledby="titulo-vinculaciones"
             >
                 <div>

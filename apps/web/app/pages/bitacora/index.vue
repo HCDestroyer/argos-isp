@@ -389,10 +389,10 @@ onMounted(async () => {
         </template>
 
         <div class="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-            <section class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[1.375rem] lg:max-h-[calc(100dvh-11rem)]">
+            <section class="surface-card flex min-h-0 min-w-0 flex-col overflow-hidden rounded-isla lg:max-h-[calc(100dvh-11rem)]">
                 <div class="flex flex-col gap-3 border-b border-(--ax-borde) p-3 sm:p-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <OperPestanas
+                        <Pestanas
                             v-model="pestana"
                             :items="pestanas"
                             etiqueta="Qué ver"
@@ -825,7 +825,7 @@ onMounted(async () => {
             />
             <div
                 v-else
-                class="surface-card hidden items-center justify-center rounded-[1.375rem] p-6 lg:flex"
+                class="surface-card hidden items-center justify-center rounded-isla p-6 lg:flex"
             >
                 <UEmpty
                     icon="i-lucide-mouse-pointer-click"

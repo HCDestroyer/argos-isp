@@ -113,7 +113,7 @@ function alRechazar(borrador: BorradorAsiento) {
                     Movimientos
                 </h3>
                 <div class="overflow-hidden rounded-xl border border-(--ax-borde)">
-                    <div class="grid grid-cols-[minmax(0,1fr)_6rem_6rem] gap-2 bg-(--ax-panel) px-3 py-2 text-[0.6875rem] font-bold tracking-[0.05em] text-muted uppercase">
+                    <div class="grid grid-cols-[minmax(0,1fr)_6rem_6rem] gap-2 bg-(--ax-panel) px-3 py-2 text-mini font-bold tracking-[0.05em] text-muted uppercase">
                         <span>Cuenta</span>
                         <span class="text-right">Debe</span>
                         <span class="text-right">Haber</span>

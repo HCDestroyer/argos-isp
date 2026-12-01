@@ -409,7 +409,7 @@ function alCambiarCajaChica() {
     void cargarCustodia()
 }
 
-const pestanas = computed<PestanaConta[]>(() => [
+const pestanas = computed<PestanaItem[]>(() => [
     { label: telefono.value ? 'Efectivo' : 'Camino del efectivo', value: 'camino', icon: telefono.value ? undefined : 'i-lucide-arrow-right' },
     { label: 'Caja chica', value: 'chica', icon: telefono.value ? undefined : 'i-lucide-wallet' },
     {
@@ -502,8 +502,9 @@ const pestanas = computed<PestanaConta[]>(() => [
 
             <section class="surface-card flex flex-col rounded-2xl lg:min-h-0 lg:flex-1 lg:overflow-hidden">
                 <div class="flex flex-wrap items-center gap-3 border-b border-(--ax-borde) p-3 sm:px-4">
-                    <ContaPestanas
+                    <Pestanas
                         v-model="vista"
+                        data-prueba="pestanas-conta"
                         :items="pestanas"
                         etiqueta="Cajas y efectivo"
                         class="max-lg:w-full"
@@ -525,7 +526,7 @@ const pestanas = computed<PestanaConta[]>(() => [
                     data-prueba="vista-camino"
                 >
                     <div class="flex flex-col gap-2.5 p-3 sm:p-4">
-                        <div class="rounded-2xl border border-(--ax-borde) p-4 lg:hidden">
+                        <div class="rounded-xl bg-(--ax-panel) p-4 lg:hidden">
                             <p class="text-xs text-muted">
                                 Efectivo fuera del banco
                             </p>
@@ -537,7 +538,7 @@ const pestanas = computed<PestanaConta[]>(() => [
                             </p>
                         </div>
                         <ul
-                            class="divide-y divide-(--ax-borde) rounded-2xl border border-(--ax-borde) px-4 lg:hidden"
+                            class="divide-y divide-(--ax-borde) rounded-xl bg-(--ax-panel) px-4 lg:hidden"
                             data-prueba="lugares-efectivo"
                         >
                             <li

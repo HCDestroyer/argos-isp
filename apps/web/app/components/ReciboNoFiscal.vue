@@ -33,7 +33,7 @@ const contacto = computed(() => [props.empresa?.direccion_fiscal, props.empresa?
         <!-- Ticket de 80 mm -->
         <template v-if="formato === 'pos_80'">
             <header class="text-center">
-                <p class="text-[13px] font-bold uppercase">
+                <p class="text-meta font-bold uppercase">
                     {{ nombreEmpresa }}
                 </p>
                 <p v-if="empresa?.razon_social">
@@ -51,7 +51,7 @@ const contacto = computed(() => [props.empresa?.direccion_fiscal, props.empresa?
             </header>
             <hr class="my-2 border-dashed border-(--ax-borde)">
             <p class="text-center">
-                <strong class="text-[13px]">RECIBO DE PAGO N.º {{ recibo.numero }}</strong><br>
+                <strong class="text-meta">RECIBO DE PAGO N.º {{ recibo.numero }}</strong><br>
                 <strong>NO ES FACTURA</strong>
             </p>
             <hr class="my-2 border-dashed border-(--ax-borde)">
@@ -143,7 +143,7 @@ const contacto = computed(() => [props.empresa?.direccion_fiscal, props.empresa?
                 </div>
             </header>
             <p class="mt-2.5">
-                <span class="inline-block rounded-md border-[1.5px] border-(--ui-text-highlighted) px-2 py-0.5 text-[11px] font-bold tracking-wide uppercase">No es factura</span>
+                <span class="inline-block rounded-md border-[1.5px] border-(--ui-text-highlighted) px-2 py-0.5 text-mini font-bold tracking-wide uppercase">No es factura</span>
                 <span class="text-muted"> · no sirve para el IVA</span>
             </p>
             <div class="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1 border-y border-(--ax-borde) py-2">

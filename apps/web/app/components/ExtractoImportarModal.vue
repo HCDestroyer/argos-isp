@@ -453,7 +453,7 @@ function irAConciliar() {
                         class="flex w-36 shrink-0 flex-col overflow-hidden rounded-2xl border border-(--ax-borde)"
                         :data-columna="columna.letra"
                     >
-                        <p class="px-3 pt-2 text-[0.6875rem] font-semibold tracking-wide text-muted uppercase">
+                        <p class="px-3 pt-2 text-mini font-semibold tracking-wide text-muted uppercase">
                             Columna {{ columna.letra }}<template v-if="columna.encabezado">
                                 · «{{ columna.encabezado }}»
                             </template>

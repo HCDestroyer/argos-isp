@@ -230,14 +230,11 @@ const idFormulario = useId()
                         <UTabs
                             v-model="estado.modo_predeterminado"
                             :items="modos"
-                            variant="pill"
-                            color="neutral"
                             :content="false"
                             :disabled="!puedeEditar"
                             :ui="{
-                                list: 'w-auto max-w-full justify-start self-start overflow-x-auto rounded-xl bg-(--ax-panel) p-1',
-                                indicator: 'rounded-lg bg-(--ax-tarjeta) shadow-sm ring ring-(--ax-borde)',
-                                trigger: 'shrink-0 grow-0 rounded-lg px-3 text-muted data-[state=active]:text-primary',
+                                list: 'w-auto max-w-full self-start overflow-x-auto',
+                                trigger: 'shrink-0 grow-0',
                                 leadingIcon: 'size-4',
                             }"
                             aria-label="Modo predeterminado"

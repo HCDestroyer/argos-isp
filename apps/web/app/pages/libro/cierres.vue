@@ -20,7 +20,7 @@ const { eleccion, empresaId, empresas } = useEmpresaActiva()
 const hoy = hoyGuatemala()
 const anio = Number(hoy.slice(0, 4))
 
-const pestanas = computed<PestanaConta[]>(() => [
+const pestanas = computed<PestanaItem[]>(() => [
     { label: 'Cierre del mes', value: 'mes', icon: 'i-lucide-calendar-check' },
     { label: `Cierre del ejercicio ${anio}`, value: 'ejercicio', icon: 'i-lucide-flag' },
 ])
@@ -166,7 +166,7 @@ const FILAS_BLOQUEO: { tipo: 'duro' | 'global' | 'impuestos' | 'ventas' | 'compr
                     :data-estado="m.estado"
                 >
                     <span class="text-sm font-semibold">{{ m.corto }}</span>
-                    <span class="flex items-center gap-1 text-[0.6875rem]">
+                    <span class="flex items-center gap-1 text-mini">
                         <UIcon
                             :name="ESTADOS_MES[m.estado].icono"
                             class="size-3"
@@ -179,8 +179,9 @@ const FILAS_BLOQUEO: { tipo: 'duro' | 'global' | 'impuestos' | 'ventas' | 'compr
             <div class="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_23rem]">
                 <ContaIsla llenar>
                     <template #cabecera>
-                        <ContaPestanas
+                        <Pestanas
                             v-model="pestana"
+                            data-prueba="pestanas-conta"
                             :items="pestanas"
                             etiqueta="Cierres"
                         />
@@ -196,7 +197,7 @@ const FILAS_BLOQUEO: { tipo: 'duro' | 'global' | 'impuestos' | 'ventas' | 'compr
 
                 <div class="flex min-h-0 flex-col gap-4 overflow-auto">
                     <section
-                        class="surface-card flex flex-col gap-2 rounded-[1.375rem] p-4"
+                        class="surface-card flex flex-col gap-2 rounded-isla p-4"
                         aria-labelledby="titulo-bloqueos"
                         data-prueba="bloqueos-resumen"
                     >
@@ -277,7 +278,7 @@ const FILAS_BLOQUEO: { tipo: 'duro' | 'global' | 'impuestos' | 'ventas' | 'compr
                     </section>
 
                     <section
-                        class="surface-card flex flex-col gap-2 rounded-[1.375rem] p-4"
+                        class="surface-card flex flex-col gap-2 rounded-isla p-4"
                         aria-labelledby="titulo-excepciones"
                     >
                         <h2

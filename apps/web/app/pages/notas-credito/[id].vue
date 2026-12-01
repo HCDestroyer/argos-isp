@@ -202,7 +202,7 @@ onMounted(cargar)
             />
 
             <UPageCard
-                :ui="{ root: 'rounded-[1.375rem]' }"
+                :ui="{ root: 'rounded-isla' }"
                 title="Datos de la nota"
                 icon="i-lucide-receipt-text"
                 variant="subtle"
@@ -258,7 +258,7 @@ onMounted(cargar)
 
             <UPageCard
                 v-if="puede('fel.ver')"
-                :ui="{ root: 'rounded-[1.375rem]' }"
+                :ui="{ root: 'rounded-isla' }"
                 title="NCRE (certificación FEL)"
                 icon="i-lucide-badge-check"
                 variant="subtle"

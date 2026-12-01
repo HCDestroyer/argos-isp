@@ -167,7 +167,7 @@ onMounted(cargar)
         </div>
         <template v-else>
             <div class="flex flex-wrap items-center gap-2">
-                <RedPestanas
+                <Pestanas
                     v-model="filtro"
                     :items="filtros"
                     etiqueta="Filtrar instancias"
