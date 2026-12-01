@@ -43,8 +43,8 @@ const puedeCancelar = computed(() => puede('promesas.cancelar') && (props.promes
         </template>
 
         <div class="flex items-baseline gap-2">
-            <span class="text-[1.75rem] font-bold tabular-nums text-highlighted">{{ formatearQuetzales(promesa.monto) }}</span>
-            <span class="text-[0.8125rem] text-muted">todo lo vencido del servicio</span>
+            <span class="text-cifra font-bold tabular-nums text-highlighted">{{ formatearQuetzales(promesa.monto) }}</span>
+            <span class="text-meta text-muted">todo lo vencido del servicio</span>
         </div>
 
         <dl class="flex flex-col divide-y divide-(--ax-borde) text-sm">
@@ -134,7 +134,7 @@ const puedeCancelar = computed(() => puede('promesas.cancelar') && (props.promes
             <EvaluacionPromesa :promesa="promesa" />
         </section>
 
-        <p class="text-[0.8125rem] text-muted">
+        <p class="text-meta text-muted">
             Si paga antes de que venza se marca <strong class="text-highlighted">cumplida</strong> sola. Si no, se marca
             <strong class="text-highlighted">incumplida</strong> y el servicio se corta a la hora de corte de su plantilla.
         </p>

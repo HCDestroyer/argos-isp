@@ -138,7 +138,7 @@ const datosExternos = computed(() => {
                     </span>
                     <div class="flex min-w-0 flex-col">
                         <span class="text-xl font-bold tracking-[-0.02em] text-highlighted">ArgosIsp</span>
-                        <span class="text-[0.8125rem] text-muted">{{ conector ? `Entrando desde ${sistema}` : 'Entrando desde otro sistema' }}</span>
+                        <span class="text-meta text-muted">{{ conector ? `Entrando desde ${sistema}` : 'Entrando desde otro sistema' }}</span>
                     </div>
                 </div>
                 <div

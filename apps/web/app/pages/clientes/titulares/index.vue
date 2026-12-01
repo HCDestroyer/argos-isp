@@ -56,19 +56,16 @@ onMounted(() => void lista.recargar())
         titulo="Revisión de titulares"
         icono="i-lucide-building-2"
     >
-        <div class="surface-card flex min-w-0 flex-col overflow-hidden rounded-[1.375rem]">
+        <div class="surface-card flex min-w-0 flex-col overflow-hidden rounded-isla">
             <div class="border-b border-(--ax-borde) p-3 sm:p-4">
                 <UTabs
                     v-model="estado"
                     :items="pestanas"
-                    variant="pill"
-                    color="neutral"
                     :content="false"
                     class="w-full"
                     :ui="{
-                        list: 'w-auto max-w-full justify-start self-start overflow-x-auto rounded-xl bg-(--ax-panel) p-1',
-                        indicator: 'rounded-lg bg-(--ax-tarjeta) shadow-sm ring ring-(--ax-borde)',
-                        trigger: 'shrink-0 grow-0 rounded-lg px-3 text-muted data-[state=active]:text-primary',
+                        list: 'w-auto max-w-full self-start overflow-x-auto',
+                        trigger: 'shrink-0 grow-0',
                         leadingIcon: 'size-4',
                     }"
                     data-prueba="pestanas-revisiones"

@@ -23,7 +23,6 @@ const problemaParametros = ref<Problem | null>(null)
 const historialRegimen = shallowRef<HistorialParametroFiscal | null>(null)
 const problemaRegimen = ref<Problem | null>(null)
 const cargando = ref(false)
-const actualizando = ref(false)
 
 const paisAbierto = ref(false)
 const regimenAbierto = ref(false)
@@ -83,16 +82,32 @@ async function cargar() {
     cargando.value = false
 }
 
-async function actualizarPaquete() {
-    actualizando.value = true
-    const resultado = await useLocalizacionFiscal().actualizar(props.empresaId, nuevaClaveIdempotencia())
-    actualizando.value = false
-    if (!resultado.ok) {
-        const legible = problemaFiscalLegible(resultado.problema)
-        toast.add({ title: legible.title, description: legible.detail, color: 'error', icon: 'i-lucide-circle-alert' })
-        return
-    }
-    const r = resultado.data.resumen
+/*
+ * «Instalar paquete» / «Actualizar a …» cambia impuestos y parámetros fiscales de la empresa: confirma
+ * antes con la versión y desde cuándo rige (nivel 1, auditoría visual del 30 nov 2026, C6).
+ */
+const paqueteAbierto = ref(false)
+let clavePaquete = nuevaClaveIdempotencia()
+const resumenPaquete = computed<ResumenConfirmacion[]>(() => localizacion.value
+    ? [
+            { etiqueta: 'Ahora', valor: localizacion.value.instalada ? `${localizacion.value.codigo} (v${localizacion.value.version})` : 'Sin instalar' },
+            { etiqueta: 'Queda', valor: localizacion.value.disponible ?? '—' },
+            { etiqueta: 'Rige', valor: 'Desde hoy; lo ya emitido no cambia' },
+        ]
+    : [])
+
+function pedirPaquete() {
+    clavePaquete = nuevaClaveIdempotencia()
+    paqueteAbierto.value = true
+}
+
+async function actualizarPaquete(): Promise<Resultado<ResultadoInstalacionFiscal>> {
+    const resultado = await useLocalizacionFiscal().actualizar(props.empresaId, clavePaquete)
+    return resultado.ok ? resultado : { ok: false, problema: problemaFiscalLegible(resultado.problema) }
+}
+
+function alActualizarPaquete(datos: ResultadoInstalacionFiscal) {
+    const r = datos.resumen
     toast.add({
         title: r.ya_instalada ? `${r.codigo} ya estaba instalado` : `Paquete ${r.codigo} instalado`,
         description: r.ya_instalada ? 'No se agregó nada.' : `Se agregaron ${r.cuentas.length} cuentas, ${r.parametros.length} parámetros y ${r.impuestos.length} impuestos.`,
@@ -196,8 +211,7 @@ onMounted(cargar)
                         v-if="puede('fiscal.instalar') && (localizacion.actualizacion_disponible || !localizacion.instalada)"
                         :label="localizacion.instalada ? `Actualizar a ${localizacion.disponible}` : 'Instalar paquete'"
                         icon="i-lucide-package-plus"
-                        :loading="actualizando"
-                        @click="actualizarPaquete"
+                        @click="pedirPaquete"
                     />
                     <UButton
                         v-if="puede('empresas.cambiar_pais') && empresa"
@@ -382,6 +396,18 @@ onMounted(cargar)
             :parametro="bandera"
             :propuesto="propuesto"
             @hecho="alGuardarBandera"
+        />
+        <ConfirmacionModal
+            v-if="puede('fiscal.instalar')"
+            v-model:open="paqueteAbierto"
+            :titulo="localizacion?.instalada ? `¿Actualizar a ${localizacion.disponible}?` : '¿Instalar el paquete fiscal?'"
+            :resumen="resumenPaquete"
+            efecto="Cambia los impuestos y parámetros fiscales de esta empresa para lo que se emita desde hoy."
+            :confirmar="localizacion?.instalada ? 'Actualizar' : 'Instalar paquete'"
+            icono="i-lucide-package-plus"
+            color="primary"
+            :ejecutar="actualizarPaquete"
+            @hecho="alActualizarPaquete"
         />
     </div>
 </template>

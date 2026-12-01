@@ -63,7 +63,7 @@ function cargar() {
 onMounted(cargar)
 watch(empresaId, cargar)
 
-const pestanas = computed<PestanaConta[]>(() => [
+const pestanas = computed<PestanaItem[]>(() => [
     ...(puede('facturas.ver') ? [{ label: 'Conceptos de cargo', value: 'conceptos', icon: 'i-lucide-file-text', contador: conceptos.value?.length }] : []),
     ...(puede('adicionales.ver') ? [{ label: 'Adicionales', value: 'adicionales', icon: 'i-lucide-circle-plus', contador: adicionales.value?.length }] : []),
 ])
@@ -116,8 +116,9 @@ function alGuardar(concepto: ConceptoCargo) {
 
         <section class="surface-card flex flex-col rounded-2xl lg:min-h-0 lg:flex-1 lg:overflow-hidden">
             <div class="flex flex-wrap items-center gap-3 border-b border-(--ax-borde) p-3 sm:px-4">
-                <ContaPestanas
+                <Pestanas
                     v-model="pestana"
+                    data-prueba="pestanas-conta"
                     :items="pestanas"
                     etiqueta="Conceptos y adicionales"
                     class="max-sm:w-full"

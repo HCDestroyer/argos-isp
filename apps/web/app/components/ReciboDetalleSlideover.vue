@@ -18,7 +18,7 @@ const lineas = computed(() => lineasRecibo(props.recibo))
 <template>
     <USlideover
         v-model:open="abierto"
-        :ui="{ content: 'sm:max-w-[28.75rem] sm:m-4 sm:rounded-[1.375rem] sm:h-[calc(100dvh-2rem)]', footer: 'justify-between gap-2' }"
+        :ui="{ content: 'sm:max-w-[28.75rem] sm:m-4 sm:rounded-isla sm:h-[calc(100dvh-2rem)]', footer: 'justify-between gap-2' }"
     >
         <template #title>
             <ModalTitulo

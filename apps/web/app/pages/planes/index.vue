@@ -169,7 +169,7 @@ const sincronizarAbierto = ref(false)
                         class="w-full 2xl:w-48"
                         :ui="{ base: 'rounded-full' }"
                     />
-                    <RedPestanas
+                    <Pestanas
                         v-model="tipo"
                         :items="pestanas"
                         etiqueta="Tipo de plan"

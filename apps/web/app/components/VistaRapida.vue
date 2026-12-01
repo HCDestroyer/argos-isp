@@ -32,7 +32,7 @@ const abierto = defineModel<boolean>('open', { default: false })
         :modal="false"
         inset
         :ui="{
-            content: 'max-w-sm rounded-[1.375rem] bg-(--ax-tarjeta) ring ring-(--ax-borde) shadow-(--ax-sombra-flotante) sm:max-w-[21.25rem]',
+            content: 'max-w-sm rounded-isla bg-(--ax-tarjeta) ring ring-(--ax-borde) shadow-(--ax-sombra-flotante) sm:max-w-[21.25rem] lg:top-[4.5rem] lg:max-h-[calc(100%-5.5rem)]',
             header: 'items-start border-0 px-5 pt-5 pb-0',
             title: 'flex flex-col',
             description: 'mt-0',
@@ -64,7 +64,7 @@ const abierto = defineModel<boolean>('open', { default: false })
                     <span class="truncate text-lg font-bold text-highlighted">{{ titulo }}</span>
                     <span
                         v-if="subtitulo"
-                        class="truncate text-[0.8125rem] font-normal text-muted"
+                        class="truncate text-meta font-normal text-muted"
                     >{{ subtitulo }}</span>
                 </span>
             </span>

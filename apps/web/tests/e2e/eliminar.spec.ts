@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { accionCliente, accionServicio, elegirRouter, entrar, ir, pestanaRouter } from './ayudas'
+import { accionCliente, accionServicio, elegirRouter, entrar, escribirParaConfirmar, ir, pestanaRouter } from './ayudas'
 
 /**
  * Eliminar sin historial y las vistas «Retirados» / «Inactivos» (`contratos/eliminar.md`), en
@@ -24,7 +24,7 @@ test('router: «Inactivos» aparte, eliminar uno sin historial y desactivar uno 
     const modal = page.getByRole('dialog', { name: /Eliminar RB-Bodega/ })
     await expect(modal.locator('[data-prueba="eliminar-libera"]')).toContainText('Red IPv4 100.64.30.0/24')
     await expect(modal.locator('[data-prueba="eliminar-confirmar"]')).toBeDisabled()
-    await modal.getByRole('checkbox', { name: 'Entiendo que no se puede deshacer' }).click()
+    await escribirParaConfirmar(modal.locator('[data-prueba="eliminar-escribir"]'))
     await modal.locator('[data-prueba="eliminar-confirmar"]').click()
     await expect(page).toHaveURL(/\/routers$/)
     await expect(page.getByText('RB-Bodega (respaldo) eliminado', { exact: true })).toBeVisible()
@@ -85,7 +85,7 @@ test('servicio: «Retirados» aparte, el motivo de no eliminar y eliminar uno re
     await accionServicio(page, 'Eliminar')
     const modal = page.getByRole('dialog', { name: /Eliminar mario\./ })
     await expect(modal.locator('[data-prueba="eliminar-libera"]')).toContainText('IPv4')
-    await modal.getByRole('checkbox', { name: 'Entiendo que no se puede deshacer' }).click()
+    await escribirParaConfirmar(modal.locator('[data-prueba="eliminar-escribir"]'))
     await modal.locator('[data-prueba="eliminar-confirmar"]').click()
     await expect(page).toHaveURL(/\/servicios$/)
     await expect(page.getByText('Servicio eliminado', { exact: true })).toBeVisible()

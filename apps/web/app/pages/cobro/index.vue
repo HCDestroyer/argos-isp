@@ -1139,7 +1139,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                             v-if="resumen"
                             class="flex shrink-0 flex-col items-end"
                         >
-                            <span class="text-[0.6875rem] text-muted">Debe</span>
+                            <span class="text-mini text-muted">Debe</span>
                             <span
                                 class="text-lg font-bold tabular-nums sm:text-xl"
                                 :class="resumen.vencido.gt(0) ? 'text-error' : 'text-highlighted'"
@@ -1464,7 +1464,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                 termina encima de la isla de navegación (tablero MarcoMovil), así «Cobrar» queda a la vista.
             -->
             <section
-                class="surface-card min-h-0 flex-col overflow-hidden rounded-[1.375rem] max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:bottom-(--ax-isla-reserva) max-lg:z-30 max-lg:rounded-none lg:flex"
+                class="surface-card min-h-0 flex-col overflow-hidden rounded-isla max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:bottom-(--ax-isla-reserva) max-lg:z-30 max-lg:rounded-none lg:flex"
                 :class="pantalla === 'cobro' ? 'flex' : 'hidden'"
                 aria-label="Registrar pago"
                 data-prueba="panel-cobro"
@@ -1502,10 +1502,8 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                             v-model="modo"
                             :items="itemsModo"
                             :content="false"
-                            color="neutral"
-                            variant="pill"
                             class="w-full"
-                            :ui="{ list: 'rounded-xl bg-(--ax-panel) p-1', trigger: 'flex-1 rounded-lg py-2 data-[state=active]:bg-(--ax-tarjeta) data-[state=active]:text-primary data-[state=active]:shadow-sm' }"
+                            :ui="{ trigger: 'flex-1 py-2' }"
                             aria-label="Pago completo o abono"
                             data-prueba="modo-cobro"
                         />
@@ -1612,10 +1610,11 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                 v-model="grupoMetodo"
                                 :items="itemsGrupoMetodo"
                                 :content="false"
-                                color="neutral"
-                                variant="pill"
                                 class="w-full"
-                                :ui="{ list: 'rounded-xl bg-(--ax-panel) p-1', trigger: 'flex-1 flex-col gap-1 rounded-lg px-1 py-2 text-xs data-[state=active]:bg-(--ax-tarjeta) data-[state=active]:text-primary data-[state=active]:shadow-sm', leadingIcon: 'size-4' }"
+                                :ui="{
+                                    trigger: 'flex-1 flex-col gap-1 px-1 py-2 text-xs',
+                                    leadingIcon: 'size-4',
+                                }"
                                 aria-label="Método de pago"
                                 data-prueba="metodos-cobro"
                             />
@@ -1662,7 +1661,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                     aria-label="Recibido del cliente"
                                     :variant="modo === 'completo' || foco === 'recibido' ? 'outline' : 'soft'"
                                     class="w-full"
-                                    :ui="{ base: modo === 'completo' || foco === 'recibido' ? 'h-16 rounded-2xl border-2 border-primary ps-24 text-end text-[1.75rem] font-bold tabular-nums ring-4 ring-primary/10' : 'h-11 rounded-xl border border-dashed border-(--ax-borde) ps-24 text-end text-base font-semibold tabular-nums', leading: 'ps-4' }"
+                                    :ui="{ base: modo === 'completo' || foco === 'recibido' ? 'h-16 rounded-2xl border-2 border-primary ps-24 text-end text-cifra font-bold tabular-nums ring-4 ring-primary/10' : 'h-11 rounded-xl border border-dashed border-(--ax-borde) ps-24 text-end text-base font-semibold tabular-nums', leading: 'ps-4' }"
                                     data-prueba="campo-recibido"
                                     @focus="foco = 'recibido'"
                                 >
@@ -1702,7 +1701,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                 class="hidden lg:grid"
                                 @tecla="tecla"
                             />
-                            <p class="text-center text-[0.6875rem] text-dimmed">
+                            <p class="text-center text-mini text-dimmed">
                                 También con tu teclado: números y punto · Tab cambia de campo · Enter cobra
                             </p>
                         </template>
@@ -1760,11 +1759,9 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                     v-model="metodoElegido"
                                     :items="grupoMetodo === 'transferencia' ? itemsTipoTransferencia : itemsTipoDeposito"
                                     :content="false"
-                                    color="neutral"
-                                    variant="pill"
                                     size="sm"
                                     class="w-full"
-                                    :ui="{ list: 'rounded-xl bg-(--ax-panel) p-1', trigger: 'flex-1 rounded-lg data-[state=active]:bg-(--ax-tarjeta) data-[state=active]:text-primary data-[state=active]:shadow-sm' }"
+                                    :ui="{ trigger: 'flex-1' }"
                                     :aria-label="grupoMetodo === 'transferencia' ? 'Tipo de transferencia' : 'Tipo de depósito'"
                                     data-prueba="tipo-metodo"
                                 />
@@ -2086,7 +2083,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                     class="flex flex-col items-center gap-3 py-2 text-center"
                     data-prueba="cobro-listo"
                 >
-                    <span class="flex size-18 items-center justify-center rounded-full bg-success/15 text-success">
+                    <span class="flex size-18 items-center justify-center rounded-full bg-(--ax-success-fondo) text-success">
                         <UIcon
                             name="i-lucide-check"
                             class="size-9"
@@ -2137,7 +2134,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                     <div
                         v-for="servicio in seguimiento.reactivados.value"
                         :key="servicio.id"
-                        class="flex w-full items-center gap-2 rounded-xl bg-success/10 px-3 py-2 text-start text-sm text-success"
+                        class="flex w-full items-center gap-2 rounded-xl bg-(--ax-success-fondo) px-3 py-2 text-start text-sm text-success"
                         :data-servicio="servicio.id"
                     >
                         <UIcon

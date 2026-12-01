@@ -176,11 +176,14 @@ onMounted(cargar)
                 </template>
             </UTable>
 
-            <UPageCard
+            <!-- Sección del mismo bloque, sin caja propia (un solo nivel de tarjeta). -->
+            <section
                 v-if="datos && datos.historial.length"
-                title="Historial de altas y retiros"
-                variant="subtle"
+                class="flex min-w-0 flex-col gap-2 border-t border-(--ax-borde) pt-4"
             >
+                <h3 class="text-xs font-bold tracking-[0.06em] text-muted uppercase">
+                    Historial de altas y retiros
+                </h3>
                 <UTable
                     :data="datos.historial"
                     :columns="columnasHistorial"
@@ -207,7 +210,7 @@ onMounted(cargar)
                         <span class="text-xs text-muted">{{ formatearFechaHora(row.original.created_at) }}</span>
                     </template>
                 </UTable>
-            </UPageCard>
+            </section>
         </template>
 
         <FeriadoModal

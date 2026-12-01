@@ -49,7 +49,7 @@ const grupos = computed(() => (Object.keys(PASOS_REQUISITO) as PasoRequisito[])
                     v-for="requisito in grupo.filas"
                     :key="requisito.clave"
                     class="flex flex-col gap-2 p-3 sm:flex-row sm:items-start sm:justify-between"
-                    :class="{ 'bg-warning/5': faltantes.includes(requisito.clave) }"
+                    :class="{ 'bg-(--ax-warning-alerta)': faltantes.includes(requisito.clave) }"
                     :data-requisito="requisito.clave"
                 >
                     <div class="flex min-w-0 flex-col gap-1">

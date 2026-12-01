@@ -31,9 +31,9 @@ async function cargar() {
 onMounted(cargar)
 
 const TONO_NIVEL: Record<EntradaRegistro['nivel'], string> = {
-    error: 'bg-error/10 text-error',
-    advertencia: 'bg-warning/10 text-warning',
-    info: 'bg-info/10 text-info',
+    error: 'bg-(--ax-error-fondo) text-error',
+    advertencia: 'bg-(--ax-warning-fondo) text-warning',
+    info: 'bg-(--ax-info-fondo) text-info',
 }
 </script>
 

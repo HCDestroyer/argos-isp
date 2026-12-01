@@ -39,7 +39,7 @@ function subtotal(clave: string): string {
             class="flex flex-col gap-2"
             :aria-label="grupo.titulo"
         >
-            <h3 class="text-[0.6875rem] font-semibold tracking-wider text-muted uppercase">
+            <h3 class="text-mini font-semibold tracking-wider text-muted uppercase">
                 {{ grupo.titulo }}
             </h3>
             <div

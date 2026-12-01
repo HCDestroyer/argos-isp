@@ -81,7 +81,7 @@ async function guardar(evento: FormSubmitEvent<DatosRestablecerContrasena>) {
             class="flex flex-col items-center gap-3 text-center"
             data-prueba="enlace-invalido"
         >
-            <span class="flex size-12 items-center justify-center rounded-2xl bg-warning/10 text-warning">
+            <span class="flex size-12 items-center justify-center rounded-2xl bg-(--ax-warning-fondo) text-warning">
                 <UIcon
                     name="i-lucide-triangle-alert"
                     class="size-6"
@@ -107,7 +107,7 @@ async function guardar(evento: FormSubmitEvent<DatosRestablecerContrasena>) {
             class="flex flex-col items-center gap-3 text-center"
             data-prueba="contrasena-cambiada"
         >
-            <span class="flex size-12 items-center justify-center rounded-2xl bg-success/10 text-success">
+            <span class="flex size-12 items-center justify-center rounded-2xl bg-(--ax-success-fondo) text-success">
                 <UIcon
                     name="i-lucide-check"
                     class="size-6"

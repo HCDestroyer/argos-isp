@@ -368,7 +368,7 @@ const routerDelModal = computed(() => modalRed.value?.router_id ?? (Number(route
             <div class="surface-card grid min-w-0 overflow-hidden rounded-2xl xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
                 <div class="flex min-w-0 flex-col">
                     <div class="flex flex-col gap-3 p-3 sm:p-4 lg:flex-row lg:items-center lg:justify-between">
-                        <RedPestanas
+                        <Pestanas
                             v-model="vista"
                             :items="pestanas"
                             etiqueta="Ver direcciones"

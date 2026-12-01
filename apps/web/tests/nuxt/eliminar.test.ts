@@ -8,6 +8,14 @@ import EliminarRegistroModal from '~/components/EliminarRegistroModal.vue'
 import { esperar } from '../ayudas/esperar'
 
 /** Eliminar sin historial y listas «Retirados» / «Inactivos» (`contratos/eliminar.md`, A1). */
+
+/** Nivel 3 de confirmación: escribe en el campo lo que pide (su `placeholder`, el nombre). */
+function escribirNombre(): void {
+    const campo = document.body.querySelector<HTMLInputElement>('input[data-prueba="eliminar-escribir"]')!
+    campo.value = campo.placeholder
+    campo.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
 describe('eliminar sin historial', () => {
     beforeEach(() => {
         reiniciarFixtures()
@@ -81,7 +89,7 @@ describe('eliminar sin historial', () => {
         expect(!resultado.ok && resultado.problema.status).toBe(403)
     })
 
-    it('el modal confirma con el nombre y lo que se libera, y pide la casilla', async () => {
+    it('el modal confirma con el nombre y lo que se libera, y pide escribir el nombre', async () => {
         const id = servicioNuevo()
         const vista = await mountSuspended(EliminarRegistroModal, { props: { tipo: 'servicio', id, nombre: `nuevo.${id}`, version: 1, libera: ['IPv4 100.64.10.99'], open: true } })
         await esperar(() => expect(document.body.querySelector('[data-prueba="eliminar-modal"]')).not.toBeNull())
@@ -89,7 +97,7 @@ describe('eliminar sin historial', () => {
         expect(document.body.querySelector('[data-prueba="eliminar-libera"]')?.textContent).toContain('100.64.10.99')
         const confirmar = document.body.querySelector<HTMLButtonElement>('[data-prueba="eliminar-confirmar"]')!
         expect(confirmar.disabled).toBe(true)
-        document.body.querySelector<HTMLElement>('[data-prueba="eliminar-entiende"] button, button[data-prueba="eliminar-entiende"]')!.click()
+        escribirNombre()
         await esperar(() => expect(confirmar.disabled).toBe(false))
         confirmar.click()
         await esperar(() => expect(vista.emitted('eliminado')).toHaveLength(1))
@@ -98,16 +106,16 @@ describe('eliminar sin historial', () => {
 
     it('el modal explica el 409 con «Recargar» y el 422 con los motivos', async () => {
         const conflicto = await mountSuspended(EliminarRegistroModal, { props: { tipo: 'router', id: 3, nombre: 'RB-Bodega', version: 99, libera: [], open: true } })
-        await esperar(() => expect(document.body.querySelector('[data-prueba="eliminar-entiende"]')).not.toBeNull())
-        document.body.querySelector<HTMLElement>('[data-prueba="eliminar-entiende"] button, button[data-prueba="eliminar-entiende"]')!.click()
+        await esperar(() => expect(document.body.querySelector('[data-prueba="eliminar-escribir"]')).not.toBeNull())
+        escribirNombre()
         await flushPromises()
         document.body.querySelector<HTMLButtonElement>('[data-prueba="eliminar-confirmar"]')!.click()
         await esperar(() => expect(document.body.querySelector('[data-prueba="eliminar-409"]')?.textContent).toContain('Otra sesión cambió el router'))
         conflicto.unmount()
 
         const historial = await mountSuspended(EliminarRegistroModal, { props: { tipo: 'router', id: 1, nombre: 'RB-Centro', version: bd.routers[0]!.version, libera: [], open: true } })
-        await esperar(() => expect(document.body.querySelector('[data-prueba="eliminar-entiende"]')).not.toBeNull())
-        document.body.querySelector<HTMLElement>('[data-prueba="eliminar-entiende"] button, button[data-prueba="eliminar-entiende"]')!.click()
+        await esperar(() => expect(document.body.querySelector('[data-prueba="eliminar-escribir"]')).not.toBeNull())
+        escribirNombre()
         await flushPromises()
         document.body.querySelector<HTMLButtonElement>('[data-prueba="eliminar-confirmar"]')!.click()
         await esperar(() => expect(document.body.querySelector('[data-prueba="eliminar-422"]')?.textContent).toContain('No se puede eliminar: tiene 23 servicios y 41 sesiones PPPoE. Puedes desactivarlo.'))

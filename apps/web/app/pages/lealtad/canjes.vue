@@ -100,7 +100,7 @@ function nombreCliente(id: number): string {
             />
         </template>
 
-        <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-[1.375rem]">
+        <section class="surface-card flex min-w-0 flex-col overflow-hidden rounded-isla">
             <LealtadPestanas actual="canjes">
                 <template #derecha>
                     <USelect

@@ -108,18 +108,34 @@ async function subir(tipo: 'logo' | 'fondo', archivo: File | null | undefined) {
     toast.add({ title: 'No se pudo subir la imagen', description: resultado.problema.detail ?? resultado.problema.title, icon: 'i-lucide-circle-alert', color: 'error' })
 }
 
-async function quitar(tipo: 'logo' | 'fondo') {
-    if (!apariencia.value) {
-        return
+/*
+ * «Quitar logo» / «Quitar fondo» borra el archivo y el inicio de sesión vuelve al de fábrica:
+ * confirmación corta (nivel 1, auditoría visual del 30 nov 2026, C9).
+ */
+const aQuitar = ref<'logo' | 'fondo' | null>(null)
+const quitarAbierto = computed({
+    get: () => aQuitar.value !== null,
+    set: (valor: boolean) => {
+        if (!valor) {
+            aQuitar.value = null
+        }
+    },
+})
+
+/** El que se quitó (el modal limpia `aQuitar` al cerrarse, antes de `hecho`). */
+let quitado: 'logo' | 'fondo' = 'logo'
+
+function quitar(): Promise<Resultado<Apariencia>> {
+    const tipo = aQuitar.value
+    if (!apariencia.value || !tipo) {
+        return Promise.resolve({ ok: false, problema: { type: 'about:blank', title: 'Nada que quitar', status: 400 } })
     }
-    subiendo.value = tipo
-    const resultado = await useApariencia().quitarArchivo(tipo, apariencia.value.version)
-    subiendo.value = null
-    if (resultado.ok) {
-        aplicarYAvisar(resultado.data, tipo === 'logo' ? 'Logo quitado: se usa el de fábrica' : 'Fondo quitado: se usa el de fábrica')
-        return
-    }
-    toast.add({ title: 'No se pudo quitar la imagen', description: resultado.problema.detail ?? resultado.problema.title, icon: 'i-lucide-circle-alert', color: 'error' })
+    quitado = tipo
+    return useApariencia().quitarArchivo(tipo, apariencia.value.version)
+}
+
+function alQuitar(datos: Apariencia) {
+    aplicarYAvisar(datos, quitado === 'logo' ? 'Logo quitado: se usa el de fábrica' : 'Fondo quitado: se usa el de fábrica')
 }
 
 const modos = [
@@ -230,14 +246,11 @@ const idFormulario = useId()
                         <UTabs
                             v-model="estado.modo_predeterminado"
                             :items="modos"
-                            variant="pill"
-                            color="neutral"
                             :content="false"
                             :disabled="!puedeEditar"
                             :ui="{
-                                list: 'w-auto max-w-full justify-start self-start overflow-x-auto rounded-xl bg-(--ax-panel) p-1',
-                                indicator: 'rounded-lg bg-(--ax-tarjeta) shadow-sm ring ring-(--ax-borde)',
-                                trigger: 'shrink-0 grow-0 rounded-lg px-3 text-muted data-[state=active]:text-primary',
+                                list: 'w-auto max-w-full self-start overflow-x-auto',
+                                trigger: 'shrink-0 grow-0',
                                 leadingIcon: 'size-4',
                             }"
                             aria-label="Modo predeterminado"
@@ -316,8 +329,8 @@ const idFormulario = useId()
                                         color="error"
                                         variant="outline"
                                         size="sm"
-                                        :loading="subiendo === tipo"
-                                        @click="quitar(tipo)"
+                                        :disabled="subiendo === tipo"
+                                        @click="aQuitar = tipo"
                                     />
                                 </div>
                             </div>
@@ -368,5 +381,14 @@ const idFormulario = useId()
                 </p>
             </section>
         </div>
+        <ConfirmacionModal
+            v-model:open="quitarAbierto"
+            :titulo="aQuitar === 'logo' ? '¿Quitar el logo?' : '¿Quitar el fondo?'"
+            :efecto="aQuitar === 'logo' ? 'El inicio de sesión vuelve al logo de fábrica. Para recuperarlo hay que subir el archivo de nuevo.' : 'El inicio de sesión vuelve al fondo de fábrica. Para recuperarlo hay que subir el archivo de nuevo.'"
+            :confirmar="aQuitar === 'logo' ? 'Quitar logo' : 'Quitar fondo'"
+            :icono="ICONOS.eliminar"
+            :ejecutar="quitar"
+            @hecho="alQuitar"
+        />
     </ConfiguracionMarco>
 </template>

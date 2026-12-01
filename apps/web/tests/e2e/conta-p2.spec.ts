@@ -38,6 +38,10 @@ test('libro: el asiento de ajuste se registra y «Por aprobar» lo aprueba otra 
     const detalle = page.locator('[data-borrador-detalle="1"]')
     await expect(detalle).toContainText('Cuadra')
     await detalle.locator('[data-prueba="borrador-aprobar"]').click()
+    // Escribe en el libro: confirma con fecha, cuentas y monto (C3 de la auditoría visual).
+    const confirmar = page.getByRole('dialog', { name: '¿Aprobar y registrar el asiento?' })
+    await expect(confirmar.locator('[data-prueba="resumen-confirmacion"]')).toContainText('Monto')
+    await confirmar.locator('[data-prueba="confirmar-accion"]').click()
     await expect(page.getByText('Asiento aprobado y registrado').first()).toBeVisible()
 })
 

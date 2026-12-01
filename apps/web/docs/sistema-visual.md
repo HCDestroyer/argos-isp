@@ -29,8 +29,33 @@ Los tokens `--ax-*` tienen **los mismos nombres y valores que el portal** (`apps
 - Texto blanco **nunca** sobre `--ax-gradiente` (el cian puro no da 4,5:1): donde hay texto va
   `--ax-gradiente-texto`.
 - Estados: activo verde, limitado ámbar, suspendido rojo, retirado gris, pendiente de instalación
-  azul, siempre color + icono + texto (`EstadoServicioBadge`, `utils/estadoServicio.ts`).
+  celeste (`info` = `sky`), siempre color + icono + texto (`EstadoServicioBadge`, `utils/estadoServicio.ts`).
+- **Paleta viva** (auditoría visual del 30 nov 2026, fuente de verdad): `--ax-<estado>-fondo`
+  (tinte 100), `-texto` (700), `-punto` (500) y `-alerta` (50) para `success`, `warning`, `error`,
+  `info` y `neutral`; en oscuro, tinte al 16 % sobre la tarjeta y texto 400. Los badges `subtle` y
+  `soft` y las alertas `subtle` los toman del tema: ninguna pantalla pinta estados a mano.
 - `--tono-texto` oscurece (claro) o aclara (oscuro) el tono de la métrica para que el texto pase AA.
+
+## Auditoría visual del 30 nov 2026 (fuente de verdad)
+
+Reglas de `.claude/diseno/auditoria-2026-11-30.md`, ya en el tema y en las piezas compartidas:
+
+- **Pestañas:** un solo estilo, segmentadas (barra `--ax-panel`, activa `--ax-pestana-activa` con
+  borde fino y texto índigo), desde `app.config.ts`. Un solo envoltorio, `Pestanas` (contadores
+  grises, rojos con `tono: 'error'`, `to` para navegar). Ninguna `UTabs` lleva `:ui` de color o radio.
+- **Alertas** `subtle`: fondo 50, barra de 4 px a la izquierda, título oscuro y el ícono en un
+  círculo del tono (`.alerta-estado` en `main.css`).
+- **Un solo nivel de tarjeta:** dentro de una isla no hay otra caja con borde; los subgrupos son
+  secciones con línea arriba (`ConfiguracionBloque`) y los indicadores, paneles grises sin borde
+  (`TarjetaDato variante="panel"`, `RedTarjeta`). `UTable` no trae caja propia: vive en su tarjeta.
+- **Ancho:** una tabla nunca es más ancha que su tarjeta, también con la vista rápida abierta
+  (`SOLO_XL`, columnas que se esconden) y en 390 px.
+- **Confirmación de 4 niveles** (`utils/confirmacion.ts`): 0 sin confirmar (con «Deshacer»), 1
+  `ConfirmacionModal` con `resumen`, 2 `AccionMotivoModal` con `resumen`, 3 cualquiera de los dos con
+  `escribir` (el botón se habilita al teclear el nombre o el año). `compacta` deja el foco en el
+  botón para que Enter confirme (revisión en serie).
+- **Medidas con nombre:** `rounded-isla` (22 px), `text-mini` (11 px), `text-meta` (13 px),
+  `text-cifra` (28 px), `max-w-modal-corto|medio|ancho` (28, 40 y 61 rem).
 
 ## Iconos y botones
 
@@ -49,7 +74,8 @@ Los tokens `--ax-*` tienen **los mismos nombres y valores que el portal** (`apps
 
 `pointer` en lo clicable (enlaces, pestañas, opciones, interruptores, `[data-clicable]`);
 `not-allowed` en deshabilitados; `text` en campos; `help` en ayudas (`[data-ayuda]`);
-`context-menu` en filas con menú contextual (`[data-menu-contextual]`, con `pointer` en sus enlaces);
+mano solo en las filas de tabla que hacen algo al clic (`tr[data-selectable]`; las listas con menú
+contextual ya no ponen `context-menu`, auditoría del 30 nov);
 `copy` (`[data-copiar]`); `zoom-in` (`[data-ampliar]`); `grab`/`grabbing` en lo arrastrable;
 `col-resize` (`[data-redimensionar]`); `progress` mientras algo procesa (`aria-busy`).
 
@@ -229,7 +255,7 @@ pruebas de axe (`tests/e2e/accesibilidad.spec.ts`) recorren las pantallas princi
 ## Operación, facturas y cuenta (fase 3 del rediseño)
 
 - **Lista + detalle a la derecha** (OperComprobantes, OperPromesas, OperFacturas, OperBitacora,
-  OperUsuarios): tarjeta de la lista con `OperPestanas` (segmentadas, dentro de la tarjeta),
+  OperUsuarios): tarjeta de la lista con `Pestanas` (segmentadas, dentro de la tarjeta),
   buscador y «Más filtros»; la fila abierta lleva el filete índigo (`metaFilaElegida`,
   `utils/operacion.ts`) y su detalle va en `OperPanelLateral` (encabezado, cuerpo que se desplaza
   y pie con las acciones). En el teléfono la fila abre la pantalla del elemento o un panel lateral

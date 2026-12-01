@@ -182,10 +182,8 @@ const itemsVista = [
                         v-model="vista"
                         :items="itemsVista"
                         :content="false"
-                        color="neutral"
-                        variant="pill"
                         class="w-full sm:w-auto"
-                        :ui="{ list: 'rounded-xl bg-(--ax-panel) p-1', trigger: 'rounded-lg px-4 data-[state=active]:bg-(--ax-tarjeta) data-[state=active]:text-primary data-[state=active]:shadow-sm max-sm:flex-1' }"
+                        :ui="{ trigger: 'max-sm:flex-1' }"
                         aria-label="Qué ver"
                     />
                     <USelect
