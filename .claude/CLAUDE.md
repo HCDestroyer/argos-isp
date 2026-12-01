@@ -202,7 +202,7 @@ Reglas que salen de los errores reales de los días 1 y 2. Son tan obligatorias 
 | `catalogo.cambiado` | núcleo | catalogo (`zona` \| `plan` \| `router`), id, empresa_id (o null = compartido; en plan siempre null), campos[] (nombre, activo, coordenadas, precio en plan); en plan, campos[] también modo y routers; en plan, campos[] también `tipo_servicio` y `componentes` |
 | `fiscal.localizacion_instalada` | fiscal | empresa_id, pais, codigo, de_codigo |
 | `fiscal.parametros_cambiados` | fiscal | empresa_id (null = global), claves[], vigente_desde |
-| `fiscal.config_cambiada` | fiscal | empresa_id, campos[] (regimen, fel_modo, proveedor, credenciales, establecimientos, frases); nunca valores secretos |
+| `fiscal.config_cambiada` | fiscal | empresa_id, campos[] (regimen, fel_modo, proveedor, credenciales, establecimientos, frases, agente_retenedor_iva); nunca valores secretos |
 | `libro.integridad_rota` | ledger (sellador) | empresa_id, sello, asiento_id, esperado, obtenido |
 | `libro.bloqueo_cambiado` | ledger | empresa_id, tipo, hasta, anterior |
 | `libro.checks_verificados` | ledger | empresa_id, tipo, periodo, anomalias[] |

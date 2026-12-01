@@ -96,6 +96,27 @@ export const cambiarRegimenValidator = vine.compile(
     }),
 )
 
+export const marcarAgenteRetenedorValidator = vine.compile(
+    vine.object({
+        activo: vine.boolean().optional().meta({
+            description: 'true (por defecto) marca; false termina la designación desde vigente_desde',
+        }),
+        vigente_desde: fechaIso(),
+        resolucion: vine
+            .object({
+                numero: vine.string().trim().maxLength(60).nullable().optional(),
+                fecha: fechaIso().nullable().optional(),
+            })
+            .nullable()
+            .optional()
+            .meta({
+                description: 'Resolución de la SAT que designa a la empresa (número y fecha opcionales)',
+            }),
+        motivo: vine.string().trim().maxLength(500).nullable().optional(),
+        empresa_id: empresaOpcional(),
+    }),
+)
+
 const camposEstablecimiento = {
     nombre: vine.string().trim().minLength(1).maxLength(150),
     direccion: vine.string().trim().maxLength(300).nullable().optional(),
