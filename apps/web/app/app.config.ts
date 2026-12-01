@@ -29,6 +29,28 @@ export default defineAppConfig({
                     class:
                         'hover:bg-(--ui-color-primary-700) active:bg-(--ui-color-primary-800) dark:hover:bg-primary/90 dark:active:bg-primary/90',
                 },
+                // Botones soft/subtle de estado (Cobrar en las filas, avisos): tinte 100 y texto 700 de la
+                // paleta viva, que pasan AA; el `color/10` de Nuxt UI no llega a 4,5:1 con el texto 700.
+                {
+                    color: 'success',
+                    variant: ['soft', 'subtle'],
+                    class: 'bg-(--ax-success-fondo) text-(--ax-success-texto) hover:bg-(--ax-success-fondo) hover:brightness-[0.97] active:bg-(--ax-success-fondo) focus-visible:bg-(--ax-success-fondo) disabled:bg-(--ax-success-fondo) aria-disabled:bg-(--ax-success-fondo) dark:hover:brightness-110',
+                },
+                {
+                    color: 'warning',
+                    variant: ['soft', 'subtle'],
+                    class: 'bg-(--ax-warning-fondo) text-(--ax-warning-texto) hover:bg-(--ax-warning-fondo) hover:brightness-[0.97] active:bg-(--ax-warning-fondo) focus-visible:bg-(--ax-warning-fondo) disabled:bg-(--ax-warning-fondo) aria-disabled:bg-(--ax-warning-fondo) dark:hover:brightness-110',
+                },
+                {
+                    color: 'error',
+                    variant: ['soft', 'subtle'],
+                    class: 'bg-(--ax-error-fondo) text-(--ax-error-texto) hover:bg-(--ax-error-fondo) hover:brightness-[0.97] active:bg-(--ax-error-fondo) focus-visible:bg-(--ax-error-fondo) disabled:bg-(--ax-error-fondo) aria-disabled:bg-(--ax-error-fondo) dark:hover:brightness-110',
+                },
+                {
+                    color: 'info',
+                    variant: ['soft', 'subtle'],
+                    class: 'bg-(--ax-info-fondo) text-(--ax-info-texto) hover:bg-(--ax-info-fondo) hover:brightness-[0.97] active:bg-(--ax-info-fondo) focus-visible:bg-(--ax-info-fondo) disabled:bg-(--ax-info-fondo) aria-disabled:bg-(--ax-info-fondo) dark:hover:brightness-110',
+                },
                 {
                     // Rojo sólido 600 con texto blanco (4.83:1, auditoría 30 nov); 700 al pasar el puntero.
                     color: 'error',

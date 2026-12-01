@@ -724,14 +724,14 @@ onMounted(async () => {
                             <template #antes-cell="{ row }">
                                 <span
                                     class="rounded-md px-1.5 py-0.5 font-mono text-xs break-all whitespace-normal"
-                                    :class="row.original.antes === null ? 'text-dimmed' : 'bg-error/10 text-error line-through'"
+                                    :class="row.original.antes === null ? 'text-dimmed' : 'bg-(--ax-error-fondo) text-error line-through'"
                                 >{{ valorCambio(row.original.antes) }}</span>
                             </template>
                             <template #despues-cell="{ row }">
                                 <div class="flex flex-col gap-1">
                                     <span
                                         class="self-start rounded-md px-1.5 py-0.5 font-mono text-xs break-all whitespace-normal"
-                                        :class="row.original.despues === null ? 'text-dimmed' : 'bg-success/10 text-success'"
+                                        :class="row.original.despues === null ? 'text-dimmed' : 'bg-(--ax-success-fondo) text-success'"
                                         :data-campo="nombreCampoCambio(row.original.campo)"
                                     >{{ valorCambio(row.original.despues) }}</span>
                                     <span class="font-mono text-xs text-muted sm:hidden">antes: {{ valorCambio(row.original.antes) }}</span>

@@ -156,7 +156,7 @@ watch(empresaId, () => void cargar())
                                         :key="n"
                                     ><mark
                                         v-if="trozo.marca"
-                                        class="rounded-[3px] bg-warning/15 px-px text-inherit"
+                                        class="rounded-[3px] bg-(--ax-warning-fondo) px-px text-inherit"
                                     >{{ trozo.texto }}</mark><template v-else>{{ trozo.texto }}</template></template></template>
                                 </span>
                             </span>

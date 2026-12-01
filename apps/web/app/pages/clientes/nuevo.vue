@@ -133,7 +133,7 @@ async function cerrar() {
                         >
                             <span
                                 class="inline-flex size-6 items-center justify-center rounded-full text-xs"
-                                :class="i === indice ? 'bg-primary text-inverted ring-4 ring-primary/15' : i < indice ? 'bg-success/15 text-success' : 'bg-(--ax-panel) text-muted'"
+                                :class="i === indice ? 'bg-primary text-inverted ring-4 ring-primary/15' : i < indice ? 'bg-(--ax-success-fondo) text-success' : 'bg-(--ax-panel) text-muted'"
                             >
                                 <UIcon
                                     v-if="i < indice"

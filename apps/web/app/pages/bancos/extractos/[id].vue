@@ -369,7 +369,7 @@ onMounted(cargar)
                 </div>
                 <div
                     class="flex flex-col rounded-2xl border p-3 sm:p-4"
-                    :class="reporte && !reporte.cuadra ? 'border-warning/50 bg-warning/10' : 'surface-card'"
+                    :class="reporte && !reporte.cuadra ? 'border-warning/50 bg-(--ax-warning-fondo)' : 'surface-card'"
                 >
                     <span
                         class="text-xs"
@@ -444,7 +444,7 @@ onMounted(cargar)
                             v-for="l in lineas"
                             :key="l.id"
                             class="flex items-center gap-1 border-b border-(--ax-borde) border-l-3 pe-2"
-                            :class="l.conciliada ? 'border-l-success bg-success/5' : lineaElegida === l.id ? 'border-l-primary bg-primary/5' : 'border-l-transparent hover:bg-(--ax-fila-hover)'"
+                            :class="l.conciliada ? 'border-l-success bg-(--ax-success-alerta)' : lineaElegida === l.id ? 'border-l-primary bg-primary/5' : 'border-l-transparent hover:bg-(--ax-fila-hover)'"
                             :data-linea="l.id"
                             :data-conciliar="l.conciliada ? undefined : l.id"
                         >
@@ -591,7 +591,7 @@ onMounted(cargar)
                         <li
                             v-for="m in movimientosConciliados"
                             :key="`c${m.movimiento_id}`"
-                            class="flex items-center gap-3 border-b border-(--ax-borde) border-l-3 border-l-success bg-success/5 px-3 py-2.5 text-sm"
+                            class="flex items-center gap-3 border-b border-(--ax-borde) border-l-3 border-l-success bg-(--ax-success-alerta) px-3 py-2.5 text-sm"
                         >
                             <UIcon
                                 name="i-lucide-circle-check"
@@ -612,7 +612,7 @@ onMounted(cargar)
                                 :aria-pressed="elegidas.includes(p.clave)"
                                 :disabled="!linea || linea.conciliada || !puede('bancos.conciliar')"
                                 class="justify-start gap-3 rounded-none border-l-3 px-3 py-2.5 text-start text-sm font-normal disabled:opacity-100"
-                                :class="elegidas.includes(p.clave) ? (sugeridas.includes(p.clave) ? 'border-l-warning bg-warning/10' : 'border-l-primary bg-primary/5') : 'border-l-transparent'"
+                                :class="elegidas.includes(p.clave) ? (sugeridas.includes(p.clave) ? 'border-l-warning bg-(--ax-warning-fondo)' : 'border-l-primary bg-primary/5') : 'border-l-transparent'"
                                 :data-partida="p.clave"
                                 @click="alternarPartida(p.clave)"
                             >

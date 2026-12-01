@@ -821,7 +821,7 @@ const pestanas = computed<PestanaItem[]>(() => [
                     <div
                         v-for="entrega in porRecibirMias"
                         :key="entrega.id"
-                        class="mx-3 mt-3 rounded-2xl border border-warning/30 bg-warning/5 p-4 sm:mx-4 lg:hidden"
+                        class="mx-3 mt-3 rounded-2xl border border-warning/30 bg-(--ax-warning-alerta) p-4 sm:mx-4 lg:hidden"
                         data-prueba="entrega-por-recibir"
                     >
                         <p class="text-sm text-muted">
@@ -831,7 +831,7 @@ const pestanas = computed<PestanaItem[]>(() => [
                             {{ formatearQuetzales(entrega.monto) }}
                         </p>
                     </div>
-                    <p class="mx-3 mt-3 flex items-start gap-2 rounded-xl bg-info/10 px-3 py-2.5 text-sm text-info sm:mx-4">
+                    <p class="mx-3 mt-3 flex items-start gap-2 rounded-xl bg-(--ax-info-fondo) px-3 py-2.5 text-sm text-info sm:mx-4">
                         <UIcon
                             name="i-lucide-shield-check"
                             class="mt-0.5 size-4 shrink-0"

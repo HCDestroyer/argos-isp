@@ -105,7 +105,7 @@ async function imprimir() {
                 <div class="flex items-center gap-3">
                     <span
                         class="pastilla-icono size-11.5 shrink-0 rounded-2xl"
-                        :class="recibo.anulado ? 'bg-error/10 text-error' : 'bg-success/15 text-success'"
+                        :class="recibo.anulado ? 'bg-(--ax-error-fondo) text-error' : 'bg-(--ax-success-fondo) text-success'"
                     >
                         <UIcon
                             :name="recibo.anulado ? 'i-lucide-x' : 'i-lucide-check'"

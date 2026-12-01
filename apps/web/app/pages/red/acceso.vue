@@ -483,7 +483,7 @@ function elegirPuerto(id: number) {
                         <div
                             v-for="vlan in adoptadas"
                             :key="vlan.id"
-                            class="flex flex-col gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 sm:flex-row sm:items-center"
+                            class="flex flex-col gap-2 rounded-xl border border-warning/40 bg-(--ax-warning-fondo) p-3 sm:flex-row sm:items-center"
                         >
                             <span class="pastilla-icono pastilla-tono tono-aviso size-9 shrink-0 rounded-xl">
                                 <UIcon

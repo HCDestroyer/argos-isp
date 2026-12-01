@@ -123,7 +123,7 @@ async function enviar(evento: FormSubmitEvent<EntradaConteo>) {
                 <p
                     v-if="total && diferencia"
                     class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm"
-                    :class="diferencia.isZero() ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'"
+                    :class="diferencia.isZero() ? 'bg-(--ax-success-fondo) text-success' : 'bg-(--ax-warning-fondo) text-warning'"
                     data-prueba="contar-resultado"
                 >
                     <UIcon

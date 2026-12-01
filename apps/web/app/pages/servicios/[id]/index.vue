@@ -1039,7 +1039,7 @@ onMounted(cargar)
                             </RedTarjeta>
                             <div
                                 v-if="sesionesSemana && caidas.length"
-                                class="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
+                                class="flex items-start gap-2 rounded-xl border border-warning/40 bg-(--ax-warning-fondo) px-3 py-2 text-sm"
                                 data-prueba="caidas-servicio"
                             >
                                 <UIcon

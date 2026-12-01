@@ -2083,7 +2083,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                     class="flex flex-col items-center gap-3 py-2 text-center"
                     data-prueba="cobro-listo"
                 >
-                    <span class="flex size-18 items-center justify-center rounded-full bg-success/15 text-success">
+                    <span class="flex size-18 items-center justify-center rounded-full bg-(--ax-success-fondo) text-success">
                         <UIcon
                             name="i-lucide-check"
                             class="size-9"
@@ -2134,7 +2134,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                     <div
                         v-for="servicio in seguimiento.reactivados.value"
                         :key="servicio.id"
-                        class="flex w-full items-center gap-2 rounded-xl bg-success/10 px-3 py-2 text-start text-sm text-success"
+                        class="flex w-full items-center gap-2 rounded-xl bg-(--ax-success-fondo) px-3 py-2 text-start text-sm text-success"
                         :data-servicio="servicio.id"
                     >
                         <UIcon

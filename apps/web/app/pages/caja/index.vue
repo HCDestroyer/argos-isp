@@ -655,10 +655,10 @@ onMounted(() => {
                 <!-- Depósitos -->
                 <template v-else-if="pestana === 'depositos'">
                     <div
-                        class="flex flex-wrap items-center gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-3 sm:p-4"
+                        class="flex flex-wrap items-center gap-3 rounded-2xl border border-warning/40 bg-(--ax-warning-fondo) p-3 sm:p-4"
                         data-prueba="aviso-por-depositar"
                     >
-                        <span class="pastilla-icono size-10 bg-warning/15 text-warning">
+                        <span class="pastilla-icono size-10 bg-(--ax-warning-fondo) text-warning">
                             <UIcon
                                 name="i-lucide-landmark"
                                 class="size-5"

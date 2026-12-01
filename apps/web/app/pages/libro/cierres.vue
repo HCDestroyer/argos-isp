@@ -56,7 +56,7 @@ type EstadoMes = 'duro' | 'cerrado' | 'por_cerrar' | 'abierto' | 'futuro'
 
 const ESTADOS_MES: Record<EstadoMes, { etiqueta: string, icono: string, clase: string }> = {
     duro: { etiqueta: 'Bloqueo duro', icono: 'i-lucide-lock', clase: 'text-muted' },
-    cerrado: { etiqueta: 'Cerrado', icono: 'i-lucide-check', clase: 'border-success/40 bg-success/8 text-success' },
+    cerrado: { etiqueta: 'Cerrado', icono: 'i-lucide-check', clase: 'border-success/40 bg-(--ax-success-alerta) text-success' },
     por_cerrar: { etiqueta: 'Por cerrar', icono: 'i-lucide-clock', clase: 'border-primary ring-1 ring-primary text-primary' },
     abierto: { etiqueta: 'Abierto', icono: 'i-lucide-pencil', clase: '' },
     futuro: { etiqueta: '—', icono: 'i-lucide-calendar', clase: 'border-dashed opacity-50' },

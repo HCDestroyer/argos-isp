@@ -131,7 +131,7 @@ onMounted(() => {
         <div
             v-if="estadoAviso && cortados.length"
             class="flex flex-col gap-3 rounded-2xl p-4 ring sm:flex-row sm:items-center"
-            :class="estadoAviso === 'suspendido' ? 'bg-error/8 ring-error/30' : 'bg-warning/10 ring-warning/30'"
+            :class="estadoAviso === 'suspendido' ? 'bg-(--ax-error-alerta) ring-error/30' : 'bg-(--ax-warning-fondo) ring-warning/30'"
             role="status"
             data-prueba="aviso-corte"
         >

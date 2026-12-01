@@ -528,7 +528,7 @@ function cerrar() {
                     >
                         <span
                             class="flex size-6 items-center justify-center rounded-full text-xs font-semibold"
-                            :class="indice + 1 < paso ? 'bg-success/15 text-success' : indice + 1 === paso ? 'bg-primary text-inverted ring-4 ring-primary/15' : 'bg-(--ax-panel) text-muted'"
+                            :class="indice + 1 < paso ? 'bg-(--ax-success-fondo) text-success' : indice + 1 === paso ? 'bg-primary text-inverted ring-4 ring-primary/15' : 'bg-(--ax-panel) text-muted'"
                         >
                             <UIcon
                                 v-if="indice + 1 < paso"

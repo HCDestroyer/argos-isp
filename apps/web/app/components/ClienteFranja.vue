@@ -121,7 +121,7 @@ const textoVencidas = computed(() => (resumen.value ? (resumen.value.vencidas ? 
             <template v-if="verCuenta">
                 <div
                     class="min-w-0 items-center gap-2.5 rounded-xl p-2.5 ring ring-(--ax-borde) sm:flex sm:pe-4"
-                    :class="[resumen?.debe ? 'bg-error/8 ring-error/30' : 'bg-(--ax-panel)', saldoEnTelefono ? 'col-span-3 flex' : 'hidden']"
+                    :class="[resumen?.debe ? 'bg-(--ax-error-alerta) ring-error/30' : 'bg-(--ax-panel)', saldoEnTelefono ? 'col-span-3 flex' : 'hidden']"
                     data-prueba="contador-saldo"
                 >
                     <span class="hidden shrink-0 min-[90rem]:block">
@@ -173,7 +173,7 @@ const textoVencidas = computed(() => (resumen.value ? (resumen.value.vencidas ? 
                 <!-- Teléfono: las vencidas (el monto va en la barra de abajo). -->
                 <div
                     class="flex min-w-0 flex-col rounded-xl p-2.5 ring sm:hidden"
-                    :class="resumen?.vencidas ? 'bg-error/8 ring-error/30' : 'bg-(--ax-panel) ring-(--ax-borde)'"
+                    :class="resumen?.vencidas ? 'bg-(--ax-error-alerta) ring-error/30' : 'bg-(--ax-panel) ring-(--ax-borde)'"
                 >
                     <span class="text-xs text-muted">Vencidas</span>
                     <span

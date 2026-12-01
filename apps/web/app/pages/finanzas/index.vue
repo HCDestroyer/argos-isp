@@ -293,9 +293,9 @@ const pestanasMovil: PestanaItem[] = [
 const REPORTES_MOVIL = ['cartera-vencida', 'facturado-vs-cobrado', 'cobranza-diaria', 'ingresos'] as const
 
 const TONO_AVISO = {
-    exito: 'border-success/30 bg-success/8 text-success',
-    aviso: 'border-warning/40 bg-warning/8 text-warning',
-    error: 'border-error/30 bg-error/8 text-error',
+    exito: 'border-success/30 bg-(--ax-success-alerta) text-success',
+    aviso: 'border-warning/40 bg-(--ax-warning-alerta) text-warning',
+    error: 'border-error/30 bg-(--ax-error-alerta) text-error',
 } as const
 </script>
 

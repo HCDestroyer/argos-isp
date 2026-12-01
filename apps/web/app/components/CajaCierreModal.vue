@@ -249,7 +249,7 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
     >
         <template #title>
             <span class="flex items-center gap-3">
-                <span class="pastilla-icono hidden bg-success/10 text-success sm:flex">
+                <span class="pastilla-icono hidden bg-(--ax-success-fondo) text-success sm:flex">
                     <UIcon
                         :name="paso >= 3 ? 'i-lucide-banknote' : 'i-lucide-wallet'"
                         class="size-5"
@@ -301,7 +301,7 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                     >
                         <span
                             class="flex size-6 items-center justify-center rounded-full text-xs"
-                            :class="paso === p.numero ? 'bg-primary text-inverted ring-4 ring-primary/15' : paso > p.numero ? 'bg-success/15 text-success' : 'bg-(--ax-panel) text-muted'"
+                            :class="paso === p.numero ? 'bg-primary text-inverted ring-4 ring-primary/15' : paso > p.numero ? 'bg-(--ax-success-fondo) text-success' : 'bg-(--ax-panel) text-muted'"
                         >
                             <UIcon
                                 v-if="paso > p.numero"
@@ -433,7 +433,7 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                     <template v-if="diferencia">
                         <div
                             class="mt-1 flex items-center justify-between gap-2 rounded-xl px-3 py-2.5"
-                            :class="diferencia.isZero() ? 'bg-success/10 text-success' : diferencia.isNegative() ? 'bg-error/10 text-error' : 'bg-warning/10 text-warning'"
+                            :class="diferencia.isZero() ? 'bg-(--ax-success-fondo) text-success' : diferencia.isNegative() ? 'bg-(--ax-error-fondo) text-error' : 'bg-(--ax-warning-fondo) text-warning'"
                             data-prueba="cierre-diferencia"
                         >
                             <span class="flex items-center gap-1.5 text-sm font-semibold">
@@ -540,7 +540,7 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
 
                 <div
                     v-if="hayDiferencia && diferencia"
-                    class="flex flex-col gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-4"
+                    class="flex flex-col gap-3 rounded-2xl border border-warning/40 bg-(--ax-warning-fondo) p-4"
                     data-prueba="cierre-motivo"
                 >
                     <p class="text-sm font-bold text-warning">
@@ -710,7 +710,7 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                 class="flex flex-col items-center gap-4 px-4 py-10 text-center sm:py-16"
                 data-prueba="resultado-cierre"
             >
-                <span class="flex size-20 items-center justify-center rounded-full bg-success/15 text-success">
+                <span class="flex size-20 items-center justify-center rounded-full bg-(--ax-success-fondo) text-success">
                     <UIcon
                         name="i-lucide-check"
                         class="size-10"

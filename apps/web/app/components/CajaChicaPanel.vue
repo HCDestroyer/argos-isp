@@ -243,7 +243,7 @@ const columnas: TableColumn<Egreso>[] = [
             </dl>
             <p
                 class="flex items-start gap-2 rounded-xl border px-3 py-2 text-sm"
-                :class="estado.porcentaje < 30 ? 'border-error/30 bg-error/10 text-error' : 'border-warning/30 bg-warning/10 text-warning'"
+                :class="estado.porcentaje < 30 ? 'border-error/30 bg-(--ax-error-fondo) text-error' : 'border-warning/30 bg-(--ax-warning-fondo) text-warning'"
                 data-prueba="caja-chica-porcentaje"
             >
                 <UIcon
