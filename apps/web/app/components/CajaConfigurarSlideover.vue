@@ -94,6 +94,8 @@ async function cargarFel() {
     felObligatoria.value = resultado.ok && resultado.data.modo === 'obligatoria'
 }
 const avisoFel = computed(() => !estado.fiscal && (Boolean(props.caja.aviso_sin_factura) || felObligatoria.value))
+/* Decisión 3 del PM (30 nov): si la empresa certifica al emitir, la caja sin factura solo cobra cargos que no se facturan. */
+const alEmitir = computed(() => !estado.fiscal && !chica.value && props.caja.certifica_al_emitir === true)
 
 const factura = computed<'con' | 'sin'>({
     get: () => (estado.fiscal ? 'con' : 'sin'),
@@ -261,15 +263,21 @@ const conflicto = computed(() => (problema.value ? codigoProblema(problema.value
                 />
 
                 <UAlert
-                    v-if="avisoFel"
+                    v-if="avisoFel || alEmitir"
                     color="warning"
                     variant="subtle"
                     icon="i-lucide-triangle-alert"
                     data-prueba="aviso-fel"
                 >
                     <template #description>
-                        <strong>{{ empresa }} tiene la factura electrónica obligatoria.</strong>
-                        {{ chica ? 'Lo de esta caja no va a la SAT: solo paga gastos sin factura.' : 'Lo que se cobre en esta caja no va a la SAT: el cliente recibe un recibo, no una factura.' }}
+                        <template v-if="avisoFel">
+                            <strong>{{ empresa }} tiene la factura electrónica obligatoria.</strong>
+                            {{ chica ? 'Lo de esta caja no va a la SAT: solo paga gastos sin factura.' : 'Lo que se cobre en esta caja no va a la SAT: el cliente recibe un recibo, no una factura.' }}
+                        </template>
+                        <span
+                            v-if="alEmitir"
+                            data-prueba="aviso-al-emitir"
+                        >{{ AVISO_CERTIFICA_AL_EMITIR }}</span>
                     </template>
                 </UAlert>
 

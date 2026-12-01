@@ -15,6 +15,7 @@ import ReponerCajaChica from '#ledger/actions/reponer_caja_chica'
 import RegistrarEgreso from '#ledger/actions/registrar_egreso'
 import { avisosPorCertificar } from '#fiscal/fel/cola'
 import { Problema } from '#shared/errores'
+import { verFactura } from '#billing/facturas'
 import { facturaNoFiscal, listarRecibos, reciboDePago } from '#billing/recibos'
 import { AVISO_SIN_FACTURA, AVISO_SIN_FACTURA_AL_EMITIR, listarCajas } from '#ledger/cajas'
 import { libroMayor, listarCuentas } from '#ledger/consultas'
@@ -586,13 +587,24 @@ test.group('B11 · pedidos del PM del 30 nov 2026', (group) => {
             .where('factura_id', f.id)
             .orderBy('id')
             .select('concepto')) as Array<{ concepto: string }>
+        const sv = (await db
+            .from('core.servicios as sv')
+            .join('network.planes as pl', 'pl.id', 'sv.plan_id')
+            .where('sv.id', s.servicioId)
+            .select('sv.codigo', 'pl.nombre')
+            .firstOrFail()) as { codigo: string; nombre: string }
+        const codigoServicio = sv.codigo
+        const planNombre = sv.nombre
         const r1 = await reciboDePago(p1.id)
+        assert.match(r1!.cliente_codigo!, /^C-/)
         assert.deepEqual(r1!.facturas, [
             {
                 factura_id: f.id,
                 numero: `#${f.id}`,
                 descripcion: conceptos.map((c) => c.concepto).join(' · '),
                 monto: '12.00',
+                servicio_codigo: codigoServicio,
+                servicio_descripcion: planNombre,
             },
         ])
         assert.equal((await reciboDePago(p2.id))!.facturas[0]!.monto, '100.00')
@@ -637,12 +649,86 @@ test.group('B11 · pedidos del PM del 30 nov 2026', (group) => {
             'numero',
             'descripcion',
             'monto',
+            'servicio_codigo',
+            'servicio_descripcion',
         ])
         const porPago = await client
             .get(`/api/v1/pagos/${p1.id}/recibo`)
             .bearerToken(e.token)
             .header('X-Empresa-Id', String(e.B))
         assert.deepEqual((porPago.body() as { facturas: unknown }).facturas, r1!.facturas)
+        await libroCuadra(assert, e.B)
+    })
+
+    test('datos para el panel: abonos con fecha y caja, recibo anulado, ultimo_cierre y certifica_al_emitir', async ({
+        assert,
+        client,
+    }) => {
+        const e = await empresasFel('obligatoria')
+        const caja = await cajaSinFactura(e)
+        assert.isNull(caja.ultimo_cierre)
+        assert.isFalse(caja.certifica_al_emitir)
+        const s = await servicioFel(e, 'pagar', '112.00', await crearClienteFila(datosNit()))
+        const f = s.facturas[0]!
+        const p1 = await new RegistrarPago().execute(
+            { cliente_id: s.clienteId, metodo: 'caja', monto: '12.00', caja_id: caja.id, empresa_id: e.B },
+            e.ctx,
+        )
+        const sinAnular = await verFactura(f.id)
+        assert.isNull(sinAnular.recibo_anulado_numero)
+        assert.lengthOf(sinAnular.abonos!, 1)
+        assert.deepEqual(
+            { ...sinAnular.abonos![0]!, fecha: undefined },
+            { pago_id: p1.id, monto: '12.00', fecha: undefined, caja_id: caja.id, caja_nombre: caja.nombre },
+        )
+        assert.match(sinAnular.abonos![0]!.fecha, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+
+        await new AnularPago().execute({ pago_id: p1.id, motivo: 'billete falso' }, e.ctx)
+        const recibo = await reciboDePago(p1.id)
+        const anulada = await verFactura(f.id)
+        assert.equal(anulada.recibo_anulado_numero, recibo!.numero)
+        assert.deepEqual(anulada.abonos, [])
+        assert.isNull(anulada.recibo_numero)
+
+        const http = await client
+            .get(`/api/v1/facturas?cliente_id=${s.clienteId}`)
+            .bearerToken(e.token)
+            .header('X-Empresa-Id', String(e.B))
+        const lista = http.body() as {
+            data: Array<{ id: number; recibo_anulado_numero: number | null; abonos: unknown[] }>
+        }
+        const fila = lista.data.find((x) => x.id === f.id)!
+        assert.equal(fila.recibo_anulado_numero, recibo!.numero)
+        assert.deepEqual(fila.abonos, [])
+
+        // ultimo_cierre: null hasta cerrar un turno; después, el fin del último
+        await new CerrarCaja().execute(
+            { caja_id: caja.id, contado: caja.fondo_fijo_efectivo, entregado_a: e.usuarioId },
+            e.ctx,
+        )
+        const cajas = await listarCajas(undefined, [e.B])
+        const cerrada = cajas.find((c) => c.id === caja.id)!
+        assert.instanceOf(cerrada.ultimo_cierre, Date)
+        const httpCajas = await client
+            .get('/api/v1/cajas')
+            .bearerToken(e.token)
+            .header('X-Empresa-Id', String(e.B))
+        const viaApi = httpCajas.body() as Array<{
+            id: number
+            ultimo_cierre: string | null
+            certifica_al_emitir: boolean
+        }>
+        const dato = Array.isArray(viaApi) ? viaApi : (httpCajas.body() as { data: typeof viaApi }).data
+        const c = dato.find((x) => x.id === caja.id)!
+        assert.isString(c.ultimo_cierre)
+        assert.isFalse(c.certifica_al_emitir)
+
+        // dato anterior al 25 nov: un servicio que certifica al emitir
+        await servicioFel(e, 'emitir', '112.00', await crearClienteFila(datosNit()))
+        const cajasDespues = await listarCajas(undefined, [e.B])
+        const despues = cajasDespues.find((x) => x.id === caja.id)!
+        assert.isTrue(despues.certifica_al_emitir)
+        assert.include(despues.aviso_sin_factura!, AVISO_SIN_FACTURA_AL_EMITIR)
         await libroCuadra(assert, e.B)
     })
 })

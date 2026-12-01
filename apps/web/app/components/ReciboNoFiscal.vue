@@ -17,6 +17,8 @@ const props = withDefaults(defineProps<{
 })
 
 const lineas = computed(() => lineasRecibo(props.recibo))
+/** El código del cliente: el que trae el recibo (A3) o, al cobrar, el de la ficha. */
+const codigoCliente = computed(() => props.clienteCodigo ?? props.recibo.cliente_codigo ?? null)
 const metodo = computed(() => metodoRecibo(props.recibo.metodo))
 const nombreEmpresa = computed(() => props.empresa?.nombre_comercial ?? 'La empresa')
 const contacto = computed(() => [props.empresa?.direccion_fiscal, props.empresa?.telefono ? `Tel. ${props.empresa.telefono}` : null].filter(Boolean).join(' · '))
@@ -67,11 +69,11 @@ const contacto = computed(() => [props.empresa?.direccion_fiscal, props.empresa?
                     </dd>
                 </div>
                 <div
-                    v-if="clienteCodigo"
+                    v-if="codigoCliente"
                     class="flex justify-between gap-2"
                 >
                     <dt>Código</dt>
-                    <dd>{{ clienteCodigo }}</dd>
+                    <dd>{{ codigoCliente }}</dd>
                 </div>
                 <div
                     v-if="recibo.caja_nombre"
@@ -95,7 +97,7 @@ const contacto = computed(() => [props.empresa?.direccion_fiscal, props.empresa?
                     :key="linea.facturaId"
                     class="flex justify-between gap-2"
                 >
-                    <span>{{ linea.descripcion }}<template v-if="linea.numero"><br><span class="text-muted">{{ linea.numero }}</span></template></span>
+                    <span>{{ linea.descripcion }}<template v-if="linea.detalle"><br><span class="text-muted">{{ linea.detalle }}</span></template></span>
                     <span v-if="linea.monto">{{ montoSinMoneda(linea.monto) }}</span>
                 </li>
             </ul>
@@ -149,8 +151,8 @@ const contacto = computed(() => [props.empresa?.direccion_fiscal, props.empresa?
             <div class="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1 border-y border-(--ax-borde) py-2">
                 <p>
                     <span class="text-muted">Recibimos de</span><br>
-                    <strong>{{ recibo.cliente_nombre ?? `Cliente ${recibo.cliente_id}` }}</strong><template v-if="clienteCodigo">
-                        · {{ clienteCodigo }}
+                    <strong>{{ recibo.cliente_nombre ?? `Cliente ${recibo.cliente_id}` }}</strong><template v-if="codigoCliente">
+                        · {{ codigoCliente }}
                     </template>
                 </p>
                 <p>
@@ -175,9 +177,9 @@ const contacto = computed(() => [props.empresa?.direccion_fiscal, props.empresa?
                     class="flex justify-between gap-3 border-b border-(--ax-borde) py-1.5"
                 >
                     <span>{{ linea.descripcion }}<span
-                        v-if="linea.numero"
+                        v-if="linea.detalle"
                         class="text-muted"
-                    > · {{ linea.numero }}</span></span>
+                    > · {{ linea.detalle }}</span></span>
                     <span v-if="linea.monto">{{ formatearQuetzales(linea.monto) }}</span>
                 </div>
             </div>

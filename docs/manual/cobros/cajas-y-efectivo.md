@@ -24,7 +24,7 @@ Se llega desde **Finanzas → Bancos → Cajas y efectivo**.
 - **Camino del efectivo:** el efectivo solo se mueve por cuatro caminos: **entrega** (caja de cobros → custodia, al cerrar el turno), **depósito** (custodia → banco, con boleta), **reposición** (custodia o banco → caja chica, por lo gastado) y **gasto** (caja chica → gasto, con comprobante). La lista muestra cada uno con su número (`E-`, `D-`, `R-`, `G-`), de dónde a dónde, cuándo, el monto y su estado.
 - **Caja chica:** siempre se cumple «efectivo + comprobantes sin reponer = fondo fijo». Ves los gastos que aún no se reponen, la encargada, el fondo, la última reposición y el último conteo. Se avisa para reponer al bajar del 30 % del fondo.
 - **Custodia y depósitos** (en el teléfono, **Recibir**): quién tiene efectivo, cuánto, desde cuándo y si pasa del plazo o del tope (solo avisa, no bloquea), y las entregas que siguen a nombre del cajero porque nadie dijo «Recibí».
-- **Cajas:** todas las cajas de la empresa con para qué es (**Cobros** o **Caja chica**), si da factura (**Con factura** o **Sin factura**), a cargo de quién, quiénes la usan, su fondo (el de la empresa o uno propio) y cómo imprime (ticket de 80 mm o carta). Reemplaza el panel «Cajas e impresión» de la pantalla Caja. El efectivo de cada caja está siempre a nombre de una persona: el cajero del turno o el encargado de la caja chica.
+- **Cajas:** todas las cajas de la empresa con para qué es (**Cobros** o **Caja chica**), si da factura (**Con factura** o **Sin factura**), a cargo de quién, quiénes la usan, su fondo (el de la empresa o uno propio) y cómo imprime (ticket de 80 mm o carta). Debajo del nombre, el estado: «Turno abierto desde 08:05» o, si está cerrada, cuándo se cerró por última vez («Cerrada · ayer 18:10»). Reemplaza el panel «Cajas e impresión» de la pantalla Caja. El efectivo de cada caja está siempre a nombre de una persona: el cajero del turno o el encargado de la caja chica.
 
 ## Acciones
 
@@ -48,7 +48,7 @@ Se repone siempre por lo gastado, desde tu custodia o desde el banco, nunca desd
 
 - **Permiso:** `cajas.editar`.
 - **Dónde:** pestaña **Cajas**, toca la caja (en el teléfono, la flecha de la fila).
-- **¿Esta caja da factura?:** **Con factura** (cada cobro se certifica en la SAT) o **Sin factura** (cada cobro entrega un **recibo de pago** con número de la empresa y no va a la SAT). Si la empresa tiene la factura electrónica obligatoria, un aviso lo recuerda.
+- **¿Esta caja da factura?:** **Con factura** (cada cobro se certifica en la SAT) o **Sin factura** (cada cobro entrega un **recibo de pago** con número de la empresa y no va a la SAT). Si la empresa tiene la factura electrónica obligatoria, un aviso lo recuerda. Si la empresa certifica sus facturas al emitirlas, el aviso agrega que esa caja solo cobra cargos que no se facturan (sus facturas ya están certificadas).
 - **Quiénes pueden usarla:** todos los que tienen permiso de caja, o **solo estas personas**. Al marcarla sin factura se sugiere «Solo estas personas» con la cajera ya puesta. Contabilidad y el dueño la ven siempre.
 - **Cajera asignada** (en la caja chica, **Encargado**).
 - **Qué pasa:** al guardarla como sin factura, una ventana corta lo confirma: desde ahora sus cobros entregan recibo; lo ya cobrado no cambia. «Con o sin factura» solo se cambia con el **turno cerrado**; con el turno abierto dice «No se guardó nada». Si otra persona la cambió mientras la editabas, también lo dice: ciérrala y ábrela otra vez.
