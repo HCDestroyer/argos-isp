@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { contextoPrueba, estado, soloEmpresaPrincipal, usuarioConRoles } from '#tests/ayudas'
 import { afirmarLibroCuadrado, saldoTexto } from '#tests/ledger/ayudas_libro'
-import { verificarLibro } from '#tests/contabilidad/verificar_libro'
+import { afirmarLibro as afirmarLibroAuditor } from '#tests/contabilidad/verificar_libro'
 import { crearClienteFila } from '#tests/core/fabricas'
 import RegistrarPago from '#billing/actions/registrar_pago'
 import AnularPago from '#billing/actions/anular_pago'
@@ -20,33 +20,8 @@ import { cola, datosNit, empresasFel, envejecerFactura, servicioFel } from '#tes
  * PDF, envío y la configuración de la empresa. El libro se revisa con los invariantes del auditor.
  */
 
-/**
- * Invariantes del auditor. `5.factura_anulada_con_saldo_vivo` mira si EXISTE una aplicación de pago a la
- * factura anulada; con las reasignaciones la salida del pago es una fila negativa (neto 0), como ya
- * pasa con las notas (`notas_credito_aplicaciones`, que ese invariante sí mira en neto). Pedido al
- * auditor en `.claude/integration/a3.md`: hasta que lo ajuste, aquí solo se ignora esa fila cuando lo
- * neto es 0, sin notas y sin asientos vivos.
- */
-async function afirmarLibro(
-    assert: { deepEqual: (a: unknown, b: unknown, m?: string) => void },
-    empresaId: number,
-    opciones: { clientes: number[] },
-) {
-    const todas = await verificarLibro(empresaId, opciones)
-    const violaciones = todas
-        .map((v) =>
-            v.invariante.startsWith('5.factura_anulada_con_saldo_vivo')
-                ? {
-                      ...v,
-                      detalle: (v.detalle as Array<Record<string, unknown>>).filter(
-                          (d) => !(d.aplicado_vigente === '0.00' && d.notas === 0 && d.asientos_vivos === 0),
-                      ),
-                  }
-                : v,
-        )
-        .filter((v) => !Array.isArray(v.detalle) || v.detalle.length > 0)
-    assert.deepEqual(violaciones, [], JSON.stringify(violaciones, null, 2))
-}
+/** Invariantes del auditor (`tests/contabilidad/verificar_libro.ts`), sin excepciones. */
+const afirmarLibro = afirmarLibroAuditor
 
 async function pagar(clienteId: number, monto: string) {
     return new RegistrarPago().execute({ cliente_id: clienteId, metodo: 'caja', monto }, contextoPrueba())

@@ -487,8 +487,9 @@ async function verificarLibroCon(
                     AND NOT EXISTS (SELECT 1 FROM ledger.asientos r WHERE r.reversa_de = a.id))::int AS asientos_vivos
            FROM billing.facturas f
           WHERE ${E('f.empresa_id')} AND ${C('f.cliente_id')} AND f.estado = 'anulada'
-            AND (EXISTS (SELECT 1 FROM billing.pagos_aplicaciones a JOIN billing.pagos p ON p.id = a.pago_id
-                          WHERE a.factura_id = f.id AND p.estado = 'registrado')
+            AND ((SELECT coalesce(sum(a.monto), 0) FROM billing.pagos_aplicaciones a JOIN billing.pagos p ON p.id = a.pago_id
+                   WHERE a.factura_id = f.id AND p.estado = 'registrado') <> 0
+                 -- lo neto: la reasignación o desaplicación deja una fila negativa (neto 0), como las notas
                  -- el saldo a favor de notas que recibió: lo neto de sus filas (la anulación las revierte en espejo)
                  OR (SELECT coalesce(sum(a.monto), 0) FROM billing.notas_credito_aplicaciones a
                        JOIN billing.notas_credito n ON n.id = a.nota_credito_id
