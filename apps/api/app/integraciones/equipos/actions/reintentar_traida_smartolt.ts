@@ -11,14 +11,17 @@ import { elementosDe, traidaVisible } from '#integraciones/equipos/smartolt_trai
 
 export interface EntradaReintentarTraida {
     traida_id: number
+    /** solo estos elementos (ids de la traída que fallaron); sin él, todo lo fallido */
+    elementos?: number[]
     /** arreglos antes de reintentar: otro nombre para lo que falló por nombre repetido */
     cambios?: Array<{ elemento_id: number; nombre: string }>
 }
 
 /**
  * `smartolt.reintentar_traida` (`POST /integraciones/smartolt/traidas/:id/reintentar`): vuelve a
- * poner en cola **solo lo fallido** (con el nombre nuevo si se cambió). 409 `traida_en_curso`,
- * `traida_ya_deshecha` o `nada_que_reintentar`.
+ * poner en cola **solo lo fallido** (con el nombre nuevo si se cambió): todo, o solo `elementos` (el
+ * «Reintentar» de una fila; lo demás fallido se queda fallido). 422 si un elemento elegido no falló;
+ * 409 `traida_en_curso`, `traida_ya_deshecha` o `nada_que_reintentar`.
  */
 export default class ReintentarTraidaSmartOlt extends DomainAction<
     EntradaReintentarTraida,
@@ -50,19 +53,42 @@ export default class ReintentarTraidaSmartOlt extends DomainAction<
             )
         }
         const todos = await elementosDe(traida.id, t.trx)
-        const fallidos = todos.filter((e) => e.estado === 'fallido')
-        if (fallidos.length === 0) {
+        const todosFallidos = todos.filter((e) => e.estado === 'fallido')
+        if (todosFallidos.length === 0) {
             throw new Conflicto(
                 'No hay nada que falló en esta traída',
                 'nada_que_reintentar',
                 'Nada que reintentar',
             )
         }
+        const idsFallidos = new Set(todosFallidos.map((e) => e.id))
+        const errores = (input.elementos ?? []).flatMap((id, i) =>
+            idsFallidos.has(id)
+                ? []
+                : [
+                      {
+                          field: `elementos.${i}`,
+                          rule: 'fallido',
+                          message: todos.some((e) => e.id === id)
+                              ? 'Ese elemento no falló'
+                              : 'Ese elemento no es de esta traída',
+                      },
+                  ],
+        )
+        if (errores.length > 0) throw new ValidacionFallida(errores, errores[0]!.message)
+        const elegidos = input.elementos ? new Set(input.elementos) : null
+        const fallidos = elegidos ? todosFallidos.filter((e) => elegidos.has(e.id)) : todosFallidos
         const ids = new Set(fallidos.map((e) => e.id))
         for (const [i, c] of (input.cambios ?? []).entries()) {
             if (!ids.has(c.elemento_id)) {
                 throw new ValidacionFallida([
-                    { field: `cambios.${i}.elemento_id`, rule: 'fallido', message: 'Ese elemento no falló' },
+                    {
+                        field: `cambios.${i}.elemento_id`,
+                        rule: 'fallido',
+                        message: idsFallidos.has(c.elemento_id)
+                            ? 'Ese elemento no se reintenta: agrégalo a `elementos`'
+                            : 'Ese elemento no falló',
+                    },
                 ])
             }
         }

@@ -43288,6 +43288,7 @@
       "post": {
         "operationId": "smartoltOmitidosAgregar",
         "summary": "«Omitir siempre» un elemento de SmartOLT (idempotente)",
+        "description": "La lectura deja de sugerirlo y lo cuenta en `ocultos`. No cambia la `huella`: la lectura y el borrador siguen valiendo, así que el panel lo mueve a `ocultos` sin volver a leer SmartOLT; traer o simular con ese elemento elegido responde 422 (ya está oculto).",
         "tags": [
           "integraciones"
         ],
@@ -43415,6 +43416,7 @@
       "delete": {
         "operationId": "smartoltOmitidosQuitar",
         "summary": "«Volver a sugerir» un elemento omitido siempre (`?tipo=&smartolt_id=`)",
+        "description": "No cambia la `huella`: el elemento vuelve a la lectura que el panel ya tiene (con su `recomendado`, que no depende de los ocultos) sin leer SmartOLT otra vez.",
         "tags": [
           "integraciones"
         ],
@@ -44599,8 +44601,8 @@
     "/api/v1/integraciones/smartolt/traidas/{id}/reintentar": {
       "post": {
         "operationId": "smartoltTraidasReintentar",
-        "summary": "Reintentar solo lo que falló (opcional: otro nombre para lo que chocó)",
-        "description": "`202`; `409 traida_en_curso`, `traida_ya_deshecha` o `nada_que_reintentar`.",
+        "summary": "Reintentar lo que falló, todo o solo los elementos elegidos (opcional: otro nombre para lo que chocó)",
+        "description": "Sin `elementos`, todo lo fallido («Reintentar lo que falló»); con `elementos` (ids de `fallido[].elemento_id`), solo esos (el «Reintentar» de cada fila): lo demás fallido se queda como está. `cambios` solo de los que se reintentan. `202`; 422 si un elemento no es de la traída o no falló; `409 traida_en_curso`, `traida_ya_deshecha` o `nada_que_reintentar`.",
         "tags": [
           "integraciones"
         ],
@@ -44641,6 +44643,17 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "elementos": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "minItems": 1,
+                    "maxItems": 2000,
+                    "uniqueItems": true,
+                    "description": "Ids de `fallido[].elemento_id` a reintentar (el «Reintentar» de una fila). Sin él, todo lo fallido"
+                  },
                   "cambios": {
                     "type": "array",
                     "items": {
@@ -96251,6 +96264,79 @@
         "x-implementado": true
       }
     },
+    "/api/v1/routers/{id}/interfaces": {
+      "get": {
+        "operationId": "routersInterfacesLeer",
+        "summary": "Interfaces del router, leídas ahora por su API REST (desplegable «Interfaz» de una VLAN nueva)",
+        "description": "Un solo `GET /rest/interface` al router (no escribe nada), con su fila en `audit.red` (`operacion: interfaces_router`). Sin objetos dinámicos (sesiones `<pppoe-…>`), ordenadas por nombre. Router sin credenciales de la API REST o que no responde: `502 router_no_responde`. Mismo permiso que descubrir la red de acceso (`red_acceso.descubrir`: leer del router, no escribe).",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Interfaces del router",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterfacesRouter"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso red_acceso.descubrir",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "red_acceso.descubrir",
+        "x-implementado": true
+      }
+    },
     "/api/v1/routers/{id}/ipv6-bloques": {
       "get": {
         "operationId": "ipv6BloquesListar",
@@ -126125,6 +126211,7 @@
           "lectura_id",
           "huella",
           "leido_en",
+          "leido_por",
           "llamadas",
           "instancia",
           "empresa_id",
@@ -126149,11 +126236,34 @@
           },
           "huella": {
             "type": "string",
-            "description": "Se manda igual a traer y simular; si algo cambió: 409 `smartolt_cambio`"
+            "description": "Se manda igual a traer y simular; si algo cambió en SmartOLT o en Argos: 409 `smartolt_cambio`. No cuenta los ocultos: «Omitir siempre» y «Volver a sugerir» no la cambian (la traída a medias sigue valiendo sin leer SmartOLT otra vez)"
           },
           "leido_en": {
             "type": "string",
             "format": "date-time"
+          },
+          "leido_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "description": "Quién pidió la lectura (para «Hoy 09:12 · Ana Castillo»); null si la leyó el sistema"
           },
           "llamadas": {
             "type": "integer",
@@ -141473,6 +141583,57 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/IntentoRecuperacionVerificado"
+            }
+          }
+        }
+      },
+      "InterfacesRouter": {
+        "type": "object",
+        "required": [
+          "router_id",
+          "interfaces"
+        ],
+        "properties": {
+          "router_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "nombre",
+                "tipo",
+                "deshabilitada",
+                "activa",
+                "comentario"
+              ],
+              "properties": {
+                "nombre": {
+                  "type": "string"
+                },
+                "tipo": {
+                  "type": "string",
+                  "description": "Tipo de RouterOS: `ether`, `sfp`, `vlan`, `bridge`, `bond`…"
+                },
+                "deshabilitada": {
+                  "type": "boolean"
+                },
+                "activa": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "`running` de RouterOS; null si no lo dice"
+                },
+                "comentario": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
             }
           }
         }

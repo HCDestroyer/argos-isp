@@ -5907,9 +5907,15 @@ export interface paths {
         /** Lo que se omitió siempre en esta cuenta (no se vuelve a sugerir) */
         get: operations["smartoltOmitidosListar"];
         put?: never;
-        /** «Omitir siempre» un elemento de SmartOLT (idempotente) */
+        /**
+         * «Omitir siempre» un elemento de SmartOLT (idempotente)
+         * @description La lectura deja de sugerirlo y lo cuenta en `ocultos`. No cambia la `huella`: la lectura y el borrador siguen valiendo, así que el panel lo mueve a `ocultos` sin volver a leer SmartOLT; traer o simular con ese elemento elegido responde 422 (ya está oculto).
+         */
         post: operations["smartoltOmitidosAgregar"];
-        /** «Volver a sugerir» un elemento omitido siempre (`?tipo=&smartolt_id=`) */
+        /**
+         * «Volver a sugerir» un elemento omitido siempre (`?tipo=&smartolt_id=`)
+         * @description No cambia la `huella`: el elemento vuelve a la lectura que el panel ya tiene (con su `recomendado`, que no depende de los ocultos) sin leer SmartOLT otra vez.
+         */
         delete: operations["smartoltOmitidosQuitar"];
         options?: never;
         head?: never;
@@ -6077,8 +6083,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reintentar solo lo que falló (opcional: otro nombre para lo que chocó)
-         * @description `202`; `409 traida_en_curso`, `traida_ya_deshecha` o `nada_que_reintentar`.
+         * Reintentar lo que falló, todo o solo los elementos elegidos (opcional: otro nombre para lo que chocó)
+         * @description Sin `elementos`, todo lo fallido («Reintentar lo que falló»); con `elementos` (ids de `fallido[].elemento_id`), solo esos (el «Reintentar» de cada fila): lo demás fallido se queda como está. `cambios` solo de los que se reintentan. `202`; 422 si un elemento no es de la traída o no falló; `409 traida_en_curso`, `traida_ya_deshecha` o `nada_que_reintentar`.
          */
         post: operations["smartoltTraidasReintentar"];
         delete?: never;
@@ -13116,6 +13122,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routers/{id}/interfaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Interfaces del router, leídas ahora por su API REST (desplegable «Interfaz» de una VLAN nueva)
+         * @description Un solo `GET /rest/interface` al router (no escribe nada), con su fila en `audit.red` (`operacion: interfaces_router`). Sin objetos dinámicos (sesiones `<pppoe-…>`), ordenadas por nombre. Router sin credenciales de la API REST o que no responde: `502 router_no_responde`. Mismo permiso que descubrir la red de acceso (`red_acceso.descubrir`: leer del router, no escribe).
+         */
+        get: operations["routersInterfacesLeer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routers/{id}/ipv6-bloques": {
         parameters: {
             query?: never;
@@ -18643,10 +18669,15 @@ export interface components {
         };
         ConfiguracionSmartOlt: {
             lectura_id: number;
-            /** @description Se manda igual a traer y simular; si algo cambió: 409 `smartolt_cambio` */
+            /** @description Se manda igual a traer y simular; si algo cambió en SmartOLT o en Argos: 409 `smartolt_cambio`. No cuenta los ocultos: «Omitir siempre» y «Volver a sugerir» no la cambian (la traída a medias sigue valiendo sin leer SmartOLT otra vez) */
             huella: string;
             /** Format: date-time */
             leido_en: string;
+            /** @description Quién pidió la lectura (para «Hoy 09:12 · Ana Castillo»); null si la leyó el sistema */
+            leido_por: {
+                id: number;
+                nombre: string | null;
+            } | null;
             /** @description Llamadas a SmartOLT de esta lectura (3 + 3 por OLT, de las 1,000 por hora) */
             llamadas: number;
             instancia: {
@@ -22500,6 +22531,18 @@ export interface components {
             /** @description Contactos registrados por una persona en el panel de Argos */
             contactos: number;
             intentos: components["schemas"]["IntentoRecuperacionVerificado"][];
+        };
+        InterfacesRouter: {
+            router_id: number;
+            interfaces: {
+                nombre: string;
+                /** @description Tipo de RouterOS: `ether`, `sfp`, `vlan`, `bridge`, `bond`… */
+                tipo: string;
+                deshabilitada: boolean;
+                /** @description `running` de RouterOS; null si no lo dice */
+                activa: boolean | null;
+                comentario: string | null;
+            }[];
         };
         InventarioValorizado: {
             /** Format: date */
@@ -55022,6 +55065,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Ids de `fallido[].elemento_id` a reintentar (el «Reintentar» de una fila). Sin él, todo lo fallido */
+                    elementos?: number[];
                     cambios?: {
                         elemento_id: number;
                         nombre: string;
@@ -82426,6 +82471,55 @@ export interface operations {
                 };
             };
             /** @description Sin el permiso routers.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    routersInterfacesLeer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Interfaces del router */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterfacesRouter"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso red_acceso.descubrir */
             403: {
                 headers: {
                     [name: string]: unknown;

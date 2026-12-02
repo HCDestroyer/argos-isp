@@ -253,6 +253,29 @@ services:
       timeout: 3s
       retries: 5
 
+  # SmartOLT simulado (perfil "pruebas"): solo lectura, para el e2e del panel contra la API real y para
+  # probar «Traer configuración de SmartOLT» sin una cuenta real. Cada puerto es una cuenta. La API lo
+  # alcanza como http://smartolt-simulado:4610 … :4617 (con EQUIPOS_PERMITIR_HTTP=true); desde el host,
+  # http://127.0.0.1:4610 … Detalle en infra/smartolt-simulado/README.md.
+  smartolt-simulado:
+    image: node:22.12.0-alpine
+    profiles: [pruebas]
+    restart: unless-stopped
+    command: [node, /simulador/servidor.mjs]
+    environment:
+      SMARTOLT_SIM_HOST: 0.0.0.0
+      SMARTOLT_SIM_PUERTO: '4610'
+      SMARTOLT_SIM_CUENTAS: '8'
+    volumes:
+      - ./smartolt-simulado/servidor.mjs:/simulador/servidor.mjs:ro
+    ports:
+      - 127.0.0.1:4610-4617:4610-4617
+    healthcheck:
+      test: [CMD, wget, -qO-, http://127.0.0.1:4610/__salud]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
   # Respaldo diario de Postgres y de los comprobantes (infra/backups, infra/README.md "Respaldos"):
   # pg_dump y tar de /comprobantes a BACKUP_HOST_DIR
   # (un disco externo o NFS montado en el host), retención por días, cifrado con age y copia con rclone
