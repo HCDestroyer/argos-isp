@@ -207,6 +207,29 @@ export function mensajeErrorSso(problema: Problem): { titulo: string, detalle: s
     return { titulo: problema.title, detalle: problema.detail ?? 'No se pudo completar el inicio de sesión automático.' }
 }
 
+/**
+ * Aviso al entrar por autologin (`/sso/entrar`): con qué usuario de ArgosIsp quedó la sesión y si
+ * la vinculación se acaba de crear o ya existía. `null` si el canje no abrió sesión.
+ */
+export function avisoEntradaSso(canje: CanjeSso, recienVinculada: boolean): { title: string, description: string } | null {
+    const usuario = canje.resultado === 'sesion' ? canje.sesion?.usuario : null
+    if (!usuario) {
+        return null
+    }
+    const sistema = nombreSistemaSso(canje.conector)
+    const quien = `${usuario.nombre} (${usuario.email})`
+    if (recienVinculada) {
+        return {
+            title: 'Cuenta vinculada',
+            description: `Tu usuario de ${sistema} quedó vinculado con ${quien}. Desde ahora ${sistema} te abrirá ArgosIsp sin pedirte la contraseña.`,
+        }
+    }
+    return {
+        title: `Entraste desde ${sistema}`,
+        description: `Tu usuario de ${sistema} ya está vinculado con ${quien}. Puedes quitar la vinculación en Mi cuenta.`,
+    }
+}
+
 /** Texto de la explicación de un botón "Ver en Horus" deshabilitado. */
 export const EXPLICACION_HORUS = {
     sinPermiso: 'Necesitas el permiso horus.abrir para abrir registros en Horus.',

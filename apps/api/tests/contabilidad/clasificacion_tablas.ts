@@ -25,6 +25,8 @@ export const INMUTABLES: Record<string, string> = {
     'audit.outbox': 'eventos; la app solo marca publicado_en e intentos (permiso por columna)',
     'billing.notas_credito': 'nota de crédito',
     'billing.cobros': 'cobro repartido',
+    'billing.pagos_reasignaciones':
+        'parte de un pago que pasó de una factura al saldo a favor o a otra factura (PM, 30 nov 2026)',
     'billing.pagos_aplicaciones': 'aplicación de un pago a una factura (dinero)',
     'billing.saldos_iniciales_aplicaciones': 'aplicación de un saldo a favor importado (dinero)',
     // localización fiscal, fase 3 (FEL)

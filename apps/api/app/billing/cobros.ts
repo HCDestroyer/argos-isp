@@ -299,17 +299,20 @@ export async function aplicarAnticipos(
     t: Transaccion,
     clienteId: number,
     empresaId: number | null,
+    /** facturas que no reciben el anticipo (las que se están anulando en la misma transacción) */
+    excluir: number[] = [],
 ): Promise<Aplicacion[]> {
     if (empresaId === null) {
         const todas: Aplicacion[] = []
         for (const id of await empresasConAnticipo(t.trx, clienteId)) {
-            todas.push(...(await aplicarAnticipos(t, clienteId, id)))
+            todas.push(...(await aplicarAnticipos(t, clienteId, id, excluir)))
         }
         return todas
     }
     let disponible = await saldoAnticipos(t.trx, clienteId, empresaId)
     if (disponible.lte(0)) return []
-    const facturas = await facturasPendientes(t.trx, clienteId, [], [empresaId])
+    const pendientes = await facturasPendientes(t.trx, clienteId, [], [empresaId])
+    const facturas = pendientes.filter((f) => !excluir.includes(Number(f.id)))
     if (facturas.length === 0) return []
 
     const pagos = (await t.trx

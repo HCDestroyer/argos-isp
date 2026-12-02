@@ -1841,7 +1841,18 @@
     "PlanSmartoltImportarPlanes.dc.html",
     "PlanSmartoltImportarConfirmar.dc.html",
     "PlanSmartoltImportarResultado.dc.html",
-    "PlanSmartoltImportarMovil.dc.html"
+    "PlanSmartoltImportarMovil.dc.html",
+    "AuditoriaTokens.dc.html",
+    "PlanFacturaEstados.dc.html",
+    "PlanFacturaEstadosMovil.dc.html",
+    "PlanFacturaAcciones.dc.html",
+    "PlanFacturaAccionesMovil.dc.html",
+    "PlanFacturaAnular.dc.html",
+    "PlanFacturaAnularMovil.dc.html",
+    "PlanServicioAcciones.dc.html",
+    "PlanServicioAccionesMovil.dc.html",
+    "PlanEmpresaConfig.dc.html",
+    "PlanEmpresaConfigMovil.dc.html"
   ],
   "pages": [
     {
@@ -1895,6 +1906,14 @@
     {
       "id": "smartolt_importar",
       "name": "SmartOLT: traer configuración v2: aprobada"
+    },
+    {
+      "id": "auditoria_1130",
+      "name": "Auditoría visual 30 nov: aprobada (fuente de verdad)"
+    },
+    {
+      "id": "factura_servicio_empresa",
+      "name": "Factura, servicio y empresa: aprobada"
     }
   ],
   "title": "Rediseño ArgosIsp"

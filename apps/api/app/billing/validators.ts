@@ -1,4 +1,5 @@
 import vine from '@vinejs/vine'
+import { FILTROS_SAT, PESTANAS_FACTURAS } from '#billing/facturas_filtros'
 import { reglasPaginacion } from '#shared/paginacion'
 import {
     dinero,
@@ -123,6 +124,14 @@ export const listarFacturasValidator = vine.compile(
             .enum(['servicio', 'mora'] as const)
             .optional()
             .meta({ description: 'servicio = factura del periodo; mora = recargo por vencimiento' }),
+        pestana: vine.enum(PESTANAS_FACTURAS).optional().meta({
+            description:
+                'Pestaña de la lista (tablero PlanFacturaEstados): todas; pendientes (emitida o parcial); vencidas; pagadas (pagada o acreditada); sat_por_resolver (= sat por_resolver); anuladas',
+        }),
+        sat: vine.enum(FILTROS_SAT).optional().meta({
+            description:
+                'Estado en la SAT: por_resolver (la SAT la rechazó y no hay DTE vigente: hay que corregir y reintentar), certificada, en_proceso (en cola, enviando, reintentando sola o en contingencia), anulacion_en_proceso, anulada_sat, al_cobrar (aviso: se certifica al cobrarla), no_fiscal (caja sin factura o cargo no facturable), sin_fel (la empresa no usa factura electrónica)',
+        }),
     }),
 )
 
@@ -163,7 +172,79 @@ export const corteValidator = vine.compile(
     }),
 )
 
-export const anularFacturaValidator = vine.compile(vine.object({ motivo: motivo() }))
+const pagosAnulacion = () =>
+    vine
+        .object({
+            modo: vine.enum(['saldo_a_favor', 'otra_factura', 'anular_pago'] as const).meta({
+                description:
+                    'saldo_a_favor (recomendado: la caja no cambia; exige pagos.desaplicar), otra_factura (a factura_destino_id del mismo cliente y empresa hasta su saldo, lo demás a favor; exige pagos.reasignar) o anular_pago (devuelve el dinero; exige pagos.anular)',
+            }),
+            factura_destino_id: idEntidad().optional().meta({ description: 'Solo con otra_factura' }),
+        })
+        .optional()
+        .meta({
+            description:
+                'Qué hacer con los pagos aplicados; obligatorio si los tiene (si no, 409 factura_con_pagos)',
+        })
+
+export const anularFacturaValidator = vine.compile(
+    vine.object({
+        motivo: motivo(),
+        pagos: pagosAnulacion(),
+        nota_credito: vine.boolean().optional().meta({
+            description:
+                'Fuera del plazo de anulación de la SAT: anular con una nota de crédito por el total (exige facturas.nota_credito). Sin ella, 422 anulacion_fuera_de_plazo',
+        }),
+    }),
+)
+
+export const simularAnulacionValidator = vine.compile(
+    vine.object({
+        motivo: motivo().optional().meta({ description: 'Por defecto «simulación»' }),
+        pagos: pagosAnulacion(),
+        nota_credito: vine.boolean().optional(),
+    }),
+)
+
+export const desaplicarPagoValidator = vine.compile(
+    vine.object({
+        factura_id: idEntidad().meta({ description: 'Factura de la que sale el pago' }),
+        monto: dinero().optional().meta({ description: 'Por defecto todo lo que el pago le aplicó' }),
+        motivo: motivo(),
+    }),
+)
+
+export const reasignarPagoValidator = vine.compile(
+    vine.object({
+        factura_id: idEntidad().meta({ description: 'Factura de la que sale el pago' }),
+        factura_destino_id: idEntidad().meta({
+            description: 'Factura del mismo cliente y empresa que recibe el pago',
+        }),
+        monto: dinero()
+            .optional()
+            .meta({ description: 'Por defecto lo aplicado o, si es menos, el saldo de la destino' }),
+        motivo: motivo(),
+    }),
+)
+
+export const enviarFacturaValidator = vine.compile(
+    vine.object({
+        canales: vine
+            .array(vine.enum(['correo', 'whatsapp'] as const))
+            .minLength(1)
+            .optional()
+            .meta({
+                description:
+                    'Por defecto correo. whatsapp responde no_disponible (Iris aún no manda documentos)',
+            }),
+        correo: vine
+            .string()
+            .trim()
+            .email()
+            .optional()
+            .meta({ description: 'Otro correo; por defecto el del cliente' }),
+    }),
+)
 
 export const notaCreditoValidator = vine.compile(
     vine.object({
