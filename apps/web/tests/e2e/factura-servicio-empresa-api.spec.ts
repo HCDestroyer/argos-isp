@@ -6,6 +6,8 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
  *
  *   PW_BASE_URL=http://127.0.0.1:3165 PW_API_URL=http://127.0.0.1:3444 pnpm test:e2e factura-servicio-empresa-api
  *
+ * (la API con `CORS_ORIGINS` que incluya el origen del panel).
+ *
  * Entra con el admin de desarrollo (`PW_EMAIL`, `PW_CLAVE`), lee por la API una factura pagada con
  * su pago y anula desde el panel dejando el pago como saldo a favor; revisa la lista con conteos, la
  * mensualidad del servicio y la empresa con sus 8 secciones. Cada corrida consume una factura
@@ -45,7 +47,7 @@ test.beforeEach(async ({ page }) => {
 
 test('lista con conteos por pestaña y las columnas Cobro y SAT', async ({ page }) => {
     await page.goto('/facturas')
-    await expect(page.locator('[data-cobro]').first()).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('[data-cobro]:visible').first()).toBeVisible({ timeout: 30_000 })
     await expect(page.getByRole('tab', { name: /Pagadas/ })).toBeVisible()
     await expect(page.locator('[data-prueba="filtro-sat"]')).toBeVisible()
 })
