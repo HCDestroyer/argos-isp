@@ -1,17 +1,29 @@
+import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { extrasIrisFactura } from '#billing/iris_eventos'
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { usuarioDelActor } from '#shared/contexto'
-import { Conflicto, NoEncontrado } from '#shared/errores'
-import { dec } from '#ledger/dinero'
+import { Conflicto, NoEncontrado, ReglaNegocio } from '#shared/errores'
+import { aTexto, dec } from '#ledger/dinero'
+import { CUENTAS } from '#ledger/plan_cuentas'
 import RevertirAsiento from '#ledger/actions/revertir_asiento'
 import { revertirVentasDeFactura } from '#inventario/ventas'
-import { aplicarAnticipos, bloquearCliente, revertirAplicacionesDeNotas } from '#billing/cobros'
-import { columnasFactura, type FacturaFila } from '#billing/facturas'
+import {
+    aplicarAnticipos,
+    bloquearCliente,
+    revertirAplicacionesDeNotas,
+    saldoAnticipos,
+} from '#billing/cobros'
+import { columnasFactura, pendienteDe, type FacturaFila } from '#billing/facturas'
+import { pagosAplicadosA, reasignarAplicacion } from '#billing/reasignaciones'
+import { plazosSat } from '#billing/plazos_sat'
 import EvaluarEstadoServicio from '#billing/actions/evaluar_estado_servicio'
+import AnularPago from '#billing/actions/anular_pago'
+import EmitirNotaCredito from '#billing/actions/emitir_nota_credito'
 import { hoyGuatemala } from '#ledger/fechas'
-import { ERROR_DOCUMENTO_ANULADO, dteVigente, finPlazoAnulacion, type DteFila } from '#fiscal/fel/dte'
-import { AnulacionFueraDePlazo, DteEnProceso } from '#fiscal/fel/errores'
+import { valorParametro } from '#fiscal/parametros'
+import { ERROR_DOCUMENTO_ANULADO, dteVigente, type DteFila } from '#fiscal/fel/dte'
+import { DteEnProceso, NotaFueraDePlazo } from '#fiscal/fel/errores'
 import { diferimientoDeFactura } from '#ledger/diferidos'
 import { aperturaCerradaPara, asientoDeApertura } from '#ledger/apertura'
 
@@ -49,9 +61,17 @@ async function bloquearDte(t: Transaccion, dteId: number): Promise<void> {
  * - Saldo a favor de notas de crédito aplicado a la factura (lealtad §15.2): se revierte primero (fila de
  *   reverso en `notas_credito_aplicaciones` y asiento `CxC / Anticipos`), vuelve a Anticipos y, al
  *   final, se aplica a la otra deuda del cliente.
- * - 409 `factura_con_pagos` si la factura (o una de sus moras) tiene pagos aplicados: hay que
- *   anular el pago primero. 409 `factura_con_notas_credito` si tiene notas de crédito (se
- *   acredita el resto con otra nota). 409 `factura_anulada` si ya estaba anulada.
+ * - **Pagos** (tablero «Anular factura» aprobado por el PM el 30 nov 2026): si la factura (o una de sus
+ *   moras) tiene pagos aplicados, `pagos.modo` dice qué hacer con ellos, todo en la misma transacción:
+ *   - `saldo_a_favor`: lo aplicado sale de la factura al saldo a favor del cliente (`pago.reasignado`,
+ *     asiento `CxC / Anticipos`); la caja no cambia. Al final se aplica a sus otras facturas con saldo.
+ *   - `otra_factura`: pasa a `factura_destino_id` (del mismo cliente y empresa) hasta su saldo; lo que
+ *     sobre queda como saldo a favor.
+ *   - `anular_pago`: devuelve el dinero; anula cada pago (`pagos.anular`, con sus otras facturas, que
+ *     vuelven a deber).
+ *   Sin `pagos`: 409 `factura_con_pagos` (como antes).
+ * - 409 `factura_con_notas_credito` si tiene notas de crédito (se acredita el resto con otra nota).
+ *   409 `factura_anulada` si ya estaba anulada.
  * - Pasa a `anulada` con quién/cuándo/motivo; nunca se borra. Sus recargos de mora pendientes
  *   se anulan con ella (cada uno con su reverso y su evento).
  * - Revierte su asiento (`factura` o `mora`) con `RevertirAsiento`: el saldo del cliente baja.
@@ -62,16 +82,27 @@ async function bloquearDte(t: Transaccion, dteId: number): Promise<void> {
  * - La `clave_unica` del periodo sigue ocupada: `generarFacturas` no vuelve a emitir ese periodo.
  * - FEL (contrato de localización fiscal §8.3): con DTE certificado, dentro de
  *   `dte_anulacion_plazo` el DTE pasa a `anulacion_pendiente` y la factura se anula cuando el
- *   certificador lo confirma (`fel.anular_dte`, en dos pasos); fuera de plazo 422
- *   `anulacion_fuera_de_plazo` (sugiere nota de crédito). Un DTE aún sin certificar se descarta
- *   (`rechazado` local, `documento_anulado`). La reclasificación del IVA del aviso se revierte con la
- *   factura: `2.1.11` y `2.1.02` quedan como antes de emitirla. Una `por_certificar` (sin asiento)
- *   no emite `factura.anulada`.
+ *   certificador lo confirma (`fel.anular_dte`, en dos pasos). Fuera de plazo: con `nota_credito: true`
+ *   se emite en el mismo paso una nota de crédito (NCRE) por todo su saldo y las moras sin DTE se
+ *   anulan; sin ella, 422 `anulacion_fuera_de_plazo`. Fuera también de la ventana de notas, 422
+ *   `nota_fuera_de_plazo` (pasa a contabilidad). Un DTE aún sin certificar se descarta (`rechazado`
+ *   local, `documento_anulado`). La reclasificación del IVA del aviso se revierte con la factura:
+ *   `2.1.11` y `2.1.02` quedan como antes de emitirla. Una `por_certificar` (sin asiento) no emite
+ *   `factura.anulada`.
+ * - Devuelve la factura con `anulacion`: el resumen de lo que pasó con cada pago, cada factura, la SAT,
+ *   el libro, el servicio y el cliente (`POST /facturas/:id/anular/simular` lo da sin cambiar nada).
  */
+
+export const MODOS_PAGOS_ANULACION = ['saldo_a_favor', 'otra_factura', 'anular_pago'] as const
+export type ModoPagosAnulacion = (typeof MODOS_PAGOS_ANULACION)[number]
 
 export interface EntradaAnularFactura {
     factura_id: number
     motivo: string
+    /** qué hacer con los pagos aplicados (obligatorio si los tiene) */
+    pagos?: { modo: ModoPagosAnulacion; factura_destino_id?: number | null } | null
+    /** fuera del plazo de anulación de la SAT: anular con una nota de crédito por el total */
+    nota_credito?: boolean | null
     /**
      * interno: el certificador ya confirmó la anulación del DTE (`fel.anular_dte`); se completa la
      * anulación de la factura
@@ -79,10 +110,97 @@ export interface EntradaAnularFactura {
     tras_anular_dte?: boolean
 }
 
-export default class AnularFactura extends DomainAction<EntradaAnularFactura, FacturaFila> {
+export type CaminoSat = 'sin_dte' | 'descartar_dte' | 'anulacion_sat' | 'nota_credito'
+
+export interface ResumenAnulacion {
+    factura_id: number
+    motivo: string
+    pagos: Array<{
+        pago_id: number
+        metodo: string
+        monto_pago: string
+        /** lo que el pago tenía aplicado a la factura y sus moras */
+        aplicado: string
+        modo: ModoPagosAnulacion
+        a_factura: { factura_id: number; monto: string } | null
+        a_saldo_a_favor: string
+        pago_anulado: boolean
+    }>
+    /** facturas del cliente que cambiaron de estado o de saldo */
+    facturas: Array<{
+        factura_id: number
+        estado_antes: string
+        estado_despues: string
+        saldo_antes: string
+        saldo_despues: string
+    }>
+    sat: {
+        camino: CaminoSat
+        /** `anulada`, `esperando_confirmacion` (dos pasos) o `acreditada` (nota de crédito) */
+        resultado: 'anulada' | 'esperando_confirmacion' | 'acreditada'
+        dte_id: number | null
+        anulable_hasta: string | null
+        nota_hasta: string | null
+        nota_credito: { id: number; monto: string } | null
+    }
+    servicio: { servicio_id: number; de: string; a: string; cambiado: boolean } | null
+    cliente: {
+        cliente_id: number
+        saldo_antes: string
+        saldo_despues: string
+        saldo_a_favor_antes: string
+        saldo_a_favor_despues: string
+    }
+    asientos: Array<{ id: number; origen_tipo: string; descripcion: string }>
+}
+
+export type ResultadoAnularFactura = FacturaFila & { anulacion: ResumenAnulacion }
+
+interface FacturaGrupo {
+    id: number
+    empresa_id: number
+    cliente_id: number
+    servicio_id: number | null
+    tipo: 'servicio' | 'mora'
+    estado: string
+    total: string
+    pagado: string
+    vencida_en: Date | null
+    vence_en: string
+    emitida_en: Date
+}
+
+/** Estado y saldo de las facturas del cliente en la empresa (para el resumen). */
+async function fotoFacturas(cliente: QueryClientContract, clienteId: number, empresaId: number) {
+    const filas = (await cliente
+        .from('billing.facturas')
+        .where({ cliente_id: clienteId, empresa_id: empresaId })
+        .select('id', 'estado', cliente.raw('(total - pagado)::text as saldo'))) as Array<{
+        id: number
+        estado: string
+        saldo: string
+    }>
+    return new Map(filas.map((f) => [Number(f.id), { estado: f.estado, saldo: aTexto(f.saldo) }]))
+}
+
+/** Saldo del auxiliar CxC del cliente en la empresa. */
+async function saldoCxc(cliente: QueryClientContract, clienteId: number, empresaId: number) {
+    const fila = (await cliente
+        .from('ledger.movimientos as m')
+        .join('ledger.cuentas as c', 'c.id', 'm.cuenta_id')
+        .join('ledger.asientos as a', 'a.id', 'm.asiento_id')
+        .where('c.codigo', CUENTAS.CXC_CLIENTES)
+        .where('m.cliente_id', clienteId)
+        .where('a.empresa_id', empresaId)
+        .select(cliente.raw('coalesce(sum(m.debe - m.haber), 0)::text as saldo'))
+        .first()) as { saldo: string }
+    return aTexto(fila.saldo)
+}
+
+export default class AnularFactura extends DomainAction<EntradaAnularFactura, ResultadoAnularFactura> {
     readonly nombre = 'facturas.anular'
 
-    protected async handle(input: EntradaAnularFactura, t: Transaccion): Promise<FacturaFila> {
+    protected async handle(input: EntradaAnularFactura, t: Transaccion): Promise<ResultadoAnularFactura> {
         t.fijarEntidad('factura', input.factura_id)
         const previa = await t.trx
             .from('billing.facturas')
@@ -102,37 +220,30 @@ export default class AnularFactura extends DomainAction<EntradaAnularFactura, Fa
         }
         await bloquearCliente(t.trx, previa.cliente_id)
 
-        const facturas = (await t.trx
-            .from('billing.facturas')
-            .where((q) => q.where('id', input.factura_id).orWhere('factura_origen_id', input.factura_id))
-            .orderBy('id', 'asc')
-            .forUpdate()
-            .select(
-                'id',
-                'empresa_id',
-                'cliente_id',
-                'servicio_id',
-                'tipo',
-                'estado',
-                'total',
-                'pagado',
-                'vencida_en',
-                t.trx.raw(`to_char(vence_en, 'YYYY-MM-DD') as vence_en`),
-            )) as Array<{
-            id: number
-            empresa_id: number
-            cliente_id: number
-            servicio_id: number | null
-            tipo: 'servicio' | 'mora'
-            estado: string
-            total: string
-            pagado: string
-            vencida_en: Date | null
-            vence_en: string
-        }>
+        const leerGrupo = async () =>
+            (await t.trx
+                .from('billing.facturas')
+                .where((q) => q.where('id', input.factura_id).orWhere('factura_origen_id', input.factura_id))
+                .orderBy('id', 'asc')
+                .forUpdate()
+                .select(
+                    'id',
+                    'empresa_id',
+                    'cliente_id',
+                    'servicio_id',
+                    'tipo',
+                    'estado',
+                    'total',
+                    'pagado',
+                    'vencida_en',
+                    'emitida_en',
+                    t.trx.raw(`to_char(vence_en, 'YYYY-MM-DD') as vence_en`),
+                )) as FacturaGrupo[]
+        let facturas = await leerGrupo()
         const factura = facturas.find((f) => f.id === input.factura_id)!
-        exigirAccesoEmpresa(t.ctx, Number(factura.empresa_id))
-        t.fijarEmpresa(Number(factura.empresa_id))
+        const empresaId = Number(factura.empresa_id)
+        exigirAccesoEmpresa(t.ctx, empresaId)
+        t.fijarEmpresa(empresaId)
         if (factura.estado === 'anulada') {
             throw new Conflicto(
                 `La factura ${factura.id} ya está anulada`,
@@ -169,28 +280,39 @@ export default class AnularFactura extends DomainAction<EntradaAnularFactura, Fa
                 'Factura con notas de crédito',
             )
         }
+
+        // foto para el resumen
+        const clienteId = Number(factura.cliente_id)
+        const fotoAntes = await fotoFacturas(t.trx, clienteId, empresaId)
+        const saldoAntes = await saldoCxc(t.trx, clienteId, empresaId)
+        const aFavorAntes = aTexto(await saldoAnticipos(t.trx, clienteId, empresaId))
+        const servicioAntes = factura.servicio_id
+            ? ((await t.trx
+                  .from('core.servicios')
+                  .where('id', factura.servicio_id)
+                  .select('estado')
+                  .first()) as {
+                  estado: string
+              } | null)
+            : null
+        const ultimoAsiento = (await t.trx
+            .from('ledger.asientos')
+            .select(t.trx.raw('coalesce(max(id), 0) as id'))
+            .first()) as { id: string | number }
+
+        const motivo = input.motivo.trim()
+        const grupoIds = facturas.map((f) => f.id)
+
         // decisión del líder: el saldo a favor de notas que recibió vuelve a Anticipos (fila de reverso y
-        // asiento CxC / Anticipos); si además tiene pagos, sigue la regla de pagos (409)
+        // asiento CxC / Anticipos)
         const revertidas = await revertirAplicacionesDeNotas(
             t,
             facturas.filter((f) => f.estado !== 'anulada'),
-            `anulación de la factura ${factura.id}: ${input.motivo.trim()}`,
+            `anulación de la factura ${factura.id}: ${motivo}`,
         )
-        const conPagos = facturas.filter((f) => f.estado !== 'anulada' && dec(f.pagado).gt(0))
-        if (conPagos.length > 0) {
-            throw new Conflicto(
-                `La factura ${factura.id} tiene pagos aplicados (${conPagos
-                    .map((f) => `factura ${f.id}: Q${f.pagado}`)
-                    .join(', ')}); anula primero el pago`,
-                'factura_con_pagos',
-                'Factura con pagos',
-            )
-        }
 
-        const motivo = input.motivo.trim()
+        // FEL: el DTE de cada documento del grupo (la factura y sus moras con NDEB) y el camino en la SAT
         const anular = facturas.filter((f) => f.estado !== 'anulada')
-
-        // FEL: el DTE de cada documento del grupo (la factura y sus moras con NDEB)
         const dtes: DteFila[] = []
         for (const f of anular) {
             const dte = await dteVigente(t.trx, f.tipo === 'mora' ? 'nota_debito' : 'factura', f.id)
@@ -199,8 +321,15 @@ export default class AnularFactura extends DomainAction<EntradaAnularFactura, Fa
         const certificados = dtes.filter(
             (d) => d.estado === 'certificado' || d.estado === 'anulacion_pendiente',
         )
+        const plazos = await plazosSat(t.trx, factura)
+        let camino: CaminoSat = input.tras_anular_dte
+            ? 'anulacion_sat'
+            : dtes.some((d) => ['pendiente', 'error_temporal', 'contingencia'].includes(d.estado))
+              ? 'descartar_dte'
+              : 'sin_dte'
+        let principal: DteFila | undefined
         if (!input.tras_anular_dte && certificados.length > 0) {
-            const principal = certificados.find((d) => d.documento_id === factura.id)
+            principal = certificados.find((d) => d.documento_id === factura.id)
             if (!principal || certificados.length > 1) {
                 throw new Conflicto(
                     `La factura ${factura.id} tiene recargos de mora certificados como nota de débito: anúlalos primero`,
@@ -216,13 +345,68 @@ export default class AnularFactura extends DomainAction<EntradaAnularFactura, Fa
                 )
             }
             // el plazo corre desde la emisión del documento (decisión del líder; días hábiles en la fase 6)
-            const emision = (await t.trx
-                .from('billing.facturas')
-                .where('id', factura.id)
-                .select('emitida_en')
-                .firstOrFail()) as { emitida_en: Date }
-            const limite = finPlazoAnulacion(new Date(emision.emitida_en))
-            if (hoyGuatemala() > limite) throw new AnulacionFueraDePlazo(limite)
+            const hoy = hoyGuatemala()
+            if (plazos.anulable_hasta && hoy > plazos.anulable_hasta) {
+                if (plazos.nota_hasta === null || hoy > plazos.nota_hasta) {
+                    throw new NotaFueraDePlazo(await this.mesesVentana(t, empresaId))
+                }
+                if (input.nota_credito !== true) {
+                    throw new ReglaNegocio(
+                        `El plazo para anular el DTE venció el ${plazos.anulable_hasta}: anula con una nota de crédito por el total (nota_credito: true), hasta el ${plazos.nota_hasta}`,
+                        'anulacion_fuera_de_plazo',
+                        [
+                            {
+                                field: 'nota_credito',
+                                message: `El plazo de anulación en la SAT venció el ${plazos.anulable_hasta}`,
+                                rule: 'anulacion_fuera_de_plazo',
+                            },
+                        ],
+                    )
+                }
+                camino = 'nota_credito'
+            } else {
+                camino = 'anulacion_sat'
+            }
+        }
+
+        // pagos: se resuelven antes de tocar la factura, en la misma transacción
+        const resumenPagos: ResumenAnulacion['pagos'] = []
+        const aplicados = await pagosAplicadosA(t.trx, grupoIds)
+        if (aplicados.length > 0) {
+            if (!input.pagos) {
+                const porFactura = new Map<number, string>()
+                for (const a of aplicados) {
+                    porFactura.set(
+                        a.factura_id,
+                        aTexto(dec(porFactura.get(a.factura_id) ?? '0').plus(a.monto)),
+                    )
+                }
+                throw new Conflicto(
+                    `La factura ${factura.id} tiene pagos aplicados (${[...porFactura]
+                        .map(([id, monto]) => `factura ${id}: Q${monto}`)
+                        .join(', ')}); anula primero el pago o elige qué hacer con él (pagos.modo)`,
+                    'factura_con_pagos',
+                    'Factura con pagos',
+                )
+            }
+            await this.resolverPagos(t, input, factura, grupoIds, aplicados, motivo, resumenPagos)
+        }
+        facturas = await leerGrupo()
+        const conCobros = facturas.filter((f) => f.estado !== 'anulada' && dec(f.pagado).gt(0))
+        if (conCobros.length > 0) {
+            // lo que queda no es de pagos (saldos a favor importados): no se mueve aquí
+            throw new Conflicto(
+                `La factura ${factura.id} tiene saldos a favor importados aplicados (${conCobros
+                    .map((f) => `factura ${f.id}: Q${f.pagado}`)
+                    .join(', ')}); anula primero el saldo inicial`,
+                'factura_con_pagos',
+                'Factura con pagos',
+            )
+        }
+
+        let notaCredito: ResumenAnulacion['sat']['nota_credito'] = null
+        let resultadoSat: ResumenAnulacion['sat']['resultado'] = 'anulada'
+        if (camino === 'anulacion_sat' && principal) {
             await bloquearDte(t, principal.id)
             await t.trx
                 .from('fiscal.dte')
@@ -240,14 +424,251 @@ export default class AnularFactura extends DomainAction<EntradaAnularFactura, Fa
                 { estado: 'certificado' },
                 { estado: 'anulacion_pendiente' },
             )
-            t.fijarEntidad('factura', factura.id)
-            if (revertidas.size > 0) await aplicarAnticipos(t, factura.cliente_id, Number(factura.empresa_id))
-            return (await t.trx
-                .from('billing.facturas as f')
-                .where('f.id', factura.id)
-                .select(...columnasFactura(t.trx))
-                .firstOrFail()) as FacturaFila
+            resultadoSat = 'esperando_confirmacion'
+        } else if (camino === 'nota_credito') {
+            // las moras (sin DTE certificado: si no, ya respondió factura_con_ndeb) se anulan; la factura
+            // queda acreditada por una NCRE de todo su saldo
+            for (const mora of facturas.filter((f) => f.id !== factura.id && f.estado !== 'anulada')) {
+                await new AnularFactura().execute(
+                    { factura_id: mora.id, motivo: `anulación de la factura ${factura.id}: ${motivo}` },
+                    t.ctx,
+                    { trx: t.trx },
+                )
+            }
+            const actual = facturas.find((f) => f.id === factura.id)!
+            const saldo = pendienteDe(actual)
+            const nota = await new EmitirNotaCredito().execute(
+                { factura_id: factura.id, monto: aTexto(saldo), motivo: `Anulación: ${motivo}` },
+                t.ctx,
+                { trx: t.trx },
+            )
+            notaCredito = { id: Number(nota.id), monto: aTexto(nota.monto) }
+            resultadoSat = 'acreditada'
+        } else {
+            await this.anularEnElLibro(t, factura, facturas, dtes, motivo)
         }
+        t.fijarEntidad('factura', factura.id)
+
+        // el saldo a favor que volvió a Anticipos se aplica a la otra deuda del cliente (nunca a estas)
+        if (revertidas.size > 0 || resumenPagos.length > 0) {
+            await aplicarAnticipos(t, clienteId, empresaId, grupoIds)
+        }
+        let servicio: ResumenAnulacion['servicio'] = null
+        if (factura.servicio_id) {
+            await new EvaluarEstadoServicio().execute({ servicio_id: factura.servicio_id }, t.ctx, {
+                trx: t.trx,
+            })
+            const despues = (await t.trx
+                .from('core.servicios')
+                .where('id', factura.servicio_id)
+                .select('estado')
+                .firstOrFail()) as { estado: string }
+            servicio = {
+                servicio_id: Number(factura.servicio_id),
+                de: servicioAntes?.estado ?? despues.estado,
+                a: despues.estado,
+                cambiado: (servicioAntes?.estado ?? despues.estado) !== despues.estado,
+            }
+        }
+
+        const fotoDespues = await fotoFacturas(t.trx, clienteId, empresaId)
+        const cambios: ResumenAnulacion['facturas'] = []
+        for (const [id, despues] of fotoDespues) {
+            const antes = fotoAntes.get(id)
+            if (!antes || antes.estado !== despues.estado || antes.saldo !== despues.saldo) {
+                cambios.push({
+                    factura_id: id,
+                    estado_antes: antes?.estado ?? despues.estado,
+                    estado_despues: despues.estado,
+                    saldo_antes: antes?.saldo ?? despues.saldo,
+                    saldo_despues: despues.saldo,
+                })
+            }
+        }
+        cambios.sort((a, b) => a.factura_id - b.factura_id)
+        const asientos = (await t.trx
+            .from('ledger.asientos')
+            .where('id', '>', Number(ultimoAsiento.id))
+            .where('empresa_id', empresaId)
+            .orderBy('id', 'asc')
+            .select('id', 'origen_tipo', 'descripcion')) as Array<{
+            id: number
+            origen_tipo: string
+            descripcion: string
+        }>
+
+        const fila = (await t.trx
+            .from('billing.facturas as f')
+            .where('f.id', factura.id)
+            .select(...columnasFactura(t.trx))
+            .firstOrFail()) as FacturaFila
+        return {
+            ...fila,
+            anulacion: {
+                factura_id: factura.id,
+                motivo,
+                pagos: resumenPagos,
+                facturas: cambios,
+                sat: {
+                    camino,
+                    resultado: resultadoSat,
+                    dte_id: principal?.id ?? dtes[0]?.id ?? null,
+                    anulable_hasta: plazos.anulable_hasta,
+                    nota_hasta: plazos.nota_hasta,
+                    nota_credito: notaCredito,
+                },
+                servicio,
+                cliente: {
+                    cliente_id: clienteId,
+                    saldo_antes: saldoAntes,
+                    saldo_despues: await saldoCxc(t.trx, clienteId, empresaId),
+                    saldo_a_favor_antes: aFavorAntes,
+                    saldo_a_favor_despues: aTexto(await saldoAnticipos(t.trx, clienteId, empresaId)),
+                },
+                asientos: asientos.map((a) => ({ ...a, id: Number(a.id) })),
+            },
+        }
+    }
+
+    private async mesesVentana(t: Transaccion, empresaId: number): Promise<number> {
+        return Number(
+            await valorParametro<number>(empresaId, 'nota_ventana_meses', hoyGuatemala(), t.trx).catch(
+                () => 0,
+            ),
+        )
+    }
+
+    /** Resuelve los pagos aplicados al grupo según `pagos.modo` (llena `resumen`). */
+    private async resolverPagos(
+        t: Transaccion,
+        input: EntradaAnularFactura,
+        factura: FacturaGrupo,
+        grupoIds: number[],
+        aplicados: Awaited<ReturnType<typeof pagosAplicadosA>>,
+        motivo: string,
+        resumen: ResumenAnulacion['pagos'],
+    ): Promise<void> {
+        const modo = input.pagos!.modo
+        const porPago = new Map<number, typeof aplicados>()
+        for (const a of aplicados) porPago.set(a.pago_id, [...(porPago.get(a.pago_id) ?? []), a])
+        const motivoPago = `anulación de la factura ${factura.id}: ${motivo}`
+
+        if (modo === 'anular_pago') {
+            for (const [pagoId, filas] of porPago) {
+                await new AnularPago().execute(
+                    { pago_id: pagoId, motivo: motivoPago, excluir_facturas: grupoIds },
+                    t.ctx,
+                    { trx: t.trx },
+                )
+                resumen.push({
+                    pago_id: pagoId,
+                    metodo: filas[0]!.metodo,
+                    monto_pago: filas[0]!.pago_monto,
+                    aplicado: aTexto(filas.reduce((s, f) => s.plus(f.monto), dec('0'))),
+                    modo,
+                    a_factura: null,
+                    a_saldo_a_favor: '0.00',
+                    pago_anulado: true,
+                })
+            }
+            return
+        }
+
+        const destinoId = modo === 'otra_factura' ? (input.pagos!.factura_destino_id ?? null) : null
+        if (modo === 'otra_factura') {
+            if (!destinoId) {
+                throw new ReglaNegocio(
+                    'Falta la factura a la que pasa el pago',
+                    'factura_destino_requerida',
+                    [
+                        {
+                            field: 'pagos.factura_destino_id',
+                            message: 'Elige la factura a la que pasa el pago',
+                            rule: 'required',
+                        },
+                    ],
+                )
+            }
+            if (grupoIds.includes(destinoId)) {
+                throw new ReglaNegocio(
+                    'La factura destino es la misma que se anula (o una de sus moras)',
+                    'factura_destino_invalida',
+                    [
+                        {
+                            field: 'pagos.factura_destino_id',
+                            message: 'Elige otra factura',
+                            rule: 'factura_destino_invalida',
+                        },
+                    ],
+                )
+            }
+        }
+        for (const [pagoId, filas] of porPago) {
+            let aFactura = dec('0')
+            let aFavor = dec('0')
+            for (const fila of filas) {
+                let restante = dec(fila.monto)
+                if (destinoId) {
+                    const destino = (await t.trx
+                        .from('billing.facturas')
+                        .where('id', destinoId)
+                        .select('total', 'pagado', 'estado')
+                        .first()) as { total: string; pagado: string; estado: string } | null
+                    const saldoDestino =
+                        destino && ['emitida', 'parcial', 'vencida'].includes(destino.estado)
+                            ? pendienteDe(destino)
+                            : dec('0')
+                    // sin saldo en la destino, reasignarAplicacion responde la razón exacta
+                    const mover = saldoDestino.gt(0) && saldoDestino.lt(restante) ? saldoDestino : restante
+                    await reasignarAplicacion(t, {
+                        pago_id: pagoId,
+                        factura_id: fila.factura_id,
+                        monto: mover,
+                        destino: 'factura',
+                        factura_destino_id: destinoId,
+                        motivo: motivoPago,
+                        origen: 'anulacion_factura',
+                        anulacion_factura_id: factura.id,
+                    })
+                    aFactura = aFactura.plus(mover)
+                    restante = restante.minus(mover)
+                }
+                if (restante.gt(0)) {
+                    await reasignarAplicacion(t, {
+                        pago_id: pagoId,
+                        factura_id: fila.factura_id,
+                        monto: restante,
+                        destino: 'saldo_a_favor',
+                        motivo: motivoPago,
+                        origen: 'anulacion_factura',
+                        anulacion_factura_id: factura.id,
+                    })
+                    aFavor = aFavor.plus(restante)
+                }
+            }
+            resumen.push({
+                pago_id: pagoId,
+                metodo: filas[0]!.metodo,
+                monto_pago: filas[0]!.pago_monto,
+                aplicado: aTexto(filas.reduce((s, f) => s.plus(f.monto), dec('0'))),
+                modo,
+                a_factura:
+                    destinoId && aFactura.gt(0) ? { factura_id: destinoId, monto: aTexto(aFactura) } : null,
+                a_saldo_a_favor: aTexto(aFavor),
+                pago_anulado: false,
+            })
+        }
+    }
+
+    /** Anulación directa (sin DTE certificado, o tras la confirmación del certificador). */
+    private async anularEnElLibro(
+        t: Transaccion,
+        factura: FacturaGrupo,
+        facturas: FacturaGrupo[],
+        dtes: DteFila[],
+        motivo: string,
+    ): Promise<void> {
+        const anular = facturas.filter((f) => f.estado !== 'anulada')
         // DTE que aún no se enviaron: se descartan sin enviar
         for (const dte of dtes.filter((d) =>
             ['pendiente', 'error_temporal', 'contingencia'].includes(d.estado),
@@ -346,20 +767,5 @@ export default class AnularFactura extends DomainAction<EntradaAnularFactura, Fa
                 ...(await extrasIrisFactura(t.trx, f.id)),
             })
         }
-        t.fijarEntidad('factura', factura.id)
-
-        // el saldo a favor que volvió a Anticipos se aplica a la otra deuda del cliente
-        if (revertidas.size > 0) await aplicarAnticipos(t, factura.cliente_id, Number(factura.empresa_id))
-        if (factura.servicio_id) {
-            await new EvaluarEstadoServicio().execute({ servicio_id: factura.servicio_id }, t.ctx, {
-                trx: t.trx,
-            })
-        }
-        const fila = (await t.trx
-            .from('billing.facturas as f')
-            .where('f.id', factura.id)
-            .select(...columnasFactura(t.trx))
-            .firstOrFail()) as FacturaFila
-        return fila
     }
 }

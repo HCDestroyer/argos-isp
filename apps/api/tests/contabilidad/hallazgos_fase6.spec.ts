@@ -282,7 +282,14 @@ test.group('Auditor contable · hallazgos de la fase 6', (group) => {
             instalacion: inicioDeMes(hoy),
             plantilla: { certificar_al: 'nunca', mora_tipo: 'fija', mora_valor: '22.40', dias_gracia: 0 },
         })
-        const vencida = await new VencerFactura().execute({ factura_id: d.facturas[0]!.id, hoy }, e.ctx)
+        // la factura del mes vence el día 1 (sin gracia) y vence el día siguiente a su `vence_en`: el
+        // día 1 del mes todavía no tiene mora, así que se vence con el día 2 como referencia (la mora
+        // y su asiento siguen en este mes)
+        const alVencer = hoy > haceMeses(0, 1) ? hoy : haceMeses(0, 2)
+        const vencida = await new VencerFactura().execute(
+            { factura_id: d.facturas[0]!.id, hoy: alVencer },
+            e.ctx,
+        )
         const mora = await db.from('billing.facturas').where('id', vencida.moras[0]!).firstOrFail()
         assert.containSubset(mora, { tipo: 'mora', aviso_cobro: false, iva: '2.40' })
         const mes = { desde: inicioDeMes(hoy), hasta: finDeMes(hoy) }
@@ -297,7 +304,10 @@ test.group('Auditor contable · hallazgos de la fase 6', (group) => {
             instalacion: inicioDeMes(hoy),
             plantilla: { certificar_al: 'nunca', mora_tipo: 'fija', mora_valor: '20.00', dias_gracia: 0 },
         })
-        const sinIva = await new VencerFactura().execute({ factura_id: c.facturas[0]!.id, hoy }, e.ctx)
+        const sinIva = await new VencerFactura().execute(
+            { factura_id: c.facturas[0]!.id, hoy: alVencer },
+            e.ctx,
+        )
         assert.lengthOf(sinIva.moras, 1)
         const ventasC = await construirLibro('ventas', e.C, mes)
         assert.deepEqual(

@@ -30397,6 +30397,79 @@
         "x-implementado": true
       }
     },
+    "/api/v1/empresas/{id}/configuracion": {
+      "get": {
+        "operationId": "empresasConfiguracion",
+        "summary": "Estado de las 8 secciones de la empresa y su avance («Lista para facturar · 7 de 8»)",
+        "description": "Tablero PlanEmpresaConfig (PM, 30 nov 2026). Secciones: datos_marca, contacto_pago, regimen_impuestos, frases, establecimientos, factura_electronica, cuentas_bancarias y cajas, cada una completa, falta u opcional, con faltan[] (campo y texto) y bloquea (impide facturar). lista_para_facturar = ninguna que bloquea falta. Incluye la marca agente_retencion_iva (activo, vigente_desde, resolucion). Solo lectura; cada sección se edita en su endpoint.",
+        "tags": [
+          "empresas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuración de la empresa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfiguracionEmpresa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso empresas.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "empresas.ver",
+        "x-implementado": true
+      }
+    },
     "/api/v1/empresas/{id}/desactivar": {
       "post": {
         "operationId": "empresasDesactivar",
@@ -30756,6 +30829,7 @@
       "get": {
         "operationId": "facturasListar",
         "summary": "Listar facturas",
+        "description": "Filtros pestana (todas, pendientes, vencidas, pagadas, sat_por_resolver, anuladas) y sat (por_resolver, certificada, en_proceso, anulacion_en_proceso, anulada_sat, al_cobrar, no_fiscal, sin_fel). conteos: facturas por pestaña con los demás filtros, solo en la primera página.",
         "tags": [
           "facturacion"
         ],
@@ -30859,33 +30933,51 @@
                 "mora"
               ]
             }
+          },
+          {
+            "name": "pestana",
+            "in": "query",
+            "required": false,
+            "description": "Pestaña de la lista (tablero PlanFacturaEstados): todas; pendientes (emitida o parcial); vencidas; pagadas (pagada o acreditada); sat_por_resolver (= sat por_resolver); anuladas",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas",
+                "pendientes",
+                "vencidas",
+                "pagadas",
+                "sat_por_resolver",
+                "anuladas"
+              ]
+            }
+          },
+          {
+            "name": "sat",
+            "in": "query",
+            "required": false,
+            "description": "Estado en la SAT: por_resolver (la SAT la rechazó y no hay DTE vigente: hay que corregir y reintentar), certificada, en_proceso (en cola, enviando, reintentando sola o en contingencia), anulacion_en_proceso, anulada_sat, al_cobrar (aviso: se certifica al cobrarla), no_fiscal (caja sin factura o cargo no facturable), sin_fel (la empresa no usa factura electrónica)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "por_resolver",
+                "certificada",
+                "en_proceso",
+                "anulacion_en_proceso",
+                "anulada_sat",
+                "al_cobrar",
+                "no_fiscal",
+                "sin_fel"
+              ]
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de facturas",
+            "description": "Página de facturas con conteos",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "data",
-                    "nextCursor"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Factura"
-                      }
-                    },
-                    "nextCursor": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    }
-                  }
+                  "$ref": "#/components/schemas/PaginaFacturas"
                 }
               }
             }
@@ -30929,6 +31021,7 @@
       "get": {
         "operationId": "facturasVer",
         "summary": "Ver factura con sus líneas",
+        "description": "Con acciones[] (qué puede hacer quien la ve: permitida y, si no, motivo con codigo y texto; lo que su rol no permite no aparece), anulable_hasta (plazo de anulación en la SAT), nota_hasta (ventana de notas de crédito) y documento (lo que sale al imprimir o enviar).",
         "tags": [
           "facturacion"
         ],
@@ -31000,8 +31093,8 @@
     "/api/v1/facturas/{id}/anular": {
       "post": {
         "operationId": "facturasAnular",
-        "summary": "Anular factura (asiento de reverso)",
-        "description": "Revierte su asiento (y el de sus moras pendientes), emite factura.anulada y re-evalúa el servicio. 409 factura_con_pagos si tiene pagos aplicados (anula primero el pago), factura_con_notas_credito si tiene notas de crédito (acredita el resto con otra nota) o factura_anulada si ya lo estaba. FEL: con DTE certificado exige además el permiso fel.anular; dentro del plazo (dte_anulacion_plazo) el DTE queda anulacion_pendiente (fel_estado) y la factura se anula cuando el certificador lo confirma; fuera de plazo 422 anulacion_fuera_de_plazo (emite una nota de crédito). 409 anulacion_en_proceso, dte_en_proceso.",
+        "summary": "Anular factura (asiento de reverso), resolviendo sus pagos en el mismo paso",
+        "description": "Revierte su asiento (y el de sus moras pendientes), emite factura.anulada y re-evalúa el servicio, todo en una transacción. Pagos aplicados (tablero PlanFacturaAnular): pagos.modo = saldo_a_favor (exige pagos.desaplicar), otra_factura con factura_destino_id (exige pagos.reasignar; hasta su saldo, lo demás a favor) o anular_pago (exige pagos.anular; sus otras facturas vuelven a deber); cada movimiento emite pago.reasignado o pago.anulado. Sin pagos.modo y con pagos: 409 factura_con_pagos. 409 factura_con_notas_credito, factura_anulada, factura_castigada, factura_con_ndeb, anulacion_en_proceso, dte_en_proceso; 422 factura_destino_invalida, factura_destino_requerida, monto_mayor_al_saldo_destino, pago_de_tercero, pago_con_retencion, pago_caja_sin_factura. FEL: con DTE certificado dentro del plazo exige fel.anular y el DTE queda anulacion_pendiente (la factura se anula cuando el certificador confirma); fuera de plazo, nota_credito: true (exige facturas.nota_credito) emite una nota de crédito por todo su saldo; sin ella 422 anulacion_fuera_de_plazo; fuera de la ventana de notas 422 nota_fuera_de_plazo. La respuesta trae anulacion: el resumen (pagos, facturas, SAT, servicio, cliente y asientos).",
         "tags": [
           "facturacion"
         ],
@@ -31046,6 +31139,34 @@
                     "type": "string",
                     "minLength": 3,
                     "maxLength": 500
+                  },
+                  "pagos": {
+                    "type": "object",
+                    "properties": {
+                      "modo": {
+                        "type": "string",
+                        "enum": [
+                          "saldo_a_favor",
+                          "otra_factura",
+                          "anular_pago"
+                        ],
+                        "description": "saldo_a_favor (recomendado: la caja no cambia; exige pagos.desaplicar), otra_factura (a factura_destino_id del mismo cliente y empresa hasta su saldo, lo demás a favor; exige pagos.reasignar) o anular_pago (devuelve el dinero; exige pagos.anular)"
+                      },
+                      "factura_destino_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Solo con otra_factura"
+                      }
+                    },
+                    "required": [
+                      "modo"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Qué hacer con los pagos aplicados; obligatorio si los tiene (si no, 409 factura_con_pagos)"
+                  },
+                  "nota_credito": {
+                    "description": "Fuera del plazo de anulación de la SAT: anular con una nota de crédito por el total (exige facturas.nota_credito). Sin ella, 422 anulacion_fuera_de_plazo",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -31058,11 +31179,11 @@
         },
         "responses": {
           "200": {
-            "description": "Factura anulada (o con su DTE en anulación)",
+            "description": "Factura anulada (o con su DTE en anulación, o acreditada) y el resumen",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Factura"
+                  "$ref": "#/components/schemas/FacturaAnulada"
                 }
               }
             }
@@ -31099,6 +31220,136 @@
           },
           "409": {
             "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "facturas.anular",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/facturas/{id}/anular/simular": {
+      "post": {
+        "operationId": "facturasAnularSimular",
+        "summary": "Simular la anulación: el resumen del paso «Revisar» sin cambiar nada",
+        "description": "Corre la anulación real en una transacción que se revierte: mismo resumen (anulacion) que POST /facturas/:id/anular, la factura como quedaría, los pagos aplicados y los modos con su permiso. Sin pagos.modo y con pagos, simula el primero permitido (saldo_a_favor primero). Responde los mismos 403, 409 y 422 que la anulación (con su type).",
+        "tags": [
+          "facturacion"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500,
+                    "description": "Por defecto «simulación»"
+                  },
+                  "pagos": {
+                    "type": "object",
+                    "properties": {
+                      "modo": {
+                        "type": "string",
+                        "enum": [
+                          "saldo_a_favor",
+                          "otra_factura",
+                          "anular_pago"
+                        ],
+                        "description": "saldo_a_favor (recomendado: la caja no cambia; exige pagos.desaplicar), otra_factura (a factura_destino_id del mismo cliente y empresa hasta su saldo, lo demás a favor; exige pagos.reasignar) o anular_pago (devuelve el dinero; exige pagos.anular)"
+                      },
+                      "factura_destino_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Solo con otra_factura"
+                      }
+                    },
+                    "required": [
+                      "modo"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Qué hacer con los pagos aplicados; obligatorio si los tiene (si no, 409 factura_con_pagos)"
+                  },
+                  "nota_credito": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Simulación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulacionAnulacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso facturas.anular; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31223,6 +31474,141 @@
           }
         },
         "x-permiso": "fel.certificar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/facturas/{id}/enviar": {
+      "post": {
+        "operationId": "facturasEnviar",
+        "summary": "Enviar al cliente la factura, el aviso de cobro o el recibo (correo)",
+        "description": "Manda el PDF de GET /facturas/:id/pdf al correo del cliente (o al correo pedido) por el SMTP de notificaciones de la empresa. whatsapp responde no_disponible: la mensajería de Iris aún no manda documentos, y el correo sale igual. 409 no aplica: 422 factura_anulada (solo se imprime), factura_rechazada_sat y factura_certificando (hasta que se certifique), envio_fallido si ningún canal salió (errors[] por canal).",
+        "tags": [
+          "facturacion"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "canales": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "correo",
+                        "whatsapp"
+                      ]
+                    },
+                    "minItems": 1,
+                    "description": "Por defecto correo. whatsapp responde no_disponible (Iris aún no manda documentos)"
+                  },
+                  "correo": {
+                    "type": "string",
+                    "format": "email",
+                    "description": "Otro correo; por defecto el del cliente"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado por canal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvioFactura"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso facturas.enviar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "facturas.enviar",
         "x-implementado": true
       }
     },
@@ -31384,6 +31770,80 @@
           }
         },
         "x-permiso": "facturas.nota_credito",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/facturas/{id}/pdf": {
+      "get": {
+        "operationId": "facturasPdf",
+        "summary": "PDF de la factura: el de la SAT, el aviso de cobro o el recibo de pago",
+        "description": "Un solo PDF para imprimir y enviar (tablero PlanFacturaAcciones). Certificada: el PDF del certificador (o una representación con serie, número y autorización si no lo devolvió). Cobrada en caja sin factura: «Recibo de pago #N · No es factura». Aviso sin DTE: «Aviso de cobro». Anulada: con el sello «ANULADA». La cabecera X-Documento dice cuál (factura_sat, recibo, aviso_cobro, factura).",
+        "tags": [
+          "facturacion"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso facturas.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "facturas.ver",
         "x-implementado": true
       }
     },
@@ -42828,6 +43288,7 @@
       "post": {
         "operationId": "smartoltOmitidosAgregar",
         "summary": "«Omitir siempre» un elemento de SmartOLT (idempotente)",
+        "description": "La lectura deja de sugerirlo y lo cuenta en `ocultos`. No cambia la `huella`: la lectura y el borrador siguen valiendo, así que el panel lo mueve a `ocultos` sin volver a leer SmartOLT; traer o simular con ese elemento elegido responde 422 (ya está oculto).",
         "tags": [
           "integraciones"
         ],
@@ -42955,6 +43416,7 @@
       "delete": {
         "operationId": "smartoltOmitidosQuitar",
         "summary": "«Volver a sugerir» un elemento omitido siempre (`?tipo=&smartolt_id=`)",
+        "description": "No cambia la `huella`: el elemento vuelve a la lectura que el panel ya tiene (con su `recomendado`, que no depende de los ocultos) sin leer SmartOLT otra vez.",
         "tags": [
           "integraciones"
         ],
@@ -44139,8 +44601,8 @@
     "/api/v1/integraciones/smartolt/traidas/{id}/reintentar": {
       "post": {
         "operationId": "smartoltTraidasReintentar",
-        "summary": "Reintentar solo lo que falló (opcional: otro nombre para lo que chocó)",
-        "description": "`202`; `409 traida_en_curso`, `traida_ya_deshecha` o `nada_que_reintentar`.",
+        "summary": "Reintentar lo que falló, todo o solo los elementos elegidos (opcional: otro nombre para lo que chocó)",
+        "description": "Sin `elementos`, todo lo fallido («Reintentar lo que falló»); con `elementos` (ids de `fallido[].elemento_id`), solo esos (el «Reintentar» de cada fila): lo demás fallido se queda como está. `cambios` solo de los que se reintentan. `202`; 422 si un elemento no es de la traída o no falló; `409 traida_en_curso`, `traida_ya_deshecha` o `nada_que_reintentar`.",
         "tags": [
           "integraciones"
         ],
@@ -44181,6 +44643,17 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "elementos": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "minItems": 1,
+                    "maxItems": 2000,
+                    "uniqueItems": true,
+                    "description": "Ids de `fallido[].elemento_id` a reintentar (el «Reintentar» de una fila). Sin él, todo lo fallido"
+                  },
                   "cambios": {
                     "type": "array",
                     "items": {
@@ -69327,6 +69800,290 @@
         "x-implementado": true
       }
     },
+    "/api/v1/pagos/{id}/desaplicar": {
+      "post": {
+        "operationId": "pagosDesaplicar",
+        "summary": "Sacar una parte de un pago de una factura al saldo a favor del cliente",
+        "description": "Fila negativa en las aplicaciones del pago (nunca UPDATE), asiento CxC / Anticipos con origen en el pago y evento pago.reasignado. El saldo a favor se aplica enseguida a las otras facturas con saldo del cliente en la empresa (nunca a la misma). Un saldo a favor no puede quedar mientras la factura sigue debiendo: 409 saldo_a_favor_con_deuda (usa POST /pagos/:id/reasignar, o anula la factura con pagos.modo = saldo_a_favor). Re-evalúa los servicios. 422 pago_no_registrado, pago_de_tercero, pago_con_retencion, monto_mayor_al_aplicado; 409 factura_castigada.",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "factura_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Factura de la que sale el pago"
+                  },
+                  "monto": {
+                    "type": "string",
+                    "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+                    "description": "Por defecto todo lo que el pago le aplicó",
+                    "examples": [
+                      "150.00"
+                    ]
+                  },
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "factura_id",
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Movimiento del pago",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovimientoPago"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.desaplicar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.desaplicar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/pagos/{id}/reasignar": {
+      "post": {
+        "operationId": "pagosReasignar",
+        "summary": "Pasar una parte de un pago a otra factura del mismo cliente y empresa",
+        "description": "Sale de factura_id (fila negativa) y entra a factura_destino_id: asientos CxC / Anticipos y Anticipos / CxC con origen en el pago, evento pago.reasignado (el aviso destino cubierto se certifica) y re-evaluación de los dos servicios. Por defecto mueve lo aplicado o, si es menos, el saldo de la destino. 422 factura_destino_invalida, monto_mayor_al_saldo_destino, monto_mayor_al_aplicado, pago_de_tercero, pago_con_retencion, pago_caja_sin_factura, pago_mixto_fiscal; 409 anulacion_en_proceso, factura_castigada.",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "factura_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Factura de la que sale el pago"
+                  },
+                  "factura_destino_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Factura del mismo cliente y empresa que recibe el pago"
+                  },
+                  "monto": {
+                    "type": "string",
+                    "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+                    "description": "Por defecto lo aplicado o, si es menos, el saldo de la destino",
+                    "examples": [
+                      "150.00"
+                    ]
+                  },
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "factura_id",
+                  "factura_destino_id",
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Movimiento del pago",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovimientoPago"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.reasignar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.reasignar",
+        "x-implementado": true
+      }
+    },
     "/api/v1/pagos/{id}/recibo": {
       "get": {
         "operationId": "pagosRecibo",
@@ -92691,6 +93448,7 @@
                         "facturas.emitir_cargo_unico",
                         "facturas.emitir_periodo_anterior",
                         "facturas.emitir_periodos",
+                        "facturas.enviar",
                         "facturas.generar",
                         "facturas.leer_origen_iris",
                         "facturas.nota_credito",
@@ -92795,6 +93553,8 @@
                         "olts.eliminar",
                         "pagos.anular",
                         "pagos.cerrar_diferencia",
+                        "pagos.desaplicar",
+                        "pagos.reasignar",
                         "pagos.registrar",
                         "pagos.ver",
                         "panel_financiero.configurar",
@@ -93195,6 +93955,7 @@
                         "facturas.emitir_cargo_unico",
                         "facturas.emitir_periodo_anterior",
                         "facturas.emitir_periodos",
+                        "facturas.enviar",
                         "facturas.generar",
                         "facturas.leer_origen_iris",
                         "facturas.nota_credito",
@@ -93299,6 +94060,8 @@
                         "olts.eliminar",
                         "pagos.anular",
                         "pagos.cerrar_diferencia",
+                        "pagos.desaplicar",
+                        "pagos.reasignar",
                         "pagos.registrar",
                         "pagos.ver",
                         "panel_financiero.configurar",
@@ -95498,6 +96261,79 @@
           }
         },
         "x-permiso": "routers.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/routers/{id}/interfaces": {
+      "get": {
+        "operationId": "routersInterfacesLeer",
+        "summary": "Interfaces del router, leídas ahora por su API REST (desplegable «Interfaz» de una VLAN nueva)",
+        "description": "Un solo `GET /rest/interface` al router (no escribe nada), con su fila en `audit.red` (`operacion: interfaces_router`). Sin objetos dinámicos (sesiones `<pppoe-…>`), ordenadas por nombre. Router sin credenciales de la API REST o que no responde: `502 router_no_responde`. Mismo permiso que descubrir la red de acceso (`red_acceso.descubrir`: leer del router, no escribe).",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Interfaces del router",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterfacesRouter"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso red_acceso.descubrir",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "red_acceso.descubrir",
         "x-implementado": true
       }
     },
@@ -110535,6 +111371,7 @@
                             "facturas.emitir_cargo_unico",
                             "facturas.emitir_periodo_anterior",
                             "facturas.emitir_periodos",
+                            "facturas.enviar",
                             "facturas.generar",
                             "facturas.leer_origen_iris",
                             "facturas.nota_credito",
@@ -110639,6 +111476,8 @@
                             "olts.eliminar",
                             "pagos.anular",
                             "pagos.cerrar_diferencia",
+                            "pagos.desaplicar",
+                            "pagos.reasignar",
                             "pagos.registrar",
                             "pagos.ver",
                             "panel_financiero.configurar",
@@ -112959,6 +113798,77 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "AccionFactura": {
+        "type": "object",
+        "required": [
+          "accion",
+          "grupo",
+          "permiso",
+          "permitida",
+          "motivo",
+          "detalle"
+        ],
+        "properties": {
+          "accion": {
+            "type": "string",
+            "enum": [
+              "cobrar",
+              "imprimir",
+              "enviar",
+              "reintentar_sat",
+              "certificar",
+              "nota_credito",
+              "sustituir",
+              "anular",
+              "descargar_xml",
+              "historial"
+            ]
+          },
+          "grupo": {
+            "type": "string",
+            "enum": [
+              "principal",
+              "corregir",
+              "documento",
+              "cuidado"
+            ],
+            "description": "principal (barra), corregir, documento y cuidado (menú «Más»)"
+          },
+          "permiso": {
+            "type": "string",
+            "description": "Permiso que la habilita (el usuario lo tiene)"
+          },
+          "permitida": {
+            "type": "boolean"
+          },
+          "motivo": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "codigo",
+              "texto"
+            ],
+            "properties": {
+              "codigo": {
+                "type": "string"
+              },
+              "texto": {
+                "type": "string"
+              }
+            },
+            "description": "Por qué no se puede (null si se puede): codigo estable y texto para la persona"
+          },
+          "detalle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Si se puede: aclaración («hasta el 31 ene 2027»)"
           }
         }
       },
@@ -124602,6 +125512,148 @@
           }
         }
       },
+      "ConfiguracionEmpresa": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "nombre",
+          "lista_para_facturar",
+          "completas",
+          "total",
+          "secciones",
+          "agente_retencion_iva"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "lista_para_facturar": {
+            "type": "boolean",
+            "description": "Ninguna sección que bloquea (datos, régimen y, con FEL, frases, establecimientos y FEL) falta"
+          },
+          "completas": {
+            "type": "integer",
+            "description": "Secciones completas («7 de 8»)"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "secciones": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "seccion",
+                "titulo",
+                "estado",
+                "bloquea",
+                "resumen",
+                "faltan"
+              ],
+              "properties": {
+                "seccion": {
+                  "type": "string",
+                  "enum": [
+                    "datos_marca",
+                    "contacto_pago",
+                    "regimen_impuestos",
+                    "frases",
+                    "establecimientos",
+                    "factura_electronica",
+                    "cuentas_bancarias",
+                    "cajas"
+                  ]
+                },
+                "titulo": {
+                  "type": "string"
+                },
+                "estado": {
+                  "type": "string",
+                  "enum": [
+                    "completa",
+                    "falta",
+                    "opcional"
+                  ]
+                },
+                "bloquea": {
+                  "type": "boolean",
+                  "description": "Falta e impide facturar"
+                },
+                "resumen": {
+                  "type": "string"
+                },
+                "faltan": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "campo",
+                      "texto"
+                    ],
+                    "properties": {
+                      "campo": {
+                        "type": "string"
+                      },
+                      "texto": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "agente_retencion_iva": {
+            "type": "object",
+            "required": [
+              "activo",
+              "vigente_desde",
+              "resolucion"
+            ],
+            "properties": {
+              "activo": {
+                "type": "boolean"
+              },
+              "vigente_desde": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "resolucion": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "numero",
+                  "fecha"
+                ],
+                "properties": {
+                  "numero": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "fecha": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "ConfiguracionFacturacion": {
         "type": "object",
         "required": [
@@ -125159,6 +126211,7 @@
           "lectura_id",
           "huella",
           "leido_en",
+          "leido_por",
           "llamadas",
           "instancia",
           "empresa_id",
@@ -125183,11 +126236,34 @@
           },
           "huella": {
             "type": "string",
-            "description": "Se manda igual a traer y simular; si algo cambió: 409 `smartolt_cambio`"
+            "description": "Se manda igual a traer y simular; si algo cambió en SmartOLT o en Argos: 409 `smartolt_cambio`. No cuenta los ocultos: «Omitir siempre» y «Volver a sugerir» no la cambian (la traída a medias sigue valiendo sin leer SmartOLT otra vez)"
           },
           "leido_en": {
             "type": "string",
             "format": "date-time"
+          },
+          "leido_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "description": "Quién pidió la lectura (para «Hoy 09:12 · Ana Castillo»); null si la leyó el sistema"
           },
           "llamadas": {
             "type": "integer",
@@ -133048,6 +134124,75 @@
           }
         }
       },
+      "EnvioFactura": {
+        "type": "object",
+        "required": [
+          "factura_id",
+          "documento",
+          "enviado",
+          "canales"
+        ],
+        "properties": {
+          "factura_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "documento": {
+            "type": "string",
+            "enum": [
+              "factura_sat",
+              "aviso_cobro",
+              "recibo",
+              "factura"
+            ]
+          },
+          "enviado": {
+            "type": "boolean"
+          },
+          "canales": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "canal",
+                "estado",
+                "destino",
+                "detalle"
+              ],
+              "properties": {
+                "canal": {
+                  "type": "string",
+                  "enum": [
+                    "correo",
+                    "whatsapp"
+                  ]
+                },
+                "estado": {
+                  "type": "string",
+                  "enum": [
+                    "enviado",
+                    "no_disponible",
+                    "sin_destino",
+                    "fallido"
+                  ]
+                },
+                "destino": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "detalle": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
       "EnvioHorus": {
         "type": "object",
         "required": [
@@ -136282,6 +137427,291 @@
           }
         }
       },
+      "FacturaAnulada": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Factura"
+          },
+          {
+            "type": "object",
+            "required": [
+              "anulacion"
+            ],
+            "properties": {
+              "anulacion": {
+                "type": "object",
+                "required": [
+                  "factura_id",
+                  "motivo",
+                  "pagos",
+                  "facturas",
+                  "sat",
+                  "servicio",
+                  "cliente",
+                  "asientos"
+                ],
+                "properties": {
+                  "factura_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "motivo": {
+                    "type": "string"
+                  },
+                  "pagos": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "pago_id",
+                        "metodo",
+                        "monto_pago",
+                        "aplicado",
+                        "modo",
+                        "a_factura",
+                        "a_saldo_a_favor",
+                        "pago_anulado"
+                      ],
+                      "properties": {
+                        "pago_id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "metodo": {
+                          "type": "string"
+                        },
+                        "monto_pago": {
+                          "$ref": "#/components/schemas/Dinero"
+                        },
+                        "aplicado": {
+                          "$ref": "#/components/schemas/Dinero",
+                          "description": "Lo que tenía aplicado a la factura y sus moras"
+                        },
+                        "modo": {
+                          "type": "string",
+                          "enum": [
+                            "saldo_a_favor",
+                            "otra_factura",
+                            "anular_pago"
+                          ]
+                        },
+                        "a_factura": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "required": [
+                            "factura_id",
+                            "monto"
+                          ],
+                          "properties": {
+                            "factura_id": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "monto": {
+                              "$ref": "#/components/schemas/Dinero"
+                            }
+                          }
+                        },
+                        "a_saldo_a_favor": {
+                          "$ref": "#/components/schemas/Dinero"
+                        },
+                        "pago_anulado": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "description": "Qué pasa con cada pago (vacío si no tenía)"
+                  },
+                  "facturas": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "factura_id",
+                        "estado_antes",
+                        "estado_despues",
+                        "saldo_antes",
+                        "saldo_despues"
+                      ],
+                      "properties": {
+                        "factura_id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "estado_antes": {
+                          "type": "string"
+                        },
+                        "estado_despues": {
+                          "type": "string"
+                        },
+                        "saldo_antes": {
+                          "$ref": "#/components/schemas/Dinero"
+                        },
+                        "saldo_despues": {
+                          "$ref": "#/components/schemas/Dinero"
+                        }
+                      }
+                    },
+                    "description": "Facturas del cliente en la empresa que cambian de estado o de saldo"
+                  },
+                  "sat": {
+                    "type": "object",
+                    "required": [
+                      "camino",
+                      "resultado",
+                      "dte_id",
+                      "anulable_hasta",
+                      "nota_hasta",
+                      "nota_credito"
+                    ],
+                    "properties": {
+                      "camino": {
+                        "type": "string",
+                        "enum": [
+                          "sin_dte",
+                          "descartar_dte",
+                          "anulacion_sat",
+                          "nota_credito"
+                        ],
+                        "description": "sin_dte (no está en la SAT), descartar_dte (DTE en cola que no sale), anulacion_sat (se pide al certificador: dos pasos) o nota_credito (fuera de plazo: NCRE por el total)"
+                      },
+                      "resultado": {
+                        "type": "string",
+                        "enum": [
+                          "anulada",
+                          "esperando_confirmacion",
+                          "acreditada"
+                        ]
+                      },
+                      "dte_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1
+                      },
+                      "anulable_hasta": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date"
+                      },
+                      "nota_hasta": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date"
+                      },
+                      "nota_credito": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "required": [
+                          "id",
+                          "monto"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "monto": {
+                            "$ref": "#/components/schemas/Dinero"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "servicio": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "required": [
+                      "servicio_id",
+                      "de",
+                      "a",
+                      "cambiado"
+                    ],
+                    "properties": {
+                      "servicio_id": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "de": {
+                        "type": "string"
+                      },
+                      "a": {
+                        "type": "string"
+                      },
+                      "cambiado": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "cliente": {
+                    "type": "object",
+                    "required": [
+                      "cliente_id",
+                      "saldo_antes",
+                      "saldo_despues",
+                      "saldo_a_favor_antes",
+                      "saldo_a_favor_despues"
+                    ],
+                    "properties": {
+                      "cliente_id": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "saldo_antes": {
+                        "$ref": "#/components/schemas/Dinero"
+                      },
+                      "saldo_despues": {
+                        "$ref": "#/components/schemas/Dinero"
+                      },
+                      "saldo_a_favor_antes": {
+                        "$ref": "#/components/schemas/Dinero"
+                      },
+                      "saldo_a_favor_despues": {
+                        "$ref": "#/components/schemas/Dinero"
+                      }
+                    }
+                  },
+                  "asientos": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "origen_tipo",
+                        "descripcion"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "origen_tipo": {
+                          "type": "string"
+                        },
+                        "descripcion": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "description": "Asientos que deja (en la simulación, los que dejaría; sus ids no existen)"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
       "FacturaAsiento": {
         "type": "object",
         "required": [
@@ -136447,6 +137877,39 @@
                   }
                 ],
                 "description": "Tope vigente de la empresa para POST /pagos/:id/cerrar-diferencia (diferencia_cobro_tope); null sin localización"
+              },
+              "acciones": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AccionFactura"
+                },
+                "description": "Solo en GET /facturas/:id: qué puede hacer quien la ve y por qué no (tablero PlanFacturaAcciones). Lo que su rol no permite no aparece"
+              },
+              "anulable_hasta": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date",
+                "description": "Solo en GET /facturas/:id: último día para anular el DTE en la SAT (null sin DTE certificado)"
+              },
+              "nota_hasta": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date",
+                "description": "Solo en GET /facturas/:id: último día de la ventana de notas de crédito (null sin DTE certificado)"
+              },
+              "documento": {
+                "type": "string",
+                "enum": [
+                  "factura_sat",
+                  "aviso_cobro",
+                  "recibo",
+                  "factura"
+                ],
+                "description": "Solo en GET /facturas/:id: lo que sale al imprimir o enviar (GET /facturas/:id/pdf): factura_sat, aviso_cobro, recibo o factura"
               }
             }
           }
@@ -140124,6 +141587,57 @@
           }
         }
       },
+      "InterfacesRouter": {
+        "type": "object",
+        "required": [
+          "router_id",
+          "interfaces"
+        ],
+        "properties": {
+          "router_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "nombre",
+                "tipo",
+                "deshabilitada",
+                "activa",
+                "comentario"
+              ],
+              "properties": {
+                "nombre": {
+                  "type": "string"
+                },
+                "tipo": {
+                  "type": "string",
+                  "description": "Tipo de RouterOS: `ether`, `sfp`, `vlan`, `bridge`, `bond`…"
+                },
+                "deshabilitada": {
+                  "type": "boolean"
+                },
+                "activa": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "`running` de RouterOS; null si no lo dice"
+                },
+                "comentario": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
       "InventarioValorizado": {
         "type": "object",
         "required": [
@@ -143050,6 +144564,140 @@
           }
         }
       },
+      "MovimientoPago": {
+        "type": "object",
+        "required": [
+          "reasignacion",
+          "aplicado_a",
+          "saldo_a_favor",
+          "pago",
+          "servicios"
+        ],
+        "properties": {
+          "reasignacion": {
+            "type": "object",
+            "required": [
+              "reasignacion_id",
+              "pago_id",
+              "empresa_id",
+              "cliente_id",
+              "factura_origen_id",
+              "destino",
+              "factura_destino_id",
+              "monto",
+              "servicios"
+            ],
+            "properties": {
+              "reasignacion_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "pago_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "empresa_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "cliente_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "factura_origen_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "destino": {
+                "type": "string",
+                "enum": [
+                  "saldo_a_favor",
+                  "factura"
+                ]
+              },
+              "factura_destino_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "monto": {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              "servicios": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "aplicado_a": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "factura_id",
+                "monto",
+                "estado"
+              ],
+              "properties": {
+                "factura_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "monto": {
+                  "$ref": "#/components/schemas/Dinero"
+                },
+                "estado": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Otras facturas que recibieron el saldo a favor (desaplicar)"
+          },
+          "saldo_a_favor": {
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Saldo a favor que le queda al cliente en la empresa"
+          },
+          "pago": {
+            "$ref": "#/components/schemas/Pago"
+          },
+          "servicios": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "servicio_id",
+                "estado",
+                "de",
+                "cambiado",
+                "motivo"
+              ],
+              "properties": {
+                "servicio_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "estado": {
+                  "type": "string"
+                },
+                "de": {
+                  "type": "string"
+                },
+                "cambiado": {
+                  "type": "boolean"
+                },
+                "motivo": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
       "MovimientoPuntos": {
         "type": "object",
         "required": [
@@ -143538,6 +145186,7 @@
           "facturas.emitir_cargo_unico",
           "facturas.emitir_periodo_anterior",
           "facturas.emitir_periodos",
+          "facturas.enviar",
           "facturas.generar",
           "facturas.leer_origen_iris",
           "facturas.nota_credito",
@@ -143642,6 +145291,8 @@
           "olts.eliminar",
           "pagos.anular",
           "pagos.cerrar_diferencia",
+          "pagos.desaplicar",
+          "pagos.reasignar",
           "pagos.registrar",
           "pagos.ver",
           "panel_financiero.configurar",
@@ -143934,6 +145585,7 @@
           "Emitir una factura manual de cargo único (instalación, equipo, visita técnica…) desde el catálogo de conceptos",
           "Emitir a mano un periodo anterior al inicio del servicio (hasta 24) o a su facturar_desde, con motivo (junto con facturas.emitir_periodos)",
           "Emitir a mano facturas de periodos de un servicio: pago por adelantado (hasta 12 periodos futuros) o periodos que el cron no emitió",
+          "Enviar la factura, el aviso de cobro o el recibo al cliente (correo; WhatsApp por Iris cuando lo admita)",
           "Generar facturas",
           "Leer una factura de origen Iris por su número o su DTE, sin pagos ni datos del cliente (solo el token de Iris, contrato Iris 0.14.3 §3)",
           "Emitir notas de crédito (parcial o total) sobre el saldo de una factura",
@@ -144038,6 +145690,8 @@
           "Eliminar una OLT sin VLAN asignadas",
           "Anular pagos",
           "Cerrar el saldo pequeño que deja un pago (hasta diferencia_cobro_tope)",
+          "Sacar una parte de un pago de una factura y dejarla como saldo a favor del cliente (también al anular una factura pagada)",
+          "Pasar una parte de un pago a otra factura del mismo cliente y empresa",
           "Registrar pagos",
           "Ver pagos",
           "Cambiar los ajustes del panel financiero de la empresa (días de suspensión para contar una baja y aviso de pequeño contribuyente)",
@@ -145557,6 +147211,63 @@
           },
           "resumen": {
             "$ref": "#/components/schemas/ResumenComprobantes"
+          }
+        }
+      },
+      "PaginaFacturas": {
+        "type": "object",
+        "required": [
+          "data",
+          "nextCursor",
+          "conteos"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Factura"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conteos": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "todas",
+              "pendientes",
+              "vencidas",
+              "pagadas",
+              "sat_por_resolver",
+              "anuladas"
+            ],
+            "properties": {
+              "todas": {
+                "type": "integer"
+              },
+              "pendientes": {
+                "type": "integer"
+              },
+              "vencidas": {
+                "type": "integer"
+              },
+              "pagadas": {
+                "type": "integer"
+              },
+              "sat_por_resolver": {
+                "type": "integer"
+              },
+              "anuladas": {
+                "type": "integer"
+              }
+            },
+            "description": "Facturas por pestaña con los demás filtros (sin estado, pestana ni sat); solo en la primera página (null con cursor)"
           }
         }
       },
@@ -162826,6 +164537,7 @@
               "facturas.emitir_cargo_unico",
               "facturas.emitir_periodo_anterior",
               "facturas.emitir_periodos",
+              "facturas.enviar",
               "facturas.generar",
               "facturas.leer_origen_iris",
               "facturas.nota_credito",
@@ -162930,6 +164642,8 @@
               "olts.eliminar",
               "pagos.anular",
               "pagos.cerrar_diferencia",
+              "pagos.desaplicar",
+              "pagos.reasignar",
               "pagos.registrar",
               "pagos.ver",
               "panel_financiero.configurar",
@@ -163113,6 +164827,7 @@
               "egresos.registrar",
               "facturas.emitir_cargo_unico",
               "facturas.emitir_periodos",
+              "facturas.enviar",
               "facturas.ver",
               "fel.ver",
               "gestiones_cobro.adjuntar",
@@ -163384,6 +165099,7 @@
               "facturas.emitir_cargo_unico",
               "facturas.emitir_periodo_anterior",
               "facturas.emitir_periodos",
+              "facturas.enviar",
               "facturas.generar",
               "facturas.nota_credito",
               "facturas.sustituir",
@@ -163436,6 +165152,8 @@
               "libros.ver",
               "pagos.anular",
               "pagos.cerrar_diferencia",
+              "pagos.desaplicar",
+              "pagos.reasignar",
               "pagos.registrar",
               "pagos.ver",
               "panel_financiero.configurar",
@@ -165100,6 +166818,365 @@
             ],
             "format": "date-time",
             "description": "Tope absoluto: login + `PANEL_SESION_MAXIMA_H`; ahí la sesión vence aunque se use"
+          }
+        }
+      },
+      "SimulacionAnulacion": {
+        "type": "object",
+        "required": [
+          "simulacion",
+          "factura",
+          "anulacion",
+          "pagos_aplicados",
+          "modos"
+        ],
+        "properties": {
+          "simulacion": {
+            "type": "boolean",
+            "const": true
+          },
+          "factura": {
+            "$ref": "#/components/schemas/Factura",
+            "description": "Cómo quedaría la factura"
+          },
+          "anulacion": {
+            "type": "object",
+            "required": [
+              "factura_id",
+              "motivo",
+              "pagos",
+              "facturas",
+              "sat",
+              "servicio",
+              "cliente",
+              "asientos"
+            ],
+            "properties": {
+              "factura_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "motivo": {
+                "type": "string"
+              },
+              "pagos": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "pago_id",
+                    "metodo",
+                    "monto_pago",
+                    "aplicado",
+                    "modo",
+                    "a_factura",
+                    "a_saldo_a_favor",
+                    "pago_anulado"
+                  ],
+                  "properties": {
+                    "pago_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "metodo": {
+                      "type": "string"
+                    },
+                    "monto_pago": {
+                      "$ref": "#/components/schemas/Dinero"
+                    },
+                    "aplicado": {
+                      "$ref": "#/components/schemas/Dinero",
+                      "description": "Lo que tenía aplicado a la factura y sus moras"
+                    },
+                    "modo": {
+                      "type": "string",
+                      "enum": [
+                        "saldo_a_favor",
+                        "otra_factura",
+                        "anular_pago"
+                      ]
+                    },
+                    "a_factura": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "required": [
+                        "factura_id",
+                        "monto"
+                      ],
+                      "properties": {
+                        "factura_id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "monto": {
+                          "$ref": "#/components/schemas/Dinero"
+                        }
+                      }
+                    },
+                    "a_saldo_a_favor": {
+                      "$ref": "#/components/schemas/Dinero"
+                    },
+                    "pago_anulado": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "description": "Qué pasa con cada pago (vacío si no tenía)"
+              },
+              "facturas": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "factura_id",
+                    "estado_antes",
+                    "estado_despues",
+                    "saldo_antes",
+                    "saldo_despues"
+                  ],
+                  "properties": {
+                    "factura_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "estado_antes": {
+                      "type": "string"
+                    },
+                    "estado_despues": {
+                      "type": "string"
+                    },
+                    "saldo_antes": {
+                      "$ref": "#/components/schemas/Dinero"
+                    },
+                    "saldo_despues": {
+                      "$ref": "#/components/schemas/Dinero"
+                    }
+                  }
+                },
+                "description": "Facturas del cliente en la empresa que cambian de estado o de saldo"
+              },
+              "sat": {
+                "type": "object",
+                "required": [
+                  "camino",
+                  "resultado",
+                  "dte_id",
+                  "anulable_hasta",
+                  "nota_hasta",
+                  "nota_credito"
+                ],
+                "properties": {
+                  "camino": {
+                    "type": "string",
+                    "enum": [
+                      "sin_dte",
+                      "descartar_dte",
+                      "anulacion_sat",
+                      "nota_credito"
+                    ],
+                    "description": "sin_dte (no está en la SAT), descartar_dte (DTE en cola que no sale), anulacion_sat (se pide al certificador: dos pasos) o nota_credito (fuera de plazo: NCRE por el total)"
+                  },
+                  "resultado": {
+                    "type": "string",
+                    "enum": [
+                      "anulada",
+                      "esperando_confirmacion",
+                      "acreditada"
+                    ]
+                  },
+                  "dte_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
+                  },
+                  "anulable_hasta": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  },
+                  "nota_hasta": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  },
+                  "nota_credito": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "required": [
+                      "id",
+                      "monto"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "monto": {
+                        "$ref": "#/components/schemas/Dinero"
+                      }
+                    }
+                  }
+                }
+              },
+              "servicio": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "servicio_id",
+                  "de",
+                  "a",
+                  "cambiado"
+                ],
+                "properties": {
+                  "servicio_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "de": {
+                    "type": "string"
+                  },
+                  "a": {
+                    "type": "string"
+                  },
+                  "cambiado": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "cliente": {
+                "type": "object",
+                "required": [
+                  "cliente_id",
+                  "saldo_antes",
+                  "saldo_despues",
+                  "saldo_a_favor_antes",
+                  "saldo_a_favor_despues"
+                ],
+                "properties": {
+                  "cliente_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "saldo_antes": {
+                    "$ref": "#/components/schemas/Dinero"
+                  },
+                  "saldo_despues": {
+                    "$ref": "#/components/schemas/Dinero"
+                  },
+                  "saldo_a_favor_antes": {
+                    "$ref": "#/components/schemas/Dinero"
+                  },
+                  "saldo_a_favor_despues": {
+                    "$ref": "#/components/schemas/Dinero"
+                  }
+                }
+              },
+              "asientos": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "origen_tipo",
+                    "descripcion"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "origen_tipo": {
+                      "type": "string"
+                    },
+                    "descripcion": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "description": "Asientos que deja (en la simulación, los que dejaría; sus ids no existen)"
+              }
+            }
+          },
+          "pagos_aplicados": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "pago_id",
+                "factura_id",
+                "monto",
+                "pago_monto",
+                "metodo",
+                "cliente_id"
+              ],
+              "properties": {
+                "pago_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "factura_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "monto": {
+                  "$ref": "#/components/schemas/Dinero"
+                },
+                "pago_monto": {
+                  "$ref": "#/components/schemas/Dinero"
+                },
+                "metodo": {
+                  "type": "string"
+                },
+                "cliente_id": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "description": "Pagos vigentes aplicados a la factura y sus moras (paso «El pago»)"
+          },
+          "modos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "modo",
+                "permitido",
+                "motivo"
+              ],
+              "properties": {
+                "modo": {
+                  "type": "string",
+                  "enum": [
+                    "saldo_a_favor",
+                    "otra_factura",
+                    "anular_pago"
+                  ]
+                },
+                "permitido": {
+                  "type": "boolean"
+                },
+                "motivo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "Las tres salidas del pago y si quien simula tiene el permiso de cada una"
           }
         }
       },

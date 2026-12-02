@@ -256,6 +256,10 @@ export const traerConfiguracionValidator = vine.compile(
 
 export const reintentarTraidaValidator = vine.compile(
     vine.object({
+        elementos: vine.array(idEntidad()).minLength(1).maxLength(2000).distinct().optional().meta({
+            description:
+                'Ids de `fallido[].elemento_id` a reintentar (el «Reintentar» de una fila). Sin él, todo lo fallido',
+        }),
         cambios: vine
             .array(
                 vine.object({
