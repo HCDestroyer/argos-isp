@@ -256,6 +256,7 @@ watch(empresaId, () => void cargar())
                         <span class="min-w-0 flex-1 truncate">{{ pagina.etiqueta }}</span>
                         <UBadge
                             v-if="pagina.destacada"
+                            aria-hidden="true"
                             :label="pagina.destacada"
                             color="info"
                             variant="subtle"
@@ -327,6 +328,7 @@ watch(empresaId, () => void cargar())
                                 <span class="min-w-0 flex-1">{{ pagina.etiqueta }}</span>
                                 <UBadge
                                     v-if="pagina.destacada"
+                                    aria-hidden="true"
                                     :label="pagina.destacada"
                                     color="info"
                                     variant="subtle"
