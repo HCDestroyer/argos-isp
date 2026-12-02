@@ -20,8 +20,8 @@ async function abrirFacturaRechazada(page: Page): Promise<void> {
 
 test('Ajustes → Factura electrónica (FEL): credenciales sin secretos, desactivar con avisos vivos muestra la cuenta y el aviso global', async ({ page }) => {
     await entrar(page, 'admin@argos.test')
+    // PlanEmpresaConfig: se entra desde «Empresas», que abre la sección con su empresa ya elegida.
     await ir(page, 'Factura electrónica (FEL)', /\/configuracion\/fel/)
-    await expect(page.locator('[data-prueba="elegir-empresa"]')).toBeVisible()
     await elegirEmpresa(page, /ArgosNet/)
 
     await expect(page.locator('[data-prueba="fel-modo"]')).toHaveText('Obligatoria')
