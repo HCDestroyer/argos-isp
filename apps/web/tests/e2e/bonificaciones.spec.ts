@@ -18,7 +18,8 @@ test('nueva factura sin costo: queda como bonificación con su motivo', async ({
     await expect(periodos).toBeVisible({ timeout: 15_000 })
     await expect(periodos.locator('[data-bonificacion="3"]')).toContainText('Cargo sin costo')
 
-    await accionServicio(page, 'Nueva factura')
+    // PlanServicioAcciones: el cargo suelto es «Más › Facturar › Otro cargo» (Nueva factura es la mensualidad).
+    await accionServicio(page, 'Otro cargo')
     const modal = page.getByRole('dialog', { name: 'Nueva factura' })
     await modal.locator('[data-prueba="cargo-concepto-1"]').click()
     await page.getByRole('option', { name: 'Visita técnica' }).click()
