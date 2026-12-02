@@ -568,9 +568,12 @@ function huellaDe(v: unknown) {
 export function compararConArgos(datos: DatosSmartOlt, argos: EstadoArgosCargado): Comparacion {
     const elementos: ElementoComparado[] = []
     const ocultos: Oculto[] = []
+    // todos los elementos, ocultos incluidos: la huella no depende de qué se omitió siempre
+    const todos: ElementoComparado[] = []
     const agregar = (e: Omit<ElementoComparado, 'huella' | 'cambio_desde_borrador'>) => {
         // `olts_total` es de la cuenta, no del elemento: no cuenta como cambio
         const huella = huellaDe({ ...e.smartolt, olts_total: null })
+        todos.push({ ...e, huella, cambio_desde_borrador: null })
         const omitido = argos.omitidos.get(`${e.tipo}:${e.smartolt_id}`)
         if (omitido) {
             ocultos.push({
@@ -997,10 +1000,10 @@ export function compararConArgos(datos: DatosSmartOlt, argos: EstadoArgosCargado
             onus: datos.puertos.filter((p) => p.olt_id === o.id).reduce((s, p) => s + p.onus, 0),
         })),
     }
-    const huellasSmartOlt = [
-        ...elementos.map((e) => `${e.tipo}:${e.smartolt_id}:${e.huella}`),
-        ...ocultos.map((o) => `${o.tipo}:${o.smartolt_id}`),
-    ]
+    // La huella no cuenta los ocultos: «Omitir siempre» y «Volver a sugerir» no la cambian, así que
+    // una traída a medias sigue valiendo sin leer SmartOLT otra vez (pedido de A4, 1 dic 2026). Se
+    // calcula sobre todos los elementos, ocultos o no; lo que sí cambia la huella es SmartOLT o Argos.
+    const huellasSmartOlt = todos.map((e) => `${e.tipo}:${e.smartolt_id}:${e.huella}`)
     const huellaSmartOlt = sha(
         jsonEstable({ e: huellaSmartOltDe(datos), np: datos.presets_no_habilitados.toSorted() }),
     )
@@ -1008,7 +1011,7 @@ export function compararConArgos(datos: DatosSmartOlt, argos: EstadoArgosCargado
         jsonEstable({
             s: huellaSmartOlt,
             empresa: argos.empresaId,
-            e: elementos.map((e) => [
+            e: todos.map((e) => [
                 e.tipo,
                 e.smartolt_id,
                 e.argos,
@@ -1176,6 +1179,8 @@ export interface ConfiguracionSmartOltVista {
     lectura_id: number
     huella: string
     leido_en: string
+    /** quién pidió la lectura (null: el sistema o un usuario ya eliminado) */
+    leido_por: { id: number; nombre: string | null } | null
     llamadas: number
     instancia: { id: number; nombre: string; compartida: boolean; empresa_id: number | null }
     empresa_id: number
@@ -1327,6 +1332,13 @@ export async function vistaConfiguracion(
         lectura_id: lectura.id,
         huella: comparacion.huella,
         leido_en: new Date(lectura.leido_en).toISOString(),
+        leido_por:
+            lectura.leido_por_id === null
+                ? null
+                : {
+                      id: Number(lectura.leido_por_id),
+                      nombre: await nombreUsuario(Number(lectura.leido_por_id), cliente),
+                  },
         llamadas: lectura.llamadas,
         instancia: {
             id: Number(fila.id),

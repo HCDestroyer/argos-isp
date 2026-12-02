@@ -35,6 +35,9 @@ import GuardarBorradorSmartOlt, {
     DescartarBorradorSmartOlt,
 } from '#integraciones/equipos/actions/guardar_borrador_smartolt'
 import OmitirSiempreSmartOlt, { VolverASugerirSmartOlt } from '#integraciones/equipos/actions/omitir_smartolt'
+import { leerInterfacesRouter } from '#integraciones/equipos/router_interfaces'
+import { exigirAlcance } from '#core/acl'
+import { verRouter } from '#network/consultas/routers'
 
 const TIPOS_LECTURA = ['olt', 'puerto_pon', 'vlan', 'zona', 'plan']
 const TIPOS_TRAIDA = ['olt', 'puerto_pon', 'vlan', 'zona', 'plan_perfil', 'plan_nuevo']
@@ -145,9 +148,15 @@ const ConfiguracionSmartOlt = definirEsquema(
         lectura_id: idEsquema,
         huella: conDescripcion(
             texto,
-            'Se manda igual a traer y simular; si algo cambió: 409 `smartolt_cambio`',
+            'Se manda igual a traer y simular; si algo cambió en SmartOLT o en Argos: 409 `smartolt_cambio`. ' +
+                'No cuenta los ocultos: «Omitir siempre» y «Volver a sugerir» no la cambian (la traída a medias ' +
+                'sigue valiendo sin leer SmartOLT otra vez)',
         ),
         leido_en: instante,
+        leido_por: conDescripcion(
+            persona,
+            'Quién pidió la lectura (para «Hoy 09:12 · Ana Castillo»); null si la leyó el sistema',
+        ),
         llamadas: conDescripcion(
             entero,
             'Llamadas a SmartOLT de esta lectura (3 + 3 por OLT, de las 1,000 por hora)',
@@ -368,9 +377,46 @@ const DeshacerTraida = definirEsquema(
     ),
 )
 
+const InterfacesRouter = definirEsquema(
+    'InterfacesRouter',
+    objeto({
+        router_id: idEsquema,
+        interfaces: lista(
+            objeto({
+                nombre: texto,
+                tipo: conDescripcion(texto, 'Tipo de RouterOS: `ether`, `sfp`, `vlan`, `bridge`, `bond`…'),
+                deshabilitada: booleano,
+                activa: conDescripcion(nulable(booleano), '`running` de RouterOS; null si no lo dice'),
+                comentario: nulable(texto),
+            }),
+        ),
+    }),
+)
+
 const etiqueta = 'integraciones'
 
 const rutas: Ruta[] = [
+    definirRuta({
+        metodo: 'get',
+        ruta: '/routers/:id/interfaces',
+        operacion: 'routersInterfacesLeer',
+        resumen:
+            'Interfaces del router, leídas ahora por su API REST (desplegable «Interfaz» de una VLAN nueva)',
+        descripcion:
+            'Un solo `GET /rest/interface` al router (no escribe nada), con su fila en `audit.red` ' +
+            '(`operacion: interfaces_router`). Sin objetos dinámicos (sesiones `<pppoe-…>`), ordenadas por nombre. ' +
+            'Router sin credenciales de la API REST o que no responde: `502 router_no_responde`. Mismo permiso que ' +
+            'descubrir la red de acceso (`red_acceso.descubrir`: leer del router, no escribe).',
+        etiqueta,
+        permiso: 'red_acceso.descubrir',
+        respuesta: { status: 200, descripcion: 'Interfaces del router', esquema: InterfacesRouter },
+        handler: async (ctx, { params }) => {
+            const id = Number(params.id)
+            exigirAlcance(ctx.alcance, { router: [id] })
+            await verRouter(id)
+            return leerInterfacesRouter(id, ctx.contextoAccion().requestId)
+        },
+    }),
     definirRuta({
         metodo: 'get',
         ruta: '/integraciones/smartolt/instancias/:id/configuracion',
@@ -442,8 +488,13 @@ const rutas: Ruta[] = [
         metodo: 'post',
         ruta: '/integraciones/smartolt/traidas/:id/reintentar',
         operacion: 'smartoltTraidasReintentar',
-        resumen: 'Reintentar solo lo que falló (opcional: otro nombre para lo que chocó)',
-        descripcion: '`202`; `409 traida_en_curso`, `traida_ya_deshecha` o `nada_que_reintentar`.',
+        resumen:
+            'Reintentar lo que falló, todo o solo los elementos elegidos (opcional: otro nombre para lo que chocó)',
+        descripcion:
+            'Sin `elementos`, todo lo fallido («Reintentar lo que falló»); con `elementos` (ids de `fallido[].elemento_id`), ' +
+            'solo esos (el «Reintentar» de cada fila): lo demás fallido se queda como está. `cambios` solo de los que se ' +
+            'reintentan. `202`; 422 si un elemento no es de la traída o no falló; `409 traida_en_curso`, ' +
+            '`traida_ya_deshecha` o `nada_que_reintentar`.',
         etiqueta,
         permiso: 'smartolt.traer_configuracion',
         cuerpo: v.reintentarTraidaValidator,
@@ -559,6 +610,10 @@ const rutas: Ruta[] = [
         ruta: '/integraciones/smartolt/instancias/:id/omitidos',
         operacion: 'smartoltOmitidosAgregar',
         resumen: '«Omitir siempre» un elemento de SmartOLT (idempotente)',
+        descripcion:
+            'La lectura deja de sugerirlo y lo cuenta en `ocultos`. No cambia la `huella`: la lectura y el borrador ' +
+            'siguen valiendo, así que el panel lo mueve a `ocultos` sin volver a leer SmartOLT; traer o simular con ' +
+            'ese elemento elegido responde 422 (ya está oculto).',
         etiqueta,
         permiso: 'smartolt.traer_configuracion',
         cuerpo: v.omitirSmartOltValidator,
@@ -574,6 +629,9 @@ const rutas: Ruta[] = [
         ruta: '/integraciones/smartolt/instancias/:id/omitidos',
         operacion: 'smartoltOmitidosQuitar',
         resumen: '«Volver a sugerir» un elemento omitido siempre (`?tipo=&smartolt_id=`)',
+        descripcion:
+            'No cambia la `huella`: el elemento vuelve a la lectura que el panel ya tiene (con su `recomendado`, que no ' +
+            'depende de los ocultos) sin leer SmartOLT otra vez.',
         etiqueta,
         permiso: 'smartolt.traer_configuracion',
         query: v.volverASugerirValidator,

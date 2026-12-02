@@ -292,6 +292,7 @@ const verTraida = async (client: any, token: string, id: number) =>
 test.group('SmartOLT · traer configuración', (group) => {
     const sim = new Simulado()
     let admin = ''
+    let adminUsuario: { id: number; nombre: string } = { id: 0, nombre: '' }
     group.setup(async () => {
         process.env.EQUIPOS_PERMITIR_HTTP = 'true'
         process.env.EQUIPOS_SIN_COLA = 'true'
@@ -299,6 +300,7 @@ test.group('SmartOLT · traer configuración', (group) => {
         await sim.iniciar()
         const datosAdmin = await usuarioConRoles(['admin'])
         admin = datosAdmin.token
+        adminUsuario = { id: Number(datosAdmin.usuario.id), nombre: datosAdmin.usuario.nombre }
         return async () => {
             await sim.detener()
             delete process.env.EQUIPOS_PERMITIR_HTTP
@@ -887,6 +889,131 @@ test.group('SmartOLT · traer configuración', (group) => {
         )
         const l2 = await leer(client, admin, e.instanciaId)
         assert.isDefined(l2.zonas.find((z: any) => z.smartolt_id === '12'))
+    })
+
+    test('A4: omitir siempre y volver a sugerir no cambian la huella; la lectura dice quién leyó', async ({
+        client,
+        assert,
+    }) => {
+        const e = await escenario(sim)
+        const l = await leer(client, admin, e.instanciaId)
+        assert.deepEqual(l.leido_por, adminUsuario)
+        const base = `/api/v1/integraciones/smartolt/instancias/${e.instanciaId}/omitidos`
+        const simular = async (elementos: object[], status = 200) =>
+            await cuerpoDe(
+                client
+                    .post(`/api/v1/integraciones/smartolt/instancias/${e.instanciaId}/traer/simular`)
+                    .bearerToken(admin)
+                    .header('X-Empresa-Id', '1')
+                    .json({ lectura_id: l.lectura_id, huella: l.huella, elementos }),
+                status,
+            )
+        const llamadas = sim.peticiones.length
+        await estado(
+            client
+                .post(base)
+                .bearerToken(admin)
+                .header('X-Empresa-Id', '1')
+                .json({ tipo: 'zona', smartolt_id: '12', nombre: e.nombres.zonaNueva }),
+            200,
+        )
+        // la misma lectura sigue valiendo: sin 409 y sin volver a llamar a SmartOLT
+        await simular([{ tipo: 'zona', smartolt_id: '11', accion: 'ligar', destino_id: e.zonaCentro }])
+        const oculto = await simular([{ tipo: 'zona', smartolt_id: '12', accion: 'crear' }], 422)
+        assert.equal(oculto.errors[0].rule, 'omitido_siempre')
+        await estado(
+            client.delete(`${base}?tipo=zona&smartolt_id=12`).bearerToken(admin).header('X-Empresa-Id', '1'),
+            200,
+        )
+        const s = await simular([{ tipo: 'zona', smartolt_id: '12', accion: 'crear' }])
+        assert.lengthOf(s.se_crea, 1)
+        assert.equal(sim.peticiones.length, llamadas)
+        const a = await traer(client, admin, e.instanciaId, {
+            lectura_id: l.lectura_id,
+            huella: l.huella,
+            elementos: [{ tipo: 'zona', smartolt_id: '11', accion: 'ligar', destino_id: e.zonaCentro }],
+        })
+        assert.equal(await procesarTraida(a.traida_id), 'terminada')
+
+        // la huella de una lectura nueva con el elemento oculto es la misma (salvo lo que trajo Argos)
+        const l2 = await leer(client, admin, e.instanciaId)
+        await estado(
+            client
+                .post(base)
+                .bearerToken(admin)
+                .header('X-Empresa-Id', '1')
+                .json({ tipo: 'olt', smartolt_id: '2' }),
+            200,
+        )
+        const l3 = await leer(client, admin, e.instanciaId)
+        assert.equal(l3.huella, l2.huella)
+        assert.isUndefined(l3.olts.find((o: any) => o.smartolt_id === '2'))
+        // lo que sí cambia en SmartOLT cambia la huella
+        await db
+            .from('core.zonas')
+            .where('id', e.zonaCentro)
+            .update({ nombre: unico('Centro movido') })
+        const l4 = await leer(client, admin, e.instanciaId)
+        assert.notEqual(l4.huella, l3.huella)
+    })
+
+    test('A4: reintentar solo los elementos elegidos; lo demás fallido se queda', async ({
+        client,
+        assert,
+    }) => {
+        const e = await escenario(sim)
+        const l = await leer(client, admin, e.instanciaId)
+        const a = await traer(client, admin, e.instanciaId, {
+            lectura_id: l.lectura_id,
+            huella: l.huella,
+            elementos: [
+                { tipo: 'zona', smartolt_id: '12', accion: 'crear', nombre: e.nombres.centro },
+                { tipo: 'puerto_pon', smartolt_id: '2:0/1', accion: 'crear' },
+                { tipo: 'olt', smartolt_id: '1', accion: 'ligar', destino_id: e.oltNorte },
+                { tipo: 'olt', smartolt_id: '2', accion: 'omitir' },
+            ],
+        })
+        assert.equal(await procesarTraida(a.traida_id), 'con_fallos')
+        const t = await verTraida(client, admin, a.traida_id)
+        const zona = t.fallido.find((f: any) => f.tipo === 'zona')
+        const puerto = t.fallido.find((f: any) => f.tipo === 'puerto_pon')
+        const hecho = t.hecho[0]
+        const url = `/api/v1/integraciones/smartolt/traidas/${a.traida_id}/reintentar`
+        const reintentar = (cuerpo: object, status: number) =>
+            cuerpoDe(client.post(url).bearerToken(admin).header('X-Empresa-Id', '1').json(cuerpo), status)
+
+        const noFallo = await reintentar({ elementos: [hecho.elemento_id] }, 422)
+        assert.equal(noFallo.errors[0].field, 'elementos.0')
+        assert.equal(noFallo.errors[0].message, 'Ese elemento no falló')
+        const ajeno = await reintentar({ elementos: [999_999_999] }, 422)
+        assert.equal(ajeno.errors[0].message, 'Ese elemento no es de esta traída')
+        const fuera = await reintentar(
+            { elementos: [zona.elemento_id], cambios: [{ elemento_id: puerto.elemento_id, nombre: 'x' }] },
+            422,
+        )
+        assert.equal(fuera.errors[0].field, 'cambios.0.elemento_id')
+
+        const nombre = unico('Zona elegida')
+        const r = await reintentar(
+            { elementos: [zona.elemento_id], cambios: [{ elemento_id: zona.elemento_id, nombre }] },
+            202,
+        )
+        assert.equal(r.elementos, 1)
+        assert.equal(await procesarTraida(a.traida_id), 'con_fallos')
+        const t2 = await verTraida(client, admin, a.traida_id)
+        assert.equal(t2.hecho.find((h: any) => h.tipo === 'zona').nombre, nombre)
+        assert.lengthOf(t2.fallido, 1)
+        // el puerto no se reintentó: sigue con su primer intento
+        assert.equal(t2.fallido[0].elemento_id, puerto.elemento_id)
+        assert.equal(t2.fallido[0].intentos, 1)
+        const auditoria = await db
+            .from('audit.acciones')
+            .where('accion', 'smartolt.reintentar_traida')
+            .where('entidad_id', String(a.traida_id))
+            .where('resultado', 'ok')
+            .orderBy('id', 'desc')
+            .first()
+        assert.deepEqual(auditoria.entrada.elementos, [zona.elemento_id])
     })
 
     test('11: token restringido (marcado en la cuenta o sospechado por presets vacíos)', async ({
