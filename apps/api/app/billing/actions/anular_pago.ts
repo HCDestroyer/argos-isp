@@ -43,6 +43,11 @@ import type { ResultadoRegistrarPago } from '#billing/actions/registrar_pago'
 export interface EntradaAnularPago {
     pago_id: number
     motivo: string
+    /**
+     * interno (`facturas.anular` con `pagos.modo = anular_pago`): facturas que no reciben los anticipos
+     * que se aplican al final (las que se están anulando)
+     */
+    excluir_facturas?: number[]
 }
 
 /** El pago anulado y cómo quedó cada servicio re-evaluado (puede volver a limitarse o cortarse). */
@@ -92,6 +97,8 @@ export default class AnularPago extends DomainAction<EntradaAnularPago, Resultad
             .from('billing.pagos_aplicaciones')
             .where('pago_id', pago.id)
             .groupBy('factura_id')
+            // una factura de la que el pago ya salió entero (reasignación) no se toca: puede estar anulada
+            .havingRaw('sum(monto) <> 0')
             .select('factura_id', t.trx.raw('sum(monto)::text as monto'))) as Array<{
             factura_id: number
             monto: string
@@ -197,7 +204,7 @@ export default class AnularPago extends DomainAction<EntradaAnularPago, Resultad
         // su asiento `Anticipos / CxC` (RegistrarAsiento, auditado) y su fila en pagos_aplicaciones.
         const otras: Awaited<ReturnType<typeof aplicarAnticipos>> = []
         for (const clienteId of clientesDelPago(pago.cliente_id, facturas)) {
-            otras.push(...(await aplicarAnticipos(t, clienteId, empresaId)))
+            otras.push(...(await aplicarAnticipos(t, clienteId, empresaId, input.excluir_facturas ?? [])))
         }
         const servicios: ResultadoAnularPago['servicios'] = []
         for (const servicioId of serviciosDe([...facturas, ...otras])) {

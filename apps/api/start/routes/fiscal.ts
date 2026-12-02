@@ -14,6 +14,7 @@ import * as v from '#fiscal/validators'
 import {
     AgenteRetenedorIva,
     AgenteRetenedorMarcado,
+    ConfiguracionEmpresa,
     EstablecimientoFiscal,
     FraseFiscal,
     FrasesFiscales,
@@ -45,6 +46,8 @@ import EditarEstablecimiento from '#fiscal/actions/editar_establecimiento'
 import AgregarFrase from '#fiscal/actions/agregar_frase'
 import MarcarAgenteRetenedor from '#fiscal/actions/marcar_agente_retenedor'
 import { agenteRetenedorDe } from '#fiscal/agente_retenedor'
+import { configuracionEmpresa } from '#fiscal/configuracion_empresa'
+import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { pagina } from '#shared/openapi/esquemas'
 import { NoEncontrado } from '#shared/errores'
 import { exigirAcceso } from '#billing/empresa'
@@ -378,6 +381,22 @@ const fiscal: Ruta[] = [
             'Agrega un valor de agente_retencion_iva con su vigencia y la resolución de la SAT (número y fecha opcionales); activo = false termina la designación. Con la marca vigente, la frase tipo 2 escenario 1 «Agente de Retención del IVA» se deriva sola en FACT, NCRE y NDEB y el envío del DTE la exige. 422 sin_cambio, vigencia_en_periodo_bloqueado, fecha_futura (resolucion.fecha); 409 vigencia_duplicada. Emite fiscal.parametros_cambiados y fiscal.config_cambiada (agente_retenedor_iva, frases).',
         respuesta: { status: 201, descripcion: 'Marca registrada', esquema: AgenteRetenedorMarcado },
         handler: (ctx, { cuerpo }) => new MarcarAgenteRetenedor().execute(cuerpo, ctx.contextoAccion()),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/empresas/:id/configuracion',
+        operacion: 'empresasConfiguracion',
+        resumen: 'Estado de las 8 secciones de la empresa y su avance («Lista para facturar · 7 de 8»)',
+        etiqueta: 'empresas',
+        permiso: 'empresas.ver',
+        descripcion:
+            'Tablero PlanEmpresaConfig (PM, 30 nov 2026). Secciones: datos_marca, contacto_pago, regimen_impuestos, frases, establecimientos, factura_electronica, cuentas_bancarias y cajas, cada una completa, falta u opcional, con faltan[] (campo y texto) y bloquea (impide facturar). lista_para_facturar = ninguna que bloquea falta. Incluye la marca agente_retencion_iva (activo, vigente_desde, resolucion). Solo lectura; cada sección se edita en su endpoint.',
+        respuesta: { status: 200, descripcion: 'Configuración de la empresa', esquema: ConfiguracionEmpresa },
+        handler: (ctx, { params }) => {
+            const id = Number(params.id)
+            exigirAccesoEmpresa(ctx.contextoAccion(), id)
+            return configuracionEmpresa(id)
+        },
     }),
     ...fel(),
     ...calendario,

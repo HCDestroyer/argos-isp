@@ -944,6 +944,29 @@ export interface CatalogoEventos {
      * Contracargo abierto en la pasarela sobre un pago registrado (Recurrente `dispute.*`): sin acción
      * automática; A6 avisa a contabilidad. Una vez por pago (los `dispute.update` no lo repiten)
      */
+    /**
+     * Una parte de un pago salió de una factura al saldo a favor del cliente (Anticipos) o a otra
+     * factura del mismo cliente y empresa (`pagos.desaplicar`, `pagos.reasignar` o `facturas.anular`
+     * con `pagos.modo`). Los servicios ya se re-evaluaron en la acción; `facturas` = origen y destino
+     * (el consumidor FEL certifica el aviso destino si quedó cubierto)
+     */
+    'pago.reasignado': {
+        reasignacion_id: number
+        pago_id: number
+        empresa_id: number
+        /** pagador (= dueño de las facturas: un pago de terceros no se reasigna) */
+        cliente_id: number
+        factura_origen_id: number
+        destino: 'saldo_a_favor' | 'factura'
+        factura_destino_id: number | null
+        facturas: number[]
+        monto: Dinero
+        motivo: string
+        origen: 'manual' | 'anulacion_factura'
+        /** la factura anulada que movió el pago (solo con `origen = anulacion_factura`) */
+        anulacion_factura_id: number | null
+        servicios: number[]
+    }
     'pago.disputa_abierta': {
         pago_id: number
         empresa_id: number
@@ -2355,6 +2378,7 @@ export const EVENTOS = [
     'pago.registrado',
     'pago.anulado',
     'pago.diferencia_cerrada',
+    'pago.reasignado',
     'pago.disputa_abierta',
     'bonificacion.registrada',
     'nota_credito.emitida',

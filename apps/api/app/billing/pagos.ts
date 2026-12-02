@@ -5,6 +5,7 @@ import { NoEncontrado } from '#shared/errores'
 import { paginar, type OpcionesPaginacion } from '#shared/paginacion'
 import type { MetodoPago } from '#shared/eventos'
 import { CUENTAS } from '#ledger/plan_cuentas'
+import { aTexto } from '#ledger/dinero'
 import { EMPRESA_PRINCIPAL } from '#core/empresas'
 import { filtrarPorEmpresa } from '#shared/empresa_activa'
 
@@ -119,11 +120,14 @@ async function conAplicaciones(
             'a.pago_id',
             pagos.map((p) => p.id),
         )
-        .orderBy('a.id', 'asc')
+        // neto por factura: una reasignación deja una fila negativa en la factura de la que salió el pago
+        .groupBy('a.pago_id', 'a.factura_id', 'f.cliente_id', 'c.nombre')
+        .havingRaw('sum(a.monto) <> 0')
+        .orderByRaw('min(a.id) asc')
         .select(
             'a.pago_id',
             'a.factura_id',
-            'a.monto',
+            cliente.raw('sum(a.monto)::text as monto'),
             'f.cliente_id',
             'c.nombre as cliente_nombre',
         )) as Array<{
@@ -155,10 +159,10 @@ async function conAplicaciones(
             .filter((c) => Number(c.pago_id) === Number(pago.id))
             .map(({ pago_id: _p, ...c }) => c),
         aplicaciones: filas
-            .filter((f) => f.pago_id === pago.id)
+            .filter((f) => Number(f.pago_id) === Number(pago.id))
             .map((f) => ({
                 factura_id: f.factura_id,
-                monto: f.monto,
+                monto: aTexto(f.monto),
                 cliente_id: f.cliente_id,
                 cliente_nombre: f.cliente_nombre,
             })),

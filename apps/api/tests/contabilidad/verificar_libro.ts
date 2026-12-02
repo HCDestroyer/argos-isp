@@ -487,8 +487,9 @@ async function verificarLibroCon(
                     AND NOT EXISTS (SELECT 1 FROM ledger.asientos r WHERE r.reversa_de = a.id))::int AS asientos_vivos
            FROM billing.facturas f
           WHERE ${E('f.empresa_id')} AND ${C('f.cliente_id')} AND f.estado = 'anulada'
-            AND (EXISTS (SELECT 1 FROM billing.pagos_aplicaciones a JOIN billing.pagos p ON p.id = a.pago_id
-                          WHERE a.factura_id = f.id AND p.estado = 'registrado')
+            AND ((SELECT coalesce(sum(a.monto), 0) FROM billing.pagos_aplicaciones a JOIN billing.pagos p ON p.id = a.pago_id
+                   WHERE a.factura_id = f.id AND p.estado = 'registrado') <> 0
+                 -- lo neto: la reasignación o desaplicación deja una fila negativa (neto 0), como las notas
                  -- el saldo a favor de notas que recibió: lo neto de sus filas (la anulación las revierte en espejo)
                  OR (SELECT coalesce(sum(a.monto), 0) FROM billing.notas_credito_aplicaciones a
                        JOIN billing.notas_credito n ON n.id = a.nota_credito_id
@@ -497,6 +498,42 @@ async function verificarLibroCon(
                  OR EXISTS (SELECT 1 FROM ledger.asientos a
                              WHERE a.origen_tipo IN ('factura', 'mora') AND a.origen_id = f.id AND a.reversa_de IS NULL
                                AND NOT EXISTS (SELECT 1 FROM ledger.asientos r WHERE r.reversa_de = a.id)))`,
+    )
+    await revisar(
+        '5.reasignacion_filas_no_cuadran (Σ filas de cada reasignación = 0 si va a otra factura, −monto si va al saldo a favor)',
+        `SELECT r.id, r.pago_id, r.destino, r.monto::text,
+                (SELECT coalesce(sum(a.monto), 0) FROM billing.pagos_aplicaciones a WHERE a.reasignacion_id = r.id)::text AS filas
+           FROM billing.pagos_reasignaciones r
+          WHERE ${E('r.empresa_id')} AND ${C('r.cliente_id')}
+            AND (SELECT coalesce(sum(a.monto), 0) FROM billing.pagos_aplicaciones a WHERE a.reasignacion_id = r.id)
+                <> CASE WHEN r.destino = 'factura' THEN 0 ELSE -r.monto END`,
+    )
+    // los asientos de una reasignación llevan origen `pago` (id del pago) y descripción «sale» / «entra»:
+    // por pago vigente, Σ salidas (CxC al debe) = Σ monto de sus reasignaciones y Σ entradas (Anticipos al debe)
+    // = Σ monto de las que van a otra factura. Los asientos ya revertidos (pago anulado) no cuentan.
+    await revisar(
+        '5.reasignacion_sin_asientos (cada reasignación de un pago vigente con sus asientos pago: CxC/Anticipos y, a factura, Anticipos/CxC)',
+        `WITH r AS (
+             SELECT pago_id, empresa_id, cliente_id, sum(monto) AS total, sum(monto) FILTER (WHERE destino = 'factura') AS a_factura
+               FROM billing.pagos_reasignaciones GROUP BY 1, 2, 3
+         )
+         , s AS (
+             SELECT a.origen_id AS pago_id,
+                    sum(m.debe) FILTER (WHERE c.codigo = '${CXC}' AND a.descripcion LIKE '%: sale Q%') AS salidas,
+                    sum(m.debe) FILTER (WHERE c.codigo = '${ANTICIPOS}' AND a.descripcion LIKE '%: entra Q%') AS entradas
+               FROM ledger.asientos a
+               JOIN ledger.movimientos m ON m.asiento_id = a.id
+               JOIN ledger.cuentas c ON c.id = m.cuenta_id
+              WHERE a.origen_tipo = 'pago' AND a.reversa_de IS NULL
+                AND NOT EXISTS (SELECT 1 FROM ledger.asientos x WHERE x.reversa_de = a.id)
+              GROUP BY 1
+         )
+         SELECT r.pago_id, r.total::text, coalesce(r.a_factura, 0)::text AS a_factura,
+                coalesce(s.salidas, 0)::text AS salidas, coalesce(s.entradas, 0)::text AS entradas
+           FROM r JOIN billing.pagos p ON p.id = r.pago_id AND p.estado = 'registrado'
+           LEFT JOIN s ON s.pago_id = r.pago_id
+          WHERE ${E('r.empresa_id')} AND ${C('r.cliente_id')}
+            AND (coalesce(s.salidas, 0) <> r.total OR coalesce(s.entradas, 0) <> coalesce(r.a_factura, 0))`,
     )
     await revisar(
         '5.pago_aplicado_de_mas (Σ aplicaciones > monto del pago)',

@@ -13,6 +13,13 @@ import { emisorDeFactura } from '#billing/empresa'
 import { CUENTAS } from '#ledger/plan_cuentas'
 import type { OrigenExternoTipo } from '#inventario/origen_externo'
 import type { PerfilFiscalFactura } from '#billing/perfil_fiscal'
+import {
+    PESTANAS_FACTURAS,
+    sqlFiltroSat,
+    sqlPestana,
+    type FiltroSat,
+    type PestanaFacturas,
+} from '#billing/facturas_filtros'
 
 /**
  * Facturas: montos (IVA incluido), estado según lo pagado y consultas de lectura.
@@ -372,6 +379,8 @@ export interface FiltrosFacturas extends OpcionesPaginacion {
     estado?: EstadoFactura
     periodo?: string
     tipo?: TipoFactura
+    pestana?: PestanaFacturas
+    sat?: FiltroSat
 }
 
 /** Filtros de alcance de una factura: zona del cliente y router del servicio. */
@@ -385,19 +394,41 @@ export async function listarFacturas(
     alcance?: Alcance,
     empresas: number[] | null = null,
 ) {
-    const consulta = db
-        .from('billing.facturas as f')
-        .join('core.clientes as c', 'c.id', 'f.cliente_id')
-        .leftJoin('core.servicios as s', 's.id', 'f.servicio_id')
+    const base = () => {
+        const consulta = db
+            .from('billing.facturas as f')
+            .join('core.clientes as c', 'c.id', 'f.cliente_id')
+            .leftJoin('core.servicios as s', 's.id', 'f.servicio_id')
+            .if(filtros.cliente_id, (q) => q.where('f.cliente_id', filtros.cliente_id!))
+            .if(filtros.servicio_id, (q) => q.where('f.servicio_id', filtros.servicio_id!))
+            .if(filtros.periodo, (q) => q.where('f.periodo', filtros.periodo!))
+            .if(filtros.tipo, (q) => q.where('f.tipo', filtros.tipo!))
+        filtrarPorAlcance(consulta, alcance, dimensionesFactura)
+        filtrarPorEmpresa(consulta, empresas, (q, ids) => q.whereIn('f.empresa_id', ids))
+        return consulta
+    }
+    const consulta = base()
         .select(...columnasFactura(db.connection()))
-        .if(filtros.cliente_id, (q) => q.where('f.cliente_id', filtros.cliente_id!))
-        .if(filtros.servicio_id, (q) => q.where('f.servicio_id', filtros.servicio_id!))
         .if(filtros.estado, (q) => q.where('f.estado', filtros.estado!))
-        .if(filtros.periodo, (q) => q.where('f.periodo', filtros.periodo!))
-        .if(filtros.tipo, (q) => q.where('f.tipo', filtros.tipo!))
-    filtrarPorAlcance(consulta, alcance, dimensionesFactura)
-    filtrarPorEmpresa(consulta, empresas, (q, ids) => q.whereIn('f.empresa_id', ids))
-    return paginar<FacturaFila>(consulta, filtros, { columna: 'f.id' })
+        .if(filtros.pestana, (q) => q.whereRaw(sqlPestana(filtros.pestana!)))
+        .if(filtros.sat, (q) => q.whereRaw(sqlFiltroSat(filtros.sat!)))
+    const pagina = await paginar<FacturaFila>(consulta, filtros, { columna: 'f.id' })
+    // conteos por pestaña (con los demás filtros, sin estado, pestaña ni sat): solo en la primera página
+    let conteos: Record<PestanaFacturas, number> | null = null
+    if (!filtros.cursor) {
+        const fila = (await base()
+            .select(
+                ...PESTANAS_FACTURAS.map((p) =>
+                    db.raw(`count(*) filter (where ${sqlPestana(p)})::int as ${p}`),
+                ),
+            )
+            .first()) as Record<PestanaFacturas, number>
+        conteos = Object.fromEntries(PESTANAS_FACTURAS.map((p) => [p, Number(fila[p])])) as Record<
+            PestanaFacturas,
+            number
+        >
+    }
+    return { ...pagina, conteos }
 }
 
 export async function verFactura(id: number, cliente: QueryClientContract = db.connection()) {

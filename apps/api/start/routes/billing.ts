@@ -19,7 +19,21 @@ import VencerFacturas from '#billing/actions/vencer_facturas'
 import EjecutarCorte from '#billing/actions/ejecutar_corte'
 import RegistrarPago from '#billing/actions/registrar_pago'
 import AnularPago from '#billing/actions/anular_pago'
-import AnularFactura from '#billing/actions/anular_factura'
+import AnularFactura, {
+    MODOS_PAGOS_ANULACION,
+    type ModoPagosAnulacion,
+} from '#billing/actions/anular_factura'
+import DesaplicarPago from '#billing/actions/desaplicar_pago'
+import ReasignarPago from '#billing/actions/reasignar_pago'
+import EnviarFactura from '#billing/actions/enviar_factura'
+import { pagosAplicadosA } from '#billing/reasignaciones'
+import { plazosSat } from '#billing/plazos_sat'
+import { accionesDeFactura } from '#billing/factura_acciones'
+import { pdfDeFactura } from '#billing/factura_pdf'
+import { simularEnTransaccion } from '#shared/domain_action'
+import { hoyGuatemala } from '#ledger/fechas'
+import { permisosDeUsuario } from '#core/acl'
+import type { Permiso } from '#core/permisos'
 import EmitirNotaCredito from '#billing/actions/emitir_nota_credito'
 import { listarNotasCredito, verNotaCredito } from '#billing/notas_credito'
 import { dimensionesDePago, listarPagos, verPago } from '#billing/pagos'
@@ -47,7 +61,6 @@ import { alcancesDelToken } from '#middleware/autorizar_middleware'
 import { NoEncontrado, Prohibido } from '#shared/errores'
 import SustituirFactura from '#billing/actions/sustituir_factura'
 import AnularNotaCredito from '#billing/actions/anular_nota_credito'
-import { dteVigente } from '#fiscal/fel/dte'
 import db from '@adonisjs/lucid/services/db'
 import {
     dimensionesDePromesa,
@@ -167,8 +180,12 @@ import {
     CuentaBancaria,
     ConceptoCargo,
     MotivoSinCosto,
-    Factura,
     FacturaDetalle,
+    PaginaFacturas,
+    FacturaAnulada,
+    SimulacionAnulacion,
+    MovimientoPago,
+    EnvioFactura,
     Bonificacion,
     CargoUnicoEmitido,
     NotaCredito,
@@ -216,6 +233,73 @@ async function empresasDeConsulta(ids: number[] | null): Promise<number[]> {
 async function clienteDelServicio(servicioId: number): Promise<number> {
     const fila = await db.from('core.servicios').where('id', servicioId).select('cliente_id').firstOrFail()
     return Number(fila.cliente_id)
+}
+
+/** ¿El usuario de la petición tiene el permiso? (permisos extra que dependen del caso) */
+async function tienePermiso(ctx: HttpContext, permiso: Permiso): Promise<boolean> {
+    if (!ctx.auth.user) return false
+    return Boolean(await alcanceDePermiso(ctx.auth.user.id, permiso, alcancesDelToken(ctx)))
+}
+
+const PERMISO_MODO: Record<ModoPagosAnulacion, Permiso> = {
+    saldo_a_favor: 'pagos.desaplicar',
+    otra_factura: 'pagos.reasignar',
+    anular_pago: 'pagos.anular',
+}
+
+/** Las tres salidas del pago al anular y si el usuario tiene el permiso de cada una. */
+async function modosPagos(ctx: HttpContext) {
+    const modos = []
+    for (const modo of MODOS_PAGOS_ANULACION) {
+        const permitido = await tienePermiso(ctx, PERMISO_MODO[modo])
+        modos.push({
+            modo,
+            permitido,
+            motivo: permitido ? null : `Requiere el permiso ${PERMISO_MODO[modo]}`,
+        })
+    }
+    return modos
+}
+
+/** La factura y sus moras. */
+async function grupoDeFactura(id: number): Promise<number[]> {
+    const filas = (await db
+        .from('billing.facturas')
+        .where((q) => q.where('id', id).orWhere('factura_origen_id', id))
+        .select('id')) as Array<{ id: number }>
+    return filas.map((f) => Number(f.id))
+}
+
+/**
+ * Permisos que dependen del caso al anular (403): con DTE certificado, fel.anular dentro del plazo de
+ * la SAT o facturas.nota_credito fuera de él; y el de la salida elegida para los pagos.
+ */
+async function exigirPermisosAnulacion(
+    ctx: HttpContext,
+    id: number,
+    cuerpo: { pagos?: { modo: ModoPagosAnulacion } | null; nota_credito?: boolean | null },
+) {
+    const fila = await db
+        .from('billing.facturas')
+        .where('id', id)
+        .select('id', 'tipo', 'empresa_id', 'emitida_en')
+        .first()
+    if (!fila) throw new NoEncontrado(`La factura ${id} no existe`)
+    const plazos = await plazosSat(db.connection(), fila)
+    if (plazos.dte?.estado === 'certificado') {
+        const fuera = plazos.anulable_hasta !== null && hoyGuatemala() > plazos.anulable_hasta
+        if (fuera && cuerpo.nota_credito === true && !(await tienePermiso(ctx, 'facturas.nota_credito'))) {
+            throw new Prohibido('Anular con nota de crédito requiere además el permiso facturas.nota_credito')
+        }
+        if (!fuera && !(await tienePermiso(ctx, 'fel.anular'))) {
+            throw new Prohibido('Anular una factura certificada requiere además el permiso fel.anular')
+        }
+    }
+    if (cuerpo.pagos && !(await tienePermiso(ctx, PERMISO_MODO[cuerpo.pagos.modo]))) {
+        throw new Prohibido(
+            `Esa salida para el pago requiere además el permiso ${PERMISO_MODO[cuerpo.pagos.modo]}`,
+        )
+    }
 }
 
 const plantillas: Ruta[] = [
@@ -328,7 +412,9 @@ const facturas: Ruta[] = [
         etiqueta: 'facturacion',
         permiso: 'facturas.ver',
         query: v.listarFacturasValidator,
-        respuesta: { status: 200, descripcion: 'Página de facturas', esquema: pagina(Factura) },
+        descripcion:
+            'Filtros pestana (todas, pendientes, vencidas, pagadas, sat_por_resolver, anuladas) y sat (por_resolver, certificada, en_proceso, anulacion_en_proceso, anulada_sat, al_cobrar, no_fiscal, sin_fel). conteos: facturas por pestaña con los demás filtros, solo en la primera página.',
+        respuesta: { status: 200, descripcion: 'Página de facturas con conteos', esquema: PaginaFacturas },
         handler: (ctx, { query }) =>
             listarFacturas(query, ctx.alcance, empresasDeLaLista(ctx.empresa, query.empresas)),
     }),
@@ -339,11 +425,56 @@ const facturas: Ruta[] = [
         resumen: 'Ver factura con sus líneas',
         etiqueta: 'facturacion',
         permiso: 'facturas.ver',
+        descripcion:
+            'Con acciones[] (qué puede hacer quien la ve: permitida y, si no, motivo con codigo y texto; lo que su rol no permite no aparece), anulable_hasta (plazo de anulación en la SAT), nota_hasta (ventana de notas de crédito) y documento (lo que sale al imprimir o enviar).',
         respuesta: { status: 200, descripcion: 'Factura', esquema: FacturaDetalle },
         handler: async (ctx, { params }) => {
             const id = Number(params.id)
             exigirAcceso(ctx, await dimensionesDeFactura(id))
-            return verFactura(id)
+            const factura = await verFactura(id)
+            const permisos = new Set(
+                ctx.auth.user ? await permisosDeUsuario(ctx.auth.user.id, alcancesDelToken(ctx)) : [],
+            )
+            return { ...factura, ...(await accionesDeFactura(db.connection(), factura, permisos)) }
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/facturas/:id/pdf',
+        operacion: 'facturasPdf',
+        resumen: 'PDF de la factura: el de la SAT, el aviso de cobro o el recibo de pago',
+        etiqueta: 'facturacion',
+        permiso: 'facturas.ver',
+        descripcion:
+            'Un solo PDF para imprimir y enviar (tablero PlanFacturaAcciones). Certificada: el PDF del certificador (o una representación con serie, número y autorización si no lo devolvió). Cobrada en caja sin factura: «Recibo de pago #N · No es factura». Aviso sin DTE: «Aviso de cobro». Anulada: con el sello «ANULADA». La cabecera X-Documento dice cuál (factura_sat, recibo, aviso_cobro, factura).',
+        respuesta: { status: 200, descripcion: 'PDF', contenido: 'application/pdf' },
+        handler: async (ctx, { params }) => {
+            const id = Number(params.id)
+            exigirAcceso(ctx, await dimensionesDeFactura(id))
+            const pdf = await pdfDeFactura(id)
+            ctx.response.header('Content-Type', 'application/pdf')
+            ctx.response.header('Content-Disposition', `inline; filename="${pdf.nombre}"`)
+            ctx.response.header('Cache-Control', 'private, no-store')
+            ctx.response.header('X-Documento', pdf.documento)
+            ctx.response.send(pdf.contenido)
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/facturas/:id/enviar',
+        operacion: 'facturasEnviar',
+        resumen: 'Enviar al cliente la factura, el aviso de cobro o el recibo (correo)',
+        etiqueta: 'facturacion',
+        permiso: 'facturas.enviar',
+        cuerpo: v.enviarFacturaValidator,
+        idempotente: true,
+        descripcion:
+            'Manda el PDF de GET /facturas/:id/pdf al correo del cliente (o al correo pedido) por el SMTP de notificaciones de la empresa. whatsapp responde no_disponible: la mensajería de Iris aún no manda documentos, y el correo sale igual. 409 no aplica: 422 factura_anulada (solo se imprime), factura_rechazada_sat y factura_certificando (hasta que se certifique), envio_fallido si ningún canal salió (errors[] por canal).',
+        respuesta: { status: 200, descripcion: 'Resultado por canal', esquema: EnvioFactura },
+        handler: async (ctx, { cuerpo, params }) => {
+            const id = Number(params.id)
+            exigirAcceso(ctx, await dimensionesDeFactura(id))
+            return new EnviarFactura().execute({ ...cuerpo, factura_id: id }, ctx.contextoAccion())
         },
     }),
     definirRuta({
@@ -554,34 +685,74 @@ const facturas: Ruta[] = [
         metodo: 'post',
         ruta: '/facturas/:id/anular',
         operacion: 'facturasAnular',
-        resumen: 'Anular factura (asiento de reverso)',
+        resumen: 'Anular factura (asiento de reverso), resolviendo sus pagos en el mismo paso',
         etiqueta: 'facturacion',
         permiso: 'facturas.anular',
         cuerpo: v.anularFacturaValidator,
         idempotente: true,
         descripcion:
-            'Revierte su asiento (y el de sus moras pendientes), emite factura.anulada y re-evalúa el servicio. 409 factura_con_pagos si tiene pagos aplicados (anula primero el pago), factura_con_notas_credito si tiene notas de crédito (acredita el resto con otra nota) o factura_anulada si ya lo estaba. FEL: con DTE certificado exige además el permiso fel.anular; dentro del plazo (dte_anulacion_plazo) el DTE queda anulacion_pendiente (fel_estado) y la factura se anula cuando el certificador lo confirma; fuera de plazo 422 anulacion_fuera_de_plazo (emite una nota de crédito). 409 anulacion_en_proceso, dte_en_proceso.',
+            'Revierte su asiento (y el de sus moras pendientes), emite factura.anulada y re-evalúa el servicio, todo en una transacción. Pagos aplicados (tablero PlanFacturaAnular): pagos.modo = saldo_a_favor (exige pagos.desaplicar), otra_factura con factura_destino_id (exige pagos.reasignar; hasta su saldo, lo demás a favor) o anular_pago (exige pagos.anular; sus otras facturas vuelven a deber); cada movimiento emite pago.reasignado o pago.anulado. Sin pagos.modo y con pagos: 409 factura_con_pagos. 409 factura_con_notas_credito, factura_anulada, factura_castigada, factura_con_ndeb, anulacion_en_proceso, dte_en_proceso; 422 factura_destino_invalida, factura_destino_requerida, monto_mayor_al_saldo_destino, pago_de_tercero, pago_con_retencion, pago_caja_sin_factura. FEL: con DTE certificado dentro del plazo exige fel.anular y el DTE queda anulacion_pendiente (la factura se anula cuando el certificador confirma); fuera de plazo, nota_credito: true (exige facturas.nota_credito) emite una nota de crédito por todo su saldo; sin ella 422 anulacion_fuera_de_plazo; fuera de la ventana de notas 422 nota_fuera_de_plazo. La respuesta trae anulacion: el resumen (pagos, facturas, SAT, servicio, cliente y asientos).',
         respuesta: {
             status: 200,
-            descripcion: 'Factura anulada (o con su DTE en anulación)',
-            esquema: Factura,
+            descripcion: 'Factura anulada (o con su DTE en anulación, o acreditada) y el resumen',
+            esquema: FacturaAnulada,
         },
         handler: async (ctx, { cuerpo, params }) => {
             const id = Number(params.id)
             exigirAcceso(ctx, await dimensionesDeFactura(id))
-            const dte = await dteVigente(db.connection(), 'factura', id)
-            if (dte?.estado === 'certificado' && ctx.auth.user) {
-                const alcance = await alcanceDePermiso(ctx.auth.user.id, 'fel.anular', alcancesDelToken(ctx))
-                if (!alcance) {
-                    throw new Prohibido(
-                        'Anular una factura certificada requiere además el permiso fel.anular',
-                    )
-                }
-            }
+            await exigirPermisosAnulacion(ctx, id, cuerpo)
             return new AnularFactura().execute(
-                { factura_id: id, motivo: cuerpo.motivo },
+                {
+                    factura_id: id,
+                    motivo: cuerpo.motivo,
+                    pagos: cuerpo.pagos ?? null,
+                    nota_credito: cuerpo.nota_credito ?? null,
+                },
                 ctx.contextoAccion(),
             )
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/facturas/:id/anular/simular',
+        operacion: 'facturasAnularSimular',
+        resumen: 'Simular la anulación: el resumen del paso «Revisar» sin cambiar nada',
+        etiqueta: 'facturacion',
+        permiso: 'facturas.anular',
+        cuerpo: v.simularAnulacionValidator,
+        descripcion:
+            'Corre la anulación real en una transacción que se revierte: mismo resumen (anulacion) que POST /facturas/:id/anular, la factura como quedaría, los pagos aplicados y los modos con su permiso. Sin pagos.modo y con pagos, simula el primero permitido (saldo_a_favor primero). Responde los mismos 403, 409 y 422 que la anulación (con su type).',
+        respuesta: { status: 200, descripcion: 'Simulación', esquema: SimulacionAnulacion },
+        handler: async (ctx, { cuerpo, params }) => {
+            const id = Number(params.id)
+            exigirAcceso(ctx, await dimensionesDeFactura(id))
+            const aplicados = await pagosAplicadosA(db.connection(), await grupoDeFactura(id))
+            const modos = await modosPagos(ctx)
+            const pagos =
+                cuerpo.pagos ??
+                (aplicados.length > 0
+                    ? { modo: modos.find((m) => m.permitido)?.modo ?? ('saldo_a_favor' as const) }
+                    : null)
+            const entrada = {
+                motivo: cuerpo.motivo ?? 'simulación',
+                pagos,
+                nota_credito: cuerpo.nota_credito,
+            }
+            await exigirPermisosAnulacion(ctx, id, entrada)
+            const resultado = await simularEnTransaccion(ctx.contextoAccion(), (t) =>
+                new AnularFactura().execute(
+                    {
+                        factura_id: id,
+                        motivo: entrada.motivo,
+                        pagos,
+                        nota_credito: cuerpo.nota_credito ?? null,
+                    },
+                    t.ctx,
+                    { trx: t.trx },
+                ),
+            )
+            const { anulacion, ...factura } = resultado
+            return { simulacion: true, factura, anulacion, pagos_aplicados: aplicados, modos }
         },
     }),
 ]
@@ -821,6 +992,42 @@ const pagos: Ruta[] = [
             const id = Number(params.id)
             exigirAcceso(ctx, await dimensionesDePago(id))
             return new AnularPago().execute({ pago_id: id, motivo: cuerpo.motivo }, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/pagos/:id/desaplicar',
+        operacion: 'pagosDesaplicar',
+        resumen: 'Sacar una parte de un pago de una factura al saldo a favor del cliente',
+        etiqueta: 'pagos',
+        permiso: 'pagos.desaplicar',
+        cuerpo: v.desaplicarPagoValidator,
+        idempotente: true,
+        descripcion:
+            'Fila negativa en las aplicaciones del pago (nunca UPDATE), asiento CxC / Anticipos con origen en el pago y evento pago.reasignado. El saldo a favor se aplica enseguida a las otras facturas con saldo del cliente en la empresa (nunca a la misma). Un saldo a favor no puede quedar mientras la factura sigue debiendo: 409 saldo_a_favor_con_deuda (usa POST /pagos/:id/reasignar, o anula la factura con pagos.modo = saldo_a_favor). Re-evalúa los servicios. 422 pago_no_registrado, pago_de_tercero, pago_con_retencion, monto_mayor_al_aplicado; 409 factura_castigada.',
+        respuesta: { status: 200, descripcion: 'Movimiento del pago', esquema: MovimientoPago },
+        handler: async (ctx, { cuerpo, params }) => {
+            const id = Number(params.id)
+            exigirAcceso(ctx, await dimensionesDePago(id))
+            return new DesaplicarPago().execute({ ...cuerpo, pago_id: id }, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/pagos/:id/reasignar',
+        operacion: 'pagosReasignar',
+        resumen: 'Pasar una parte de un pago a otra factura del mismo cliente y empresa',
+        etiqueta: 'pagos',
+        permiso: 'pagos.reasignar',
+        cuerpo: v.reasignarPagoValidator,
+        idempotente: true,
+        descripcion:
+            'Sale de factura_id (fila negativa) y entra a factura_destino_id: asientos CxC / Anticipos y Anticipos / CxC con origen en el pago, evento pago.reasignado (el aviso destino cubierto se certifica) y re-evaluación de los dos servicios. Por defecto mueve lo aplicado o, si es menos, el saldo de la destino. 422 factura_destino_invalida, monto_mayor_al_saldo_destino, monto_mayor_al_aplicado, pago_de_tercero, pago_con_retencion, pago_caja_sin_factura, pago_mixto_fiscal; 409 anulacion_en_proceso, factura_castigada.',
+        respuesta: { status: 200, descripcion: 'Movimiento del pago', esquema: MovimientoPago },
+        handler: async (ctx, { cuerpo, params }) => {
+            const id = Number(params.id)
+            exigirAcceso(ctx, await dimensionesDePago(id))
+            return new ReasignarPago().execute({ ...cuerpo, pago_id: id }, ctx.contextoAccion())
         },
     }),
 ]

@@ -14,6 +14,7 @@ import {
     type EsquemaJson,
 } from '#shared/openapi/esquemas'
 import { ALCANCES_PARAMETRO, CONFIANZAS, TIPOS_PARAMETRO } from '#fiscal/localizacion'
+import { SECCIONES_EMPRESA } from '#fiscal/configuracion_empresa'
 
 /**
  * Schemas de respuesta del módulo fiscal. Estrictos: todo lo que la API envía es obligatorio (los
@@ -957,5 +958,36 @@ export const AjusteFiscal = definirEsquema(
         anulado_por_ajuste: { ...nulable(id), description: 'Ajuste que anuló esta fila (null = vigente)' },
         registrado_por: nulable(id),
         created_at: instante,
+    }),
+)
+
+/** «Empresa en un solo lugar» (tablero PlanEmpresaConfig, PM 30 nov 2026): estado de las 8 secciones. */
+export const ConfiguracionEmpresa = definirEsquema(
+    'ConfiguracionEmpresa',
+    objeto({
+        empresa_id: id,
+        nombre: texto,
+        lista_para_facturar: {
+            ...booleano,
+            description:
+                'Ninguna sección que bloquea (datos, régimen y, con FEL, frases, establecimientos y FEL) falta',
+        },
+        completas: { ...entero, description: 'Secciones completas («7 de 8»)' },
+        total: entero,
+        secciones: lista(
+            objeto({
+                seccion: enumerado([...SECCIONES_EMPRESA]),
+                titulo: texto,
+                estado: enumerado(['completa', 'falta', 'opcional']),
+                bloquea: { ...booleano, description: 'Falta e impide facturar' },
+                resumen: texto,
+                faltan: lista(objeto({ campo: texto, texto })),
+            }),
+        ),
+        agente_retencion_iva: objeto({
+            activo: booleano,
+            vigente_desde: nulable(fecha),
+            resolucion: nulable(objeto({ numero: nulable(texto), fecha: nulable(fecha) })),
+        }),
     }),
 )
