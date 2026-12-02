@@ -72,7 +72,7 @@ describe('decisión B · diferencia de cobro como gasto', () => {
         expect(leida.ok && [leida.data.estado, leida.data.pagado]).toEqual(['pagada', pagado])
 
         const vista = await mountSuspended(PaginaFactura, { route: `/facturas/${factura.id}` })
-        await esperar(() => expect(vista.find('[data-prueba="factura-estado"]').text()).toBe('Pagada'))
+        await esperar(() => expect(vista.find('[data-prueba="franja-factura"] [data-cobro]').text()).toBe('Pagada'))
         expect(vista.find('[data-prueba="abrir-nota-credito"]').exists()).toBe(false)
         expect(vista.text()).not.toContain('Q 0.33')
         vista.unmount()

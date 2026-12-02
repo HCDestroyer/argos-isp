@@ -39,7 +39,8 @@ test('adelantar 3 meses desde la ficha del servicio', async ({ page }) => {
     await entrar(page, 'admin@argos.test')
     await page.goto('/servicios/1')
     // Con el servidor de desarrollo, la primera visita a la ficha la compila (varios segundos).
-    await accionServicio(page, 'Emitir facturas de periodos')
+    // PlanServicioAcciones: «Más › Facturar › Varios meses o adelantado».
+    await accionServicio(page, 'Varios meses o adelantado')
     await expect(page).toHaveURL(/\/servicios\/1\/facturas-periodo$/)
 
     const lista = page.locator('[data-prueba="lista-periodos"]')

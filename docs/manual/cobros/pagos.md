@@ -3,6 +3,7 @@ orden: 2
 pantallas:
     - /pagos
     - /pagos/[id]#detalle-de-un-pago
+    - /pagos/[id]/mover#mover-un-pago-a-saldo-a-favor-o-a-otra-factura
 ---
 
 # Pagos
@@ -57,6 +58,16 @@ Filtros: **cliente**, **método** (incluye «Pago en línea»), **estado**, **ca
 ::: danger No se puede deshacer
 Un pago anulado no se reactiva. Si el pago era bueno, regístralo de nuevo.
 :::
+
+### Mover un pago a saldo a favor o a otra factura
+
+Cuando un pago se aplicó a la factura equivocada, no hace falta anularlo. En «Pagos aplicados» de la factura, o en la tabla del detalle del pago, el botón **Mover** abre una página con:
+
+- el resumen del pago, del cliente y de cuánto tiene aplicado esa factura;
+- a dónde pasa: **al saldo a favor del cliente** (`pagos.desaplicar`), que se aplica enseguida a sus otras facturas pendientes, o **a otra factura** del mismo cliente y empresa (`pagos.reasignar`), hasta su saldo;
+- el monto (de fábrica, todo lo aplicado) y el **motivo**, que queda en la bitácora.
+
+El botón dice el verbo y el monto («Pasar Q 250.00 a saldo a favor»). El pago sigue registrado y la caja no cambia. Si el dinero quedaría a favor mientras esa misma factura vuelve a deber, la API lo rechaza y la página muestra el porqué: pásalo a otra factura o anula la factura con «Anular factura».
 
 ### Cerrar una diferencia pequeña
 

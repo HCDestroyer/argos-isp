@@ -38,33 +38,11 @@ const asientos = shallowRef<Asiento[]>([])
 const cargandoAsientos = ref(false)
 const problemaAsientos = ref<Problem | null>(null)
 
-const anularAbierto = ref(false)
-const generandoPdf = ref(false)
-
-/**
- * Abre el PDF del aviso de cobro (`GET /documentos/aviso-cobro/:facturaId`) en otra pestaña, con la
- * plantilla predeterminada o con la elegida en «Imprimir con…» (p. ej. POS 80 mm). Si falla, el
- * error sale en un toast.
- */
-async function abrirAvisoPdf(plantillaId: number | null = null) {
-    if (!factura.value || generandoPdf.value) {
-        return
-    }
-    const id = factura.value.id
-    generandoPdf.value = true
-    const problema = await abrirPdf(() => useDocumentos().avisoCobro(id, plantillaId), `aviso-cobro-${id}.pdf`)
-    generandoPdf.value = false
-    if (problema) {
-        toast.add({ title: 'No se pudo generar el PDF', description: problema.detail ?? problema.title, icon: 'i-lucide-circle-alert', color: 'error' })
-    }
-}
-
 useHead(() => ({ title: `Factura #${route.params.id} · ArgosIsp` }))
 
 /** Nota de crédito: factura con saldo (emitida, parcial o vencida) y `facturas.nota_credito`. */
 const notaAbierta = ref(false)
-const puedeNotaCredito = computed(() => puede('facturas.nota_credito') && factura.value !== null
-    && ['emitida', 'parcial', 'vencida'].includes(factura.value.estado) && saldoFactura(factura.value).gt(0))
+const puedeNotaCredito = computed(() => puede('facturas.nota_credito') && accion('nota_credito')?.permitida === true)
 /** Servicios que la última nota de crédito reactivó (o dejó igual, con el motivo). */
 const evaluadosNota = shallowRef<ServicioEvaluado[]>([])
 
@@ -80,11 +58,8 @@ function alEmitirNota(nota: NotaCreditoEmitida) {
     void cargar()
 }
 
-/** Con DTE certificado, anular pide además `fel.anular` y va en dos pasos (`AnularFacturaModal`). */
-const conDteCertificado = computed(() => factura.value?.fel_estado === 'certificado')
+/** La anulación pendiente con el certificador (la SAT aún no confirma). */
 const anulacionPendiente = computed(() => factura.value?.fel_estado === 'anulacion_pendiente')
-const puedeAnular = computed(() => puede('facturas.anular') && factura.value !== null && factura.value.estado !== 'anulada'
-    && !anulacionPendiente.value && (!conDteCertificado.value || puede('fel.anular')))
 
 const tipoVisual = computed(() => tipoFacturaVisual(factura.value?.tipo))
 
@@ -101,8 +76,7 @@ const avisoNoFiscal = computed<string | null>(() => {
 
 /** Sustituir (`facturas.sustituir`): solo una factura de servicio vigente (no una mora). La API decide el resto (409). */
 const sustituirAbierto = ref(false)
-const puedeSustituir = computed(() => puede('facturas.sustituir') && factura.value !== null && factura.value.estado !== 'anulada'
-    && (factura.value.tipo ?? 'servicio') === 'servicio' && !factura.value.sustituida_por)
+const puedeSustituir = computed(() => puede('facturas.sustituir') && accion('sustituir')?.permitida === true)
 
 function alSustituir(sustitucion: SustitucionFactura) {
     toast.add({
@@ -137,6 +111,12 @@ const pagosAplicados = computed<PagoAplicado[]>(() => pagos.value.map(pago => ({
     aplicado: pago.aplicaciones.filter(a => a.factura_id === facturaId.value).reduce((suma, a) => suma.plus(a.monto), new Decimal(0)).toFixed(2),
 })))
 
+/** Reasignar o desaplicar el pago (`pagos.reasignar` o `pagos.desaplicar`): pago vigente con algo aplicado aquí. */
+function puedeMoverPago(aplicado: PagoAplicado): boolean {
+    return (puede('pagos.desaplicar') || puede('pagos.reasignar')) && aplicado.pago.estado === 'registrado'
+        && new Decimal(aplicado.aplicado).gt(0) && factura.value !== null && !['anulada', 'castigada'].includes(factura.value.estado)
+}
+
 /** Cantidad con hasta 3 decimales, sin ceros de más (`1.000` → `1`). */
 function cantidad(valor: string): string {
     return new Decimal(valor).toString()
@@ -170,6 +150,17 @@ async function cargarAsientos(actual: Factura) {
     problemaAsientos.value = fallo
 }
 
+/** Correo de la ficha del cliente (para «Enviar»); null si no tiene o no se puede leer. */
+const correoCliente = ref<string | null>(null)
+async function cargarCorreo(clienteId: number) {
+    correoCliente.value = null
+    if (!puede('clientes.ver')) {
+        return
+    }
+    const resultado = await useClientes().ver(clienteId)
+    correoCliente.value = resultado.ok ? (resultado.data.email ?? null) : null
+}
+
 async function cargar() {
     cargando.value = true
     problema.value = null
@@ -182,6 +173,9 @@ async function cargar() {
     }
     factura.value = resultado.data
     void nombres.cargar([resultado.data.cliente_id])
+    if (accion('enviar')?.permitida) {
+        void cargarCorreo(resultado.data.cliente_id)
+    }
     void cargarPagos(resultado.data)
     void cargarAsientos(resultado.data)
 }
@@ -198,27 +192,15 @@ function reintentarAsientos() {
     }
 }
 
-function anular(motivo: string, clave: string) {
-    return useFacturas().anular(facturaId.value, motivo, clave)
-}
-
-function alAnular(actualizada: Factura) {
-    if (actualizada.fel_estado === 'anulacion_pendiente') {
-        toast.add({
-            title: 'Anulación enviada al certificador',
-            description: `Factura #${actualizada.id} · se anula cuando la SAT lo confirme`,
-            icon: 'i-lucide-hourglass',
-            color: 'warning',
-        })
-    }
-    else {
-        toast.add({
-            title: 'Factura anulada',
-            description: `Factura #${actualizada.id} · se registró el asiento de reverso`,
-            icon: 'i-lucide-ban',
-            color: 'success',
-        })
-    }
+/** Terminó «Anular factura»: el panel ya mostró el resultado; aquí se avisa y se relee. */
+function alAnular(anulada: FacturaAnulada) {
+    const sat = anulada.anulacion.sat.resultado
+    toast.add({
+        title: sat === 'esperando_confirmacion' ? 'Anulación enviada al certificador' : sat === 'acreditada' ? 'Factura acreditada con nota de crédito' : 'Factura anulada',
+        description: `Factura ${numeroVisible.value} · ${anulada.anulacion.pagos.length ? `${anulada.anulacion.pagos.length} ${anulada.anulacion.pagos.length === 1 ? 'pago resuelto' : 'pagos resueltos'} · ` : ''}se registró el asiento de reverso`,
+        icon: sat === 'esperando_confirmacion' ? 'i-lucide-hourglass' : 'i-lucide-circle-x',
+        color: sat === 'esperando_confirmacion' ? 'warning' : 'success',
+    })
     void cargar()
 }
 
@@ -239,40 +221,8 @@ const diasVencida = computed(() => (factura.value ? diasVencidaFactura(factura.v
 /** Insignia del estado: «Vencida hace 11 días» cuando aplica. */
 /** B11: fuera de la SAT (caja sin factura o cargo que no se factura): «Pagada · Recibo #N». */
 const sinSat = computed(() => (factura.value ? numeroSinSat(factura.value) : null))
-const pagadaConRecibo = computed(() => (factura.value ? etiquetaPagadaConRecibo(factura.value) : null))
 /** El pago vigente que dejó el recibo: el que imprime y al que enlaza «Recibo #N». */
 const pagoDelRecibo = computed(() => (factura.value?.recibo_numero ? pagosAplicados.value.find(a => a.pago.estado !== 'anulado')?.pago ?? null : null))
-const reciboFactura = shallowRef<Recibo | null>(null)
-const formatoRecibo = ref<'pos_80' | 'carta'>('pos_80')
-const imprimiendoRecibo = ref(false)
-watch(() => pagoDelRecibo.value?.id, async (id) => {
-    reciboFactura.value = null
-    if (!id) {
-        return
-    }
-    const resultado = await useRecibos().dePago(id)
-    reciboFactura.value = resultado.ok ? resultado.data : null
-    formatoRecibo.value = useImpresionCaja().formatoDe(resultado.ok ? resultado.data.caja_id : null)
-}, { immediate: true })
-async function imprimirReciboFactura() {
-    imprimiendoRecibo.value = true
-    await nextTick()
-    if (typeof window.print === 'function') {
-        window.print()
-    }
-    imprimiendoRecibo.value = false
-}
-const { empresas: empresasRecibo } = useEmpresaActiva()
-const textoEstado = computed(() => {
-    if (!factura.value) {
-        return ''
-    }
-    if (pagadaConRecibo.value) {
-        return pagadaConRecibo.value
-    }
-    const visual = estadoFacturaVisual(factura.value.estado)
-    return diasVencida.value > 0 ? `Vencida hace ${diasVencida.value} ${diasVencida.value === 1 ? 'día' : 'días'}` : visual.etiqueta
-})
 const tonoFranja = computed(() => {
     const estado = factura.value?.estado
     if (diasVencida.value > 0 || estado === 'vencida') {
@@ -283,31 +233,183 @@ const tonoFranja = computed(() => {
     }
     return estado === 'parcial' || estado === 'por_certificar' ? 'tono-aviso' : 'tono-marca'
 })
-const puedeCobrar = computed(() => puede('pagos.registrar') && pendiente.value !== null && pendiente.value.gt(0))
 
-function abrirSustituir() {
-    sustituirAbierto.value = true
+/* Acciones de la factura (tablero PlanFacturaAcciones): salen de `acciones[]` de la API. */
+/** Lo que manda la API, y además con el permiso en la sesión (la API ya no manda lo que el rol no permite). */
+const acciones = computed<AccionFactura[]>(() => (factura.value?.acciones ?? []).filter(a => puede(a.permiso)))
+function accion(nombre: AccionFactura['accion']): AccionFactura | undefined {
+    return acciones.value.find(a => a.accion === nombre)
 }
-
-function abrirAnular() {
-    anularAbierto.value = true
-}
-
-/** «⋯»: lo que no es la acción principal ni la nota de crédito. */
-const masAcciones = computed<DropdownMenuItem[][]>(() => {
-    const documento: DropdownMenuItem[] = [
-        { label: 'Aviso de cobro (PDF)', icon: 'i-lucide-file-down', onSelect: () => void abrirAvisoPdf() },
-    ]
-    const cambios: DropdownMenuItem[] = []
-    if (puedeSustituir.value) {
-        cambios.push({ label: 'Sustituir factura', icon: 'i-lucide-replace', onSelect: () => abrirSustituir() })
+const numeroVisible = computed(() => (factura.value ? (factura.value.fel_serie && factura.value.fel_numero ? numeroFactura(factura.value) : `#${factura.value.id}`) : ''))
+/** Título de la factura: «Mensualidad noviembre 2026», el cargo o el recargo. */
+const concepto = computed(() => {
+    const actual = factura.value
+    if (!actual) {
+        return ''
     }
-    const peligro: DropdownMenuItem[] = []
-    if (puedeAnular.value) {
-        peligro.push({ label: 'Anular factura', icon: 'i-lucide-ban', color: 'error', onSelect: () => abrirAnular() })
+    if (actual.tipo === 'mora') {
+        return `Recargo por mora · ${etiquetaPeriodo(actual.periodo).toLocaleLowerCase('es-GT')}`
     }
-    return [documento, cambios, peligro].filter(grupo => grupo.length)
+    if (actual.cargo_unico) {
+        return actual.lineas[0]?.concepto ?? 'Factura manual'
+    }
+    return `Mensualidad ${etiquetaPeriodo(actual.periodo).toLocaleLowerCase('es-GT')}`
 })
+/** La barra: solo lo principal que se puede hacer (lo que no se puede no sale aquí). */
+const ORDEN_BARRA: AccionFactura['accion'][] = ['cobrar', 'reintentar_sat', 'certificar', 'imprimir', 'enviar']
+const barra = computed(() => ORDEN_BARRA.flatMap(nombre => acciones.value.filter(a => a.accion === nombre && a.grupo === 'principal' && a.permitida)))
+/** La tarjeta «Qué se puede hacer y por qué»: lo permitido primero, después lo gris con el motivo. */
+const explicadas = computed(() => [...acciones.value.filter(a => a.permitida), ...acciones.value.filter(a => !a.permitida)]
+    .filter(a => a.accion !== 'historial' && a.accion !== 'descargar_xml'))
+
+const anularAbierto = ref(false)
+const enviarAbierto = ref(false)
+const reintentarAbierto = ref(false)
+const certificarAbierto = ref(false)
+let claveSat = nuevaClaveIdempotencia()
+
+function reintentarSat() {
+    const dte = factura.value?.dte_id
+    return dte ? useDte().reintentar(dte, claveSat) : Promise.resolve<Resultado<Dte>>({ ok: false, problema: { type: 'about:blank', title: 'Sin DTE', status: 409, detail: 'La factura no tiene documento en la SAT para reintentar.' } })
+}
+function certificarAhora() {
+    return useDte().certificarFactura(facturaId.value, claveSat)
+}
+function alMandarSat() {
+    toast.add({ title: 'Enviada a la SAT', description: `Factura ${numeroVisible.value} · el estado se actualiza solo`, icon: 'i-lucide-send', color: 'success' })
+    void cargar()
+}
+
+const imprimiendo = ref(false)
+/** Imprimir: el PDF que corresponde (`GET /facturas/:id/pdf`), en otra pestaña. */
+async function imprimir() {
+    if (!factura.value || imprimiendo.value) {
+        return
+    }
+    const id = factura.value.id
+    imprimiendo.value = true
+    const fallo = await abrirPdf(() => useFacturas().pdf(id), `factura-${id}.pdf`)
+    imprimiendo.value = false
+    if (fallo) {
+        toast.add({ title: 'No se pudo generar el PDF', description: fallo.detail ?? fallo.title, icon: 'i-lucide-circle-alert', color: 'error' })
+    }
+}
+
+async function descargarXml() {
+    const dte = factura.value?.dte_id
+    if (!dte) {
+        return
+    }
+    const resultado = await useDte().xml(dte)
+    if (!resultado.ok) {
+        toast.add({ title: 'No se pudo descargar el XML', description: resultado.problema.detail ?? resultado.problema.title, icon: 'i-lucide-circle-alert', color: 'error' })
+        return
+    }
+    const url = URL.createObjectURL(new Blob([resultado.data], { type: 'application/xml' }))
+    const enlaceXml = document.createElement('a')
+    enlaceXml.href = url
+    enlaceXml.download = `dte-${dte}.xml`
+    enlaceXml.click()
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+function alEnviar(envio: EnvioFactura) {
+    const correo = envio.canales.find(c => c.canal === 'correo')
+    toast.add({
+        title: envio.enviado ? 'Factura enviada' : 'No se envió',
+        description: correo?.destino ? `Por correo a ${correo.destino}` : (correo?.detalle ?? undefined),
+        icon: envio.enviado ? 'i-lucide-send' : 'i-lucide-circle-alert',
+        color: envio.enviado ? 'success' : 'warning',
+    })
+}
+
+/** Ejecuta una acción de la barra, de «Más» o de la tarjeta. */
+function ejecutar(nombre: AccionFactura['accion']) {
+    const actual = factura.value
+    if (!actual) {
+        return
+    }
+    switch (nombre) {
+        case 'cobrar':
+            if (puede('pagos.registrar')) {
+                void navigateTo(`/cobro?cliente=${actual.cliente_id}`)
+            }
+            break
+        case 'imprimir':
+            void imprimir()
+            break
+        case 'enviar':
+            enviarAbierto.value = true
+            break
+        case 'reintentar_sat':
+        case 'certificar':
+            // La API ya filtró por permiso; se comprueba igual (fel.certificar) antes de abrir.
+            if (puede('fel.certificar')) {
+                claveSat = nuevaClaveIdempotencia()
+                reintentarAbierto.value = nombre === 'reintentar_sat'
+                certificarAbierto.value = nombre === 'certificar'
+            }
+            break
+        case 'nota_credito':
+            notaAbierta.value = true
+            break
+        case 'sustituir':
+            sustituirAbierto.value = true
+            break
+        case 'anular':
+            anularAbierto.value = true
+            break
+        case 'descargar_xml':
+            void descargarXml()
+            break
+        case 'historial':
+            pestana.value = 'historial'
+            break
+    }
+}
+
+/** Anular fuera de la ventana de notas: el panel explica por qué ya no se puede. */
+const anularFueraDeVentana = computed(() => accion('anular')?.motivo?.codigo === 'fuera_de_ventana')
+
+const GRUPOS_MAS: { grupo: AccionFactura['grupo'], titulo: string }[] = [
+    { grupo: 'corregir', titulo: 'Corregir' },
+    { grupo: 'documento', titulo: 'Documento' },
+    { grupo: 'cuidado', titulo: 'Cuidado' },
+]
+
+/**
+ * «Más»: Corregir (nota de crédito, sustituir), Documento (XML, historial) y Cuidado (anular). Lo
+ * que no se puede sale gris con el motivo; lo que el rol no permite no sale (la API no lo manda).
+ */
+function itemsMas(conPrincipal: boolean): DropdownMenuItem[][] {
+    const grupos: DropdownMenuItem[][] = []
+    if (conPrincipal) {
+        const principal = acciones.value.filter(a => a.grupo === 'principal' && a.permitida && a.accion !== 'cobrar' && a.accion !== 'imprimir')
+        if (principal.length) {
+            grupos.push(principal.map(a => ({ label: etiquetaAccionFactura(a.accion, factura.value?.documento), icon: ACCIONES_FACTURA_VISTA[a.accion].icono, onSelect: () => ejecutar(a.accion) })))
+        }
+    }
+    for (const { grupo, titulo } of GRUPOS_MAS) {
+        const items = acciones.value.filter(a => a.grupo === grupo)
+        if (!items.length) {
+            continue
+        }
+        grupos.push([
+            { type: 'label', label: titulo },
+            ...items.map(a => ({
+                label: etiquetaAccionFactura(a.accion, factura.value?.documento),
+                description: a.permitida ? (a.detalle ?? undefined) : a.motivo?.texto,
+                icon: ACCIONES_FACTURA_VISTA[a.accion].icono,
+                color: a.accion === 'anular' && a.permitida ? 'error' as const : undefined,
+                disabled: !a.permitida && !(a.accion === 'anular' && anularFueraDeVentana.value),
+                onSelect: () => ejecutar(a.accion),
+            })),
+        ])
+    }
+    return grupos
+}
+const masAcciones = computed(() => itemsMas(false))
+const masTelefono = computed(() => itemsMas(true))
 
 watch(facturaId, cargar)
 onMounted(cargar)
@@ -347,9 +449,9 @@ onMounted(cargar)
             v-else-if="factura"
             class="flex flex-col gap-4 lg:min-h-0 lg:flex-1"
         >
-            <!-- Franja: número, estado, saldo y acciones. -->
+            <!-- Franja (tablero PlanFacturaAcciones): número, concepto, Cobro y SAT, saldo y la barra. -->
             <header
-                class="surface-card flex flex-col gap-4 rounded-isla p-4 sm:flex-row sm:items-center"
+                class="surface-card flex flex-col gap-4 rounded-isla p-4 lg:flex-row lg:items-center"
                 data-prueba="franja-factura"
             >
                 <div class="flex min-w-0 flex-1 items-center gap-4">
@@ -362,33 +464,15 @@ onMounted(cargar)
                             class="size-6"
                         />
                     </span>
-                    <div class="flex min-w-0 flex-col gap-1">
+                    <div class="flex min-w-0 flex-col gap-1.5">
                         <div class="flex flex-wrap items-center gap-2">
-                            <h1 class="font-mono text-xl font-bold text-highlighted sm:text-2xl">
-                                {{ factura.fel_serie && factura.fel_numero ? numeroFactura(factura) : `Factura #${factura.id}` }}
+                            <span
+                                class="rounded-lg bg-(--ax-panel) px-2 py-0.5 font-mono text-sm font-semibold text-highlighted ring-1 ring-(--ax-borde)"
+                                data-prueba="factura-numero"
+                            >{{ sinSat ? 'sin número' : numeroVisible }}</span>
+                            <h1 class="truncate text-xl font-bold tracking-[-0.02em] text-highlighted">
+                                {{ concepto }}
                             </h1>
-                            <UBadge
-                                :label="textoEstado"
-                                :icon="pagadaConRecibo ? 'i-lucide-receipt-text' : estadoFacturaVisual(factura.estado).icono"
-                                :color="diasVencida > 0 ? 'error' : estadoFacturaVisual(factura.estado).color"
-                                variant="subtle"
-                                data-prueba="factura-estado"
-                            />
-                            <UBadge
-                                v-if="sinSat"
-                                label="No va a la SAT"
-                                icon="i-lucide-receipt-text"
-                                color="neutral"
-                                variant="subtle"
-                                data-prueba="factura-sin-sat"
-                            />
-                            <UBadge
-                                v-else-if="factura.tipo_dte"
-                                :label="factura.fel_estado === 'certificado' ? 'Certificada' : (factura.aviso_cobro ? 'Aviso de cobro' : factura.tipo_dte)"
-                                :icon="factura.fel_estado === 'certificado' ? 'i-lucide-shield-check' : 'i-lucide-file-clock'"
-                                :color="factura.fel_estado === 'certificado' ? 'success' : 'neutral'"
-                                variant="subtle"
-                            />
                             <UBadge
                                 v-if="tipoVisual"
                                 :label="tipoVisual.etiqueta"
@@ -398,35 +482,45 @@ onMounted(cargar)
                                 :data-tipo="factura.tipo"
                             />
                         </div>
+                        <FacturaEstados
+                            :factura="factura"
+                            :nota-credito="factura.estado === 'acreditada' ? (factura.notas_credito?.find(n => !n.anulada_en)?.id ?? null) : null"
+                            etiquetas
+                        />
                         <p class="text-meta text-muted">
                             <ULink
                                 :to="enlace(`/clientes/${factura.cliente_id}?tab=cuenta`)"
-                                class="text-primary underline"
+                                class="text-default underline underline-offset-2 hover:text-primary"
                             >{{ nombres.nombre(factura.cliente_id) }}</ULink>
                             <template v-if="factura.servicio_id">
                                 ·
                                 <ULink
                                     :to="enlace(`/servicios/${factura.servicio_id}`)"
-                                    class="text-primary underline"
+                                    class="text-default underline underline-offset-2 hover:text-primary"
                                 >servicio {{ factura.servicio_id }}</ULink>
                             </template>
-                            · {{ etiquetaPeriodo(factura.periodo) }} · emitida el {{ formatearFecha(factura.emitida_en) }} · {{ diasVencida > 0 ? 'venció' : 'vence' }} el {{ formatearFecha(factura.vence_en) }}
+                            · emitida el {{ formatearFecha(factura.emitida_en) }} · {{ diasVencida > 0 ? 'venció' : 'vence' }} el {{ formatearFecha(factura.vence_en) }}
                             <template v-if="factura.factura_origen_id">
                                 · {{ relacionOrigen(factura.tipo) }}
                                 <ULink
                                     :to="`/facturas/${factura.factura_origen_id}`"
-                                    class="text-primary underline"
+                                    class="text-default underline underline-offset-2 hover:text-primary"
                                 >factura #{{ factura.factura_origen_id }}</ULink>
                             </template>
                         </p>
                     </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-3 sm:justify-end">
+                <div
+                    class="flex flex-wrap items-center gap-3 lg:justify-end"
+                    role="group"
+                    aria-label="Acciones de la factura"
+                    data-prueba="barra-factura"
+                >
                     <div
                         v-if="pendiente !== null"
-                        class="flex flex-col items-end"
+                        class="me-1 flex flex-col items-start lg:items-end"
                     >
-                        <span class="text-xs text-muted">Saldo de {{ formatearQuetzales(factura.total) }}</span>
+                        <span class="text-xs text-muted">Saldo</span>
                         <span
                             class="text-2xl font-bold tabular-nums"
                             :class="pendiente.gt(0) ? 'text-error' : 'text-success'"
@@ -434,39 +528,48 @@ onMounted(cargar)
                         >{{ formatearQuetzales(pendiente) }}</span>
                     </div>
                     <UButton
-                        v-if="puedeCobrar"
-                        :to="`/cobro?cliente=${factura.cliente_id}`"
-                        label="Cobrar"
-                        :icon="ICONOS.cobrar"
-                        color="success"
+                        v-for="(boton, indice) in barra"
+                        :key="boton.accion"
+                        :label="boton.accion === 'cobrar' && pendiente ? `Cobrar ${formatearQuetzales(pendiente)}` : etiquetaAccionFactura(boton.accion, factura.documento)"
+                        :icon="ACCIONES_FACTURA_VISTA[boton.accion].icono"
+                        :color="boton.accion === 'cobrar' ? 'success' : (indice === 0 ? 'primary' : 'neutral')"
+                        :variant="boton.accion === 'cobrar' || indice === 0 ? 'solid' : 'outline'"
+                        :loading="boton.accion === 'imprimir' && imprimiendo"
                         size="lg"
-                        class="px-5"
-                    />
-                    <UButton
-                        v-if="puedeNotaCredito"
-                        label="Nota de crédito"
-                        icon="i-lucide-file-minus"
-                        color="neutral"
-                        variant="outline"
-                        size="lg"
-                        data-prueba="abrir-nota-credito"
-                        @click="notaAbierta = true"
+                        class="rounded-full"
+                        :class="boton.accion === 'cobrar' || indice === 0 ? '' : 'hidden sm:inline-flex'"
+                        :title="boton.detalle ?? undefined"
+                        :data-prueba="`accion-${boton.accion}`"
+                        @click="ejecutar(boton.accion)"
                     />
                     <UDropdownMenu
+                        v-if="masAcciones.length"
                         :items="masAcciones"
                         :content="{ align: 'end' }"
+                        :ui="{ content: 'w-72', itemDescription: 'whitespace-normal' }"
                     >
                         <UButton
                             icon="i-lucide-ellipsis"
                             color="neutral"
                             variant="ghost"
-                            class="boton-flotante boton-circulo"
+                            class="boton-flotante boton-circulo hidden sm:inline-flex"
                             aria-label="Más acciones de la factura"
                             data-prueba="mas-acciones-factura"
                         />
                     </UDropdownMenu>
                 </div>
             </header>
+
+            <UAlert
+                v-if="factura.fel_estado === 'rechazado' && factura.estado !== 'anulada'"
+                color="error"
+                variant="subtle"
+                icon="i-lucide-triangle-alert"
+                title="La SAT la rechazó"
+                :description="`«${factura.fel_error ?? 'Sin detalle del certificador'}». Corrige el dato y reintenta; el cobro no cambia.`"
+                :actions="puede('clientes.editar') ? [{ label: 'Corregir NIT', icon: 'i-lucide-pencil', color: 'neutral', variant: 'outline', to: `/clientes/${factura.cliente_id}/editar` }] : []"
+                data-prueba="factura-rechazada"
+            />
 
             <UAlert
                 v-if="avisoNoFiscal"
@@ -698,6 +801,17 @@ onMounted(cargar)
                                         size="sm"
                                     />
                                     <span class="font-semibold tabular-nums">{{ formatearQuetzales(aplicado.aplicado) }}</span>
+                                    <UButton
+                                        v-if="puedeMoverPago(aplicado)"
+                                        :to="`/pagos/${aplicado.pago.id}/mover?factura=${factura.id}`"
+                                        icon="i-lucide-arrow-right-left"
+                                        color="neutral"
+                                        variant="ghost"
+                                        size="sm"
+                                        :aria-label="`Mover el pago #${aplicado.pago.id} a saldo a favor o a otra factura`"
+                                        title="Pasar a saldo a favor o a otra factura"
+                                        :data-prueba="`mover-pago-${aplicado.pago.id}`"
+                                    />
                                 </li>
                             </ul>
                         </section>
@@ -867,58 +981,106 @@ onMounted(cargar)
                     </div>
                 </section>
 
+                <!-- Qué se puede hacer y por qué (tablero PlanFacturaAcciones). -->
                 <section
-                    v-if="sinSat"
-                    class="surface-card flex flex-col gap-3 rounded-isla p-4"
-                    data-prueba="imprimir-recibo-factura"
+                    v-if="explicadas.length"
+                    class="surface-card flex min-h-0 flex-col overflow-hidden rounded-isla"
+                    aria-labelledby="titulo-que-se-puede"
+                    data-prueba="que-se-puede"
                 >
-                    <div class="flex flex-wrap items-center gap-2">
-                        <h2 class="flex flex-1 items-center gap-2 font-semibold text-highlighted">
-                            <UIcon
-                                :name="ICONOS.imprimir"
-                                class="size-4.5"
-                            />Imprimir
-                        </h2>
-                        <UTabs
-                            v-if="reciboFactura"
-                            v-model="formatoRecibo"
-                            :items="[{ label: 'Carta', value: 'carta' }, { label: 'Ticket 80 mm', value: 'pos_80' }]"
-                            :content="false"
-                            size="xs"
-                            aria-label="Formato del recibo"
-                        />
-                    </div>
-                    <div
-                        v-if="reciboFactura"
-                        class="flex justify-center rounded-xl bg-(--ax-panel) p-3"
+                    <h2
+                        id="titulo-que-se-puede"
+                        class="flex items-center gap-2 border-b border-(--ax-borde) p-4 font-semibold text-highlighted"
                     >
-                        <ReciboNoFiscal
-                            :recibo="reciboFactura"
-                            :empresa="empresasRecibo.find(e => e.id === reciboFactura?.empresa_id) ?? null"
-                            :formato="formatoRecibo"
-                            :data-imprimir="imprimiendoRecibo ? '' : undefined"
+                        <UIcon
+                            name="i-lucide-list"
+                            class="size-4.5"
+                        />Qué se puede hacer y por qué
+                    </h2>
+                    <ul class="flex min-h-0 flex-1 flex-col divide-y divide-(--ax-borde) overflow-y-auto px-4">
+                        <li
+                            v-for="item in explicadas"
+                            :key="item.accion"
+                            class="py-1.5"
+                            :data-accion="item.accion"
+                            :data-permitida="item.permitida ? 'si' : 'no'"
+                        >
+                            <UButton
+                                color="neutral"
+                                variant="ghost"
+                                class="w-full items-start gap-3 px-1 text-start"
+                                :disabled="!item.permitida"
+                                :data-prueba="item.permitida ? (item.accion === 'nota_credito' ? 'abrir-nota-credito' : `hacer-${item.accion}`) : undefined"
+                                @click="ejecutar(item.accion)"
+                            >
+                                <span
+                                    class="pastilla-icono pastilla-tono size-7 shrink-0 rounded-full"
+                                    :class="item.permitida ? 'tono-exito' : 'tono-neutro'"
+                                >
+                                    <UIcon
+                                        :name="item.permitida ? 'i-lucide-check' : 'i-lucide-circle-slash'"
+                                        class="size-3.5"
+                                    />
+                                </span>
+                                <span class="flex min-w-0 flex-col">
+                                    <span
+                                        class="text-sm font-semibold"
+                                        :class="item.permitida ? 'text-highlighted' : 'text-muted'"
+                                    >{{ etiquetaAccionFactura(item.accion, factura.documento) }}</span>
+                                    <span class="text-xs font-normal whitespace-normal text-muted">{{ item.permitida ? (item.detalle ?? 'Se puede') : item.motivo?.texto }}</span>
+                                </span>
+                            </UButton>
+                        </li>
+                    </ul>
+                    <p class="flex items-start gap-2 border-t border-(--ax-borde) p-4 text-xs text-muted">
+                        <UIcon
+                            name="i-lucide-info"
+                            class="mt-0.5 size-3.5 shrink-0"
                         />
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <p class="flex-1 text-xs text-muted">
-                            Se imprime el recibo: esta factura no tiene documento de la SAT.
-                        </p>
-                        <UButton
-                            v-if="reciboFactura"
-                            label="Imprimir"
-                            :icon="ICONOS.imprimir"
-                            size="sm"
-                            class="glow-brand"
-                            data-prueba="imprimir-recibo"
-                            @click="imprimirReciboFactura"
-                        />
-                    </div>
+                        Lo que no se puede, no sale en la barra: sale aquí y en «Más», gris, con el porqué.
+                    </p>
                 </section>
-                <FacturaImpresion
-                    v-else
-                    :factura-id="factura.id"
-                />
             </div>
+
+            <!-- Teléfono: «Más», Imprimir y Cobrar fijos abajo (PlanFacturaAccionesMovil). -->
+            <RedBarraTelefono>
+                <UDropdownMenu
+                    v-if="masTelefono.length"
+                    :items="masTelefono"
+                    :content="{ align: 'start', side: 'top' }"
+                    :ui="{ content: 'w-72', itemDescription: 'whitespace-normal' }"
+                >
+                    <UButton
+                        icon="i-lucide-ellipsis"
+                        color="neutral"
+                        variant="outline"
+                        size="lg"
+                        class="rounded-full"
+                        aria-label="Más acciones de la factura"
+                        data-prueba="mas-acciones-telefono"
+                    />
+                </UDropdownMenu>
+                <UButton
+                    v-if="accion('imprimir')?.permitida"
+                    :label="etiquetaAccionFactura('imprimir', factura.documento)"
+                    :icon="ACCIONES_FACTURA_VISTA.imprimir.icono"
+                    color="neutral"
+                    variant="outline"
+                    size="lg"
+                    class="flex-1 justify-center rounded-full"
+                    :loading="imprimiendo"
+                    @click="imprimir"
+                />
+                <UButton
+                    v-if="accion('cobrar')?.permitida && pendiente"
+                    :label="`Cobrar ${formatearQuetzales(pendiente)}`"
+                    :icon="ICONOS.cobrar"
+                    color="success"
+                    size="lg"
+                    class="flex-[2] justify-center rounded-full"
+                    @click="ejecutar('cobrar')"
+                />
+            </RedBarraTelefono>
 
             <NotaCreditoModal
                 v-if="puedeNotaCredito"
@@ -934,23 +1096,52 @@ onMounted(cargar)
                 @hecho="alSustituir"
             />
 
-            <AnularFacturaModal
-                v-if="conDteCertificado"
+            <FacturaAnularPanel
+                v-if="puede('facturas.anular') && accion('anular')"
                 v-model:open="anularAbierto"
                 :factura="factura"
+                :numero="numeroVisible"
+                :cliente-nombre="nombres.nombre(factura.cliente_id)"
+                :puede-sustituir="puedeSustituir"
+                :fuera-de-ventana="anularFueraDeVentana"
                 @hecho="alAnular"
-                @nota-credito="notaAbierta = true"
+                @sustituir="sustituirAbierto = true"
             />
 
-            <AccionMotivoModal
-                v-else
-                v-model:open="anularAbierto"
-                titulo="Anular factura"
-                :descripcion="`Factura #${factura.id} · ${formatearQuetzales(factura.total)}`"
-                efecto="La factura deja de contar como deuda y se registra un asiento de reverso en el libro. No se puede deshacer."
-                confirmar="Anular factura"
-                :ejecutar="anular"
-                @hecho="alAnular"
+            <FacturaEnviarModal
+                v-if="puede('facturas.enviar') && accion('enviar')?.permitida"
+                v-model:open="enviarAbierto"
+                :factura="factura"
+                :numero="numeroVisible"
+                :cliente-nombre="nombres.nombre(factura.cliente_id)"
+                :correo-cliente="correoCliente"
+                @hecho="alEnviar"
+            />
+
+            <ConfirmacionModal
+                v-if="puede('fel.certificar')"
+                v-model:open="reintentarAbierto"
+                titulo="¿Reintentar en la SAT?"
+                :descripcion="`Sale otra vez con los datos de la ficha del cliente`"
+                :resumen="resumenCertificar"
+                efecto="El documento sale de nuevo al certificador; si la SAT lo acepta queda certificado y ya solo se anula."
+                confirmar="Reintentar en la SAT"
+                icono="i-lucide-refresh-cw"
+                color="primary"
+                :ejecutar="reintentarSat"
+                @hecho="alMandarSat"
+            />
+            <ConfirmacionModal
+                v-if="puede('fel.certificar')"
+                v-model:open="certificarAbierto"
+                titulo="¿Certificar en la SAT?"
+                :resumen="resumenCertificar"
+                efecto="La factura sale al certificador; una vez certificada solo se anula o se acredita."
+                confirmar="Certificar"
+                icono="i-lucide-shield-check"
+                color="primary"
+                :ejecutar="certificarAhora"
+                @hecho="alMandarSat"
             />
         </div>
     </PanelPagina>

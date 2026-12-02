@@ -188,7 +188,8 @@ describe('FEL · composables y fixtures', () => {
         comun.usuariosPorToken['fixture-admin'] = sinPermiso
         try {
             const resultado = await useFacturas().anular(factura.id, 'Sin permiso FEL', nuevaClaveIdempotencia())
-            expect(!resultado.ok && resultado.problema.status).toBe(new Decimal(factura.pagado).minus(factura.acreditado ?? '0').gt(0) ? 409 : 403)
+            // Con pagos (sin elegir qué pasa con ellos) o con notas de crédito, la API responde 409 antes.
+            expect(!resultado.ok && resultado.problema.status).toBe(new Decimal(factura.pagado).gt(0) ? 409 : 403)
         }
         finally {
             if (original) {
@@ -421,7 +422,8 @@ describe('FEL · pantallas', () => {
         const vista = await mountSuspended(conApp(PaginaFactura), { route: `/facturas/${factura?.id}` })
         await esperar(() => expect(vista.find('[data-prueba="factura-por-certificar"]').exists()).toBe(true))
         expect(vista.text()).toContain('Por certificar')
-        expect(vista.find('[data-prueba="factura-estado"]').text()).toBe('Por certificar')
+        // PlanFacturaEstados: en Cobro, una por certificar «aún no es deuda».
+        expect(vista.find('[data-cobro]').text()).toBe('Aún no es deuda')
     })
 
     it('la nota con la NCRE rechazada ofrece anularla; sin el permiso no', async () => {

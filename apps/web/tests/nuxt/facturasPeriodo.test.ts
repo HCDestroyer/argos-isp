@@ -458,8 +458,9 @@ describe('facturas de periodos', () => {
     it('ficha del servicio: el botón lleva a la pantalla propia; no en un retirado', async () => {
         const ficha = await mountSuspended(PaginaServicio, { route: '/servicios/1' })
         await esperar(() => expect(ficha.find('[data-prueba="mas-acciones-servicio"]').exists()).toBe(true))
-        expect(await opcionesMasServicio(ficha)).toContain('Emitir facturas de periodos')
-        const enlace = [...document.querySelectorAll<HTMLAnchorElement>('a[role="menuitem"]')].find(e => e.textContent?.includes('Emitir facturas de periodos'))
+        // PlanServicioAcciones: en «Más › Facturar», «Varios meses o adelantado».
+        expect(await opcionesMasServicio(ficha)).toContain('Varios meses o adelantado')
+        const enlace = [...document.querySelectorAll<HTMLAnchorElement>('a[role="menuitem"]')].find(e => e.textContent?.includes('Varios meses o adelantado'))
         expect(enlace?.getAttribute('href')).toBe('/servicios/1/facturas-periodo')
         ficha.unmount()
 

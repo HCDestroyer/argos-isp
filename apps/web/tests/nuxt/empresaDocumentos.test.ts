@@ -81,9 +81,11 @@ describe('empresa y plantilla del aviso de cobro', () => {
         expect(vista.get<HTMLInputElement>('input[name="nombre"]').element.value).toBe('ArgosIsp')
     })
 
-    it('la factura tiene el botón "Aviso de cobro (PDF)" y el PDF llega como Blob', async () => {
+    it('la factura tiene «Imprimir» (el PDF que corresponde, PlanFacturaAcciones) y el PDF llega como Blob', async () => {
         const vista = await mountSuspended(PaginaFactura, { route: '/facturas/109' })
-        await esperar(() => expect(vista.find('[data-prueba="aviso-pdf"]').exists()).toBe(true))
+        await esperar(() => expect(vista.find('[data-prueba="accion-imprimir"]').exists()).toBe(true))
+        const delPanel = await useFacturas().pdf(109)
+        expect(delPanel.ok && delPanel.data.size).toBeGreaterThan(0)
         const pdf = await useDocumentos().avisoCobro(109)
         expect(pdf.ok && pdf.data.size).toBeGreaterThan(100)
         const ausente = await useDocumentos().avisoCobro(999999)

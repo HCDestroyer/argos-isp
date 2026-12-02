@@ -162,7 +162,11 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     // «Nueva factura» (antes CargoUnicoModal): ficha del servicio, del cliente y lista de Facturas.
     'FacturaNuevaPanel.vue': { permisos: ['facturas.emitir_cargo_unico', 'facturas.ver'], desde: ['pages/servicios/[id]/index.vue', 'pages/clientes/[id]/index.vue', 'pages/facturas/index.vue'] },
     'PeriodosBonificados.vue': { permisos: ['facturas.ver'], desde: ['components/ClienteEstadoCuenta.vue', 'pages/servicios/[id]/index.vue'] },
-    'AnularFacturaModal.vue': { permisos: ['facturas.anular', 'fel.anular'], desde: ['pages/facturas/[id].vue'] },
+    // Tableros «Factura, servicio y empresa» (PM, 30 nov 2026): anular guiado y enviar al cliente.
+    'FacturaAnularPanel.vue': { permisos: ['facturas.anular', 'facturas.ver'], desde: ['pages/facturas/[id].vue'] },
+    'FacturaEnviarModal.vue': { permisos: ['facturas.enviar'], desde: ['pages/facturas/[id].vue'] },
+    'ServicioNuevaFacturaPanel.vue': { permisos: ['facturas.ver', 'facturas.emitir_periodos'], desde: ['pages/servicios/[id]/index.vue'] },
+    'FiscalAgenteRetenedor.vue': { permisos: ['fiscal.ver'], desde: ['pages/configuracion/fiscal.vue'] },
     'DteDocumento.vue': { permisos: ['fel.ver'], desde: ['pages/facturas/[id].vue', 'pages/notas-credito/[id].vue'] },
     'DteFicha.vue': { permisos: ['fel.ver'], desde: ['components/DteDocumento.vue', 'pages/dte/[id].vue'] },
     'FelCertificarAl.vue': { permisos: ['plantillas.ver'], desde: ['pages/configuracion/fel.vue'] },
@@ -198,11 +202,11 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     // Rediseño (decisión 13): la revisión en una sola vista se abre desde la cola y desde la pantalla del comprobante.
     'ComprobanteRevision.vue': { permisos: ['comprobantes.ver'], desde: ['pages/comprobantes/index.vue', 'pages/comprobantes/[id].vue'] },
     'ComprobanteArchivo.vue': { permisos: ['comprobantes.ver'], desde: ['components/ComprobanteRevision.vue'], exentos: { 'components/ComprobanteRevision.vue': ['comprobantes.ver'] } },
-    'FacturaImpresion.vue': { permisos: ['facturas.ver'], desde: ['pages/facturas/index.vue', 'pages/facturas/[id].vue'] },
+    'FacturaImpresion.vue': { permisos: ['facturas.ver'], desde: ['pages/facturas/index.vue'] },
     'BitacoraDetalle.vue': { permisos: ['bitacora.ver'], desde: ['pages/bitacora/index.vue'] },
     'CuentaBancariaFormulario.vue': { permisos: ['cuentas_bancarias.editar'], desde: ['pages/configuracion/cuentas-bancarias.vue'] },
     'EgresoRegistrarModal.vue': { permisos: ['egresos.registrar'], desde: ['pages/egresos/index.vue'] },
-    'EmpresaLogoModal.vue': { permisos: ['empresas.cambiar_logo'], desde: ['pages/configuracion/empresas.vue'] },
+    'EmpresaLogoModal.vue': { permisos: ['empresas.cambiar_logo'], desde: ['pages/configuracion/empresas/index.vue'] },
     'LibroCierres.vue': { permisos: ['libro.ver'], desde: ['pages/libro/cierres.vue'] },
     'LibroEstadoFinanciero.vue': { permisos: ['libro.ver'], desde: ['pages/reportes/balance.vue', 'pages/reportes/resultados.vue'] },
     'LibroDiarios.vue': { permisos: ['libro.ver'], desde: ['pages/libro/index.vue'] },

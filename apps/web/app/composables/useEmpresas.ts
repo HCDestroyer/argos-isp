@@ -4,6 +4,9 @@ export type EmpresaGrupo = Schema<'EmpresaGrupo'>
 export type DatosEmpresaNueva = paths['/api/v1/empresas']['post']['requestBody']['content']['application/json']
 export type CambiosEmpresaGrupo = paths['/api/v1/empresas/{id}']['put']['requestBody']['content']['application/json']
 export type PaisLocalizacion = Schema<'PaisLocalizacion'>
+/** Las 8 secciones de la empresa con su avance (tablero PlanEmpresaConfig). */
+export type ConfiguracionEmpresa = Schema<'ConfiguracionEmpresa'>
+export type SeccionEmpresa = ConfiguracionEmpresa['secciones'][number]
 
 /** Límites del logo que impone la API (`contratos/multiempresa.md`): PNG o SVG, hasta 512 KB. */
 export const LOGO_TIPOS = ['image/png', 'image/svg+xml'] as const
@@ -93,5 +96,14 @@ export function useEmpresas() {
         }))
     }
 
-    return { listar, ver, crear, editar, desactivar, cambiarLogo, paises, cambiarPais }
+    /**
+     * `GET /empresas/:id/configuracion` (`empresas.ver`): las 8 secciones de la empresa con su
+     * estado (completa, falta u opcional, y qué falta), si está lista para facturar y la marca de
+     * agente de retención del IVA (tablero PlanEmpresaConfig).
+     */
+    function configuracion(id: number): Promise<Resultado<ConfiguracionEmpresa>> {
+        return resolver(api.GET('/api/v1/empresas/{id}/configuracion', { params: { path: { id } } }))
+    }
+
+    return { listar, ver, crear, editar, desactivar, cambiarLogo, paises, cambiarPais, configuracion }
 }

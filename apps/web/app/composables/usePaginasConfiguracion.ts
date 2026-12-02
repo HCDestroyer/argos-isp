@@ -17,6 +17,9 @@ export function usePaginasConfiguracion() {
     /** Los grupos de Ajustes con sus pantallas permitidas (sin grupos vacíos). */
     const grupos = computed(() => gruposAjustesVisibles(puedePagina))
 
+    /** La lista que se pinta: las secciones de cada empresa quedan dentro de «Empresas». */
+    const gruposLista = computed(() => gruposAjustesNavegacion(grupos.value))
+
     /** Si hay algo de Ajustes que el usuario pueda abrir (el enlace «Ajustes» del menú). */
     const hayAjustes = computed(() => grupos.value.length > 0)
 
@@ -24,5 +27,5 @@ export function usePaginasConfiguracion() {
         return buscarAjustes(grupos.value, texto)
     }
 
-    return { esAdmin, puedePagina, grupos, hayAjustes, buscar }
+    return { esAdmin, puedePagina, grupos, gruposLista, hayAjustes, buscar }
 }

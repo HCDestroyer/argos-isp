@@ -22,6 +22,14 @@ export interface PaginaConfiguracion {
     palabras: string
     /** Rutas que cuentan como esta pantalla (subpáginas, como la edición de una plantilla). */
     tambien?: RegExp
+    /**
+     * Sección de cada empresa (tablero PlanEmpresaConfig, PM 30 nov 2026): se entra desde «Empresas»
+     * y no se repite en la lista de Ajustes de quien puede abrir «Empresas»; el buscador la sigue
+     * encontrando.
+     */
+    enEmpresa?: boolean
+    /** Etiqueta corta junto al nombre en la lista («Todo junto»). */
+    destacada?: string
 }
 
 export interface SeccionConfiguracion {
@@ -35,6 +43,8 @@ export interface SeccionConfiguracion {
 
 /** Ruta de la página de Ajustes (tarjetas por grupo). */
 export const RUTA_AJUSTES = '/configuracion'
+/** La empresa en un solo lugar (tablero PlanEmpresaConfig): sus 8 secciones y su avance. */
+export const RUTA_EMPRESA_CONFIG = '/configuracion/empresas/resumen'
 
 export const SECCIONES_CONFIGURACION: SeccionConfiguracion[] = [
     {
@@ -43,10 +53,11 @@ export const SECCIONES_CONFIGURACION: SeccionConfiguracion[] = [
         resumen: 'Quién factura y cómo',
         icono: 'i-lucide-building',
         paginas: [
-            { id: 'empresas', etiqueta: 'Datos de la empresa', descripcion: 'Los datos legales con los que se factura y se declara', icono: 'i-lucide-building', ruta: '/configuracion/empresas', permiso: 'empresas.ver', palabras: 'NIT, logo, razón social, correo de facturación, empresa sugerida' },
-            { id: 'fiscal', etiqueta: 'Régimen e impuestos', descripcion: 'País, régimen, establecimientos, frases e impuestos de cada empresa', icono: 'i-lucide-landmark', ruta: '/configuracion/fiscal', permiso: 'fiscal.ver', palabras: 'IVA, ISR, feriados, establecimientos, frases, parámetros, pequeño contribuyente' },
-            { id: 'fel', etiqueta: 'Factura electrónica (FEL)', descripcion: 'Certificador, credenciales, contingencia y momento de certificar', icono: 'i-lucide-shield-check', ruta: '/configuracion/fel', permiso: 'fel.ver', palabras: 'certificador, contingencia, INFILE, credenciales' },
-            { id: 'empresa', etiqueta: 'Contacto y pagos', descripcion: 'Contacto, horario e instrucciones de pago del aviso y el portal', icono: 'i-lucide-contact', ruta: '/configuracion/empresa', permiso: 'empresa.ver', palabras: 'teléfono, horario, correo de atención, cómo pagar' },
+            { id: 'empresa-config', etiqueta: 'Empresas', descripcion: 'Cada empresa con sus 8 secciones y lo que le falta para facturar', icono: 'i-lucide-building-2', ruta: RUTA_EMPRESA_CONFIG, permiso: 'empresas.ver', palabras: 'lista para facturar, avance, agente de retención, secciones, empresa nueva', destacada: 'Todo junto' },
+            { id: 'empresas', etiqueta: 'Datos de la empresa', descripcion: 'Los datos legales con los que se factura y se declara', icono: 'i-lucide-building', ruta: '/configuracion/empresas', permiso: 'empresas.ver', palabras: 'NIT, logo, razón social, correo de facturación, empresa sugerida', enEmpresa: true },
+            { id: 'fiscal', etiqueta: 'Régimen e impuestos', descripcion: 'País, régimen, establecimientos, frases e impuestos de cada empresa', icono: 'i-lucide-landmark', ruta: '/configuracion/fiscal', permiso: 'fiscal.ver', palabras: 'IVA, ISR, feriados, establecimientos, frases, parámetros, pequeño contribuyente', enEmpresa: true },
+            { id: 'fel', etiqueta: 'Factura electrónica (FEL)', descripcion: 'Certificador, credenciales, contingencia y momento de certificar', icono: 'i-lucide-shield-check', ruta: '/configuracion/fel', permiso: 'fel.ver', palabras: 'certificador, contingencia, INFILE, credenciales', enEmpresa: true },
+            { id: 'empresa', etiqueta: 'Contacto y pagos', descripcion: 'Contacto, horario e instrucciones de pago del aviso y el portal', icono: 'i-lucide-contact', ruta: '/configuracion/empresa', permiso: 'empresa.ver', palabras: 'teléfono, horario, correo de atención, cómo pagar', enEmpresa: true },
         ],
     },
     {
@@ -58,9 +69,9 @@ export const SECCIONES_CONFIGURACION: SeccionConfiguracion[] = [
             { id: 'plantillas', etiqueta: 'Plantillas de facturación', descripcion: 'Ciclos de facturación, corte, mora y reglas de promesas', icono: 'i-lucide-receipt', ruta: '/plantillas', permiso: 'plantillas.ver', palabras: 'ciclo, corte, mora, promesas, día de pago' },
             { id: 'aviso-cobro', etiqueta: 'Plantillas de documentos', descripcion: 'Aviso de cobro, factura, recibo y nota de crédito en carta o POS 80 mm', icono: 'i-lucide-file-code-2', ruta: '/configuracion/aviso-cobro', permiso: 'documentos.ver', palabras: 'aviso, recibo, factura, nota de crédito, carta, 80 mm, impresión', tambien: /^\/configuracion\/plantillas-documentos(\/|$)/ },
             { id: 'plantillas-conceptos', etiqueta: 'Conceptos y adicionales', descripcion: 'Lo que se puede cobrar aparte de la mensualidad', icono: 'i-lucide-file-text', ruta: '/configuracion/plantillas-conceptos', permiso: ['facturas.ver', 'adicionales.ver'], palabras: 'cargo único, IP pública, adicionales, conceptos, no se factura, recibo' },
-            { id: 'ajustes-cajas', etiqueta: 'Cajas y efectivo', descripcion: 'Cuánto efectivo se queda en cada caja y cuánto tiempo puede tenerlo una persona', icono: 'i-lucide-wallet-cards', ruta: '/configuracion/cajas', permiso: 'cajas.ver', palabras: 'fondo de cambio, caja chica, custodia, plazo, tope, lo deposito yo' },
+            { id: 'ajustes-cajas', etiqueta: 'Cajas y efectivo', descripcion: 'Cuánto efectivo se queda en cada caja y cuánto tiempo puede tenerlo una persona', icono: 'i-lucide-wallet-cards', ruta: '/configuracion/cajas', permiso: 'cajas.ver', palabras: 'fondo de cambio, caja chica, custodia, plazo, tope, lo deposito yo', enEmpresa: true },
             { id: 'reglas-cobro', etiqueta: 'Reglas de cobro y libro', descripcion: 'Aprobación de asientos y tope de la pausa sin cobro', icono: 'i-lucide-sliders-vertical', ruta: '/configuracion/reglas-cobro', permiso: 'ajustes_cobro.ver', palabras: 'aprobar asientos, pausa sin cobro, libro' },
-            { id: 'cuentas-bancarias', etiqueta: 'Cuentas bancarias', descripcion: 'Cuentas propias para depósitos, transferencias, ACH y remesas', icono: 'i-lucide-landmark', ruta: '/configuracion/cuentas-bancarias', permiso: 'cuentas_bancarias.ver', palabras: 'depósitos, transferencias, ACH, remesas' },
+            { id: 'cuentas-bancarias', etiqueta: 'Cuentas bancarias', descripcion: 'Cuentas propias para depósitos, transferencias, ACH y remesas', icono: 'i-lucide-landmark', ruta: '/configuracion/cuentas-bancarias', permiso: 'cuentas_bancarias.ver', palabras: 'depósitos, transferencias, ACH, remesas', enEmpresa: true },
             { id: 'bancos-origen', etiqueta: 'Bancos de origen', descripcion: 'De qué bancos viene el dinero de una transferencia o ACH', icono: 'i-lucide-list', ruta: '/configuracion/bancos-origen', permiso: 'cuentas_bancarias.ver', palabras: 'catálogo de bancos' },
             { id: 'proveedores-cobro', etiqueta: 'Proveedores de cobro', descripcion: 'Pasarelas, agentes y débitos con su cuenta puente y fecha de corte', icono: 'i-lucide-credit-card', ruta: '/configuracion/proveedores-cobro', permiso: 'bancos.ver', palabras: 'pasarelas, agentes, débitos, tarjeta' },
         ],
@@ -152,6 +163,20 @@ export function ubicacionConfiguracion(ruta: string): { seccion: SeccionConfigur
         }
     }
     return null
+}
+
+/**
+ * La lista de Ajustes (página y columna izquierda): sin las secciones de cada empresa cuando se
+ * puede abrir «Empresas», que las reúne (tablero PlanEmpresaConfig).
+ */
+export function gruposAjustesNavegacion(grupos: SeccionConfiguracion[]): SeccionConfiguracion[] {
+    const conEmpresas = grupos.some(grupo => grupo.paginas.some(p => p.ruta === RUTA_EMPRESA_CONFIG))
+    if (!conEmpresas) {
+        return grupos
+    }
+    return grupos
+        .map(seccion => ({ ...seccion, paginas: seccion.paginas.filter(p => !p.enEmpresa) }))
+        .filter(seccion => seccion.paginas.length > 0)
 }
 
 /** Grupos con sus pantallas permitidas; un grupo sin ninguna no aparece. */

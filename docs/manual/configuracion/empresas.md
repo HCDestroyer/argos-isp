@@ -2,6 +2,7 @@
 orden: 2
 pantallas:
     - /configuracion/empresas
+    - /configuracion/empresas/resumen#la-empresa-en-un-solo-lugar
 ---
 
 # Empresas
@@ -12,6 +13,17 @@ Las empresas (NIT) con las que factura tu instalación de ArgosIsp: sus datos fi
 
 - Ver: `empresas.ver` (`admin`, `lectura`).
 - Crear: `empresas.crear`. Editar: `empresas.editar`. Logo: `empresas.cambiar_logo`. Desactivar: `empresas.desactivar`. Todos de `admin`.
+
+## La empresa en un solo lugar
+
+En **Ajustes › Empresa y fiscal › Empresas** cada empresa se ve con sus 8 secciones y su avance: «Lista para facturar · 7 de 8».
+
+- Cada sección dice si está completa, si falta algo o si es opcional: Datos y marca, Contacto y cómo pagar, Régimen e impuestos, Frases de la factura, Establecimientos, Factura electrónica, Cuentas bancarias y Cajas y efectivo.
+- «Completar lo que falta» abre la primera sección que impide facturar.
+- Cada tarjeta abre su pantalla con esa empresa ya elegida. La empresa se cambia con el selector de arriba.
+- El **agente de retención del IVA** se marca en Régimen e impuestos: pide la fecha de la resolución (obligatoria) y su número (opcional). Desde esa fecha las facturas llevan sola la frase tipo 2; lo emitido antes no cambia.
+
+Lo que es de todas las empresas (plantillas, conceptos, bancos de origen) sigue en su lugar de Ajustes. Si no se pudo leer la configuración, la pantalla muestra el error con «Reintentar» y no muestra el avance.
 
 ## Cómo funciona la multiempresa
 

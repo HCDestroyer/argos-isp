@@ -8,6 +8,11 @@ export type DatosPago = paths['/api/v1/pagos']['post']['requestBody']['content']
 export type DiferenciaCerrada = Schema<'DiferenciaCerrada'>
 export type FiltrosPagos = Omit<NonNullable<paths['/api/v1/pagos']['get']['parameters']['query']>, 'cursor'>
 
+/** Una parte de un pago que sale de una factura (al saldo a favor o a otra factura). */
+export type MovimientoPago = Schema<'MovimientoPago'>
+export type DatosDesaplicarPago = paths['/api/v1/pagos/{id}/desaplicar']['post']['requestBody']['content']['application/json']
+export type DatosReasignarPago = paths['/api/v1/pagos/{id}/reasignar']['post']['requestBody']['content']['application/json']
+
 export const LIMITE_PAGOS = 25
 
 /** Pagos: registro (cobro), consulta y anulación. */
@@ -79,5 +84,29 @@ export function usePagos() {
         }))
     }
 
-    return { registrar, ver, listar, anular, deFactura, cobro, cerrarDiferencia }
+    /**
+     * `POST /pagos/:id/desaplicar` (`pagos.desaplicar`): lo que el pago aplicó a una factura (o una
+     * parte) pasa al saldo a favor del cliente, que se aplica enseguida a sus otras facturas. 409
+     * `saldo_a_favor_con_deuda`; 422 `pago_de_tercero`, `pago_con_retencion`.
+     */
+    function desaplicar(id: number, datos: DatosDesaplicarPago, claveIdempotencia: string): Promise<Resultado<MovimientoPago>> {
+        return resolver(api.POST('/api/v1/pagos/{id}/desaplicar', {
+            params: { path: { id }, header: { 'Idempotency-Key': claveIdempotencia } },
+            body: datos,
+        }))
+    }
+
+    /**
+     * `POST /pagos/:id/reasignar` (`pagos.reasignar`): pasa lo aplicado a una factura a otra del
+     * mismo cliente y empresa (hasta su saldo). 422 `factura_destino_invalida`,
+     * `pago_caja_sin_factura`, `pago_de_tercero`, `pago_con_retencion`.
+     */
+    function reasignar(id: number, datos: DatosReasignarPago, claveIdempotencia: string): Promise<Resultado<MovimientoPago>> {
+        return resolver(api.POST('/api/v1/pagos/{id}/reasignar', {
+            params: { path: { id }, header: { 'Idempotency-Key': claveIdempotencia } },
+            body: datos,
+        }))
+    }
+
+    return { registrar, ver, listar, anular, deFactura, cobro, cerrarDiferencia, desaplicar, reasignar }
 }
