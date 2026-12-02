@@ -13,6 +13,7 @@ export type CuerpoTraer = paths['/api/v1/integraciones/smartolt/instancias/{id}/
 export type ElementoTraer = CuerpoTraer['elementos'][number]
 export type CuerpoBorrador = paths['/api/v1/integraciones/smartolt/instancias/{id}/borrador']['put']['requestBody']['content']['application/json']
 export type CambioReintento = NonNullable<paths['/api/v1/integraciones/smartolt/traidas/{id}/reintentar']['post']['requestBody']>['content']['application/json']['cambios']
+export type CuerpoReintento = NonNullable<paths['/api/v1/integraciones/smartolt/traidas/{id}/reintentar']['post']['requestBody']>['content']['application/json']
 export type ReintentoAceptado = paths['/api/v1/integraciones/smartolt/traidas/{id}/reintentar']['post']['responses']['202']['content']['application/json']
 
 /**
@@ -48,11 +49,21 @@ export function useSmartoltTraida() {
         return resolver(api.GET('/api/v1/integraciones/smartolt/traidas/{id}', { params: { path: { id: traidaId } } }))
     }
 
-    /** `POST …/reintentar` (202): solo lo fallido vuelve a la cola; `cambios[]` le pone otro nombre a lo que chocó. */
-    function reintentar(traidaId: number, cambios: CambioReintento, clave: string): Promise<Resultado<ReintentoAceptado>> {
+    /**
+     * `POST …/reintentar` (202): lo fallido vuelve a la cola. Sin `elementos`, todo («Reintentar lo que
+     * falló»); con `elementos`, solo esos (el «Reintentar» de una fila). `cambios[]` le pone otro nombre.
+     */
+    function reintentar(traidaId: number, opciones: { elementos?: number[], cambios?: CambioReintento }, clave: string): Promise<Resultado<ReintentoAceptado>> {
+        const body: CuerpoReintento = {}
+        if (opciones.elementos?.length) {
+            body.elementos = opciones.elementos
+        }
+        if (opciones.cambios?.length) {
+            body.cambios = opciones.cambios
+        }
         return resolver(api.POST('/api/v1/integraciones/smartolt/traidas/{id}/reintentar', {
             params: { path: { id: traidaId }, header: { 'Idempotency-Key': clave } },
-            body: cambios && cambios.length ? { cambios } : {},
+            body,
         }))
     }
 

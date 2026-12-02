@@ -14,6 +14,8 @@ const props = defineProps<{
     /** Ya se trajo: solo queda el resultado. */
     traida: boolean
     leidoEn: string | null
+    /** Quién pidió la lectura (`leido_por.nombre`); null si la leyó el sistema. */
+    leidoPor: string | null
     llamadas: number | null
     leyendo: boolean
     /** Se puede ir a ese paso (no con la lectura fallida ni después de traer). */
@@ -112,7 +114,11 @@ function puedeIr(paso: PasoTraida): boolean {
                 data-prueba="traer-lectura"
             >
                 <span class="text-xs font-semibold tracking-wide text-muted uppercase">Lectura de SmartOLT</span>
-                <span class="font-semibold text-highlighted">{{ conMayuscula(cuandoFue(props.leidoEn)) }}</span>
+                <span class="font-semibold text-highlighted">{{ conMayuscula(cuandoFue(props.leidoEn)) }}<span
+                    v-if="props.leidoPor"
+                    class="font-normal text-muted"
+                    data-prueba="traer-leido-por"
+                > · {{ props.leidoPor }}</span></span>
                 <span
                     v-if="props.llamadas !== null"
                     class="text-xs text-muted"

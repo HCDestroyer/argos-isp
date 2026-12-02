@@ -154,6 +154,28 @@ describe('reglas de pantalla', () => {
     })
 })
 
+describe('omitir siempre sin leer otra vez (la huella no cuenta los ocultos)', () => {
+    it('ocultar y devolver en la lectura que ya se tiene, con su categoría', async () => {
+        const config = await leer()
+        const parramos = config.zonas.find(z => z.smartolt_id === '2')!
+        const antes = config.categorias.zona
+        const oculta = ocultarEnLectura(config, parramos, { tipo: 'zona', smartolt_id: '2', nombre: 'Parramos', omitido_por: null, omitido_en: '2026-12-02T15:00:00.000Z' })
+        expect(oculta.zonas.some(z => z.smartolt_id === '2')).toBe(false)
+        expect(oculta.ocultos).toHaveLength(1)
+        expect(oculta.categorias.zona).toMatchObject({ total: antes.total - 1, nuevas: antes.nuevas - 1, ocultos: antes.ocultos + 1 })
+        // la misma lectura (y su huella) sigue sirviendo para simular
+        const sim = await useSmartoltTraida().simular(1, { lectura_id: oculta.lectura_id, huella: oculta.huella, elementos: elementosParaTraer(oculta, eleccionesRecomendadas(oculta)) })
+        expect(sim.ok).toBe(true)
+        const devuelta = devolverALectura(oculta, parramos)
+        expect(devuelta.zonas.some(z => z.smartolt_id === '2')).toBe(true)
+        expect(devuelta.categorias.zona).toEqual(antes)
+    })
+
+    it('la lectura dice quién la pidió', async () => {
+        expect((await leer()).leido_por?.nombre).toBe(meAdmin.nombre)
+    })
+})
+
 describe('useSmartoltTraida contra los fixtures', () => {
     it('simular no guarda; traer es 202 y termina en segundo plano; reintentar con otro nombre; deshacer la última', async () => {
         const api = useSmartoltTraida()
@@ -180,7 +202,10 @@ describe('useSmartoltTraida contra los fixtures', () => {
         const parramos = traida!.fallido.find(f => f.nombre === 'Parramos')!
         expect(fallaPorNombre(parramos)).toBe(true)
 
-        const re = await api.reintentar(traidaId, [{ elemento_id: parramos.elemento_id, nombre: 'Parramos Sur' }], 'clave-2')
+        // una fila que no falló no se reintenta (422); la fila de Parramos, con otro nombre, sí
+        const ajeno = await api.reintentar(traidaId, { elementos: [traida!.hecho[0]!.elemento_id] }, 'clave-ajena')
+        expect(!ajeno.ok && ajeno.problema.status).toBe(422)
+        const re = await api.reintentar(traidaId, { elementos: [parramos.elemento_id], cambios: [{ elemento_id: parramos.elemento_id, nombre: 'Parramos Sur' }] }, 'clave-2')
         expect(re.ok && re.data.elementos).toBe(1)
         traida = await esperar(async () => {
             const t = await api.verTraida(traidaId)

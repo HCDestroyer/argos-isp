@@ -25,7 +25,7 @@ const st = () => bd.smartoltTraer
  * internet y la 900 de IPTV, zonas Centro y Parramos, y los pares 10M · 5M y 300M · 100M) con lo de
  * Argos; simular no guarda; traer es 202 y termina en segundo plano; la zona «Parramos» choca por
  * nombre (409) hasta que se le pone otro, y adoptar una VLAN responde el 501 de A2. Una instancia con
- * «403» o «429» en el nombre responde ese error al leer.
+ * «403» o «429» en el token (o en el nombre) responde ese error al leer, como `infra/smartolt-simulado`.
  */
 
 function instanciaDe(solicitud: SolicitudFixture): { ok: true, instancia: Instancia } | { ok: false, falla: RespuestaFixture } {
@@ -235,6 +235,7 @@ function lectura(instancia: Instancia, solicitud: SolicitudFixture): Configuraci
         lectura_id: st().lectura,
         huella,
         leido_en: ahora(),
+        leido_por: nombreUsuario(solicitud),
         llamadas: 3 + 3 * olts.length,
         instancia: { id: instancia.id, nombre: instancia.nombre, compartida: instancia.compartida, empresa_id: instancia.empresa_id },
         empresa_id: empresaId,
@@ -494,15 +495,35 @@ function sinEntrada(t: Traida): Traida {
 }
 
 export const rutasSmartoltTraer: RutasFixture = {
+    /** Interfaces del router (lectura en vivo por la API REST); un router con «caído» en el nombre no responde (502). */
+    'GET /api/v1/routers/:id/interfaces': conPermiso('red_acceso.descubrir', (solicitud) => {
+        const id = idDe(solicitud)
+        const nas = bd.routers.find(x => x.id === id)
+        if (!nas) {
+            return noEncontrado('el router')
+        }
+        if (nas.nombre.toLowerCase().includes('caído')) {
+            return problemaTipado(502, 'router_no_responde', 'El router no respondió', `${nas.nombre} no respondió a su API REST`)
+        }
+        const fila = (nombre: string, tipo: string, extra: Partial<Schema<'InterfacesRouter'>['interfaces'][number]> = {}) => ({ nombre, tipo, deshabilitada: false, activa: true, comentario: null, ...extra })
+        const cuerpo: Schema<'InterfacesRouter'> = {
+            router_id: nas.id,
+            interfaces: [fila('bridge-clientes', 'bridge'), fila('ether1', 'ether', { comentario: 'WAN' }), fila('ether5', 'ether', { activa: false }), fila('sfp1', 'sfp', { comentario: 'OLT' }), fila('sfp2', 'sfp', { deshabilitada: true, activa: false })],
+        }
+        return { status: 200, cuerpo }
+    }),
+
     'GET /api/v1/integraciones/smartolt/instancias/:id/configuracion': conPermiso('smartolt.traer_configuracion', (solicitud) => {
         const r = instanciaDe(solicitud)
         if (!r.ok) {
             return r.falla
         }
-        if (r.instancia.nombre.includes('403')) {
+        // Como `infra/smartolt-simulado`: el token elige el error (también el nombre, en las pruebas de Vitest).
+        const token = bd.operacionPm.tokensSmartolt[r.instancia.id] ?? ''
+        if (token.includes('403') || r.instancia.nombre.includes('403')) {
             return problemaTipado(403, 'smartolt_acceso_negado', 'SmartOLT negó el acceso', 'Token inválido. Revisa el token de la cuenta (y sus restricciones) en SmartOLT')
         }
-        if (r.instancia.nombre.includes('429')) {
+        if (token.includes('429') || r.instancia.nombre.includes('429')) {
             const respuesta = problemaTipado(429, 'smartolt_limite', 'Límite de SmartOLT', 'SmartOLT llegó a su límite de llamadas de esta cuenta')
             return { ...respuesta, cuerpo: { ...(respuesta.cuerpo as object), retry_after: 1800 }, headers: { 'Retry-After': '1800' } }
         }
@@ -591,10 +612,20 @@ export const rutasSmartoltTraer: RutasFixture = {
         if (g.traida.estado === 'en_proceso') {
             return problemaTipado(409, 'traida_en_curso', 'Traída en curso', 'Espera a que termine')
         }
-        const cambios = (cuerpoObjeto(solicitud).cambios ?? []) as Array<{ elemento_id: number, nombre: string }>
+        const cuerpo = cuerpoObjeto(solicitud)
+        const cambios = (cuerpo.cambios ?? []) as Array<{ elemento_id: number, nombre: string }>
+        const elegidos = Array.isArray(cuerpo.elementos) ? (cuerpo.elementos as number[]) : null
         const todos = todosDe(g.traida)
+        // `elementos` (el «Reintentar» de una fila): solo esos, y cada uno tiene que ser un fallo de esta traída.
+        const ajenos = (elegidos ?? []).filter(id => !todos.some(e => e.elemento_id === id && e.estado === 'fallido'))
+        if (ajenos.length) {
+            return datosInvalidos(ajenos.map(id => ({ field: 'elementos', rule: 'fallido', message: `El elemento ${id} no es un fallo de esta traída` })))
+        }
         let elementos = 0
         for (const e of todos) {
+            if (elegidos && !elegidos.includes(e.elemento_id)) {
+                continue
+            }
             if (e.estado === 'fallido' && (e.reintentable || cambios.some(c => c.elemento_id === e.elemento_id))) {
                 e.estado = 'pendiente'
                 elementos += 1

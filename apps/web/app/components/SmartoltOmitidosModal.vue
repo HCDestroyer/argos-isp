@@ -8,7 +8,7 @@ import type { Problem } from '@argosisp/contracts'
  */
 const props = defineProps<{ instanciaId: number }>()
 const abierto = defineModel<boolean>('open', { default: false })
-const emit = defineEmits<{ cambio: [] }>()
+const emit = defineEmits<{ cambio: [tipo: OmitidoSmartOlt['tipo'], smartoltId: string] }>()
 
 const toast = useToast()
 const api = useSmartoltTraida()
@@ -43,7 +43,7 @@ async function volverASugerir(o: OmitidoSmartOlt) {
     }
     toast.add({ title: `${o.nombre ?? o.smartolt_id} vuelve a sugerirse`, icon: 'i-lucide-eye', color: 'success' })
     await cargar()
-    emit('cambio')
+    emit('cambio', o.tipo, o.smartolt_id)
 }
 </script>
 

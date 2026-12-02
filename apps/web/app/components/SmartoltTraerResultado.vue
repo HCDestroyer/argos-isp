@@ -66,9 +66,10 @@ const subtitulo = computed(() => {
 const reintentando = ref(false)
 let claveReintento = nuevaClaveIdempotencia()
 
-async function reintentar(cambios: CambioReintento = []) {
+/** Sin `elementos`, todo lo fallido; con ellos, solo esas filas (con otro nombre en `cambios`). */
+async function reintentar(opciones: { elementos?: number[], cambios?: CambioReintento } = {}) {
     reintentando.value = true
-    const r = await api.reintentar(props.traidaId, cambios, claveReintento)
+    const r = await api.reintentar(props.traidaId, opciones, claveReintento)
     reintentando.value = false
     claveReintento = nuevaClaveIdempotencia()
     if (!r.ok) {
@@ -106,7 +107,7 @@ async function guardarNombre() {
     if (!f || !nuevoNombre.value.trim()) {
         return
     }
-    if (await reintentar([{ elemento_id: f.elemento_id, nombre: nuevoNombre.value.trim() }])) {
+    if (await reintentar({ elementos: [f.elemento_id], cambios: [{ elemento_id: f.elemento_id, nombre: nuevoNombre.value.trim() }] })) {
         renombrar.value = null
     }
 }
@@ -357,7 +358,7 @@ function nombreLinea(d: DeshacerTraida['deshechos'][number]): string {
                         variant="outline"
                         size="sm"
                         :loading="reintentando"
-                        @click="reintentar()"
+                        @click="reintentar({ elementos: [f.elemento_id] })"
                     />
                 </div>
             </section>

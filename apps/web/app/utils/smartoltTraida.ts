@@ -445,3 +445,44 @@ export function mbps(kbps: number): string {
     const valor = kbps / 1024
     return Number.isInteger(valor) ? String(valor) : valor.toFixed(1)
 }
+
+const CLAVE_ESTADO: Record<ElementoSmartOlt['argos']['estado'], 'ya' | 'nuevas' | 'distintas' | 'no_aplica'> = {
+    coincide: 'ya',
+    solo_smartolt: 'nuevas',
+    distinto: 'distintas',
+    no_aplica: 'no_aplica',
+}
+
+function listaDe(tipo: TipoLectura): (typeof CATEGORIAS)[number]['lista'] {
+    return CATEGORIAS.find(c => c.tipo === tipo)!.lista
+}
+
+/**
+ * «Omitir siempre» sin leer SmartOLT otra vez: la huella no cuenta los ocultos (A6, PR #370), así que la
+ * lectura que ya se tiene sigue valiendo. El elemento pasa a `ocultos` y su categoría lo cuenta aparte.
+ * La frase de la categoría («2 nuevas, …») es de la API y se queda como estaba hasta la próxima lectura.
+ */
+export function ocultarEnLectura(config: ConfiguracionSmartOlt, e: ElementoSmartOlt, omitido: ConfiguracionSmartOlt['ocultos'][number]): ConfiguracionSmartOlt {
+    const lista = listaDe(e.tipo)
+    const cat = config.categorias[e.tipo]
+    const clave = CLAVE_ESTADO[e.argos.estado]
+    return {
+        ...config,
+        [lista]: config[lista].filter(x => x.smartolt_id !== e.smartolt_id),
+        ocultos: [...config.ocultos.filter(o => !(o.tipo === e.tipo && o.smartolt_id === e.smartolt_id)), omitido],
+        categorias: { ...config.categorias, [e.tipo]: { ...cat, total: Math.max(0, cat.total - 1), [clave]: Math.max(0, cat[clave] - 1), ocultos: cat.ocultos + 1 } },
+    }
+}
+
+/** «Volver a sugerir» sin leer otra vez: el elemento vuelve con su `recomendado` (no depende de los ocultos). */
+export function devolverALectura(config: ConfiguracionSmartOlt, e: ElementoSmartOlt): ConfiguracionSmartOlt {
+    const lista = listaDe(e.tipo)
+    const cat = config.categorias[e.tipo]
+    const clave = CLAVE_ESTADO[e.argos.estado]
+    return {
+        ...config,
+        [lista]: [...config[lista].filter(x => x.smartolt_id !== e.smartolt_id), e],
+        ocultos: config.ocultos.filter(o => !(o.tipo === e.tipo && o.smartolt_id === e.smartolt_id)),
+        categorias: { ...config.categorias, [e.tipo]: { ...cat, total: cat.total + 1, [clave]: cat[clave] + 1, ocultos: Math.max(0, cat.ocultos - 1) } },
+    }
+}

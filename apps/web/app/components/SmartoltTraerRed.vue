@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Problem } from '@argosisp/contracts'
 import type { DropdownMenuItem } from '@nuxt/ui'
 
 /**
@@ -152,6 +153,45 @@ function cambiar(e: ElementoSmartOlt, cambios: Partial<ElementoTraer>) {
     if (actual) {
         emit('elegir', claveDe(e.tipo, e.smartolt_id), { ...actual, ...cambios })
     }
+}
+
+/*
+ * Interfaces de cada router para una VLAN nueva (`GET /routers/:id/interfaces`, `red_acceso.descubrir`): una
+ * lectura por router mientras dure el paso; sin permiso o si el router no responde, se escribe a mano.
+ */
+const { puede } = usePermisos()
+const interfaces = ref<Record<number, { cargando: boolean, lista: InterfacesRouter['interfaces'] | null, problema: Problem | null }>>({})
+const interfacesDe = (routerId: number) => interfaces.value[routerId] ?? null
+
+async function cargarInterfaces(routerId: number, otraVez = false) {
+    if (!puede('red_acceso.descubrir')) {
+        interfaces.value = { ...interfaces.value, [routerId]: { cargando: false, lista: null, problema: null } }
+        return
+    }
+    if (interfaces.value[routerId] && !otraVez) {
+        return
+    }
+    interfaces.value = { ...interfaces.value, [routerId]: { cargando: true, lista: null, problema: null } }
+    const r = await useRouters().interfaces(routerId)
+    interfaces.value = { ...interfaces.value, [routerId]: { cargando: false, lista: r.ok ? r.data.interfaces : null, problema: r.ok ? null : r.problema } }
+}
+
+watchEffect(() => {
+    for (const eleccion of Object.values(props.elecciones)) {
+        if (eleccion.tipo === 'vlan' && eleccion.accion === 'crear' && eleccion.router_id) {
+            void cargarInterfaces(eleccion.router_id)
+        }
+    }
+})
+
+function itemsInterfaces(routerId: number) {
+    return (interfacesDe(routerId)?.lista ?? []).map(i => ({
+        label: i.nombre,
+        value: i.nombre,
+        icon: 'i-lucide-cable',
+        description: [i.tipo, i.deshabilitada ? 'deshabilitada' : i.activa === false ? 'sin enlace' : null, i.comentario].filter(Boolean).join(' · '),
+        disabled: i.deshabilitada,
+    }))
 }
 
 /* Destinos para «Ligar». */
@@ -462,17 +502,60 @@ const conteo = computed(() => conteoElecciones(elementos.value))
                                     :highlight="!eleccionDe(e)?.router_id"
                                     :aria-label="`Router de ${e.nombre}`"
                                     data-prueba="traer-vlan-router"
-                                    @update:model-value="v => cambiar(e, { router_id: typeof v === 'number' ? v : null })"
+                                    @update:model-value="v => cambiar(e, { router_id: typeof v === 'number' ? v : null, interfaz_padre: null })"
                                 />
+                                <!-- Interfaz: el desplegable con lo que el router dice ahora (`GET /routers/:id/interfaces`). -->
+                                <USelectMenu
+                                    v-if="eleccionDe(e)?.router_id && interfacesDe(eleccionDe(e)!.router_id!)?.lista"
+                                    :model-value="eleccionDe(e)?.interfaz_padre ?? undefined"
+                                    :items="itemsInterfaces(eleccionDe(e)!.router_id!)"
+                                    value-key="value"
+                                    placeholder="Interfaz"
+                                    icon="i-lucide-cable"
+                                    class="min-w-40"
+                                    :color="eleccionDe(e)?.interfaz_padre ? 'neutral' : 'warning'"
+                                    :highlight="!eleccionDe(e)?.interfaz_padre"
+                                    :aria-label="`Interfaz de ${e.nombre}`"
+                                    data-prueba="traer-vlan-interfaz"
+                                    @update:model-value="v => cambiar(e, { interfaz_padre: typeof v === 'string' ? v : null })"
+                                />
+                                <USelectMenu
+                                    v-else-if="!eleccionDe(e)?.router_id || interfacesDe(eleccionDe(e)!.router_id!)?.cargando"
+                                    :model-value="undefined"
+                                    :items="[]"
+                                    placeholder="Interfaz"
+                                    icon="i-lucide-cable"
+                                    class="min-w-40"
+                                    disabled
+                                    :loading="Boolean(eleccionDe(e)?.router_id)"
+                                    :aria-label="`Interfaz de ${e.nombre}`"
+                                />
+                                <!-- Sin el permiso de leer el router, o si no respondió: se escribe a mano, con el error a la vista. -->
                                 <UInput
+                                    v-else
                                     :model-value="eleccionDe(e)?.interfaz_padre ?? ''"
                                     icon="i-lucide-cable"
                                     placeholder="Interfaz (sfp1, bridge…)"
                                     class="w-44"
                                     :aria-label="`Interfaz de ${e.nombre}`"
-                                    data-prueba="traer-vlan-interfaz"
+                                    data-prueba="traer-vlan-interfaz-manual"
                                     @update:model-value="v => cambiar(e, { interfaz_padre: String(v) })"
                                 />
+                                <p
+                                    v-if="eleccionDe(e)?.router_id && interfacesDe(eleccionDe(e)!.router_id!)?.problema"
+                                    class="flex basis-full flex-wrap items-center gap-1 text-xs text-error"
+                                    role="alert"
+                                    data-prueba="traer-interfaces-error"
+                                >
+                                    No se pudieron leer las interfaces: {{ interfacesDe(eleccionDe(e)!.router_id!)!.problema!.detail ?? interfacesDe(eleccionDe(e)!.router_id!)!.problema!.title }}. Escríbela a mano o
+                                    <UButton
+                                        label="Reintentar"
+                                        variant="link"
+                                        size="xs"
+                                        class="p-0"
+                                        @click="cargarInterfaces(eleccionDe(e)!.router_id!, true)"
+                                    />
+                                </p>
                             </div>
                             <p
                                 class="text-xs"

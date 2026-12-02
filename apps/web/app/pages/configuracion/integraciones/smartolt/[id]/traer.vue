@@ -269,8 +269,13 @@ async function abrirLaGuardada() {
     await leer({ retomar: true })
 }
 
-/* «Omitir siempre» (nivel 0 con «Deshacer»): cambia la huella, así que se lee otra vez. */
+/*
+ * «Omitir siempre» (nivel 0 con «Deshacer»). La huella no cuenta los ocultos (A6, PR #370): la lectura y el
+ * borrador siguen valiendo, así que el elemento pasa a «ocultos» aquí mismo, sin leer SmartOLT otra vez.
+ */
 const omitiendo = ref<string | null>(null)
+/** Lo ocultado en esta lectura, para devolverlo sin leer otra vez si se arrepiente. */
+const retirados = new Map<string, ElementoSmartOlt>()
 
 async function omitirSiempre(e: ElementoSmartOlt) {
     const clave = claveDe(e.tipo, e.smartolt_id)
@@ -281,14 +286,20 @@ async function omitirSiempre(e: ElementoSmartOlt) {
         toast.add({ title: r.problema.title, description: r.problema.detail, icon: 'i-lucide-circle-alert', color: 'error' })
         return
     }
+    if (config.value) {
+        retirados.set(clave, e)
+        config.value = ocultarEnLectura(config.value, e, { tipo: e.tipo, smartolt_id: e.smartolt_id, nombre: e.nombre, omitido_por: null, omitido_en: new Date().toISOString() })
+        const { [clave]: _quitada, ...resto } = elecciones.value
+        elecciones.value = resto
+        simulacion.value = null
+    }
     toast.add({
         title: `${e.nombre}: omitido siempre`,
-        description: 'No se vuelve a sugerir. Se lee SmartOLT otra vez.',
+        description: 'No se vuelve a sugerir. Se puede deshacer en la cuenta: «Omitidos siempre».',
         icon: 'i-lucide-eye-off',
         color: 'success',
         actions: [{ label: 'Deshacer', color: 'neutral', variant: 'outline', onClick: () => void volverASugerir(e.tipo, e.smartolt_id) }],
     })
-    await leer()
 }
 
 async function volverASugerir(tipo: OmitidoSmartOlt['tipo'], smartoltId: string) {
@@ -298,7 +309,31 @@ async function volverASugerir(tipo: OmitidoSmartOlt['tipo'], smartoltId: string)
         return
     }
     toast.add({ title: 'Vuelve a sugerirse', icon: 'i-lucide-eye', color: 'success' })
-    await leer()
+    devueltoALectura(tipo, smartoltId)
+}
+
+/**
+ * Lo devuelto con «Volver a sugerir» (aviso o ventana de omitidos): si se ocultó en esta lectura, vuelve
+ * aquí con su recomendado; uno omitido antes de leer no viene en la lectura (solo su nombre en
+ * `ocultos`), así que para verlo hay que leer otra vez.
+ */
+function devueltoALectura(tipo: OmitidoSmartOlt['tipo'], smartoltId: string) {
+    const clave = claveDe(tipo, smartoltId)
+    const elemento = retirados.get(clave)
+    if (!config.value) {
+        return
+    }
+    if (!elemento) {
+        void leer()
+        return
+    }
+    retirados.delete(clave)
+    config.value = devolverALectura(config.value, elemento)
+    const eleccion = eleccionRecomendada(elemento)
+    if (eleccion) {
+        elecciones.value = { ...elecciones.value, [clave]: eleccion }
+    }
+    simulacion.value = null
 }
 
 const ocultosAbierto = ref(false)
@@ -473,6 +508,7 @@ function atrasMovil() {
                 :recomendado="recomendado"
                 :traida="paso === 5"
                 :leido-en="config?.leido_en ?? null"
+                :leido-por="config?.leido_por?.nombre ?? null"
                 :llamadas="config?.llamadas ?? null"
                 :leyendo="leyendo"
                 :navegable="config !== null && problemaLecturaActual === null"
@@ -558,7 +594,7 @@ function atrasMovil() {
             v-if="instancia"
             v-model:open="ocultosAbierto"
             :instancia-id="instanciaId"
-            @cambio="leer()"
+            @cambio="devueltoALectura"
         />
     </PanelPagina>
 </template>

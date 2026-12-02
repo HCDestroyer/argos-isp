@@ -8,6 +8,7 @@ export type FiltrosRouters = Omit<NonNullable<paths['/api/v1/routers']['get']['p
 export type PlanEfectivo = Schema<'PlanEfectivo'>
 export type CambiosRouter = paths['/api/v1/routers/{id}']['put']['requestBody']['content']['application/json']
 export type VistaPreviaControl = Schema<'VistaPreviaControl'>
+export type InterfacesRouter = Schema<'InterfacesRouter'>
 export type CambioControlVelocidad = paths['/api/v1/routers/{id}/cambiar-control-velocidad']['post']['requestBody']['content']['application/json']
 export type MigracionAaa = Schema<'MigracionAaaRouter'>
 export type DatosMarcarMigrado = paths['/api/v1/routers/{id}/marcar-migrado']['post']['requestBody']['content']['application/json']
@@ -102,6 +103,14 @@ export function useRouters() {
      */
     function direccionamiento(id: number): Promise<Resultado<DireccionamientoRouter>> {
         return resolver(api.GET('/api/v1/routers/{id}/direccionamiento', { params: { path: { id } } }))
+    }
+
+    /**
+     * `GET /routers/:id/interfaces` (`red_acceso.descubrir`): las interfaces leídas ahora del router por su API
+     * REST (desplegable «Interfaz» de una VLAN nueva al traer de SmartOLT); `502 router_no_responde`.
+     */
+    function interfaces(id: number): Promise<Resultado<InterfacesRouter>> {
+        return resolver(api.GET('/api/v1/routers/{id}/interfaces', { params: { path: { id } } }))
     }
 
     /** `GET /routers/:id/conexion` (`routers.ver`): estado del túnel WireGuard (`contratos/conexion-routers.md`). */
@@ -235,5 +244,5 @@ export function useRouters() {
         }))
     }
 
-    return { vistaPreviaTipoConexion, cambiarTipoConexion, duplicados, unir, eliminable, eliminar, listar, ver, editar, cambiarControlVelocidad, vistaPreviaControl, planes, direccionamiento, conexion, scriptConexion, rotarConexion, pegarClave, probarConexion, reconciliar, estadoReconciliacion, redesIpv4, ipv6Bloques, migracionAaa, marcarMigrado, resumenSesiones, crear, agregarRed, agregarBloque }
+    return { vistaPreviaTipoConexion, cambiarTipoConexion, duplicados, unir, eliminable, eliminar, listar, ver, editar, cambiarControlVelocidad, vistaPreviaControl, planes, direccionamiento, interfaces, conexion, scriptConexion, rotarConexion, pegarClave, probarConexion, reconciliar, estadoReconciliacion, redesIpv4, ipv6Bloques, migracionAaa, marcarMigrado, resumenSesiones, crear, agregarRed, agregarBloque }
 }
