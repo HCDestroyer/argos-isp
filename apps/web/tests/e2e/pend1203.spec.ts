@@ -1,0 +1,154 @@
+import { expect, test, type Page } from '@playwright/test'
+import { elegirEmpresa, entrar } from './ayudas'
+
+/**
+ * Tableros `Pend1203*` (aprobados por el PM el 3 dic 2026) contra los fixtures fieles a la API:
+ * antenas en Red de acceso con «Mover a otro router» y su movimiento, la tarjeta Equipo de la ficha
+ * del servicio e Importar desde otro sistema. Escritorio (1280) y teléfono (390), claro y oscuro, sin
+ * desbordarse a lo ancho.
+ */
+
+async function capturar(page: Page, nombre: string): Promise<void> {
+    const proyecto = test.info().project.name
+    for (const tema of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: tema })
+        await page.waitForTimeout(150)
+        await page.screenshot({ path: `test-results/capturas-pend1203/${proyecto}-${nombre}-${tema === 'light' ? 'claro' : 'oscuro'}.png`, fullPage: true })
+        const ancho = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+        expect(ancho, `${nombre} en ${tema} no se desborda`).toBeLessThanOrEqual(0)
+    }
+    await page.emulateMedia({ colorScheme: 'light' })
+}
+
+function escritorio(): boolean {
+    return test.info().project.name === 'escritorio'
+}
+
+test.beforeEach(async ({ page }) => {
+    await entrar(page, 'admin@argos.test')
+    await elegirEmpresa(page, 'ArgosNet')
+})
+
+test('Red de acceso: PON y antenas lado a lado; mover una antena con la isla y ver su movimiento', async ({ page }) => {
+    await page.goto('/red/acceso')
+    const lista = page.locator(escritorio() ? '[data-prueba="tabla-puntos"]' : '[data-prueba="lista-puntos-movil"]')
+    await expect(lista.getByText('Sector Norte 5G')).toBeVisible()
+    await expect(lista.getByText('OLT Centro · 0/1/1')).toBeVisible()
+    await capturar(page, 'red-acceso-lista')
+
+    await lista.locator('[data-punto="101"]').first().click()
+    const detalle = page.locator('[data-prueba="detalle-punto"]')
+    await expect(detalle.locator('[data-prueba="detalle-rango"]')).toContainText('100.64.10.0/24')
+    await expect(detalle.locator('[data-prueba="detalle-equipo"]')).toContainText('Ubiquiti LiteAP AC')
+    await capturar(page, 'red-acceso-detalle')
+
+    // Mover: llevar la red que usa un servidor PPPoE es 422 y no cambia nada.
+    await detalle.locator('[data-prueba="mover-punto"]').click()
+    const panel = page.locator('[data-prueba="form-mover-punto"]')
+    await panel.locator('[data-prueba="mover-router"]').click()
+    await page.getByRole('option', { name: 'CCR-Mixco' }).click()
+    await panel.getByText('Llevar las redes de la antena').click()
+    await panel.locator('[data-prueba="mover-motivo"]').fill('Cambio de torre')
+    await page.locator('[data-prueba="mover-confirmar"]').click()
+    await expect(panel.locator('[data-prueba="mover-422"]')).toContainText('no se cambió nada')
+    await capturar(page, 'antena-mover-422')
+
+    // Automático: el panel se cierra y la isla sigue el movimiento.
+    await panel.getByText('Automático').click()
+    await page.locator('[data-prueba="mover-confirmar"]').click()
+    await expect(panel).toBeHidden()
+    const isla = page.locator('[data-prueba="isla-texto"]')
+    await expect(isla).toContainText('Sector Norte 5G')
+    await expect(isla).toContainText(/movidos|sin mover/, { timeout: 30_000 })
+    await page.locator('[data-prueba="isla-ver"]').click()
+
+    const movimiento = page.locator('[data-prueba="movimiento"]')
+    await expect(movimiento).toHaveAttribute('data-estado', 'con_fallos')
+    await expect(movimiento.locator('[data-prueba="kpi-fallidos"]')).toHaveText('1')
+    await expect(movimiento.locator('[data-prueba="ip-publica-pendiente"]')).toBeVisible()
+    await capturar(page, 'antena-movimiento')
+
+    // Respuesta 11: el contador de IP pública pendiente en Direcciones IP, con su filtro (navegación
+    // dentro del panel: recargar la página reinicia los fixtures).
+    await page.evaluate(() => {
+        history.pushState({}, '', '/red/ips')
+        dispatchEvent(new PopStateEvent('popstate'))
+    })
+    const contador = page.locator('[data-prueba="contador-ip-publica-pendiente"]')
+    await expect(contador).toContainText('1')
+    await contador.locator('[data-prueba="ver-ip-publica-pendiente"]').click()
+    await expect(page.locator('[data-prueba="filtro-ip-publica-pendiente"]')).toBeVisible()
+})
+
+test('Red de acceso: nueva antena con 409 por nombre repetido', async ({ page }) => {
+    await page.goto('/red/acceso')
+    await page.locator('[data-prueba="agregar-antena"]').first().click()
+    const form = page.locator('[data-prueba="form-antena"]')
+    await form.locator('[data-prueba="antena-router"]').click()
+    await page.getByRole('option', { name: 'RB-Centro', exact: true }).click()
+    await form.locator('[data-prueba="antena-nombre"]').fill('Sector Norte 5G')
+    await form.getByText('Sin rango (bridge)').click()
+    await capturar(page, 'antena-form')
+    await page.locator('[data-prueba="crear-antena"]').click()
+    await expect(form).toContainText('Ya hay una antena con ese nombre en este router.')
+    await form.locator('[data-prueba="antena-nombre"]').fill('Sector Sur')
+    await page.locator('[data-prueba="crear-antena"]').click()
+    await expect(form).toBeHidden()
+    await expect(page.locator('[data-prueba="detalle-punto"]')).toContainText('Sector Sur')
+})
+
+test('Tarjeta Equipo: TR-069 con Wi-Fi por banda y 422; ONU genérica sin Wi-Fi inventado; SmartOLT sin responder', async ({ page }) => {
+    await page.goto('/servicios/1?pestana=equipo')
+    const tarjeta = page.locator('[data-prueba="tarjeta-equipo"]')
+    await expect(tarjeta).toHaveAttribute('data-fuente', 'smartolt_tr069')
+    await expect(tarjeta.locator('[data-prueba="equipo-fuente"]')).toHaveText('TR-069 de SmartOLT')
+    await expect(tarjeta.locator('[data-banda="5"]')).toContainText('CASA_MENDEZ_5G')
+    await capturar(page, 'equipo-tr069')
+
+    await tarjeta.locator('[data-banda="5"] [data-prueba="equipo-cambiar-wifi"]').click()
+    const wifi = page.locator('[data-prueba="form-wifi-equipo"]')
+    await wifi.locator('[data-prueba="wifi-ssid"]').fill('Casa Méndez Ñ')
+    await page.locator('[data-prueba="wifi-confirmar"]').click()
+    await expect(wifi).toContainText('Sin tildes ni «ñ»')
+    await wifi.locator('[data-prueba="wifi-ssid"]').fill('CASA_MENDEZ_NUEVA')
+    await page.locator('[data-prueba="wifi-confirmar"]').click()
+    await expect(wifi).toBeHidden()
+
+    await page.goto('/servicios/3?pestana=equipo')
+    await expect(page.locator('[data-prueba="equipo-generica"]')).toHaveText('Genérica')
+    await expect(page.locator('[data-prueba="equipo-wifi-generica"]')).toBeVisible()
+    await expect(page.locator('[data-capacidad="wifi"]')).toHaveText('Wi-Fi: no se sabe')
+    await capturar(page, 'equipo-generica')
+
+    await page.goto('/servicios/6?pestana=equipo')
+    await expect(page.locator('[data-prueba="equipo-error"]')).toContainText('No se pudo leer el equipo')
+    await expect(page.locator('[data-prueba="equipo-reintentar"]')).toBeVisible()
+})
+
+test('Importar: WispHub probado, vista previa en seco con routers sin clave e «Importar igual»', async ({ page }) => {
+    await page.goto('/configuracion/importar')
+    if (!escritorio()) {
+        await page.getByRole('button', { name: 'Seguir' }).click()
+    }
+    const conexion = page.locator('[data-prueba="importar-conexion"]')
+    await conexion.locator('[data-prueba="wisphub-clave"]').fill('mala-clave')
+    await conexion.locator('[data-prueba="wisphub-probar"]').click()
+    await expect(conexion.locator('[data-prueba="wisphub-prueba"]')).toHaveText('Clave no válida')
+    await conexion.getByRole('button', { name: 'Cambiar' }).click()
+    await conexion.locator('[data-prueba="wisphub-clave"]').fill('buena-clave')
+    await conexion.locator('[data-prueba="wisphub-probar"]').click()
+    await expect(conexion.locator('[data-prueba="wisphub-prueba"]')).toHaveText('Conectado')
+    await capturar(page, 'importar-conexion')
+
+    await page.locator('[data-prueba="importar-vista-previa"]').click()
+    const revisar = page.locator('[data-prueba="importar-revisar"]')
+    await expect(revisar).toBeVisible({ timeout: 40_000 })
+    await expect(revisar.locator('[data-prueba="vista-cuadre"]')).toContainText('cuadra')
+    const importar = page.locator('[data-prueba="importar-confirmar-abrir"]')
+    await expect(importar).toBeDisabled()
+    await revisar.getByRole('tab', { name: /Routers y claves/ }).click()
+    await expect(revisar.locator('[data-prueba="vista-routers"]')).toContainText('No agregado a Argos')
+    await capturar(page, 'importar-vista-previa')
+    await page.locator('[data-prueba="importar-igual"]').click()
+    await expect(importar).toBeEnabled()
+})

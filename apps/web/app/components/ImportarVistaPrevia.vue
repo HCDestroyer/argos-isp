@@ -177,13 +177,34 @@ function descargarReporte() {
                     color="warning"
                     variant="subtle"
                     icon="i-lucide-key-round"
-                    class="mx-4 mt-3"
+                    class="mt-3 w-auto mx-4 max-w-[calc(100%-2rem)]"
                     :title="`${formatearEntero(resultado.sin_clave)} servicios quedarían sin su clave PPPoE.`"
                     :description="`Agrega o revisa ${routersConProblema === 1 ? 'ese router' : `esos ${routersConProblema} routers`} y vuelve a correr la vista previa. Si importas así, Argos les pone clave nueva y el equipo del cliente deja de conectarse hasta que se la lleves por el ACS o en visita.`"
                 />
+                <!-- Teléfono: un renglón por router con su estado y lo que pasa (tablero ImportarMovil). -->
+                <div class="flex flex-col px-4 lg:hidden">
+                    <div
+                        v-for="r in resultado.claves_routers"
+                        :key="r.router_origen"
+                        class="flex flex-col gap-1 border-b border-(--ax-borde) py-2.5 last:border-b-0"
+                    >
+                        <span class="flex items-center gap-2">
+                            <b class="flex-1 text-highlighted">{{ r.nombre }}</b>
+                            <UBadge
+                                :label="estadoClavesRouter(r).label"
+                                :icon="estadoClavesRouter(r).icon"
+                                :color="estadoClavesRouter(r).color"
+                                variant="soft"
+                                size="sm"
+                            />
+                        </span>
+                        <span class="text-sm text-muted">{{ r.sin_clave ? `${formatearEntero(r.sin_clave)} servicios quedarían sin clave PPPoE` : `${formatearEntero(r.del_router)} de ${formatearEntero(r.servicios)} claves del router` }}</span>
+                    </div>
+                </div>
                 <UTable
                     :data="resultado.claves_routers"
                     :columns="columnasRouters"
+                    class="hidden lg:block"
                     :ui="{ th: 'px-4 py-2', td: 'px-4 py-2.5 align-top' }"
                 >
                     <template #router-cell="{ row }">

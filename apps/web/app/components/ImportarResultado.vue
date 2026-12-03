@@ -113,7 +113,7 @@ const columnas: TableColumn<FilaNueva>[] = [
                     color="warning"
                     variant="subtle"
                     icon="i-lucide-key-round"
-                    class="mx-4 mt-3"
+                    class="mt-3 w-auto mx-4 max-w-[calc(100%-2rem)]"
                     :title="`${formatearEntero(resultado.claves_nuevas.length)} servicios tienen clave PPPoE nueva.`"
                     description="Su equipo aún tiene la vieja y no se conecta hasta recibir la nueva: primero por el ACS (si el equipo está en el ACS) y si no, en visita técnica."
                     :actions="[{ label: 'Descargar la lista (CSV)', icon: 'i-lucide-download', color: 'warning', variant: 'outline', onClick: () => descargarCsv(`claves-nuevas-${corrida.id}.csv`, filasClavesNuevas(resultado)) }]"

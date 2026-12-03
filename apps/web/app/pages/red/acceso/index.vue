@@ -92,7 +92,7 @@ const elegido = computed(() => puntos.value.find(p => p.id === elegidoId.value) 
 const nombreEmpresa = computed(() => empresas.value.find(e => e.id === elegido.value?.empresa_id)?.nombre_comercial ?? null)
 
 const columnas: TableColumn<PuntoAcceso>[] = [
-    { id: 'punto', header: 'Punto de acceso', meta: { class: { td: 'max-w-0 w-[34%]' } } },
+    { id: 'punto', header: 'Punto de acceso', meta: { class: { td: 'min-w-56 max-w-72' } } },
     { id: 'router', header: 'Router' },
     { id: 'tipo', header: 'Tipo' },
     { id: 'rango', header: 'Rango de IP', meta: { class: { td: 'w-44' } } },

@@ -193,7 +193,7 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
 
 <template>
     <section
-        class="surface-card flex min-w-0 flex-col overflow-hidden rounded-isla"
+        class="flex min-w-0 flex-col border-b border-(--ax-borde)"
         data-prueba="tarjeta-equipo"
         :data-fuente="diag?.fuente ?? 'error'"
     >
