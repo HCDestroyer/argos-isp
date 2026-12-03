@@ -1,6 +1,7 @@
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { NoEncontrado } from '#shared/errores'
+import { paginar, type OpcionesPaginacion, type Pagina } from '#shared/paginacion'
 import type { ContextoAccion, Actor } from '#shared/contexto'
 import { routersPendientes } from '#network/routeros/dispatcher'
 import { sqlOcupacionRedV4 } from '#network/ocupacion'
@@ -105,6 +106,100 @@ export async function verMovimiento(
         iniciado_por: fila.iniciado_por === null ? null : Number(fila.iniciado_por),
         created_at: fila.created_at as string,
         terminado_en: (fila.terminado_en as string | null) ?? null,
+    }
+}
+
+/** Fila de `GET /puntos-acceso/:id/movimientos`: el movimiento con sus cuentas, sin la lista de servicios. */
+export interface MovimientoResumen {
+    id: number
+    punto_acceso_id: number
+    de_router_id: number | null
+    de_router_nombre: string | null
+    a_router_id: number
+    a_router_nombre: string | null
+    motivo: string
+    estado: MovimientoVista['estado']
+    total: number
+    movidos: number
+    fallidos: number
+    pendientes: number
+    ip_publica_pendiente: number
+    iniciado_por: number | null
+    iniciado_por_nombre: string | null
+    created_at: string
+    terminado_en: string | null
+}
+
+const CUENTAS_MOVIMIENTO = `
+    (SELECT count(*)::int FROM network.puntos_acceso_movimientos_servicios ms WHERE ms.movimiento_id = m.id) AS total,
+    (SELECT count(*)::int FROM network.puntos_acceso_movimientos_servicios ms
+      WHERE ms.movimiento_id = m.id AND ms.resultado = 'movido') AS movidos,
+    (SELECT count(*)::int FROM network.puntos_acceso_movimientos_servicios ms
+      WHERE ms.movimiento_id = m.id AND ms.resultado = 'fallido') AS fallidos,
+    (SELECT count(*)::int FROM network.puntos_acceso_movimientos_servicios ms
+      WHERE ms.movimiento_id = m.id AND ms.resultado = 'pendiente') AS pendientes,
+    (SELECT count(*)::int FROM network.puntos_acceso_movimientos_servicios ms
+       JOIN core.servicios s ON s.id = ms.servicio_id
+      WHERE ms.movimiento_id = m.id AND ms.resultado = 'movido'
+        AND s.ip_publica_pendiente_desde IS NOT NULL) AS ip_publica_pendiente`
+
+/**
+ * Movimientos de un punto, el más reciente primero (cursor sobre `id`). Desde el historial de la antena
+ * se llega a uno viejo; el detalle con sus servicios es `verMovimiento`.
+ */
+export async function listarMovimientosPunto(
+    puntoId: number,
+    filtros: OpcionesPaginacion & { estado?: MovimientoVista['estado'] },
+): Promise<Pagina<MovimientoResumen>> {
+    const cliente = db.connection()
+    const consulta = cliente
+        .from('network.puntos_acceso_movimientos as m')
+        .leftJoin('network.routers as rd', 'rd.id', 'm.de_router_id')
+        .leftJoin('network.routers as ra', 'ra.id', 'm.a_router_id')
+        .leftJoin('core.usuarios as u', 'u.id', 'm.iniciado_por')
+        .where('m.punto_acceso_id', puntoId)
+        .select(
+            'm.id',
+            'm.punto_acceso_id',
+            'm.de_router_id',
+            'rd.nombre as de_router_nombre',
+            'm.a_router_id',
+            'ra.nombre as a_router_nombre',
+            'm.motivo',
+            'm.estado',
+            'm.iniciado_por',
+            'u.nombre as iniciado_por_nombre',
+            'm.created_at',
+            'm.terminado_en',
+            cliente.raw(CUENTAS_MOVIMIENTO),
+        )
+    if (filtros.estado) consulta.where('m.estado', filtros.estado)
+    const pagina = await paginar<Record<string, unknown>>(consulta, filtros, {
+        columna: 'm.id',
+        clave: (f) => Number(f.id),
+    })
+    const n = (v: unknown) => (v === null || v === undefined ? null : Number(v))
+    return {
+        nextCursor: pagina.nextCursor,
+        data: pagina.data.map((f) => ({
+            id: Number(f.id),
+            punto_acceso_id: Number(f.punto_acceso_id),
+            de_router_id: n(f.de_router_id),
+            de_router_nombre: (f.de_router_nombre as string | null) ?? null,
+            a_router_id: Number(f.a_router_id),
+            a_router_nombre: (f.a_router_nombre as string | null) ?? null,
+            motivo: String(f.motivo),
+            estado: f.estado as MovimientoVista['estado'],
+            total: Number(f.total),
+            movidos: Number(f.movidos),
+            fallidos: Number(f.fallidos),
+            pendientes: Number(f.pendientes),
+            ip_publica_pendiente: Number(f.ip_publica_pendiente),
+            iniciado_por: n(f.iniciado_por),
+            iniciado_por_nombre: (f.iniciado_por_nombre as string | null) ?? null,
+            created_at: f.created_at as string,
+            terminado_en: (f.terminado_en as string | null) ?? null,
+        })),
     }
 }
 

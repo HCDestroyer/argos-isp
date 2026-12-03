@@ -792,3 +792,220 @@ test.group('Puntos de acceso · IP pública al cambiar de router', (group) => {
         assert.isTrue(registro.body().data.some((e: { titulo: string }) => e.titulo.includes('IP pública')))
     })
 })
+
+test.group('Puntos de acceso · movimientos del punto y IP pública pendiente (panel, 3 dic)', (group) => {
+    let tecnico: string
+    group.setup(async () => {
+        ;({ token: tecnico } = await usuarioConRoles(['tecnico']))
+    })
+
+    async function moverYProcesar(client: Cliente, antenaId: number, routerId: number, motivo: string) {
+        const actual = await estado(client.get(`/api/v1/antenas/${antenaId}`).bearerToken(tecnico), 200)
+        const r = await estado(
+            client
+                .post(`/api/v1/puntos-acceso/${antenaId}/mover-router`)
+                .bearerToken(tecnico)
+                .json({ version: actual.body().version, router_id: routerId, motivo }),
+            202,
+        )
+        await procesarMovimiento(r.body().id)
+        return Number(r.body().id)
+    }
+
+    test('GET /puntos-acceso/:id/movimientos: el más reciente primero, con cuentas, nombres y cursor', async ({
+        client,
+        assert,
+    }) => {
+        const r1 = await router()
+        const r2 = await router()
+        await red(r1)
+        await red(r2)
+        const antena = await crearAntena(client, tecnico, r1)
+        await crearServicio(client, tecnico, r1, { punto_acceso_id: antena.id })
+        await crearServicio(client, tecnico, r1, { punto_acceso_id: antena.id })
+
+        const m1 = await moverYProcesar(client, antena.id, r2, 'torre nueva')
+        const m2 = await moverYProcesar(client, antena.id, r1, 'vuelve a la torre vieja')
+        const m3 = await moverYProcesar(client, antena.id, r2, 'otra vez')
+
+        const p1 = await estado(
+            client.get(`/api/v1/puntos-acceso/${antena.id}/movimientos?limit=2`).bearerToken(tecnico),
+            200,
+        )
+        assert.deepEqual(
+            p1.body().data.map((m: { id: number }) => m.id),
+            [m3, m2],
+        )
+        assert.isString(p1.body().nextCursor)
+        const fila1 = await leerFila('network.routers', r1)
+        const fila2 = await leerFila('network.routers', r2)
+        const nombre1 = fila1.nombre
+        const nombre2 = fila2.nombre
+        assert.containsSubset(p1.body().data[0], {
+            punto_acceso_id: antena.id,
+            de_router_id: r1,
+            de_router_nombre: nombre1,
+            a_router_id: r2,
+            a_router_nombre: nombre2,
+            motivo: 'otra vez',
+            estado: 'terminado',
+            total: 2,
+            movidos: 2,
+            fallidos: 0,
+            pendientes: 0,
+            ip_publica_pendiente: 0,
+        })
+        assert.isNotNull(p1.body().data[0].iniciado_por)
+        assert.isString(p1.body().data[0].iniciado_por_nombre)
+        assert.notProperty(p1.body().data[0], 'servicios')
+
+        const p2 = await estado(
+            client
+                .get(`/api/v1/puntos-acceso/${antena.id}/movimientos`)
+                .qs({ limit: 2, cursor: p1.body().nextCursor })
+                .bearerToken(tecnico),
+            200,
+        )
+        assert.deepEqual(
+            p2.body().data.map((m: { id: number }) => m.id),
+            [m1],
+        )
+        assert.isNull(p2.body().nextCursor)
+
+        // el historial lleva al movimiento: el id del tramo coincide con uno de la lista
+        const historial = await estado(
+            client.get(`/api/v1/puntos-acceso/${antena.id}/historial`).bearerToken(tecnico),
+            200,
+        )
+        assert.equal(historial.body()[0].movimiento_id, m3)
+
+        // filtro por estado
+        const conFallos = await estado(
+            client
+                .get(`/api/v1/puntos-acceso/${antena.id}/movimientos?estado=con_fallos`)
+                .bearerToken(tecnico),
+            200,
+        )
+        assert.lengthOf(conFallos.body().data, 0)
+    })
+
+    test('movimientos: 404 de un punto que no existe, 401 sin token y 403 sin red_acceso.ver', async ({
+        client,
+    }) => {
+        await estado(client.get('/api/v1/puntos-acceso/999999999/movimientos').bearerToken(tecnico), 404)
+        await estado(client.get('/api/v1/puntos-acceso/1/movimientos'), 401)
+        const { token: cajero } = await usuarioConRoles(['cajero'])
+        const antena = await crearAntena(client, tecnico, await router())
+        await estado(client.get(`/api/v1/puntos-acceso/${antena.id}/movimientos`).bearerToken(cajero), 403)
+    })
+
+    test('IP pública pendiente: filtro en GET /servicios y contador por router', async ({
+        client,
+        assert,
+    }) => {
+        const r1 = await router()
+        const r2 = await router()
+        await red(r1, { mascara: 29, publica: true })
+        const rango1 = await red(r1, { mascara: 29 })
+        await red(r2)
+        const antena = await crearAntena(client, tecnico, r1, { redes_ipv4_ids: [rango1.id] })
+        const plan = await crearPlanFila({ dual_stack: 'v4', tipo: 'empresarial', incluye_ip_publica: true })
+        const publico = await crearServicio(client, tecnico, r1, {
+            punto_acceso_id: antena.id,
+            plan_id: plan,
+        })
+        const privado = await crearServicio(client, tecnico, r1, { punto_acceso_id: antena.id })
+
+        const antes = await estado(
+            client.get(`/api/v1/servicios/ip-publica-pendiente/resumen?router_id=${r2}`).bearerToken(tecnico),
+            200,
+        )
+        assert.deepEqual(antes.body(), { total: 0, desde: null, por_router: [] })
+
+        await moverYProcesar(client, antena.id, r2, 'torre nueva')
+
+        const lista = await estado(
+            client.get(`/api/v1/servicios?ip_publica_pendiente=true&router_id=${r2}`).bearerToken(tecnico),
+            200,
+        )
+        assert.deepEqual(
+            lista.body().data.map((s: { id: number }) => s.id),
+            [publico.id],
+        )
+        const sin = await estado(
+            client.get(`/api/v1/servicios?ip_publica_pendiente=false&router_id=${r2}`).bearerToken(tecnico),
+            200,
+        )
+        assert.deepEqual(
+            sin.body().data.map((s: { id: number }) => s.id),
+            [privado.id],
+        )
+
+        const resumen = await estado(
+            client.get(`/api/v1/servicios/ip-publica-pendiente/resumen?router_id=${r2}`).bearerToken(tecnico),
+            200,
+        )
+        assert.equal(resumen.body().total, 1)
+        assert.isString(resumen.body().desde)
+        const filaR2 = await leerFila('network.routers', r2)
+        assert.deepEqual(resumen.body().por_router, [
+            { router_id: r2, router_nombre: filaR2.nombre, total: 1 },
+        ])
+
+        const movs = await estado(
+            client.get(`/api/v1/puntos-acceso/${antena.id}/movimientos`).bearerToken(tecnico),
+            200,
+        )
+        assert.equal(movs.body().data[0].ip_publica_pendiente, 1)
+
+        // un retirado no cuenta
+        const admin = await usuarioConRoles(['admin'])
+        await estado(
+            client
+                .post(`/api/v1/servicios/${publico.id}/retirar`)
+                .bearerToken(admin.token)
+                .json({ motivo: 'baja', equipo_entregado: true }),
+            200,
+        )
+        const despues = await estado(
+            client.get(`/api/v1/servicios/ip-publica-pendiente/resumen?router_id=${r2}`).bearerToken(tecnico),
+            200,
+        )
+        assert.equal(despues.body().total, 0)
+        const listaDespues = await estado(
+            client.get(`/api/v1/servicios?ip_publica_pendiente=true&router_id=${r2}`).bearerToken(tecnico),
+            200,
+        )
+        assert.lengthOf(listaDespues.body().data, 0)
+    })
+
+    test('contador: alcance por router del usuario y 403 sin servicios.ver', async ({ client, assert }) => {
+        const r1 = await router()
+        const r2 = await router()
+        await red(r1, { mascara: 29, publica: true })
+        const rango1 = await red(r1, { mascara: 29 })
+        await red(r2)
+        const antena = await crearAntena(client, tecnico, r1, { redes_ipv4_ids: [rango1.id] })
+        const plan = await crearPlanFila({ dual_stack: 'v4', tipo: 'empresarial', incluye_ip_publica: true })
+        await crearServicio(client, tecnico, r1, { punto_acceso_id: antena.id, plan_id: plan })
+        await moverYProcesar(client, antena.id, r2, 'torre nueva')
+
+        const otro = await router()
+        const { token: acotado, usuario } = await usuarioConRoles([])
+        const rol = await db.from('core.roles').where('nombre', 'tecnico').firstOrFail()
+        await db
+            .table('core.usuarios_roles')
+            .insert({ usuario_id: usuario.id, role_id: rol.id, alcance_tipo: 'router', alcance_id: otro })
+        const r = await estado(
+            client.get('/api/v1/servicios/ip-publica-pendiente/resumen').bearerToken(acotado),
+            200,
+        )
+        assert.deepEqual(r.body(), { total: 0, desde: null, por_router: [] })
+
+        const sinPermiso = await usuarioConRoles([])
+        await estado(
+            client.get('/api/v1/servicios/ip-publica-pendiente/resumen').bearerToken(sinPermiso.token),
+            403,
+        )
+    })
+})

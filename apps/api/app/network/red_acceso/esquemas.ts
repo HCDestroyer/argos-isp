@@ -230,6 +230,32 @@ export const MovimientoPuntoAcceso = definirEsquema(
     }),
 )
 
+export const MovimientoPuntoAccesoResumen = definirEsquema(
+    'MovimientoPuntoAccesoResumen',
+    objeto({
+        id,
+        punto_acceso_id: id,
+        de_router_id: nulable(id),
+        de_router_nombre: nulable(texto),
+        a_router_id: id,
+        a_router_nombre: nulable(texto),
+        motivo: texto,
+        estado: enumerado(['en_curso', 'terminado', 'con_fallos']),
+        total: entero,
+        movidos: entero,
+        fallidos: entero,
+        pendientes: entero,
+        ip_publica_pendiente: {
+            ...entero,
+            description: 'Servicios movidos que siguen con la IP pública pendiente',
+        },
+        iniciado_por: nulable(id),
+        iniciado_por_nombre: nulable(texto),
+        created_at: instante,
+        terminado_en: nulable(instante),
+    }),
+)
+
 export const TramoRouterPunto = definirEsquema(
     'TramoRouterPunto',
     objeto({

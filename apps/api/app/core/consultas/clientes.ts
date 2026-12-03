@@ -3,12 +3,21 @@ import { sqlExterno, type IdExterno } from '#core/ids_externos'
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder'
-import { NoEncontrado } from '#shared/errores'
-import { paginar, type OpcionesPaginacion, type Pagina } from '#shared/paginacion'
+import { NoEncontrado, ValidacionFallida } from '#shared/errores'
+import {
+    LIMITE_MAXIMO,
+    LIMITE_POR_DEFECTO,
+    codificarCursor,
+    decodificarCursor,
+    paginar,
+    type OpcionesPaginacion,
+    type Pagina,
+} from '#shared/paginacion'
 import type { EstadoServicioConPendiente } from '#shared/eventos'
 import { filtrarPorAlcance, type Alcance, type DimensionesRecurso, type FiltrosDimension } from '#core/acl'
 import { filtrarPorEmpresa } from '#shared/empresa_activa'
 import type { COINCIDENCIAS_TELEFONO } from '#core/telefonos'
+import { sqlNitNormalizado } from '#core/identidad'
 
 /**
  * Lecturas de clientes y zonas. `buscarClientes` busca por nombre, código (`C-000455`) o código
@@ -66,6 +75,16 @@ export type ClienteVista = Record<(typeof COLUMNAS_CLIENTE)[number], unknown> & 
     externo: IdExterno | null
     /** solo con el filtro `telefono` (contrato Iris 0.6.0 §7.6) */
     coincide_en?: Array<(typeof COINCIDENCIAS_TELEFONO)[number]>
+    /** solo con el filtro `posibles_duplicados`: el grupo con el mismo DPI o NIT */
+    duplicado?: GrupoDuplicado
+}
+
+/** Clientes con el mismo DPI (CUI) o NIT normalizado (respuesta 4 del PM, 3 dic 2026). */
+export interface GrupoDuplicado {
+    /** el id menor del grupo: lo identifica sin exponer el documento */
+    grupo_id: number
+    /** todos los clientes del grupo, este incluido, por id */
+    clientes: number[]
 }
 
 /** Nombre del responsable de pago de `core.clientes as c` (subconsulta escalar). */
@@ -118,6 +137,11 @@ export interface FiltrosClientes extends OpcionesPaginacion {
      * defecto true, el comportamiento de siempre (contrato Iris 0.8.1).
      */
     buscar_red?: boolean
+    /**
+     * true: solo los clientes que comparten DPI (CUI) o NIT con otro, agrupados (cada fila con
+     * `duplicado`), ordenados por grupo y luego por id. Solo lectura: nunca los une.
+     */
+    posibles_duplicados?: boolean
 }
 
 /** Opciones de lectura que no son filtros del usuario. */
@@ -336,7 +360,87 @@ export async function buscarClientes(
     aplicarFiltrosAvanzados(consulta, filtros)
     filtrarPorAlcance(consulta, alcance, dimensionesCliente)
     filtrarPorEmpresa(consulta, empresas, clienteEnEmpresas)
+    if (filtros.posibles_duplicados) {
+        if (opciones.sinDocumento) {
+            // el usuario técnico de Iris no compara documentos (contrato 0.6.0 §1.1)
+            throw new ValidacionFallida([
+                {
+                    field: 'posibles_duplicados',
+                    message: 'No disponible con el token de Iris',
+                    rule: 'posibles_duplicados',
+                },
+            ])
+        }
+        return paginarDuplicados(consulta, filtros, empresas)
+    }
     return paginar<ClienteVista>(consulta, filtros, { columna: 'c.id' })
+}
+
+/** Documentos que cuentan para «Posibles duplicados»: DPI (CUI) y NIT; nunca CF ni pasaporte. */
+const DOCUMENTOS_DUPLICADO = `('nit', 'cui')`
+
+/**
+ * «Posibles duplicados» (respuesta 4 del PM, 3 dic 2026): los clientes cuyo DPI o NIT normalizado
+ * (`sqlNitNormalizado`: sin espacios ni guiones, en mayúsculas) lo tiene también otro cliente de las
+ * mismas empresas. Cada grupo sale junto: orden por `grupo_id` (el id menor) y luego por id, con un
+ * cursor de las dos claves. Solo lee; unirlos es una acción aparte que hace una persona.
+ */
+async function paginarDuplicados(
+    consulta: DatabaseQueryBuilderContract<any>,
+    opciones: OpcionesPaginacion,
+    empresas: number[] | null,
+): Promise<Pagina<ClienteVista>> {
+    const norm = sqlNitNormalizado
+    let filtroEmpresa = ''
+    if (empresas) {
+        filtroEmpresa =
+            empresas.length === 0
+                ? ' AND false'
+                : ` AND (EXISTS (SELECT 1 FROM core.servicios s_d WHERE s_d.cliente_id = d.id AND s_d.empresa_id IN (${empresas.map(() => '?').join(', ')}))
+                     OR NOT EXISTS (SELECT 1 FROM core.servicios s_d WHERE s_d.cliente_id = d.id))`
+    }
+    consulta
+        .joinRaw(
+            `JOIN (SELECT ${norm('d.nit_cui')} AS documento, min(d.id) AS grupo_id,
+                          array_agg(d.id ORDER BY d.id) AS clientes
+                     FROM core.clientes d
+                    WHERE d.tipo_documento_fiscal IN ${DOCUMENTOS_DUPLICADO}
+                      AND ${norm('d.nit_cui')} <> ''${filtroEmpresa}
+                    GROUP BY 1
+                   HAVING count(*) > 1) dup
+               ON dup.documento = ${norm('c.nit_cui')} AND c.tipo_documento_fiscal IN ${DOCUMENTOS_DUPLICADO}`,
+            empresas ?? [],
+        )
+        .select('dup.grupo_id as duplicado_grupo_id', 'dup.clientes as duplicado_clientes')
+    if (opciones.cursor) {
+        const valor = decodificarCursor(opciones.cursor)
+        const partes = typeof valor === 'string' ? valor.split(':').map(Number) : []
+        if (partes.length !== 2 || partes.some((p) => !Number.isSafeInteger(p))) {
+            throw new ValidacionFallida([{ field: 'cursor', message: 'Cursor inválido', rule: 'cursor' }])
+        }
+        const [grupo, id] = partes as [number, number]
+        consulta.whereRaw('(dup.grupo_id > ? OR (dup.grupo_id = ? AND c.id > ?))', [grupo, grupo, id])
+    }
+    const limite = Math.min(Math.max(opciones.limit ?? LIMITE_POR_DEFECTO, 1), LIMITE_MAXIMO)
+    const filas = (await consulta
+        .orderBy('dup.grupo_id', 'asc')
+        .orderBy('c.id', 'asc')
+        .limit(limite + 1)) as Array<
+        ClienteVista & { duplicado_grupo_id?: number | string; duplicado_clientes?: Array<number | string> }
+    >
+    const hayMas = filas.length > limite
+    const data = (hayMas ? filas.slice(0, limite) : filas).map((f) => {
+        const { duplicado_grupo_id: grupo, duplicado_clientes: ids, ...resto } = f
+        return {
+            ...resto,
+            duplicado: { grupo_id: Number(grupo), clientes: (ids ?? []).map(Number) },
+        } as ClienteVista
+    })
+    const ultima = data.at(-1)
+    return {
+        data,
+        nextCursor: hayMas && ultima ? codificarCursor(`${ultima.duplicado!.grupo_id}:${ultima.id}`) : null,
+    }
 }
 
 export async function verCliente(

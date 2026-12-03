@@ -12270,6 +12270,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/puntos-acceso/{id}/movimientos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Movimientos del punto de acceso a otro router, el más reciente primero
+         * @description Cada movimiento con sus cuentas (movidos, fallidos, pendientes, IP pública pendiente) y los nombres de los routers y de quien lo pidió, sin la lista de servicios: el detalle es `GET /puntos-acceso/movimientos/:id`. Paginado por cursor; `estado` filtra.
+         */
+        get: operations["puntosAccesoMovimientos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/puntos-acceso/movimientos/{id}": {
         parameters: {
             query?: never;
@@ -15035,6 +15055,26 @@ export interface paths {
          * @description Asíncrono (`202 { solicitud_id, estado: en_proceso }` y webhook `equipo.wifi_resuelto`): el worker lo aplica por GenieACS (`setParameterValues` en TR-098 o TR-181). `409 equipo_sin_gestion` si el equipo no está en el ACS de la empresa; `429 demasiados_cambios_wifi` (con `Retry-After`) después de 3 cambios por servicio en el día de Guatemala. Con `aplicado` se avisa al titular. Valida `422 wifi_invalido` (al menos SSID o clave; SSID de 1 a 32, clave de 8 a 63) y `422 verificacion_requerida` (`verificacion { metodo, verificado_en, cliente_id }` del titular del servicio; el asistente de IA solo `codigo_telefono`, `codigo_correo` o `datos_titular` y de menos de 10 min; una persona además `presencial` o `llamada_verificada`). Con el token de Iris, `X-Iris-Actor` obligatoria y, con el asistente, `X-Iris-Conversacion`. `Idempotency-Key` obligatoria. La clave nunca se guarda, se audita ni vuelve. Con el token de Iris ≥ 0.14.3: servicio de otra empresa 404 y sin la marca `wifi`, `422 capacidad_no_disponible` (antes que `equipo_sin_gestion`).
          */
         post: operations["serviciosCambiarWifi"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/servicios/ip-publica-pendiente/resumen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Contador de servicios con la IP pública pendiente, por router (Red › Direcciones IP)
+         * @description Servicios no retirados que cambiaron de router sin IP pública libre en el nuevo (`ip_publica_pendiente_desde`, `contratos/antenas.md` §4). La lista es `GET /servicios?ip_publica_pendiente=true`. Mismo alcance y empresa activa que la lista.
+         */
+        get: operations["serviciosIpPublicaPendienteResumen"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -18191,6 +18231,13 @@ export interface components {
                 sistema: string;
                 id: string;
             } | null;
+            /** @description Solo con `posibles_duplicados=true` de `GET /clientes`: el grupo de clientes con el mismo DPI o NIT (respuesta 4 del PM, 3 dic 2026) */
+            duplicado?: {
+                /** @description El id menor del grupo: lo identifica sin el documento */
+                grupo_id: number;
+                /** @description Todos los clientes del grupo, este incluido */
+                clientes: number[];
+            };
             /** @description Solo con el filtro `telefono` de `GET /clientes` (contrato Iris 0.6.0 §7.6): dónde coincidió el número. `contacto_servicio` = contacto en sitio de un servicio no retirado, que puede no ser el titular */
             coincide_en?: ("telefono" | "movil" | "contacto_servicio")[];
             /** @description Control optimista: envíala al editar */
@@ -23815,6 +23862,29 @@ export interface components {
             /** Format: date-time */
             terminado_en: string | null;
         };
+        MovimientoPuntoAccesoResumen: {
+            id: number;
+            punto_acceso_id: number;
+            de_router_id: number | null;
+            de_router_nombre: string | null;
+            a_router_id: number;
+            a_router_nombre: string | null;
+            motivo: string;
+            /** @enum {string} */
+            estado: "en_curso" | "terminado" | "con_fallos";
+            total: number;
+            movidos: number;
+            fallidos: number;
+            pendientes: number;
+            /** @description Servicios movidos que siguen con la IP pública pendiente */
+            ip_publica_pendiente: number;
+            iniciado_por: number | null;
+            iniciado_por_nombre: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            terminado_en: string | null;
+        };
         MovimientoPuntos: {
             id: number;
             empresa_id: number;
@@ -28401,6 +28471,20 @@ export interface components {
             depositos: number;
             /** @description Traslados en tránsito */
             traslados: number;
+        };
+        ResumenIpPublicaPendiente: {
+            /** @description Servicios no retirados con la IP pública pendiente */
+            total: number;
+            /**
+             * Format: date-time
+             * @description La marca más antigua; null si no hay ninguno
+             */
+            desde: string | null;
+            por_router: {
+                router_id: number;
+                router_nombre: string;
+                total: number;
+            }[];
         };
         ResumenRecibos: {
             /** @description Suma de los recibos vigentes de todo el filtro */
@@ -40046,6 +40130,8 @@ export interface operations {
                 excluir_retirados?: boolean;
                 /** @description true: clientes con el NIT/CUI marcado inválido (migración de la localización fiscal) */
                 nit_cui_invalido?: boolean;
+                /** @description true: «Posibles duplicados», los clientes que comparten DPI (CUI) o NIT con otro de las mismas empresas (sin espacios ni guiones; nunca CF ni pasaporte). Cada fila trae `duplicado` { grupo_id, clientes[] } y cada grupo sale junto (orden por grupo y luego por id). Solo lee: nunca los une. No disponible con el token de Iris (422) */
+                posibles_duplicados?: boolean;
                 /** @description true: con alguna promesa de pago activa; false: sin ninguna */
                 con_promesa_activa?: boolean;
                 /** @description Dependientes de este responsable de pago */
@@ -79886,6 +79972,73 @@ export interface operations {
             };
         };
     };
+    puntosAccesoMovimientos: {
+        parameters: {
+            query?: {
+                /** @description Cursor opaco de la página anterior */
+                cursor?: string;
+                /** @description Tamaño de página (por defecto 50) */
+                limit?: number;
+                estado?: "en_curso" | "terminado" | "con_fallos";
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de movimientos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MovimientoPuntoAccesoResumen"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso red_acceso.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     puntosAccesoMovimientoVer: {
         parameters: {
             query?: never;
@@ -86176,6 +86329,8 @@ export interface operations {
                 plan_id?: number;
                 /** @description Servicios de ese puerto PON o antena */
                 punto_acceso_id?: number;
+                /** @description true: servicios no retirados con la IP pública pendiente (cambiaron de router sin IP pública libre en el nuevo, `ip_publica_pendiente_desde`); false: sin ella */
+                ip_publica_pendiente?: boolean;
                 estado?: "pendiente_instalacion" | "activo" | "limitado" | "suspendido" | "retirado";
                 tipo_conexion?: "pppoe" | "ip_estatica" | "dhcp_fija";
                 /** @description Zona del cliente */
@@ -91081,6 +91236,57 @@ export interface operations {
             };
             /** @description Demasiadas peticiones; reintentar después de `Retry-After` segundos */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    serviciosIpPublicaPendienteResumen: {
+        parameters: {
+            query?: {
+                /** @description todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa */
+                empresas?: "todas";
+                router_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resumen */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumenIpPublicaPendiente"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso servicios.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

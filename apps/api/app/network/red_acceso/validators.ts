@@ -116,6 +116,14 @@ export const listarPuntosAccesoValidator = vine.compile(
     }),
 )
 
+/** `GET /puntos-acceso/:id/movimientos`: el más reciente primero. */
+export const listarMovimientosPuntoValidator = vine.compile(
+    vine.object({
+        ...reglasPaginacion,
+        estado: vine.enum(['en_curso', 'terminado', 'con_fallos'] as const).optional(),
+    }),
+)
+
 export const listarAntenasValidator = vine.compile(
     vine.object({
         ...reglasPaginacion,

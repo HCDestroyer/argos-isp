@@ -109,6 +109,8 @@ Decisiones del PM y del líder (3 dic 2026): la antena es el gemelo inalámbrico
   - no consume eventos.
 - **Dueño del dato:** con `origen` en `ORIGENES_DUENOS` (hoy vacía), el punto es de solo lectura en Argos (409 `punto_de_sistema_externo`). Lo escribe solo su sincronización.
 - Rutas en `start/routes/puntos_acceso.ts`. Para ver: `red_acceso.ver`.
+- **Movimientos del punto** (`listarMovimientosPunto`, `GET /puntos-acceso/:id/movimientos`): los movimientos del punto, el más reciente primero, con sus cuentas y los nombres de los routers y de quien lo pidió; desde el historial de la antena se llega a uno viejo (tableros `Pend1203AntenaMovimiento`).
+- **IP pública pendiente** (respuesta 11 del PM): contador por router en `GET /servicios/ip-publica-pendiente/resumen` y la lista en `GET /servicios?ip_publica_pendiente=true` (Red › Direcciones IP; `core/consultas/servicios.ts`).
 
 ## Modo de velocidad único por router (`contratos/control-velocidad.md` §11)
 

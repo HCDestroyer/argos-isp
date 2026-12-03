@@ -58,7 +58,8 @@ const OPCIONALES: Record<string, string[]> = {
         'ip_publica_pendiente_desde',
     ],
     // `coincide_en` solo con el filtro `telefono` (Iris 0.6.0 §7.6)
-    Cliente: ['referencia', 'coincide_en'],
+    // `duplicado` (3 dic, respuesta 4 del PM): solo con `posibles_duplicados=true`, como `coincide_en`
+    Cliente: ['referencia', 'coincide_en', 'duplicado'],
     // `iris_actor` / `iris_conversacion` (5 nov, Iris 0.6.0 §7.1): la API siempre los envía;
     // obligatorios cuando las fixtures del panel los traigan (fila en `a1.md`); igual
     // `via_token_id` (10 nov, Iris 0.7.0 A23, actuación vinculada)

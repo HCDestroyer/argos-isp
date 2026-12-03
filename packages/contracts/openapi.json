@@ -15968,6 +15968,15 @@
             }
           },
           {
+            "name": "posibles_duplicados",
+            "in": "query",
+            "required": false,
+            "description": "true: «Posibles duplicados», los clientes que comparten DPI (CUI) o NIT con otro de las mismas empresas (sin espacios ni guiones; nunca CF ni pasaporte). Cada fila trae `duplicado` { grupo_id, clientes[] } y cada grupo sale junto (orden por grupo y luego por id). Solo lee: nunca los une. No disponible con el token de Iris (422)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "con_promesa_activa",
             "in": "query",
             "required": false,
@@ -89033,6 +89042,141 @@
         "x-implementado": true
       }
     },
+    "/api/v1/puntos-acceso/{id}/movimientos": {
+      "get": {
+        "operationId": "puntosAccesoMovimientos",
+        "summary": "Movimientos del punto de acceso a otro router, el más reciente primero",
+        "description": "Cada movimiento con sus cuentas (movidos, fallidos, pendientes, IP pública pendiente) y los nombres de los routers y de quien lo pidió, sin la lista de servicios: el detalle es `GET /puntos-acceso/movimientos/:id`. Paginado por cursor; `estado` filtra.",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "en_curso",
+                "terminado",
+                "con_fallos"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de movimientos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MovimientoPuntoAccesoResumen"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso red_acceso.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "red_acceso.ver",
+        "x-implementado": true
+      }
+    },
     "/api/v1/puntos-acceso/movimientos/{id}": {
       "get": {
         "operationId": "puntosAccesoMovimientoVer",
@@ -102129,6 +102273,15 @@
             }
           },
           {
+            "name": "ip_publica_pendiente",
+            "in": "query",
+            "required": false,
+            "description": "true: servicios no retirados con la IP pública pendiente (cambiaron de router sin IP pública libre en el nuevo, `ip_publica_pendiente_desde`); false: sin ella",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "estado",
             "in": "query",
             "required": false,
@@ -111339,6 +111492,91 @@
           }
         },
         "x-permiso": "servicios.cambiar_wifi",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/ip-publica-pendiente/resumen": {
+      "get": {
+        "operationId": "serviciosIpPublicaPendienteResumen",
+        "summary": "Contador de servicios con la IP pública pendiente, por router (Red › Direcciones IP)",
+        "description": "Servicios no retirados que cambiaron de router sin IP pública libre en el nuevo (`ip_publica_pendiente_desde`, `contratos/antenas.md` §4). La lista es `GET /servicios?ip_publica_pendiente=true`. Mismo alcance y empresa activa que la lista.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "empresas",
+            "in": "query",
+            "required": false,
+            "description": "todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas"
+              ]
+            }
+          },
+          {
+            "name": "router_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resumen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumenIpPublicaPendiente"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.ver",
         "x-implementado": true
       }
     },
@@ -125701,6 +125939,29 @@
               }
             },
             "description": "Id en el sistema del que se importó (`core.ids_externos`); null si se creó en Argos"
+          },
+          "duplicado": {
+            "type": "object",
+            "required": [
+              "grupo_id",
+              "clientes"
+            ],
+            "properties": {
+              "grupo_id": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "El id menor del grupo: lo identifica sin el documento"
+              },
+              "clientes": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "Todos los clientes del grupo, este incluido"
+              }
+            },
+            "description": "Solo con `posibles_duplicados=true` de `GET /clientes`: el grupo de clientes con el mismo DPI o NIT (respuesta 4 del PM, 3 dic 2026)"
           },
           "coincide_en": {
             "type": "array",
@@ -148015,6 +148276,112 @@
           }
         }
       },
+      "MovimientoPuntoAccesoResumen": {
+        "type": "object",
+        "required": [
+          "id",
+          "punto_acceso_id",
+          "de_router_id",
+          "de_router_nombre",
+          "a_router_id",
+          "a_router_nombre",
+          "motivo",
+          "estado",
+          "total",
+          "movidos",
+          "fallidos",
+          "pendientes",
+          "ip_publica_pendiente",
+          "iniciado_por",
+          "iniciado_por_nombre",
+          "created_at",
+          "terminado_en"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "punto_acceso_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "de_router_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "de_router_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "a_router_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "a_router_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "en_curso",
+              "terminado",
+              "con_fallos"
+            ]
+          },
+          "total": {
+            "type": "integer"
+          },
+          "movidos": {
+            "type": "integer"
+          },
+          "fallidos": {
+            "type": "integer"
+          },
+          "pendientes": {
+            "type": "integer"
+          },
+          "ip_publica_pendiente": {
+            "type": "integer",
+            "description": "Servicios movidos que siguen con la IP pública pendiente"
+          },
+          "iniciado_por": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "iniciado_por_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "terminado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "MovimientoPuntos": {
         "type": "object",
         "required": [
@@ -167230,6 +167597,51 @@
           "traslados": {
             "type": "integer",
             "description": "Traslados en tránsito"
+          }
+        }
+      },
+      "ResumenIpPublicaPendiente": {
+        "type": "object",
+        "required": [
+          "total",
+          "desde",
+          "por_router"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "description": "Servicios no retirados con la IP pública pendiente"
+          },
+          "desde": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "La marca más antigua; null si no hay ninguno"
+          },
+          "por_router": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "router_id",
+                "router_nombre",
+                "total"
+              ],
+              "properties": {
+                "router_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "router_nombre": {
+                  "type": "string"
+                },
+                "total": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         }
       },

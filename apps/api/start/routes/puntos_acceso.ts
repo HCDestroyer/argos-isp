@@ -12,9 +12,14 @@ import { exigirAlcance } from '#core/acl'
 import { NoEncontrado } from '#shared/errores'
 import { empresasDeLaLista } from '#shared/empresa_activa'
 import * as v from '#network/red_acceso/validators'
-import { MovimientoPuntoAcceso, PuntoAcceso, TramoRouterPunto } from '#network/red_acceso/esquemas'
+import {
+    MovimientoPuntoAcceso,
+    MovimientoPuntoAccesoResumen,
+    PuntoAcceso,
+    TramoRouterPunto,
+} from '#network/red_acceso/esquemas'
 import { listarPuntosAcceso, verPuntoAcceso, type PuntoAccesoVista } from '#network/red_acceso/puntos_acceso'
-import { historialRoutersPunto, verMovimiento } from '#network/red_acceso/movimientos'
+import { historialRoutersPunto, listarMovimientosPunto, verMovimiento } from '#network/red_acceso/movimientos'
 import { exigirVisible } from '#network/red_acceso/reglas'
 import CrearAntena from '#network/actions/crear_antena'
 import EditarAntena from '#network/actions/editar_antena'
@@ -79,6 +84,28 @@ const puntosAcceso: Ruta[] = [
         handler: async (ctx, { params }) => {
             const punto = await puntoVisible(ctx, Number(params.id))
             return historialRoutersPunto(punto.id)
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/puntos-acceso/:id/movimientos',
+        operacion: 'puntosAccesoMovimientos',
+        resumen: 'Movimientos del punto de acceso a otro router, el más reciente primero',
+        descripcion:
+            'Cada movimiento con sus cuentas (movidos, fallidos, pendientes, IP pública pendiente) y los nombres ' +
+            'de los routers y de quien lo pidió, sin la lista de servicios: el detalle es ' +
+            '`GET /puntos-acceso/movimientos/:id`. Paginado por cursor; `estado` filtra.',
+        etiqueta: ETIQUETA,
+        permiso: 'red_acceso.ver',
+        query: v.listarMovimientosPuntoValidator,
+        respuesta: {
+            status: 200,
+            descripcion: 'Página de movimientos',
+            esquema: pagina(MovimientoPuntoAccesoResumen),
+        },
+        handler: async (ctx, { params, query }) => {
+            const punto = await puntoVisible(ctx, Number(params.id))
+            return listarMovimientosPunto(punto.id, query)
         },
     }),
     definirRuta({
