@@ -30,6 +30,7 @@ import {
     verVlan,
 } from '#network/red_acceso/consultas'
 import { exigirVisible } from '#network/red_acceso/reglas'
+import { antenasDelRouter } from '#network/red_acceso/puntos_acceso'
 import { descubrirRedAcceso } from '#network/red_acceso/inventario'
 import { verRouter } from '#network/consultas/routers'
 import CrearOlt from '#network/actions/crear_olt'
@@ -172,7 +173,9 @@ const redAcceso: Ruta[] = [
             const id = Number(params.id)
             exigirAlcance(ctx.alcance, { router: [id] })
             await verRouter(id)
-            return redAccesoRouter(id, empresasDeLaLista(ctx.empresa))
+            const empresas = empresasDeLaLista(ctx.empresa)
+            // fibra e inalámbrico lado a lado (`contratos/antenas.md` §4)
+            return { ...(await redAccesoRouter(id, empresas)), antenas: await antenasDelRouter(id, empresas) }
         },
     }),
     definirRuta({

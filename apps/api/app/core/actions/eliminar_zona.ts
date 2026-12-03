@@ -28,6 +28,11 @@ export function comprobacionesZona(id: number): Comprobacion[] {
             nombre: ['bodega', 'bodegas'],
             consulta: (c) => c.from('inventario.bodegas').where('zona_id', id),
         },
+        {
+            codigo: 'puntos_acceso',
+            nombre: ['antena o puerto PON', 'antenas o puertos PON'],
+            consulta: (c) => c.from('network.puntos_acceso').where('zona_id', id),
+        },
     ]
 }
 

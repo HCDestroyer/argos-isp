@@ -1,6 +1,6 @@
 import vine from '@vinejs/vine'
 import { reglasPaginacion } from '#shared/paginacion'
-import { empresasConsulta, idEntidad, versionEsperada } from '#shared/validadores'
+import { coordenadasEnRango, empresasConsulta, idEntidad, versionEsperada } from '#shared/validadores'
 import { AUTENTICACIONES_PPPOE } from '#network/actions/crear_servidor_pppoe'
 
 /** Validadores de la red de acceso (`contratos/red-acceso.md` §4). */
@@ -53,11 +53,116 @@ export const crearPuertoPonValidator = vine.compile(
     vine.object({ identificador: identificadorPon(), descripcion: nota() }),
 )
 
+/** Lo común de un punto de acceso (`contratos/antenas.md`): PON y antena. */
+const redesRango = () =>
+    vine.array(idEntidad()).maxLength(50).optional().meta({
+        description: 'Rango del punto: reemplazo completo (redes IPv4 de su router, libres de otro punto)',
+    })
+const camposPunto = {
+    zona_id: idEntidad().nullable().optional().meta({ description: 'Área geográfica (sin rango)' }),
+    descripcion: nota(),
+    origen: vine
+        .string()
+        .trim()
+        .regex(/^[a-z0-9_:-]{1,40}$/)
+        .optional()
+        .meta({ description: 'argos (por defecto) o el sistema dueño del dato' }),
+    id_externo: vine.string().trim().minLength(1).maxLength(100).nullable().optional(),
+    redes_ipv4_ids: redesRango(),
+}
+
 export const editarPuertoPonValidator = vine.compile(
     vine.object({
         version: versionEsperada(),
         identificador: identificadorPon().optional(),
-        descripcion: nota(),
+        router_id: idEntidad().optional().meta({
+            description:
+                'Router del puerto (solo si aún no tiene; cambiarlo es mover-router). Necesario para el rango',
+        }),
+        activo: vine.boolean().optional(),
+        ...camposPunto,
+    }),
+)
+
+const camposAntena = {
+    marca: texto(100).nullable().optional(),
+    modelo: texto(100).nullable().optional(),
+    ip_gestion: vine.string().trim().ipAddress().nullable().optional(),
+    frecuencia_mhz: vine.number().withoutDecimals().min(1).max(100000).nullable().optional(),
+    ancho_canal_mhz: vine.number().withoutDecimals().min(1).max(1000).nullable().optional(),
+    ssid: texto(64).nullable().optional(),
+    coordenadas: coordenadasEnRango().nullable().optional(),
+    azimut_grados: vine.number().withoutDecimals().min(0).max(359).nullable().optional(),
+    altura_m: vine
+        .string()
+        .trim()
+        .regex(/^\d{1,5}(\.\d)?$/)
+        .nullable()
+        .optional()
+        .meta({ description: 'Metros con un decimal: "18.5"' }),
+}
+
+export const listarPuntosAccesoValidator = vine.compile(
+    vine.object({
+        ...reglasPaginacion,
+        tipo: vine.enum(['pon', 'antena'] as const).optional(),
+        router_id: idEntidad().optional(),
+        olt_id: idEntidad().optional(),
+        zona_id: idEntidad().optional(),
+        activo: vine.boolean().optional(),
+        q: vine.string().trim().minLength(1).maxLength(100).optional(),
+        empresas: empresasConsulta(),
+    }),
+)
+
+export const listarAntenasValidator = vine.compile(
+    vine.object({
+        ...reglasPaginacion,
+        router_id: idEntidad().optional(),
+        zona_id: idEntidad().optional(),
+        activo: vine.boolean().optional(),
+        q: vine.string().trim().minLength(1).maxLength(100).optional(),
+        empresas: empresasConsulta(),
+    }),
+)
+
+export const crearAntenaValidator = vine.compile(
+    vine.object({
+        router_id: idEntidad(),
+        nombre: texto(100),
+        tipo_antena: vine.enum(['sectorial', 'ptmp', 'ptp', 'omni'] as const),
+        empresa_id: empresa(),
+        activo: vine.boolean().optional(),
+        ...camposPunto,
+        ...camposAntena,
+    }),
+)
+
+export const editarAntenaValidator = vine.compile(
+    vine.object({
+        version: versionEsperada(),
+        nombre: texto(100).optional(),
+        tipo_antena: vine.enum(['sectorial', 'ptmp', 'ptp', 'omni'] as const).optional(),
+        empresa_id: empresa(),
+        ...camposPunto,
+        ...camposAntena,
+    }),
+)
+
+export const versionPuntoValidator = vine.compile(vine.object({ version: versionEsperada() }))
+
+export const moverRouterPuntoValidator = vine.compile(
+    vine.object({
+        version: versionEsperada(),
+        router_id: idEntidad(),
+        // `{ red_id }`, `automatico` (la primera red libre que alcance) o `mover_red`; solo con rango
+        rango: vine
+            .union([
+                vine.union.if((v) => typeof v === 'string', vine.enum(['automatico', 'mover_red'] as const)),
+                vine.union.else(vine.object({ red_id: idEntidad() })),
+            ])
+            .optional(),
+        motivo: vine.string().trim().minLength(3).maxLength(300),
     }),
 )
 
@@ -69,6 +174,7 @@ export const listarVlansValidator = vine.compile(
     vine.object({
         olt_id: idEntidad().optional(),
         puerto_pon_id: idEntidad().optional(),
+        punto_acceso_id: idEntidad().optional().meta({ description: 'VLAN de ese puerto PON o antena' }),
         empresas: empresasConsulta(),
     }),
 )
@@ -78,6 +184,9 @@ const camposVlan = {
         .optional()
         .meta({ description: 'name de la interfaz en RouterOS; por defecto vlan<vlan_id>' }),
     puerto_pon_id: idEntidad().nullable().optional().meta({ description: 'Máximo 2 VLAN por puerto PON' }),
+    punto_acceso_id: idEntidad().nullable().optional().meta({
+        description: 'Punto de acceso del que cuelga: puerto PON (máximo 2 VLAN) o antena del mismo router',
+    }),
     mtu: vine.number().withoutDecimals().min(576).max(9216).nullable().optional(),
     empresa_id: empresa(),
     descripcion: nota(),

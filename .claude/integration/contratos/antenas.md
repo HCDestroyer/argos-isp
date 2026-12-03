@@ -1,154 +1,206 @@
-# Contrato · Antenas como punto de acceso (propuesta, pendiente de decisión)
+# Contrato · Puntos de acceso: puertos PON y antenas
 
-Dueño: **A1**. Estado: **propuesta, sin código**. Versión 0 (2026-12-03).
+Dueño: **A1**. Versión 1 (2026-12-03): implementada en la rama `agente/a1-antenas`, con la opción A que eligió el líder. Implementación: `apps/api/app/network/red_acceso/puntos_acceso*.ts`, `movimientos.ts` y `cola_movimientos.ts`; acciones en `app/network/actions/` (`*_antena.ts`, `*_punto_acceso.ts`); rutas en `start/routes/puntos_acceso.ts`; pruebas en `tests/network/puntos_acceso.spec.ts`.
 
-Pedidos del PM del 3 dic 2026:
+Pedidos y decisiones del 3 dic 2026:
 
-1. Para activar servicios inalámbricos hace falta una lista de antenas: los AP o sectores de los que cuelgan los CPE. Por ahora se cargan a mano en Argos.
-2. Una antena puede tener su propio rango de IP: «a veces pueden estar en bridge, pero por seguridad cada antena puede tener asignado un rango».
-3. «Es bastante similar a PON, PPPoE server, rango»: la antena es el gemelo inalámbrico del puerto PON dentro de la red de acceso (`red-acceso.md`), no una isla aparte.
-4. «¿Pero no se debe hacer lo mismo en varios lugares?»: un solo mecanismo para PON y antena, y un solo dueño de los datos.
-
-Este documento propone el camino. A1 se detuvo antes de escribir código porque la opción de una sola tabla obliga a migrar `network.olt_puertos_pon`, que usan A6 (traer y deshacer de SmartOLT) y A4 (panel). El líder elige la opción (§7) y después se implementa en una PR.
-
-## §1 Modelo: un punto de acceso con tipo
+1. **PM.** Para activar servicios inalámbricos hace falta una lista de antenas: los AP o sectores de los que cuelgan los CPE. Por ahora se cargan a mano en Argos.
+2. **PM.** Una antena puede tener su propio rango de IP: «a veces pueden estar en bridge, pero por seguridad cada antena puede tener asignado un rango».
+3. **PM.** «Es bastante similar a PON, PPPoE server, rango»: la antena es el gemelo inalámbrico del puerto PON dentro de la red de acceso (`red-acceso.md`).
+4. **PM.** «¿Pero no se debe hacer lo mismo en varios lugares?»: un solo mecanismo para los dos y un solo dueño de los datos.
+5. **PM.** Mover una antena (o un puerto PON) a otro router con todos sus clientes, sin que nada lo limite y siempre con historial.
+6. **PM.** IP pública al cambiar de router: «se le reasigna la IP pública, y si no, entonces informa y tomamos la decisión, pero no debe detener nada».
+7. **Líder.**
+   - Opción A: una tabla con vista de compatibilidad.
+   - Ver con `red_acceso.ver`.
+   - SmartOLT no es dueño de la red.
+   - Los nombres `punto_acceso`, `punto_acceso.movido` y `puntos_acceso.mover_router`.
 
 ```
-Fibra:       OLT ── punto de acceso tipo pon ──┐
-Inalámbrico: Router ── punto de acceso tipo antena ──┤
-                                                     ├─ VLAN ── servidor PPPoE ── red IPv4 (opcional)
-                                                     └─ rango propio: redes IPv4 reservadas (opcional)
-Servicio ── punto_acceso_id (opcional) ── la IPAM toma la IPv4 del rango del punto, si lo tiene
+Fibra:       OLT ── punto de acceso tipo pon ───┐
+Inalámbrico: Router ── punto de acceso tipo antena ─┤
+                                                    ├─ VLAN (vlans.puerto_pon_id) ── servidor PPPoE ── red
+                                                    └─ rango propio: redes_ipv4.punto_acceso_id (opcional)
+Servicio ── servicios.punto_acceso_id (opcional) → la IPAM toma la IPv4 privada del rango del punto
 ```
 
-### `network.puntos_acceso`: la tabla actual de puertos PON, renombrada
+## §1 Modelo
 
-| Columna | Tipo | Regla |
-| --- | --- | --- |
-| `tipo` | text NOT NULL DEFAULT `pon` | `pon` o `antena` |
-| `olt_id` | bigint NULL → `network.olts` | obligatorio en `pon` y null en `antena` (CHECK) |
-| `identificador` | text NULL | `pon`: `marco/slot/puerto` como hoy, único por OLT. `antena`: null |
-| `router_id` | bigint NULL → `network.routers` | obligatorio en `antena`. En `pon` es null: el router sale de sus VLAN, como hoy |
-| `nombre` | text NULL | obligatorio en `antena` (único por router sin distinguir mayúsculas, 409 `punto_duplicado`). En `pon` es null y se muestra el identificador |
-| `empresa_id` | bigint NULL | null = compartido. En `pon` sigue siendo la de su OLT |
-| `zona_id` | bigint NULL → `core.zonas` | opcional; la zona es solo un área geográfica y nunca lleva rango |
-| `activo` | boolean NOT NULL DEFAULT true | inactivo = no se ofrece a servicios nuevos |
-| `descripcion` | text NULL | como hoy |
-| `origen` | text NOT NULL DEFAULT `argos` | `argos` o el nombre del sistema externo dueño del dato (§5) |
-| `id_externo` | text NULL | único por `origen` cuando no es null |
-| `version`, `created_at`, `updated_at` | | como hoy |
+### `network.puntos_acceso`: la tabla de puertos PON, renombrada
 
-### `network.puntos_acceso_antena`: los datos que solo tiene una antena (1:1)
+| Columna | Regla |
+| --- | --- |
+| `tipo` | `pon` (por defecto) o `antena` |
+| `olt_id`, `identificador` | Obligatorios en `pon` y null en `antena` (CHECK `puntos_acceso_por_tipo`). Identificador único por OLT, como siempre |
+| `router_id` | Obligatorio en `antena`. En `pon` es opcional: se pone con `PUT /puertos-pon/:id` mientras sea null y hace falta para tener rango. Después solo cambia con **mover de router** (§6) |
+| `nombre` | Obligatorio en `antena`, único por router sin distinguir mayúsculas (409 `punto_duplicado`). En `pon` es null y se muestra `etiqueta` = «OLT · 0/1/3» |
+| `empresa_id` | Null = compartido. En `pon` vale la de su OLT (no se edita en el punto) |
+| `zona_id` | Opcional. Solo un área geográfica: **la zona nunca lleva rango** |
+| `activo` | Inactivo = no se ofrece a servicios nuevos (422 `punto_inactivo`). Los que ya cuelgan de él lo conservan |
+| `descripcion` | |
+| `origen`, `id_externo` | `argos` por defecto, o el sistema que sincroniza el dato. (`origen`, `id_externo`) es único (409 `externo_duplicado`). Ver §5 |
+| `version` | 409 `conflicto_version` |
 
-`punto_acceso_id` (PK y FK), `tipo_antena` (`sectorial`, `ptmp`, `ptp` u `omni`), `marca`, `modelo`, `ip_gestion` (inet), `frecuencia_mhz`, `ancho_canal_mhz`, `ssid`, `coordenadas` ("lat,lng", como en routers), `azimut_grados` (0–359) y `altura_m`. **Nunca contraseñas del equipo.** Si algún día hacen falta credenciales de gestión, será una decisión aparte.
+**Vista de compatibilidad.** `network.olt_puertos_pon` es una vista actualizable con las columnas de antes:
 
-### Columnas comunes en otras tablas (las dos clases de punto usan la misma)
+```sql
+SELECT id, olt_id, identificador, descripcion, version, created_at, updated_at
+  FROM network.puntos_acceso WHERE tipo = 'pon' WITH CASCADED CHECK OPTION
+```
 
-- `network.vlans.puerto_pon_id` pasa a apuntar a `puntos_acceso` de cualquier tipo. Se expone como `punto_acceso_id`, y `puerto_pon_id` queda como alias de solo los de tipo `pon` mientras el panel y A6 lo usen. El tope de 2 VLAN por punto aplica solo a `pon`. En `antena`, la VLAN tiene que ser del router de la antena (422 `vlan_de_otro_router`).
-- `network.redes_ipv4.punto_acceso_id` (NULL): es el **rango** del punto. Una red pertenece a lo sumo a un punto, así que queda reservada para él: otro punto no puede tomarla (409 `red_de_otro_punto`). La red tiene que ser del router del punto. En `pon`, ese router es el de alguna VLAN del puerto, y un puerto sin VLAN da 422.
-- `core.servicios.punto_acceso_id` (NULL): de qué puerto PON o antena cuelga el servicio. Tiene que ser del router del servicio (422 `punto_de_otro_router`), compartido o de su empresa (422 `punto_de_otra_empresa`) y estar activo cuando es nuevo para el servicio (422 `punto_inactivo`).
+- Aguanta todo lo que hace A6 (traer y deshacer de SmartOLT, `smartolt_simular`, `equipos.ts`): `insert … returning`, `update`, `delete`, `select … for update`, y la cascada al borrar la OLT. La prueba de la vista está en la suite. No hubo que portar ninguna llamada de A6.
+- Una antena nunca aparece en la vista.
+- La vista se quita cuando A4 y A6 lean la tabla nueva.
 
-Compatibilidad: el renombre deja una vista actualizable `network.olt_puertos_pon` (`SELECT id, olt_id, identificador, descripcion, version, created_at, updated_at FROM network.puntos_acceso WHERE tipo = 'pon' WITH CHECK OPTION`). Así A6 (`traer_elemento_smartolt`, `deshacer_traida_smartolt`, `smartolt_simular`, `equipos.ts`), las acciones de puertos PON y el panel siguen igual sin tocarse. La vista se quita cuando A4 y A6 pasen al nombre nuevo.
+**`network.puntos_acceso_antena` (1:1, solo antenas).** Columnas: `tipo_antena` (`sectorial` \| `ptmp` \| `ptp` \| `omni`), `marca`, `modelo`, `ip_gestion` (inet), `frecuencia_mhz`, `ancho_canal_mhz`, `ssid`, `coordenadas` ("lat,lng"), `azimut_grados` (0–359) y `altura_m` (texto con un decimal). **Nunca credenciales del equipo**: si algún día hacen falta, será otra decisión.
+
+**Columnas comunes en otras tablas.** Las mismas para los dos tipos:
+
+- `network.vlans.puerto_pon_id`: el punto del que cuelga la VLAN, de cualquier tipo. En la API sale como `punto_acceso_id` y `punto_acceso { id, tipo, nombre }`. `puerto_pon_id` y `puerto_pon` siguen saliendo, pero solo con un PON. Al crear o editar se acepta `punto_acceso_id` (cualquier tipo) o `puerto_pon_id` (solo PON). Reglas:
+  - el tope de 2 VLAN aplica solo al PON (422 `puerto_pon_lleno`);
+  - una antena tiene que ser del router de la VLAN (422 `punto_de_otro_router`).
+- `network.redes_ipv4.punto_acceso_id`: el **rango** del punto. Una red es de a lo sumo un punto y **queda reservada** para él: otro punto no la toma (409 `red_de_otro_punto`) y la IPAM no la entrega a servicios de otro punto ni sin punto. La red tiene que ser del router del punto (422).
+- `core.servicios.punto_acceso_id`. Reglas:
+  - del router del servicio (422 `punto_de_otro_router`; un PON sin router no se valida por router);
+  - compartido o de la empresa del servicio (422 `punto_de_otra_empresa`);
+  - activo si es nuevo para el servicio (422 `punto_inactivo`).
+- `core.servicios.ip_publica_pendiente_desde` (§4).
 
 ## §2 IPAM: una sola regla para los dos tipos
 
-`asignarIpv4` y `reconciliarAsignaciones` (`#network/ipam_v4`, `#core/asignaciones_servicio`) reciben el punto del servicio. Es el mismo código para PON y para antena:
+`asignarIpv4` (`#network/ipam_v4`) y `reconciliarAsignaciones` (`#core/asignaciones_servicio`) reciben el punto del servicio. Es el mismo código para PON y para antena.
 
-| Caso | IPv4 |
+| Caso | IPv4 privada |
 | --- | --- |
-| Punto **con rango** | Solo de sus redes. Rango lleno → **409 `punto_sin_ipv4`**, con el nombre del punto en `detail` y en `errors[]`. Nunca cae en silencio a otra red. Una `ipv4` o una `red_ipv4_id` pedidas a mano fuera del rango → 422 `ip_fuera_del_punto` |
-| Punto **sin rango** (bridge) o servicio sin punto | De las redes del router, como hoy, **sin tocar las redes reservadas de otro punto**. Una IP pedida a mano en una red reservada de otro punto → 422 `red_de_otro_punto` |
-| PPPoE sin IPv4 fija (pool) | Como hoy. Si el punto tiene rango, la IP sale del rango salvo que se pida `ipv4: null` |
+| Punto **con rango** | Solo de sus redes. Si el rango está lleno: **409 `punto_sin_ipv4`**, con el nombre del punto en `detail` y en `errors[]`. Nunca cae en silencio a otra red. Una `ipv4` o una `red_ipv4_id` pedidas a mano fuera del rango → 422 `ip_fuera_del_punto` |
+| Punto **sin rango** (bridge) o servicio sin punto | De las redes del router, como antes, **sin las redes reservadas a un punto**. Una IP o una red pedidas a mano en una red reservada de otro punto → 422 `red_de_otro_punto` |
+| PPPoE en un punto con rango | La IPv4 sale del rango, nunca del pool del router. El rango también gana sobre la red del servidor PPPoE |
 
-- El rango del punto manda sobre la red del servidor PPPoE y sobre la IP pública del plan. Si los dos chocan, gana el rango y se avisa en `warnings`.
-- **Estable**: una IP vigente se conserva al editar otros campos. Solo se reubica en el alta, al cambiar de punto o de router, o al pedirla a mano. Así, asignar después una red a un punto no mueve a nadie de golpe.
-- Quitar una red de un punto no mueve las IP vigentes. Asignarle una red que ya tiene servicios de otro punto tampoco los mueve. Las dos cosas se ven en la ocupación.
+- **Estable.** La IP vigente se conserva al editar otros datos. Solo se reubica en el alta, al cambiar de punto o de router, o al pedirla a mano.
+- Asignar después una red a un punto no mueve a nadie; quitarla tampoco. Los dos casos se ven en la ocupación.
+- **IP pública** (regla única `rangoDelPuntoAplica`, decisión del PM): un plan con IP pública (o el adicional) **siempre conserva una IP pública**. El rango del punto solo gobierna las IP privadas. Si el servicio tiene IP pública y su punto tiene rango, sale el aviso `punto_rango_no_usado` en `warnings[]`.
 
 ## §3 Cambiar el punto de un servicio
 
-`PUT /servicios/:id` con `punto_acceso_id` (también `antena_id` como alias, §6):
+`POST /servicios` y `PUT /servicios/:id` aceptan `punto_acceso_id` (null lo quita). Al cambiar de router, un punto de otro router se quita solo.
 
-- La IP sigue siendo válida (el punto nuevo no tiene rango y la IP no está en una red reservada de otro, o la IP ya es del rango nuevo) → `servicio.config_cambiada` con `campos: ['punto_acceso']`. **Sin Disconnect**: `coa` ignora los campos que no conoce y RouterOS no tiene nada que corregir. No abre tramo en `asignaciones_historial`.
-- La IP tiene que pasar al rango del punto nuevo → `campos: ['punto_acceso', 'ips']` y `asignacion.cambiada`. Desconecta igual que cualquier cambio de IP.
-- Al cambiar de router, un punto que no es del router nuevo se quita solo (`punto_acceso` en `campos`), salvo `routers.unir`: el punto pasa al router que queda junto con sus redes, porque es el mismo equipo.
+- **La IP sigue siendo válida** → `servicio.config_cambiada` con `campos: ['punto_acceso']`. **Sin Disconnect**: `coa` ignora el campo y RouterOS no tiene nada que corregir. No abre tramo en `asignaciones_historial`.
+- **La IP tiene que pasar al rango nuevo** (o salir de un rango reservado) → `campos: ['punto_acceso', 'ips']` y `asignacion.cambiada`. Desconecta como cualquier cambio de IP.
+- Lecturas:
+  - la vista `Servicio` suma `punto_acceso_id`, `punto_acceso` e `ip_publica_pendiente_desde` (opcionales en el OpenAPI hasta las fixtures; la API siempre los envía);
+  - filtro `GET /servicios?punto_acceso_id=`.
 
-## §4 API, permisos y eventos
+## §4 IP pública al cambiar de router (decisión del PM, 3 dic 2026)
 
-| Método y ruta | Permiso | Notas |
-| --- | --- | --- |
-| `GET /puntos-acceso?tipo=&router_id=&olt_id=&zona_id=&activo=&q=&cursor=&limit=` | `red_acceso.ver` | Filtra por la empresa activa más lo compartido, y por el alcance de router y zona. Cada fila trae `redes_ipv4[]` con su `ocupacion` (`OcupacionPool`), la `ocupacion` sumada del rango (null sin rango), `vlans[]`, `servicios` (no retirados) y `antena` (o null) |
-| `GET /puntos-acceso/:id` | `red_acceso.ver` | |
-| `POST /puntos-acceso` | `olts.editar` (pon) o `antenas.crear` (antena) | `tipo`, los datos comunes, `antena{}`, `redes_ipv4_ids[]` |
-| `PUT /puntos-acceso/:id` | `olts.editar` o `antenas.editar` | `version` (409). `tipo`, `olt_id` y `router_id` no se editan |
-| `POST /puntos-acceso/:id/desactivar` y `/activar` | `antenas.desactivar` o `olts.editar` | `version` |
-| `DELETE /puntos-acceso/:id` | `olts.editar` o `antenas.eliminar` | Solo sin historial (`eliminar.md`): con servicios, también retirados → 422 `punto_con_historial`; con VLAN → 409 `punto_con_vlans`. Las redes del rango se liberan con su diff |
-| `GET /antenas`, `GET /antenas/:id` | `red_acceso.ver` | Alias de `?tipo=antena` para Iris y el panel |
+Se aplica a cualquier cambio de router: editar el router del servicio, cambiar a un punto de otro router y mover un punto (§6).
 
-- Los puertos PON siguen con sus rutas de hoy (`/olts/:id/puertos-pon`, `/puertos-pon/:id`), que llaman a las mismas acciones.
-- Permisos nuevos: `antenas.crear`, `antenas.editar`, `antenas.desactivar` y `antenas.eliminar` (`tecnico` y `admin`). Para ver alcanza `red_acceso.ver`, como en las OLT.
-- **Evento:** `red_acceso.cambiada`, emitido por la misma función para los dos tipos: `entidad: 'puerto_pon'` o `'antena'`, `router_id` (el de la antena; null en `pon`), `estado: null` y `campos[]` (`redes_ipv4` cuando cambia el rango). No se usa `catalogo.cambiado`.
-- `GET /routers/:id/red-acceso` suma `antenas[]` junto a `olts[]`, para que el panel muestre fibra e inalámbrico lado a lado.
-- Vistas: `Servicio` suma `punto_acceso_id` y `punto_acceso` (`{ id, tipo, nombre }`), opcionales hasta que las fixtures los traigan. `RedIpv4` suma `punto_acceso_id`. Y `GET /servicios?punto_acceso_id=`.
+- **Cómo se identifica el rango público de un router.** Son sus `redes_ipv4` con `publica = true`. Las redes no se traslapan, así que la IP pública vigente **sigue siendo enrutable** en el router nuevo solo si su red es del router nuevo. Pasa al mover el punto con `rango: mover_red` cuando la red pública es parte de su rango, y en `routers.unir`.
+- **Sigue siendo enrutable** → se conserva.
+- **El router nuevo tiene otro pool público** → se reasigna una IP pública libre suya. Va con `ips` en `servicio.config_cambiada` y `asignacion.cambiada`, y desconecta.
+- **El router nuevo no tiene IP pública libre** → **no se detiene nada**:
+  - el servicio cambia de router igual y **conserva su IP pública anterior**; si no tenía, toma una privada;
+  - se marca `core.servicios.ip_publica_pendiente_desde`;
+  - sale `servicio.ip_publica_pendiente { servicio_id, empresa_id, cliente_id, router_id, de_router_id, ipv4, motivo: 'sin_ip_publica_libre' }`, una vez por marca;
+  - aparece en «Registro de fallos» como **advertencia** (origen `red`);
+  - `warnings[]` lleva `ip_publica_pendiente` mientras siga marcado, y el resumen del movimiento lo cuenta en `ip_publica_pendiente`;
+  - mientras siga marcado, editar el servicio tampoco falla por la IP pública;
+  - la marca se quita sola cuando el servicio recibe una IP pública de una red de su router (por ejemplo, al editar después de agregar una red pública).
 
 ## §5 Un solo dueño del dato
 
-- `origen = 'argos'`: Argos es el dueño y el panel lo edita.
-- `origen ≠ 'argos'` (el sistema externo de red: antenas, NAP, IP, diagramas): **solo lectura en Argos**. Editar, desactivar, eliminar o cambiar el rango desde el panel o la API responde **409 `punto_de_sistema_externo`**. Solo escribe la sincronización: un usuario de integración con el permiso `puntos_acceso.sincronizar`, que hace un upsert por (`origen`, `id_externo`) pasando por las mismas acciones, con auditoría y eventos. Ligar un servicio a ese punto sí se hace en Argos, porque es un dato del servicio.
-- El paso de `argos` a un origen externo es una adopción única por punto: se toma el dato, se fija `origen` y `id_externo` y desde ahí manda el otro sistema. Nunca se edita lo mismo en dos sistemas.
-- Lo que SmartOLT trae hoy (puertos PON con `core.ids_externos` `smartolt:<instancia>`) sigue con `origen = argos`: SmartOLT no es el dueño de la red. Si el sistema externo de red llega a ser dueño también de los puertos PON, se adoptan igual.
+- `ORIGENES_DUENOS` (`#network/red_acceso/puntos_acceso`) es la lista de sistemas dueños del inventario de red. **Hoy está vacía.**
+- Un punto cuyo `origen` está en esa lista es **de solo lectura en Argos**:
+  - editarlo, desactivarlo o eliminarlo responde **409 `punto_de_sistema_externo`**;
+  - solo lo escribe su sincronización (`editarPunto(..., { sincronizacion: true })`, por las mismas acciones, con auditoría y eventos);
+  - `solo_lectura: true` en la vista.
+- `argos` y SmartOLT (que no es dueño de la red, decisión del líder) se editan siempre en Argos. Ligar un servicio a un punto, o moverlo de router, se hace en Argos aunque el dueño del punto sea otro sistema.
+- Cuando llegue el inventario de red externo (antenas, NAP, IP, diagramas), se agrega su nombre a la lista y desde ahí manda él. Nunca se edita lo mismo en dos sistemas.
 
-## §6 RouterOS, administrado/adoptado e Iris
+## §6 Mover un punto de acceso a otro router
 
-- El punto de acceso **no es un objeto de RouterOS**: no tiene `estado` administrado o adoptado. Sus VLAN y servidores PPPoE conservan su propio `estado`, y `routeros` los reconcilia igual sea el padre un puerto PON o una antena (el consumidor ya ignora la `entidad` `puerto_pon` y va a ignorar `antena`). **No hace falta trabajo de A2.**
-- Iris (propuesta aditiva en `a1.md`): `wireless.antena_id` opcional en `POST /servicios/:id/aprovisionar` (§12.2), junto a `ap` y `sector`, que siguen como texto libre; y `GET /antenas?router_id=` para su lista de lectura. El campo `punto_acceso` en `campos[]` de `servicio.config_cambiada` solo sale hacia conectores con la versión que lo acepte.
+```
+POST /api/v1/puntos-acceso/:id/mover-router      (permiso puntos_acceso.mover_router)
+{ "version": 4, "router_id": 12, "rango": { "red_id": 88 } | "automatico" | "mover_red", "motivo": "cambio de torre" }
+→ 202 MovimientoPuntoAcceso (estado en_curso)
+→ 409 conflicto_version · movimiento_en_curso (uno abierto por punto)
+→ 422 rango_insuficiente (errors[]: servicios=N, libres=M, red_id) — no cambia nada
+→ 422 red_en_uso (mover_red y otra cosa del router anterior usa la red) · mismo_router
+```
 
-## §7 Opciones que se evaluaron
+1. **Nada lo limita.** No se consulta al router anterior: puede estar caído.
+2. **Rango (todo o nada, antes de cambiar algo).** Se cuentan los servicios del punto con IPv4 **privada**; los de IP pública siguen la regla de §4 y nunca detienen el movimiento.
+   - `{ red_id }`: red del router nuevo, libre de otro punto, con libres suficientes.
+   - `automatico` (por defecto): la primera red privada del router nuevo, sin punto, que alcance.
+   - `mover_red`: las redes del rango pasan al router nuevo (con diff y `router.redes_cambiadas` de los dos routers) **solo si** ningún servicio de otro punto ni servidor PPPoE las usa. Las IPs no cambian.
+   - Punto sin rango (bridge): alcanza con que el router nuevo tenga libres esas IPv4 fuera de los rangos de sus puntos.
+3. **En la transacción del pedido:**
+   - el punto pasa al router nuevo con su rango nuevo;
+   - las VLAN del punto que están en otro router se desligan (diff y `red_acceso.cambiada` de la VLAN);
+   - se cierra el tramo de historial y se abre el nuevo;
+   - se crea el movimiento con cada servicio no retirado en `pendiente`;
+   - se emite `red_acceso.cambiada` (`accion: 'movida'`) para el router nuevo y para el anterior.
+   - Sin servicios, el movimiento termina ahí.
+4. **Job.** El cron del núcleo `puntos_acceso_movimientos` corre cada 30 s y también en cuanto se acepta un movimiento. Toma un advisory lock por punto. Por cada servicio pendiente:
+   - una acción `puntos_acceso.mover_servicio`, con `servicios.editar` anidada: su diff de `router_id` e `ipv4`, `servicio.config_cambiada` (`router`, `ips`) y `asignacion.cambiada`;
+   - el resultado (`movido` o `fallido` con motivo) se escribe en la misma transacción;
+   - un error de negocio (por ejemplo, el router nuevo tiene varios servidores PPPoE y hay que elegir) deja ese servicio `fallido` y el job sigue;
+   - al final, `puntos_acceso.cerrar_movimiento` → `terminado` o `con_fallos`, y `punto_acceso.movido`.
+   - **Reanudable e idempotente**: un servicio ya movido no se edita otra vez y correrlo dos veces no duplica nada.
+   - `POST /puntos-acceso/movimientos/:id/reintentar` vuelve a poner en `pendiente` lo fallido.
+5. **Progreso.** `GET /puntos-acceso/movimientos/:id` devuelve:
+   - `estado`, `total`, `movidos`, `fallidos`, `pendientes`, `ip_publica_pendiente`;
+   - `limpieza_pendiente[]`: routers anteriores que `routeros` tiene pendientes;
+   - `servicios[]` con su resultado, motivo e `ip_publica_pendiente`.
+   - Es lo que lee la isla dinámica («Moviendo 37 de 120 clientes»).
+6. **Historial.**
+   - `network.puntos_acceso_routers`: `desde`, `hasta`, `router_id`, `movido_por`, `motivo`, `movimiento_id`. El alta abre el primer tramo. Se lee con `GET /puntos-acceso/:id/historial`.
+   - El movimiento con cada servicio y su resultado.
+   - Por servicio, su diff y su tramo de `asignaciones_historial`.
+7. **Consumidores (revisado en `main` 1.30.0; no hace falta trabajo de A2):**
+   - `routeros` (`AplicarRedServicio`) escribe en el router nuevo y limpia en los anteriores donde escribió.
+   - Si el router anterior está caído, lo marca pendiente y no lanza. `ReconciliarRouterOS` (`recuperado`) borra los huérfanos cuando vuelve.
+   - `coa` desconecta con `router`.
+   - `aaa:user:*` se reescribe por servicio.
 
-| Opción | A favor | En contra |
+## §7 API (`/api/v1`, todo en `packages/contracts`)
+
+| Método y ruta | Permiso | Notas |
 | --- | --- | --- |
-| **A · Una tabla `puntos_acceso` (renombrar la de puertos PON) más una extensión 1:1 para la antena, con vista de compatibilidad** (la propuesta) | Un solo mecanismo de verdad: VLAN, rango, IPAM, ocupación, evento y pantalla. A6 y A4 no se tocan en la primera PR | Migración sobre una tabla viva. La vista actualizable debe probarse con lo que escribe A6 (insertar con `returning`, borrar y la cascada desde la OLT). El FK de `vlans` pasa a admitir antenas, y la regla por tipo la valida la acción |
-| B · Agregar `tipo` y las columnas de antena a `olt_puertos_pon` sin renombrarla | Riesgo casi nulo | El nombre engaña: antenas en una tabla «de puertos de OLT». Deuda que alguien tendría que pagar después |
-| C · Tabla `antenas` aparte con un módulo compartido | No migra nada | Igual son dos FK en `vlans`, en `redes_ipv4` y en `servicios`, o FK polimórficas sin integridad. Es la copia paralela que el PM no quiere. **Descartada** |
+| `GET /puntos-acceso?tipo=&router_id=&olt_id=&zona_id=&activo=&q=&empresas=&cursor=&limit=` | `red_acceso.ver` | `{ data: PuntoAcceso[], nextCursor }`. Empresa activa más lo compartido, y alcance por router y zona |
+| `GET /puntos-acceso/:id` | `red_acceso.ver` | `PuntoAcceso` |
+| `GET /puntos-acceso/:id/historial` | `red_acceso.ver` | `TramoRouterPunto[]`, el más reciente primero |
+| `POST /puntos-acceso/:id/mover-router` | `puntos_acceso.mover_router` | §6. Acepta `Idempotency-Key` |
+| `GET /puntos-acceso/movimientos/:id` | `red_acceso.ver` | `MovimientoPuntoAcceso` |
+| `POST /puntos-acceso/movimientos/:id/reintentar` | `puntos_acceso.mover_router` | |
+| `GET /antenas`, `GET /antenas/:id` | `red_acceso.ver` | Lo mismo con `tipo = antena` |
+| `POST /antenas` | `antenas.crear` | `router_id, nombre, tipo_antena`, más `empresa_id?, zona_id?, activo?, descripcion?, origen?, id_externo?, redes_ipv4_ids?` y los datos de antena |
+| `PUT /antenas/:id` | `antenas.editar` | `version` más lo de crear menos `router_id` y `activo`. `redes_ipv4_ids` reemplaza el rango |
+| `POST /antenas/:id/desactivar`, `/activar` | `antenas.desactivar`, `antenas.activar` | `{ version }` |
+| `DELETE /antenas/:id` | `antenas.eliminar` | Solo sin historial (`eliminar.md`): 422 `punto_con_historial` (servicios, también retirados, o movimientos); 409 `punto_con_vlans`. Libera el rango |
+| `PUT /puertos-pon/:id` | `olts.editar` | Suma lo común: `router_id` (solo si no tenía), `zona_id`, `activo`, `descripcion`, `origen`, `id_externo`, `redes_ipv4_ids` |
+| `DELETE /puertos-pon/:id` | `olts.editar` | Suma 422 `punto_con_historial` |
+| `GET /routers/:id/red-acceso` | `red_acceso.ver` | Suma `antenas[]` junto a `olts[]` (fibra e inalámbrico lado a lado) |
+| `POST/PUT …/vlans` | `vlans.*` | Suma `punto_acceso_id`. `GET /routers/:id/vlans?punto_acceso_id=` |
 
-Recomendación de A1: **A**. Si el líder prefiere no migrar ahora, **B**, con el renombre más tarde, cuando A4 y A6 cambien de nombre.
+- `PuntoAcceso` lleva:
+  - identidad: `id`, `tipo`, `etiqueta`, `nombre`, `olt_id`, `olt_nombre`, `identificador`;
+  - ubicación y estado: `router_id`, `router_nombre`, `empresa_id`, `zona_id`, `zona_nombre`, `activo`, `descripcion`;
+  - dueño del dato: `origen`, `id_externo`, `solo_lectura`;
+  - `antena` (o null);
+  - rango: `redes_ipv4[] { id, cidr, ocupacion }` y `ocupacion` sumada (`OcupacionPool`: total, asignadas, libres, reservadas, porcentaje; null sin rango);
+  - `vlans[]`, `servicios` (no retirados), `movimiento_en_curso_id`, `version`.
+- Las acciones del puerto PON y de la antena comparten `editarPunto`, `eliminarPunto`, `fijarRangoPunto`, `emitirPuntoAcceso`, la IPAM y el mover. Cada tipo solo valida lo suyo (identificador del PON, datos de la antena).
+- Eliminar un router borra sus antenas (no pueden tener servicios) y deja sin router sus PON. Eliminar una zona con puntos responde 422 (`puntos_acceso`). `routers.unir` pasa los puntos del absorbido al que queda: es el mismo equipo y su rango ya se movió con las redes.
 
-## §8 Mover un punto de acceso a otro router (pedido del PM, 3 dic 2026)
+## §8 Eventos
 
-«Se cambie una antena hacia otro router, esos clientes se quitan del router anterior (si está activo), nada lo limita, y así vez los migra al otro, llevando siempre un histórico». Vale igual para un puerto PON: es el mismo mecanismo.
+- `red_acceso.cambiada`: `entidad: 'puerto_pon' | 'antena'`, `router_id` (null en un PON sin router), `estado: null`, `accion` `creada` \| `editada` \| `eliminada` \| `movida`, `campos[]` (nombres; `redes_ipv4_ids` cuando cambia el rango). `routeros` lo ignora (solo atiende VLAN y servidores). **No se usa `catalogo.cambiado`.**
+- `servicio.config_cambiada`: `punto_acceso` en `campos[]` (§3).
+- `punto_acceso.movido`: `movimiento_id`, `punto_acceso_id`, `tipo`, `empresa_id`, `de_router_id`, `a_router_id`, `estado` (`terminado` \| `con_fallos`), `total`, `movidos`, `fallidos`, `ip_publica_pendiente`. Uno por cierre (un reintento que vuelve a cerrar emite otro). No va a Iris.
+- `servicio.ip_publica_pendiente` (§4). No va a Iris en esta versión.
 
-**Acción** `puntos_acceso.mover_router` (permiso del mismo nombre, solo `tecnico` y `admin`; etiqueta en `bitacora.ts`: «Punto de acceso movido a otro router»).
+## §9 Iris (propuesta aditiva, en `a1.md`; el espejo de Iris no se toca)
 
-```
-POST /api/v1/puntos-acceso/:id/mover-router   (también /antenas/:id/mover-router)
-{ "version": 4, "router_id": 12, "rango": { "red_id": 88 } | "automatico" | "mover_red", "motivo": "texto" }
-Idempotency-Key opcional
-→ 202 { movimiento_id, estado: "en_curso", total, movidos: 0 }
-→ 409 conflicto_version · 409 movimiento_en_curso (ya hay uno abierto para el punto: devuelve su id)
-→ 422 rango_insuficiente { errors[]: servicios: 120, libres: 64, red_id } — no cambia nada
-→ 422 punto_de_sistema_externo — no aplica: mover es un cambio de red, no de dato del punto (§5); se permite
-```
-
-### Reglas
-
-1. **Nada lo limita.** No se consulta al router anterior: puede estar caído. Su limpieza la hace `routeros` cuando vuelve (§8.3).
-2. **Rango** (se decide y se valida antes de cambiar nada, todo o nada):
-   - `{ red_id }`: una red del router nuevo, libre de otro punto, que alcance para todos los servicios del punto (cuenta sus IPs libres).
-   - `automatico`: la primera red del router nuevo sin punto y con libres suficientes (por id).
-   - `mover_red`: las redes del rango del punto se mueven al router nuevo (como en `routers.unir`), **solo si** ningún otro servicio ni servidor PPPoE del router anterior las usa; si no, 422 `red_en_uso`. Las IPs no cambian y nadie pierde su IP.
-   - Sin rango (bridge): los servicios toman IP de las redes del router nuevo con la regla de §2; si no caben, 422 `rango_insuficiente` antes de empezar.
-   - Si no cabe: 422 con los números (`servicios`, `libres`) y no cambia nada.
-3. **Paso del punto** (transacción corta): `router_id` del punto (en `pon`, sus VLAN), el rango elegido, fila de historial, fila de movimiento con la lista de servicios (`pendiente`) y `red_acceso.cambiada` con `accion: 'movida'` y `campos: ['router_id', …]`.
-4. **Servicios** (job BullMQ `red_acceso:mover`, lock por punto de acceso, reanudable): por cada servicio pendiente, una `EditarServicio` anidada (`router_id`, la IP del rango nuevo si cambia, `punto_acceso_id` igual) en su propia transacción con su diff (`router`, `ips`) y su `servicio.config_cambiada` con `router` (+ `ips`) y `asignacion.cambiada`. Marca el resultado en la fila del movimiento en la misma transacción: `movido` o `fallido` con motivo. Correrlo otra vez solo toma los `pendiente` y los `fallido` (idempotente: un servicio ya en el router nuevo se marca `movido` sin otra edición).
-5. **Progreso**: `GET /puntos-acceso/movimientos/:id` → `{ id, punto_acceso_id, de_router_id, a_router_id, estado (en_curso | terminado | con_fallos), total, movidos, fallidos, limpieza_pendiente, servicios[]: { servicio_id, resultado, motivo }, iniciado_por, iniciado_en, terminado_en }`. Es lo que lee la isla dinámica («Moviendo 37 de 120 clientes»). `POST …/movimientos/:id/reintentar` vuelve a encolar lo fallido.
-6. **Historial**:
-   - `network.puntos_acceso_routers` (`punto_acceso_id`, `router_id`, `desde`, `hasta`, `movido_por`, `motivo`, `movimiento_id`); el alta abre el primer tramo.
-   - `network.puntos_acceso_movimientos` y `network.puntos_acceso_movimientos_servicios` (resultado por servicio).
-   - Por servicio: el diff de `router` e `ips` en `audit.cambios` y el tramo de `asignaciones_historial`.
-   - `GET /puntos-acceso/:id/historial` → tramos de router con su movimiento.
-7. **Evento**: `red_acceso.cambiada` (`entidad: 'antena'` o `'puerto_pon'`, `accion: 'movida'`, `router_id` = el nuevo, `campos: ['router_id']`) al pasar el punto, y `punto_acceso.movido { movimiento_id, punto_acceso_id, empresa_id, de_router_id, a_router_id, total, movidos, fallidos }` al terminar el job (lo consume el panel para cerrar la isla; no va a Iris en esta versión).
-
-### §8.3 Qué hacen los consumidores (revisado en el código de `main`, 1.30.0)
-
-- **`routeros`** (`AplicarRedServicio`): con `servicio.config_cambiada` `router`, escribe el estado deseado en el router nuevo y **limpia en los anteriores** donde `audit.red` dice que escribió (secret, colas, address-list, lease, ARP). Si el router anterior no responde, emite `routeros.fallido`, lo marca pendiente y **no lanza**; al volver, `ReconciliarRouterOS` (`motivo: 'recuperado'`) borra los huérfanos con comment de Argos. Cubre los dos lados: no hace falta trabajo de A2. `limpieza_pendiente` del movimiento = routers anteriores marcados pendientes.
-- **`coa`**: `router` en `campos` → Disconnect de la sesión abierta (al NAS de la sesión, el router anterior). Si ese NAS no responde: `coa.fallido`; la sesión vieja muere cuando el router vuelve (o la cierra `sesiones.cerrar_colgadas`) y el cliente ya autentica contra el router nuevo. Pedido menor a A2 en `a1.md`: que un Disconnect fallido por router caído no se reintente sin fin.
-- **`aaa`**: `aaa:user:*` se reescribe por servicio con el router nuevo (`refrescarAaaAlConfirmar`).
+- `wireless.antena_id` opcional en `POST /servicios/:id/aprovisionar` (§12.2), con las mismas validaciones que `punto_acceso_id`. Con rango, la IPv4 sale de ahí.
+- `GET /antenas?router_id=` para su lista de lectura.
+- `punto_acceso` en `campos[]` solo hacia los conectores que lo acepten.

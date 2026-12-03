@@ -24,6 +24,7 @@ import type { EstadoInicialServicio } from '#core/instalacion'
 import { advertenciasServicio, type Advertencia } from '#network/tipos_plan'
 import { telefonoParaGuardar } from '#core/telefonos'
 import { resolverServidorServicio } from '#network/red_acceso/servicio'
+import { exigirPuntoServicio, puntoIpam } from '#network/red_acceso/puntos_acceso'
 import { exigirTipoDelRouter } from '#network/tipo_conexion_router'
 import { capacidadesDe, type TipoServicio } from '#core/tipos_servicio'
 
@@ -87,6 +88,11 @@ export interface EntradaCrearServicio {
      * candidatos, 422 `servidor_pppoe_requerido`. La IPv4 sale de su red y los prefijos de sus pools.
      */
     servidor_pppoe_id?: number | null
+    /**
+     * Punto de acceso (puerto PON o antena, `contratos/antenas.md`): del router del servicio, activo y de
+     * su empresa o compartido. Si tiene rango, la IPv4 privada sale de ahí (409 `punto_sin_ipv4` si está lleno).
+     */
+    punto_acceso_id?: number | null
     ipv6_modo?: ModoIpv6
     ipv6_duid?: string | null
     prefijo_delegado_v6?: string
@@ -273,6 +279,16 @@ export default class CrearServicio extends DomainAction<EntradaCrearServicio, Se
             redIpv4Id: input.red_ipv4_id,
         })
 
+        if (input.punto_acceso_id) {
+            await exigirPuntoServicio(t.trx, {
+                puntoId: input.punto_acceso_id,
+                routerId: input.router_id,
+                empresaId,
+                actualId: null,
+            })
+        }
+        const punto = await puntoIpam(t.trx, input.punto_acceso_id ?? null, true)
+
         let userPpp: string | null = null
         let passPpp: string | null = null
         if (tipo === 'pppoe') {
@@ -309,6 +325,7 @@ export default class CrearServicio extends DomainAction<EntradaCrearServicio, Se
                 ipv6_modo: modo,
                 ipv6_duid: input.ipv6_duid ?? null,
                 servidor_pppoe_id: servidor?.id ?? null,
+                punto_acceso_id: punto?.id ?? null,
                 ...(input.estado_inicial === 'pendiente_instalacion'
                     ? {
                           estado: 'pendiente_instalacion',
@@ -337,10 +354,12 @@ export default class CrearServicio extends DomainAction<EntradaCrearServicio, Se
                       modo,
                       tipoConexion: tipo,
                       ipv4: input.ipv4,
-                      // sin IP ni red pedidas, la IPv4 sale de la red del servidor PPPoE
+                      // sin IP ni red pedidas, la IPv4 sale de la red del servidor PPPoE (salvo que el punto
+                      // de acceso tenga rango: entonces sale del rango)
                       redIpv4Id:
                           input.red_ipv4_id ??
-                          (input.ipv4 ? undefined : (servidor?.red_ipv4_id ?? undefined)),
+                          (input.ipv4 || punto?.con_rango ? undefined : (servidor?.red_ipv4_id ?? undefined)),
+                      punto,
                       prefijoEstatico: input.prefijo_delegado_v6,
                       poolsV6: servidor
                           ? {
