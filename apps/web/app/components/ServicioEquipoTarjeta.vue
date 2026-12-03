@@ -12,18 +12,31 @@ import type { Ref } from 'vue'
  * reiniciar, usuario y clave de la ONU, restaurar de fábrica con nivel 3). Lo que no se puede, se ve
  * deshabilitado con su motivo; si SmartOLT no responde, no se muestra nada inventado: error con
  * «Abrir en SmartOLT» y «Reintentar».
+ *
+ * Gestión integrada (tablero `Pend1203EquipoGestion`, PM: «no es perderlo, es integrarlo»): pestañas
+ * «Estado» y «Configuración» dentro de la misma tarjeta (cuenta y OLT de SmartOLT, ACS en uso y lo que
+ * usaría un aprovisionamiento; `ServicioEquipoConfiguracion`), el comodato como una línea de la tira y,
+ * en «Más acciones», aprovisionar la ONU (servicio pendiente de instalación), volver a aprovisionar y
+ * desaprovisionar (◆ A6) y cambiar el equipo en comodato.
  */
 const props = defineProps<{
     servicioId: number
     codigo: string
     cliente: string
+    estadoServicio: EstadoServicio
+    /** El comodato del servicio (lo lee la ficha con `inventario.ver`); null sin leer. */
+    equipos: EquipoServicio[] | null
 }>()
+
+const emit = defineEmits<{ cambiarEquipo: [], aprovisionado: [] }>()
 
 const { puede } = usePermisos()
 const usuario = useUsuarioActual()
 const toast = useToast()
 
 const gestion = shallowRef<GestionEquipo | null>(null)
+const problemaGestion = ref<Problem | null>(null)
+const estadoVivo = shallowRef<EstadoEquipoVivo | null>(null)
 const diag = shallowRef<DiagnosticoEquipo | null>(null)
 const problema = ref<Problem | null>(null)
 const cargando = ref(false)
@@ -41,10 +54,30 @@ async function cargar(vivo = false) {
     leyendoVivo.value = false
     if (g) {
         gestion.value = g.ok ? g.data : null
+        problemaGestion.value = g.ok ? null : g.problema
     }
     diag.value = d.ok ? d.data : null
     problema.value = d.ok ? null : d.problema
+    // Firmware y último contacto del ACS (Configuración › ACS): el estado en vivo del equipo.
+    if (g?.ok && g.data.acs.operativo) {
+        const v = await useEquipoGestionado().estado(props.servicioId)
+        estadoVivo.value = v.ok ? v.data : null
+    }
 }
+
+type PestanaEquipo = 'estado' | 'configuracion'
+const pestana = ref<PestanaEquipo>('estado')
+const pestanas: PestanaItem[] = [
+    { label: 'Estado', value: 'estado', icon: 'i-lucide-router' },
+    { label: 'Configuración', value: 'configuracion', icon: 'i-lucide-settings-2' },
+]
+const leidoDiagnostico = computed(() => {
+    const hace = haceSmartolt(diag.value?.wifi?.leido_en)
+    return diag.value?.fuente === 'acs' ? `Leído del ACS ${hace ?? 'ahora'}` : `Leído de SmartOLT ${hace ?? 'ahora'}`
+})
+
+/** El comodato vigente (o por recuperar): una línea de la tira. */
+const comodato = computed(() => props.equipos?.find(e => e.estado === 'en_comodato') ?? props.equipos?.find(e => e.estado === 'por_recuperar') ?? null)
 onMounted(() => cargar())
 
 const sinGestion = computed(() => problema.value !== null && codigoProblema(problema.value) === 'equipo_sin_gestion')
@@ -131,6 +164,9 @@ const reaplicarAbierto = ref(false)
 const restaurarAbierto = ref(false)
 const claveWebAbierto = ref(false)
 const hojaAbierta = ref(false)
+const aprovisionarAbierto = ref(false)
+const reaprovisionarAbierto = ref(false)
+const desaprovisionarAbierto = ref(false)
 
 function abrirWifi(banda?: '2.4' | '5') {
     bandaWifi.value = banda ?? bandas.value[0] ?? '2.4'
@@ -155,6 +191,20 @@ const menu = computed<DropdownMenuItem[][]>(() => {
     if (conOnu.value && puede('servicios.reiniciar_equipo')) {
         operativas.push({ label: 'Reiniciar', description: 'Por la OLT. El cliente queda sin internet 1 a 2 min.', icon: 'i-lucide-rotate-ccw', onSelect: abrirCon(reiniciarAbierto) })
     }
+    const aprovisionamiento: DropdownMenuItem[] = []
+    if (puede('servicios.aprovisionar')) {
+        if (props.estadoServicio === 'pendiente_instalacion') {
+            aprovisionamiento.push({ label: 'Aprovisionar la ONU…', description: 'Autoriza la ONU, aplica el Wi-Fi inicial, hace el comodato y activa el servicio.', icon: 'i-lucide-router', onSelect: abrirCon(aprovisionarAbierto) })
+        }
+        else if (props.estadoServicio !== 'retirado' && conOnu.value) {
+            aprovisionamiento.push({ label: 'Volver a aprovisionar…', description: 'Para cambiar la ONU o repetir la autorización.', icon: 'i-lucide-router', onSelect: abrirCon(reaprovisionarAbierto) })
+            aprovisionamiento.push({ label: 'Desaprovisionar…', description: 'Quita la ONU de SmartOLT; el cliente se queda sin internet. Pide motivo.', icon: 'i-lucide-x', color: 'error', onSelect: abrirCon(desaprovisionarAbierto) })
+        }
+    }
+    const comodatoAcc: DropdownMenuItem[] = []
+    if (comodato.value && puede('servicios.cambiar_equipo')) {
+        comodatoAcc.push({ label: 'Cambiar el equipo en comodato…', description: 'Sale uno y entra otro en un paso, con motivo y destino del que sale.', icon: 'i-lucide-package', onSelect: () => emit('cambiarEquipo') })
+    }
     const delicadas: DropdownMenuItem[] = []
     if (conOnu.value) {
         const clave = puede('servicios.cambiar_clave_onu')
@@ -162,7 +212,7 @@ const menu = computed<DropdownMenuItem[][]>(() => {
         const restaurar = puede('servicios.restaurar_equipo')
         delicadas.push({ label: restaurar ? 'Restaurar de fábrica…' : 'Restaurar de fábrica', description: restaurar ? 'Borra su configuración. Pide escribir el código del servicio.' : soloAdminTecnico.value, icon: 'i-lucide-factory', color: restaurar ? 'error' : undefined, disabled: !restaurar, onSelect: abrirCon(restaurarAbierto) })
     }
-    return [operativas, delicadas].filter(g => g.length)
+    return [operativas, aprovisionamiento, comodatoAcc, delicadas].filter(g => g.length)
 })
 
 /** Hoja inferior del teléfono: lectura y enlace arriba, las acciones del menú debajo. */
@@ -198,70 +248,16 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
         :data-fuente="diag?.fuente ?? 'error'"
     >
         <USkeleton
-            v-if="cargando && !diag && !problema"
+            v-if="cargando && !diag && !problema && !gestion"
             class="m-4 h-60"
         />
 
-        <!-- Sin equipo gestionado: nada que leer. -->
-        <div
-            v-else-if="sinGestion"
-            class="flex flex-col items-center gap-2 px-6 py-10 text-center"
-            data-prueba="equipo-sin-gestion"
-        >
-            <UIcon
-                name="i-lucide-router"
-                class="size-7 text-muted"
-            />
-            <p class="font-semibold text-highlighted">
-                Este servicio no tiene un equipo gestionado
-            </p>
-            <p class="max-w-md text-sm text-muted">
-                Ni SmartOLT ni el ACS conocen su equipo. Se gestiona al aprovisionarlo con su ONU o su router TR-069.
-            </p>
-        </div>
-
-        <!-- SmartOLT no respondió: sin Wi-Fi, señal ni historial inventados. -->
-        <div
-            v-else-if="problema"
-            class="flex flex-col items-center gap-3 px-6 py-14 text-center"
-            data-prueba="equipo-error"
-        >
-            <span class="pastilla-icono pastilla-tono tono-error size-16 rounded-2xl">
-                <UIcon
-                    name="i-lucide-triangle-alert"
-                    class="size-7"
-                />
-            </span>
-            <p class="text-lg font-bold text-highlighted">
-                No se pudo leer el equipo
-            </p>
-            <p class="max-w-lg text-sm text-muted">
-                {{ problema.detail ?? problema.title }}{{ problema.status ? ` (${problema.status})` : '' }}. No mostramos Wi-Fi, señal ni historial hasta poder leerlo. No se cambió nada.
-            </p>
-            <div class="flex flex-wrap justify-center gap-2">
-                <UButton
-                    v-if="urlSmartolt"
-                    label="Abrir en SmartOLT"
-                    icon="i-lucide-external-link"
-                    color="neutral"
-                    variant="outline"
-                    :to="urlSmartolt"
-                    target="_blank"
-                />
-                <UButton
-                    label="Reintentar"
-                    icon="i-lucide-refresh-cw"
-                    :loading="cargando"
-                    class="glow-brand"
-                    data-prueba="equipo-reintentar"
-                    @click="cargar()"
-                />
-            </div>
-        </div>
-
-        <template v-else-if="diag">
-            <!-- Tira del equipo. -->
-            <div class="flex flex-col gap-3 border-b border-(--ax-borde) p-4 lg:flex-row lg:items-center">
+        <template v-else>
+            <!-- Tira del equipo (común a las dos pestañas). -->
+            <div
+                v-if="diag"
+                class="flex flex-col gap-3 border-b border-(--ax-borde) p-4 lg:flex-row lg:items-center"
+            >
                 <div class="flex min-w-0 flex-1 items-start gap-3.5">
                     <span class="pastilla-icono size-12 shrink-0 rounded-2xl bg-(--ax-panel) text-muted">
                         <UIcon
@@ -315,6 +311,27 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
                                 />{{ c.texto }}
                             </span>
                         </div>
+                        <div
+                            v-if="comodato"
+                            class="flex flex-wrap items-center gap-2"
+                            data-prueba="equipo-comodato"
+                        >
+                            <UBadge
+                                :label="comodato.estado === 'en_comodato' ? 'En comodato' : 'Por recuperar'"
+                                :icon="comodato.estado === 'en_comodato' ? 'i-lucide-package' : 'i-lucide-triangle-alert'"
+                                :color="comodato.estado === 'en_comodato' ? 'success' : 'warning'"
+                                variant="soft"
+                            />
+                            <span class="text-xs text-muted">{{ [comodato.producto_nombre, comodato.serie ? `serie ${comodato.serie}` : comodato.mac, comodato.fecha_asignacion ? `desde ${formatearFecha(comodato.fecha_asignacion)}` : null].filter(Boolean).join(' · ') }}</span>
+                        </div>
+                        <span
+                            v-else-if="equipos && puede('inventario.ver')"
+                            class="flex items-center gap-1.5 text-xs text-muted"
+                            data-prueba="equipo-sin-comodato"
+                        ><UIcon
+                            name="i-lucide-package"
+                            class="size-3.5"
+                        />Sin equipo en comodato: el equipo es del cliente</span>
                     </div>
                 </div>
                 <div class="hidden flex-wrap items-center gap-2 lg:flex">
@@ -359,255 +376,344 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
                 </div>
             </div>
 
-            <div class="grid min-w-0 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-                <div class="flex min-w-0 flex-col">
-                    <!-- Wi-Fi. -->
-                    <section
-                        class="flex flex-col gap-3 border-b border-(--ax-borde) p-4"
-                        data-prueba="equipo-wifi"
-                    >
-                        <div class="flex items-center gap-2">
-                            <h3 class="flex-1 text-xs font-semibold tracking-[0.06em] text-muted uppercase">
-                                Wi-Fi
-                            </h3>
-                            <UButton
-                                v-if="redes.length && !fueraDeLinea && (esTr069 || esAcs)"
-                                label="Leer en vivo"
-                                icon="i-lucide-refresh-cw"
-                                color="neutral"
-                                variant="ghost"
-                                size="sm"
-                                :loading="leyendoVivo"
-                                data-prueba="equipo-leer-vivo"
-                                @click="cargar(true)"
-                            />
-                        </div>
-                        <div
-                            v-if="redes.length"
-                            class="grid gap-2.5 sm:grid-cols-2"
-                        >
-                            <div
-                                v-for="red in redes"
-                                :key="red.puerto"
-                                class="flex min-w-0 flex-col gap-2 rounded-xl bg-(--ax-panel) p-3"
-                                :data-banda="red.banda"
-                            >
-                                <div class="flex items-center gap-2">
-                                    <span class="flex flex-1 items-center gap-1.5 text-sm font-semibold text-highlighted"><UIcon
-                                        name="i-lucide-wifi"
-                                        class="size-4"
-                                    />{{ red.banda }} GHz</span>
-                                    <UBadge
-                                        v-if="fueraDeLinea"
-                                        label="Sin dato en vivo"
-                                        icon="i-lucide-minus"
-                                        color="neutral"
-                                        variant="soft"
-                                        size="sm"
-                                    />
-                                    <UBadge
-                                        v-else
-                                        :label="red.habilitada ? 'Encendida' : 'Apagada'"
-                                        :icon="red.habilitada ? 'i-lucide-wifi' : 'i-lucide-wifi-off'"
-                                        :color="red.habilitada ? 'success' : 'neutral'"
-                                        variant="soft"
-                                        size="sm"
-                                    />
-                                </div>
-                                <span class="truncate text-lg font-bold text-highlighted">{{ red.ssid ?? '—' }}</span>
-                                <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-                                    <dt class="text-muted">
-                                        Canal
-                                    </dt>
-                                    <dd>{{ [red.canal, red.ancho_canal].filter(v => v !== null && v !== '').join(' · ') || '—' }}</dd>
-                                    <dt class="text-muted">
-                                        Seguridad
-                                    </dt>
-                                    <dd>{{ red.seguridad ?? '—' }}</dd>
-                                </dl>
-                                <span class="flex items-center gap-1 text-xs text-muted"><UIcon
-                                    name="i-lucide-clock"
-                                    class="size-3"
-                                />{{ leidoWifi }}</span>
-                                <span
-                                    v-if="diag.wifi?.pendiente"
-                                    class="flex items-center gap-1.5 text-xs text-info"
-                                ><UIcon
-                                    name="i-lucide-clock"
-                                    class="size-3.5"
-                                />Cambio pendiente: la ONU aún no lo confirma</span>
-                                <UButton
-                                    label="Cambiar nombre o clave"
-                                    icon="i-lucide-key-round"
-                                    color="neutral"
-                                    variant="outline"
-                                    size="sm"
-                                    class="self-start"
-                                    :disabled="Boolean(motivoWifi)"
-                                    :title="motivoWifi ?? undefined"
-                                    data-prueba="equipo-cambiar-wifi"
-                                    @click="abrirWifi(red.banda)"
-                                />
-                                <span
-                                    v-if="motivoWifi"
-                                    class="flex items-center gap-1 text-xs text-muted"
-                                ><UIcon
-                                    name="i-lucide-info"
-                                    class="size-3.5"
-                                />{{ motivoWifi }}</span>
-                            </div>
-                        </div>
-                        <UAlert
-                            v-else-if="generica"
-                            color="neutral"
-                            variant="subtle"
-                            icon="i-lucide-info"
-                            title="No se puede mostrar el Wi-Fi de esta ONU."
-                            description="SmartOLT la reporta como genérica: no sabe si tiene Wi-Fi ni cuántas bandas. Si tiene, se ve aquí cuando SmartOLT la reconozca por su modelo."
-                            :actions="urlSmartolt ? [{ label: 'Abrir en SmartOLT', variant: 'link', color: 'neutral', to: urlSmartolt, target: '_blank' }] : undefined"
-                            data-prueba="equipo-wifi-generica"
-                        />
-                        <UAlert
-                            v-else
-                            color="neutral"
-                            variant="subtle"
-                            icon="i-lucide-info"
-                            title="El Wi-Fi no se puede leer ni cambiar."
-                            :description="esAcs ? 'El ACS no reportó el Wi-Fi de este equipo.' : 'Esta ONU no tiene el TR-069 de SmartOLT y la empresa no tiene ACS que la conozca. Reiniciar y restaurar sí funcionan (van por la OLT).'"
-                            :actions="urlSmartolt && !esAcs ? [{ label: 'Abrir en SmartOLT', variant: 'link', color: 'neutral', to: urlSmartolt, target: '_blank' }] : undefined"
-                            data-prueba="equipo-wifi-no-disponible"
-                        />
-                    </section>
-
-                    <!-- Problemas. -->
-                    <section
-                        class="flex flex-col gap-2 border-b border-(--ax-borde) p-4 lg:border-b-0"
-                        data-prueba="equipo-problemas"
-                    >
-                        <h3 class="text-xs font-semibold tracking-[0.06em] text-muted uppercase">
-                            Problemas
-                        </h3>
-                        <div
-                            v-for="p in diag.problemas"
-                            :key="p.codigo"
-                            class="flex items-start gap-2.5"
-                            :data-problema="p.codigo"
-                        >
-                            <span
-                                class="pastilla-icono pastilla-tono size-6 shrink-0 rounded-full"
-                                :class="{ critico: 'tono-error', aviso: 'tono-aviso', info: 'tono-marca' }[p.severidad]"
-                            >
-                                <UIcon
-                                    :name="problemaEquipo(p.severidad).icon"
-                                    class="size-3.5"
-                                />
-                            </span>
-                            <span class="min-w-0 flex-1 text-sm">{{ p.mensaje }}</span>
-                            <UButton
-                                v-if="pideVolverAAplicar(p) && conOnu && puede('servicios.reaplicar_equipo')"
-                                label="Volver a aplicar"
-                                variant="link"
-                                size="sm"
-                                class="p-0"
-                                @click="reaplicarAbierto = true"
-                            />
-                        </div>
-                        <div
-                            v-if="!diag.problemas.length"
-                            class="flex items-center gap-2.5"
-                        >
-                            <span class="pastilla-icono pastilla-tono tono-exito size-6 shrink-0 rounded-full">
-                                <UIcon
-                                    name="i-lucide-check"
-                                    class="size-3.5"
-                                />
-                            </span>
-                            <span class="text-sm"><b>Sin problemas</b> <span class="text-muted">· nada que atender ahora.</span></span>
-                        </div>
-                    </section>
-                </div>
-
-                <div class="flex min-w-0 flex-col border-(--ax-borde) lg:border-s">
-                    <!-- Últimas 24 h. -->
-                    <section
-                        class="flex flex-col gap-3 border-b border-(--ax-borde) p-4"
-                        data-prueba="equipo-24h"
-                    >
-                        <h3 class="text-xs font-semibold tracking-[0.06em] text-muted uppercase">
-                            Últimas 24 h
-                        </h3>
-                        <div
-                            v-if="!historial"
-                            class="flex flex-col gap-1 rounded-xl bg-(--ax-panel) p-3"
-                        >
-                            <b class="text-sm text-highlighted">Sin historial de 24 h</b>
-                            <span class="text-sm text-muted">{{ esAcs ? 'El historial en línea y las caídas los da SmartOLT. Este equipo lo gestiona el ACS: se ve su último contacto.' : 'SmartOLT no dio el historial de esta ONU.' }}</span>
-                        </div>
-                        <template v-else>
-                            <div class="grid grid-cols-2 gap-2">
-                                <div class="flex flex-col rounded-xl bg-(--ax-panel) px-3 py-2">
-                                    <span class="text-xs text-muted">En línea</span>
-                                    <span class="text-lg font-bold text-highlighted tabular-nums">{{ historial.porcentaje_en_linea === null ? '—' : `${historial.porcentaje_en_linea.toLocaleString('es-GT')} %` }}</span>
-                                </div>
-                                <div class="flex flex-col rounded-xl bg-(--ax-panel) px-3 py-2">
-                                    <span class="text-xs text-muted">Caídas</span>
-                                    <span class="text-lg font-bold text-highlighted tabular-nums">{{ formatearEntero(historial.interrupciones) }}</span>
-                                </div>
-                            </div>
-                            <div
-                                v-if="linea.length"
-                                class="flex h-2.5 overflow-hidden rounded-full bg-(--ax-panel)"
-                                role="img"
-                                :aria-label="`En línea ${historial.porcentaje_en_linea ?? '—'} % de las últimas 24 horas`"
-                            >
-                                <span
-                                    v-for="(t, i) in linea"
-                                    :key="i"
-                                    :style="{ flexGrow: t.peso }"
-                                    :class="{ ok: 'bg-success', aviso: 'bg-warning', error: 'bg-error' }[t.clase]"
-                                />
-                            </div>
-                            <div class="flex justify-between text-[0.7rem] text-muted">
-                                <span>hace 24 h</span><span>ahora</span>
-                            </div>
-                            <DatoPar
-                                v-for="(c, i) in caidas"
-                                :key="i"
-                                :etiqueta="c.desde ? (haceSmartolt(c.desde) ?? c.desde) : '—'"
-                            >
-                                {{ causaCaida(c.estado, c.causa) }} <span class="text-muted">· {{ c.hasta ? duracionCorta(c.segundos) : 'sigue' }}</span>
-                            </DatoPar>
-                            <p
-                                v-if="!caidas.length"
-                                class="text-sm text-muted"
-                            >
-                                Sin caídas en 24 h.
-                            </p>
-                        </template>
-                    </section>
-
-                    <!-- Equipos conectados. -->
-                    <section class="flex flex-col gap-1.5 p-4">
-                        <h3 class="text-xs font-semibold tracking-[0.06em] text-muted uppercase">
-                            Equipos conectados
-                        </h3>
-                        <UButton
-                            label="Ver equipos conectados"
-                            icon="i-lucide-users"
-                            color="neutral"
-                            variant="outline"
-                            class="self-start"
-                            :disabled="Boolean(motivoConectados)"
-                            data-prueba="equipo-ver-conectados"
-                            @click="conectadosAbierto = true"
-                        />
-                        <span class="text-xs text-muted">{{ motivoConectados ?? 'Se lee a pedido, una vez por minuto. Solo con TR-069 de SmartOLT.' }}</span>
-                    </section>
-                </div>
+            <!-- Pestañas Estado y Configuración dentro de la misma tarjeta (tablero Pend1203EquipoGestion). -->
+            <div class="flex flex-wrap items-center gap-3 px-4 pt-3">
+                <Pestanas
+                    v-model="pestana"
+                    :items="pestanas"
+                    etiqueta="Equipo"
+                    data-prueba="equipo-pestanas"
+                />
+                <span
+                    v-if="diag && pestana === 'estado'"
+                    class="text-xs text-muted"
+                >{{ leidoDiagnostico }}</span>
             </div>
 
+            <template v-if="pestana === 'estado'">
+                <!-- Sin equipo gestionado: nada que leer. -->
+                <div
+                    v-if="sinGestion"
+                    class="flex flex-col items-center gap-2 px-6 py-10 text-center"
+                    data-prueba="equipo-sin-gestion"
+                >
+                    <UIcon
+                        name="i-lucide-router"
+                        class="size-7 text-muted"
+                    />
+                    <p class="font-semibold text-highlighted">
+                        Este servicio no tiene un equipo gestionado
+                    </p>
+                    <p class="max-w-md text-sm text-muted">
+                        Ni SmartOLT ni el ACS conocen su equipo. Se gestiona al aprovisionarlo con su ONU o su router TR-069.
+                    </p>
+                </div>
+
+                <!-- SmartOLT no respondió: sin Wi-Fi, señal ni historial inventados. -->
+                <div
+                    v-else-if="problema"
+                    class="flex flex-col items-center gap-3 px-6 py-14 text-center"
+                    data-prueba="equipo-error"
+                >
+                    <span class="pastilla-icono pastilla-tono tono-error size-16 rounded-2xl">
+                        <UIcon
+                            name="i-lucide-triangle-alert"
+                            class="size-7"
+                        />
+                    </span>
+                    <p class="text-lg font-bold text-highlighted">
+                        No se pudo leer el equipo
+                    </p>
+                    <p class="max-w-lg text-sm text-muted">
+                        {{ problema.detail ?? problema.title }}{{ problema.status ? ` (${problema.status})` : '' }}. No mostramos Wi-Fi, señal ni historial hasta poder leerlo. No se cambió nada.
+                    </p>
+                    <div class="flex flex-wrap justify-center gap-2">
+                        <UButton
+                            v-if="urlSmartolt"
+                            label="Abrir en SmartOLT"
+                            icon="i-lucide-external-link"
+                            color="neutral"
+                            variant="outline"
+                            :to="urlSmartolt"
+                            target="_blank"
+                        />
+                        <UButton
+                            label="Reintentar"
+                            icon="i-lucide-refresh-cw"
+                            :loading="cargando"
+                            class="glow-brand"
+                            data-prueba="equipo-reintentar"
+                            @click="cargar()"
+                        />
+                    </div>
+                </div>
+
+                <div
+                    v-else-if="diag"
+                    class="contents"
+                >
+                    <div class="grid min-w-0 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+                        <div class="flex min-w-0 flex-col">
+                            <!-- Wi-Fi. -->
+                            <section
+                                class="flex flex-col gap-3 border-b border-(--ax-borde) p-4"
+                                data-prueba="equipo-wifi"
+                            >
+                                <div class="flex items-center gap-2">
+                                    <h3 class="flex-1 text-xs font-semibold tracking-[0.06em] text-muted uppercase">
+                                        Wi-Fi
+                                    </h3>
+                                    <UButton
+                                        v-if="redes.length && !fueraDeLinea && (esTr069 || esAcs)"
+                                        label="Leer en vivo"
+                                        icon="i-lucide-refresh-cw"
+                                        color="neutral"
+                                        variant="ghost"
+                                        size="sm"
+                                        :loading="leyendoVivo"
+                                        data-prueba="equipo-leer-vivo"
+                                        @click="cargar(true)"
+                                    />
+                                </div>
+                                <div
+                                    v-if="redes.length"
+                                    class="grid gap-2.5 sm:grid-cols-2"
+                                >
+                                    <div
+                                        v-for="red in redes"
+                                        :key="red.puerto"
+                                        class="flex min-w-0 flex-col gap-2 rounded-xl bg-(--ax-panel) p-3"
+                                        :data-banda="red.banda"
+                                    >
+                                        <div class="flex items-center gap-2">
+                                            <span class="flex flex-1 items-center gap-1.5 text-sm font-semibold text-highlighted"><UIcon
+                                                name="i-lucide-wifi"
+                                                class="size-4"
+                                            />{{ red.banda }} GHz</span>
+                                            <UBadge
+                                                v-if="fueraDeLinea"
+                                                label="Sin dato en vivo"
+                                                icon="i-lucide-minus"
+                                                color="neutral"
+                                                variant="soft"
+                                                size="sm"
+                                            />
+                                            <UBadge
+                                                v-else
+                                                :label="red.habilitada ? 'Encendida' : 'Apagada'"
+                                                :icon="red.habilitada ? 'i-lucide-wifi' : 'i-lucide-wifi-off'"
+                                                :color="red.habilitada ? 'success' : 'neutral'"
+                                                variant="soft"
+                                                size="sm"
+                                            />
+                                        </div>
+                                        <span class="truncate text-lg font-bold text-highlighted">{{ red.ssid ?? '—' }}</span>
+                                        <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+                                            <dt class="text-muted">
+                                                Canal
+                                            </dt>
+                                            <dd>{{ [red.canal, red.ancho_canal].filter(v => v !== null && v !== '').join(' · ') || '—' }}</dd>
+                                            <dt class="text-muted">
+                                                Seguridad
+                                            </dt>
+                                            <dd>{{ red.seguridad ?? '—' }}</dd>
+                                        </dl>
+                                        <span class="flex items-center gap-1 text-xs text-muted"><UIcon
+                                            name="i-lucide-clock"
+                                            class="size-3"
+                                        />{{ leidoWifi }}</span>
+                                        <span
+                                            v-if="diag.wifi?.pendiente"
+                                            class="flex items-center gap-1.5 text-xs text-info"
+                                        ><UIcon
+                                            name="i-lucide-clock"
+                                            class="size-3.5"
+                                        />Cambio pendiente: la ONU aún no lo confirma</span>
+                                        <UButton
+                                            label="Cambiar nombre o clave"
+                                            icon="i-lucide-key-round"
+                                            color="neutral"
+                                            variant="outline"
+                                            size="sm"
+                                            class="self-start"
+                                            :disabled="Boolean(motivoWifi)"
+                                            :title="motivoWifi ?? undefined"
+                                            data-prueba="equipo-cambiar-wifi"
+                                            @click="abrirWifi(red.banda)"
+                                        />
+                                        <span
+                                            v-if="motivoWifi"
+                                            class="flex items-center gap-1 text-xs text-muted"
+                                        ><UIcon
+                                            name="i-lucide-info"
+                                            class="size-3.5"
+                                        />{{ motivoWifi }}</span>
+                                    </div>
+                                </div>
+                                <UAlert
+                                    v-else-if="generica"
+                                    color="neutral"
+                                    variant="subtle"
+                                    icon="i-lucide-info"
+                                    title="No se puede mostrar el Wi-Fi de esta ONU."
+                                    description="SmartOLT la reporta como genérica: no sabe si tiene Wi-Fi ni cuántas bandas. Si tiene, se ve aquí cuando SmartOLT la reconozca por su modelo."
+                                    :actions="urlSmartolt ? [{ label: 'Abrir en SmartOLT', variant: 'link', color: 'neutral', to: urlSmartolt, target: '_blank' }] : undefined"
+                                    data-prueba="equipo-wifi-generica"
+                                />
+                                <UAlert
+                                    v-else
+                                    color="neutral"
+                                    variant="subtle"
+                                    icon="i-lucide-info"
+                                    title="El Wi-Fi no se puede leer ni cambiar."
+                                    :description="esAcs ? 'El ACS no reportó el Wi-Fi de este equipo.' : 'Esta ONU no tiene el TR-069 de SmartOLT y la empresa no tiene ACS que la conozca. Reiniciar y restaurar sí funcionan (van por la OLT).'"
+                                    :actions="urlSmartolt && !esAcs ? [{ label: 'Abrir en SmartOLT', variant: 'link', color: 'neutral', to: urlSmartolt, target: '_blank' }] : undefined"
+                                    data-prueba="equipo-wifi-no-disponible"
+                                />
+                            </section>
+
+                            <!-- Problemas. -->
+                            <section
+                                class="flex flex-col gap-2 border-b border-(--ax-borde) p-4 lg:border-b-0"
+                                data-prueba="equipo-problemas"
+                            >
+                                <h3 class="text-xs font-semibold tracking-[0.06em] text-muted uppercase">
+                                    Problemas
+                                </h3>
+                                <div
+                                    v-for="p in diag.problemas"
+                                    :key="p.codigo"
+                                    class="flex items-start gap-2.5"
+                                    :data-problema="p.codigo"
+                                >
+                                    <span
+                                        class="pastilla-icono pastilla-tono size-6 shrink-0 rounded-full"
+                                        :class="{ critico: 'tono-error', aviso: 'tono-aviso', info: 'tono-marca' }[p.severidad]"
+                                    >
+                                        <UIcon
+                                            :name="problemaEquipo(p.severidad).icon"
+                                            class="size-3.5"
+                                        />
+                                    </span>
+                                    <span class="min-w-0 flex-1 text-sm">{{ p.mensaje }}</span>
+                                    <UButton
+                                        v-if="pideVolverAAplicar(p) && conOnu && puede('servicios.reaplicar_equipo')"
+                                        label="Volver a aplicar"
+                                        variant="link"
+                                        size="sm"
+                                        class="p-0"
+                                        @click="reaplicarAbierto = true"
+                                    />
+                                </div>
+                                <div
+                                    v-if="!diag.problemas.length"
+                                    class="flex items-center gap-2.5"
+                                >
+                                    <span class="pastilla-icono pastilla-tono tono-exito size-6 shrink-0 rounded-full">
+                                        <UIcon
+                                            name="i-lucide-check"
+                                            class="size-3.5"
+                                        />
+                                    </span>
+                                    <span class="text-sm"><b>Sin problemas</b> <span class="text-muted">· nada que atender ahora.</span></span>
+                                </div>
+                            </section>
+                        </div>
+
+                        <div class="flex min-w-0 flex-col border-(--ax-borde) lg:border-s">
+                            <!-- Últimas 24 h. -->
+                            <section
+                                class="flex flex-col gap-3 border-b border-(--ax-borde) p-4"
+                                data-prueba="equipo-24h"
+                            >
+                                <h3 class="text-xs font-semibold tracking-[0.06em] text-muted uppercase">
+                                    Últimas 24 h
+                                </h3>
+                                <div
+                                    v-if="!historial"
+                                    class="flex flex-col gap-1 rounded-xl bg-(--ax-panel) p-3"
+                                >
+                                    <b class="text-sm text-highlighted">Sin historial de 24 h</b>
+                                    <span class="text-sm text-muted">{{ esAcs ? 'El historial en línea y las caídas los da SmartOLT. Este equipo lo gestiona el ACS: se ve su último contacto.' : 'SmartOLT no dio el historial de esta ONU.' }}</span>
+                                </div>
+                                <template v-else>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <div class="flex flex-col rounded-xl bg-(--ax-panel) px-3 py-2">
+                                            <span class="text-xs text-muted">En línea</span>
+                                            <span class="text-lg font-bold text-highlighted tabular-nums">{{ historial.porcentaje_en_linea === null ? '—' : `${historial.porcentaje_en_linea.toLocaleString('es-GT')} %` }}</span>
+                                        </div>
+                                        <div class="flex flex-col rounded-xl bg-(--ax-panel) px-3 py-2">
+                                            <span class="text-xs text-muted">Caídas</span>
+                                            <span class="text-lg font-bold text-highlighted tabular-nums">{{ formatearEntero(historial.interrupciones) }}</span>
+                                        </div>
+                                    </div>
+                                    <div
+                                        v-if="linea.length"
+                                        class="flex h-2.5 overflow-hidden rounded-full bg-(--ax-panel)"
+                                        role="img"
+                                        :aria-label="`En línea ${historial.porcentaje_en_linea ?? '—'} % de las últimas 24 horas`"
+                                    >
+                                        <span
+                                            v-for="(t, i) in linea"
+                                            :key="i"
+                                            :style="{ flexGrow: t.peso }"
+                                            :class="{ ok: 'bg-success', aviso: 'bg-warning', error: 'bg-error' }[t.clase]"
+                                        />
+                                    </div>
+                                    <div class="flex justify-between text-[0.7rem] text-muted">
+                                        <span>hace 24 h</span><span>ahora</span>
+                                    </div>
+                                    <DatoPar
+                                        v-for="(c, i) in caidas"
+                                        :key="i"
+                                        :etiqueta="c.desde ? (haceSmartolt(c.desde) ?? c.desde) : '—'"
+                                    >
+                                        {{ causaCaida(c.estado, c.causa) }} <span class="text-muted">· {{ c.hasta ? duracionCorta(c.segundos) : 'sigue' }}</span>
+                                    </DatoPar>
+                                    <p
+                                        v-if="!caidas.length"
+                                        class="text-sm text-muted"
+                                    >
+                                        Sin caídas en 24 h.
+                                    </p>
+                                </template>
+                            </section>
+
+                            <!-- Equipos conectados. -->
+                            <section class="flex flex-col gap-1.5 p-4">
+                                <h3 class="text-xs font-semibold tracking-[0.06em] text-muted uppercase">
+                                    Equipos conectados
+                                </h3>
+                                <UButton
+                                    label="Ver equipos conectados"
+                                    icon="i-lucide-users"
+                                    color="neutral"
+                                    variant="outline"
+                                    class="self-start"
+                                    :disabled="Boolean(motivoConectados)"
+                                    data-prueba="equipo-ver-conectados"
+                                    @click="conectadosAbierto = true"
+                                />
+                                <span class="text-xs text-muted">{{ motivoConectados ?? 'Se lee a pedido, una vez por minuto. Solo con TR-069 de SmartOLT.' }}</span>
+                            </section>
+                        </div>
+                    </div>
+                </div>
+            </template>
+            <ServicioEquipoConfiguracion
+                v-else
+                :gestion="gestion"
+                :problema-gestion="problemaGestion"
+                :estado-vivo="estadoVivo"
+                :cargando="cargando"
+                @reintentar="cargar()"
+            />
+
             <!-- Teléfono: «Acciones» en hoja inferior y «Cambiar Wi-Fi» en la cápsula (tablero EquipoMovil). -->
-            <div class="sticky bottom-[var(--ax-isla-reserva,0px)] flex gap-2 border-t border-(--ax-borde) bg-(--ax-tarjeta) p-3 lg:hidden">
+            <div
+                v-if="diag || gestion"
+                class="sticky bottom-[var(--ax-isla-reserva,0px)] flex gap-2 border-t border-(--ax-borde) bg-(--ax-tarjeta) p-3 lg:hidden"
+            >
                 <UButton
                     label="Acciones"
                     color="neutral"
@@ -660,6 +766,39 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
             </UDrawer>
         </template>
 
+        <EquipoAprovisionarSlideover
+            v-if="puede('servicios.aprovisionar')"
+            v-model:open="aprovisionarAbierto"
+            :servicio-id="servicioId"
+            :codigo="codigo"
+            :cliente="cliente"
+            :gestion="gestion"
+            @aceptado="emit('aprovisionado')"
+        />
+        <ConfirmacionModal
+            v-if="puede('servicios.aprovisionar')"
+            v-model:open="reaprovisionarAbierto"
+            :titulo="`¿Volver a aprovisionar la ONU de ${cliente}?`"
+            :resumen="[{ etiqueta: 'Servicio', valor: codigo }, { etiqueta: 'ONU actual', valor: equipo?.serie ?? diag?.onu?.onu_external_id ?? '—' }]"
+            efecto="SmartOLT la vuelve a autorizar con el perfil de su OLT y el Wi-Fi inicial. El cliente se desconecta unos segundos."
+            confirmar="Volver a aprovisionar"
+            icono="i-lucide-router"
+            color="primary"
+            :ejecutar="() => useEquipoGestionado().reaprovisionar(servicioId)"
+            @hecho="alHecho('Aprovisionamiento enviado')"
+        />
+        <AccionMotivoModal
+            v-if="puede('servicios.aprovisionar')"
+            v-model:open="desaprovisionarAbierto"
+            :titulo="`¿Desaprovisionar la ONU de ${cliente}?`"
+            :resumen="[{ etiqueta: 'Servicio', valor: codigo }, { etiqueta: 'ONU', valor: equipo?.serie ?? diag?.onu?.onu_external_id ?? '—' }, { etiqueta: 'Comodato', valor: comodato ? 'Sigue a su nombre hasta recuperarlo' : 'Sin comodato' }]"
+            efecto="SmartOLT quita la ONU de la OLT y el cliente se queda sin internet hasta aprovisionarla otra vez."
+            confirmar="Desaprovisionar"
+            icono="i-lucide-x"
+            placeholder="Ej.: el cliente cambió de casa; la ONU se instala en la nueva"
+            :ejecutar="(motivo) => useEquipoGestionado().desaprovisionar(servicioId, motivo)"
+            @hecho="alHecho('Desaprovisionamiento enviado')"
+        />
         <EquipoWifiModal
             v-if="puede('servicios.cambiar_wifi_equipo')"
             v-model:open="wifiAbierto"

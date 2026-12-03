@@ -125,6 +125,54 @@ test('Tarjeta Equipo: TR-069 con Wi-Fi por banda y 422; ONU genérica sin Wi-Fi 
     await expect(page.locator('[data-prueba="equipo-reintentar"]')).toBeVisible()
 })
 
+test('Tarjeta Equipo: Configuración integrada (SmartOLT, ACS y al aprovisionar), desaprovisionar ◆ y aprovisionar un pendiente', async ({ page }) => {
+    await page.goto('/servicios/1?pestana=equipo')
+    const tarjeta = page.locator('[data-prueba="tarjeta-equipo"]')
+    await expect(tarjeta.locator('[data-prueba="equipo-fuente"]')).toBeVisible()
+    await tarjeta.locator('[data-prueba="equipo-pestanas"]').getByRole('tab', { name: 'Configuración' }).click()
+    const config = tarjeta.locator('[data-prueba="equipo-configuracion"]')
+    await expect(config.locator('[data-prueba="equipo-smartolt"]')).toBeVisible()
+    await expect(config.locator('[data-prueba="equipo-aprovisionar"]')).toContainText('Wi-Fi inicial')
+    await capturar(page, 'equipo-configuracion')
+
+    // Desaprovisionar: nivel 2 con motivo; mientras A6 no da la acción, el error de la API y nada cambia.
+    if (escritorio()) {
+        await tarjeta.locator('[data-prueba="equipo-mas-acciones"]').click()
+        await page.getByRole('menuitem', { name: /Desaprovisionar/ }).click()
+    }
+    else {
+        await page.locator('[data-prueba="equipo-acciones-movil"]').click()
+        await page.getByRole('button', { name: 'Desaprovisionar…' }).click()
+    }
+    const dialogo = page.getByRole('dialog')
+    await dialogo.getByRole('textbox').first().fill('El cliente cambió de casa')
+    await dialogo.getByRole('button', { name: 'Desaprovisionar' }).click()
+    await expect(dialogo).toContainText('todavía no está disponible')
+    await page.keyboard.press('Escape')
+
+    // Un servicio pendiente de instalación: «Aprovisionar la ONU…» en panel lateral y el avance en la isla.
+    await page.evaluate(() => {
+        history.pushState({}, '', '/servicios/29?pestana=equipo')
+        dispatchEvent(new PopStateEvent('popstate'))
+    })
+    const pendiente = page.locator('[data-prueba="tarjeta-equipo"]')
+    await expect(pendiente.locator('[data-prueba="equipo-pestanas"]')).toBeVisible()
+    if (escritorio()) {
+        await pendiente.locator('[data-prueba="equipo-mas-acciones"]').click()
+        await page.getByRole('menuitem', { name: /Aprovisionar la ONU/ }).click()
+    }
+    else {
+        await page.locator('[data-prueba="equipo-acciones-movil"]').click()
+        await page.getByRole('button', { name: 'Aprovisionar la ONU…' }).click()
+    }
+    const form = page.locator('[data-prueba="form-aprovisionar"]')
+    await form.locator('[data-prueba="aprovisionar-serie"]').fill('HWTC8A1B2C3D')
+    await capturar(page, 'equipo-aprovisionar')
+    await page.locator('[data-prueba="aprovisionar-confirmar"]').click()
+    await expect(form).toBeHidden()
+    await expect(page.locator('[data-prueba="isla-texto"]')).toContainText(/aprovisionado/, { timeout: 30_000 })
+})
+
 test('Importar: WispHub probado, vista previa en seco con routers sin clave e «Importar igual»', async ({ page }) => {
     await page.goto('/configuracion/importar')
     if (!escritorio()) {

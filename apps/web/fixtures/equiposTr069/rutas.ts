@@ -18,6 +18,9 @@ export function escenarioEquipo(servicioId: number): EscenarioEquipo {
     return ESCENARIOS[servicioId] ?? 'tr069'
 }
 
+/** Aprovisionamientos lanzados desde el panel: avanzan un paso por lectura, como el worker. */
+const aprovisionamientos: Schema<'Aprovisionamiento'>[] = []
+
 /** Cambios de Wi-Fi por servicio en la última hora (SmartOLT: 5 por ONU). */
 const cambiosWifi: Record<number, number[]> = {}
 
@@ -150,6 +153,62 @@ function accion(nombre: 'reiniciar' | 'restaurar' | 'reaplicar', permiso: string
 }
 
 export const rutasEquiposTr069: RutasFixture = {
+    /** Como A6 (contrato Iris 0.9.0 §12.2): solo un servicio pendiente de instalación; 202 en proceso. */
+    'POST /api/v1/servicios/:id/aprovisionar': conPermiso('servicios.aprovisionar', conIdempotencia((solicitud) => {
+        const servicio = servicioDe(solicitud)
+        if (!servicio) {
+            return noEncontrado('ese servicio')
+        }
+        if (servicio.estado !== 'pendiente_instalacion') {
+            return problemaTipado(409, 'servicio_no_pendiente', 'El servicio no está pendiente', 'Solo se aprovisiona un servicio pendiente de instalación')
+        }
+        const cuerpo = cuerpoObjeto(solicitud)
+        const equipo = typeof cuerpo.equipo === 'object' && cuerpo.equipo !== null ? cuerpo.equipo as Record<string, unknown> : {}
+        if (!equipo.serie && !equipo.mac && !equipo.unidad_id) {
+            return datosInvalidos([{ field: 'equipo.serie', message: 'Escribe la serie, la MAC o elige un equipo de la bodega' }])
+        }
+        if (aprovisionamientos.some(a => a.servicio_id === servicio.id && a.estado === 'en_proceso')) {
+            return problemaTipado(409, 'aprovisionamiento_en_curso', 'Aprovisionamiento en curso', 'Ya se está aprovisionando este servicio')
+        }
+        const a: Schema<'Aprovisionamiento'> = {
+            aprovisionamiento_id: aprovisionamientos.length + 1,
+            servicio_id: servicio.id,
+            empresa_id: servicio.empresa_id,
+            origen_tipo: 'argos_panel',
+            origen_id: null,
+            iniciado_por: 'argos',
+            estado: 'en_proceso',
+            pasos: (['ip', 'equipo', 'wifi', 'activacion'] as const).map(paso => ({ paso, estado: 'pendiente', en: null })),
+            causa: null,
+            actualizado_en: new Date().toISOString(),
+        }
+        aprovisionamientos.push(a)
+        registrarAccion(solicitud, 'servicios.aprovisionar', { tipo: 'servicio', id: servicio.id }, { equipo })
+        const aceptado: Schema<'AprovisionamientoAceptado'> = { aprovisionamiento_id: a.aprovisionamiento_id, estado: 'en_proceso' }
+        return { status: 202, cuerpo: aceptado }
+    })),
+
+    'GET /api/v1/aprovisionamientos/:id': conPermiso('servicios.aprovisionar', (solicitud) => {
+        const a = aprovisionamientos.find(x => x.aprovisionamiento_id === idDe(solicitud))
+        if (!a) {
+            return noEncontrado('el aprovisionamiento')
+        }
+        const siguiente = a.pasos?.find(p => p.estado === 'pendiente')
+        if (siguiente) {
+            siguiente.estado = 'hecho'
+            siguiente.en = new Date().toISOString()
+        }
+        if (!a.pasos?.some(p => p.estado === 'pendiente') && a.estado === 'en_proceso') {
+            a.estado = 'listo'
+            const servicio = bd.servicios.find(s => s.id === a.servicio_id)
+            if (servicio) {
+                servicio.estado = 'activo'
+            }
+        }
+        a.actualizado_en = new Date().toISOString()
+        return { status: 200, cuerpo: structuredClone(a) }
+    }),
+
     'GET /api/v1/servicios/:id/equipo/tr069': conPermiso('servicios.ver_equipo', (solicitud) => {
         const servicio = servicioDe(solicitud)
         if (!servicio) {

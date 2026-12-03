@@ -1551,20 +1551,19 @@ onMounted(cargar)
                 </div>
 
                 <!--
-                    Equipo (tableros Pend1203Equipo*, PM 3 dic 2026): la tarjeta del equipo y, debajo, la
-                    gestión que ya estaba (cuenta de SmartOLT, ACS, aprovisionamiento y comodato).
+                    Equipo (tableros Pend1203Equipo* y Pend1203EquipoGestion): una sola tarjeta con las
+                    pestañas Estado y Configuración, el comodato en la tira y sus acciones en «Más acciones».
                 -->
-                <div
+                <ServicioEquipoTarjeta
                     v-else-if="pestana === 'equipo' && puede('servicios.ver_equipo')"
-                    class="flex min-w-0 flex-col gap-3"
-                >
-                    <ServicioEquipoTarjeta
-                        :servicio-id="servicio.id"
-                        :codigo="servicio.codigo ?? `#${servicio.id}`"
-                        :cliente="servicio.cliente_nombre ?? 'el cliente'"
-                    />
-                    <ServicioEquipoGestion :servicio-id="servicio.id" />
-                </div>
+                    :servicio-id="servicio.id"
+                    :codigo="servicio.codigo ?? `#${servicio.id}`"
+                    :cliente="servicio.cliente_nombre ?? 'el cliente'"
+                    :estado-servicio="servicio.estado"
+                    :equipos="equipos"
+                    @cambiar-equipo="cambiarEquipoAbierto = true"
+                    @aprovisionado="cargar"
+                />
 
                 <!-- Contactos. -->
                 <ClienteContactos

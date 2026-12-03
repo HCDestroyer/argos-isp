@@ -8,6 +8,9 @@ export type HostEquipo = Schema<'HostEquipo'>
 export type AccionEquipoTr069 = Schema<'AccionEquipo'>
 export type WifiEquipoCambiado = Schema<'WifiEquipoCambiado'>
 export type DatosWifiEquipo = paths['/api/v1/servicios/{id}/equipo/wifi']['post']['requestBody']['content']['application/json']
+export type AprovisionamientoAceptado = Schema<'AprovisionamientoAceptado'>
+export type Aprovisionamiento = Schema<'Aprovisionamiento'>
+export type DatosAprovisionar = paths['/api/v1/servicios/{id}/aprovisionar']['post']['requestBody']['content']['application/json']
 export type DatosClaveWebEquipo = paths['/api/v1/servicios/{id}/equipo/clave-web']['post']['requestBody']['content']['application/json']
 
 /**
@@ -65,5 +68,29 @@ export function useEquipoGestionado() {
         return resolver(api.POST('/api/v1/servicios/{id}/equipo/clave-web', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } }, body: datos }))
     }
 
-    return { gestion, estado, diagnostico, hosts, cambiarWifi, reiniciar, reaplicar, restaurar, cambiarClaveWeb }
+    /**
+     * `POST /servicios/:id/aprovisionar` (`servicios.aprovisionar`): 202 en proceso; el worker autoriza
+     * la ONU, aplica el Wi-Fi inicial, asigna IP, hace el comodato y activa. Solo un servicio pendiente
+     * de instalación (409 `servicio_no_pendiente`).
+     */
+    function aprovisionar(servicioId: number, datos: DatosAprovisionar, clave: string): Promise<Resultado<AprovisionamientoAceptado>> {
+        return resolver(api.POST('/api/v1/servicios/{id}/aprovisionar', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } }, body: datos }))
+    }
+
+    /** `GET /aprovisionamientos/:id` (`servicios.aprovisionar`): estado y pasos. */
+    function aprovisionamiento(id: number): Promise<Resultado<Aprovisionamiento>> {
+        return resolver(api.GET('/api/v1/aprovisionamientos/{id}', { params: { path: { id } } }))
+    }
+
+    /** ◆ A6: volver a aprovisionar un servicio ya instalado (cambiar la ONU o repetir la autorización). */
+    function reaprovisionar(_servicioId: number): Promise<Resultado<AprovisionamientoAceptado>> {
+        return apiPendiente('Volver a aprovisionar la ONU')
+    }
+
+    /** ◆ A6: desaprovisionar (quitar la ONU de SmartOLT) con motivo. */
+    function desaprovisionar(_servicioId: number, _motivo: string): Promise<Resultado<AccionEquipoTr069>> {
+        return apiPendiente('Desaprovisionar la ONU')
+    }
+
+    return { aprovisionar, aprovisionamiento, reaprovisionar, desaprovisionar, gestion, estado, diagnostico, hosts, cambiarWifi, reiniciar, reaplicar, restaurar, cambiarClaveWeb }
 }

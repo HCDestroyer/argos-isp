@@ -205,6 +205,9 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'ServicioEquipoTarjeta.vue': { permisos: ['servicios.ver_equipo'], desde: ['pages/servicios/[id]/index.vue'] },
     'EquipoWifiModal.vue': { permisos: ['servicios.cambiar_wifi_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'] },
     'EquipoClaveWebModal.vue': { permisos: ['servicios.cambiar_clave_onu'], desde: ['components/ServicioEquipoTarjeta.vue'] },
+    // Gestión integrada (Pend1203EquipoGestion): la pestaña Configuración lee con el `servicios.ver_equipo` de la tarjeta.
+    'ServicioEquipoConfiguracion.vue': { permisos: ['servicios.ver_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'], exentos: { 'components/ServicioEquipoTarjeta.vue': ['servicios.ver_equipo'] } },
+    'EquipoAprovisionarSlideover.vue': { permisos: ['servicios.aprovisionar'], desde: ['components/ServicioEquipoTarjeta.vue'] },
     'EquipoConectadosSlideover.vue': { permisos: ['servicios.ver_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'], exentos: { 'components/ServicioEquipoTarjeta.vue': ['servicios.ver_equipo'] } },
     'ClienteEstadoCuenta.vue': { permisos: ['clientes.estado_cuenta'], desde: ['pages/clientes/[id]/index.vue'] },
     'ClienteResponsablePago.vue': { permisos: ['clientes.ver'], desde: ['pages/clientes/[id]/index.vue'] },
@@ -363,7 +366,6 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     // El formulario de una instancia lo montan sus dos páginas (`smartolt.crear_instancia` y `smartolt.editar_instancia`).
     'SmartOltFormulario.vue': { permisos: ['smartolt.crear_instancia', 'smartolt.editar_instancia'], desde: ['pages/configuracion/integraciones/smartolt/nueva.vue', 'pages/configuracion/integraciones/smartolt/[id]/editar.vue'], exentos: { 'pages/configuracion/integraciones/smartolt/nueva.vue': ['smartolt.editar_instancia'], 'pages/configuracion/integraciones/smartolt/[id]/editar.vue': ['smartolt.crear_instancia'] } },
     // Ficha del servicio › Equipo: la pestaña solo con `servicios.ver_equipo`.
-    'ServicioEquipoGestion.vue': { permisos: ['servicios.ver_equipo'], desde: ['pages/servicios/[id]/index.vue'] },
     'ServicioEquipos.vue': { permisos: ['inventario.ver'], desde: ['pages/servicios/[id]/index.vue'] },
     'ServicioCambiarEquipo.vue': { permisos: ['servicios.cambiar_equipo'], desde: ['pages/servicios/[id]/index.vue'] },
     'UnidadInventarioDetalle.vue': { permisos: ['inventario.ver'], desde: ['pages/inventario/unidades.vue'] },
