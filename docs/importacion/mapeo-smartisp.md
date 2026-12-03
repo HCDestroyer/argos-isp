@@ -97,7 +97,7 @@ No se importan `password` (clave del portal: el cliente entra a ArgosIsp con su 
 | `plan_id`                  | `client_services.plan_id`                              | `0` = sin plan                                                                                                             |
 | `tipo_conexion`            | `control_routers.type_control` del router y `user_hot` | ver abajo                                                                                                                  |
 | `user_ppp`                 | `client_services.user_hot`                             |                                                                                                                            |
-| `pass_ppp`                 | `client_services.pass_hot`                             | `CrearServicio` la cifra; nunca sale en logs ni en el reporte                                                              |
+| `pass_ppp`                 | `client_services.pass_hot`                             | `CrearServicio` la cifra; nunca sale en logs ni en el reporte. Cifrada o vacía: clave pendiente, se toma del `/ppp secret` del router (duda 12) |
 | `ip`                       | `client_services.ip`                                   | `varchar(15)`, una sola IPv4                                                                                               |
 | `mac`                      | `client_services.mac`                                  | `00:00:00:00:00:00` (el defecto) = sin MAC                                                                                 |
 | `amarre_ip_mac`            | `control_routers.arpmac`                               | `1` → sí (solo sin PPPoE)                                                                                                  |
@@ -184,3 +184,4 @@ Diagnósticos: `docs/importacion/diagnostico-smartisp.sql` y `docs/importacion/d
 9. `clients.balance` = suma de status 3 en 493 de 673 clientes; los 180 distintos se listan en el reporte con los dos montos. `wallet_balance` = saldo a favor.
 10. `routers.password`: cifrada (88 caracteres): no se importa; credenciales pendientes.
 11. Pagadas sin ningún pago: 69 (Q 1,550) → `saldada_en_origen`. Pagos con `num_bill` que no existe: 11 → pago histórico sin factura.
+12. `client_services.pass_hot` puede venir cifrada: el ejemplo de la API pública de SmartISP (https://api.smartisp.us/) la muestra en base64 de 88 caracteres, como `routers.password`. Respuesta del PM (2026-12-03): una `pass_hot` cifrada o vacía no se usa; la clave se toma del `/ppp secret` del router ya agregado a ArgosIsp (`contratos/importar-otros.md` §5). La consulta S2-8 de `diagnostico2-smartisp.sql` dice cuántas vienen así.

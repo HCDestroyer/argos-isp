@@ -124,7 +124,38 @@ export interface ReporteImportacion {
         /** nada fuera de su empresa y `suma` = `saldos.suma_importada` */
         cuadra: boolean
     }
+    /**
+     * Claves PPPoE que el origen no dio en claro, por router (`contratos/importar-otros.md` §5):
+     * si el router ya está agregado a ArgosIsp y se pudo leer su `/ppp secret`. La importación nunca
+     * cambia el `modo_seguridad` del router.
+     */
+    claves_routers: Array<{
+        router_origen: string
+        router_id: number | null
+        nombre: string
+        /** `listo` = se leyó su `/ppp secret`; el resto, por qué no */
+        estado: 'listo' | 'no_agregado' | 'sin_credenciales' | 'inalcanzable' | 'sin_permiso'
+        motivo: string | null
+        /** servicios con la clave pendiente en el origen */
+        servicios: number
+        /** completadas con el `/ppp secret` del router */
+        del_router: number
+        /** quedarían sin clave utilizable (ArgosIsp generaría una nueva) */
+        sin_clave: number
+    }>
     diferencias: {
+        /** servicios con clave nueva generada: llevarla al equipo por el ACS o en visita */
+        claves_nuevas: Array<{
+            servicio_origen: string
+            router_origen: string
+            user_ppp: string
+            motivo: string
+        }>
+        /**
+         * servicios ya importados cuya clave no es la del `/ppp secret` del router: falta escribirla
+         * con `servicios.fijar_clave_importada` de A1 (pedido en `integration/a6.md`)
+         */
+        claves_por_fijar: Array<{ servicio_origen: string; servicio_id: number; router_origen: string }>
         /** router sin usuario/clave de la API o sin secreto RADIUS: se importa igual */
         routers_sin_credenciales: Array<{ router_origen: string; nombre: string; faltan: string[] }>
         /** mismo NIT en varios clientes del origen: se importan todos */
@@ -501,6 +532,38 @@ export function formatearReporte(r: ReporteImportacion): string {
         'Errores de las acciones',
         r.errores.map((x) => `${x.entidad} ${x.id_origen} · ${x.accion}: ${x.mensaje}`),
     )
+    seccion(
+        'Claves PPPoE por router (la importación no cambia el modo del router)',
+        r.claves_routers.map((x) => avisoClavesRouter(x)),
+    )
+    seccion(
+        'Claves PPPoE nuevas (llevarlas al equipo por el ACS o en visita)',
+        d.claves_nuevas.map(
+            (x) => `servicio ${x.servicio_origen} (${x.user_ppp}) · router ${x.router_origen}: ${x.motivo}`,
+        ),
+    )
+    seccion(
+        'Claves del router por escribir en servicios ya importados (falta servicios.fijar_clave_importada de A1)',
+        d.claves_por_fijar.map(
+            (x) => `servicio ${x.servicio_origen} → ${x.servicio_id} · router ${x.router_origen}`,
+        ),
+    )
     seccion('Pendiente', r.pendiente)
     return lineas.join('\n')
+}
+
+/** Una línea por router con claves pendientes, para la vista previa (nunca menciona RADIUS). */
+export function avisoClavesRouter(x: ReporteImportacion['claves_routers'][number]): string {
+    const base = `router ${x.router_origen} ${x.nombre}`
+    if (x.estado === 'listo') {
+        return (
+            `${base}: ${x.del_router} de ${x.servicios} claves completadas con su /ppp secret` +
+            (x.sin_clave > 0 ? `; ${x.sin_clave} sin secret en el router (clave nueva: ACS o visita)` : '')
+        )
+    }
+    const porque =
+        x.estado === 'no_agregado'
+            ? 'no está agregado a ArgosIsp (agregarlo con su túnel WireGuard y su API REST antes de importar)'
+            : `no se pudo leer su /ppp secret: ${x.motivo}`
+    return `${base}: ${porque}; ${x.sin_clave} de ${x.servicios} servicios quedarían sin clave PPPoE utilizable`
 }

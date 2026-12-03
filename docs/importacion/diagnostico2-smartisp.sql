@@ -48,4 +48,17 @@ UNION ALL
 SELECT 'T6 payment_news sin borrar: con num_bill que existe / con num_bill que no existe / sin num_bill',
        (SELECT CONCAT(SUM(b.id IS NOT NULL),' / ',SUM(p.num_bill IS NOT NULL AND p.num_bill <> '' AND b.id IS NULL),' / ',SUM(p.num_bill IS NULL OR p.num_bill = ''))
           FROM payment_news p LEFT JOIN (SELECT MIN(id) id, num_bill FROM bill_customers GROUP BY num_bill) b ON b.num_bill = p.num_bill
-         WHERE p.deleted_at IS NULL);
+         WHERE p.deleted_at IS NULL)
+UNION ALL
+-- S2-8 (contratos/importar-otros.md, pregunta 1): ¿client_services.pass_hot viene cifrada? El ejemplo de la
+-- API pública de SmartISP la muestra en base64 de 88 caracteres, como routers.password. Solo longitudes
+-- y forma, nunca el valor.
+SELECT 'S2-8 pass_hot: vacías / cortas (<=32) / parecen cifradas (base64, >=44, termina en =) / otras · longitudes más comunes',
+       (SELECT CONCAT(SUM(IFNULL(pass_hot,'') = ''),' / ',
+                      SUM(CHAR_LENGTH(pass_hot) BETWEEN 1 AND 32),' / ',
+                      SUM(CHAR_LENGTH(pass_hot) >= 44 AND pass_hot REGEXP '^[A-Za-z0-9+/]+=*$' AND pass_hot LIKE '%='),' / ',
+                      SUM(CHAR_LENGTH(pass_hot) > 32 AND NOT (CHAR_LENGTH(pass_hot) >= 44 AND pass_hot REGEXP '^[A-Za-z0-9+/]+=*$' AND pass_hot LIKE '%=')),
+                      ' · ',
+                      (SELECT GROUP_CONCAT(CONCAT(l,'x',n) ORDER BY n DESC SEPARATOR ' ')
+                         FROM (SELECT CHAR_LENGTH(pass_hot) l, COUNT(*) n FROM client_services GROUP BY CHAR_LENGTH(pass_hot) ORDER BY n DESC LIMIT 5) t))
+          FROM client_services);
