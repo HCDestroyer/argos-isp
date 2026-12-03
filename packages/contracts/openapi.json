@@ -75,6 +75,9 @@
       "name": "fiscal"
     },
     {
+      "name": "importacion"
+    },
+    {
       "name": "integraciones"
     },
     {
@@ -37048,6 +37051,261 @@
           }
         },
         "x-permiso": "gestiones_cobro.adjuntar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/importacion/conexiones": {
+      "get": {
+        "operationId": "importacionListarConexiones",
+        "summary": "Conexiones de la empresa activa a la API de otro sistema para importar",
+        "description": "Sin la clave de API (solo tiene_clave). Una por sistema (hoy wisphub).",
+        "tags": [
+          "importacion"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conexiones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaConexionesOrigen"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso importacion.ver_conexiones",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "importacion.ver_conexiones",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/importacion/conexiones/{sistema}": {
+      "put": {
+        "operationId": "importacionGuardarConexion",
+        "summary": "Crear o editar la conexión de la empresa activa a la API de otro sistema",
+        "description": "La clave de API se guarda cifrada y nunca vuelve; omitida al editar, se conserva. Al editar, version es obligatoria (409 conflicto_version). Cambiar URL o clave borra la última prueba. 422 url (https obligatorio), api_key. Ayuda para el panel (WispHub): cree en WispHub un usuario de personal solo para ArgosIsp con los permisos «Lista de Clientes», «Lista de Facturas», «Formas de Pagos Facturas», «Planes de Internet» y «Agregar Registros» (WispHub lo exige para el detalle de los planes) y genere con él la clave («Generar Mi APIKey»). Una sola clave por empresa; WispHub la muestra una vez. ArgosIsp solo lee.",
+        "tags": [
+          "importacion"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sistema",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "wisphub"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 300,
+                    "description": "Base de la API; por defecto https://api.wisphub.net"
+                  },
+                  "api_key": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 300,
+                    "description": "Clave de API; omitida al editar = se conserva. Nunca vuelve"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Conexión guardada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConexionOrigen"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso importacion.guardar_conexion; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "importacion.guardar_conexion",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/importacion/conexiones/{sistema}/probar": {
+      "post": {
+        "operationId": "importacionProbarConexion",
+        "summary": "Probar la conexión guardada con la API de otro sistema",
+        "description": "Pide una página de un elemento de /clientes/ con la clave guardada (solo lectura). Un fallo del origen vuelve 200 con ok: false, codigo y error, y queda en la conexión. 404 sin conexión guardada.",
+        "tags": [
+          "importacion"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sistema",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "wisphub"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado de la prueba",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruebaConexionOrigen"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso importacion.probar_conexion; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "importacion.probar_conexion",
         "x-implementado": true
       }
     },
@@ -93927,6 +94185,9 @@
                         "horus.probar",
                         "horus.revocar_token",
                         "horus.ver",
+                        "importacion.guardar_conexion",
+                        "importacion.probar_conexion",
+                        "importacion.ver_conexiones",
                         "incidentes_red.abrir",
                         "incidentes_red.cerrar",
                         "incidentes_red.leer",
@@ -94440,6 +94701,9 @@
                         "horus.probar",
                         "horus.revocar_token",
                         "horus.ver",
+                        "importacion.guardar_conexion",
+                        "importacion.probar_conexion",
+                        "importacion.ver_conexiones",
                         "incidentes_red.abrir",
                         "incidentes_red.cerrar",
                         "incidentes_red.leer",
@@ -112665,6 +112929,9 @@
                             "horus.probar",
                             "horus.revocar_token",
                             "horus.ver",
+                            "importacion.guardar_conexion",
+                            "importacion.probar_conexion",
+                            "importacion.ver_conexiones",
                             "incidentes_red.abrir",
                             "incidentes_red.cerrar",
                             "incidentes_red.leer",
@@ -126694,6 +126961,86 @@
           "version": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "ConexionOrigen": {
+        "type": "object",
+        "required": [
+          "id",
+          "empresa_id",
+          "sistema",
+          "url",
+          "tiene_clave",
+          "version",
+          "probado_en",
+          "prueba_ok",
+          "prueba_error",
+          "prueba_servicios",
+          "prueba_latencia_ms",
+          "actualizado_en"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sistema": {
+            "type": "string",
+            "enum": [
+              "wisphub"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "Base de la API del sistema de origen"
+          },
+          "tiene_clave": {
+            "type": "boolean",
+            "description": "Hay clave de API guardada (nunca se devuelve)"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "probado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "prueba_ok": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "prueba_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prueba_servicios": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Servicios que reportó el origen en la última prueba"
+          },
+          "prueba_latencia_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "actualizado_en": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -147061,6 +147408,9 @@
           "horus.probar",
           "horus.revocar_token",
           "horus.ver",
+          "importacion.guardar_conexion",
+          "importacion.probar_conexion",
+          "importacion.ver_conexiones",
           "incidentes_red.abrir",
           "incidentes_red.cerrar",
           "incidentes_red.leer",
@@ -147466,6 +147816,9 @@
           "Probar la conexión con Horus Flow con la configuración guardada",
           "Revocar el token de una integración",
           "Ver el conector con Horus Flow, sus tokens (sin el valor) y sus datos (consumo, salud y seguridad de los servicios)",
+          "Guardar la URL y la clave de API de otro sistema (WispHub) para importar; solo admin",
+          "Probar la conexión guardada con la API de otro sistema; solo admin",
+          "Ver las conexiones a la API de otro sistema para importar (WispHub), sin la clave; solo admin",
           "Abrir a mano un incidente de falla general (con motivo)",
           "Cerrar un incidente de falla general",
           "Ver las fallas generales de red (incidentes) y los servicios afectados",
@@ -149080,6 +149433,27 @@
           },
           "resumen": {
             "$ref": "#/components/schemas/ResumenComprobantes"
+          }
+        }
+      },
+      "PaginaConexionesOrigen": {
+        "type": "object",
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConexionOrigen"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -157476,6 +157850,50 @@
             "items": {
               "$ref": "#/components/schemas/ChequeoConexion"
             }
+          }
+        }
+      },
+      "PruebaConexionOrigen": {
+        "type": "object",
+        "required": [
+          "ok",
+          "codigo",
+          "error",
+          "servicios",
+          "latencia_ms",
+          "conexion"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "wisphub_clave_invalida, wisphub_permiso, wisphub_no_disponible, wisphub_respuesta_invalida, wisphub_sin_conexion o null"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servicios": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "latencia_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "conexion": {
+            "$ref": "#/components/schemas/ConexionOrigen"
           }
         }
       },
@@ -166609,6 +167027,9 @@
               "horus.probar",
               "horus.revocar_token",
               "horus.ver",
+              "importacion.guardar_conexion",
+              "importacion.probar_conexion",
+              "importacion.ver_conexiones",
               "incidentes_red.abrir",
               "incidentes_red.cerrar",
               "incidentes_red.leer",
