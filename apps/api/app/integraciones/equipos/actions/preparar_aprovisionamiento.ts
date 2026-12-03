@@ -22,6 +22,9 @@ import {
     type Paso,
 } from '#integraciones/equipos/aprovisionamientos'
 import { terminarFallido } from '#integraciones/equipos/actions/fallar_aprovisionamiento'
+import { detectarTr069, usaTr069 } from '#integraciones/equipos/tr069'
+import { capacidadesDeModelo, OnuSinCapacidad } from '#integraciones/equipos/tipos_onu'
+import { capacidadesDe, type ComponenteServicio, type TipoServicio } from '#core/tipos_servicio'
 
 /** Tope de vueltas (reintentos de pasos y de la activación) antes de darlo por fallido. */
 export const MAX_INTENTOS = ESPERAS_REINTENTO_S.length + 4
@@ -72,14 +75,17 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
         t.fijarEmpresa(fila.empresa_id)
         t.fijarEntidad('aprovisionamiento', fila.id)
         const servicio = (await t.trx
-            .from('core.servicios')
-            .where('id', fila.servicio_id)
-            .select('estado', 'plan_id', 'user_ppp', 'pass_ppp')
+            .from('core.servicios as s')
+            .leftJoin('network.planes as p', 'p.id', 's.plan_id')
+            .where('s.id', fila.servicio_id)
+            .select('s.estado', 's.plan_id', 's.user_ppp', 's.pass_ppp', 's.tipo_servicio', 'p.componentes')
             .first()) as {
             estado: string
             plan_id: number
             user_ppp: string | null
             pass_ppp: string | null
+            tipo_servicio: TipoServicio
+            componentes: ComponenteServicio[] | null
         } | null
         if (!servicio || servicio.estado !== 'pendiente_instalacion') {
             await terminarFallido(t, fila, fila.pasos, {
@@ -105,14 +111,18 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
             smartolt_instancia_id: fila.smartolt_instancia_id,
             acs_device_id: fila.acs_device_id,
             senal: fila.senal,
+            onu_tipo: (fila.equipo.onu_tipo ?? null) as string | null,
         }
         try {
             await this.revisarEnUso(t, fila)
             if (estadoPaso(pasos, 'equipo') === 'pendiente') {
                 if (fila.equipo.tipo === 'ont') {
-                    const r = await this.autorizarOnt(t, fila, Number(servicio.plan_id))
+                    const cable = capacidadesDe(servicio.tipo_servicio, servicio.componentes).corteSmartolt
+                    const r = await this.autorizarOnt(t, fila, Number(servicio.plan_id), cable)
                     datos.smartolt_external_id = r.externo
                     datos.smartolt_instancia_id = r.instanciaId
+                    if (r.onuTipo) datos.onu_tipo = r.onuTipo
+                    await this.tr069Ont(t, fila, r.instanciaId, r.externo, servicio, r.onuTipo)
                 }
                 if (this.usaAcs(fila, acs)) {
                     const disp = await this.dispositivo(fila, acs)
@@ -134,6 +144,7 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
                     fila,
                     datos.smartolt_instancia_id,
                     datos.smartolt_external_id,
+                    datos.onu_tipo,
                 )
                 if (hecho) pasos = marcarPaso(pasos, 'wifi', 'hecho')
             }
@@ -174,12 +185,86 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
                 smartolt_instancia_id: datos.smartolt_instancia_id,
                 acs_device_id: datos.acs_device_id,
                 senal: datos.senal ? JSON.stringify(datos.senal) : null,
+                equipo: JSON.stringify({ ...fila.equipo, onu_tipo: datos.onu_tipo }),
                 intentos: fila.intentos + 1,
                 // si la activación se cae sin respuesta (proceso caído), el cron la retoma en 1 min
                 proximo_intento_en: new Date(Date.now() + 60_000),
                 updated_at: new Date(),
             })
         return { resultado: 'activar' }
+    }
+
+    /**
+     * TR-069 de SmartOLT en la ONT recién autorizada (§10.4, PM 3 dic 2026):
+     * - con un perfil TR-069 en la cuenta y sin apagado a mano, `enable_tr069` con ese perfil e interfaz.
+     *   Si falla no tumba la instalación (la ONU navega igual): queda en la auditoría y el Wi-Fi o el
+     *   PPPoE por TR-069 caen a su respaldo o fallan en su paso;
+     * - sin ACS al aceptar y la cuenta con `pppoe_por_tr069`: usuario y clave PPPoE del servicio por
+     *   `set_onu_wan_mode_pppoe` con `configuration_method=TR069` (SmartOLT solo acepta letras y dígitos).
+     */
+    private async tr069Ont(
+        t: Transaccion,
+        fila: FilaAprovisionamiento,
+        instanciaId: number,
+        externo: string,
+        servicio: { user_ppp: string | null; pass_ppp: string | null },
+        onuTipo: string | null,
+    ): Promise<void> {
+        const instancia = await leerInstancia(instanciaId, t.trx)
+        if (!instancia?.operativa || !instancia.config) return
+        // §10.10: un modelo genérico o sin ruteo no recibe TR-069 ni PPPoE (se anota y no se llama)
+        const caps = await capacidadesDeModelo(instanciaId, onuTipo, t.trx)
+        if (caps.tr069 === false) {
+            t.anotarAuditoria({ tr069_omitido: { modelo: caps.modelo, generica: caps.generica } })
+            return
+        }
+        if (instancia.tr069Perfil && !instancia.tr069Bloqueado) {
+            try {
+                const r = await smartolt.activarTr069(
+                    instancia.config,
+                    externo,
+                    instancia.tr069Perfil,
+                    instancia.tr069Interfaz,
+                    fila.servicio_id,
+                )
+                t.anotarAuditoria({ tr069_activado: { perfil: instancia.tr069Perfil, encolado: r.encolada } })
+            } catch (error) {
+                if (!(error instanceof smartolt.ErrorSmartOlt || error instanceof ErrorEquipos)) throw error
+                t.anotarAuditoria({ tr069_activado: { error: error.message } })
+            }
+        }
+        if (!fila.equipo.pppoe_por_smartolt || !instancia.pppoePorTr069 || !usaTr069(instancia)) return
+        if (caps.pppoe === false) return
+        if (!servicio.user_ppp || !servicio.pass_ppp) return
+        const clave = descifrar(servicio.pass_ppp)
+        if (!smartolt.pppoeValidoSmartOlt(servicio.user_ppp, clave)) {
+            throw new FalloPaso(
+                'equipo',
+                'otro',
+                'SmartOLT solo acepta usuario y clave PPPoE con letras y dígitos (hasta 64): cámbialos en el servicio o apaga «PPPoE por TR-069» en la cuenta',
+                false,
+                true,
+            )
+        }
+        try {
+            const r = await smartolt.pppoePorTr069(
+                instancia.config,
+                externo,
+                servicio.user_ppp,
+                clave,
+                fila.servicio_id,
+            )
+            t.anotarAuditoria({ pppoe_por: 'smartolt_tr069', encolado: r.encolada })
+        } catch (error) {
+            if (error instanceof ErrorEquipos) {
+                throw new FalloPaso('equipo', 'olt_sin_respuesta', error.message, error.transitorio, true)
+            }
+            if (!(error instanceof smartolt.ErrorSmartOlt)) throw error
+            if (error.codigo === 'onu_busy' || error.status === 429) {
+                throw new FalloPaso('equipo', 'olt_sin_respuesta', error.message, true, true)
+            }
+            throw new FalloPaso('equipo', 'otro', error.message, false, true)
+        }
     }
 
     /** ¿El paso `equipo` pasa por el ACS? (el Wi-Fi por SmartOLT no lo pide, §10.4) */
@@ -204,6 +289,7 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
         fila: FilaAprovisionamiento,
         instanciaId: number | null,
         externo: string | null,
+        onuTipo: string | null,
     ): Promise<boolean> {
         const instancia = instanciaId ? await leerInstancia(instanciaId, t.trx) : null
         const acs = await acsDeEmpresa(fila.empresa_id, t.trx)
@@ -217,7 +303,11 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
         if (!instancia?.operativa || !instancia.config || !externo) {
             return respaldo('La instancia de SmartOLT de la ONT no está operativa')
         }
-        if (!instancia.tr069) return respaldo('La cuenta de SmartOLT no usa su TR-069')
+        if (!usaTr069(instancia)) return respaldo('La cuenta de SmartOLT no usa su TR-069')
+        const caps = await capacidadesDeModelo(instancia.id, onuTipo, t.trx)
+        if (caps.wifi === false) {
+            throw new FalloPaso('wifi', 'otro', new OnuSinCapacidad('wifi', caps).message, false)
+        }
         try {
             const detalle = await smartolt.detalles(instancia.config, externo, fila.servicio_id)
             const estado = detalle ? smartolt.estadoTr069(detalle) : 'apagado'
@@ -252,6 +342,7 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
                 }
             }
             t.anotarAuditoria({ wifi_por: 'smartolt' })
+            await detectarTr069(instancia, fila.servicio_id, 'set_wifi_settings')
             return true
         } catch (error) {
             if (error instanceof FalloPaso) throw error
@@ -400,7 +491,8 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
         t: Transaccion,
         fila: FilaAprovisionamiento,
         planId: number,
-    ): Promise<{ externo: string; instanciaId: number }> {
+        cable: boolean,
+    ): Promise<{ externo: string; instanciaId: number; onuTipo: string | null }> {
         const { instancia, oltEsperada } = await this.elegirInstancia(t, fila)
         const so = instancia.config!
         const instanciaId = instancia.id
@@ -409,7 +501,9 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
         try {
             const autorizadas = await smartolt.detallesPorSerie(so, serie, fila.servicio_id)
             const ya = autorizadas.find((o) => o.unique_external_id)
-            if (ya?.unique_external_id === externo) return { externo, instanciaId }
+            if (ya?.unique_external_id === externo) {
+                return { externo, instanciaId, onuTipo: ya.onu_type_name }
+            }
             if (ya) {
                 throw new FalloPaso(
                     'equipo',
@@ -426,6 +520,11 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
                     'La ONT no aparece en la OLT: revisa que esté conectada y encendida',
                     true,
                 )
+            }
+            // §10.10: un servicio con cable en una ONU cuyo modelo no tiene CATV falla antes de autorizarla
+            const caps = await capacidadesDeModelo(instanciaId, onu.onu_type_name, t.trx)
+            if (cable && caps.catv === false) {
+                throw new FalloPaso('equipo', 'otro', new OnuSinCapacidad('catv', caps).message, false)
             }
             if (oltEsperada && oltEsperada.smartolt_olt_id !== onu.olt_id) {
                 t.anotarAuditoria({
@@ -463,7 +562,7 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
                 }
                 await smartolt.autorizar(so, { ...entrada, onu_type: onu.onu_type_name }, fila.servicio_id)
             }
-            return { externo, instanciaId }
+            return { externo, instanciaId, onuTipo: onu.onu_type_name }
         } catch (error) {
             if (error instanceof FalloPaso) throw error
             if (error instanceof ErrorEquipos) {

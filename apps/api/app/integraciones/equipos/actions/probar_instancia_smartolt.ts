@@ -1,5 +1,7 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { ErrorEquipos } from '#integraciones/equipos/http'
 import * as smartolt from '#integraciones/equipos/smartolt'
+import { sincronizarTiposOnu } from '#integraciones/equipos/tipos_onu'
 import {
     TABLA_INSTANCIAS,
     TABLA_OLTS,
@@ -71,6 +73,14 @@ export default class ProbarInstanciaSmartOlt extends DomainAction<{ id: number }
             const r = await this.sincronizar(t, fila, olts, ahora)
             listaCambio = r.cambio
             vinculadas.push(...r.vinculadas)
+            // tipos de ONU (§10.10): una llamada más, solo al probar; si falla, la prueba vale igual
+            try {
+                const tipos = await sincronizarTiposOnu(input.id, antes.config!, t.trx)
+                t.anotarAuditoria({ tipos_onu: tipos.tipos })
+            } catch (e) {
+                if (!(e instanceof smartolt.ErrorSmartOlt || e instanceof ErrorEquipos)) throw e
+                t.anotarAuditoria({ tipos_onu_error: e.message.slice(0, 300) })
+            }
         }
         await t.trx.from(TABLA_INSTANCIAS).where('id', input.id).update(cambios)
         const despues = (await t.trx.from(TABLA_INSTANCIAS).where('id', input.id).first()) as FilaInstancia
