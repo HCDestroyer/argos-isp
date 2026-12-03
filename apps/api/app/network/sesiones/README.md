@@ -48,6 +48,12 @@ Un router `modo_seguridad = 'api'` no manda accounting. `sesiones.sondear_ppp` (
 - `coa`, el cron de colgadas y `Accounting-On/Off` solo miran `origen = 'accounting'`. `POST /sesiones/:id/desconectar` de una de sondeo emite `sesion.desconexion_solicitada` con `origen: 'sondeo'`: la ejecuta el consumidor `routeros`.
 - Auditoría: solo si abrió o cerró algo, o falló (telemetría, como las colgadas).
 
+## CoA pendiente tras un router caído (`sesiones.reintentar_coa`)
+
+- `ReintentarCoaPendiente` (sistema, sin permiso de usuario): sesiones abiertas (`origen = accounting`) del router cuyo último CoA o Disconnect en `audit.red` (posterior al inicio de la sesión) terminó en `timeout`, `error` o `nas_caido` (`services/coa`, «Router caído»). Emite **un** `sesion.desconexion_solicitada` con `motivo: coa_pendiente` por sesión (nunca dos: lo comprueba en `audit.outbox`); `coa` manda el Disconnect y, al reconectar, `aaa` entrega el estado vigente.
+- La llaman `routeros.reconciliar` (anidada, cuando leyó el router por su API) y el cron `routeros` `recuperar` (`origen: recuperado`: solo si el router dio señales en `network.routers_contacto` después del último intento).
+- Solo deja fila en `audit.acciones` (entidad `router`) cuando pidió alguna desconexión.
+
 ## Sesiones colgadas (semana 3)
 
 Cron `cerrar_colgadas` en la cola `sesiones-cron`, dentro de `node ace sesiones:worker` (`colgadas.ts`, acción `CerrarSesionesColgadas`, permiso/nombre `sesiones.cerrar_colgadas`). `--sin-cron` lo apaga en una réplica.

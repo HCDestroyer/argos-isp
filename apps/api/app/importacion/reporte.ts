@@ -170,6 +170,11 @@ export interface ReporteImportacion {
         routers_sin_credenciales: Array<{ router_origen: string; nombre: string; faltan: string[] }>
         /** mismo NIT en varios clientes del origen: se importan todos */
         clientes_nit_duplicado: Array<{ nit: string; clientes_origen: string[] }>
+        /**
+         * clientes del origen que comparten DPI o NIT según el adaptador (WispHub: respuesta 3 del PM,
+         * un cliente por servicio): se importan aparte y se unen a mano («Posibles duplicados»)
+         */
+        documentos_compartidos: Array<{ tipo: 'dpi' | 'nit'; documento: string; clientes_origen: string[] }>
         /** servicio sin plan en el origen: no se importa (sus facturas van al saldo inicial) */
         servicios_sin_plan: Array<{ servicio_origen: string; cliente_origen: string; etiqueta: string }>
         /** pago de un cliente a la factura de otro (informativo: el pago histórico la salda igual) */

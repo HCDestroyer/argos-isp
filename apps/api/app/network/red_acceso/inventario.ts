@@ -1,5 +1,6 @@
 import db from '@adonisjs/lucid/services/db'
 import { Problema } from '#shared/errores'
+import { sqlHostGatewayEfectivo } from '#network/red_acceso/local_address'
 
 /**
  * Inventario de la red de acceso leído del router (`contratos/red-acceso.md` §4 y §6). Lo lee A2
@@ -63,6 +64,19 @@ export interface PoolIpv6RouterOS {
     tamano_prefijo: number
 }
 
+/** Dirección IPv4 estática del router (`/ip/address`, sin las dinámicas de las sesiones). */
+export interface DireccionIpv4RouterOS {
+    ros_id: string
+    /** `address` tal como la tiene RouterOS: IP del router con su máscara, p. ej. `10.20.0.1/24` */
+    direccion: string
+    /** `network`: base de la red, p. ej. `10.20.0.0` */
+    red: string | null
+    /** `interface`: la VLAN o interfaz donde está */
+    interfaz: string
+    deshabilitada: boolean
+    comment: string | null
+}
+
 export interface InventarioRedAcceso {
     interfaces: InterfazRouterOS[]
     vlans: VlanRouterOS[]
@@ -70,6 +84,7 @@ export interface InventarioRedAcceso {
     perfiles: PerfilRouterOS[]
     pools_ipv4: PoolIpv4RouterOS[]
     pools_ipv6: PoolIpv6RouterOS[]
+    direcciones_ipv4: DireccionIpv4RouterOS[]
 }
 
 export type LectorInventario = (routerId: number, requestId: string) => Promise<InventarioRedAcceso>
@@ -152,11 +167,11 @@ async function moduloA2(): Promise<ModuloA2> {
         const ruta = '#network/routeros/inventario_acceso'
         return (await import(ruta)) as ModuloA2
     } catch (error) {
-        // el módulo de A2 aún no existe (con el cargador de TS el error no trae `code`)
-        const codigo = (error as { code?: string }).code
-        const falta =
-            codigo === 'ERR_MODULE_NOT_FOUND' ||
-            /Cannot find module .*inventario_acceso/.test(String((error as Error).message ?? error))
+        // Solo si falta el módulo de A2 en sí: «Cannot find module '…/inventario_acceso…' imported
+        // from …». Si falta algo que él importa, el mensaje termina en «imported from
+        // …/inventario_acceso.js» y no es un 501: es un error del despliegue y se propaga (500).
+        const mensaje = String((error as Error).message ?? error)
+        const falta = /Cannot find (module|package) '[^']*inventario_acceso[^']*'/.test(mensaje)
         if (!falta) throw error
         return {}
     }
@@ -203,11 +218,22 @@ export interface DescubrimientoRedAcceso {
     router_id: number
     leido_en: string
     interfaces: InterfazRouterOS[]
-    vlans: Array<VlanRouterOS & { argos: MarcaArgos }>
-    servidores_pppoe: Array<ServidorRouterOS & { argos: MarcaArgos; red_ipv4_sugerida_id: number | null }>
+    /** `direcciones_ipv4`: las IPv4 (con máscara) que el router tiene en esa VLAN */
+    vlans: Array<VlanRouterOS & { argos: MarcaArgos; direcciones_ipv4: string[] }>
+    servidores_pppoe: Array<
+        ServidorRouterOS & {
+            argos: MarcaArgos
+            red_ipv4_sugerida_id: number | null
+            /** de dónde salió la sugerencia: el `local-address` del perfil o la IP de su interfaz */
+            red_ipv4_sugerida_origen: 'perfil' | 'interfaz' | null
+            /** primera IPv4 (con máscara) que el router tiene en la interfaz del servidor */
+            direccion_interfaz: string | null
+        }
+    >
     perfiles: PerfilRouterOS[]
     pools_ipv4: PoolIpv4RouterOS[]
     pools_ipv6: PoolIpv6RouterOS[]
+    direcciones_ipv4: DireccionIpv4RouterOS[]
     sin_router: Array<{ entidad: 'vlan' | 'servidor_pppoe'; id: number; nombre: string }>
 }
 
@@ -230,6 +256,48 @@ interface FilaServidorArgos {
     max_mru: number
     estado: 'administrado' | 'adoptado'
     ros_id: string | null
+}
+
+interface RedArgos {
+    id: number
+    gateway: string
+    cidr: string
+}
+
+const ipANumero = (ip: string): number | null => {
+    const partes = ip.split('.')
+    if (partes.length !== 4) return null
+    let n = 0
+    for (const p of partes) {
+        const v = Number(p)
+        if (!/^\d{1,3}$/.test(p) || v > 255) return null
+        n = n * 256 + v
+    }
+    return n
+}
+
+/** ¿`ip` está dentro de `cidr` (`a.b.c.d/n`)? */
+function dentroDe(ip: string, cidr: string): boolean {
+    const [base, largo] = cidr.split('/')
+    const a = ipANumero(ip)
+    const b = ipANumero(base ?? '')
+    const n = Number(largo)
+    if (a === null || b === null || !Number.isInteger(n) || n < 0 || n > 32) return false
+    const bloque = 2 ** (32 - n)
+    return Math.floor(a / bloque) === Math.floor(b / bloque)
+}
+
+/** IP sin máscara (`10.0.0.1/24` → `10.0.0.1`). */
+const host = (direccion: string) => direccion.split('/')[0] ?? direccion
+
+/**
+ * Red de Argos para una IP del router: la que la tiene de gateway (efectivo) y, si ninguna, la que
+ * la contiene.
+ */
+function redDeIp(redes: RedArgos[], ip: string | null): number | null {
+    if (!ip) return null
+    const red = redes.find((r) => r.gateway === ip) ?? redes.find((r) => dentroDe(ip, r.cidr))
+    return red ? Number(red.id) : null
 }
 
 function diferencias(pares: Array<[string, unknown, unknown]>): Diferencia[] {
@@ -265,10 +333,17 @@ export async function descubrirRedAcceso(
             'ros_id',
         )) as FilaServidorArgos[]
     const redes = (await db
-        .from('network.redes_ipv4')
-        .where('router_id', routerId)
-        .whereNotNull('gateway')
-        .select('id', db.raw('host(gateway) AS gateway'))) as Array<{ id: number; gateway: string }>
+        .from('network.redes_ipv4 as r')
+        .where('r.router_id', routerId)
+        .orderBy('r.id')
+        .select(
+            'r.id',
+            db.raw(`${sqlHostGatewayEfectivo('r')} AS gateway`),
+            db.raw('r.cidr::text AS cidr'),
+        )) as RedArgos[]
+    const direcciones = inventario.direcciones_ipv4.filter((d) => !d.deshabilitada)
+    const direccionesDe = (interfaz: string) =>
+        direcciones.filter((d) => d.interfaz.toLowerCase() === interfaz.toLowerCase()).map((d) => d.direccion)
 
     const vistasV = new Set<number>()
     const vlans = inventario.vlans.map((v) => {
@@ -279,6 +354,7 @@ export async function descubrirRedAcceso(
         if (fila) vistasV.add(Number(fila.id))
         return {
             ...v,
+            direcciones_ipv4: direccionesDe(v.nombre),
             argos: fila
                 ? {
                       estado: fila.estado,
@@ -301,13 +377,23 @@ export async function descubrirRedAcceso(
             servidoresArgos.find((a) => s.comment === `argosisp:pppoe:${a.id}`) ??
             servidoresArgos.find((a) => a.interfaz.toLowerCase() === s.interfaz.toLowerCase())
         if (fila) vistasS.add(Number(fila.id))
+        // Red sugerida: la del `local-address` de su perfil (el gateway que ven los clientes) y, si
+        // el perfil no lo tiene o no es de ninguna red de Argos, la de la IPv4 de su interfaz.
         const perfil = inventario.perfiles.find((p) => p.nombre === s.perfil)
-        const sugerida = perfil?.local_address
-            ? (redes.find((r) => r.gateway === perfil.local_address)?.id ?? null)
-            : null
+        const direccionInterfaz = direccionesDe(s.interfaz)[0] ?? null
+        const porPerfil = redDeIp(redes, perfil?.local_address ?? null)
+        const porInterfaz =
+            porPerfil === null ? redDeIp(redes, direccionInterfaz && host(direccionInterfaz)) : null
         return {
             ...s,
-            red_ipv4_sugerida_id: sugerida === null ? null : Number(sugerida),
+            red_ipv4_sugerida_id: porPerfil ?? porInterfaz,
+            red_ipv4_sugerida_origen:
+                porPerfil !== null
+                    ? ('perfil' as const)
+                    : porInterfaz !== null
+                      ? ('interfaz' as const)
+                      : null,
+            direccion_interfaz: direccionInterfaz,
             argos: fila
                 ? {
                       estado: fila.estado,
@@ -332,6 +418,7 @@ export async function descubrirRedAcceso(
         perfiles: inventario.perfiles,
         pools_ipv4: inventario.pools_ipv4,
         pools_ipv6: inventario.pools_ipv6,
+        direcciones_ipv4: inventario.direcciones_ipv4,
         sin_router: [
             ...vlansArgos
                 .filter((a) => !vistasV.has(Number(a.id)))
