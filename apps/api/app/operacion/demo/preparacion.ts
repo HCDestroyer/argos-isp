@@ -76,7 +76,7 @@ export async function faseEmpresas(e: EstadoDemo, empresas: 1 | 2, log: Progreso
         } | null
         const id = existente
             ? Number(existente.id)
-            : Number(idDe(new CrearEmpresa().execute({ ...EMPRESAS.principal }, ctxSistema())))
+            : Number(await idDe(new CrearEmpresa().execute({ ...EMPRESAS.principal }, ctxSistema())))
         if (!existente) e.contar('empresas')
         e.empresas.set('principal', id)
     }
@@ -102,7 +102,7 @@ export async function faseEmpresas(e: EstadoDemo, empresas: 1 | 2, log: Progreso
         } | null
         const id = existente
             ? Number(existente.id)
-            : idDe(new CrearEmpresa().execute({ ...EMPRESAS.segunda }, ctxSistema()))
+            : await idDe(new CrearEmpresa().execute({ ...EMPRESAS.segunda }, ctxSistema()))
         if (!existente) e.contar('empresas')
         e.empresas.set('segunda', Number(id))
     }
@@ -205,7 +205,7 @@ export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
             const id = existente
                 ? Number(existente.id)
                 : Number(
-                      idDe(
+                      await idDe(
                           new CrearCaja().execute(
                               {
                                   nombre: c.nombre,
@@ -246,7 +246,7 @@ export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
                 existente
                     ? Number(existente.id)
                     : Number(
-                          idDe(
+                          await idDe(
                               new CrearCuentaBancaria().execute(
                                   { empresa_id: empresaId, ...c },
                                   ctxSistema(empresaId),
@@ -267,7 +267,7 @@ export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
             .first()) as { id: number } | null
         const id = existente
             ? Number(existente.id)
-            : Number(idDe(new CrearPlantilla().execute({ nombre: p.nombre, ...p.datos }, ctxSistema())))
+            : Number(await idDe(new CrearPlantilla().execute({ nombre: p.nombre, ...p.datos }, ctxSistema())))
         if (!existente) e.contar('plantillas')
         e.plantillas.set(p.clave, id)
     }
@@ -290,7 +290,7 @@ export async function faseRed(e: EstadoDemo, log: Progreso) {
         const id = existente
             ? Number(existente.id)
             : Number(
-                  idDe(
+                  await idDe(
                       new CrearZona().execute(
                           { nombre: l.zona, empresa_sugerida_id: e.empresaId(empresa) },
                           ctxSistema(),
@@ -380,7 +380,7 @@ async function router(e: EstadoDemo, r: RouterDemo, loc: { lat: number; lon: num
         if (!bloque) {
             bloque = {
                 id: Number(
-                    idDe(
+                    await idDe(
                         new CrearBloqueIpv6().execute(
                             { router_id: id, prefijo, nombre: 'Bloque del sitio' },
                             ctx,
@@ -422,7 +422,7 @@ async function router(e: EstadoDemo, r: RouterDemo, loc: { lat: number; lon: num
         if (!olt) {
             olt = {
                 id: Number(
-                    idDe(
+                    await idDe(
                         new CrearOlt().execute(
                             {
                                 nombre,
@@ -461,7 +461,7 @@ export async function fasePlanes(e: EstadoDemo, log: Progreso) {
         let id = await entidadPorExterno('plan', externo)
         if (!id) {
             id = Number(
-                idDe(
+                await idDe(
                     new CrearPlan().execute(
                         {
                             nombre: p.nombre,
@@ -521,7 +521,7 @@ export async function fasePlanes(e: EstadoDemo, log: Progreso) {
             const id = ya
                 ? Number(ya.id)
                 : Number(
-                      idDe(
+                      await idDe(
                           new CrearAdicional().execute(
                               {
                                   empresa_id: empresaId,
@@ -599,7 +599,7 @@ export async function faseInventario(e: EstadoDemo, log: Progreso) {
         const bodegaId = bodega
             ? Number(bodega.id)
             : Number(
-                  idDe(
+                  await idDe(
                       new CrearBodega().execute(
                           { empresa_id: empresaId, nombre: nombreBodega, tipo: 'bodega' },
                           ctx,
@@ -619,7 +619,7 @@ export async function faseInventario(e: EstadoDemo, log: Progreso) {
             const id = ya
                 ? Number(ya.id)
                 : Number(
-                      idDe(
+                      await idDe(
                           new CrearProducto().execute(
                               {
                                   empresa_id: empresaId,

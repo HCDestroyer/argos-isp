@@ -6,6 +6,8 @@ import { configuracionDeServicio, leerServicio } from '#billing/configuracion'
 import { periodosHasta } from '#billing/periodos'
 import VencerFacturas from '#billing/actions/vencer_facturas'
 import EjecutarCorte from '#billing/actions/ejecutar_corte'
+import EvaluarEstadoServicio from '#billing/actions/evaluar_estado_servicio'
+import VencerFactura from '#billing/actions/vencer_factura'
 import IncumplirPromesas from '#billing/actions/incumplir_promesas'
 import RegistrarPago from '#billing/actions/registrar_pago'
 import AnularPago from '#billing/actions/anular_pago'
@@ -80,6 +82,8 @@ export class Historia {
     /** raíz del azar de la historia; nunca se consume: cada decisión deriva la suya por clave */
     private readonly raiz: Azar
     readonly diasCorte = new Set<string>()
+    /** último día de corte de la historia: ahí corre el cron `servicios.corte` completo */
+    readonly ultimoCorte: string | null
 
     constructor(
         private readonly e: EstadoDemo,
@@ -89,6 +93,11 @@ export class Historia {
     ) {
         this.raiz = new Azar(semilla).derivar('historia')
         this.planificar()
+        this.ultimoCorte =
+            [...this.diasCorte]
+                .filter((x) => x >= e.mundo.inicio && x <= e.mundo.hoy)
+                .sort()
+                .at(-1) ?? null
     }
 
     private agregar(d: string, ev: Evento) {
@@ -232,6 +241,7 @@ export class Historia {
 
         // 3. vencimientos, promesas vencidas y depósito del efectivo de ayer (días hábiles)
         fijarDia(d, '07:30')
+        await this.vencerEnParalelo(d, concurrencia)
         for (const ctx of this.ctxCron()) {
             await this.intentar('facturas.vencer_pendientes', () =>
                 new VencerFacturas().execute({ hasta: d }, ctx),
@@ -244,11 +254,15 @@ export class Historia {
         // corte del día siguiente a un vencimiento (horas de corte 08:00 y 09:00 de las plantillas)
         if (this.diasCorte.has(d)) {
             fijarDia(d, '09:05')
-            for (const ctx of this.ctxCron()) {
-                const r = await this.intentar('servicios.corte', () =>
-                    new EjecutarCorte().execute({ ahora: new Date() }, ctx),
-                )
-                if (r) this.e.contar('cortes_ejecutados')
+            if (d === this.ultimoCorte) {
+                for (const ctx of this.ctxCron()) {
+                    const r = await this.intentar('servicios.corte', () =>
+                        new EjecutarCorte().execute({ ahora: new Date() }, ctx),
+                    )
+                    if (r) this.e.contar('cortes_ejecutados')
+                }
+            } else {
+                await this.cortarEnParalelo(concurrencia)
             }
         }
 
@@ -396,6 +410,58 @@ export class Historia {
                 ),
             )
         }
+    }
+
+    /**
+     * Vencimientos del día en paralelo con `facturas.vencer` (la acción que el cron
+     * `facturas.vencer_pendientes` llama por dentro, factura por factura); el cron corre después,
+     * encuentra lo que falte (moras) y deja su corrida.
+     */
+    private async vencerEnParalelo(d: string, concurrencia: number) {
+        const facturas = (await db
+            .from('billing.facturas')
+            .whereIn('empresa_id', [...this.e.empresas.values()])
+            .whereIn('estado', ['emitida', 'parcial'])
+            .where('vence_en', '<', d)
+            .select('id')) as Array<{ id: number }>
+        await enParalelo(facturas, concurrencia, async ({ id }) => {
+            const r = await this.intentar('facturas.vencer', () =>
+                new VencerFactura().execute({ factura_id: Number(id), hoy: d }, ctxSistema()),
+            )
+            if (r?.vencida) this.e.contar('facturas_vencidas')
+        })
+    }
+
+    /**
+     * Corte de un día de corte: `servicios.evaluar_estado` (la acción que el cron `servicios.corte`
+     * llama por dentro, servicio por servicio) en paralelo para los servicios que pueden cambiar
+     * (con facturas vencidas, o limitados o suspendidos). El cron completo corre en el último día
+     * de corte de la historia.
+     */
+    private async cortarEnParalelo(concurrencia: number) {
+        const candidatos = (await db
+            .from('core.servicios as s')
+            .whereIn('s.id', [...this.e.servicios.values()])
+            .whereIn('s.estado', ['activo', 'limitado', 'suspendido'])
+            .where((q) =>
+                q
+                    .whereIn('s.estado', ['limitado', 'suspendido'])
+                    .orWhereExists((f) =>
+                        f
+                            .from('billing.facturas as f')
+                            .whereRaw('f.servicio_id = s.id')
+                            .where('f.estado', 'vencida'),
+                    ),
+            )
+            .select('s.id')) as Array<{ id: number }>
+        const ahora = new Date()
+        await enParalelo(candidatos, concurrencia, async ({ id }) => {
+            const r = await this.intentar('servicios.evaluar_estado', () =>
+                new EvaluarEstadoServicio().execute({ servicio_id: Number(id), ahora }, ctxSistema()),
+            )
+            if (r?.cambiado) this.e.contar('cortes_cambios')
+        })
+        this.e.contar('cortes_ejecutados')
     }
 
     private async cierreDeMes() {

@@ -271,7 +271,7 @@ async function sesionesDeHoy(e: EstadoDemo, concurrencia: number, log: Progreso)
 }
 
 /**
- * Avisos al cliente de los eventos de los últimos 3 días (factura emitida, pago registrado,
+ * Avisos al cliente de los últimos 400 eventos notificables (factura emitida, pago registrado,
  * cambio de estado, promesas): `notificaciones.programar` como lo haría el consumidor de notify
  * (idempotente por `outbox:<id>`) y, con `enviar`, `notificaciones.enviar` de cada envío
  * (correo a mailpit en desarrollo). Los eventos anteriores quedan en el outbox sin avisar.
@@ -286,8 +286,8 @@ async function notificacionesDeMuestra(e: EstadoDemo, enviar: boolean, log: Prog
             'promesa.creada',
         ])
         .whereRaw(`(payload->>'empresa_id')::bigint = any(?)`, [[...e.empresas.values()]])
-        .whereRaw('id > (SELECT coalesce(max(id), 0) - 400 FROM audit.outbox)')
-        .orderBy('id', 'asc')
+        .orderBy('id', 'desc')
+        .limit(400)
         .select('id', 'evento', 'payload')) as Array<{
         id: number
         evento: string
@@ -295,7 +295,7 @@ async function notificacionesDeMuestra(e: EstadoDemo, enviar: boolean, log: Prog
     }>
     let programados = 0
     let enviados = 0
-    for (const ev of eventos) {
+    for (const ev of eventos.reverse()) {
         try {
             const r = await new ProgramarNotificacion().execute(
                 { origen: `outbox:${ev.id}`, evento: ev.evento, payload: ev.payload },
