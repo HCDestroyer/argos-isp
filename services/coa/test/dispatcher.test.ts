@@ -231,6 +231,29 @@ describe('decidir (tabla del PM, RouterOS 7.24.5)', () => {
         )
     })
 
+    it('config: credenciales con motivo clave_importada (la clave que ya usa el CPE) → nada; sin motivo sigue en Disconnect', () => {
+        const config = (campos: string[], motivo?: string) =>
+            leerEvento('servicio.config_cambiada', {
+                servicio_id: 101,
+                campos,
+                ...(motivo ? { motivo } : {}),
+            })!
+        assert.deepEqual(decidir(config(['credenciales'], 'clave_importada'), servicio(), SUSPENDIDO), {
+            accion: 'nada',
+            razon: 'clave importada: es la que ya usa el CPE, la sesión sigue',
+        })
+        assert.equal(decidir(config(['credenciales']), servicio(), SUSPENDIDO).accion, 'disconnect')
+        assert.equal(
+            decidir(config(['credenciales'], 'union_routers'), servicio(), SUSPENDIDO).accion,
+            'disconnect',
+        )
+        // si el mismo evento trajera otro cambio de red, sigue reconectando
+        assert.equal(
+            decidir(config(['credenciales', 'ips'], 'clave_importada'), servicio(), SUSPENDIDO).accion,
+            'disconnect',
+        )
+    })
+
     it('leerEvento: ignora otros eventos y rechaza payloads fuera del catálogo', () => {
         assert.equal(leerEvento('pago.registrado', {}), null)
         assert.throws(() => leerEvento('servicio.estado_cambiado', { servicio_id: 'x' }), EventoInvalido)

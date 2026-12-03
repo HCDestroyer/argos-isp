@@ -410,9 +410,9 @@ export function lineasDiferencias(r: ReporteImportacion): LineaDiferencia[] {
             id_origen: x.servicio_origen,
             tipo: 'clave_por_fijar',
             gravedad: 'aviso',
-            detalle: 'su clave en ArgosIsp no es la del /ppp secret del router',
-            causa: 'Se importó antes de agregar el router',
-            accion: 'Pendiente de servicios.fijar_clave_importada (A1): hasta entonces, corregir la clave en el panel',
+            detalle: `su clave en ArgosIsp no es la del /ppp secret del router: ${x.motivo}`,
+            causa: 'Se importó antes de agregar el router y la clave no se pudo escribir',
+            accion: 'Revisar la clave en el panel (no se pisa una clave cambiada a mano)',
         })
     }
     const orden = (e: string) => {
