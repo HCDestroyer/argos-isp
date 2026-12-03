@@ -14,7 +14,7 @@ import {
 import * as smartolt from '#integraciones/equipos/smartolt'
 import { contextoSistema } from '#shared/contexto'
 import DetectarTr069SmartOlt from '#integraciones/equipos/actions/detectar_tr069_smartolt'
-import { capacidadesDelServicio, guardarTipoOnu } from '#integraciones/equipos/tipos_onu'
+import { equipoDelCatalogo, guardarTipoOnu, type CapacidadesTarjeta } from '#integraciones/equipos/tipos_onu'
 import {
     EquipoSinGestion,
     EquipoSinRespuesta,
@@ -277,12 +277,20 @@ export interface VistaTr069 {
     instancia: { id: number; nombre: string; tr069: boolean } | null
     onu: {
         onu_external_id: string
+        /** tipo de ONU según SmartOLT (`onu_type_name`) */
+        modelo: string | null
+        /** SmartOLT no reconoce el modelo (tipo genérico); null si no se sabe */
+        generica: boolean | null
         estado: string | null
         senal: string | null
         tr069: smartolt.EstadoTr069 | null
         perfil_tr069: string | null
         wan: string | null
     } | null
+    /** lo que puede el modelo (catálogo `get_onu_types`); null = no se sabe (Q7) */
+    capacidades: CapacidadesTarjeta
+    /** la ONU en la web de su cuenta de SmartOLT (Q7); nunca lleva el token */
+    url_smartolt: string | null
     wifi: smartolt.AjustesWifi | null
     historial: smartolt.HistorialEstado | null
     problemas: ProblemaEquipo[]
@@ -429,8 +437,9 @@ export async function diagnosticoTr069(
     let historial: smartolt.HistorialEstado | null = null
     let estado = r.estado_tr069
     const externo = r.equipo.smartolt_external_id
+    const catalogo = await equipoDelCatalogo(servicioId)
     if (externo && inst?.operativa && inst.config) {
-        const caps = await capacidadesDelServicio(servicioId)
+        const caps = catalogo.capacidades
         if (inst.tr069 && estado === 'activo' && caps.wifi !== false) {
             try {
                 wifi = await smartolt.ajustesWifi(inst.config, externo, servicioId, opciones.vivo)
@@ -454,6 +463,16 @@ export async function diagnosticoTr069(
                 ? 'acs'
                 : 'smartolt_omci'
             : r.fuente
+    const tarjeta = { ...catalogo.tarjeta, bandas: [...catalogo.tarjeta.bandas] }
+    // lo leído de la ONU manda sobre el catálogo (nunca en una genérica: no se lee su Wi-Fi)
+    const leidas = [...new Set((wifi?.redes ?? []).filter((x) => x.principal).map((x) => x.banda))]
+    if (leidas.length > 0 && catalogo.capacidades.generica !== true) {
+        tarjeta.wifi = true
+        tarjeta.bandas = (['2.4', '5'] as const).filter(
+            (b) => leidas.includes(b) || tarjeta.bandas.includes(b),
+        )
+    }
+    const modelo = r.detalle?.onu_type_name ?? catalogo.capacidades.modelo
     return {
         servicio_id: servicioId,
         fuente,
@@ -462,6 +481,8 @@ export async function diagnosticoTr069(
             externo && r.detalle
                 ? {
                       onu_external_id: externo,
+                      modelo,
+                      generica: catalogo.capacidades.generica,
                       estado: r.detalle.status,
                       senal: r.detalle.signal,
                       tr069: estado,
@@ -469,6 +490,8 @@ export async function diagnosticoTr069(
                       wan: r.detalle.wan_mode,
                   }
                 : null,
+        capacidades: tarjeta,
+        url_smartolt: externo && inst?.config ? smartolt.enlaceOnu(inst.config, externo) : null,
         wifi,
         historial,
         problemas: problemasDe(r.detalle, estado, Boolean(inst?.tr069), wifi, historial),
@@ -518,17 +541,17 @@ export async function servicioDelEquipo(
 }
 
 export interface SalidaAccionEquipo {
-    accion: 'reiniciar' | 'restaurar' | 'resincronizar'
+    accion: 'reiniciar' | 'restaurar' | 'reaplicar'
     /** SmartOLT la puso en cola detrás de otras acciones de la ONU: aún no está hecha */
     encolada: boolean
     mensaje: string | null
 }
 
-/** Reiniciar o restaurar la ONU del servicio por SmartOLT (por la OLT; no pide TR-069). */
+/** Reiniciar, restaurar o volver a aplicar la configuración de la ONU por SmartOLT (por la OLT; no pide TR-069). */
 export async function accionOnuDelServicio(
     t: Transaccion,
     servicioId: number,
-    accion: 'reiniciar' | 'restaurar' | 'resincronizar',
+    accion: 'reiniciar' | 'restaurar' | 'reaplicar',
 ): Promise<SalidaAccionEquipo> {
     const servicio = await servicioDelEquipo(t, servicioId)
     let r: smartolt.ResultadoAccionOnu
@@ -542,13 +565,13 @@ export async function accionOnuDelServicio(
         if (!externo || !res.instancia?.operativa || !res.instancia.config) {
             throw new EquipoSinGestion(
                 null,
-                'Solo se reinicia, restaura o resincroniza una ONU de una instancia de SmartOLT encendida y probada',
+                'Solo se reinicia, restaura o vuelve a aplicar la configuración de una ONU de una instancia de SmartOLT encendida y probada',
             )
         }
         const hacer = {
             reiniciar: smartolt.reiniciar,
             restaurar: smartolt.restaurarFabrica,
-            resincronizar: smartolt.resincronizar,
+            reaplicar: smartolt.resincronizar,
         }[accion]
         r = await hacer(res.instancia.config, externo, servicioId)
     } catch (error) {

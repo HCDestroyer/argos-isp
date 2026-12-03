@@ -187,8 +187,15 @@ Iris).
   `perfiles[].authorization_preset_nombre` en `PUT …/instancias/:id`.
 - Respuestas a §10.8: la marca `tr069` de la cuenta se detecta sola (`smartolt.detectar_tr069`) y el
   apagado a mano se queda (`tr069_bloqueado`); `enable_tr069` con el perfil de la cuenta al aprovisionar;
-  PPPoE por TR-069 sin ACS (`pppoe_por_tr069`); `servicios.cambiar_clave_web_equipo` (solo personal);
-  `servicios.resincronizar_equipo`; `smartolt.enlace_onu` en la ficha.
+  PPPoE por TR-069 sin ACS (`pppoe_por_tr069`); `servicios.cambiar_clave_onu` (solo admin y técnico);
+  `servicios.reaplicar_equipo`; `smartolt.enlace_onu` en la ficha.
+- Tarjeta «Equipo» (tableros `Pend1203Equipo*`, PM 3 dic 2026; contrato §10.12): `DiagnosticoTr069` trae
+  `onu.modelo`, `onu.generica`, `capacidades { wifi, bandas[], puertos_lan, catv, telefono }` (del catálogo
+  de tipos; genérica o desconocida = `null`) y `url_smartolt`. Acciones con `Idempotency-Key`, auditoría y
+  `equipo.accion_realizada`: `POST …/equipo/reaplicar` (`resync_config`, `servicios.reaplicar_equipo`),
+  `POST …/equipo/clave-web` (`change_web_user_pass`, `servicios.cambiar_clave_onu`, la clave como `***`
+  y nunca guardada) y `POST …/equipo/restaurar` con `motivo` (admin y técnico). La migración
+  `1796337052218` renombra los permisos viejos en roles y tokens.
 - `tipos_onu.ts` (§10.10): catálogo de tipos de ONU por cuenta (`get_onu_types`, al probar y a pedido),
   capacidades por modelo (CATV, Wi-Fi, TR-069, PPPoE, genérica) y los rechazos `onu_sin_catv` /
   `onu_sin_capacidad` antes de llamar a SmartOLT; lista `GET /integraciones/smartolt/equipos`.

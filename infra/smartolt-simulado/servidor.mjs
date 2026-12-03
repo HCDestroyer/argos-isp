@@ -108,8 +108,9 @@ const error = (status, codigo, mensaje) => ({
 /**
  * ONU por su id externo (cualquiera existe). El id elige el caso: con «sintr069», TR-069 apagado; con
  * «sinconexion», TR-069 activo sin sesión en el ACS de SmartOLT; con «offline», fuera de línea; con
- * «solo24», sin 5 GHz; con «noexiste», 400 `specify_valid_field`. Las demás: en línea, TR-069 activo
- * con perfil integrado, Wi-Fi de 2.4 y 5 GHz.
+ * «solo24», sin 5 GHz; con «resyncfallido», la última resincronización falló (`resync_config` la
+ * arregla); con «noexiste», 400 `specify_valid_field`. Las demás: en línea, TR-069 activo con perfil
+ * integrado, Wi-Fi de 2.4 y 5 GHz.
  */
 export function onuSimulada(externo) {
     const tr069 = !externo.includes('sintr069')
@@ -139,7 +140,7 @@ export function onuSimulada(externo) {
         tr069_profile: tr069 ? 'SmartOLT' : null,
         tr069_device_id: tr069 && !externo.includes('sinconexion') ? `00259E-HG8546M-${externo}` : null,
         administrative_status: 'Enabled',
-        is_failed_resync_config: 0,
+        is_failed_resync_config: externo.includes('resyncfallido') ? 1 : 0,
         status: externo.includes('offline') ? 'Offline' : 'Online',
         last_status_change: '2026-12-01 08:00:00',
         signal: externo.includes('senalcritica') ? 'Critical' : 'Very good',
@@ -151,7 +152,7 @@ export function onuSimulada(externo) {
 
 /** Estado de una cuenta: Wi-Fi de cada ONU y los cambios de la última hora. */
 export function crearEstado() {
-    return { wifi: new Map(), cambios: new Map() }
+    return { wifi: new Map(), cambios: new Map(), resincronizadas: new Set() }
 }
 
 function wifiDe(estado, onu) {
@@ -205,6 +206,7 @@ function responderOnu(ruta, consulta, metodo, form, estado) {
                 status: true,
                 onu_details: {
                     ...onu,
+                    ...(estado?.resincronizadas?.has(externo) ? { is_failed_resync_config: 0 } : {}),
                     wifi_ports: redes.map((r) => ({
                         port: r.port,
                         band: r.band,
@@ -390,7 +392,10 @@ function responderOnu(ruta, consulta, metodo, form, estado) {
         }
     }
     if (metodo === 'POST' && accion === 'reboot') return ok('Device reboot command sent')
-    if (metodo === 'POST' && accion === 'resync_config') return ok('ONU config resynced')
+    if (metodo === 'POST' && accion === 'resync_config') {
+        estado?.resincronizadas?.add(externo)
+        return ok('ONU config resynced')
+    }
     if (metodo === 'POST' && accion === 'enable_tr069') {
         if (!form.get('tr069_profile'))
             return error(400, 'specify_field', 'Invalid parameters: tr069_profile')

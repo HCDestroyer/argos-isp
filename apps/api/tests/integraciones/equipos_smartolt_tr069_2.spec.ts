@@ -20,6 +20,7 @@ import { cifrar } from '#shared/cifrado'
 import { crearPlanFila } from '#tests/core/fabricas'
 import ProbarInstanciaSmartOlt from '#integraciones/equipos/actions/probar_instancia_smartolt'
 import SincronizarTiposOnuSmartOlt from '#integraciones/equipos/actions/sincronizar_tipos_onu_smartolt'
+import MigracionRenombrar from '#database/migrations/1796337052218_renombrar_permisos_equipo_onu'
 /**
  * Segunda tanda del TR-069 de SmartOLT (respuestas del PM a §10.8) y tipos de ONU (§10.10). Antes:
  * TR-069 de SmartOLT junto al ACS (`contratos/equipos-olt-acs.md` §10; PM, 3 dic 2026: P3 cambia y
@@ -322,7 +323,7 @@ test.group('Equipos · TR-069 de SmartOLT (2) y tipos de ONU (§10.3, §10.10)',
         assert.notInclude(filas, 'ClaveWeb99')
         const accion = await db
             .from('audit.acciones')
-            .where({ accion: 'servicios.cambiar_clave_web_equipo', entidad_id: s.servicioId })
+            .where({ accion: 'servicios.cambiar_clave_onu', entidad_id: s.servicioId })
             .firstOrFail()
         assert.equal(accion.entrada.clave, '***')
         assert.notInclude(JSON.stringify(accion), 'ClaveWeb99')
@@ -344,7 +345,7 @@ test.group('Equipos · TR-069 de SmartOLT (2) y tipos de ONU (§10.3, §10.10)',
         assert.equal(mala.body().errors[0].field, 'clave')
     })
 
-    test('Q5 y Q7: resincronizar (soporte puede) y el enlace a la ONU en la ficha, sin token', async ({
+    test('Q5 y Q7: volver a aplicar (soporte puede) y el enlace a la ONU en la ficha, sin token', async ({
         client,
         assert,
     }) => {
@@ -352,11 +353,13 @@ test.group('Equipos · TR-069 de SmartOLT (2) y tipos de ONU (§10.3, §10.10)',
         await equipo(s.servicioId, { externo: `argos${s.servicioId}`, instanciaId })
         const soporte = await usuarioConRoles(['soporte'])
         const r = await estado(
-            post(client, `/servicios/${s.servicioId}/equipo/resincronizar`, {}, soporte.token),
+            post(client, `/servicios/${s.servicioId}/equipo/reaplicar`, {}, soporte.token),
             200,
         )
-        assert.deepInclude(r.body(), { accion: 'resincronizar', encolada: false })
+        assert.deepInclude(r.body(), { accion: 'reaplicar', encolada: false })
         assert.lengthOf(so.de('/api/onu/resync_config/'), 1)
+        // la ruta vieja ya no existe
+        await estado(post(client, `/servicios/${s.servicioId}/equipo/resincronizar`, {}), 404)
 
         const g = await estado(get(client, `/servicios/${s.servicioId}/equipo/gestion`), 200)
         assert.equal(g.body().smartolt.enlace_onu, `${so.url}/onu/details/argos${s.servicioId}`)
@@ -504,5 +507,250 @@ test.group('Equipos · TR-069 de SmartOLT (2) y tipos de ONU (§10.3, §10.10)',
             422,
         )
         assert.equal(w.body().type, 'urn:argosisp:problema:wifi_no_disponible')
+    })
+
+    // ── Tarjeta «Equipo» (tableros Pend1203Equipo*, PM 3 dic 2026) ─────────────────────────────
+
+    const outbox = (servicioId: number, accion: string) =>
+        db
+            .from('audit.outbox')
+            .where('evento', 'equipo.accion_realizada')
+            .whereRaw(`(payload->>'servicio_id')::bigint = ?`, [servicioId])
+            .whereRaw(`payload->>'accion' = ?`, [accion])
+
+    test('tarjeta: modelo, genérica, capacidades y enlace a SmartOLT en el diagnóstico (Q7)', async ({
+        client,
+        assert,
+    }) => {
+        await instancia({ tr069: true })
+        // sin el catálogo leído: el modelo se sabe, sus capacidades no; lo leído del Wi-Fi manda
+        const antes = await servicio()
+        await equipo(antes.servicioId, { externo: `argos${antes.servicioId}`, instanciaId })
+        const a = await estado(get(client, `/servicios/${antes.servicioId}/equipo/tr069`), 200)
+        assert.deepInclude(a.body().onu, { modelo: 'HG8546M', generica: null })
+        assert.deepEqual(a.body().capacidades, {
+            wifi: true,
+            bandas: ['2.4', '5'],
+            puertos_lan: null,
+            catv: null,
+            telefono: null,
+        })
+
+        await tiposLeidos()
+        const casos = {
+            normal: await servicio(),
+            concatv: await servicio(),
+            generica: await servicio(),
+            puente: await servicio(),
+        }
+        for (const [caso, s] of Object.entries(casos)) {
+            await equipo(s.servicioId, { externo: `argos${caso}${s.servicioId}`, instanciaId })
+        }
+        const leer = async (caso: keyof typeof casos) => {
+            const r = await estado(get(client, `/servicios/${casos[caso].servicioId}/equipo/tr069`), 200)
+            return r.body()
+        }
+
+        const n = await leer('normal')
+        assert.deepInclude(n.onu, { modelo: 'HG8546M', generica: false })
+        assert.deepEqual(n.capacidades, {
+            wifi: true,
+            bandas: ['2.4', '5'],
+            puertos_lan: 4,
+            catv: false,
+            telefono: true,
+        })
+        assert.equal(n.url_smartolt, `${so.url}/onu/details/argosnormal${casos.normal.servicioId}`)
+        assert.notInclude(JSON.stringify(n), 'token-smartolt-secreto')
+
+        const c = await leer('concatv')
+        assert.deepInclude(c.capacidades, { catv: true, puertos_lan: 4, telefono: true })
+
+        // genérica: «no se sabe», sin Wi-Fi leído (nunca un Wi-Fi inventado)
+        const g = await leer('generica')
+        assert.deepInclude(g.onu, { modelo: 'Generic-GPON', generica: true })
+        assert.deepEqual(g.capacidades, {
+            wifi: null,
+            bandas: [],
+            puertos_lan: null,
+            catv: null,
+            telefono: null,
+        })
+        assert.isNull(g.wifi)
+        assert.lengthOf(so.de(`/api/onu/get_wifi_settings/argosgenerica${casos.generica.servicioId}`), 0)
+
+        // puente sin Wi-Fi: se sabe que no tiene
+        const p = await leer('puente')
+        assert.deepEqual(p.capacidades, {
+            wifi: false,
+            bandas: [],
+            puertos_lan: 1,
+            catv: false,
+            telefono: false,
+        })
+    })
+
+    test('Q5: «resync fallido» en problemas; volver a aplicar lo arregla, con Idempotency-Key y su evento', async ({
+        client,
+        assert,
+    }) => {
+        await instancia({ tr069: true })
+        const s = await servicio()
+        const externo = `argosresyncfallido${s.servicioId}`
+        await equipo(s.servicioId, { externo, instanciaId })
+        const d = await estado(get(client, `/servicios/${s.servicioId}/equipo/tr069`), 200)
+        assert.include(
+            d.body().problemas.map((x: { codigo: string }) => x.codigo),
+            'resync_fallido',
+        )
+
+        const clave = unico('reaplicar')
+        const pedir = () =>
+            post(client, `/servicios/${s.servicioId}/equipo/reaplicar`, {}).header('Idempotency-Key', clave)
+        const r1 = await estado(pedir(), 200)
+        const r2 = await estado(pedir(), 200)
+        assert.deepEqual(r2.body(), r1.body())
+        assert.deepEqual(r1.body(), { accion: 'reaplicar', encolada: false, mensaje: 'ONU config resynced' })
+        assert.lengthOf(so.de(`/api/onu/resync_config/${externo}`), 1)
+        assert.lengthOf(await outbox(s.servicioId, 'reaplicar'), 1)
+        const accion = await db
+            .from('audit.acciones')
+            .where({ accion: 'servicios.reaplicar_equipo', entidad_id: s.servicioId })
+        assert.lengthOf(accion, 1)
+        assert.equal(accion[0].resultado, 'ok')
+        const filasRed = await red(s.servicioId, 'smartolt')
+        assert.lengthOf(
+            filasRed.filter((f) => String(f.comando.ruta).startsWith('/api/onu/resync_config/')),
+            1,
+        )
+
+        const d2 = await estado(get(client, `/servicios/${s.servicioId}/equipo/tr069`), 200)
+        assert.notInclude(
+            d2.body().problemas.map((x: { codigo: string }) => x.codigo),
+            'resync_fallido',
+        )
+    })
+
+    test('Q8: restaurar de fábrica solo admin y técnico, con motivo en la auditoría', async ({
+        client,
+        assert,
+    }) => {
+        const s = await servicio()
+        const externo = `argos${s.servicioId}`
+        await equipo(s.servicioId, { externo, instanciaId })
+        const ruta = `/servicios/${s.servicioId}/equipo/restaurar`
+        const tecnico = await usuarioConRoles(['tecnico'])
+        const soporte = await usuarioConRoles(['soporte'])
+
+        const sinMotivo = await estado(post(client, ruta, { confirmar: true }, tecnico.token), 422)
+        assert.include(
+            sinMotivo.body().errors.map((e: { field: string }) => e.field),
+            'motivo',
+        )
+        await estado(post(client, ruta, { confirmar: true, motivo: 'No entra a la red' }, soporte.token), 403)
+        assert.lengthOf(so.de('/api/onu/restore_factory_defaults/'), 0)
+
+        const clave = unico('restaurar')
+        const pedir = () =>
+            post(
+                client,
+                ruta,
+                { confirmar: true, motivo: 'Cliente cambió la clave y no entra' },
+                tecnico.token,
+            ).header('Idempotency-Key', clave)
+        await estado(pedir(), 200)
+        await estado(pedir(), 200)
+        assert.lengthOf(so.de(`/api/onu/restore_factory_defaults/${externo}`), 1)
+        const accion = await db
+            .from('audit.acciones')
+            .where({ accion: 'servicios.restaurar_equipo', entidad_id: s.servicioId, resultado: 'ok' })
+            .firstOrFail()
+        assert.equal(accion.entrada.motivo, 'Cliente cambió la clave y no entra')
+        assert.lengthOf(await outbox(s.servicioId, 'restaurar'), 1)
+    })
+
+    test('Q4: clave de la ONU: evento sin la clave, Idempotency-Key y genérica sin TR-069 → 422', async ({
+        client,
+        assert,
+    }) => {
+        await instancia({ tr069: true })
+        await tiposLeidos()
+        const s = await servicio()
+        await equipo(s.servicioId, { externo: `argos${s.servicioId}`, instanciaId })
+        const clave = unico('clave-onu')
+        const pedir = () =>
+            post(client, `/servicios/${s.servicioId}/equipo/clave-web`, {
+                usuario: 'tecnico01',
+                clave: 'ClaveOnu123',
+            }).header('Idempotency-Key', clave)
+        await estado(pedir(), 200)
+        await estado(pedir(), 200)
+        assert.lengthOf(so.de('/api/onu/change_web_user_pass/'), 1)
+        const eventos = await outbox(s.servicioId, 'cambiar_clave_onu')
+        assert.lengthOf(eventos, 1)
+        assert.notInclude(JSON.stringify(eventos), 'ClaveOnu123')
+        assert.notInclude(JSON.stringify(eventos), 'tecnico01')
+        const idem = JSON.stringify(await db.from('core.idempotency_keys').where('clave', clave))
+        assert.notInclude(idem, 'ClaveOnu123')
+
+        // una genérica: SmartOLT no sabe si tiene TR-069 integrado
+        await estado(get(client, `/servicios/${s.servicioId}/equipo/tr069`), 200)
+        const g = await servicio()
+        await equipo(g.servicioId, { externo: `argosgenerica${g.servicioId}`, instanciaId })
+        await estado(get(client, `/servicios/${g.servicioId}/equipo/tr069`), 200)
+        const r = await estado(
+            post(client, `/servicios/${g.servicioId}/equipo/clave-web`, { clave: 'ClaveOnu123' }),
+            422,
+        )
+        assert.equal(r.body().type, 'urn:argosisp:problema:onu_sin_capacidad')
+    })
+
+    test('migración: los permisos viejos pasan a reaplicar_equipo y cambiar_clave_onu en roles y tokens', async ({
+        assert,
+    }) => {
+        const trx = await db.transaction()
+        try {
+            await trx.rawQuery(
+                `DELETE FROM core.permisos WHERE nombre IN ('servicios.reaplicar_equipo', 'servicios.cambiar_clave_onu')`,
+            )
+            await trx.rawQuery(
+                `INSERT INTO core.permisos (nombre, descripcion) VALUES
+                    ('servicios.resincronizar_equipo', 'viejo'), ('servicios.cambiar_clave_web_equipo', 'viejo')
+                 ON CONFLICT (nombre) DO NOTHING`,
+            )
+            const tecnico = await trx.from('core.roles').where('nombre', 'tecnico').firstOrFail()
+            await trx.rawQuery(
+                `INSERT INTO core.roles_permisos (role_id, permiso_id)
+                 SELECT ?, id FROM core.permisos
+                  WHERE nombre IN ('servicios.resincronizar_equipo', 'servicios.cambiar_clave_web_equipo')
+                 ON CONFLICT DO NOTHING`,
+                [tecnico.id],
+            )
+            await new MigracionRenombrar(trx, '1796337052218_renombrar_permisos_equipo_onu', false).execUp()
+            const permisos = (
+                (await trx
+                    .from('core.roles_permisos as rp')
+                    .join('core.permisos as p', 'p.id', 'rp.permiso_id')
+                    .where('rp.role_id', tecnico.id)
+                    .select('p.nombre')) as Array<{ nombre: string }>
+            ).map((f) => f.nombre)
+            assert.includeMembers(permisos, ['servicios.reaplicar_equipo', 'servicios.cambiar_clave_onu'])
+            assert.notInclude(permisos, 'servicios.resincronizar_equipo')
+            assert.notInclude(permisos, 'servicios.cambiar_clave_web_equipo')
+            const viejos = await trx
+                .from('core.permisos')
+                .whereIn('nombre', ['servicios.resincronizar_equipo', 'servicios.cambiar_clave_web_equipo'])
+            assert.lengthOf(viejos, 0)
+            const cambio = await trx
+                .from('audit.cambios')
+                .where({ entidad_tipo: 'rol', entidad_id: tecnico.id, campo: 'permisos' })
+                .where('request_id', 'migracion:1796337052218_renombrar_permisos_equipo_onu')
+                .first()
+            assert.isNotNull(cambio)
+            // otra vez: no hace nada
+            await new MigracionRenombrar(trx, '1796337052218_renombrar_permisos_equipo_onu', false).execUp()
+        } finally {
+            await trx.rollback()
+        }
     })
 })

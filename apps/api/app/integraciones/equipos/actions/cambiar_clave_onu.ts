@@ -18,7 +18,7 @@ export interface EntradaClaveWeb {
 }
 
 /**
- * `servicios.cambiar_clave_web_equipo` (`POST /servicios/:id/equipo/clave-web`, panel; contrato §10.5,
+ * `servicios.cambiar_clave_onu` (`POST /servicios/:id/equipo/clave-web`, panel; contrato §10.5, Q4,
  * PM 3 dic 2026): cambia el usuario, la clave o los dos de la página web de la ONU
  * (`change_web_user_pass` de SmartOLT). **Solo personal**: admin y técnico; nunca el portal del cliente
  * ni Iris (la ruta responde `403 solo_panel` al token de Iris y el permiso no está en sus alcances).
@@ -26,10 +26,10 @@ export interface EntradaClaveWeb {
  * - Pide la ONU con el TR-069 de SmartOLT activo (`409 equipo_sin_gestion` / `equipo_fuera_de_linea`).
  * - Reglas de SmartOLT: usuario de 5 a 16 y clave de 8 a 16, solo letras y dígitos (`422`).
  * - La clave nunca se guarda ni se registra: `***` en `audit.acciones` y en `audit.red`, y no sale en
- *   la respuesta ni en el evento. Emite `equipo.accion_realizada` (`cambiar_clave_web`).
+ *   la respuesta ni en el evento. Emite `equipo.accion_realizada` (`cambiar_clave_onu`).
  */
-export default class CambiarClaveWebEquipo extends DomainAction<EntradaClaveWeb, { cambiado: true }> {
-    readonly nombre = 'servicios.cambiar_clave_web_equipo'
+export default class CambiarClaveOnu extends DomainAction<EntradaClaveWeb, { cambiado: true }> {
+    readonly nombre = 'servicios.cambiar_clave_onu'
     protected override readonly camposEntradaOcultos = ['clave']
 
     protected async handle(input: EntradaClaveWeb, t: Transaccion): Promise<{ cambiado: true }> {
@@ -87,7 +87,7 @@ export default class CambiarClaveWebEquipo extends DomainAction<EntradaClaveWeb,
             servicio_id: input.servicio_id,
             empresa_id: servicio.empresa_id,
             cliente_id: servicio.cliente_id,
-            accion: 'cambiar_clave_web',
+            accion: 'cambiar_clave_onu',
             fuente: 'smartolt_tr069',
             encolada: false,
         })
