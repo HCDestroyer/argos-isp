@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Queue, Worker, type RedisOptions } from 'bullmq'
 import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import logger from '@adonisjs/core/services/logger'
 import env from '#start/env'
 import type { ContextoAccion } from '#shared/contexto'
@@ -158,7 +159,13 @@ async function leerFuenteCorrida(c: FilaCorrida, avance: AvanceCorrida) {
  * Corre una corrida hasta el final (worker, barrido y pruebas). Devuelve su estado final, o null si
  * otra instancia la tiene.
  */
-export async function procesarCorrida(id: number): Promise<string | null> {
+export async function procesarCorrida(
+    id: number,
+    opciones: {
+        /** pruebas: la importación corre en un savepoint de esta transacción (quien llama la revierte) */
+        trx?: TransactionClientContract
+    } = {},
+): Promise<string | null> {
     return conLock(LOCK_CORRIDA, id, async () => {
         const c = await leerCorrida(id)
         if (!c) return null
@@ -193,6 +200,7 @@ export async function procesarCorrida(id: number): Promise<string | null> {
                 empresa: Number(c.empresa_id),
                 alAvanzar: (fase, hechos, total) => avance.avanzar(fase, hechos, total),
                 contexto: contextoCorrida(c, 'importar'),
+                trx: opciones.trx,
             })
             await avance.fin()
             await new TerminarCorrida().execute(

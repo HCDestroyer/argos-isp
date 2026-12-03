@@ -97,7 +97,22 @@ const ResultadoImportacion = definirEsquema(
         },
         claves_nuevas: {
             ...lista(
-                objeto({ servicio_origen: texto, router_origen: texto, user_ppp: texto, motivo: texto }),
+                objeto({
+                    servicio_origen: texto,
+                    servicio_id: {
+                        ...nulable(id),
+                        description:
+                            'El servicio en ArgosIsp («Ver servicio»); null en seco (la corrida se revierte)',
+                    },
+                    router_origen: texto,
+                    user_ppp: texto,
+                    entrega: {
+                        ...enumerado(['acs', 'visita']),
+                        description:
+                            'Cómo llega la clave al equipo: `acs` si la empresa tiene el ACS operativo con PPPoE por ACS; si no, `visita`',
+                    },
+                    motivo: texto,
+                }),
             ),
             description: 'Servicios con clave PPPoE nueva: llevarla al equipo por el ACS o en visita',
         },
@@ -165,6 +180,11 @@ const propiedadesCorrida = {
     resultado: {
         ...nulable(ResultadoImportacion),
         description: 'Lo que pinta el panel del reporte; null hasta que termina',
+    },
+    wisphub: {
+        ...nulable(objeto({ clave_guardada: booleano })),
+        description:
+            'Solo WispHub: si la empresa tiene la clave de API guardada (nunca la clave; también `tiene_clave` en GET /importacion/conexiones). null en otros orígenes',
     },
 }
 
