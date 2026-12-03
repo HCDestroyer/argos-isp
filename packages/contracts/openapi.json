@@ -38533,7 +38533,12 @@
                     "type": "boolean"
                   },
                   "desde": {
-                    "type": "null",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                    "format": "date",
                     "description": "WispHub: primer día de facturas; por defecto la instalación más antigua"
                   },
                   "inferir_redes": {
@@ -132770,7 +132775,8 @@
           "creada_en",
           "iniciada_en",
           "terminada_en",
-          "resultado"
+          "resultado",
+          "wisphub"
         ],
         "properties": {
           "id": {
@@ -132941,6 +132947,21 @@
               }
             ],
             "description": "Lo que pinta el panel del reporte; null hasta que termina"
+          },
+          "wisphub": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "clave_guardada"
+            ],
+            "properties": {
+              "clave_guardada": {
+                "type": "boolean"
+              }
+            },
+            "description": "Solo WispHub: si la empresa tiene la clave de API guardada (nunca la clave; también `tiene_clave` en GET /importacion/conexiones). null en otros orígenes"
           }
         }
       },
@@ -132968,6 +132989,7 @@
           "iniciada_en",
           "terminada_en",
           "resultado",
+          "wisphub",
           "reporte"
         ],
         "properties": {
@@ -133139,6 +133161,21 @@
               }
             ],
             "description": "Lo que pinta el panel del reporte; null hasta que termina"
+          },
+          "wisphub": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "clave_guardada"
+            ],
+            "properties": {
+              "clave_guardada": {
+                "type": "boolean"
+              }
+            },
+            "description": "Solo WispHub: si la empresa tiene la clave de API guardada (nunca la clave; también `tiene_clave` en GET /importacion/conexiones). null en otros orígenes"
           },
           "reporte": {
             "type": [
@@ -168967,19 +169004,37 @@
               "type": "object",
               "required": [
                 "servicio_origen",
+                "servicio_id",
                 "router_origen",
                 "user_ppp",
+                "entrega",
                 "motivo"
               ],
               "properties": {
                 "servicio_origen": {
                   "type": "string"
                 },
+                "servicio_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "description": "El servicio en ArgosIsp («Ver servicio»); null en seco (la corrida se revierte)"
+                },
                 "router_origen": {
                   "type": "string"
                 },
                 "user_ppp": {
                   "type": "string"
+                },
+                "entrega": {
+                  "type": "string",
+                  "enum": [
+                    "acs",
+                    "visita"
+                  ],
+                  "description": "Cómo llega la clave al equipo: `acs` si la empresa tiene el ACS operativo con PPPoE por ACS; si no, `visita`"
                 },
                 "motivo": {
                   "type": "string"

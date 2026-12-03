@@ -1,3 +1,4 @@
+import { acsDeEmpresa } from '#integraciones/equipos/acs'
 import { randomUUID } from 'node:crypto'
 import { D, type Dec } from '#ledger/dinero'
 import db from '@adonisjs/lucid/services/db'
@@ -548,6 +549,20 @@ class Importador {
         await this.verificarEmpresas()
         await this.cuadrarDinero()
         await this.archivar()
+    }
+
+    #entrega: 'acs' | 'visita' | null = null
+
+    /**
+     * Cómo llega una clave PPPoE nueva al equipo (respuesta 2 del PM: router, luego ACS, luego visita):
+     * `acs` si la empresa tiene el ACS operativo con «PPPoE por ACS»; si no, `visita`.
+     */
+    async #entregaClave(): Promise<'acs' | 'visita'> {
+        if (this.#entrega === null) {
+            const acs = await acsDeEmpresa(this.empresa.id, this.trx)
+            this.#entrega = acs.operativo && acs.pppoePorAcs ? 'acs' : 'visita'
+        }
+        return this.#entrega
     }
 
     /** Fase en curso para `alAvanzar` y lo ya hecho de ella (ids del origen, sin repetir). */
@@ -1150,6 +1165,8 @@ class Importador {
                             servicio_origen: s.id,
                             router_origen: s.router_id,
                             user_ppp: s.user_ppp!,
+                            servicio_id: null,
+                            entrega: await this.#entregaClave(),
                             motivo:
                                 router?.estado === 'listo'
                                     ? 'el router no tiene su /ppp secret: ArgosIsp genera una clave nueva'
@@ -1177,7 +1194,10 @@ class Importador {
                 entidad_tipo: 'servicio',
                 entidad_id: creado.id,
             })
-            if (claveNueva) d.claves_nuevas.push(claveNueva)
+            // en seco la transacción se revierte: el id de ArgosIsp no existirá
+            if (claveNueva) {
+                d.claves_nuevas.push({ ...claveNueva, servicio_id: this.opciones.dryRun ? null : creado.id })
+            }
             this.#servicios.set(s.id, creado.id)
             this.#empresaServicio.set(creado.id, this.empresa.id)
             if (this.#plantilla !== null) this.#creadosConPlantilla.set(creado.id, s.id)

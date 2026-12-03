@@ -1,5 +1,6 @@
 import vine from '@vinejs/vine'
 import { reglasPaginacion } from '#shared/paginacion'
+import { fechaIso } from '#shared/validadores'
 import { ESTADOS_CORRIDA, ORIGENES_PANEL, TIPOS_ARCHIVO } from '#importacion/corridas'
 
 /** Validadores de importar desde el panel (A6, `contratos/importar-otros.md` §7). */
@@ -17,9 +18,7 @@ export const correrImportacionValidator = vine.compile(
     vine.object({
         origen: vine.enum(ORIGENES_PANEL),
         en_seco: vine.boolean().meta({ description: 'true = vista previa (no guarda nada)' }),
-        desde: vine
-            .date({ formats: ['YYYY-MM-DD'] })
-            .transform((d) => d.toISOString().slice(0, 10))
+        desde: fechaIso()
             .nullable()
             .optional()
             .meta({ description: 'WispHub: primer día de facturas; por defecto la instalación más antigua' }),

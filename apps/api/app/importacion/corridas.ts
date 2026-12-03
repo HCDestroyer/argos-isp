@@ -321,6 +321,8 @@ export interface VistaCorrida {
     iniciada_en: string | null
     terminada_en: string | null
     resultado: ResultadoPanel | null
+    /** solo WispHub: si la empresa tiene la clave de API guardada (nunca la clave); null en otros orígenes */
+    wisphub: { clave_guardada: boolean } | null
 }
 
 async function archivosDe(ids: number[]): Promise<Map<number, VistaArchivo>> {
@@ -329,7 +331,23 @@ async function archivosDe(ids: number[]): Promise<Map<number, VistaArchivo>> {
     return new Map(filas.map((f) => [Number(f.id), vistaArchivo(f)]))
 }
 
-export function vistaCorrida(f: FilaCorrida, archivos: Map<number, VistaArchivo>): VistaCorrida {
+/** Empresas (de las dadas) con la clave de API de WispHub guardada. */
+async function empresasConClaveWisphub(empresas: number[]): Promise<Set<number>> {
+    if (empresas.length === 0) return new Set()
+    const filas = (await db
+        .from('importacion.conexiones_origen')
+        .where('sistema', 'wisphub')
+        .whereIn('empresa_id', empresas)
+        .whereNotNull('api_key_cifrada')
+        .select('empresa_id')) as Array<{ empresa_id: number }>
+    return new Set(filas.map((f) => Number(f.empresa_id)))
+}
+
+export function vistaCorrida(
+    f: FilaCorrida,
+    archivos: Map<number, VistaArchivo>,
+    conClaveWisphub: Set<number> = new Set(),
+): VistaCorrida {
     return {
         id: Number(f.id),
         empresa_id: Number(f.empresa_id),
@@ -356,6 +374,8 @@ export function vistaCorrida(f: FilaCorrida, archivos: Map<number, VistaArchivo>
         iniciada_en: iso(f.iniciada_en),
         terminada_en: iso(f.terminada_en),
         resultado: f.reporte ? resultadoPanel(f.reporte) : null,
+        wisphub:
+            f.origen === 'wisphub' ? { clave_guardada: conClaveWisphub.has(Number(f.empresa_id)) } : null,
     }
 }
 
@@ -369,7 +389,8 @@ export async function verCorrida(
     const archivos = await archivosDe(
         [f.volcado_id, f.saldos_a_favor_id].filter((x): x is number => x !== null).map(Number),
     )
-    return { ...vistaCorrida(f, archivos), reporte: f.reporte }
+    const claves = await empresasConClaveWisphub(f.origen === 'wisphub' ? [Number(f.empresa_id)] : [])
+    return { ...vistaCorrida(f, archivos, claves), reporte: f.reporte }
 }
 
 /** Corridas de la empresa activa, la más nueva primero (sin el reporte completo). */
@@ -385,7 +406,10 @@ export async function listarCorridas(
         .filter((x): x is number => x !== null)
         .map(Number)
     const archivos = await archivosDe(ids)
-    return { data: pagina.data.map((f) => vistaCorrida(f, archivos)), nextCursor: pagina.nextCursor }
+    const claves = await empresasConClaveWisphub(
+        pagina.data.some((f) => f.origen === 'wisphub') ? [empresaId] : [],
+    )
+    return { data: pagina.data.map((f) => vistaCorrida(f, archivos, claves)), nextCursor: pagina.nextCursor }
 }
 
 /**

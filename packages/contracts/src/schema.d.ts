@@ -19921,6 +19921,10 @@ export interface components {
             terminada_en: string | null;
             /** @description Lo que pinta el panel del reporte; null hasta que termina */
             resultado: components["schemas"]["ResultadoImportacion"] | null;
+            /** @description Solo WispHub: si la empresa tiene la clave de API guardada (nunca la clave; también `tiene_clave` en GET /importacion/conexiones). null en otros orígenes */
+            wisphub: {
+                clave_guardada: boolean;
+            } | null;
         };
         CorridaImportacionDetalle: {
             id: number;
@@ -19964,6 +19968,10 @@ export interface components {
             terminada_en: string | null;
             /** @description Lo que pinta el panel del reporte; null hasta que termina */
             resultado: components["schemas"]["ResultadoImportacion"] | null;
+            /** @description Solo WispHub: si la empresa tiene la clave de API guardada (nunca la clave; también `tiene_clave` en GET /importacion/conexiones). null en otros orígenes */
+            wisphub: {
+                clave_guardada: boolean;
+            } | null;
             /** @description Reporte completo del importador (mismo JSON que `pnpm importar --reporte`) */
             reporte: {
                 [key: string]: unknown;
@@ -28687,8 +28695,15 @@ export interface components {
             /** @description Servicios con clave PPPoE nueva: llevarla al equipo por el ACS o en visita */
             claves_nuevas: {
                 servicio_origen: string;
+                /** @description El servicio en ArgosIsp («Ver servicio»); null en seco (la corrida se revierte) */
+                servicio_id: number | null;
                 router_origen: string;
                 user_ppp: string;
+                /**
+                 * @description Cómo llega la clave al equipo: `acs` si la empresa tiene el ACS operativo con PPPoE por ACS; si no, `visita`
+                 * @enum {string}
+                 */
+                entrega: "acs" | "visita";
                 motivo: string;
             }[];
             /** @description Servicios ya importados cuya clave se tomó del router */
@@ -52893,8 +52908,11 @@ export interface operations {
                     origen: "mikrowisp" | "smartisp" | "wisphub";
                     /** @description true = vista previa (no guarda nada) */
                     en_seco: boolean;
-                    /** @description WispHub: primer día de facturas; por defecto la instalación más antigua */
-                    desde?: null;
+                    /**
+                     * Format: date
+                     * @description WispHub: primer día de facturas; por defecto la instalación más antigua
+                     */
+                    desde?: string | null;
                     /** @description WispHub: inferir las redes con este prefijo (p. ej. 24); null = las de ArgosIsp (recomendado) */
                     inferir_redes?: number | null;
                     /** @description Importar igual aunque haya routers que dejarían servicios sin clave PPPoE (ArgosIsp genera claves nuevas). Desmarcada por defecto */

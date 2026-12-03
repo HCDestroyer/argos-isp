@@ -149,6 +149,11 @@ test.group('importacion · corridas desde el panel', (group) => {
             [['1', 'no_agregado', 1]],
         )
         assert.equal(v.resultado.sin_clave, 1)
+        assert.deepEqual(
+            v.resultado.claves_nuevas.map((x: any) => [x.servicio_origen, x.servicio_id, x.entrega]),
+            [['2', null, 'visita']],
+        )
+        assert.isNull(v.wisphub)
         assert.isArray(v.resultado.mismo_documento)
         assert.deepEqual(v.resultado.errores_csv, [])
         assert.notInclude(JSON.stringify(v), CIFRADA)
@@ -202,9 +207,34 @@ test.group('importacion · corridas desde el panel', (group) => {
         const routersDespues = (await db.from('network.routers').count('* as n').first()) as { n: string }
         assert.equal(routersDespues.n, routersAntes.n)
 
+        // «Importar igual» (aceptar_claves_nuevas): entra con clave nueva, su servicio y cómo llega al equipo.
+        // Las reales de esta prueba corren en un savepoint que se revierte (no ensucian las otras suites).
+        const trxAceptar = await db.transaction()
+        try {
+            const aceptada = await estado(
+                correr(client, {
+                    origen: 'smartisp',
+                    en_seco: false,
+                    volcado_id: archivo.id,
+                    aceptar_claves_nuevas: true,
+                }),
+                202,
+            )
+            assert.equal(await procesarCorrida(aceptada.body().id, { trx: trxAceptar }), 'terminada')
+            const va = await cuerpoDe(ver(client, aceptada.body().id), 200)
+            assert.lengthOf(va.resultado.claves_nuevas, 1)
+            const nueva = va.resultado.claves_nuevas[0]
+            assert.deepInclude(nueva, { servicio_origen: '2', entrega: 'visita' })
+            const servicio = await trxAceptar.from('core.servicios').where('id', nueva.servicio_id).first()
+            assert.equal(servicio?.user_ppp, nueva.user_ppp)
+        } finally {
+            await trxAceptar.rollback()
+        }
+
         // el administrador agrega el router (elige `api`) y vuelve a correr la real
         const falso = new RouterOSFalso()
         await falso.levantar()
+        const trx = await db.transaction()
         try {
             falso.tabla('/ppp/secret').push({ '.id': '*A1', name: 'si.llave', password: 'clave-real-llave' })
             const router = await new CrearRouter().execute(
@@ -217,12 +247,13 @@ test.group('importacion · corridas desde el panel', (group) => {
                     modo_seguridad: 'api',
                 },
                 contextoSistema('consola'),
+                { trx },
             )
             const otra = await estado(
                 correr(client, { origen: 'smartisp', en_seco: false, volcado_id: archivo.id }),
                 202,
             )
-            assert.equal(await procesarCorrida(otra.body().id), 'terminada')
+            assert.equal(await procesarCorrida(otra.body().id, { trx }), 'terminada')
             const v = await cuerpoDe(ver(client, otra.body().id), 200)
             assert.equal(v.reporte.modo, 'real')
             assert.deepEqual(
@@ -230,13 +261,13 @@ test.group('importacion · corridas desde el panel', (group) => {
                 [[router.id, 'listo', 0]],
             )
             assert.deepEqual(v.resultado.claves_nuevas, [])
-            const modo = (await db.from('network.routers').where('id', router.id).firstOrFail()) as {
+            const modo = (await trx.from('network.routers').where('id', router.id).firstOrFail()) as {
                 modo_seguridad: string
             }
             assert.equal(modo.modo_seguridad, 'api')
             assert.isTrue(falso.peticiones.every((p) => p.metodo === 'GET'))
             // quién importó: la persona del panel, por el worker
-            const creado = await db
+            const creado = await trx
                 .from('audit.acciones')
                 .where('request_id', v.reporte.request_id)
                 .where('accion', 'servicios.crear')
@@ -244,6 +275,7 @@ test.group('importacion · corridas desde el panel', (group) => {
             assert.equal(creado?.canal, 'worker')
             assert.isNotNull(creado?.actor_id)
         } finally {
+            await trx.rollback()
             await falso.cerrar()
         }
     })
@@ -410,6 +442,7 @@ test.group('importacion · corridas de WispHub desde el panel', (group) => {
         )
         assert.deepInclude(v, { desde: '2026-10-01', inferir_redes: 24, en_seco: true })
         assert.equal(v.saldos_a_favor.id, csv.id)
+        assert.deepEqual(v.wisphub, { clave_guardada: true })
         assert.deepEqual(
             v.resultado.errores_csv.map((e: any) => [e.linea, e.cliente_origen, e.aviso]),
             [[3, '999', false]],

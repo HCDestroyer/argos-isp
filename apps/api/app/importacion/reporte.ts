@@ -147,8 +147,12 @@ export interface ReporteImportacion {
         /** servicios con clave nueva generada: llevarla al equipo por el ACS o en visita */
         claves_nuevas: Array<{
             servicio_origen: string
+            /** el servicio en ArgosIsp (null en seco: la corrida se revierte) */
+            servicio_id: number | null
             router_origen: string
             user_ppp: string
+            /** cómo llega la clave al equipo: el ACS de la empresa (con PPPoE por ACS) o una visita */
+            entrega: 'acs' | 'visita'
             motivo: string
         }>
         /**
