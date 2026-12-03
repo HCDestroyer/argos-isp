@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.30.0](https://github.com/HCDestroyer/argos-isp/compare/v1.29.0...v1.30.0) (2026-12-03)
+
+
+### Funcionalidades
+
+* **billing:** acciones de la factura, anular con pagos, reasignar pagos, enviar y configuración de empresa ([#369](https://github.com/HCDestroyer/argos-isp/issues/369)) ([1757536](https://github.com/HCDestroyer/argos-isp/commit/1757536724c4a5d63f70ebf971d914d214f3295f))
+* **fiscal:** agente de retención del IVA con frase automática en el DTE ([#364](https://github.com/HCDestroyer/argos-isp/issues/364)) ([621af40](https://github.com/HCDestroyer/argos-isp/commit/621af40551e73749bb78d6dbea31c319c5843f91))
+* **integraciones:** huecos de A4 en «Traer configuración de SmartOLT» ([#370](https://github.com/HCDestroyer/argos-isp/issues/370)) ([80749bd](https://github.com/HCDestroyer/argos-isp/commit/80749bd70e9eadad8a431ed8d1da33ef5002d3d7))
+* **integraciones:** traer configuración de SmartOLT a Argos (API) ([#366](https://github.com/HCDestroyer/argos-isp/issues/366)) ([3a773cb](https://github.com/HCDestroyer/argos-isp/commit/3a773cb35a9d46cb14ebec51ad4fa010fce43f23))
+* **ledger:** B11 · caja sin factura, encargado de caja chica y resumen de recibos ([#359](https://github.com/HCDestroyer/argos-isp/issues/359)) ([9f37230](https://github.com/HCDestroyer/argos-isp/commit/9f37230feaae35be3e8a40709de4e3a430cd294c))
+* **web:** acciones de la factura, anular con pago, factura y promesa desde el servicio, empresa en un solo lugar ([#372](https://github.com/HCDestroyer/argos-isp/issues/372)) ([6ba9df2](https://github.com/HCDestroyer/argos-isp/commit/6ba9df2d3afb07e04eba514fe2c7cdb2dcd21d97))
+* **web:** asistente para traer configuración de SmartOLT ([#371](https://github.com/HCDestroyer/argos-isp/issues/371)) ([40f032a](https://github.com/HCDestroyer/argos-isp/commit/40f032a315fdf2707b229cef5cc75baba2d245a1))
+* **web:** B11 · caja sin factura, recibo de pago, reporte y ajustes de cajas ([#360](https://github.com/HCDestroyer/argos-isp/issues/360)) ([1b504ec](https://github.com/HCDestroyer/argos-isp/commit/1b504ec132e2003121754093909c094422377b22))
+* **web:** B11 · datos de los tableros de la caja sin factura y «Comprobante de cobro» ([#362](https://github.com/HCDestroyer/argos-isp/issues/362)) ([5ceacff](https://github.com/HCDestroyer/argos-isp/commit/5ceacff7ee3eaab6cb91077de6a6db36634a3c84))
+* **web:** sistema visual aprobado · paleta viva, pestañas, tarjetas y confirmaciones ([#367](https://github.com/HCDestroyer/argos-isp/issues/367)) ([0e3ed5e](https://github.com/HCDestroyer/argos-isp/commit/0e3ed5ee5bf123170873310ff89b48d308ea374b))
+
+
+### Correcciones
+
+* **core:** avisar con qué usuario se entra por autologin de Iris ([#368](https://github.com/HCDestroyer/argos-isp/issues/368)) ([2e3a3bb](https://github.com/HCDestroyer/argos-isp/commit/2e3a3bbe5c9ba62f8e027bb4acbef6a19ddb2e9a))
+
 ## [1.29.0](https://github.com/HCDestroyer/argos-isp/compare/v1.28.0...v1.29.0) (2026-11-29)
 
 
