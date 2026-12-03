@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { elegirEmpresa, entrar, ir, irAjuste, llenarFecha } from './ayudas'
+import { elegirEmpresa, entrar, esperarGuardado, guardarEnIsla, ir, irAjuste, llenarFecha } from './ayudas'
 
 /**
  * «Pendientes del backend» en el panel (tableros OperLogin, OperConfigRed, OperConfigCobro,
@@ -80,8 +80,8 @@ test('facturación y cobro: reglas por empresa, impresión por caja y bancos de 
     await expect(tope).toHaveValue('90')
     await tope.fill('45')
     await tope.blur()
-    await page.locator('[data-prueba="reglas-cobro-guardar"]').click()
-    await expect(aviso(page, 'Reglas de cobro guardadas')).toBeVisible()
+    await guardarEnIsla(page)
+    await esperarGuardado(page)
     await expect(page.locator('[data-prueba="reglas-cobro-pie"]')).toContainText('último cambio')
 
     // Sin pestañas entre ajustes: la lista de Ajustes (o «‹ Ajustes» en el teléfono) lleva a otro.

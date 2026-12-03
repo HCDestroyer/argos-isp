@@ -30,9 +30,6 @@ const estado = reactive<EntradaAjustesCobro>({ asientos_requieren_aprobacion: fa
 const enviando = ref(false)
 const problemaGuardar = ref<Problem | null>(null)
 
-const sinCambios = computed(() => ajustes.value === null
-    || (ajustes.value.asientos_requieren_aprobacion === estado.asientos_requieren_aprobacion && ajustes.value.pausa_tope_dias === estado.pausa_tope_dias))
-
 function rellenar(datos: AjustesCobro) {
     ajustes.value = datos
     estado.asientos_requieren_aprobacion = datos.asientos_requieren_aprobacion
@@ -54,23 +51,38 @@ async function cargar() {
     }
 }
 
-async function guardar(evento: FormSubmitEvent<SalidaAjustesCobro>) {
+async function enviar(datos: SalidaAjustesCobro): Promise<Problem | null> {
     if (!ajustes.value) {
-        return
+        return null
     }
     enviando.value = true
     problemaGuardar.value = null
-    const r = await useAjustesCobro().editar(ajustes.value.version, evento.data)
+    const r = await useAjustesCobro().editar(ajustes.value.version, datos)
     enviando.value = false
     if (!r.ok) {
         problemaGuardar.value = r.problema
         if (r.problema.status === 422) {
             formulario.value?.setErrors(erroresDeFormulario(r.problema))
         }
-        return
+        return r.problema
     }
     rellenar(r.data)
-    toast.add({ title: 'Reglas de cobro guardadas', description: `Para ${empresa.value?.nombre_comercial ?? 'la empresa activa'}.`, icon: 'i-lucide-circle-check', color: 'success' })
+    return null
+}
+
+/** Isla dinámica: cambios sin guardar, Guardar y Descartar (Enter en un campo también guarda). */
+const control = useCambiosFormulario<SalidaAjustesCobro>({
+    formulario: () => formulario.value,
+    cantidad: () => (editable.value && ajustes.value
+        ? [ajustes.value.asientos_requieren_aprobacion !== estado.asientos_requieren_aprobacion, ajustes.value.pausa_tope_dias !== estado.pausa_tope_dias].filter(Boolean).length
+        : 0),
+    enviar,
+    descartar: () => ajustes.value && rellenar(ajustes.value),
+    vigilar: () => estado,
+})
+
+function guardar(_evento: FormSubmitEvent<SalidaAjustesCobro>) {
+    void control.guardar()
 }
 
 /* Impresión por caja (decisión 20): cada caja recuerda su formato, en la API. */
@@ -225,6 +237,14 @@ onMounted(recargar)
                     v-else-if="problemaGuardar"
                     :problema="problemaGuardar"
                 />
+                <p
+                    class="py-3 text-sm text-muted"
+                    data-prueba="reglas-cobro-pie"
+                >
+                    De {{ empresa?.nombre_comercial ?? 'la empresa activa' }} · cada empresa tiene sus reglas<template v-if="ajustes.updated_at">
+                        · último cambio: {{ formatearFechaCorta(ajustes.updated_at) }}
+                    </template>
+                </p>
             </UForm>
 
             <div class="flex min-w-0 flex-col gap-4">
@@ -301,36 +321,5 @@ onMounted(recargar)
                 </ConfiguracionBloque>
             </div>
         </div>
-
-        <template
-            v-if="ajustes && !enTodas"
-            #pie
-        >
-            <span
-                class="me-auto text-sm text-muted"
-                data-prueba="reglas-cobro-pie"
-            >
-                De {{ empresa?.nombre_comercial ?? 'la empresa activa' }} · cada empresa tiene sus reglas<template v-if="ajustes.updated_at"> · último cambio: {{ formatearFechaCorta(ajustes.updated_at) }}</template>
-            </span>
-            <template v-if="editable">
-                <UButton
-                    label="Descartar"
-                    color="neutral"
-                    variant="ghost"
-                    :disabled="sinCambios || enviando"
-                    @click="ajustes && rellenar(ajustes)"
-                />
-                <UButton
-                    type="submit"
-                    :form="idFormulario"
-                    label="Guardar"
-                    icon="i-lucide-check"
-                    :loading="enviando"
-                    :disabled="sinCambios"
-                    class="glow-brand"
-                    data-prueba="reglas-cobro-guardar"
-                />
-            </template>
-        </template>
     </ConfiguracionMarco>
 </template>

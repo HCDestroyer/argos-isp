@@ -2,6 +2,7 @@
 import type { BreadcrumbItem } from '@nuxt/ui'
 
 const route = useRoute()
+const { teclaBuscar, textoBuscar } = useAtajos()
 
 /**
  * Estructura común de una página del panel (sistema visual Argos, `docs/sistema-visual.md`):
@@ -79,7 +80,7 @@ const migas = computed<BreadcrumbItem[]>(() => {
         :ui="{ body: 'panel-cuerpo' }"
     >
         <template #header>
-            <!-- Sin botón de menú: en el teléfono el menú se abre con «Más» de la isla de abajo (`PanelIslaMovil`). -->
+            <!-- Sin botón de menú: en el teléfono el menú se abre con «Más» de la isla de abajo (`PanelIsla`). -->
             <UDashboardNavbar
                 :toggle="false"
                 :ui="{
@@ -99,27 +100,42 @@ const migas = computed<BreadcrumbItem[]>(() => {
                         <LogoArgos class="size-8 shrink-0" />
                         <span class="text-base tracking-[-0.02em]">Argos<span class="text-primary">Isp</span></span>
                     </NuxtLink>
-                    <UDashboardSearchButton
-                        label="Buscar…"
-                        aria-label="Buscar sección (Ctrl+K)"
-                        variant="ghost"
-                        color="neutral"
-                        class="boton-flotante boton-pastilla hidden w-[14.375rem] font-medium text-dimmed lg:inline-flex"
-                        :ui="{ leadingIcon: 'size-4', trailing: 'ms-auto' }"
-                        data-prueba="buscar"
+                    <!-- Escritorio: «lo que haces» en una cápsula (Buscar, los 2 accesos y «Más»). -->
+                    <div
+                        class="capsula-encabezado max-lg:hidden"
+                        data-prueba="capsula-haces"
                     >
-                        <template #trailing>
-                            <span class="text-mini font-medium">Ctrl K</span>
-                        </template>
-                    </UDashboardSearchButton>
-                    <AccesosRapidosBarra class="max-lg:hidden" />
+                        <UDashboardSearchButton
+                            label="Buscar…"
+                            :aria-label="`Buscar sección (${textoBuscar})`"
+                            variant="ghost"
+                            color="neutral"
+                            class="boton-flotante boton-pastilla hidden w-[14.375rem] font-medium text-dimmed lg:inline-flex"
+                            :ui="{ leadingIcon: 'size-4', trailing: 'ms-auto' }"
+                            data-prueba="buscar"
+                        >
+                            <template #trailing>
+                                <span
+                                    class="text-mini font-medium"
+                                    data-prueba="buscar-atajo"
+                                >{{ teclaBuscar }} K</span>
+                            </template>
+                        </UDashboardSearchButton>
+                        <AccesosRapidosBarra class="max-lg:hidden" />
+                    </div>
                 </template>
 
                 <template #right>
-                    <CajaAccesoDirecto />
-                    <EstadoSistemaBoton />
-                    <AvisosBoton class="max-lg:hidden" />
-                    <MenuUsuario />
+                    <!-- «Lo que vigilas» en otra cápsula desde lg; en el teléfono, sueltos (`display: contents`). -->
+                    <div
+                        class="capsula-encabezado"
+                        data-prueba="capsula-vigilas"
+                    >
+                        <CajaAccesoDirecto />
+                        <EstadoSistemaBoton />
+                        <AvisosBoton class="max-lg:hidden" />
+                        <MenuUsuario />
+                    </div>
                 </template>
             </UDashboardNavbar>
         </template>

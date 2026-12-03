@@ -1,5 +1,10 @@
 """Genera el tablero `MarcoMovil.dc.html`: marco del panel en el teléfono (isla de navegación abajo,
-acción fija encima y menú «Más» a pantalla completa). Escribe en la carpeta del artifact."""
+acción fija encima y menú «Más» a pantalla completa). Escribe en la carpeta del artifact.
+
+Cápsula (aprobada por el PM el 3 dic 2026): la navegación y la acción fija son cápsulas flotantes
+centradas, sin barra de fondo. Con el estado `{"compacta":true}` (o la propiedad `compacta`) se ve
+compacta, como al bajar por el contenido: solo íconos y más baja. La isla dinámica de lo pendiente
+(cambios sin guardar, selección, cobro, proceso) va encima: tableros `IslaDinamica*`."""
 import os, sys
 
 DESTINO = sys.argv[1] if len(sys.argv) > 1 else 'MarcoMovil.dc.html'
@@ -104,7 +109,7 @@ def destino(clave, icono, texto, extra=''):
     return (f'<button class="dest {{{{c.{clave}}}}}" aria-label="{texto}" onClick="{{{{ir.{clave}}}}}">'
             f'<span style="position:relative;display:inline-flex">{svg(I[icono],22)}{extra}</span><span>{texto}</span></button>')
 
-ISLA = ('<nav class="isla" aria-label="Navegación del teléfono">'
+ISLA = ('<nav class="isla {{compacta}}" aria-label="Navegación del teléfono">'
         + destino('inicio', 'casa', 'Inicio')
         + destino('clientes', 'clientes', 'Clientes')
         + destino('cobrar', 'cobrar', 'Cobrar')
@@ -152,12 +157,14 @@ a{{color:#4338CA}}a:hover{{color:#3730A3}}
 .num{{font-variant-numeric:tabular-nums}}
 .campo{{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--tarjeta);border:1px solid var(--borde);color:var(--mu)}}
 .campo input{{flex:1;border:0;outline:0;background:transparent;font:inherit;font-size:14px;color:var(--texto)}}
-.isla{{position:absolute;left:12px;right:12px;bottom:12px;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:6px;border-radius:22px;background:var(--vidrio);backdrop-filter:blur(28px) saturate(150%);box-shadow:0 0 0 1px var(--borde),var(--sombra)}}
-.dest{{min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:0;border-radius:16px;background:transparent;color:var(--mu);font:600 11px/1 Inter,system-ui,sans-serif;cursor:pointer}}
+.isla{{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;z-index:30;display:flex;gap:2px;padding:6px;border-radius:999px;background:var(--vidrio);backdrop-filter:blur(28px) saturate(150%);box-shadow:0 0 0 1px var(--borde),var(--sombra);transition:padding .22s}}
+.dest{{width:64px;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:0;border-radius:999px;background:transparent;color:var(--mu);font:600 11px/1 Inter,system-ui,sans-serif;cursor:pointer;transition:width .22s,min-height .22s}}
+.dest>span:last-child{{max-height:12px;overflow:hidden;transition:max-height .18s,opacity .18s}}
+.isla.compacta{{padding:4px}}.isla.compacta .dest{{width:48px;min-height:44px;gap:0}}.isla.compacta .dest>span:last-child{{max-height:0;opacity:0}}
 .dest.on{{background:var(--activo-bg);color:var(--activo)}}
 .dest.ex{{color:var(--exito)}}.dest.ex.on{{background:var(--exito-bg)}}
 .pa{{position:absolute;top:-2px;right:-3px;width:8px;height:8px;border-radius:999px;background:#0891B2;border:2px solid var(--tarjeta)}}
-.barra{{position:absolute;left:12px;right:12px;bottom:100px;z-index:25;gap:8px;padding:8px;border-radius:22px;background:var(--vidrio);backdrop-filter:blur(28px) saturate(150%);box-shadow:0 0 0 1px var(--borde),0 14px 32px -18px rgba(30,27,75,.3)}}
+.barra{{position:absolute;left:12px;right:12px;bottom:100px;z-index:25;gap:8px;padding:6px;border-radius:999px;background:var(--vidrio);backdrop-filter:blur(28px) saturate(150%);box-shadow:0 0 0 1px var(--borde),0 14px 32px -18px rgba(30,27,75,.3)}}
 .pantalla-mas{{position:absolute;inset:0;z-index:40;flex-direction:column;background:var(--fondo)}}
 .mcab{{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:12px;font-size:14px;color:var(--texto);text-decoration:none}}
 .mcab.on{{background:var(--activo-bg);color:var(--activo)}}
@@ -180,10 +187,11 @@ a{{color:#4338CA}}a:hover{{color:#3730A3}}
 {MAS}
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{{"oscuro":{{"editor":"boolean","default":false}},"pantalla":{{"editor":"select","options":["inicio","clientes","ficha","mas"],"default":"inicio"}},"$preview":{{"width":390,"height":844}}}}'>
+<script type="text/x-dc" data-dc-script data-props='{{"oscuro":{{"editor":"boolean","default":false}},"compacta":{{"editor":"boolean","default":false}},"pantalla":{{"editor":"select","options":["inicio","clientes","ficha","mas"],"default":"inicio"}},"$preview":{{"width":390,"height":844}}}}'>
 class Component extends DCLogic {{
 renderVals() {{
-const p = (this.state && this.state.p) || this.props.pantalla || 'inicio';
+const pr = this.props || {{}};
+const p = (this.state && this.state.p) || pr.pantalla || 'inicio';
 const v = {{ inicio: 'none', clientes: 'none', ficha: 'none', mas: 'none' }};
 v[p === 'mas' ? 'mas' : p] = 'flex';
 if (p === 'mas') {{ v.inicio = 'flex'; }}
@@ -199,7 +207,9 @@ cobrar: () => this.setState({{ p: 'ficha' }}),
 avisos: () => this.setState({{ p: 'clientes' }}),
 mas: () => this.setState({{ p: 'mas' }}),
 }};
-return {{ v, c, ir, tema: this.props.oscuro ? 'osc' : '', cerrar: () => this.setState({{ p: 'inicio' }}) }};
+const compacta = (this.state && this.state.compacta) || pr.compacta ? 'compacta' : '';
+const tema = (this.state && this.state.tema) || (pr.oscuro ? 'osc' : '');
+return {{ v, c, ir, compacta, tema, cerrar: () => this.setState({{ p: 'inicio' }}) }};
 }}
 }}
 </script>
@@ -207,6 +217,7 @@ return {{ v, c, ir, tema: this.props.oscuro ? 'osc' : '', cerrar: () => this.set
 </html>
 '''
 
-with open(DESTINO, 'w') as archivo:
-    archivo.write(HTML)
-print('escrito', DESTINO, len(HTML))
+if __name__ == '__main__':
+    with open(DESTINO, 'w') as archivo:
+        archivo.write(HTML)
+    print('escrito', DESTINO, len(HTML))

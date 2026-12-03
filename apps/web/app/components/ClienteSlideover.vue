@@ -4,7 +4,8 @@ import type { Problem } from '@argosisp/contracts'
 /**
  * Alta (sin `cliente`) o edición de un cliente en un panel lateral, con el mismo formulario de
  * `/clientes/nuevo` y `/clientes/:id/editar`. Tras un 409 carga la versión actual y vuelve a montar
- * el formulario.
+ * el formulario. Al editar, guardar y descartar van en la isla dinámica al final del panel; al
+ * guardar el panel se cierra y la isla del layout dice «Guardado» con «Deshacer».
  */
 const props = withDefaults(defineProps<{
     cliente?: Cliente | null
@@ -72,6 +73,8 @@ function alGuardar(cliente: Cliente) {
                 v-else-if="abierto"
                 :key="generacion"
                 :cliente="actual"
+                isla-local
+                :al-deshacer="cliente => emit('guardado', cliente)"
                 @guardado="alGuardar"
                 @cancelar="abierto = false"
                 @recargar="recargar"

@@ -1,14 +1,19 @@
 <script setup lang="ts">
 /**
- * Navegación del teléfono (pedido del PM, como la barra del portal): una isla flotante abajo, a 12 px
- * de los bordes, con el radio y la sombra del menú lateral, y fuera del área segura del iPhone
- * (`env(safe-area-inset-bottom)`). Solo bajo `lg`: desde 1024 px manda el menú lateral.
+ * Navegación del teléfono (tablero `MarcoMovil`; cápsula aprobada por el PM el 3 dic 2026, antes
+ * `PanelIslaMovil`). Una cápsula flotante centrada, sin barra de fondo, que se compacta al bajar por
+ * el contenido y vuelve a crecer al subir (`useIslaCompacta`); con el ratón encima o el foco del
+ * teclado dentro se ve completa. Fuera del área segura del iPhone (`env(safe-area-inset-bottom)`).
+ * Solo bajo 1024 px: en escritorio manda el menú lateral.
  *
  * Lleva Inicio, los 2 primeros accesos rápidos del usuario (los mismos del encabezado de escritorio;
  * Cobrar en verde), Avisos con su punto y «Más», que abre el menú completo a pantalla completa con el
- * buscador. Todo según permisos: sin el permiso el destino no aparece (nunca deshabilitado). El
- * espacio que ocupa lo reserva `--ax-isla-reserva` (`main.css`), que usan el contenido, las barras de
- * acción (`PanelBarraAccion`, `FormularioAcciones`) y los avisos emergentes.
+ * buscador. La acción principal de la pantalla va en otra cápsula justo encima (`PanelBarraAccion`) y,
+ * cuando hay algo pendiente, la isla dinámica (`IslaDinamica`) encima de todo.
+ *
+ * Todo según permisos: sin el permiso el destino no aparece (nunca deshabilitado). El espacio que
+ * ocupa lo reserva `--ax-isla-reserva` (`main.css`), que usan el contenido, la acción fija y los
+ * avisos emergentes; no cambia al compactarse, así el contenido no salta mientras se desplaza.
  */
 const props = defineProps<{
     /** Ruta de Inicio del usuario (`rutaInicio`: el cajero entra a su caja). */
@@ -22,6 +27,10 @@ const route = useRoute()
 const { puede } = usePermisos()
 const { accesos } = useAccesosRapidos()
 const comprobantes = useComprobantes()
+const { compacta } = useIslaCompacta()
+
+/** Accesos que van en el encabezado de escritorio (`AccesosRapidosBarra`) y en la isla del teléfono. */
+const EN_ENCABEZADO = 2
 
 interface DestinoIsla {
     id: string
@@ -40,7 +49,7 @@ const avisos = computed(() => textoContador(comprobantes.contador.value))
 
 const destinos = computed<DestinoIsla[]>(() => [
     { id: 'inicio', etiqueta: 'Inicio', nombre: 'Inicio', icono: 'i-lucide-house', ruta: props.inicio },
-    ...accesos.value.slice(0, 2).map(seccion => ({
+    ...accesos.value.slice(0, EN_ENCABEZADO).map(seccion => ({
         id: seccion.id,
         etiqueta: seccion.etiqueta,
         nombre: seccion.etiqueta,
@@ -70,27 +79,36 @@ const activo = computed(() => {
     return destinos.value.find(destino => destino.id !== 'inicio' && enRuta(destino.ruta))?.id ?? null
 })
 
-const COLUMNAS: Record<number, string> = { 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5' }
-
 function claseDestino(destino: { id: string, exito?: boolean }): string {
-    const base = 'min-h-14 w-full flex-col justify-center gap-1 rounded-2xl px-1 py-1.5 text-mini leading-none font-semibold'
+    const base = 'isla-destino flex-col justify-center gap-1 rounded-full px-1 text-mini leading-none font-semibold'
     if (destino.exito) {
         return `${base} isla-exito ${activo.value === destino.id ? 'isla-exito-activo' : ''}`
     }
     return `${base} ${activo.value === destino.id ? 'isla-activo' : 'text-muted hover:text-highlighted'}`
 }
+
+/**
+ * Con el ratón encima, la isla se ve completa aunque esté compacta. Solo el ratón: en el teléfono el
+ * toque deja un «hover» pegado y la isla nunca volvería a compactarse.
+ */
+const encima = ref(false)
+function alEntrar(evento: PointerEvent) {
+    encima.value = evento.pointerType === 'mouse'
+}
+const claseCompacta = computed(() => ({ 'isla-compacta': compacta.value && !encima.value }))
 </script>
 
 <template>
     <nav
         aria-label="Navegación inferior"
-        class="isla-movil fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 lg:hidden"
+        class="isla-movil isla-capsula lg:hidden"
+        :class="claseCompacta"
+        :data-compacta="compacta ? 'si' : 'no'"
         data-prueba="isla-movil"
+        @pointerenter="alEntrar"
+        @pointerleave="encima = false"
     >
-        <ul
-            class="grid gap-0.5 p-1.5"
-            :class="COLUMNAS[destinos.length + 1] ?? 'grid-cols-5'"
-        >
+        <ul class="flex items-center gap-0.5">
             <li
                 v-for="destino in destinos"
                 :key="destino.id"
@@ -101,7 +119,7 @@ function claseDestino(destino: { id: string, exito?: boolean }): string {
                     color="secondary"
                     size="md"
                     class="w-full"
-                    :ui="{ base: 'top-2.5 right-[calc(50%-0.875rem)] ring-2 ring-(--ax-tarjeta)' }"
+                    :ui="{ base: 'top-2 right-[calc(50%-0.875rem)] ring-2 ring-(--ax-tarjeta)' }"
                 >
                     <UButton
                         :to="destino.ruta"
@@ -116,7 +134,7 @@ function claseDestino(destino: { id: string, exito?: boolean }): string {
                             :name="destino.icono"
                             class="size-[1.375rem] shrink-0"
                         />
-                        <span class="max-w-full truncate">{{ destino.etiqueta }}</span>
+                        <span class="isla-etiqueta max-w-full truncate">{{ destino.etiqueta }}</span>
                     </UButton>
                 </UChip>
             </li>
@@ -135,7 +153,7 @@ function claseDestino(destino: { id: string, exito?: boolean }): string {
                         name="i-lucide-layout-grid"
                         class="size-[1.375rem] shrink-0"
                     />
-                    <span>Más</span>
+                    <span class="isla-etiqueta">Más</span>
                 </UButton>
             </li>
         </ul>

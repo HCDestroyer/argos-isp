@@ -399,3 +399,18 @@ export async function llenarFecha(campo: Locator, fecha: string): Promise<void> 
 export async function escribirParaConfirmar(campo: Locator): Promise<void> {
     await campo.fill(await campo.getAttribute('placeholder') ?? '')
 }
+
+/** La isla dinámica (PM, 3 dic 2026): aparece solo con algo pendiente. */
+export function isla(page: Page): Locator {
+    return page.locator('[data-prueba="isla-dinamica"]').filter({ visible: true }).last()
+}
+
+/** «Guardar» de la isla (la del layout o la de un panel lateral abierto). */
+export async function guardarEnIsla(page: Page): Promise<void> {
+    await isla(page).locator('[data-prueba="isla-guardar"]').click()
+}
+
+/** La isla dice «Guardado» (con o sin «Deshacer») y luego se va sola. */
+export async function esperarGuardado(page: Page, texto: string | RegExp = 'Guardado'): Promise<void> {
+    await expect(page.locator('[data-prueba="isla-dinamica"][data-estado="aviso"]')).toContainText(texto)
+}

@@ -45,7 +45,7 @@ function alEditarCliente(actualizado: Cliente) {
     cliente.value = actualizado
     ediciones.value++
     void cargarZona(actualizado.zona_id)
-    toast.add({ title: 'Cambios guardados', description: actualizado.nombre, color: 'success', icon: 'i-lucide-circle-check' })
+    // «Guardado» (y «Deshacer») lo dice la isla dinámica.
 }
 
 /** Tras una promesa o un cobro: se vuelven a leer cuenta y servicios (el estado pudo cambiar). */

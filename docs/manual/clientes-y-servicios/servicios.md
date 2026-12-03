@@ -110,6 +110,7 @@ Si el servicio se cortó por falta de pago (no a mano), al registrar el pago se 
 - **Permiso:** `servicios.editar`
 - **Dónde:** botón «Editar» en la cabecera.
 - **Qué se cambia:** plan (solo los del mismo router), servidor PPPoE, IPv4 fija (cambiarla, o en PPPoE «Quitar IP fija (usar el pool)»), usuario y contraseña PPPoE, MAC, amarre IP-MAC, modo IPv6, DUID, prefijo delegado, precio especial, fecha de instalación, exclusión del firewall de corte, ubicación y contacto en sitio. Solo se guarda lo que cambiaste.
+- **Cómo se guarda:** al cambiar algo aparece al final del panel la isla «N cambios sin guardar» con **Guardar** y **Descartar**. Un cambio de red pide confirmar antes. Al guardar, el panel se cierra y la isla dice «Guardado»; si algo falla, dice por qué con **Reintentar** y tus cambios siguen en el panel.
 - **Qué pasa al cambiar el plan:** la velocidad nueva se aplica a la sesión del cliente, normalmente sin desconectarlo (en algunos routers el equipo se reconecta unos segundos). El precio nuevo rige en las facturas siguientes. Los adicionales incluidos se ajustan a los del plan nuevo; los de cortesía y los cobrados se conservan.
 - **Qué pasa al cambiar usuario o contraseña PPPoE:** el cliente se desconecta y vuelve a conectarse con los nuevos. Avísale antes, porque hay que cambiarlos también en su equipo.
 - **Qué pasa al cambiar la IP o el prefijo:** el cliente se reconecta para tomar la dirección nueva. El tramo anterior queda en el historial de asignaciones.

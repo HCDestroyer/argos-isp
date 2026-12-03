@@ -23,7 +23,7 @@ function publicarAltura(): void {
 <script setup lang="ts">
 /**
  * Acción principal fija de una pantalla en el teléfono (tablero `MarcoMovil`): una isla de vidrio
- * fija abajo, justo encima de la navegación del teléfono (`PanelIslaMovil`), sin taparla ni quedar
+ * fija abajo, justo encima de la navegación del teléfono (`PanelIsla`), sin taparla ni quedar
  * tapada (`--ax-isla-reserva`). El contenido gana el aire que ocupa la barra (su alto real, que esta
  * barra publica en `--ax-barra-accion`), así que se puede desplazar hasta el final sin que nada
  * quede debajo. Desde `lg` va en su lugar, dentro del flujo. Es el mismo patrón que
