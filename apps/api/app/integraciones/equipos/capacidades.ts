@@ -6,6 +6,7 @@ import { exigirServicio } from '#core/acceso_empresa'
 import { usuarioIris } from '#core/integraciones_iris'
 import { alcanceEmpresasDeUsuario } from '#core/alcance_empresas'
 import { gestionDe } from '#integraciones/equipos/configuracion'
+import { smartoltTr069DeEmpresa } from '#integraciones/equipos/tr069'
 import { contratoAdmite, leerFilaIris } from '#integraciones/iris/configuracion'
 import { esTokenIris } from '#integraciones/iris/atencion'
 import { avisoApagado, configPara, disponibilidad } from '#notify/configuracion'
@@ -19,7 +20,7 @@ import type { CanalNotificacion } from '#shared/eventos'
  * | Marca | Sale de | Controla |
  * | --- | --- | --- |
  * | `estado_equipo` | SmartOLT o GenieACS de la empresa, encendidos y probados | `GET /servicios/:id/equipo` |
- * | `wifi` | GenieACS de la empresa, encendido y probado (el Wi-Fi solo se cambia por TR-069) | `POST /servicios/:id/wifi` y el `wifi` de `aprovisionar` |
+ * | `wifi` | GenieACS de la empresa encendido y probado, **o** una instancia de SmartOLT operativa con TR-069 (§10.4: cada equipo usa su fuente) | `POST /servicios/:id/wifi` y el `wifi` de `aprovisionar` |
  * | `bienvenida` | aviso de bienvenida encendido en la empresa y al menos un canal con plantilla activa y configurado | `bienvenida_servicio` con `origen` (§6.2) y `…/bienvenida/reenviar` |
  * | `cobro_equipo` | el concepto con `codigo_sistema = 'instalacion'` de la empresa, activo (columna de A3) | las líneas de `cargo-unico` con ese concepto (nunca visita ni otros) |
  *
@@ -112,7 +113,8 @@ export async function marcasDeEmpresa(
     const gestion = await gestionDe(empresaId, cliente)
     return {
         estado_equipo: gestion.ftth || gestion.tr069,
-        wifi: gestion.tr069,
+        // §10.4: alguna fuente puede manejar el Wi-Fi de algún tipo de equipo (por servicio se decide después)
+        wifi: gestion.tr069 || (await smartoltTr069DeEmpresa(empresaId, cliente)),
         bienvenida: await bienvenidaDe(empresaId, cliente),
         cobro_equipo: await cobroEquipoDe(empresaId, cliente),
     }

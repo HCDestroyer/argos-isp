@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // SmartOLT simulado para pruebas (e2e del panel y pruebas manuales): imita las lecturas de
 // «SmartOLT API 1.0» (`https://www.smartolt.com/openapi.json`) que usa Argos para «Probar» y para
-// «Traer configuración de SmartOLT». Solo lectura, sin dependencias, sin estado entre peticiones.
+// «Traer configuración de SmartOLT», y las rutas del TR-069 integrado (Wi-Fi, equipos conectados,
+// historial, reinicio y restauración; contrato equipos-olt-acs §10). Sin dependencias. Lo único con
+// estado es el Wi-Fi de cada ONU (en memoria, por cuenta) y el tope de 5 cambios por ONU y hora.
 //
 //   node infra/smartolt-simulado/servidor.mjs            # http://127.0.0.1:4610 … :4617
 //   SMARTOLT_SIM_PUERTO=4700 SMARTOLT_SIM_CUENTAS=2 SMARTOLT_SIM_HOST=0.0.0.0 node …/servidor.mjs
@@ -47,9 +49,309 @@ export const CUENTA = {
 }
 
 const ok = (response, extra = {}) => ({ status: 200, cuerpo: { status: true, ...extra, response } })
+const error = (status, codigo, mensaje) => ({
+    status,
+    cuerpo: { status: false, error: mensaje, error_code: codigo },
+})
 
-/** Respuesta de una petición GET (ruta sin consulta) o null si la ruta no existe. */
-export function responder(ruta, consulta, token) {
+/**
+ * ONU por su id externo (cualquiera existe). El id elige el caso: con «sintr069», TR-069 apagado; con
+ * «sinconexion», TR-069 activo sin sesión en el ACS de SmartOLT; con «offline», fuera de línea; con
+ * «solo24», sin 5 GHz; con «noexiste», 400 `specify_valid_field`. Las demás: en línea, TR-069 activo
+ * con perfil integrado, Wi-Fi de 2.4 y 5 GHz.
+ */
+export function onuSimulada(externo) {
+    const tr069 = !externo.includes('sintr069')
+    return {
+        unique_external_id: externo,
+        sn: `HWTC${externo
+            .replace(/[^0-9A-Za-z]/g, '')
+            .slice(-8)
+            .toUpperCase()
+            .padStart(8, '0')}`,
+        olt_id: '1',
+        olt_name: 'OLT Centro',
+        board: '1',
+        port: '1',
+        onu: '7',
+        onu_type_name: 'HG8546M',
+        mode: 'Routing',
+        wan_mode: 'PPPoE',
+        mgmt_ip_mode: 'DHCP',
+        tr069: tr069 ? 'Enabled' : 'Disabled',
+        tr069_profile: tr069 ? 'SmartOLT' : null,
+        tr069_device_id: tr069 && !externo.includes('sinconexion') ? `00259E-HG8546M-${externo}` : null,
+        administrative_status: 'Enabled',
+        is_failed_resync_config: 0,
+        status: externo.includes('offline') ? 'Offline' : 'Online',
+        last_status_change: '2026-12-01 08:00:00',
+        signal: externo.includes('senalcritica') ? 'Critical' : 'Very good',
+        signal_1310: '-21.40',
+        signal_1490: '-19.80',
+        wifi_ports: [],
+    }
+}
+
+/** Estado de una cuenta: Wi-Fi de cada ONU y los cambios de la última hora. */
+export function crearEstado() {
+    return { wifi: new Map(), cambios: new Map() }
+}
+
+function wifiDe(estado, onu) {
+    if (!estado.wifi.has(onu.unique_external_id)) {
+        const redes = [
+            {
+                port: 'wifi_0/1',
+                band: '2.4GHz',
+                ssid: 'Casa',
+                password: null,
+                status: 'enabled',
+                auth: 'WPA2',
+            },
+        ]
+        if (!onu.unique_external_id.includes('solo24')) {
+            redes.push({
+                port: 'wifi_0/5',
+                band: '5GHz',
+                ssid: 'Casa_5G',
+                password: null,
+                status: 'enabled',
+                auth: 'WPA2',
+            })
+        }
+        estado.wifi.set(onu.unique_external_id, redes)
+    }
+    return estado.wifi.get(onu.unique_external_id)
+}
+
+const SSID_VALIDO = /^[A-Za-z0-9 `~!@#$%^*()_+={}\[\];:'"\\,<.>/?|-]{1,32}$/
+const CLAVE_VALIDA = /^[\x20-\x7e]{8,32}$/
+
+/** Rutas de una ONU (`/api/onu/<accion>/<id>`), con el estado de la cuenta. Null si no es de una ONU. */
+function responderOnu(ruta, consulta, metodo, form, estado) {
+    const m = /^\/api\/onu\/([a-z_]+)\/([^/]+)$/.exec(ruta)
+    if (!m) return null
+    const [, accion, crudo] = m
+    const externo = decodeURIComponent(crudo)
+    const onu = onuSimulada(externo)
+    const noExiste = externo.includes('noexiste')
+    const integrado = onu.tr069 === 'Enabled'
+    const sinTr069 = () =>
+        error(409, 'tr069_not_enabled_integrated', 'TR069 is not enabled or not integrated')
+    if (noExiste)
+        return error(400, 'specify_valid_field', 'Invalid parameters: Please specify a valid ONU external ID')
+    if (metodo === 'GET' && accion === 'get_onu_details') {
+        const redes = estado ? wifiDe(estado, onu) : []
+        return {
+            status: 200,
+            cuerpo: {
+                status: true,
+                onu_details: {
+                    ...onu,
+                    wifi_ports: redes.map((r) => ({
+                        port: r.port,
+                        band: r.band,
+                        ssid: r.ssid,
+                        reported_ssid: r.ssid,
+                    })),
+                },
+            },
+        }
+    }
+    if (metodo === 'GET' && accion === 'get_onu_status') {
+        return {
+            status: 200,
+            cuerpo: { status: true, onu_status: onu.status, last_status_change: onu.last_status_change },
+        }
+    }
+    if (metodo === 'GET' && accion === 'get_onu_signal') {
+        return {
+            status: 200,
+            cuerpo: {
+                status: true,
+                onu_signal: onu.signal,
+                onu_signal_value: '-19.80 dBm / -21.40 dBm',
+                onu_signal_1310: '-21.40 dBm',
+                onu_signal_1490: '-19.80 dBm',
+            },
+        }
+    }
+    if (metodo === 'GET' && accion === 'get_wifi_settings') {
+        if (!integrado) return sinTr069()
+        const vivo = consulta.get('live') === '1'
+        const leido = '2026-12-03 09:00:12'
+        return {
+            status: 200,
+            cuerpo: {
+                source: vivo && onu.status === 'Online' ? 'live' : 'cached',
+                read_at: leido,
+                pending: false,
+                ...(vivo && onu.status !== 'Online'
+                    ? { warning: 'The ONU is offline. The reply shows the last stored values.' }
+                    : {}),
+                wifi_settings: wifiDe(estado, onu).map((r, i) => ({
+                    port: r.port,
+                    band: r.band,
+                    primary: true,
+                    status: r.status,
+                    ssid: r.ssid,
+                    authentication_mode: r.auth,
+                    reported_ssid: r.ssid,
+                    ssid_reported_at: leido,
+                    ssid_source: 'smartolt',
+                    channel: i === 0 ? 6 : 36,
+                    channel_width: i === 0 ? '20MHz' : '80MHz',
+                })),
+                status: true,
+                response_code: 'success',
+            },
+        }
+    }
+    if (metodo === 'POST' && accion === 'set_wifi_settings') {
+        if (!integrado) return sinTr069()
+        if (!onu.tr069_device_id)
+            return error(
+                409,
+                'tr069_device_not_connected',
+                'The ONU is not responding to TR-069 ACS requests',
+            )
+        if (onu.status !== 'Online') return error(409, 'onu_offline', 'ONU offline')
+        const banda = String(form.get('band') ?? '')
+            .toLowerCase()
+            .replace(/\s|ghz/g, '')
+        if (!['2.4', '24', '5'].includes(banda)) {
+            return error(400, 'incorrect_band', "Invalid parameters: Allowed values for band are '2.4', '5'")
+        }
+        const ssid = (form.get('ssid') ?? '').trim()
+        const clave = (form.get('password') ?? '').trim()
+        if (!ssid && !clave)
+            return error(
+                400,
+                'nothing_to_change',
+                'Invalid parameters: Send a new SSID, a new password, or both.',
+            )
+        if (ssid && !SSID_VALIDO.test(ssid)) {
+            return error(400, 'invalid_ssid', 'Invalid parameters: The SSID must have 1 to 32 characters.')
+        }
+        if (clave && !CLAVE_VALIDA.test(clave)) {
+            return error(
+                400,
+                'invalid_password',
+                'Invalid parameters: Invalid password. Must be 8-32 printable ASCII characters',
+            )
+        }
+        const red = wifiDe(estado, onu).find((r) => r.band.startsWith(banda === '5' ? '5' : '2'))
+        if (!red)
+            return error(
+                400,
+                'wifi_band_not_found',
+                'Invalid parameters: This ONU has no WiFi SSID on the selected band.',
+            )
+        if ((!ssid || ssid === red.ssid) && (!clave || clave === red.password)) {
+            return ok(`WiFi settings already match for ONU with ONU external ID ${externo}`)
+        }
+        const hora = Date.now() - 3600_000
+        const previos = (estado.cambios.get(externo) ?? []).filter((t) => t > hora)
+        if (previos.length >= 5) {
+            return error(
+                429,
+                'wifi_settings_onu_limit',
+                'You can change the WiFi settings of this ONU 5 times per hour. Try again later.',
+            )
+        }
+        estado.cambios.set(externo, [...previos, Date.now()])
+        if (ssid) red.ssid = ssid
+        if (clave) red.password = clave
+        return ok(`WiFi settings changed on ${red.port} for ONU with ONU external ID ${externo}`)
+    }
+    if (metodo === 'GET' && accion === 'get_onu_router_hosts') {
+        if (!integrado || onu.status !== 'Online') {
+            return error(
+                400,
+                'tr069_unable_to_process_command',
+                'TR069 is not enabled or the device is offline',
+            )
+        }
+        return ok({
+            hostlist: {
+                1: {
+                    HostName: 'laptop',
+                    IPAddress: '192.168.100.10',
+                    MACAddress: 'AA:BB:CC:00:00:01',
+                    Active: '1',
+                    AddressSource: 'DHCP',
+                    Layer2Interface: 'SSID1',
+                    wifi_signal_dbm: -61,
+                },
+                2: {
+                    HostName: 'tv',
+                    IPAddress: '192.168.100.11',
+                    MACAddress: 'AA:BB:CC:00:00:02',
+                    Active: '1',
+                    AddressSource: 'DHCP',
+                    Layer2Interface: 'LAN1',
+                    wifi_signal_dbm: null,
+                },
+            },
+        })
+    }
+    if (metodo === 'GET' && accion === 'get_onu_status_history') {
+        const caidas = externo.includes('caidas') ? 4 : 0
+        return {
+            status: 200,
+            cuerpo: {
+                onu_external_id: externo,
+                from: '2026-12-02 09:00:00',
+                to: '2026-12-03 09:00:00',
+                timezone: 'America/Guatemala',
+                detail: 'transitions',
+                summary: {
+                    online_percent: caidas ? 97.5 : 100,
+                    known_seconds: 86400,
+                    seconds: {
+                        online: caidas ? 84240 : 86400,
+                        los: caidas ? 2160 : 0,
+                        power_fail: 0,
+                        offline: 0,
+                        login: 0,
+                        unknown: 0,
+                    },
+                    interruptions: caidas,
+                },
+                periods: [
+                    {
+                        status: 'online',
+                        from: '2026-12-02 09:00:00',
+                        to: '2026-12-03 09:00:00',
+                        seconds: 86400,
+                        cause: null,
+                    },
+                ],
+                status: true,
+                response_code: 'success',
+            },
+        }
+    }
+    if (metodo === 'POST' && accion === 'reboot') return ok('Device reboot command sent')
+    if (metodo === 'POST' && accion === 'restore_factory_defaults') {
+        estado?.wifi.delete(externo)
+        return ok('Restore ONU factory defaults command sent')
+    }
+    return null
+}
+
+/**
+ * Respuesta de una petición (ruta sin consulta) o null si la ruta no existe. `metodo`, `form` y `estado`
+ * (de `crearEstado()`) solo los usan las rutas de una ONU; sin `estado`, el Wi-Fi no se recuerda.
+ */
+export function responder(
+    ruta,
+    consulta,
+    token,
+    metodo = 'GET',
+    form = new URLSearchParams(),
+    estado = crearEstado(),
+) {
     if (!token) return { status: 401, cuerpo: { status: false, error: 'Missing X-Token' } }
     if (token.includes('403')) return { status: 403, cuerpo: { status: false, error: 'Invalid token' } }
     if (token.includes('429')) {
@@ -59,6 +361,9 @@ export function responder(ruta, consulta, token) {
             cuerpo: { status: false, error: 'Hourly API limit reached', retry_after: 600 },
         }
     }
+    const deOnu = responderOnu(ruta, consulta, metodo, form, estado)
+    if (deOnu) return deOnu
+    if (metodo !== 'GET') return { status: 405, cuerpo: { status: false, error: 'Solo lectura' } }
     const olt = (prefijo) =>
         ruta.startsWith(prefijo) ? decodeURIComponent(ruta.slice(prefijo.length)) : null
     const existe = (id) => CUENTA.olts.some((o) => o.id === id)
@@ -104,21 +409,26 @@ export function responder(ruta, consulta, token) {
     return null
 }
 
-function atender(req, res) {
-    const url = new URL(req.url ?? '/', 'http://simulado')
-    let r
-    if (url.pathname === '/__salud') r = { status: 200, cuerpo: { ok: true, simulador: 'smartolt' } }
-    else if (req.method !== 'GET') r = { status: 405, cuerpo: { status: false, error: 'Solo lectura' } }
-    else {
-        const token = String(req.headers['x-token'] ?? '').trim()
-        r = responder(url.pathname, url.searchParams, token) ?? {
-            status: 404,
-            cuerpo: { status: false, error: 'Not found' },
+function atender(estado, req, res) {
+    const partes = []
+    req.on('data', (c) => partes.push(c))
+    req.on('end', () => {
+        const url = new URL(req.url ?? '/', 'http://simulado')
+        let r
+        if (url.pathname === '/__salud') r = { status: 200, cuerpo: { ok: true, simulador: 'smartolt' } }
+        else if (req.method !== 'GET' && req.method !== 'POST') {
+            r = { status: 405, cuerpo: { status: false, error: 'Método no permitido' } }
+        } else {
+            const token = String(req.headers['x-token'] ?? '').trim()
+            const form = new URLSearchParams(Buffer.concat(partes).toString('utf8'))
+            r = responder(url.pathname, url.searchParams, token, req.method, form, estado) ?? {
+                status: 404,
+                cuerpo: { status: false, error: 'Not found' },
+            }
         }
-    }
-    res.writeHead(r.status, { 'content-type': 'application/json', ...(r.cabeceras ?? {}) })
-    res.end(JSON.stringify(r.cuerpo))
-    req.resume()
+        res.writeHead(r.status, { 'content-type': 'application/json', ...(r.cabeceras ?? {}) })
+        res.end(JSON.stringify(r.cuerpo))
+    })
 }
 
 /**
@@ -129,7 +439,8 @@ export async function iniciarSimulador({ puerto = 4610, cuentas = 8, host = '127
     const servidores = []
     const urls = []
     for (let i = 0; i < cuentas; i++) {
-        const s = createServer(atender)
+        const estado = crearEstado()
+        const s = createServer((req, res) => atender(estado, req, res))
         await new Promise((ok, mal) => {
             s.once('error', mal)
             s.listen(puerto === 0 ? 0 : puerto + i, host, () => ok(undefined))

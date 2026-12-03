@@ -96,13 +96,14 @@ export interface GestionEmpresa {
  * Qué gestiona Argos en una empresa (§4.1):
  * - `ftth`: al menos una instancia de SmartOLT **operativa** (suya o compartida);
  * - `tr069`: el ACS de la empresa encendido y probado;
- * - `wireless`: `ftth || tr069` (P2 sigue abierta: se conserva el valor de antes).
+ * - `wireless`: siempre `true` (P2, PM 3 dic 2026): un CPE sin TR-069 solo necesita IP y activación; los
+ *   pasos que piden gestión salen `no_aplica` (un Iris anterior a 0.9.0 no tiene `aprovisionar`).
  */
 export async function gestionDe(
     empresaId: number | null,
     cliente: QueryClientContract = db.connection(),
 ): Promise<GestionEmpresa> {
-    if (empresaId === null) return { ftth: false, wireless: false, tr069: false }
+    if (empresaId === null) return { ftth: false, wireless: true, tr069: false }
     const instancias = await instanciasDeEmpresa(empresaId, cliente)
     const acs = await acsDeEmpresa(empresaId, cliente)
     return gestionCon(instancias, acs)
@@ -111,5 +112,5 @@ export async function gestionDe(
 export function gestionCon(instancias: InstanciaSmartOlt[], acs: AcsEmpresa): GestionEmpresa {
     const ftth = instancias.some((i) => i.operativa)
     const tr069 = acs.operativo
-    return { ftth, tr069, wireless: ftth || tr069 }
+    return { ftth, tr069, wireless: true }
 }

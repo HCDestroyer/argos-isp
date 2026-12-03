@@ -40,6 +40,10 @@ export const aprovisionarValidator = vine.compile(
             .object({
                 ap: textoCorto(100).nullable().optional(),
                 sector: textoCorto(100).nullable().optional(),
+                antena_id: idEntidad().nullable().optional().meta({
+                    description:
+                        'Reservado (P2, PM 3 dic 2026): la antena del catálogo de A1 de la que cuelga el servicio. Hoy se guarda en el pedido sin validar',
+                }),
             })
             .nullable()
             .optional(),
@@ -130,7 +134,20 @@ const perfilesInstancia = () =>
             vine.object({
                 smartolt_olt_id: vine.string().trim().minLength(1).maxLength(50),
                 plan_id: idEntidad().nullable().optional(),
-                authorization_preset_id: vine.number().withoutDecimals().min(1),
+                authorization_preset_id: vine.number().withoutDecimals().min(1).optional().meta({
+                    description:
+                        'Número del preset (compatibilidad). Manda este o `authorization_preset_nombre`',
+                }),
+                authorization_preset_nombre: vine
+                    .string()
+                    .trim()
+                    .minLength(1)
+                    .maxLength(200)
+                    .optional()
+                    .meta({
+                        description:
+                            'P4: nombre del preset en SmartOLT (de `GET …/olts/:olt_id/perfiles`); Argos lo busca en esa OLT y guarda número y nombre',
+                    }),
                 pon_type: vine
                     .enum(['gpon', 'epon'] as const)
                     .nullable()
@@ -163,6 +180,10 @@ export const crearInstanciaSmartOltValidator = vine.compile(
             .meta({ description: 'Empresa dueña (sin `compartida`); por defecto la activa' }),
         activo: vine.boolean().optional(),
         nota: vine.string().trim().maxLength(1000).nullable().optional(),
+        tr069: vine.boolean().optional().meta({
+            description:
+                'La cuenta usa el servidor TR-069 integrado de SmartOLT: Argos lee el Wi-Fi y el diagnóstico de sus ONU por SmartOLT (contrato equipos-olt-acs §10)',
+        }),
     }),
 )
 
@@ -179,6 +200,10 @@ export const editarInstanciaSmartOltValidator = vine.compile(
             .meta({ description: 'Omitido: se conserva. Nunca vuelve' }),
         activo: vine.boolean().optional(),
         nota: vine.string().trim().maxLength(1000).nullable().optional(),
+        tr069: vine.boolean().optional().meta({
+            description:
+                'La cuenta usa el servidor TR-069 integrado de SmartOLT: Argos lee el Wi-Fi y el diagnóstico de sus ONU por SmartOLT (contrato equipos-olt-acs §10)',
+        }),
         token_restringido: vine.boolean().optional().meta({
             description:
                 'El token tiene restricciones de zona o VLAN en SmartOLT: la lectura de «Traer configuración» lo avisa',
@@ -298,3 +323,36 @@ export const volverASugerirValidator = vine.compile(
 )
 
 export const listarTraidasValidator = vine.compile(vine.object({ ...reglasPaginacion }))
+
+// ── TR-069 de SmartOLT y acciones sobre el equipo desde el panel (contrato equipos-olt-acs §10.5) ──
+
+/** `GET /servicios/:id/equipo/tr069`. */
+export const diagnosticoTr069Validator = vine.compile(
+    vine.object({
+        vivo: vine.boolean().optional().meta({
+            description:
+                'Leer el Wi-Fi de la ONU ahora (`live=1` en SmartOLT: una por ONU cada 60 s); sin él, lo que SmartOLT guardó (lo lee cada hora)',
+        }),
+    }),
+)
+
+/** `POST /servicios/:id/equipo/wifi`. */
+export const cambiarWifiEquipoValidator = vine.compile(
+    vine.object({
+        banda: vine.enum(['2.4', '5', 'ambas'] as const).meta({
+            description:
+                'Banda cuyo SSID principal cambia (SmartOLT); `ambas` = 2.4 y 5 GHz. Por el ACS no aplica',
+        }),
+        ssid: ssid(),
+        clave: clave(),
+    }),
+)
+
+/** `POST /servicios/:id/equipo/restaurar`. */
+export const restaurarEquipoValidator = vine.compile(
+    vine.object({
+        confirmar: vine
+            .boolean()
+            .meta({ description: '`true`: restaurar de fábrica borra la configuración de la ONU' }),
+    }),
+)

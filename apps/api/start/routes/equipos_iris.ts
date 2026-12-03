@@ -21,6 +21,7 @@ import {
     objeto,
     texto,
     booleano,
+    entero,
 } from '#shared/openapi/esquemas'
 import { NoEncontrado, Problema } from '#shared/errores'
 import { exigirAccesoEmpresa, exigirEmpresaActivaDelContexto } from '#shared/empresa_activa'
@@ -49,6 +50,12 @@ import { exigeCapacidades, exigirCapacidad, exigirServicioIris } from '#integrac
 import { esTokenIris } from '#integraciones/iris/atencion'
 import ReenviarBienvenida from '#notify/actions/reenviar_bienvenida'
 import { cortesManualesDe } from '#integraciones/equipos/cortes_manuales'
+import { diagnosticoTr069, hostsDelEquipo } from '#integraciones/equipos/tr069'
+import { presetsDeOlt } from '#integraciones/equipos/smartolt_configuracion'
+import CambiarWifiEquipo from '#integraciones/equipos/actions/cambiar_wifi_equipo'
+import ReiniciarEquipo from '#integraciones/equipos/actions/reiniciar_equipo'
+import RestaurarEquipo from '#integraciones/equipos/actions/restaurar_equipo'
+import { exigirBajoLimite, claveLimite } from '#core/limite_ventana'
 
 /** Respaldo del corte de cable avisado a Iris (lote T3a, contrato Iris 0.15.0 §13.2). */
 const CorteManual = definirEsquema(
@@ -213,11 +220,18 @@ const OltSmartOlt = definirEsquema(
             },
             olt: nulable(objeto({ id: idEsquema, nombre: texto })),
             perfiles: lista(
-                objeto({
-                    plan_id: nulable(idEsquema),
-                    authorization_preset_id: { type: 'integer' },
-                    pon_type: enumerado(['gpon', 'epon']),
-                }),
+                objeto(
+                    {
+                        plan_id: nulable(idEsquema),
+                        authorization_preset_id: { type: 'integer' },
+                        authorization_preset_nombre: {
+                            ...nulable(texto),
+                            description: 'P4: nombre del preset en SmartOLT si se eligió por nombre',
+                        },
+                        pon_type: enumerado(['gpon', 'epon']),
+                    },
+                    ['authorization_preset_nombre'],
+                ),
             ),
         },
         ['subscription_expired'],
@@ -247,10 +261,15 @@ const InstanciaSmartOlt = definirEsquema(
                 ...booleano,
                 description: 'Marcado a mano: el token tiene restricciones de zona o VLAN en SmartOLT',
             },
+            tr069: {
+                ...booleano,
+                description:
+                    'La cuenta usa el TR-069 integrado de SmartOLT (Wi-Fi y diagnóstico de sus ONU por SmartOLT)',
+            },
             version: { type: 'integer' },
             olts: lista(OltSmartOlt),
         },
-        ['token_restringido'],
+        ['token_restringido', 'tr069'],
     ),
 )
 
@@ -267,52 +286,327 @@ const PruebaInstanciaSmartOlt = definirEsquema(
 
 const GestionEquipo = definirEsquema(
     'GestionEquipo',
+    objeto(
+        {
+            servicio_id: idEsquema,
+            empresa_id: idEsquema,
+            smartolt: objeto({
+                disponible: booleano,
+                origen: enumerado(['guardada', 'olt', 'unica', 'sin_buscar', 'ninguna']),
+                instancia: nulable(
+                    objeto({
+                        id: idEsquema,
+                        nombre: texto,
+                        url: texto,
+                        operativa: booleano,
+                        compartida: booleano,
+                    }),
+                ),
+                cuentas: lista(objeto({ id: idEsquema, nombre: texto })),
+                olt_argos: nulable(objeto({ id: idEsquema, nombre: texto })),
+                olt_smartolt: nulable(
+                    objeto({ id: idEsquema, smartolt_olt_id: texto, nombre: nulable(texto) }),
+                ),
+                puerto_pon: nulable(texto),
+                perfil: nulable(
+                    objeto({
+                        authorization_preset_id: { type: 'integer' },
+                        pon_type: enumerado(['gpon', 'epon']),
+                    }),
+                ),
+            }),
+            acs: objeto({
+                configurado: booleano,
+                activo: booleano,
+                operativo: booleano,
+                pppoe_por_acs: booleano,
+            }),
+            equipo: nulable(
+                objeto({
+                    tipo: enumerado(['ont', 'cpe_wireless', 'router_tr069']),
+                    serie: nulable(texto),
+                    mac: nulable(texto),
+                    modelo: nulable(texto),
+                    onu_external_id: nulable(texto),
+                    en_acs: booleano,
+                }),
+            ),
+            fuente: {
+                ...nulable(enumerado(['smartolt_tr069', 'acs', 'smartolt_omci'])),
+                description:
+                    'De dónde salen el Wi-Fi y el diagnóstico de este equipo (contrato equipos-olt-acs §10.2): ONU con el TR-069 ' +
+                    'de SmartOLT, el ACS de la empresa, o una ONU sin TR-069 (estado, señal y reinicio por la OLT). Con lo último leído',
+            },
+            tr069: objeto({
+                smartolt: { ...booleano, description: 'La cuenta de SmartOLT del equipo usa su TR-069' },
+                estado_onu: nulable(enumerado(['activo', 'sin_conexion', 'apagado', 'no_integrado'])),
+                leido_en: nulable(instante),
+            }),
+        },
+        // siempre vienen; opcionales en el esquema para no romper los fixtures del panel hasta que A4 los sume
+        ['fuente', 'tr069'],
+    ),
+)
+
+const RedWifi = definirEsquema(
+    'RedWifi',
+    objeto({
+        puerto: texto,
+        banda: enumerado(['2.4', '5']),
+        principal: booleano,
+        habilitada: booleano,
+        ssid: nulable(texto),
+        ssid_origen: nulable(enumerado(['smartolt', 'onu'])),
+        ssid_reportado: nulable(texto),
+        ssid_reportado_en: { ...nulable(texto), description: 'Hora de la cuenta de SmartOLT, sin zona' },
+        canal: nulable(entero),
+        ancho_canal: nulable(texto),
+        seguridad: nulable(texto),
+    }),
+)
+
+const DiagnosticoTr069 = definirEsquema(
+    'DiagnosticoTr069',
     objeto({
         servicio_id: idEsquema,
-        empresa_id: idEsquema,
-        smartolt: objeto({
-            disponible: booleano,
-            origen: enumerado(['guardada', 'olt', 'unica', 'sin_buscar', 'ninguna']),
-            instancia: nulable(
-                objeto({
-                    id: idEsquema,
-                    nombre: texto,
-                    url: texto,
-                    operativa: booleano,
-                    compartida: booleano,
-                }),
-            ),
-            cuentas: lista(objeto({ id: idEsquema, nombre: texto })),
-            olt_argos: nulable(objeto({ id: idEsquema, nombre: texto })),
-            olt_smartolt: nulable(objeto({ id: idEsquema, smartolt_olt_id: texto, nombre: nulable(texto) })),
-            puerto_pon: nulable(texto),
-            perfil: nulable(
-                objeto({
-                    authorization_preset_id: { type: 'integer' },
-                    pon_type: enumerado(['gpon', 'epon']),
-                }),
-            ),
-        }),
-        acs: objeto({
-            configurado: booleano,
-            activo: booleano,
-            operativo: booleano,
-            pppoe_por_acs: booleano,
-        }),
-        equipo: nulable(
+        fuente: nulable(enumerado(['smartolt_tr069', 'acs', 'smartolt_omci'])),
+        instancia: nulable(objeto({ id: idEsquema, nombre: texto, tr069: booleano })),
+        onu: nulable(
             objeto({
-                tipo: enumerado(['ont', 'cpe_wireless', 'router_tr069']),
-                serie: nulable(texto),
-                mac: nulable(texto),
-                modelo: nulable(texto),
-                onu_external_id: nulable(texto),
-                en_acs: booleano,
+                onu_external_id: texto,
+                estado: {
+                    ...nulable(texto),
+                    description: '`Online`, `LOS`, `Power fail` u `Offline` (SmartOLT)',
+                },
+                senal: { ...nulable(texto), description: '`Very good`, `Warning` o `Critical` (SmartOLT)' },
+                tr069: nulable(enumerado(['activo', 'sin_conexion', 'apagado', 'no_integrado'])),
+                perfil_tr069: nulable(texto),
+                wan: nulable(texto),
+            }),
+        ),
+        wifi: nulable(
+            objeto({
+                lectura: enumerado(['live', 'cached']),
+                leido_en: { ...nulable(texto), description: 'Hora de la cuenta de SmartOLT, sin zona' },
+                pendiente: nulable(booleano),
+                aviso: nulable(texto),
+                redes: lista(RedWifi),
+            }),
+        ),
+        historial: nulable(
+            objeto({
+                porcentaje_en_linea: nulable({ type: 'number' }),
+                interrupciones: entero,
+                segundos: { type: 'object', additionalProperties: { type: 'integer' } },
+                periodos: lista(
+                    objeto({
+                        estado: texto,
+                        desde: nulable(texto),
+                        hasta: nulable(texto),
+                        segundos: entero,
+                        causa: nulable(texto),
+                    }),
+                ),
+            }),
+        ),
+        problemas: lista(
+            objeto({
+                codigo: texto,
+                severidad: enumerado(['critico', 'aviso', 'info']),
+                mensaje: texto,
+            }),
+        ),
+        leido_en: instante,
+    }),
+)
+
+const HostEquipo = definirEsquema(
+    'HostEquipo',
+    objeto({
+        nombre: nulable(texto),
+        ip: nulable(texto),
+        mac: nulable(texto),
+        activo: nulable(booleano),
+        interfaz: nulable(texto),
+        origen_direccion: nulable(texto),
+        senal_wifi_dbm: nulable(entero),
+    }),
+)
+
+const WifiEquipoCambiado = definirEsquema(
+    'WifiEquipoCambiado',
+    objeto({
+        fuente: enumerado(['smartolt_tr069', 'acs', 'smartolt_omci']),
+        puertos: lista(texto),
+        sin_cambios: booleano,
+        aviso: nulable(texto),
+    }),
+)
+
+const AccionEquipo = definirEsquema(
+    'AccionEquipo',
+    objeto({
+        accion: enumerado(['reiniciar', 'restaurar']),
+        encolada: booleano,
+        mensaje: nulable(texto),
+    }),
+)
+
+const PresetsOlt = definirEsquema(
+    'PresetsOltSmartOlt',
+    objeto({
+        olt: objeto({ id: idEsquema, smartolt_olt_id: texto, nombre: nulable(texto) }),
+        habilitados: {
+            ...booleano,
+            description: 'false si la cuenta no tiene perfiles de autorización habilitados en SmartOLT',
+        },
+        data: lista(
+            objeto({
+                id: entero,
+                nombre: texto,
+                por_defecto: booleano,
+                pon_type: enumerado(['gpon', 'epon']),
+                vlan: nulable(entero),
+                zona: nulable(texto),
+                bajada: { ...nulable(texto), description: 'Nombre del perfil de velocidad de bajada' },
+                subida: { ...nulable(texto), description: 'Nombre del perfil de velocidad de subida' },
             }),
         ),
     }),
 )
 
+/** Solo el panel: el token de Iris usa sus rutas del contrato (§12). */
+function soloPanel(ctx: HttpContext) {
+    if (esTokenIris(ctx)) {
+        throw new Problema(403, 'solo_panel', 'Solo para el panel', 'Esta ruta es del panel de Argos')
+    }
+}
+
+/** Segundos entre dos lecturas en vivo de los equipos conectados de un servicio (SmartOLT pide no repetir). */
+const HOSTS_CADA_S = 60
+
 const rutas: Ruta[] = [
+    definirRuta({
+        metodo: 'get',
+        ruta: '/servicios/:id/equipo/tr069',
+        operacion: 'serviciosDiagnosticoTr069',
+        resumen: 'Wi-Fi y problemas del equipo por su fuente (TR-069 de SmartOLT o ACS)',
+        descripcion:
+            'Contrato equipos-olt-acs §10.5. Fuente por equipo: ONU con el TR-069 de SmartOLT activo → `smartolt_tr069`; si no, ' +
+            'el ACS si lo conoce; si no, `smartolt_omci`. Con una ONU llama a SmartOLT (`get_onu_details`; con TR-069 activo ' +
+            'además `get_wifi_settings` y `get_onu_status_history`), cada llamada en `audit.red`. `vivo=true` lee el Wi-Fi de ' +
+            'la ONU ahora (SmartOLT: una por ONU cada 60 s). Nunca la clave Wi-Fi. `problemas` los deriva Argos de lo que da ' +
+            'SmartOLT. Sin equipo gestionado: `409 equipo_sin_gestion`. Solo el panel (token de Iris: 403).',
+        etiqueta: 'servicios',
+        permiso: 'servicios.ver_equipo',
+        query: v.diagnosticoTr069Validator,
+        respuesta: { status: 200, descripcion: 'Diagnóstico del equipo', esquema: DiagnosticoTr069 },
+        handler: async (ctx, { params, query }) => {
+            soloPanel(ctx)
+            const id = Number(params.id)
+            const empresaId = await exigirServicioIris(ctx, id, false)
+            return diagnosticoTr069(id, empresaId, { vivo: query.vivo === true })
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/servicios/:id/equipo/hosts',
+        operacion: 'serviciosHostsEquipo',
+        resumen: 'Equipos conectados a la ONU, en vivo por el TR-069 de SmartOLT (diagnóstico)',
+        descripcion:
+            '`get_onu_router_hosts` de SmartOLT: solo con la ONU en `smartolt_tr069` y TR-069 activo (si no, `409 ' +
+            'equipo_sin_gestion` o `409 equipo_fuera_de_linea`). SmartOLT pide usarlo solo para diagnosticar una ONU: una ' +
+            'lectura por servicio cada 60 s (`429 lectura_reciente`) y una a la vez en la cuenta (`409 equipo_ocupado`).',
+        etiqueta: 'servicios',
+        permiso: 'servicios.ver_equipo',
+        respuesta: {
+            status: 200,
+            descripcion: 'Equipos conectados',
+            esquema: objeto({ data: lista(HostEquipo) }),
+        },
+        handler: async (ctx, { params }) => {
+            soloPanel(ctx)
+            const id = Number(params.id)
+            const empresaId = await exigirServicioIris(ctx, id, false)
+            await exigirBajoLimite(
+                [{ clave: claveLimite('equipo_hosts', id), tope: 1, ventanaS: HOSTS_CADA_S }],
+                {
+                    codigo: 'lectura_reciente',
+                    titulo: 'Lectura reciente',
+                    detalle: `Los equipos conectados se leen una vez cada ${HOSTS_CADA_S} s por servicio`,
+                },
+                ctx,
+            )
+            return { data: await hostsDelEquipo(id, empresaId) }
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/servicios/:id/equipo/wifi',
+        operacion: 'serviciosCambiarWifiEquipo',
+        resumen: 'Cambiar el SSID o la clave del Wi-Fi del equipo desde el panel (TR-069 de SmartOLT o ACS)',
+        descripcion:
+            'En el acto, por la fuente del equipo (§10.2). SmartOLT: SSID principal de la banda (o de las dos), la ONU en ' +
+            'línea y ligada a su ACS (`409 equipo_fuera_de_linea`), 5 cambios por ONU y hora (`429 ' +
+            'demasiados_cambios_wifi`), SSID sin tildes ni «&» y clave de 8 a 32 (`422 wifi_invalido`). El 200 dice que ' +
+            'SmartOLT lo mandó a la ONU, no que ya lo aplicó. ACS: SSID 1 por `setParameterValues`. Sin fuente: `409 ' +
+            'equipo_sin_gestion`. La clave nunca vuelve ni se audita. Emite `equipo.accion_realizada`. Solo el panel.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.cambiar_wifi_equipo',
+        cuerpo: v.cambiarWifiEquipoValidator,
+        idempotente: true,
+        respuesta: { status: 200, descripcion: 'Wi-Fi cambiado', esquema: WifiEquipoCambiado },
+        handler: async (ctx, { params, cuerpo }) => {
+            soloPanel(ctx)
+            const id = Number(params.id)
+            await exigirServicio(ctx, id)
+            return new CambiarWifiEquipo().execute({ ...cuerpo, servicio_id: id }, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/servicios/:id/equipo/reiniciar',
+        operacion: 'serviciosReiniciarEquipo',
+        resumen: 'Reiniciar la ONU del servicio por SmartOLT',
+        descripcion:
+            '`POST /api/onu/reboot` de SmartOLT (por la OLT; no necesita TR-069). Solo ONU de una instancia operativa (si ' +
+            'no, `409 equipo_sin_gestion`). `encolada: true` si SmartOLT la puso detrás de otras acciones de la ONU. El ' +
+            'reinicio por TR-069 solo existe en la web de SmartOLT. Emite `equipo.accion_realizada`. Solo el panel.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.reiniciar_equipo',
+        idempotente: true,
+        respuesta: { status: 200, descripcion: 'Reinicio enviado', esquema: AccionEquipo },
+        handler: async (ctx, { params }) => {
+            soloPanel(ctx)
+            const id = Number(params.id)
+            await exigirServicio(ctx, id)
+            return new ReiniciarEquipo().execute({ servicio_id: id }, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/servicios/:id/equipo/restaurar',
+        operacion: 'serviciosRestaurarEquipo',
+        resumen: 'Restaurar la ONU del servicio a valores de fábrica por SmartOLT',
+        descripcion:
+            '`POST /api/onu/restore_factory_defaults` de SmartOLT (por la OLT). Borra lo configurado dentro de la ONU. ' +
+            'Exige `confirmar: true` (`422 confirmacion_requerida`). Solo ONU de una instancia operativa. Emite ' +
+            '`equipo.accion_realizada`. Solo el panel.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.restaurar_equipo',
+        cuerpo: v.restaurarEquipoValidator,
+        idempotente: true,
+        respuesta: { status: 200, descripcion: 'Restauración enviada', esquema: AccionEquipo },
+        handler: async (ctx, { params, cuerpo }) => {
+            soloPanel(ctx)
+            const id = Number(params.id)
+            await exigirServicio(ctx, id)
+            return new RestaurarEquipo().execute(
+                { servicio_id: id, confirmar: cuerpo.confirmar },
+                ctx.contextoAccion(),
+            )
+        },
+    }),
     definirRuta({
         metodo: 'get',
         ruta: '/servicios/:id/equipo/gestion',
@@ -422,6 +716,24 @@ const rutas: Ruta[] = [
         respuesta: { status: 200, descripcion: 'Resultado de la prueba', esquema: PruebaInstanciaSmartOlt },
         handler: async (ctx, { params }) =>
             new ProbarInstanciaSmartOlt().execute({ id: Number(params.id) }, ctx.contextoAccion()),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/integraciones/smartolt/instancias/:id/olts/:olt_id/perfiles',
+        operacion: 'smartoltPerfilesOlt',
+        resumen:
+            'Perfiles de autorización (presets) de una OLT, leídos de SmartOLT para elegirlos por nombre (P4)',
+        descripcion:
+            '`GET /api/onu/get_authorization_presets?olt_id=` de SmartOLT: una llamada a pedido, en el presupuesto de la ' +
+            'cuenta (contrato equipos-olt-acs §10.7), sin guardar nada. `olt_id` es el id de Argos de la OLT de SmartOLT ' +
+            '(`OltSmartOlt.id`). Con el nombre elegido, `PUT …/instancias/:id` acepta `perfiles[].authorization_preset_nombre`. ' +
+            '`habilitados: false` si la cuenta no tiene presets. Errores de SmartOLT: `429 smartolt_limite`, `403 ' +
+            'smartolt_acceso_negado`, `502 smartolt_no_responde`.',
+        etiqueta: 'integraciones',
+        permiso: 'smartolt.ver',
+        respuesta: { status: 200, descripcion: 'Perfiles de la OLT', esquema: PresetsOlt },
+        handler: async (ctx, { params }) =>
+            presetsDeOlt(ctx.contextoAccion(), Number(params.id), Number(params.olt_id)),
     }),
     definirRuta({
         metodo: 'post',
