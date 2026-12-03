@@ -1,5 +1,9 @@
+import { createHash } from 'node:crypto'
+import logger from '@adonisjs/core/services/logger'
 import { ErrorEquipos, llamar, type RespuestaEquipos } from '#integraciones/equipos/http'
 import type { ConfigSmartOlt } from '#integraciones/equipos/configuracion'
+import { claveLimite, contarEnVentana } from '#core/limite_ventana'
+import { redis } from '#shared/redis'
 
 /**
  * Adaptador de la API REST de SmartOLT. Cada ruta sale de la especificación oficial
@@ -15,11 +19,23 @@ import type { ConfigSmartOlt } from '#integraciones/equipos/configuracion'
  * | Autorizar con un perfil (preset) | `POST /api/onu/authorize_onu` |
  * | Estado en vivo (A33) | `GET /api/onu/get_onu_status/{onu_external_id}` |
  * | Señal (A33) | `GET /api/onu/get_onu_signal/{onu_external_id}` |
- * | Modelo y SSID (A33) | `GET /api/onu/get_onu_details/{onu_external_id}` |
+ * | Modelo y SSID (A33); ¿TR-069 activo? (`tr069`, `tr069_profile`, `tr069_device_id`) | `GET /api/onu/get_onu_details/{onu_external_id}` |
+ * | Wi-Fi por TR-069 (SSID, banda, canal, ancho; nunca la clave) | `GET /api/onu/get_wifi_settings/{onu_external_id}[?live=1]` |
+ * | Cambiar SSID o clave del SSID principal de una banda | `POST /api/onu/set_wifi_settings/{onu_external_id}` |
+ * | Equipos conectados a la ONU (en vivo, uno a la vez) | `GET /api/onu/get_onu_router_hosts/{onu_external_id}` |
+ * | Historial de estado (24 h, de la base de SmartOLT) | `GET /api/onu/get_onu_status_history/{onu_external_id}` |
+ * | Reiniciar / restaurar de fábrica (por la OLT) | `POST /api/onu/reboot/{id}` / `POST /api/onu/restore_factory_defaults/{id}` |
  *
  * SmartOLT pide no usar las lecturas de una ONU en sondeos: Argos solo lee a pedido (A33, con la
  * lectura de menos de 60 s guardada) y al aprovisionar. Límite documentado: 1000 llamadas por hora y
  * 15 por segundo (429 con `retry_after`).
+ *
+ * **Presupuesto por cuenta** (`presupuesto()`): antes de cada llamada se cuenta en Redis por cuenta
+ * (la URL) y por hora; pasado `SMARTOLT_PRESUPUESTO_HORA` (900 por defecto, por debajo de las 1,000 de
+ * SmartOLT) Argos no llama y responde como un 429 propio (`presupuesto_argos`). Si SmartOLT responde
+ * 429, la cuenta queda frenada los `retry_after` segundos que pide (`freno_smartolt`): ninguna copia
+ * de la API ni del worker llama mientras tanto (regla 14). Si Redis no responde, se llama igual (se
+ * deja el error en el log): el límite de SmartOLT sigue protegiendo.
  */
 
 /** El id externo de la ONU que pone Argos: solo alfanumérico (lo exige SmartOLT). */
@@ -52,6 +68,64 @@ export class ErrorSmartOlt extends Error {
     }
 }
 
+/** Llamadas por hora y cuenta que Argos se permite (por debajo de las 1,000 de SmartOLT). */
+export function presupuestoHora(): number {
+    const n = Number(process.env.SMARTOLT_PRESUPUESTO_HORA ?? 900)
+    return Number.isFinite(n) && n > 0 ? n : 900
+}
+
+function claveCuenta(config: ConfigSmartOlt): string {
+    return createHash('sha256').update(config.url.toLowerCase()).digest('hex').slice(0, 20)
+}
+
+/** Cuenta la llamada en el presupuesto de la cuenta o lanza un 429 propio sin llamar. */
+async function presupuesto(config: ConfigSmartOlt): Promise<void> {
+    const cuenta = claveCuenta(config)
+    let freno: number | null = null
+    let r: { cuenta: number; reiniciaEnS: number } | null = null
+    try {
+        const pttl = await redis().pttl(claveLimite('smartolt', cuenta, 'freno'))
+        freno = pttl > 0 ? Math.ceil(pttl / 1000) : null
+        if (freno === null) r = await contarEnVentana(claveLimite('smartolt', cuenta, 'hora'), 3600)
+    } catch (error) {
+        logger.warn({ err: error }, 'smartolt: no se pudo contar el presupuesto en Redis; se llama igual')
+        return
+    }
+    if (freno !== null) {
+        throw new ErrorSmartOlt(
+            'SmartOLT pidió esperar antes de volver a llamar a esta cuenta',
+            'freno_smartolt',
+            429,
+            freno,
+        )
+    }
+    const tope = presupuestoHora()
+    if (r && r.cuenta > tope) {
+        throw new ErrorSmartOlt(
+            `Argos ya usó su presupuesto de ${tope} llamadas por hora a esta cuenta de SmartOLT`,
+            'presupuesto_argos',
+            429,
+            r.reiniciaEnS,
+        )
+    }
+}
+
+/** Borra presupuestos y frenos de todas las cuentas (pruebas y soporte: «volver a intentar ya»). */
+export async function limpiarPresupuestos(): Promise<void> {
+    const claves = await redis().keys(claveLimite('smartolt', '*'))
+    if (claves.length > 0) await redis().del(...claves)
+}
+
+/** SmartOLT respondió 429: la cuenta queda frenada lo que pidió (sin pasar de una hora). */
+async function frenar(config: ConfigSmartOlt, segundos: number | null): Promise<void> {
+    const s = Math.min(3600, Math.max(1, segundos ?? 60))
+    try {
+        await redis().set(claveLimite('smartolt', claveCuenta(config), 'freno'), '1', 'PX', s * 1000)
+    } catch (error) {
+        logger.warn({ err: error }, 'smartolt: no se pudo guardar el freno en Redis')
+    }
+}
+
 async function pedir(
     config: ConfigSmartOlt,
     metodo: 'GET' | 'POST',
@@ -63,6 +137,7 @@ async function pedir(
         reintentos?: number
     } = {},
 ): Promise<RespuestaSmartOlt> {
+    await presupuesto(config)
     let r: RespuestaEquipos<RespuestaSmartOlt>
     try {
         r = await llamar<RespuestaSmartOlt>({
@@ -91,6 +166,11 @@ async function pedir(
             const espera = Number(d.retry_after)
             const texto =
                 d.error ?? (typeof d.response === 'string' && d.response ? d.response : null) ?? null
+            const codigo = d.error_code ?? (typeof d.response_code === 'string' ? d.response_code : null)
+            // el límite de la cuenta (no el de una ruta o una ONU): se frena toda la cuenta
+            if (error.status === 429 && (codigo === 'rate_limit_exceeded' || !d.error_code)) {
+                await frenar(config, Number.isFinite(espera) && espera > 0 ? Math.ceil(espera) : null)
+            }
             throw new ErrorSmartOlt(
                 texto ? `SmartOLT: ${texto}` : error.message,
                 d.error_code ?? (typeof d.response_code === 'string' ? d.response_code : null),
@@ -314,9 +394,20 @@ export interface DetalleOnu {
     olt_id: string | null
     onu_type_name: string | null
     tr069: string | null
+    /** nombre del perfil TR-069 de la ONU (`tr069_profile`) */
+    tr069_profile: string | null
+    /** se llena cuando la ONU ya se conectó al TR-069 de SmartOLT (`tr069_device_id`) */
+    tr069_device_id: string | null
     wifi_ssid: string | null
     status: string | null
     last_status_change: string | null
+    /** `Critical`, `Warning`, `Very good` (lo guardado por SmartOLT, sin ir a la OLT) */
+    signal: string | null
+    wan_mode: string | null
+    mgmt_ip_mode: string | null
+    administrative_status: string | null
+    /** la última resincronización de configuración falló (`is_failed_resync_config`) */
+    resync_fallido: boolean
 }
 
 function detalleDe(o: Record<string, unknown>): DetalleOnu {
@@ -329,9 +420,16 @@ function detalleDe(o: Record<string, unknown>): DetalleOnu {
         olt_id: o.olt_id === undefined || o.olt_id === null ? null : String(o.olt_id),
         onu_type_name: typeof o.onu_type_name === 'string' ? o.onu_type_name : null,
         tr069: typeof o.tr069 === 'string' ? o.tr069 : null,
+        tr069_profile: textoONulo(o.tr069_profile),
+        tr069_device_id: textoONulo(o.tr069_device_id),
         wifi_ssid: typeof ssid === 'string' ? ssid : null,
         status: typeof o.status === 'string' ? o.status : null,
         last_status_change: typeof o.last_status_change === 'string' ? o.last_status_change : null,
+        signal: textoONulo(o.signal),
+        wan_mode: textoONulo(o.wan_mode),
+        mgmt_ip_mode: textoONulo(o.mgmt_ip_mode),
+        administrative_status: textoONulo(o.administrative_status),
+        resync_fallido: o.is_failed_resync_config === 1 || o.is_failed_resync_config === true,
     }
 }
 
@@ -449,4 +547,275 @@ export function instanteSmartOlt(valor: string | null): string | null {
     if (!valor || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(valor)) return null
     const d = new Date(`${valor.replace(' ', 'T')}Z`)
     return Number.isNaN(d.getTime()) ? null : d.toISOString()
+}
+
+// ── TR-069 integrado de SmartOLT (decisión del PM, 3 dic 2026; contrato §10) ─────────────────────
+//
+// Sección «TR-069: change settings inside the ONU» de la especificación: con un perfil TR-069 **de
+// SmartOLT** (integrado) en la ONU, la API lee y cambia el Wi-Fi, lista los equipos conectados y pone
+// el WAN o la clave web. Firmware, port forwarding, DHCP de la LAN, firewall, prueba de velocidad y el
+// reinicio o la restauración **por TR-069** solo están en la web de SmartOLT (no en la API).
+
+/** Estado TR-069 de una ONU según SmartOLT. `no_integrado` solo se sabe por un 409 de una llamada TR-069. */
+export type EstadoTr069 = 'activo' | 'sin_conexion' | 'apagado' | 'no_integrado'
+
+/**
+ * De `get_onu_details`: `tr069 = Enabled` y `tr069_device_id` lleno → `activo`; `Enabled` sin device
+ * (la ONU aún no se conectó al ACS de SmartOLT) → `sin_conexion`; si no, `apagado`. Los detalles no
+ * dicen si el perfil es integrado o de un ACS externo: eso lo dice el 409 `tr069_not_enabled_integrated`.
+ */
+export function estadoTr069(d: DetalleOnu): EstadoTr069 {
+    if ((d.tr069 ?? '').toLowerCase() !== 'enabled') return 'apagado'
+    return d.tr069_device_id ? 'activo' : 'sin_conexion'
+}
+
+/** Códigos de SmartOLT de las llamadas TR-069 que dicen que la ONU no usa el TR-069 integrado. */
+export const CODIGOS_NO_INTEGRADO = ['tr069_not_enabled_integrated', 'tr069_not_enabled_on_onu']
+
+export interface RedWifi {
+    puerto: string
+    banda: '2.4' | '5'
+    principal: boolean
+    habilitada: boolean
+    ssid: string | null
+    ssid_origen: 'smartolt' | 'onu' | null
+    ssid_reportado: string | null
+    /** hora de la cuenta de SmartOLT, sin zona (como la da SmartOLT) */
+    ssid_reportado_en: string | null
+    canal: number | null
+    ancho_canal: string | null
+    seguridad: string | null
+}
+
+export interface AjustesWifi {
+    /** `live`: leído de la ONU en esta llamada; `cached`: lo que SmartOLT guardó (lo lee cada hora) */
+    lectura: 'live' | 'cached'
+    /** hora de la cuenta de SmartOLT, sin zona */
+    leido_en: string | null
+    /** un cambio hecho por SmartOLT aún no llega a la ONU (null: no se pudo saber) */
+    pendiente: boolean | null
+    /** por qué no se leyó en vivo (límite, ONU apagada, sin respuesta, cambio pendiente) */
+    aviso: string | null
+    redes: RedWifi[]
+}
+
+const numeroONulo = (v: unknown) => {
+    const n = Number(v)
+    return v === null || v === undefined || v === '' || !Number.isFinite(n) ? null : n
+}
+
+/**
+ * `GET /api/onu/get_wifi_settings/{id}` (nunca trae la clave). Sin `vivo` responde lo guardado en
+ * SmartOLT (no toca la ONU); con `vivo` pide `live=1`: una por ONU cada 60 s y 60 por minuto en la
+ * cuenta (si no, SmartOLT responde lo guardado con `warning`). Sin reintentos.
+ */
+export async function ajustesWifi(
+    config: ConfigSmartOlt,
+    externo: string,
+    servicioId: number,
+    vivo = false,
+): Promise<AjustesWifi> {
+    const d = await pedir(
+        config,
+        'GET',
+        `/api/onu/get_wifi_settings/${encodeURIComponent(externo)}${vivo ? '?live=1' : ''}`,
+        { servicioId, reintentos: 0, timeoutMs: vivo ? 30_000 : TIMEOUT_LECTURA_MS },
+    )
+    const redes = listaDe(d.wifi_settings).map((w) => {
+        const banda = String(w.band ?? '').startsWith('5') ? '5' : '2.4'
+        const origen = w.ssid_source === 'smartolt' || w.ssid_source === 'onu' ? w.ssid_source : null
+        return {
+            puerto: String(w.port ?? ''),
+            banda,
+            principal: w.primary === true,
+            habilitada: w.status === 'enabled',
+            ssid: textoONulo(w.ssid),
+            ssid_origen: origen,
+            ssid_reportado: textoONulo(w.reported_ssid),
+            ssid_reportado_en: textoONulo(w.ssid_reported_at),
+            canal: numeroONulo(w.channel),
+            ancho_canal: textoONulo(w.channel_width),
+            seguridad: textoONulo(w.authentication_mode),
+        } satisfies RedWifi
+    })
+    return {
+        lectura: d.source === 'live' ? 'live' : 'cached',
+        leido_en: textoONulo(d.read_at),
+        pendiente: typeof d.pending === 'boolean' ? d.pending : null,
+        aviso: textoONulo(d.warning),
+        redes,
+    }
+}
+
+export interface ResultadoCambioWifi {
+    /** puertos que cambiaron (`wifi_0/1, wifi_0/5`); vacío si ya tenían esos valores */
+    puertos: string[]
+    sin_cambios: boolean
+    aviso: string | null
+}
+
+/**
+ * `POST /api/onu/set_wifi_settings/{id}`: cambia el SSID, la clave o los dos del SSID **principal**
+ * de una banda. SmartOLT exige TR-069 integrado, la ONU ligada a su ACS y en línea; 5 cambios por ONU
+ * y hora (429 `wifi_settings_onu_limit`). Un 200 no confirma que la ONU lo aplicó (lo aplica en
+ * segundos). Sin reintentos: lo decide quien llama según el `error_code`.
+ */
+export async function cambiarWifi(
+    config: ConfigSmartOlt,
+    externo: string,
+    cambio: { banda: '2.4' | '5'; ssid?: string | null; clave?: string | null },
+    servicioId: number,
+): Promise<ResultadoCambioWifi> {
+    const form: Record<string, string> = { band: cambio.banda }
+    if (cambio.ssid) form.ssid = cambio.ssid
+    if (cambio.clave) form.password = cambio.clave
+    const d = await pedir(config, 'POST', `/api/onu/set_wifi_settings/${encodeURIComponent(externo)}`, {
+        form,
+        servicioId,
+        reintentos: 0,
+        timeoutMs: 30_000,
+    })
+    const texto = typeof d.response === 'string' ? d.response : ''
+    const m = /changed on (.+?) for ONU/i.exec(texto)
+    return {
+        puertos: m ? m[1]!.split(',').map((p) => p.trim()) : [],
+        sin_cambios: /already match/i.test(texto),
+        aviso: textoONulo(d.warning),
+    }
+}
+
+/**
+ * SSID de 1 a 32 (letras sin tilde, dígitos, espacio y los símbolos que acepta SmartOLT; sin `&`) y
+ * clave de 8 a 32 ASCII imprimible: las reglas de `set_wifi_settings`, más estrictas que las de Argos.
+ */
+export function wifiValidoSmartOlt(wifi: { ssid?: string | null; clave?: string | null }): {
+    ssid: boolean
+    clave: boolean
+} {
+    const ssidOk =
+        !wifi.ssid ||
+        (/^[A-Za-z0-9 `~!@#$%^*()_+={}\[\];:'"\\,<.>/?|-]{1,32}$/.test(wifi.ssid) && wifi.ssid.trim() !== '')
+    const claveOk = !wifi.clave || /^[\x20-\x7e]{8,32}$/.test(wifi.clave)
+    return { ssid: ssidOk, clave: claveOk }
+}
+
+export interface HostLan {
+    nombre: string | null
+    ip: string | null
+    mac: string | null
+    activo: boolean | null
+    interfaz: string | null
+    origen_direccion: string | null
+    /** señal Wi-Fi del equipo en dBm; null por cable o si la ONU no la da */
+    senal_wifi_dbm: number | null
+}
+
+/**
+ * `GET /api/onu/get_onu_router_hosts/{id}`: los equipos que ve el router de la ONU, leídos en vivo por
+ * TR-069. Solo para diagnóstico de una ONU (SmartOLT pide no usarlo en sondeos ni al abrir pantallas);
+ * una llamada a la vez en la cuenta (429 `already_a_request_in_progress`). Sin reintentos.
+ */
+export async function hostsRouter(
+    config: ConfigSmartOlt,
+    externo: string,
+    servicioId: number,
+): Promise<HostLan[]> {
+    const d = await pedir(config, 'GET', `/api/onu/get_onu_router_hosts/${encodeURIComponent(externo)}`, {
+        servicioId,
+        reintentos: 0,
+        timeoutMs: 45_000,
+    })
+    const r = d.response && typeof d.response === 'object' ? (d.response as Record<string, unknown>) : {}
+    const lista = r.hostlist && typeof r.hostlist === 'object' ? Object.values(r.hostlist) : []
+    return (lista as Array<Record<string, unknown>>).map((h) => ({
+        nombre: textoONulo(h.HostName),
+        ip: textoONulo(h.IPAddress),
+        mac: textoONulo(h.MACAddress),
+        activo:
+            h.Active === undefined || h.Active === null
+                ? null
+                : h.Active === true ||
+                  h.Active === 1 ||
+                  String(h.Active).toLowerCase() === 'true' ||
+                  h.Active === '1',
+        interfaz: textoONulo(h.Layer2Interface ?? h.InterfaceType),
+        origen_direccion: textoONulo(h.AddressSource),
+        senal_wifi_dbm: numeroONulo(h.wifi_signal_dbm),
+    }))
+}
+
+export interface HistorialEstado {
+    porcentaje_en_linea: number | null
+    interrupciones: number
+    segundos: Record<string, number>
+    periodos: Array<{
+        estado: string
+        desde: string | null
+        hasta: string | null
+        segundos: number
+        causa: string | null
+    }>
+}
+
+/**
+ * `GET /api/onu/get_onu_status_history/{id}` de las últimas 24 h: sale de la base de SmartOLT, no
+ * manda comandos a la OLT. Cuánto estuvo en línea, LOS, sin energía o apagada, y cuántas caídas.
+ */
+export async function historialEstado(
+    config: ConfigSmartOlt,
+    externo: string,
+    servicioId: number,
+): Promise<HistorialEstado> {
+    const d = await pedir(config, 'GET', `/api/onu/get_onu_status_history/${encodeURIComponent(externo)}`, {
+        servicioId,
+        reintentos: 0,
+    })
+    const resumen = (d.summary && typeof d.summary === 'object' ? d.summary : {}) as Record<string, unknown>
+    const seg = (resumen.seconds && typeof resumen.seconds === 'object' ? resumen.seconds : {}) as Record<
+        string,
+        unknown
+    >
+    return {
+        porcentaje_en_linea: numeroONulo(resumen.online_percent),
+        interrupciones: numeroONulo(resumen.interruptions) ?? 0,
+        segundos: Object.fromEntries(Object.entries(seg).map(([k, v]) => [k, numeroONulo(v) ?? 0])),
+        periodos: listaDe(d.periods).map((p) => ({
+            estado: String(p.status ?? ''),
+            desde: textoONulo(p.from),
+            hasta: textoONulo(p.to),
+            segundos: numeroONulo(p.seconds) ?? 0,
+            causa: textoONulo(p.cause),
+        })),
+    }
+}
+
+/** Acción sobre la ONU por la OLT: `encolada` si SmartOLT la puso detrás de otras (`queued`). */
+export interface ResultadoAccionOnu {
+    encolada: boolean
+    mensaje: string | null
+}
+
+async function accionOnu(
+    config: ConfigSmartOlt,
+    ruta: string,
+    externo: string,
+    servicioId: number,
+): Promise<ResultadoAccionOnu> {
+    const d = await pedir(config, 'POST', `${ruta}/${encodeURIComponent(externo)}`, {
+        form: {},
+        servicioId,
+        reintentos: 0,
+        timeoutMs: 60_000,
+    })
+    return { encolada: d.queued === true, mensaje: typeof d.response === 'string' ? d.response : null }
+}
+
+/** `POST /api/onu/reboot/{id}` (por la OLT; no necesita TR-069). */
+export function reiniciar(config: ConfigSmartOlt, externo: string, servicioId: number) {
+    return accionOnu(config, '/api/onu/reboot', externo, servicioId)
+}
+
+/** `POST /api/onu/restore_factory_defaults/{id}` (por la OLT). La ONU pierde lo configurado en ella. */
+export function restaurarFabrica(config: ConfigSmartOlt, externo: string, servicioId: number) {
+    return accionOnu(config, '/api/onu/restore_factory_defaults', externo, servicioId)
 }

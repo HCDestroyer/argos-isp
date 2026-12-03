@@ -9,10 +9,13 @@ import AsignarComodato from '#inventario/actions/asignar_comodato'
 import { gestionDe } from '#integraciones/equipos/configuracion'
 import { acsDeEmpresa } from '#integraciones/equipos/acs'
 import { instanciaParaServicio } from '#integraciones/equipos/smartolt_instancias'
+import { smartoltTr069DeEmpresa } from '#integraciones/equipos/tr069'
+import { wifiValidoSmartOlt } from '#integraciones/equipos/smartolt'
 import {
     AprovisionamientoEnCurso,
     AprovisionamientoNoDisponible,
     EquipoInvalido,
+    WifiInvalido,
     WifiNoDisponible,
     validarWifi,
 } from '#integraciones/equipos/equipos'
@@ -39,7 +42,8 @@ export interface EntradaAprovisionar {
         caja?: string | null
         puerto?: number | null
     } | null
-    wireless?: { ap?: string | null; sector?: string | null } | null
+    /** `antena_id`: reservado para el catálogo de antenas de A1 (P2); hoy se guarda sin validar */
+    wireless?: { ap?: string | null; sector?: string | null; antena_id?: number | null } | null
     wifi?: { ssid?: string | null; clave?: string | null } | null
     tecnico?: { id_externo: string } | null
     /** del token de Iris; el panel de Argos siempre guarda `argos_panel` (0.14.3) */
@@ -307,6 +311,9 @@ export default class AprovisionarServicio extends DomainAction<EntradaAprovision
                       : undefined,
             )
         }
+        // §10.4: el Wi-Fi de una ONT va por el TR-069 de SmartOLT si su cuenta lo usa; el de un CPE o
+        // router TR-069 (o una ONT sin él), por el ACS de la empresa
+        let wifiPorSmartolt = false
         if (equipo.tipo === 'ont') {
             // §4.2 paso 4: la instancia que ya se sabe (o la de la OLT del servicio) debe estar operativa
             const eleccion = await instanciaParaServicio(
@@ -319,9 +326,37 @@ export default class AprovisionarServicio extends DomainAction<EntradaAprovision
                     `La instancia «${eleccion.instancia.nombre}» de SmartOLT está apagada o sin probar`,
                 )
             }
+            wifiPorSmartolt = eleccion.instancia
+                ? eleccion.instancia.tr069
+                : await smartoltTr069DeEmpresa(empresaId, t.trx)
         }
-        if (input.wifi && !gestion.tr069) {
+        if (input.wifi && !gestion.tr069 && !wifiPorSmartolt) {
             throw reglas0143 ? new CapacidadNoDisponible() : new WifiNoDisponible()
+        }
+        if (input.wifi && wifiPorSmartolt && !gestion.tr069) {
+            // sin ACS de respaldo, las reglas de SmartOLT (SSID sin tildes ni `&`, clave de 8 a 32)
+            const v = wifiValidoSmartOlt(input.wifi)
+            const errores = [
+                ...(v.ssid
+                    ? []
+                    : [
+                          {
+                              field: 'wifi.ssid',
+                              rule: 'formato',
+                              message: 'SSID de 1 a 32, sin tildes ni «&»',
+                          },
+                      ]),
+                ...(v.clave
+                    ? []
+                    : [
+                          {
+                              field: 'wifi.clave',
+                              rule: 'formato',
+                              message: 'Clave de 8 a 32 caracteres ASCII',
+                          },
+                      ]),
+            ]
+            if (errores.length > 0) throw new WifiInvalido(errores)
         }
         if (!(await planDisponibleEnRouter(t.trx, Number(servicio.plan_id), Number(servicio.router_id)))) {
             throw new PlanNoPermitido(
@@ -387,7 +422,8 @@ export default class AprovisionarServicio extends DomainAction<EntradaAprovision
         // ¿Qué pasos aplican? Equipo: siempre salvo un CPE sin ACS (solo IP y activación).
         // PPPoE por el ACS: ajuste del ACS, solo con el ACS operativo al aceptar (§4.3); queda en el pedido
         const pppoePorAcs = acs.operativo && acs.pppoePorAcs
-        const usaAcs = equipo.tipo === 'router_tr069' || Boolean(input.wifi) || pppoePorAcs
+        const wifiPor = input.wifi ? (wifiPorSmartolt ? 'smartolt' : 'acs') : null
+        const usaAcs = equipo.tipo === 'router_tr069' || wifiPor === 'acs' || pppoePorAcs
         const pasoEquipo = equipo.tipo !== 'cpe_wireless' || usaAcs
         const gestionado = equipo.tipo === 'ont' || usaAcs
         const ahora = new Date()
@@ -410,6 +446,7 @@ export default class AprovisionarServicio extends DomainAction<EntradaAprovision
                     modelo: equipo.modelo ?? null,
                     gestionado,
                     pppoe_por_acs: pppoePorAcs,
+                    wifi_por: wifiPor,
                 }),
                 planta: input.planta ? JSON.stringify(input.planta) : null,
                 wireless: input.wireless ? JSON.stringify(input.wireless) : null,

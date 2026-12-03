@@ -2014,6 +2014,20 @@ export interface CatalogoEventos {
         operativa: boolean
     }
     /**
+     * Se hizo una acción sobre el equipo del cliente desde el panel (`contratos/equipos-olt-acs.md` §10.5):
+     * cambiar el Wi-Fi, reiniciar o restaurar de fábrica. Nunca el SSID ni la clave. Sin consumidores
+     * obligatorios; no va a Iris (su contrato no lo conoce).
+     */
+    'equipo.accion_realizada': {
+        servicio_id: number
+        empresa_id: number
+        cliente_id: number
+        accion: 'cambiar_wifi' | 'reiniciar' | 'restaurar'
+        fuente: 'smartolt_tr069' | 'acs' | 'smartolt_omci'
+        /** SmartOLT la puso en cola detrás de otras acciones de la ONU (`queued`) */
+        encolada: boolean
+    }
+    /**
      * Terminó una traída de configuración de SmartOLT (asistente «Traer configuración», v2 aprobada el
      * 1 dic 2026): `terminada` o `con_fallos` (se reintenta lo fallido). Cada cosa creada o ligada ya
      * emitió su propio evento (`red_acceso.cambiada`, `equipos.config_cambiada`…). Sin consumidores
@@ -2496,6 +2510,7 @@ export const EVENTOS = [
     'lealtad.referido_calificado',
     'horus.config_cambiada',
     'equipos.config_cambiada',
+    'equipo.accion_realizada',
     'smartolt.configuracion_traida',
     'smartolt.traida_deshecha',
     'horus.hallazgo_abierto',

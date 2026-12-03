@@ -461,6 +461,12 @@ export const PERMISOS = {
         'Aprovisionar y activar un servicio pendiente con su equipo (ONT por SmartOLT, router o CPE por el ACS TR-069)',
     'servicios.ver_equipo': 'Ver el estado del equipo del cliente (en línea, señal y firmware)',
     'servicios.cambiar_wifi': 'Cambiar el nombre o la clave del Wi-Fi del equipo del cliente',
+    // TR-069 de SmartOLT (decisión del PM, 3 dic 2026; `contratos/equipos-olt-acs.md` §10)
+    'servicios.cambiar_wifi_equipo':
+        'Cambiar desde el panel el nombre o la clave del Wi-Fi del equipo del cliente (TR-069 de SmartOLT o ACS)',
+    'servicios.reiniciar_equipo': 'Reiniciar la ONU del cliente por SmartOLT',
+    'servicios.restaurar_equipo':
+        'Restaurar la ONU del cliente a valores de fábrica por SmartOLT (borra su configuración)',
     'servicios.reenviar_bienvenida': 'Reenviar la bienvenida de un servicio activo por sus canales',
     'inventario.ver_unidad':
         'Ver una unidad (serie, MAC, modelo, estado e historial) sin costos ni proveedor',
@@ -729,6 +735,8 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'servicios.cambiar_titular',
             'servicios.ver_equipo',
             'servicios.cambiar_wifi',
+            'servicios.cambiar_wifi_equipo',
+            'servicios.reiniciar_equipo',
             'servicios.reenviar_bienvenida',
             'servicios.desconectar',
             'servicios.sincronizar_router',
@@ -793,6 +801,9 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'servicios.aprovisionar',
             'servicios.ver_equipo',
             'servicios.cambiar_wifi',
+            'servicios.cambiar_wifi_equipo',
+            'servicios.reiniciar_equipo',
+            'servicios.restaurar_equipo',
             'servicios.desconectar',
             'servicios.sincronizar_router',
             'servicios.ver_credenciales',

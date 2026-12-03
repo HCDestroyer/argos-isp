@@ -1458,3 +1458,56 @@ export async function verBorrador(ctx: ContextoAccion, instanciaId: number): Pro
     if (!borrador) throw new NoEncontrado('Esta cuenta no tiene una traída a medias')
     return vistaBorrador(borrador)
 }
+
+// ── P4: perfiles de autorización por nombre (PM, 3 dic 2026; contrato §10.5) ─────────────────
+
+export interface PresetsDeOlt {
+    olt: { id: number; smartolt_olt_id: string; nombre: string | null }
+    /** false si la cuenta no tiene perfiles de autorización habilitados en SmartOLT */
+    habilitados: boolean
+    data: smartolt.PresetSmartOlt[]
+}
+
+/**
+ * `GET /integraciones/smartolt/instancias/:id/olts/:olt_id/perfiles`: los presets de autorización de una
+ * OLT leídos de SmartOLT (`get_authorization_presets?olt_id=`; una llamada en el presupuesto de la
+ * cuenta, sin reintentos). `olt_id` es el id de Argos de la OLT de SmartOLT (`OltSmartOlt.id`). 404 si
+ * la instancia no se ve o la OLT no es de ella; 409 `instancia_sin_token` si el token no se puede leer.
+ */
+export async function presetsDeOlt(
+    ctx: ContextoAccion,
+    instanciaId: number,
+    oltRefId: number,
+): Promise<PresetsDeOlt> {
+    const empresaId = exigirEmpresaActivaDelContexto(ctx)
+    const fila = await leerFilaInstancia(instanciaId)
+    if (!fila || !instanciaVisible(fila, empresaId)) {
+        throw new NoEncontrado(`La instancia ${instanciaId} de SmartOLT no existe`)
+    }
+    const olt = (await db
+        .from(TABLA_OLTS)
+        .where({ id: oltRefId, instancia_id: instanciaId })
+        .select('id', 'smartolt_olt_id', 'nombre')
+        .first()) as { id: number; smartolt_olt_id: string; nombre: string | null } | null
+    if (!olt) throw new NoEncontrado(`La OLT ${oltRefId} no es de la instancia ${instanciaId}`)
+    const config = instanciaDesdeFila(fila).config
+    if (!config) {
+        throw new Problema(
+            409,
+            'instancia_sin_token',
+            'Instancia sin token',
+            'El token de la instancia no se puede leer: vuelve a guardarlo',
+        )
+    }
+    let presets: smartolt.PresetSmartOlt[] | null
+    try {
+        presets = await smartolt.presetsAutorizacion(config, olt.smartolt_olt_id)
+    } catch (error) {
+        throw errorDeLectura(error)
+    }
+    return {
+        olt: { id: Number(olt.id), smartolt_olt_id: olt.smartolt_olt_id, nombre: olt.nombre },
+        habilitados: presets !== null,
+        data: presets ?? [],
+    }
+}

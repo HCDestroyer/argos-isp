@@ -127,6 +127,16 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
                 }
                 pasos = marcarPaso(pasos, 'equipo', 'hecho')
             }
+            if (estadoPaso(pasos, 'wifi') === 'pendiente' && fila.equipo.wifi_por === 'smartolt') {
+                // §10.4: Wi-Fi de la ONT por el TR-069 de SmartOLT; si la ONU no lo tiene, el ACS
+                const hecho = await this.wifiSmartOlt(
+                    t,
+                    fila,
+                    datos.smartolt_instancia_id,
+                    datos.smartolt_external_id,
+                )
+                if (hecho) pasos = marcarPaso(pasos, 'wifi', 'hecho')
+            }
             if (estadoPaso(pasos, 'wifi') === 'pendiente') {
                 const disp = await this.dispositivo(fila, acs)
                 datos.acs_device_id = disp.id
@@ -172,13 +182,97 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
         return { resultado: 'activar' }
     }
 
-    /** ¿El paso `equipo` pasa por el ACS? */
+    /** ¿El paso `equipo` pasa por el ACS? (el Wi-Fi por SmartOLT no lo pide, §10.4) */
     private usaAcs(fila: FilaAprovisionamiento, acs: AcsEmpresa): boolean {
         return (
             fila.equipo.tipo === 'router_tr069' ||
-            Boolean(fila.wifi_clave_cifrada || fila.wifi_ssid_cifrado) ||
+            (Boolean(fila.wifi_clave_cifrada || fila.wifi_ssid_cifrado) &&
+                fila.equipo.wifi_por !== 'smartolt') ||
             this.pppoePorAcs(fila, acs)
         )
+    }
+
+    /**
+     * Paso `wifi` por el TR-069 de SmartOLT (§10.4): lee `get_onu_details`; con TR-069 activo cambia el
+     * SSID principal de 2.4 GHz y de 5 GHz (si la ONU no tiene 5 GHz, SmartOLT responde
+     * `wifi_band_not_found` y se sigue). Devuelve false si la ONU no tiene el TR-069 de SmartOLT y la
+     * empresa tiene ACS: entonces el paso sigue por el ACS (respaldo). Recién autorizada, la ONU tarda
+     * unos minutos en conectarse al ACS de SmartOLT: se reintenta (`acs_sin_respuesta`).
+     */
+    private async wifiSmartOlt(
+        t: Transaccion,
+        fila: FilaAprovisionamiento,
+        instanciaId: number | null,
+        externo: string | null,
+    ): Promise<boolean> {
+        const instancia = instanciaId ? await leerInstancia(instanciaId, t.trx) : null
+        const acs = await acsDeEmpresa(fila.empresa_id, t.trx)
+        const respaldo = (motivo: string): boolean => {
+            if (acs.operativo) {
+                t.anotarAuditoria({ wifi_por: 'acs', motivo_respaldo: motivo })
+                return false
+            }
+            throw new FalloPaso('wifi', 'acs_sin_respuesta', motivo, false, true)
+        }
+        if (!instancia?.operativa || !instancia.config || !externo) {
+            return respaldo('La instancia de SmartOLT de la ONT no está operativa')
+        }
+        if (!instancia.tr069) return respaldo('La cuenta de SmartOLT no usa su TR-069')
+        try {
+            const detalle = await smartolt.detalles(instancia.config, externo, fila.servicio_id)
+            const estado = detalle ? smartolt.estadoTr069(detalle) : 'apagado'
+            if (estado === 'apagado') return respaldo('La ONU no tiene TR-069 activo en SmartOLT')
+            if (estado === 'sin_conexion') {
+                throw new FalloPaso(
+                    'wifi',
+                    'acs_sin_respuesta',
+                    'La ONU todavía no se conectó al TR-069 de SmartOLT',
+                    true,
+                    true,
+                )
+            }
+            const ssid = fila.wifi_ssid_cifrado ? descifrar(fila.wifi_ssid_cifrado) : null
+            const clave = fila.wifi_clave_cifrada ? descifrar(fila.wifi_clave_cifrada) : null
+            await smartolt.cambiarWifi(
+                instancia.config,
+                externo,
+                { banda: '2.4', ssid, clave },
+                fila.servicio_id,
+            )
+            try {
+                await smartolt.cambiarWifi(
+                    instancia.config,
+                    externo,
+                    { banda: '5', ssid, clave },
+                    fila.servicio_id,
+                )
+            } catch (error) {
+                if (!(error instanceof smartolt.ErrorSmartOlt && error.codigo === 'wifi_band_not_found')) {
+                    throw error
+                }
+            }
+            t.anotarAuditoria({ wifi_por: 'smartolt' })
+            return true
+        } catch (error) {
+            if (error instanceof FalloPaso) throw error
+            if (error instanceof ErrorEquipos) {
+                throw new FalloPaso('wifi', 'olt_sin_respuesta', error.message, error.transitorio, true)
+            }
+            if (error instanceof smartolt.ErrorSmartOlt) {
+                const c = error.codigo ?? ''
+                if (smartolt.CODIGOS_NO_INTEGRADO.includes(c)) {
+                    return respaldo('El perfil TR-069 de la ONU no es el integrado de SmartOLT')
+                }
+                if (
+                    ['onu_offline', 'tr069_device_not_connected', 'onu_busy'].includes(c) ||
+                    error.status === 429
+                ) {
+                    throw new FalloPaso('wifi', 'acs_sin_respuesta', error.message, true, true)
+                }
+                throw new FalloPaso('wifi', 'otro', error.message, false)
+            }
+            throw error
+        }
     }
 
     /**

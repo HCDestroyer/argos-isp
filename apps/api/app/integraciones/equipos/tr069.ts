@@ -1,0 +1,526 @@
+import db from '@adonisjs/lucid/services/db'
+import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import { Conflicto, NoEncontrado, Problema } from '#shared/errores'
+import type { Transaccion } from '#shared/domain_action'
+import { LimiteExcedido } from '#core/limite_ventana'
+import { ErrorEquipos } from '#integraciones/equipos/http'
+import { acsDeEmpresa, type AcsEmpresa } from '#integraciones/equipos/acs'
+import {
+    instanciaParaServicio,
+    instanciasDeEmpresa,
+    leerInstancia,
+    type InstanciaSmartOlt,
+} from '#integraciones/equipos/smartolt_instancias'
+import * as smartolt from '#integraciones/equipos/smartolt'
+import {
+    EquipoSinGestion,
+    EquipoSinRespuesta,
+    WifiInvalido,
+    descubrirEquipo,
+    equipoGestionado,
+    type EquipoGestionado,
+} from '#integraciones/equipos/equipos'
+
+/**
+ * TR-069 de SmartOLT junto al ACS de la empresa (`contratos/equipos-olt-acs.md` §10; decisiones del PM
+ * del 3 dic 2026: P3 cambia y «pueden coexistir ambos»).
+ *
+ * La fuente se elige **por servicio y equipo**, nunca por empresa:
+ *
+ * | Equipo | Fuente |
+ * | --- | --- |
+ * | ONU en SmartOLT, cuenta con `tr069` y la ONU con TR-069 activo | `smartolt_tr069` |
+ * | ONU en SmartOLT sin TR-069 de SmartOLT, la empresa con ACS operativo y el equipo en el ACS | `acs` (respaldo) |
+ * | ONU en SmartOLT sin lo anterior | `smartolt_omci` (estado, señal, reinicio; sin Wi-Fi) |
+ * | `cpe_wireless` o `router_tr069` (o cualquier equipo solo en el ACS) | `acs` |
+ *
+ * Cada lectura de SmartOLT va a `audit.red` (`smartolt.ts`) y cuenta en el presupuesto de su cuenta.
+ */
+
+export type FuenteEquipo = 'smartolt_tr069' | 'acs' | 'smartolt_omci'
+
+/** ¿Alguna instancia operativa que ve la empresa usa el TR-069 de SmartOLT? (marca `equipos.wifi`) */
+export async function smartoltTr069DeEmpresa(
+    empresaId: number,
+    cliente: QueryClientContract = db.connection(),
+): Promise<boolean> {
+    const instancias = await instanciasDeEmpresa(empresaId, cliente)
+    return instancias.some((i) => i.operativa && i.tr069)
+}
+
+/** La instancia del equipo (la guardada o la de §4.2 sin buscar). */
+export async function instanciaDeEquipo(
+    equipo: EquipoGestionado,
+    cliente: QueryClientContract = db.connection(),
+): Promise<InstanciaSmartOlt | null> {
+    if (!equipo.smartolt_external_id) return null
+    if (equipo.smartolt_instancia_id !== null) return leerInstancia(equipo.smartolt_instancia_id, cliente)
+    const eleccion = await instanciaParaServicio(
+        { id: equipo.servicio_id, empresa_id: equipo.empresa_id },
+        null,
+        { cliente },
+    )
+    return eleccion.instancia
+}
+
+export interface ResolucionFuente {
+    fuente: FuenteEquipo | null
+    equipo: EquipoGestionado | null
+    instancia: InstanciaSmartOlt | null
+    acs: AcsEmpresa
+    /** lo que dijo SmartOLT del TR-069 de la ONU (leído ahora o lo último guardado) */
+    estado_tr069: smartolt.EstadoTr069 | null
+    detalle: smartolt.DetalleOnu | null
+}
+
+/** Guarda lo que SmartOLT dijo del TR-069 de la ONU (lo observado; no decide nada sin volver a leer). */
+export async function guardarEstadoTr069(
+    servicioId: number,
+    estado: smartolt.EstadoTr069,
+    cliente: QueryClientContract = db.connection(),
+): Promise<void> {
+    await cliente
+        .from('integraciones.equipos_servicio')
+        .where('servicio_id', servicioId)
+        .update({ smartolt_tr069: estado, smartolt_tr069_leido_en: new Date() })
+}
+
+/**
+ * La fuente del equipo de un servicio (§10.2). Con `leer`, pregunta a SmartOLT (`get_onu_details`, una
+ * llamada) si la ONU tiene TR-069 activo y lo guarda; sin `leer`, usa lo último guardado (la ficha
+ * del servicio no llama a nadie). Con `descubrir`, busca una vez el equipo de un servicio viejo.
+ */
+export async function resolverFuente(
+    servicioId: number,
+    empresaId: number,
+    opciones: { leer: boolean; descubrir?: boolean; cliente?: QueryClientContract } = { leer: false },
+): Promise<ResolucionFuente> {
+    const cliente = opciones.cliente ?? db.connection()
+    const acs = await acsDeEmpresa(empresaId, cliente)
+    let equipo = await equipoGestionado(servicioId, empresaId, cliente)
+    if (!equipo && opciones.descubrir) equipo = await descubrirEquipo(servicioId, empresaId, cliente)
+    const base = { equipo, acs, instancia: null, estado_tr069: null, detalle: null }
+    if (!equipo) return { ...base, fuente: null }
+    const enAcs = Boolean(equipo.acs_device_id && acs.operativo)
+    if (!equipo.smartolt_external_id) return { ...base, fuente: enAcs ? 'acs' : null }
+
+    const instancia = await instanciaDeEquipo(equipo, cliente)
+    let estado: smartolt.EstadoTr069 | null = null
+    let detalle: smartolt.DetalleOnu | null = null
+    if (instancia?.operativa && instancia.config && instancia.tr069) {
+        if (opciones.leer) {
+            detalle = await smartolt.detalles(instancia.config, equipo.smartolt_external_id, servicioId)
+            if (detalle) {
+                estado = smartolt.estadoTr069(detalle)
+                await guardarEstadoTr069(servicioId, estado, cliente)
+            }
+        } else {
+            const fila = (await cliente
+                .from('integraciones.equipos_servicio')
+                .where('servicio_id', servicioId)
+                .select('smartolt_tr069')
+                .first()) as { smartolt_tr069: smartolt.EstadoTr069 | null } | null
+            estado = fila?.smartolt_tr069 ?? null
+        }
+    } else if (instancia?.operativa && instancia.config && opciones.leer) {
+        detalle = await smartolt.detalles(instancia.config, equipo.smartolt_external_id, servicioId)
+    }
+    const conTr069 = Boolean(instancia?.operativa && instancia.tr069)
+    // sin lectura guardada en una cuenta con TR-069: se espera SmartOLT (la siguiente lectura lo confirma)
+    const tr069Usable = conTr069 && (estado === null || estado === 'activo' || estado === 'sin_conexion')
+    const fuente: FuenteEquipo | null = tr069Usable
+        ? 'smartolt_tr069'
+        : enAcs
+          ? 'acs'
+          : instancia?.operativa
+            ? 'smartolt_omci'
+            : null
+    return { equipo, acs, instancia, estado_tr069: estado, detalle, fuente }
+}
+
+// ── Errores de SmartOLT para la persona ──────────────────────────────────────────────────────
+
+/** 409 `equipo_fuera_de_linea`: SmartOLT tiene la ONU fuera de línea o sin sesión en su ACS. */
+export class EquipoFueraDeLinea extends Conflicto {
+    constructor(detalle: string) {
+        super(detalle, 'equipo_fuera_de_linea', 'El equipo no está en línea')
+    }
+}
+
+/** 409 `equipo_ocupado`: otra operación está cambiando la ONU o leyendo sus equipos conectados. */
+export class EquipoOcupado extends Conflicto {
+    constructor() {
+        super(
+            'SmartOLT está haciendo otra operación en esta ONU: vuelve a intentarlo en unos segundos',
+            'equipo_ocupado',
+            'Equipo ocupado',
+        )
+    }
+}
+
+/** Traduce un error de SmartOLT de una operación TR-069 u OMCI a un problema para la persona. */
+export function problemaDeSmartOlt(error: unknown): Problema {
+    if (error instanceof Problema) return error
+    if (error instanceof smartolt.ErrorSmartOlt) {
+        const c = error.codigo ?? ''
+        if (smartolt.CODIGOS_NO_INTEGRADO.includes(c)) {
+            return new EquipoSinGestion(
+                null,
+                'La ONU no tiene activo el TR-069 de SmartOLT (perfil integrado): actívalo en SmartOLT',
+            )
+        }
+        if (c === 'onu_offline') return new EquipoFueraDeLinea('SmartOLT tiene la ONU fuera de línea')
+        if (c === 'tr069_device_not_connected' || c === 'tr069_unable_to_process_command') {
+            return new EquipoFueraDeLinea('La ONU no responde al TR-069 de SmartOLT')
+        }
+        if (c === 'onu_busy' || c === 'already_a_request_in_progress') return new EquipoOcupado()
+        if (c === 'wifi_settings_onu_limit') {
+            return new LimiteExcedido(
+                'demasiados_cambios_wifi',
+                'Demasiados cambios de Wi-Fi',
+                'SmartOLT acepta 5 cambios de Wi-Fi por ONU en una hora: vuelve a intentarlo más tarde',
+                3600,
+            )
+        }
+        if (
+            [
+                'invalid_ssid',
+                'invalid_password',
+                'ssid_required',
+                'password_required',
+                'duplicate_ssid_same_radio',
+                'wifi_band_not_found',
+                'wifi_mesh_backhaul_managed_by_cpe',
+            ].includes(c)
+        ) {
+            return new WifiInvalido([
+                {
+                    field: c.includes('password') ? 'clave' : c.includes('band') ? 'banda' : 'ssid',
+                    rule: c,
+                    message: error.message,
+                },
+            ])
+        }
+        if (error.status === 429) {
+            return new LimiteExcedido(
+                'smartolt_limite',
+                'Límite de SmartOLT',
+                error.message,
+                error.retryAfter ?? 600,
+            )
+        }
+        if (error.status === 403) {
+            return new Problema(403, 'smartolt_acceso_negado', 'SmartOLT negó el acceso', error.message)
+        }
+        return new Problema(502, 'smartolt_no_responde', 'SmartOLT no respondió bien', error.message)
+    }
+    if (error instanceof ErrorEquipos) return new EquipoSinRespuesta(error.message)
+    throw error
+}
+
+// ── Diagnóstico (lectura para el panel) ──────────────────────────────────────────────────────
+
+export interface ProblemaEquipo {
+    codigo: string
+    severidad: 'critico' | 'aviso' | 'info'
+    mensaje: string
+}
+
+export interface VistaTr069 {
+    servicio_id: number
+    fuente: FuenteEquipo | null
+    instancia: { id: number; nombre: string; tr069: boolean } | null
+    onu: {
+        onu_external_id: string
+        estado: string | null
+        senal: string | null
+        tr069: smartolt.EstadoTr069 | null
+        perfil_tr069: string | null
+        wan: string | null
+    } | null
+    wifi: smartolt.AjustesWifi | null
+    historial: smartolt.HistorialEstado | null
+    problemas: ProblemaEquipo[]
+    leido_en: string
+}
+
+/** Caídas en 24 h desde las que se avisa. */
+export const CAIDAS_AVISO = 3
+
+/**
+ * Problemas que Argos deriva de lo que da la API de SmartOLT (la API no tiene una lista de
+ * «problemas» propia: sin confirmar). Reglas en el contrato §10.6.
+ */
+export function problemasDe(
+    detalle: smartolt.DetalleOnu | null,
+    estado: smartolt.EstadoTr069 | null,
+    cuentaTr069: boolean,
+    wifi: smartolt.AjustesWifi | null,
+    historial: smartolt.HistorialEstado | null,
+): ProblemaEquipo[] {
+    const p: ProblemaEquipo[] = []
+    if (detalle) {
+        const st = (detalle.status ?? '').toLowerCase()
+        if (st === 'los') {
+            p.push({
+                codigo: 'onu_los',
+                severidad: 'critico',
+                mensaje: 'La ONU no recibe luz (LOS): revisa la fibra',
+            })
+        } else if (st === 'power fail') {
+            p.push({
+                codigo: 'onu_sin_energia',
+                severidad: 'critico',
+                mensaje: 'La ONU se quedó sin energía',
+            })
+        } else if (st && st !== 'online') {
+            p.push({
+                codigo: 'onu_fuera_de_linea',
+                severidad: 'critico',
+                mensaje: 'La ONU está fuera de línea',
+            })
+        }
+        if ((detalle.administrative_status ?? '').toLowerCase() === 'disabled') {
+            p.push({
+                codigo: 'onu_deshabilitada',
+                severidad: 'aviso',
+                mensaje: 'La ONU está deshabilitada en SmartOLT',
+            })
+        }
+        const senal = (detalle.signal ?? '').toLowerCase()
+        if (senal === 'critical') {
+            p.push({ codigo: 'senal_critica', severidad: 'critico', mensaje: 'Señal óptica crítica' })
+        } else if (senal === 'warning') {
+            p.push({ codigo: 'senal_baja', severidad: 'aviso', mensaje: 'Señal óptica baja' })
+        }
+        if (detalle.resync_fallido) {
+            p.push({
+                codigo: 'resync_fallido',
+                severidad: 'aviso',
+                mensaje: 'La última resincronización de la configuración de la ONU falló en SmartOLT',
+            })
+        }
+    }
+    if (cuentaTr069) {
+        if (estado === 'apagado') {
+            p.push({
+                codigo: 'tr069_apagado',
+                severidad: 'aviso',
+                mensaje: 'La ONU no tiene TR-069 activo en SmartOLT',
+            })
+        } else if (estado === 'no_integrado') {
+            p.push({
+                codigo: 'tr069_no_integrado',
+                severidad: 'aviso',
+                mensaje: 'El perfil TR-069 de la ONU no es el integrado de SmartOLT',
+            })
+        } else if (estado === 'sin_conexion') {
+            p.push({
+                codigo: 'tr069_sin_conexion',
+                severidad: 'aviso',
+                mensaje: 'La ONU tiene TR-069 activo pero todavía no se conectó al ACS de SmartOLT',
+            })
+        }
+    }
+    if (wifi) {
+        if (wifi.pendiente) {
+            p.push({
+                codigo: 'wifi_cambio_pendiente',
+                severidad: 'info',
+                mensaje: 'Un cambio de Wi-Fi aún no llega a la ONU',
+            })
+        }
+        if (wifi.aviso) p.push({ codigo: 'wifi_sin_lectura_en_vivo', severidad: 'info', mensaje: wifi.aviso })
+        for (const r of wifi.redes.filter((x) => x.principal && !x.habilitada)) {
+            p.push({
+                codigo: 'wifi_red_apagada',
+                severidad: 'aviso',
+                mensaje: `La red de ${r.banda} GHz está apagada`,
+            })
+        }
+        for (const r of wifi.redes.filter((x) => x.principal && x.seguridad === 'Open-system')) {
+            p.push({
+                codigo: 'wifi_sin_clave',
+                severidad: 'aviso',
+                mensaje: `La red de ${r.banda} GHz no tiene clave`,
+            })
+        }
+    }
+    if (historial && historial.interrupciones >= CAIDAS_AVISO) {
+        p.push({
+            codigo: 'caidas_24h',
+            severidad: 'aviso',
+            mensaje: `La ONU se cayó ${historial.interrupciones} veces en las últimas 24 h`,
+        })
+    }
+    return p
+}
+
+/**
+ * `GET /servicios/:id/equipo/tr069` (§10.5): fuente del equipo, Wi-Fi y problemas. Llama a SmartOLT
+ * solo si el equipo es una ONU de una instancia operativa: `get_onu_details` siempre, y con TR-069
+ * activo `get_wifi_settings` (lo guardado; `vivo` pide `live=1`) y `get_onu_status_history` (24 h).
+ * Con fuente `acs`, no llama a SmartOLT ni al ACS (el estado del ACS sale de `GET /servicios/:id/equipo`).
+ */
+export async function diagnosticoTr069(
+    servicioId: number,
+    empresaId: number,
+    opciones: { vivo: boolean },
+): Promise<VistaTr069> {
+    let r: ResolucionFuente
+    try {
+        r = await resolverFuente(servicioId, empresaId, { leer: true, descubrir: true })
+    } catch (error) {
+        throw problemaDeSmartOlt(error)
+    }
+    if (!r.equipo || r.fuente === null) {
+        throw new EquipoSinGestion(
+            null,
+            'Argos no gestiona el equipo de este servicio por SmartOLT ni por el ACS',
+        )
+    }
+    const inst = r.instancia
+    let wifi: smartolt.AjustesWifi | null = null
+    let historial: smartolt.HistorialEstado | null = null
+    let estado = r.estado_tr069
+    const externo = r.equipo.smartolt_external_id
+    if (externo && inst?.operativa && inst.config) {
+        if (inst.tr069 && estado === 'activo') {
+            try {
+                wifi = await smartolt.ajustesWifi(inst.config, externo, servicioId, opciones.vivo)
+            } catch (error) {
+                if (
+                    error instanceof smartolt.ErrorSmartOlt &&
+                    smartolt.CODIGOS_NO_INTEGRADO.includes(error.codigo ?? '')
+                ) {
+                    estado = 'no_integrado'
+                    await guardarEstadoTr069(servicioId, estado)
+                } else if (!(error instanceof smartolt.ErrorSmartOlt || error instanceof ErrorEquipos)) {
+                    throw error
+                }
+            }
+        }
+        historial = await smartolt.historialEstado(inst.config, externo, servicioId).catch(() => null)
+    }
+    const fuente: FuenteEquipo | null =
+        estado === 'no_integrado'
+            ? r.equipo.acs_device_id && r.acs.operativo
+                ? 'acs'
+                : 'smartolt_omci'
+            : r.fuente
+    return {
+        servicio_id: servicioId,
+        fuente,
+        instancia: inst ? { id: inst.id, nombre: inst.nombre, tr069: inst.tr069 } : null,
+        onu:
+            externo && r.detalle
+                ? {
+                      onu_external_id: externo,
+                      estado: r.detalle.status,
+                      senal: r.detalle.signal,
+                      tr069: estado,
+                      perfil_tr069: r.detalle.tr069_profile,
+                      wan: r.detalle.wan_mode,
+                  }
+                : null,
+        wifi,
+        historial,
+        problemas: problemasDe(r.detalle, estado, Boolean(inst?.tr069), wifi, historial),
+        leido_en: new Date().toISOString(),
+    }
+}
+
+/**
+ * `GET /servicios/:id/equipo/hosts` (§10.5): los equipos conectados, en vivo por el TR-069 de SmartOLT.
+ * Solo con fuente `smartolt_tr069` y la ONU con TR-069 activo; `409 equipo_sin_gestion` si no.
+ */
+export async function hostsDelEquipo(servicioId: number, empresaId: number): Promise<smartolt.HostLan[]> {
+    try {
+        const r = await resolverFuente(servicioId, empresaId, { leer: true })
+        if (r.fuente !== 'smartolt_tr069' || !r.instancia?.config || !r.equipo?.smartolt_external_id) {
+            throw new EquipoSinGestion(
+                null,
+                'Los equipos conectados solo se leen por el TR-069 de SmartOLT y esta ONU no lo tiene activo',
+            )
+        }
+        if (r.estado_tr069 !== 'activo') {
+            throw new EquipoFueraDeLinea('La ONU todavía no se conectó al TR-069 de SmartOLT')
+        }
+        return await smartolt.hostsRouter(r.instancia.config, r.equipo.smartolt_external_id, servicioId)
+    } catch (error) {
+        throw problemaDeSmartOlt(error)
+    }
+}
+
+// ── Acciones sobre la ONU (panel) ─────────────────────────────────────────────────────────────
+
+/** El servicio (bloqueado) de una acción sobre su equipo; fija entidad y empresa de la auditoría. */
+export async function servicioDelEquipo(
+    t: Transaccion,
+    servicioId: number,
+): Promise<{ empresa_id: number; cliente_id: number }> {
+    t.fijarEntidad('servicio', servicioId)
+    const fila = (await t.trx
+        .from('core.servicios')
+        .where('id', servicioId)
+        .forUpdate()
+        .select('empresa_id', 'cliente_id')
+        .first()) as { empresa_id: number; cliente_id: number } | null
+    if (!fila) throw new NoEncontrado(`El servicio ${servicioId} no existe`)
+    t.fijarEmpresa(Number(fila.empresa_id))
+    return { empresa_id: Number(fila.empresa_id), cliente_id: Number(fila.cliente_id) }
+}
+
+export interface SalidaAccionEquipo {
+    accion: 'reiniciar' | 'restaurar'
+    /** SmartOLT la puso en cola detrás de otras acciones de la ONU: aún no está hecha */
+    encolada: boolean
+    mensaje: string | null
+}
+
+/** Reiniciar o restaurar la ONU del servicio por SmartOLT (por la OLT; no pide TR-069). */
+export async function accionOnuDelServicio(
+    t: Transaccion,
+    servicioId: number,
+    accion: 'reiniciar' | 'restaurar',
+): Promise<SalidaAccionEquipo> {
+    const servicio = await servicioDelEquipo(t, servicioId)
+    let r: smartolt.ResultadoAccionOnu
+    try {
+        const res = await resolverFuente(servicioId, servicio.empresa_id, {
+            leer: false,
+            descubrir: true,
+            cliente: t.trx,
+        })
+        const externo = res.equipo?.smartolt_external_id
+        if (!externo || !res.instancia?.operativa || !res.instancia.config) {
+            throw new EquipoSinGestion(
+                null,
+                'Solo se reinicia o restaura una ONU de una instancia de SmartOLT encendida y probada',
+            )
+        }
+        r =
+            accion === 'reiniciar'
+                ? await smartolt.reiniciar(res.instancia.config, externo, servicioId)
+                : await smartolt.restaurarFabrica(res.instancia.config, externo, servicioId)
+    } catch (error) {
+        throw problemaDeSmartOlt(error)
+    }
+    await t.trx.from('integraciones.equipos_lecturas').where('servicio_id', servicioId).delete()
+    if (accion === 'restaurar') {
+        await t.trx
+            .from('integraciones.equipos_servicio')
+            .where('servicio_id', servicioId)
+            .update({ smartolt_tr069: null, smartolt_tr069_leido_en: null })
+    }
+    t.anotarAuditoria({ fuente: 'smartolt_omci', encolada: r.encolada })
+    await t.emit('equipo.accion_realizada', {
+        servicio_id: servicioId,
+        empresa_id: servicio.empresa_id,
+        cliente_id: servicio.cliente_id,
+        accion,
+        fuente: 'smartolt_omci',
+        encolada: r.encolada,
+    })
+    return { accion, encolada: r.encolada, mensaje: r.mensaje }
+}
