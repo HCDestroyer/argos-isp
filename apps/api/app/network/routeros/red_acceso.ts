@@ -53,6 +53,8 @@ export interface LecturaRedAcceso {
     perfiles: ObjetoRouterOS[]
     pools_ipv4: ObjetoRouterOS[]
     pools_ipv6: ObjetoRouterOS[]
+    /** `/ip/address`: la IPv4 de cada VLAN o interfaz (sugiere la red de un servidor PPPoE) */
+    direcciones_ipv4: ObjetoRouterOS[]
 }
 
 /**
@@ -109,6 +111,17 @@ export function inventarioDe(l: LecturaRedAcceso): InventarioRedAcceso {
             prefijo: o.prefix ?? '',
             tamano_prefijo: entero(o['prefix-length']) ?? 64,
         })),
+        // Sin las dinámicas: las de las sesiones PPPoE (`<pppoe-…>`) y las de un cliente DHCP.
+        direcciones_ipv4: estaticos(l.direcciones_ipv4)
+            .filter((o) => (o.address ?? '') !== '')
+            .map((o) => ({
+                ros_id: o['.id'],
+                direccion: o.address ?? '',
+                red: texto(o.network),
+                interfaz: o.interface ?? '',
+                deshabilitada: si(o.disabled),
+                comment: texto(o.comment),
+            })),
     }
 }
 

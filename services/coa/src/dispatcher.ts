@@ -68,6 +68,14 @@ export interface OpcionesDispatcher {
     reintentos: number
     /** espera base del backoff (ms): esperaMs, 2·esperaMs, 4·esperaMs… */
     esperaMs: number
+    /** tope de cada espera del backoff (ms); sin valor, sin tope */
+    esperaMaxMs?: number
+    /**
+     * Router caído: tras agotar los reintentos con `timeout` o `error`, durante esta ventana (ms) no se
+     * le vuelve a enviar nada (`nas_caido` en `audit.red`, sin otro `coa.fallido`) salvo que el router
+     * dé señales (accounting o sondeo). 0 o sin valor: siempre se intenta.
+     */
+    nasCaidoMs?: number
     log: Log
     metricas?: MetricasCoa
 }
@@ -75,7 +83,7 @@ export interface OpcionesDispatcher {
 export interface ResultadoSesion {
     sesion_id: number
     tipo: TipoPaquete
-    resultado: Respuesta['resultado'] | 'sin_secret' | 'sin_rate_limit' | 'ya_procesado'
+    resultado: Respuesta['resultado'] | 'sin_secret' | 'sin_rate_limit' | 'ya_procesado' | 'nas_caido'
     intentos: number
 }
 
@@ -130,7 +138,8 @@ export class Dispatcher {
         }
 
         // Credenciales: solo las sesiones abiertas antes del cambio (las nuevas ya entraron con ellas).
-        const credenciales = evento.evento === 'servicio.config_cambiada' && evento.campos.includes('credenciales')
+        const credenciales =
+            evento.evento === 'servicio.config_cambiada' && evento.campos.includes('credenciales')
         const sesiones = await almacen.sesionesActivas(
             evento.servicio_id,
             credenciales ? { antesDelEvento: eventoId } : undefined,
@@ -345,6 +354,41 @@ export class Dispatcher {
             )
         }
 
+        // Router caído: ya se agotaron los reintentos contra él hace poco y no ha vuelto. No se insiste
+        // (cada envío costaría los reintentos completos) ni se repite `coa.fallido`; queda la fila
+        // `nas_caido` y, cuando el router vuelva, `sesiones.reintentar_coa` (API) pide el Disconnect.
+        const ventana = this.#op.nasCaidoMs ?? 0
+        const caidoDesde =
+            ventana > 0 ? await almacen.nasCaido(sesion.router_id, sesion.nas_ip, ventana) : null
+        if (caidoDesde) {
+            await almacen.registrar({
+                tipo,
+                router_id: sesion.router_id,
+                servicio_id: servicioId,
+                comando: { ...comando, intento: 0 },
+                respuesta: {
+                    resultado: 'nas_caido',
+                    error: `el NAS no responde desde ${caidoDesde}; se reintenta cuando vuelva`,
+                    desde: caidoDesde,
+                    final: true,
+                },
+                ok: false,
+            })
+            log.warn(
+                {
+                    evento_id: eventoId,
+                    request_id: entrada.requestId ?? null,
+                    servicio_id: servicioId,
+                    nas: sesion.nas_ip,
+                    tipo,
+                    desde: caidoDesde,
+                },
+                'coa: NAS caído, no se envía',
+            )
+            this.#op.metricas?.envio(tipo, 'nas_caido')
+            return { sesion_id: sesion.id, tipo, resultado: 'nas_caido', intentos: 0 }
+        }
+
         const maximo = 1 + Math.max(0, this.#op.reintentos)
         for (let intento = 1; ; intento++) {
             const r = await this.#op.nas.enviar({
@@ -395,7 +439,8 @@ export class Dispatcher {
                 return { sesion_id: sesion.id, tipo, resultado: r.resultado, intentos: intento }
             }
             log.warn({ ...contexto, resultado: r.resultado }, 'coa: reintento')
-            await dormir(this.#op.esperaMs * 2 ** (intento - 1))
+            const espera = this.#op.esperaMs * 2 ** (intento - 1)
+            await dormir(this.#op.esperaMaxMs ? Math.min(espera, this.#op.esperaMaxMs) : espera)
         }
     }
 }

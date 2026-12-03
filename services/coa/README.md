@@ -26,7 +26,7 @@ Decisión del PM, probada en RouterOS 7.24.5 (`infra/mikrotik/README.md`). Códi
 | → `retirado`                                               | Disconnect | — (al reconectar `aaa` lo rechaza)                                                                                                                 |
 | `pendiente_instalacion` → `activo` (`motivo: instalacion`) | Disconnect | — (`aaa` rechazaba al pendiente: normalmente no hay sesión y no se envía nada; si quedó una del RADIUS anterior, reconecta con el perfil del plan) |
 | config con `ips`, `prefijo_v6` o `router`                  | Disconnect | — (al reconectar trae la IP, el prefijo o el NAS nuevos)                                                                                           |
-| config con `credenciales` (cambió `user_ppp` o `pass_ppp`) | Disconnect | — (sesiones del servicio por `servicio_id`, solo las abiertas antes del evento: reconecta con las credenciales nuevas) |
+| config con `credenciales` (cambió `user_ppp` o `pass_ppp`) | Disconnect | — (sesiones del servicio por `servicio_id`, solo las abiertas antes del evento: reconecta con las credenciales nuevas)                             |
 | config con `router` y `motivo: union_routers`              | nada       | — (`routers.unir`: el mismo MikroTik con dos registros; la sesión sigue y A1 reatribuye su accounting)                                             |
 | config solo con `plan`                                     | CoA        | `Mikrotik-Rate-Limit` del estado actual; nada si está suspendido (se aplica al reactivar)                                                          |
 | config con `plan`, reuso > 1 en `simple`                   | Disconnect | — (el perfil `plan-<id>` con la cola padre solo se asigna al conectar)                                                                             |
@@ -57,6 +57,14 @@ Pedido del PM (6 nov), `contratos/control-velocidad.md` §10.7. Si suspender va 
 
 ## Envío, reintentos y auditoría
 
+### Router caído (pedido de A1 al mover puntos de acceso entre routers)
+
+- Un envío sin respuesta se reintenta `COA_REINTENTOS` veces (3) con backoff `COA_ESPERA_MS` · 2ⁿ, cada espera con tope `COA_ESPERA_MAX_MS` (4 s). Al agotarlos, **un** `coa.fallido` (el de esa sesión y evento) y la fila final en `audit.red`.
+- Desde ahí, durante `COA_NAS_CAIDO_MS` (5 min; 0 = sin ventana) `coa` no le vuelve a enviar a ese router: cada sesión de otro evento deja una fila final `respuesta.resultado = nas_caido` (`intento: 0`, `desde` = el último intento sin respuesta), sin paquete y sin otro `coa.fallido` (la alerta de `notify` ya está abierta por `coa:<nas_ip>`). Pasada la ventana, el siguiente evento vuelve a probar una vez con sus reintentos. Se calcula de `audit.red` (último envío real del router: `ack`, `nak`, `timeout` o `error`), así que vale con varias copias de `coa`. Un NAK no abre la ventana: el router respondió.
+- Si el router da señales (`network.routers_contacto.ultimo_contacto`, por accounting o sondeo, posterior a ese intento), la ventana se cierra y se envía normal.
+- **Limpieza al volver** (API, `sesiones.reintentar_coa`, `app/network/sesiones/actions/reintentar_coa_pendiente.ts`): las sesiones abiertas cuyo último CoA o Disconnect quedó en `timeout`, `error` o `nas_caido` reciben **un** `sesion.desconexion_solicitada` (`motivo: coa_pendiente`); al reconectar `aaa` entrega el estado vigente. Lo pide `routeros.reconciliar` cuando lee el router por su API (cualquier motivo, `recuperado` incluido) y el cron `recuperar` para los routers que volvieron a dar señales. Una vez por sesión: si ese Disconnect tampoco tiene respuesta, queda su `coa.fallido` y no se insiste.
+- Un evento cuyo procesamiento lanza (Postgres caído) sigue sin confirmarse y se reintenta como antes: no es el router.
+
 - Todo paquete lleva `Message-Authenticator`. Las firmas (Request Authenticator y Message-Authenticator) se calculan en `src/firma.ts` como FreeRADIUS: el paquete `radius` 1.1.4 codifica los atributos pero firma mal las peticiones con Message-Authenticator (ni él mismo las acepta). `test/nas.test.ts` valida `firma.ts` contra `radclient` de FreeRADIUS 3.2 en Docker.
 - Respuesta verificada con el secret (Response Authenticator y Message-Authenticator); las que no cuadran se ignoran.
 - Timeout por envío `COA_TIMEOUT_MS` (2 s). Ante timeout o error de red, hasta `COA_REINTENTOS` (3) reintentos con backoff 0,5 s · 1 s · 2 s. Un NAK es respuesta definitiva y no se reintenta.
@@ -72,12 +80,12 @@ El cliente REST de RouterOS 7 y el dispatcher de servicios WISP (`ip_estatica`, 
 
 `GET /metrics` (texto Prometheus 0.0.4; `METRICS_TOKEN` igual que `aaa`):
 
-| Métrica                           | Tipo                   | Etiquetas                                                                                                   |
-| --------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `argosisp_coa_envios_total`       | counter                | `tipo` (`coa`, `disconnect`), `resultado` (`ack`, `nak`, `timeout`, `error`, `sin_secret`); uno por intento |
-| `argosisp_coa_rtt_segundos`       | histogram (0,01 a 2 s) | `tipo` (envíos con respuesta)                                                                               |
-| `argosisp_coa_eventos_pendientes` | gauge                  | eventos del grupo `coa` entregados y sin confirmar (`XPENDING`)                                             |
-| `argosisp_coa_consumidor_activo`  | gauge                  | —                                                                                                           |
+| Métrica                           | Tipo                   | Etiquetas                                                                                                                |
+| --------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `argosisp_coa_envios_total`       | counter                | `tipo` (`coa`, `disconnect`), `resultado` (`ack`, `nak`, `timeout`, `error`, `sin_secret`, `nas_caido`); uno por intento |
+| `argosisp_coa_rtt_segundos`       | histogram (0,01 a 2 s) | `tipo` (envíos con respuesta)                                                                                            |
+| `argosisp_coa_eventos_pendientes` | gauge                  | eventos del grupo `coa` entregados y sin confirmar (`XPENDING`)                                                          |
+| `argosisp_coa_consumidor_activo`  | gauge                  | —                                                                                                                        |
 
 Las líneas de log del dispatcher llevan `evento_id` y `request_id` (el de la acción que emitió el evento). Las métricas del dispatcher WISP (RouterOS) están en `/metrics` de la API (`apps/api/app/network/routeros/metricas.ts`).
 
