@@ -12357,6 +12357,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/puntos-acceso/{id}/destinos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Routers a los que se puede mover el punto, con su contacto y sus IPv4 libres
+         * @description Para el selector de «Mover a otro router» («en línea · N IP libres»): routers activos, sin el actual, en el alcance y la empresa del usuario. `necesitan` y `cabe` siguen la misma regla que `mover-router` (422 `rango_insuficiente`), pero solo orientan: la acción vuelve a comprobarlo.
+         */
+        get: operations["puntosAccesoDestinos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/puntos-acceso/{id}/historial": {
         parameters: {
             query?: never;
@@ -20690,6 +20710,25 @@ export interface components {
             /** @description Código de corte de la suspensión, solo si la petición se identificó por una IP de cliente (túnel WireGuard, LAN del ISP o IPv6, sin NAT), el servicio está suspendido y su empresa no tiene `url`. El portal redirige a `/corte?c=<código>` para que el segundo salto no dependa de la IP (`contratos/corte-identificacion.md` §5 ter.1). null en cualquier otro caso */
             codigo: string | null;
         };
+        DestinosPuntoAcceso: {
+            /** @description Servicios del punto con IPv4 privada: los que necesitan lugar en el router nuevo */
+            necesitan: number;
+            routers: {
+                router_id: number;
+                nombre: string;
+                /** @description Como Router.en_linea: true responde, false no, null no se sabe */
+                en_linea: boolean | null;
+                /** Format: date-time */
+                ultimo_contacto: string | null;
+                /** @description IPv4 privadas libres fuera de los rangos de los puntos */
+                ipv4_libres: number;
+                /** @description La red privada sin punto con más libres (la que usaría el rango «Automático») */
+                ipv4_libres_mejor_red: number;
+                ipv4_publicas_libres: number;
+                /** @description Con el rango «Automático» (o en bridge) los servicios caben; solo orienta */
+                cabe: boolean;
+            }[];
+        };
         DeudaEvaluada: {
             pendiente: components["schemas"]["Dinero"];
             vencida: components["schemas"]["Dinero"];
@@ -24199,10 +24238,17 @@ export interface components {
             limpieza_pendiente: number[];
             servicios: {
                 servicio_id: number;
+                codigo: string | null;
+                cliente_id: number;
+                cliente_nombre: string;
                 de_router_id: number | null;
                 /** @enum {string} */
                 resultado: "pendiente" | "movido" | "fallido";
                 motivo: string | null;
+                /** @description IPv4 al crearse el movimiento */
+                ipv4_anterior: string | null;
+                /** @description IPv4 con la que quedó en el router nuevo; null si no se movió */
+                ipv4_nueva: string | null;
                 ip_publica_pendiente: boolean;
             }[];
             iniciado_por: number | null;
@@ -27018,6 +27064,8 @@ export interface components {
             }[];
             /** @description Servicios no retirados que cuelgan del punto */
             servicios: number;
+            /** @description De esos, los que tienen una IPv4 pública (al mover de router conservan su regla) */
+            servicios_ip_publica: number;
             /** @description Movimiento a otro router en curso */
             movimiento_en_curso_id: number | null;
             /** @description Control optimista: envíala al editar */
@@ -30811,6 +30859,8 @@ export interface components {
             /** Format: date-time */
             hasta: string | null;
             movido_por: number | null;
+            /** @description Nombre de quien lo movió (o lo creó) */
+            movido_por_nombre: string | null;
             motivo: string | null;
             movimiento_id: number | null;
         };
@@ -80780,6 +80830,67 @@ export interface operations {
             };
             /** @description No encontrado */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    puntosAccesoDestinos: {
+        parameters: {
+            query?: {
+                /** @description todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa */
+                empresas?: "todas";
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Destinos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DestinosPuntoAcceso"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso red_acceso.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -89591,6 +89591,101 @@
         "x-implementado": true
       }
     },
+    "/api/v1/puntos-acceso/{id}/destinos": {
+      "get": {
+        "operationId": "puntosAccesoDestinos",
+        "summary": "Routers a los que se puede mover el punto, con su contacto y sus IPv4 libres",
+        "description": "Para el selector de «Mover a otro router» («en línea · N IP libres»): routers activos, sin el actual, en el alcance y la empresa del usuario. `necesitan` y `cabe` siguen la misma regla que `mover-router` (422 `rango_insuficiente`), pero solo orientan: la acción vuelve a comprobarlo.",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "empresas",
+            "in": "query",
+            "required": false,
+            "description": "todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Destinos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DestinosPuntoAcceso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso red_acceso.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "red_acceso.ver",
+        "x-implementado": true
+      }
+    },
     "/api/v1/puntos-acceso/{id}/historial": {
       "get": {
         "operationId": "puntosAccesoHistorial",
@@ -135940,6 +136035,73 @@
           }
         }
       },
+      "DestinosPuntoAcceso": {
+        "type": "object",
+        "required": [
+          "necesitan",
+          "routers"
+        ],
+        "properties": {
+          "necesitan": {
+            "type": "integer",
+            "description": "Servicios del punto con IPv4 privada: los que necesitan lugar en el router nuevo"
+          },
+          "routers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "router_id",
+                "nombre",
+                "en_linea",
+                "ultimo_contacto",
+                "ipv4_libres",
+                "ipv4_libres_mejor_red",
+                "ipv4_publicas_libres",
+                "cabe"
+              ],
+              "properties": {
+                "router_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "en_linea": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Como Router.en_linea: true responde, false no, null no se sabe"
+                },
+                "ultimo_contacto": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "ipv4_libres": {
+                  "type": "integer",
+                  "description": "IPv4 privadas libres fuera de los rangos de los puntos"
+                },
+                "ipv4_libres_mejor_red": {
+                  "type": "integer",
+                  "description": "La red privada sin punto con más libres (la que usaría el rango «Automático»)"
+                },
+                "ipv4_publicas_libres": {
+                  "type": "integer"
+                },
+                "cabe": {
+                  "type": "boolean",
+                  "description": "Con el rango «Automático» (o en bridge) los servicios caben; solo orienta"
+                }
+              }
+            }
+          }
+        }
+      },
       "DeudaEvaluada": {
         "type": "object",
         "required": [
@@ -150053,15 +150215,33 @@
               "type": "object",
               "required": [
                 "servicio_id",
+                "codigo",
+                "cliente_id",
+                "cliente_nombre",
                 "de_router_id",
                 "resultado",
                 "motivo",
+                "ipv4_anterior",
+                "ipv4_nueva",
                 "ip_publica_pendiente"
               ],
               "properties": {
                 "servicio_id": {
                   "type": "integer",
                   "minimum": 1
+                },
+                "codigo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "cliente_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "cliente_nombre": {
+                  "type": "string"
                 },
                 "de_router_id": {
                   "type": [
@@ -150083,6 +150263,20 @@
                     "string",
                     "null"
                   ]
+                },
+                "ipv4_anterior": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "IPv4 al crearse el movimiento"
+                },
+                "ipv4_nueva": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "IPv4 con la que quedó en el router nuevo; null si no se movió"
                 },
                 "ip_publica_pendiente": {
                   "type": "boolean"
@@ -161388,6 +161582,7 @@
           "ocupacion",
           "vlans",
           "servicios",
+          "servicios_ip_publica",
           "movimiento_en_curso_id",
           "version",
           "created_at",
@@ -161570,6 +161765,10 @@
           "servicios": {
             "type": "integer",
             "description": "Servicios no retirados que cuelgan del punto"
+          },
+          "servicios_ip_publica": {
+            "type": "integer",
+            "description": "De esos, los que tienen una IPv4 pública (al mover de router conservan su regla)"
           },
           "movimiento_en_curso_id": {
             "type": [
@@ -178363,6 +178562,7 @@
           "desde",
           "hasta",
           "movido_por",
+          "movido_por_nombre",
           "motivo",
           "movimiento_id"
         ],
@@ -178401,6 +178601,13 @@
               "null"
             ],
             "minimum": 1
+          },
+          "movido_por_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre de quien lo movió (o lo creó)"
           },
           "motivo": {
             "type": [

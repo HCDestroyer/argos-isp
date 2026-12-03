@@ -13,13 +13,19 @@ import { NoEncontrado } from '#shared/errores'
 import { empresasDeLaLista } from '#shared/empresa_activa'
 import * as v from '#network/red_acceso/validators'
 import {
+    DestinosPuntoAcceso,
     MovimientoPuntoAcceso,
     MovimientoPuntoAccesoResumen,
     PuntoAcceso,
     TramoRouterPunto,
 } from '#network/red_acceso/esquemas'
 import { listarPuntosAcceso, verPuntoAcceso, type PuntoAccesoVista } from '#network/red_acceso/puntos_acceso'
-import { historialRoutersPunto, listarMovimientosPunto, verMovimiento } from '#network/red_acceso/movimientos'
+import {
+    destinosPunto,
+    historialRoutersPunto,
+    listarMovimientosPunto,
+    verMovimiento,
+} from '#network/red_acceso/movimientos'
 import { exigirVisible } from '#network/red_acceso/reglas'
 import CrearAntena from '#network/actions/crear_antena'
 import EditarAntena from '#network/actions/editar_antena'
@@ -106,6 +112,24 @@ const puntosAcceso: Ruta[] = [
         handler: async (ctx, { params, query }) => {
             const punto = await puntoVisible(ctx, Number(params.id))
             return listarMovimientosPunto(punto.id, query)
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/puntos-acceso/:id/destinos',
+        operacion: 'puntosAccesoDestinos',
+        resumen: 'Routers a los que se puede mover el punto, con su contacto y sus IPv4 libres',
+        descripcion:
+            'Para el selector de «Mover a otro router» («en línea · N IP libres»): routers activos, sin el ' +
+            'actual, en el alcance y la empresa del usuario. `necesitan` y `cabe` siguen la misma regla que ' +
+            '`mover-router` (422 `rango_insuficiente`), pero solo orientan: la acción vuelve a comprobarlo.',
+        etiqueta: ETIQUETA,
+        permiso: 'red_acceso.ver',
+        query: v.destinosPuntoValidator,
+        respuesta: { status: 200, descripcion: 'Destinos', esquema: DestinosPuntoAcceso },
+        handler: async (ctx, { params, query }) => {
+            const punto = await puntoVisible(ctx, Number(params.id))
+            return destinosPunto(punto, ctx.alcance, empresasDeLaLista(ctx.empresa, query.empresas))
         },
     }),
     definirRuta({

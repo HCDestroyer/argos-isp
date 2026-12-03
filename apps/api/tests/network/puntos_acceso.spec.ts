@@ -821,7 +821,7 @@ test.group('Puntos de acceso · movimientos del punto y IP pública pendiente (p
         await red(r1)
         await red(r2)
         const antena = await crearAntena(client, tecnico, r1)
-        await crearServicio(client, tecnico, r1, { punto_acceso_id: antena.id })
+        const s1 = await crearServicio(client, tecnico, r1, { punto_acceso_id: antena.id })
         await crearServicio(client, tecnico, r1, { punto_acceso_id: antena.id })
 
         const m1 = await moverYProcesar(client, antena.id, r2, 'torre nueva')
@@ -878,6 +878,39 @@ test.group('Puntos de acceso · movimientos del punto y IP pública pendiente (p
             200,
         )
         assert.equal(historial.body()[0].movimiento_id, m3)
+        assert.isString(historial.body()[0].movido_por_nombre)
+        assert.equal(historial.body()[0].movido_por_nombre, p1.body().data[0].iniciado_por_nombre)
+
+        // el detalle trae el código, el cliente y la IPv4 de antes y la de después de cada servicio
+        const detalle1 = await estado(
+            client.get(`/api/v1/puntos-acceso/movimientos/${m1}`).bearerToken(tecnico),
+            200,
+        )
+        const svc1 = detalle1.body().servicios.find((x: { servicio_id: number }) => x.servicio_id === s1.id)
+        const cliente1 = await leerFila('core.clientes', s1.cliente_id)
+        assert.containsSubset(svc1, {
+            codigo: s1.codigo,
+            cliente_id: s1.cliente_id,
+            cliente_nombre: cliente1.nombre,
+            ipv4_anterior: s1.ipv4,
+            resultado: 'movido',
+        })
+        const ahora1 = await estado(client.get(`/api/v1/servicios/${s1.id}`).bearerToken(tecnico), 200)
+        const detalle3 = await estado(
+            client.get(`/api/v1/puntos-acceso/movimientos/${m3}`).bearerToken(tecnico),
+            200,
+        )
+        const svc3 = detalle3.body().servicios.find((x: { servicio_id: number }) => x.servicio_id === s1.id)
+        assert.equal(svc3.ipv4_nueva, ahora1.body().ipv4)
+        assert.notEqual(svc1.ipv4_nueva, svc1.ipv4_anterior)
+        // cada movimiento parte de la IPv4 con la que quedó el anterior
+        const detalle2 = await estado(
+            client.get(`/api/v1/puntos-acceso/movimientos/${m2}`).bearerToken(tecnico),
+            200,
+        )
+        const svc2 = detalle2.body().servicios.find((x: { servicio_id: number }) => x.servicio_id === s1.id)
+        assert.equal(svc2.ipv4_anterior, svc1.ipv4_nueva)
+        assert.equal(svc3.ipv4_anterior, svc2.ipv4_nueva)
 
         // filtro por estado
         const conFallos = await estado(
@@ -915,6 +948,11 @@ test.group('Puntos de acceso · movimientos del punto y IP pública pendiente (p
             plan_id: plan,
         })
         const privado = await crearServicio(client, tecnico, r1, { punto_acceso_id: antena.id })
+        const conPublica = await estado(
+            client.get(`/api/v1/puntos-acceso/${antena.id}`).bearerToken(tecnico),
+            200,
+        )
+        assert.containsSubset(conPublica.body(), { servicios: 2, servicios_ip_publica: 1 })
 
         const antes = await estado(
             client.get(`/api/v1/servicios/ip-publica-pendiente/resumen?router_id=${r2}`).bearerToken(tecnico),
@@ -1007,5 +1045,62 @@ test.group('Puntos de acceso · movimientos del punto y IP pública pendiente (p
             client.get('/api/v1/servicios/ip-publica-pendiente/resumen').bearerToken(sinPermiso.token),
             403,
         )
+    })
+
+    test('destinos: routers con su contacto, sus IPv4 libres y si caben los servicios', async ({
+        client,
+        assert,
+    }) => {
+        const r1 = await router()
+        const r2 = await router()
+        const r3 = await router()
+        const rango1 = await red(r1, { mascara: 29 })
+        await red(r2, { mascara: 29 })
+        await red(r2, { mascara: 30 })
+        await red(r2, { mascara: 29, publica: true })
+        await db.table('network.routers_contacto').insert({
+            router_id: r2,
+            ultimo_contacto: new Date(),
+            fuente: 'sondeo',
+        })
+        const antena = await crearAntena(client, tecnico, r1, { redes_ipv4_ids: [rango1.id] })
+        await crearServicio(client, tecnico, r1, { punto_acceso_id: antena.id })
+        await crearServicio(client, tecnico, r1, { punto_acceso_id: antena.id })
+
+        const r = await estado(
+            client.get(`/api/v1/puntos-acceso/${antena.id}/destinos`).bearerToken(tecnico),
+            200,
+        )
+        assert.equal(r.body().necesitan, 2)
+        type Destino = { router_id: number; [k: string]: unknown }
+        const routers = r.body().routers as Destino[]
+        assert.isUndefined(routers.find((d) => d.router_id === r1))
+        const d2 = routers.find((d) => d.router_id === r2)!
+        const d3 = routers.find((d) => d.router_id === r3)!
+        assert.containsSubset(d2, { en_linea: true, cabe: true })
+        assert.isString(d2.ultimo_contacto)
+        // una /29 y una /30 privadas: la mejor red es la /29 y el total suma las dos
+        assert.isAbove(d2.ipv4_libres as number, d2.ipv4_libres_mejor_red as number)
+        assert.isAtLeast(d2.ipv4_libres_mejor_red as number, 2)
+        assert.isAbove(d2.ipv4_publicas_libres as number, 0)
+        assert.containsSubset(d3, {
+            en_linea: null,
+            ultimo_contacto: null,
+            ipv4_libres: 0,
+            ipv4_libres_mejor_red: 0,
+            ipv4_publicas_libres: 0,
+            cabe: false,
+        })
+
+        // cabe coincide con la acción: a r3 responde 422 rango_insuficiente
+        const actual = await estado(client.get(`/api/v1/antenas/${antena.id}`).bearerToken(tecnico), 200)
+        const rechazo = await client
+            .post(`/api/v1/puntos-acceso/${antena.id}/mover-router`)
+            .bearerToken(tecnico)
+            .json({ version: actual.body().version, router_id: r3, motivo: 'prueba' })
+        rechazo.assertStatus(422)
+
+        const { token: cajero } = await usuarioConRoles(['cajero'])
+        await estado(client.get(`/api/v1/puntos-acceso/${antena.id}/destinos`).bearerToken(cajero), 403)
     })
 })

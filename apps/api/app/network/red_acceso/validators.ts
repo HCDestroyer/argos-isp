@@ -124,6 +124,9 @@ export const listarMovimientosPuntoValidator = vine.compile(
     }),
 )
 
+/** `GET /puntos-acceso/:id/destinos`. */
+export const destinosPuntoValidator = vine.compile(vine.object({ empresas: empresasConsulta() }))
+
 export const listarAntenasValidator = vine.compile(
     vine.object({
         ...reglasPaginacion,
