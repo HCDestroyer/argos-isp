@@ -389,3 +389,63 @@ El PM aprobó la v2 («Hazlo») con las recomendaciones de la v1 y de la v2:
 2. Con «Usar lo recomendado», lo que pide un dato del usuario se omite y queda como opcional.
 3. El precio sugerido va en un botón «Usar Q …»; el campo empieza vacío y el precio es obligatorio para crear el plan.
 4. Una traída a medias por cuenta SmartOLT, mostrando quién la guardó.
+
+## Pendientes de aprobación · 3 dic 2026: importar de otros sistemas, tarjeta «Equipo» y antenas (pendiente de aprobación)
+
+**Estado: pendiente de aprobación del PM.** Nada de esto es regla todavía. Propuesta de A4 dibujada con el sistema visual aprobado (paleta viva con ícono, texto y color; pestañas segmentadas dentro de la tarjeta; un solo nivel de tarjeta; confirmación de 4 niveles; formularios largos en página o panel lateral), la isla dinámica, el encabezado de dos cápsulas y la navegación-cápsula del teléfono.
+
+- Generador: `generadores/pendientes_1203.py` (`python3 pendientes_1203.py`). Tableros en la página «Pendientes de aprobación · 3 dic» de `canvas.json` (escritorio a 1280 y teléfono a 390, interactivos, claro y oscuro con `{"tema":"osc"}`).
+- Capturas: `capturas/pendientes-1203/` (49 imágenes, una por estado importante).
+- La marca violeta «◆» en un tablero señala lo que necesita API que todavía no existe (lista abajo).
+
+### 1 · Importar desde otro sistema (`/configuracion/importar`)
+
+Contrato: `integration/contratos/importar-otros.md` (rama `agente/a6-importar-otros`, PR #377), con las 7 respuestas del PM.
+
+- **`Pend1203ImportarConexion`**: pasos a la izquierda (Origen, Conexión, Vista previa, Importar, Resultado) y una sola tarjeta con «1 · Origen» (Mikrowisp, SmartISP, WispHub) y «2 · Conexión». Mikrowisp y SmartISP suben el volcado (en SmartISP se avisa que las claves PPPoE vienen cifradas y salen del router). WispHub: URL, clave de API (guardada, nunca se vuelve a mostrar), «Probar» con su resultado (conectado con servicios y tiempo, 401, 403 con el permiso de WispHub que falta), el texto de ayuda de la respuesta 7, «Traer facturas desde», el CSV opcional de saldos a favor y las redes (usar las de Argos, recomendado, o inferir /24). A la izquierda, «Antes de importar: agrega tus routers», el orden del PM.
+- **`Pend1203ImportarRevisar`**: la vista previa en seco con pestañas Resumen (por entidad, cuadre de saldos y el plan «Cortesía · <plan>»), Routers y claves PPPoE (un renglón por router: agregado, no agregado, no responde, sin permiso `sensitive`, con «N servicios quedarían sin clave PPPoE» y su acción: agregar router, leer otra vez o revisar conexión), Mismo DPI o NIT, Saldos a favor (filas que no se usan) y Diferencias. **Nunca ofrece cambiar el modo del router**: solo dice que la importación no lo cambia. «Importar» está deshabilitado mientras haya routers sin clave, salvo que se marque «Importar igual: N servicios con clave PPPoE nueva». Confirmación de nivel 1 con resumen.
+- **`Pend1203ImportarProgreso`**: las fases con su avance y la isla dinámica «Importando de WispHub · Servicios 412 de 1,318», que sigue en cualquier pantalla; «Listo · Ver resultado»; «Se detuvo: … nada se guardó · Reintentar»; y con cambios sin guardar a la vez, el proceso queda como un punto con su avance.
+- **`Pend1203ImportarResultado`**: claves tomadas del router, de WispHub, nuevas (`claves_nuevas`) y por fijar; la lista de claves nuevas con cómo llega la clave al equipo (por el ACS o en visita) y las claves por router.
+- **`Pend1203ImportarMovil`**: un paso por pantalla, la acción en cápsula y el avance en la isla.
+
+### 2 · Tarjeta «Equipo» en la ficha del servicio
+
+Contrato: `integration/contratos/equipos-olt-acs.md` §10 (TR-069 de SmartOLT) y las respuestas del PM del 3 dic. Reemplaza el dibujo de `PendEquipoServicio`, que tenía tarjetas dentro de tarjetas.
+
+- **`Pend1203Equipo`**: una tira con el modelo, «Genérica» si SmartOLT no reconoce el modelo, la fuente (TR-069 de SmartOLT, GenieACS o SmartOLT básico), el estado y la señal, y las capacidades (Wi-Fi y bandas, puertos LAN, CATV, teléfono; tachadas si no tiene o no se sabe). Debajo, Wi-Fi con un panel por banda (SSID, canal, ancho, seguridad, encendida, «leído hace…», aviso de cambio pendiente, «Cambiar nombre o clave») y «Leer en vivo»; Problemas con ícono, texto y color; Últimas 24 h (porcentaje en línea, caídas, línea del día y lista); «Ver equipos conectados». Acciones: «Leer ahora», «Abrir en SmartOLT» y «Más acciones» (Volver a aplicar configuración, Reiniciar, Cambiar usuario y clave de la ONU, Restaurar de fábrica). Estados: ONU genérica sin Wi-Fi, SmartOLT básico, GenieACS (sin historial de 24 h), fuera de línea (cambiar Wi-Fi deshabilitado con su motivo), SmartOLT no responde (sin datos y «Reintentar»), rol soporte (restaurar y clave de la ONU deshabilitados: «Solo admin y técnico»).
+- **`Pend1203EquipoAcciones`**: cambiar Wi-Fi (banda 2.4, 5 o las dos; reglas de SmartOLT a la vista; 422 en el campo; 429 con la hora en que se puede otra vez), reiniciar (nivel 1), volver a aplicar (nivel 1), restaurar de fábrica (nivel 3: motivo y escribir `S-000412`), usuario y clave de la ONU (dos campos) y equipos conectados en panel lateral (una lectura por minuto).
+- **`Pend1203EquipoMovil`**: la misma tarjeta en el teléfono, «Cambiar Wi-Fi» en la cápsula y las demás acciones en una hoja inferior.
+
+### 3 · Antenas y puntos de acceso (Red › Red de acceso)
+
+Contrato: `integration/contratos/antenas.md` (rama `agente/a1-antenas`, PR #376).
+
+- **`Pend1203PuntosAcceso`**: una lista con puertos PON y antenas lado a lado (Todos, Puertos PON, Antenas), con las mismas columnas para los dos: router, tipo, rango con su barra de ocupación (verde, ámbar desde 80 %, rojo desde 90 %; «Sin rango (bridge)» si no tiene), servicios y estado. El detalle a la derecha (rango, equipo, VLAN y servicios) tiene «Editar», «Mover a otro router» y «⋯» (Desactivar; Eliminar deshabilitado con su motivo cuando hay historial).
+- **`Pend1203AntenaForm`**: el formulario en panel lateral (datos, equipo sin credenciales, ubicación, rango propio o bridge con las redes del router y su ocupación; una red de otro punto o pública se ve deshabilitada con su motivo). Al editar, el router no se cambia ahí y la isla muestra «N cambios sin guardar»; 409 por nombre repetido en el mismo campo.
+- **`Pend1203AntenaMover`**: router nuevo; rango Automático (recomendado), Elegir una red o Llevar las redes de la antena; aviso de IP pública que «no detiene nada»; motivo. 422 «no caben» y 422 «red en uso» con «no se cambió nada» y la marca en la opción. Al aceptar, el panel se cierra y la isla muestra «Moviendo Sector Norte 5G a MK Sur · 37 de 120 clientes».
+- **`Pend1203AntenaMovimiento`**: el resumen (movidos, no movidos con «Reintentar los fallidos», de ellos con «IP pública pendiente» y su lista, limpieza pendiente del router anterior), los servicios con su resultado y el historial de la antena (tramos por router, quién y por qué).
+- **`Pend1203AntenasMovil`**: lista, ficha, mover a pantalla completa y avance en la isla.
+
+### API que piden los tableros (marcas «◆»)
+
+| Para | Dueño | Qué |
+| --- | --- | --- |
+| Importar desde el panel | A6 | `POST /importacion/corridas` (`origen`, `en_seco`, `desde`, `inferir_redes`, `aceptar_claves_nuevas`), `GET /importacion/corridas/:id` y `GET /importacion/corridas` (§7 del contrato). Para la isla: `fase` y `hechos`/`total` de la fase en curso; sin eso, barra indeterminada «Importando servicios…». Subir el volcado y el CSV de saldos al almacenamiento compartido. Reporte con `claves_routers[]`, `claves_nuevas[]`, los grupos con el mismo DPI o NIT y los errores del CSV |
+| Posibles duplicados | A1 | Filtro en Clientes para los grupos con el mismo DPI o NIT que dejó una importación |
+| Claves nuevas por el ACS en lote | A6 | Opcional (pregunta 3) |
+| Tarjeta «Equipo» | A6 | En `DiagnosticoTr069`: `onu.modelo`, `onu.generica` y `capacidades { wifi, bandas[], puertos_lan, catv, telefono }`; `url_smartolt` de la ONU (Q7); `POST /servicios/:id/equipo/reaplicar` (`resync_config`, Q5); `POST /servicios/:id/equipo/clave-web` (`change_web_user_pass`, Q4) con su permiso |
+| Antenas | A1 | Ya está en el contrato. Falta solo `GET /puntos-acceso/:id/movimientos` para llegar a un movimiento viejo desde el historial |
+
+### Preguntas para el PM (cada una con mi recomendación)
+
+1. **¿Origen y conexión en una sola pantalla, y «Qué traer» dentro de la conexión?** Recomendación: sí. Lo único que se elige es la fecha de las facturas, el CSV de saldos y las redes, y caben juntos; así quedan 5 pasos en vez de 6.
+2. **«Importar» deshabilitado si hay routers que dejarían servicios sin clave, salvo con la casilla «Importar igual».** Recomendación: sí, con la casilla siempre desmarcada de fábrica y solo para quien tiene `importacion.correr`. Es lo que hace la API (`--aceptar-claves-nuevas`).
+3. **Claves nuevas: ¿un botón «Enviar por el ACS» para todas, o una por una desde cada servicio?** Recomendación: para empezar, la lista con su CSV y «Ver servicio». El envío en lote, después, cuando A6 tenga la acción (es la segunda opción del PM, después del router).
+4. **Clientes con el mismo DPI o NIT: ¿quedan en un filtro «Posibles duplicados» de Clientes para unirlos a mano?** Recomendación: sí; la importación nunca los une sola (respuesta 3 del PM).
+5. **Tarjeta «Equipo»: ¿«Cambiar usuario y clave de la ONU» (Q4) y «Volver a aplicar configuración» (Q5) entran ya?** Recomendación: sí, los dos en «Más acciones». La clave de la ONU solo para admin y técnico, con permiso propio (`servicios.cambiar_clave_onu`), sin guardarla en Argos. «Volver a aplicar» se destaca en Problemas cuando aparece «resync fallido».
+6. **«Abrir en SmartOLT» (Q7):** Recomendación: sí, en la tira del equipo y en los errores, abre la ONU en la web de SmartOLT (firmware, prueba de velocidad y lo que la API no da).
+7. **ONU genérica:** SmartOLT no dice qué tiene. Recomendación: mostrar «Genérica» en ámbar, las capacidades como «no se sabe» y el Wi-Fi deshabilitado con su motivo, nunca un Wi-Fi inventado.
+8. **Restaurar de fábrica (Q6): ¿admin y técnico, con nivel 3?** Recomendación: sí, los dos roles, con motivo y escribir el código del servicio.
+9. **Red de acceso: ¿la lista de puntos de acceso (PON y antenas juntos) pasa a ser la vista principal?** Recomendación: sí. La vista de hoy por OLT, puerto y VLAN (`RedAcceso`) queda como el detalle de un puerto PON (VLAN y servidor PPPoE), con las mismas columnas para los dos tipos de punto.
+10. **«Mover a otro router»: ¿el panel con motivo cuenta como la confirmación de nivel 2, sin otra ventana?** Recomendación: sí. El panel ya trae el resumen, la consecuencia y el motivo; otra ventana sería un clic más.
+11. **IP pública pendiente: ¿basta con el resumen del movimiento y el Registro de fallos, o también un contador en Red › Direcciones IP?** Recomendación: también el contador, con filtro a esos servicios, para no olvidarlos cuando se agregue una red pública.
