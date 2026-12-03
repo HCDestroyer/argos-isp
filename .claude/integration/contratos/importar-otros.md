@@ -228,7 +228,20 @@ Tablero `OperConfigImportar` (hoy solo Mikrowisp):
 4. **Paso «Revisar»**: el reporte de la corrida en seco (resumen por entidad, dinero, cuadre de saldos, `claves_routers`, `claves_nuevas`, `ips_fuera_de_red`, diferencias con su acción).
 5. **Paso «Importar»** (con la casilla «Aceptar claves nuevas» solo si hay routers sin agregar) y lista de corridas.
 
-API que falta para los pasos 2 a 4 (siguiente tarea de A6): `POST /importacion/corridas` (`origen`, `en_seco`, opciones) que encola un job de BullMQ con lock por empresa y devuelve el id; `GET /importacion/corridas/:id` con estado y reporte JSON; `GET /importacion/corridas`. Permisos `importacion.correr_en_seco` e `importacion.correr`. Hasta entonces la importación corre por consola.
+### 7.1 API del panel (implementada; tableros `Pend1203Importar*`, PM 3 dic 2026)
+
+Todo solo admin; la empresa es la activa (`X-Empresa-Id`).
+
+| Acción | Ruta | Qué hace |
+| --- | --- | --- |
+| `importacion.subir_archivo` | `POST /importacion/archivos?tipo=volcado\|saldos_a_favor` (multipart, campo `archivo`) | Escribe el archivo en el almacenamiento compartido mientras llega (`COMPROBANTES_DIR/importacion/`, CLAUDE.md §14) → `201 ArchivoImportacion { id, tipo, nombre, tamano, sha256, subido_en }`. Volcado hasta `IMPORTACION_VOLCADO_MAX_MB` (2048), CSV hasta 5 MB (`413 archivo_muy_grande`). CSV sin columnas o sin filas: `422` en `archivo`. Un archivo sirve para la vista previa y para la real |
+| `importacion.correr` | `POST /importacion/corridas` (`Idempotency-Key`) | `{ origen: mikrowisp\|smartisp\|wisphub, en_seco, desde?, inferir_redes?, aceptar_claves_nuevas?, volcado_id?, saldos_a_favor_id? }` → `202 { id, estado: en_cola }`. Mikrowisp y SmartISP piden `volcado_id`; `desde`, `inferir_redes` y `saldos_a_favor_id` solo WispHub (`422` en el campo). `409 importacion_en_curso` (una activa por empresa), `409 wisphub_sin_conexion`. **Sin opción de modo del router: la importación nunca lo cambia** |
+| `importacion.ver_corridas` | `GET /importacion/corridas?estado=&cursor=&limit=` | `{ data: CorridaImportacion[], nextCursor }`, la más nueva primero, sin el reporte completo |
+| `importacion.ver_corridas` | `GET /importacion/corridas/:id` | `CorridaImportacionDetalle`: lo de la lista más `reporte` (el JSON de `pnpm importar --reporte`). 404 de otra empresa |
+
+`CorridaImportacion`: `estado` (`en_cola`, `corriendo`, `terminada`, `fallida`); para la isla, `fase` (`leyendo`, `routers`, `redes`, `planes`, `zonas`, `clientes`, `servicios`, `facturas`, `pagos`, `saldos`, `promesas`, `cuadre`), `fase_detalle` (WispHub: qué va leyendo), `hechos` y `total` de la fase en curso (`total: null` = barra indeterminada), `avance_en`; `error { codigo, mensaje }` solo en `fallida` (`claves_pendientes`: una real con routers que dejarían servicios sin clave y sin `aceptar_claves_nuevas`; `interrumpida`: el worker murió; `archivo_no_disponible`; `wisphub_*`; `error`). Una real fallida no guardó nada. `resultado` (al terminar): `resumen`, `saldos`, `dinero`, `claves_routers[]`, `claves_nuevas[]`, `claves_fijadas`, `claves_por_fijar[]`, `sin_clave` (servicios que quedarían con clave nueva), `mismo_documento[] { tipo: dpi\|nit, documento, clientes_origen[] }` (nunca se unen solos; respuesta 3) y `errores_csv[] { linea, cliente_origen, mensaje, aviso }`.
+
+La corre `importacion-worker` (cola BullMQ `importacion`, `node ace importacion:worker`): un advisory lock por corrida, una corrida a la vez por instancia, y cada 30 s (`importacion.pendientes`) lo que Redis perdió o quedó `corriendo` sin dueño. Las acciones del importador se auditan con la persona que pidió la corrida, canal `worker`. Sin eventos nuevos.
 
 ## 8. Errores del adaptador WispHub
 

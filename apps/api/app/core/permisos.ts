@@ -357,6 +357,13 @@ export const PERMISOS = {
     'importacion.guardar_conexion':
         'Guardar la URL y la clave de API de otro sistema (WispHub) para importar; solo admin',
     'importacion.probar_conexion': 'Probar la conexión guardada con la API de otro sistema; solo admin',
+    // Importar desde el panel (A6, `contratos/importar-otros.md` §7; PM 3 dic 2026); solo admin
+    'importacion.subir_archivo':
+        'Subir el volcado SQL (Mikrowisp, SmartISP) o el CSV de saldos a favor (WispHub) para importar; solo admin',
+    'importacion.correr':
+        'Correr la importación desde otro sistema (vista previa en seco o real), también con claves PPPoE nuevas; solo admin',
+    'importacion.ver_corridas':
+        'Ver las importaciones corridas desde el panel, su avance y su reporte; solo admin',
 
     // SmartOLT (varias instancias, compartidas solo con alcance global) y ACS por separado
     // (`contratos/equipos-olt-acs.md` §5.2)

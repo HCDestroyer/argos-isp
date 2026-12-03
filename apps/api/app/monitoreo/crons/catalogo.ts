@@ -655,6 +655,21 @@ export const CATALOGO_CRONS: readonly CronCatalogo[] = [
         accion: null,
     },
     {
+        clave: 'importacion.pendientes',
+        nombre: 'Importaciones pendientes',
+        modulo: 'sistema',
+        descripcion:
+            'Corre las importaciones pedidas desde el panel que Redis perdió y cierra las que se detuvieron a media corrida.',
+        // `IMPORTACION_PENDIENTES_CADA_MS` (30 s por defecto); job scheduler propio de la cola `importacion`
+        horario: () => ({ tipo: 'cada', ms: Number(process.env.IMPORTACION_PENDIENTES_CADA_MS ?? 30_000) }),
+        proceso: 'importacion:worker',
+        bullmq: null,
+        lock: null,
+        manual: false,
+        permisos: [],
+        accion: null,
+    },
+    {
         clave: 'aaa.espejo',
         nombre: 'Espejo de RADIUS sin conexión',
         modulo: 'red',

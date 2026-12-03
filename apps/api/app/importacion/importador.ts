@@ -117,6 +117,15 @@ export interface OpcionesImportacion {
      * falla antes de crear nada (`ClavesPendientes`); en seco solo avisa.
      */
     aceptarClavesNuevas?: boolean
+    /**
+     * Avance de la corrida para el panel (`importacion.correr`, `contratos/importar-otros.md` §7):
+     * la fase en curso (`routers`, `redes`, `planes`, `zonas`, `clientes`, `servicios`, `facturas`,
+     * `pagos`, `saldos`, `promesas`, `cuadre`) con lo hecho y el total del origen (null si no se sabe).
+     * Solo informa: nunca cambia lo que se importa.
+     */
+    alAvanzar?: (fase: string, hechos: number | null, total: number | null) => void
+    /** quién corre la importación (el panel: la persona y canal `worker`); por defecto el sistema por consola */
+    contexto?: Pick<ContextoAccion, 'actor' | 'canal'>
 }
 
 /**
@@ -169,8 +178,8 @@ export async function importar(
         // La empresa de la corrida es la "empresa activa": la auditoría la registra y las acciones
         // que no dependen de un servicio (A3) la toman de aquí.
         const ctx: ContextoAccion = {
-            actor: { tipo: 'sistema', id: null },
-            canal: 'consola',
+            actor: opciones.contexto?.actor ?? { tipo: 'sistema', id: null },
+            canal: opciones.contexto?.canal ?? 'consola',
             requestId,
             empresaId: empresa.id,
         }
@@ -463,6 +472,7 @@ class Importador {
                 claves_por_fijar: [],
                 routers_sin_credenciales: [],
                 clientes_nit_duplicado: [],
+                documentos_compartidos: fuente.documentos_compartidos ?? [],
                 servicios_sin_plan: [],
                 pagos_cruzados: [],
                 pagos_sin_factura: [],
@@ -506,31 +516,57 @@ class Importador {
     }
 
     async ejecutar() {
+        const f = this.fuente
+        this.#fase('routers', f.routers.length)
         await this.routers()
         await this.clavesDeRouters()
+        this.#fase('redes', f.redes.length)
         await this.redes()
+        this.#fase('planes', f.planes.length)
         await this.planes()
+        this.#fase('zonas', null)
         await this.zonas()
+        this.#fase('clientes', f.clientes.length)
         await this.clientes()
         await this.#resolverPlantilla()
+        this.#fase('servicios', f.servicios.length)
         await this.servicios()
         // Orden del contrato: facturas → pagos → saldo inicial (el del modo B depende de los
         // pagos) → promesas (su avance ignora los pagos anteriores a su creación).
+        this.#fase('facturas', f.facturas.length)
         await this.facturas()
         // después de las facturas: el primer periodo queda tras el último importado
         await this.facturarDesde()
+        this.#fase('pagos', f.pagos.length)
         await this.pagos()
+        this.#fase('saldos', null)
         await this.saldos()
+        this.#fase('promesas', f.promesas.length)
         await this.promesas()
+        this.#fase('cuadre', null)
         await this.compararSaldos()
         await this.verificarEmpresas()
         await this.cuadrarDinero()
         await this.archivar()
     }
 
+    /** Fase en curso para `alAvanzar` y lo ya hecho de ella (ids del origen, sin repetir). */
+    #faseActual: { nombre: string; total: number | null; hechos: Set<string> } | null = null
+
+    #fase(nombre: string, total: number | null) {
+        this.#faseActual = { nombre, total, hechos: new Set() }
+        this.opciones.alAvanzar?.(nombre, total === null ? null : 0, total)
+    }
+
     /** Anota el resultado de una entidad canónica (para el archivo del origen y el cuadre por tabla). */
     #marcar(entidad: Entidad, id: string, resultado: ResultadoEntidad) {
         this.#resultados.set(claveResultado(entidad, id), resultado)
+        const fase = this.#faseActual
+        if (fase && fase.nombre === entidad && this.opciones.alAvanzar && !fase.hechos.has(id)) {
+            fase.hechos.add(id)
+            const hechos = fase.total === null ? fase.hechos.size : Math.min(fase.hechos.size, fase.total)
+            this.opciones.alAvanzar(fase.nombre, hechos, fase.total)
+        }
     }
 
     /**

@@ -140,6 +140,8 @@ export default await Env.create(new URL('../', import.meta.url), {
     WISPHUB_PERMITIR_HTTP: Env.schema.boolean.optional(),
     /** Importar desde WispHub (A6): pausa entre peticiones a su API en ms (por defecto 200). */
     WISPHUB_PAUSA_MS: Env.schema.number.optional(),
+    /** Importar desde el panel (A6): tamaño máximo del volcado SQL subido, en MB (por defecto 2048). */
+    IMPORTACION_VOLCADO_MAX_MB: Env.schema.number.optional(),
     /** URL pública de la API (sin `/api/v1`): receptor de webhooks y enlace de conexión de Horus. */
     API_PUBLIC_URL: Env.schema.string.optional(),
     /** Bearer de GET /metrics (Prometheus). Vacío = /metrics responde 404. */
