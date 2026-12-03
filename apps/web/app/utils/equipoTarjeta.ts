@@ -8,8 +8,6 @@ import { z } from 'zod'
  * estado, capacidades, Wi-Fi por banda, problemas e historial de 24 h, en ícono + texto + color.
  */
 type Diagnostico = Schema<'DiagnosticoTr069'>
-type Capacidades = Schema<'CapacidadesOnu'>
-type RedWifi = Schema<'RedWifi'>
 
 interface Chip {
     label: string
@@ -68,43 +66,36 @@ export interface Capacidad {
     tiene: boolean
 }
 
-/** Bandas que la ONU reporta en su Wi-Fi («2.4 y 5 GHz»). */
-export function bandasWifi(redes: readonly Pick<RedWifi, 'banda'>[]): string | null {
-    const bandas = [...new Set(redes.map(r => r.banda))].sort()
-    if (!bandas.length) {
-        return null
-    }
-    return `${bandas.join(' y ')} GHz`
+/** «2.4 y 5 GHz». */
+export function bandasWifi(bandas: readonly ('2.4' | '5')[]): string | null {
+    const lista = [...new Set(bandas)].sort()
+    return lista.length ? `${lista.join(' y ')} GHz` : null
 }
 
 /**
- * Capacidades (respuesta 7 del PM): de lo que dice el catálogo de SmartOLT; un modelo genérico o
- * desconocido dice «no se sabe», nunca una capacidad inventada.
+ * Capacidades del equipo (respuesta 7 del PM), de `DiagnosticoTr069.capacidades`. Un `null` es «no se
+ * sabe» (ONU genérica o modelo desconocido) y se muestra tachado, nunca una capacidad inventada.
  */
-export function capacidadesEquipo(capacidades: Capacidades | null | undefined, redes: readonly Pick<RedWifi, 'banda'>[]): Capacidad[] {
-    const generica = !capacidades || capacidades.generica === true || !capacidades.conocido
-    const bandas = bandasWifi(redes)
+export function capacidadesEquipo(capacidades: Diagnostico['capacidades']): Capacidad[] {
     const lista: Capacidad[] = []
-    if (generica && !bandas) {
+    const bandas = bandasWifi(capacidades.bandas)
+    if (capacidades.wifi === null) {
         lista.push({ clave: 'wifi', texto: 'Wi-Fi: no se sabe', icono: 'i-lucide-wifi', tiene: false })
     }
-    else if (capacidades?.wifi === false && !bandas) {
-        lista.push({ clave: 'wifi', texto: 'Sin Wi-Fi', icono: 'i-lucide-wifi-off', tiene: false })
-    }
     else {
-        lista.push({ clave: 'wifi', texto: bandas ? `Wi-Fi ${bandas}` : 'Wi-Fi', icono: 'i-lucide-wifi', tiene: true })
+        lista.push(capacidades.wifi
+            ? { clave: 'wifi', texto: bandas ? `Wi-Fi ${bandas}` : 'Wi-Fi', icono: 'i-lucide-wifi', tiene: true }
+            : { clave: 'wifi', texto: 'Sin Wi-Fi', icono: 'i-lucide-wifi-off', tiene: false })
     }
-    const lan = capacidades?.puertos_ethernet ?? null
-    lista.push(generica || lan === null
+    const lan = capacidades.puertos_lan
+    lista.push(lan === null
         ? { clave: 'lan', texto: 'Puertos: no se sabe', icono: 'i-lucide-ethernet-port', tiene: false }
         : { clave: 'lan', texto: lan === 1 ? '1 puerto LAN' : `${lan} puertos LAN`, icono: 'i-lucide-ethernet-port', tiene: lan > 0 })
-    const catv = capacidades?.catv ?? null
-    lista.push(generica || catv === null
+    lista.push(capacidades.catv === null
         ? { clave: 'catv', texto: 'CATV: no se sabe', icono: 'i-lucide-tv', tiene: false }
-        : { clave: 'catv', texto: catv ? 'CATV' : 'Sin CATV', icono: 'i-lucide-tv', tiene: catv })
-    const voip = capacidades?.puertos_voip ?? null
-    if (!generica && voip) {
-        lista.push({ clave: 'telefono', texto: voip === 1 ? '1 teléfono' : `${voip} teléfonos`, icono: 'i-lucide-phone', tiene: true })
+        : { clave: 'catv', texto: capacidades.catv ? 'CATV' : 'Sin CATV', icono: 'i-lucide-tv', tiene: capacidades.catv })
+    if (capacidades.telefono) {
+        lista.push({ clave: 'telefono', texto: 'Teléfono', icono: 'i-lucide-phone', tiene: true })
     }
     return lista
 }

@@ -1,4 +1,3 @@
-import type { Schema } from '@argosisp/contracts'
 import { describe, expect, it } from 'vitest'
 
 /**
@@ -6,21 +5,19 @@ import { describe, expect, it } from 'vitest'
  * nunca inventadas), las horas de SmartOLT sin zona y las reglas del Wi-Fi de SmartOLT.
  */
 describe('tarjeta Equipo · textos y reglas', () => {
-    const conocida: Schema<'CapacidadesOnu'> = { conocido: true, modelo: 'Huawei EG8145V5', generica: false, catv: true, wifi: true, tr069: true, pppoe: true, voip: true, puertos_ethernet: 4, ssids_wifi: 2, puertos_voip: 1, capacidad: 'Bridging/Routing' }
-
     it('la fuente y el estado de la ONU en ícono, texto y color', () => {
         expect(fuenteEquipo('smartolt_omci')?.label).toBe('SmartOLT básico (sin TR-069)')
         expect(fuenteEquipo(null)).toBeNull()
-        expect(estadoOnu({ onu: { onu_external_id: 'x', estado: 'Online', senal: 'Very good', tr069: 'activo', perfil_tr069: null, wan: null } })).toMatchObject({ label: 'En línea · señal muy buena', color: 'success' })
-        expect(estadoOnu({ onu: { onu_external_id: 'x', estado: 'LOS', senal: null, tr069: 'activo', perfil_tr069: null, wan: null } })).toMatchObject({ label: 'Fuera de línea · sin señal (LOS)', color: 'error' })
+        expect(estadoOnu({ onu: { onu_external_id: 'x', modelo: null, generica: false, estado: 'Online', senal: 'Very good', tr069: 'activo', perfil_tr069: null, wan: null } })).toMatchObject({ label: 'En línea · señal muy buena', color: 'success' })
+        expect(estadoOnu({ onu: { onu_external_id: 'x', modelo: null, generica: false, estado: 'LOS', senal: null, tr069: 'activo', perfil_tr069: null, wan: null } })).toMatchObject({ label: 'Fuera de línea · sin señal (LOS)', color: 'error' })
         expect(estadoOnu({ onu: null })).toBeNull()
     })
 
-    it('capacidades: las del catálogo, y «no se sabe» tachado en una genérica', () => {
-        expect(capacidadesEquipo(conocida, [{ banda: '5' }, { banda: '2.4' }]).map(c => c.texto)).toEqual(['Wi-Fi 2.4 y 5 GHz', '4 puertos LAN', 'CATV', '1 teléfono'])
-        const generica = capacidadesEquipo({ ...conocida, generica: true }, [])
+    it('capacidades: las del diagnóstico, y «no se sabe» tachado cuando vienen en null (genérica)', () => {
+        expect(capacidadesEquipo({ wifi: true, bandas: ['5', '2.4'], puertos_lan: 4, catv: true, telefono: true }).map(c => c.texto)).toEqual(['Wi-Fi 2.4 y 5 GHz', '4 puertos LAN', 'CATV', 'Teléfono'])
+        const generica = capacidadesEquipo({ wifi: null, bandas: [], puertos_lan: null, catv: null, telefono: null })
         expect(generica.map(c => [c.texto, c.tiene])).toEqual([['Wi-Fi: no se sabe', false], ['Puertos: no se sabe', false], ['CATV: no se sabe', false]])
-        expect(capacidadesEquipo({ ...conocida, catv: false, puertos_voip: 0 }, [{ banda: '2.4' }]).map(c => c.texto)).toEqual(['Wi-Fi 2.4 GHz', '4 puertos LAN', 'Sin CATV'])
+        expect(capacidadesEquipo({ wifi: true, bandas: ['2.4'], puertos_lan: 4, catv: false, telefono: false }).map(c => c.texto)).toEqual(['Wi-Fi 2.4 GHz', '4 puertos LAN', 'Sin CATV'])
     })
 
     it('las horas de SmartOLT vienen en hora de Guatemala sin zona', () => {

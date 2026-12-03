@@ -204,7 +204,7 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     // permiso de su acción. Los equipos conectados leen con el mismo `servicios.ver_equipo` de la tarjeta.
     'ServicioEquipoTarjeta.vue': { permisos: ['servicios.ver_equipo'], desde: ['pages/servicios/[id]/index.vue'] },
     'EquipoWifiModal.vue': { permisos: ['servicios.cambiar_wifi_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'] },
-    'EquipoClaveWebModal.vue': { permisos: ['servicios.cambiar_clave_web_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'] },
+    'EquipoClaveWebModal.vue': { permisos: ['servicios.cambiar_clave_onu'], desde: ['components/ServicioEquipoTarjeta.vue'] },
     'EquipoConectadosSlideover.vue': { permisos: ['servicios.ver_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'], exentos: { 'components/ServicioEquipoTarjeta.vue': ['servicios.ver_equipo'] } },
     'ClienteEstadoCuenta.vue': { permisos: ['clientes.estado_cuenta'], desde: ['pages/clientes/[id]/index.vue'] },
     'ClienteResponsablePago.vue': { permisos: ['clientes.ver'], desde: ['pages/clientes/[id]/index.vue'] },

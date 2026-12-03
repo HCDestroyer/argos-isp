@@ -50,20 +50,20 @@ export function useEquipoGestionado() {
         return resolver(api.POST('/api/v1/servicios/{id}/equipo/reiniciar', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } } }))
     }
 
-    /** `POST …/equipo/resincronizar` (`servicios.resincronizar_equipo`): «Volver a aplicar configuración». */
-    function resincronizar(servicioId: number, clave: string): Promise<Resultado<AccionEquipoTr069>> {
-        return resolver(api.POST('/api/v1/servicios/{id}/equipo/resincronizar', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } } }))
+    /** `POST …/equipo/reaplicar` (`servicios.reaplicar_equipo`): «Volver a aplicar configuración». */
+    function reaplicar(servicioId: number, clave: string): Promise<Resultado<AccionEquipoTr069>> {
+        return resolver(api.POST('/api/v1/servicios/{id}/equipo/reaplicar', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } } }))
     }
 
-    /** `POST …/equipo/restaurar` (`servicios.restaurar_equipo`): borra la configuración de la ONU. */
-    function restaurar(servicioId: number, clave: string): Promise<Resultado<AccionEquipoTr069>> {
-        return resolver(api.POST('/api/v1/servicios/{id}/equipo/restaurar', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } }, body: { confirmar: true } }))
+    /** `POST …/equipo/restaurar` (`servicios.restaurar_equipo`): borra la configuración de la ONU; nivel 3 con motivo. */
+    function restaurar(servicioId: number, motivo: string, clave: string): Promise<Resultado<AccionEquipoTr069>> {
+        return resolver(api.POST('/api/v1/servicios/{id}/equipo/restaurar', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } }, body: { confirmar: true, motivo } }))
     }
 
-    /** `POST …/equipo/clave-web` (`servicios.cambiar_clave_web_equipo`): Argos no la guarda. */
+    /** `POST …/equipo/clave-web` (`servicios.cambiar_clave_onu`, solo admin y técnico): Argos no la guarda. */
     function cambiarClaveWeb(servicioId: number, datos: DatosClaveWebEquipo, clave: string): Promise<Resultado<{ cambiado: boolean }>> {
         return resolver(api.POST('/api/v1/servicios/{id}/equipo/clave-web', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } }, body: datos }))
     }
 
-    return { gestion, estado, diagnostico, hosts, cambiarWifi, reiniciar, resincronizar, restaurar, cambiarClaveWeb }
+    return { gestion, estado, diagnostico, hosts, cambiarWifi, reiniciar, reaplicar, restaurar, cambiarClaveWeb }
 }

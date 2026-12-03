@@ -5,7 +5,7 @@ import type { FormSubmitEvent } from '@nuxt/ui'
 /**
  * «Usuario y clave de la ONU» (tablero `Pend1203EquipoAcciones`; respuesta 5 del PM): la entrada a la
  * página web de la ONU, no el Wi-Fi ni el PPPoE. Solo admin y técnico
- * (`servicios.cambiar_clave_web_equipo`); Argos no la guarda y queda en la bitácora sin el valor.
+ * (`servicios.cambiar_clave_onu`); Argos no la guarda y queda en la bitácora sin el valor.
  * `POST …/equipo/clave-web`.
  */
 const props = defineProps<{

@@ -49,8 +49,7 @@ onMounted(() => cargar())
 
 const sinGestion = computed(() => problema.value !== null && codigoProblema(problema.value) === 'equipo_sin_gestion')
 const equipo = computed(() => gestion.value?.equipo ?? null)
-const capacidades = computed(() => equipo.value?.capacidades ?? null)
-const generica = computed(() => capacidades.value?.generica === true)
+const generica = computed(() => diag.value?.onu?.generica === true)
 const fuente = computed(() => (diag.value ? fuenteEquipo(diag.value.fuente) : null))
 const estadoChip = computed(() => (diag.value ? estadoOnu(diag.value) : null))
 const enLinea = computed(() => (diag.value ? onuEnLinea(diag.value) : null))
@@ -59,19 +58,20 @@ const esAcs = computed(() => diag.value?.fuente === 'acs')
 const esTr069 = computed(() => diag.value?.fuente === 'smartolt_tr069')
 
 const redes = computed(() => (diag.value?.wifi?.redes ?? []).filter(r => r.principal))
-const listaCapacidades = computed(() => capacidadesEquipo(capacidades.value, redes.value))
-const modelo = computed(() => (generica.value ? 'ONU genérica' : capacidades.value?.modelo ?? equipo.value?.modelo ?? 'Equipo del cliente'))
+const listaCapacidades = computed(() => (diag.value ? capacidadesEquipo(diag.value.capacidades) : []))
+const modeloReportado = computed(() => diag.value?.onu?.modelo ?? equipo.value?.modelo ?? null)
+const modelo = computed(() => (generica.value ? 'ONU genérica' : modeloReportado.value ?? 'Equipo del cliente'))
 const subtitulo = computed(() => {
     const tipo = { ont: 'ONU', cpe_wireless: 'CPE inalámbrico', router_tr069: 'Router TR-069' }[equipo.value?.tipo ?? 'ont']
     const serie = equipo.value?.serie ? `serie ${equipo.value.serie}` : null
     if (generica.value) {
-        return [`SmartOLT la reporta como «${capacidades.value?.modelo ?? 'Generic ONU'}»`, serie].filter(Boolean).join(' · ')
+        return [`SmartOLT la reporta como «${modeloReportado.value ?? 'Generic ONU'}»`, serie].filter(Boolean).join(' · ')
     }
     return [tipo, serie].filter(Boolean).join(' · ')
 })
 
 /** «Abrir en SmartOLT» (respuesta 6): la ONU en la web de SmartOLT, o la cuenta si no hay enlace. */
-const urlSmartolt = computed(() => gestion.value?.smartolt.enlace_onu ?? gestion.value?.smartolt.instancia?.url ?? null)
+const urlSmartolt = computed(() => diag.value?.url_smartolt ?? gestion.value?.smartolt.enlace_onu ?? gestion.value?.smartolt.instancia?.url ?? null)
 
 /* Wi-Fi. */
 const leidoWifi = computed(() => {
@@ -139,7 +139,7 @@ function abrirWifi(banda?: '2.4' | '5') {
 
 const rol = computed(() => usuario.value?.roles?.[0] ?? null)
 const soloAdminTecnico = computed(() => `Solo admin y técnico${rol.value ? ` (tu rol: ${rol.value})` : ''}.`)
-const conOnu = computed(() => Boolean(equipo.value?.onu_external_id) && !esAcs.value)
+const conOnu = computed(() => Boolean(diag.value?.onu?.onu_external_id ?? equipo.value?.onu_external_id) && !esAcs.value)
 
 function abrirCon(bandera: Ref<boolean>): () => void {
     return () => {
@@ -149,7 +149,7 @@ function abrirCon(bandera: Ref<boolean>): () => void {
 
 const menu = computed<DropdownMenuItem[][]>(() => {
     const operativas: DropdownMenuItem[] = []
-    if (conOnu.value && puede('servicios.resincronizar_equipo')) {
+    if (conOnu.value && puede('servicios.reaplicar_equipo')) {
         operativas.push({ label: 'Volver a aplicar configuración', description: 'SmartOLT reenvía a la ONU su configuración (VLAN, perfil).', icon: 'i-lucide-refresh-cw', onSelect: abrirCon(reaplicarAbierto) })
     }
     if (conOnu.value && puede('servicios.reiniciar_equipo')) {
@@ -157,7 +157,7 @@ const menu = computed<DropdownMenuItem[][]>(() => {
     }
     const delicadas: DropdownMenuItem[] = []
     if (conOnu.value) {
-        const clave = puede('servicios.cambiar_clave_web_equipo')
+        const clave = puede('servicios.cambiar_clave_onu')
         delicadas.push({ label: 'Cambiar usuario y clave de la ONU', description: clave ? 'La página web de la ONU. Solo admin y técnico.' : soloAdminTecnico.value, icon: 'i-lucide-lock', disabled: !clave, onSelect: abrirCon(claveWebAbierto) })
         const restaurar = puede('servicios.restaurar_equipo')
         delicadas.push({ label: restaurar ? 'Restaurar de fábrica…' : 'Restaurar de fábrica', description: restaurar ? 'Borra su configuración. Pide escribir el código del servicio.' : soloAdminTecnico.value, icon: 'i-lucide-factory', color: restaurar ? 'error' : undefined, disabled: !restaurar, onSelect: abrirCon(restaurarAbierto) })
@@ -504,7 +504,7 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
                             </span>
                             <span class="min-w-0 flex-1 text-sm">{{ p.mensaje }}</span>
                             <UButton
-                                v-if="pideVolverAAplicar(p) && conOnu && puede('servicios.resincronizar_equipo')"
+                                v-if="pideVolverAAplicar(p) && conOnu && puede('servicios.reaplicar_equipo')"
                                 label="Volver a aplicar"
                                 variant="link"
                                 size="sm"
@@ -675,7 +675,7 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
             :codigo="codigo"
         />
         <EquipoClaveWebModal
-            v-if="puede('servicios.cambiar_clave_web_equipo')"
+            v-if="puede('servicios.cambiar_clave_onu')"
             v-model:open="claveWebAbierto"
             :servicio-id="servicioId"
             @hecho="alHecho('Usuario y clave de la ONU cambiados')"
@@ -693,7 +693,7 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
             @hecho="r => alHecho(r.mensaje ?? 'Reinicio enviado a la ONU')"
         />
         <ConfirmacionModal
-            v-if="puede('servicios.resincronizar_equipo')"
+            v-if="puede('servicios.reaplicar_equipo')"
             v-model:open="reaplicarAbierto"
             titulo="¿Volver a aplicar la configuración?"
             :resumen="[...resumenAccion, { etiqueta: 'Qué se reenvía', valor: 'VLAN, perfil de autorización' }]"
@@ -701,10 +701,10 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
             confirmar="Volver a aplicar"
             icono="i-lucide-refresh-cw"
             color="primary"
-            :ejecutar="() => useEquipoGestionado().resincronizar(servicioId, nuevaClaveIdempotencia())"
+            :ejecutar="() => useEquipoGestionado().reaplicar(servicioId, nuevaClaveIdempotencia())"
             @hecho="r => alHecho(r.mensaje ?? 'Configuración enviada a la ONU')"
         />
-        <ConfirmacionModal
+        <AccionMotivoModal
             v-if="puede('servicios.restaurar_equipo')"
             v-model:open="restaurarAbierto"
             :titulo="`¿Restaurar de fábrica la ONU de ${cliente}?`"
@@ -712,8 +712,9 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
             efecto="Después la ONU toma la configuración de SmartOLT; el Wi-Fi vuelve al de fábrica hasta aplicarlo otra vez."
             confirmar="Restaurar de fábrica"
             icono="i-lucide-factory"
+            placeholder="Ej.: la ONU no responde a la configuración después de reiniciar"
             :escribir="codigo"
-            :ejecutar="() => useEquipoGestionado().restaurar(servicioId, nuevaClaveIdempotencia())"
+            :ejecutar="(motivo, claveIdem) => useEquipoGestionado().restaurar(servicioId, motivo, claveIdem)"
             @hecho="r => alHecho(r.mensaje ?? 'Restauración enviada a la ONU')"
         />
     </section>

@@ -7,11 +7,11 @@ import type { Problem } from '@argosisp/contracts'
  * `contratos/importar-otros.md`). Cinco pasos (respuesta 1): Origen y Conexión en una sola tarjeta,
  * Vista previa en seco, Importar (avance en la isla) y Resultado.
  *
- * Hoy la API da la conexión de WispHub (URL, clave guardada y «Probar»). Correr la vista previa,
- * importar, el resultado, las corridas y subir el volcado o el CSV de saldos son de A6 y todavía no
- * existen (◆): la pantalla lo dice con el error y «Reintentar», sin cifras inventadas. Sin permiso
- * propio para correr la importación (`importacion.correr` pedido a A6), la pantalla sigue siendo
- * solo del rol `admin`.
+ * API de A6: conexión de WispHub (guardar y «Probar»), subir el volcado o el CSV de saldos, correr la
+ * vista previa en seco y la importación (202; la corrida avanza en el servidor y la isla lleva su
+ * fase y su avance a cualquier pantalla) y las corridas con su resultado. Un error de la API se ve
+ * con «Reintentar», nunca cifras inventadas. Todos sus permisos son solo del admin: la pantalla sigue
+ * siendo del rol `admin` (`soloRol` en el menú).
  */
 definePageMeta({
     middleware: [
@@ -49,7 +49,7 @@ const AYUDA_WISPHUB = 'Cree en WispHub un usuario de personal solo para Argos co
 const origen = ref<Origen>('wisphub')
 /** Paso que se ve: 1 y 2 juntos en escritorio; en el teléfono, un paso por pantalla. */
 const paso = ref<1 | 2 | 3>(1)
-const pasoVisible = computed(() => (paso.value === 3 ? 3 : (esEscritorio() ? 2 : paso.value)))
+const pasoVisible = computed<number>(() => pasoCorrida.value ?? (esEscritorio() ? 2 : paso.value))
 
 /* WispHub: la conexión guardada (la clave nunca vuelve). */
 const conexion = shallowRef<ConexionOrigen | null>(null)
@@ -153,52 +153,224 @@ const textoPrueba = computed(() => {
 })
 
 /* Qué traer. */
-const desde = ref('')
 const redes = ref<'argos' | 'inferir'>('argos')
 const archivoVolcado = ref<File | null>(null)
 const archivoSaldos = ref<File | null>(null)
+const volcado = shallowRef<ArchivoImportacion | null>(null)
+const saldos = shallowRef<ArchivoImportacion | null>(null)
 const problemaArchivo = ref<Problem | null>(null)
 const subiendo = ref(false)
 
-async function subir(archivo: File | null | undefined) {
+/** Sube el archivo elegido al almacenamiento compartido (`importacion.subir_archivo`). */
+async function subir(tipo: ArchivoImportacion['tipo']) {
+    const archivo = tipo === 'volcado' ? archivoVolcado.value : archivoSaldos.value
     problemaArchivo.value = null
-    if (!archivo) {
+    if (tipo === 'volcado') {
+        volcado.value = null
+    }
+    else {
+        saldos.value = null
+    }
+    if (!archivo || !puede('importacion.subir_archivo')) {
         return
     }
     subiendo.value = true
-    const r = await useImportacion().subirArchivo(archivo)
+    const r = await useImportacion().subirArchivo(tipo, archivo)
     subiendo.value = false
-    problemaArchivo.value = r.ok ? null : r.problema
+    if (!r.ok) {
+        problemaArchivo.value = r.problema
+        return
+    }
+    if (tipo === 'volcado') {
+        volcado.value = r.data
+    }
+    else {
+        saldos.value = r.data
+    }
 }
-watch(archivoVolcado, v => void subir(v))
-watch(archivoSaldos, v => void subir(v))
+watch(archivoVolcado, () => void subir('volcado'))
+watch(archivoSaldos, () => void subir('saldos_a_favor'))
 
 function descargarPlantillaSaldos() {
     descargarCsv('saldos-a-favor.csv', [['id_servicio', 'saldo_a_favor'], ['1234', '50.00']])
 }
 
-/* Vista previa (◆ A6): corre en seco y muestra el error mientras no exista. */
+const listoParaVista = computed(() => (origen.value === 'wisphub' ? resultado.value?.ok === true && !subiendo.value : volcado.value !== null))
+
+/* Corridas: vista previa en seco (3), importar (4) y resultado (5). */
+const corrida = shallowRef<CorridaImportacion | null>(null)
+const problemaCorrida = ref<Problem | null>(null)
 const corriendo = ref(false)
-const problemaVista = ref<Problem | null>(null)
-async function verVistaPrevia() {
-    paso.value = 3
-    corriendo.value = true
-    problemaVista.value = null
-    const r = await useImportacion().correr({ origen: origen.value, en_seco: true, desde: desde.value || null, inferir_redes: redes.value === 'inferir', aceptar_claves_nuevas: false })
-    corriendo.value = false
-    problemaVista.value = r.ok ? null : r.problema
+const aceptarClaves = ref(false)
+let temporizador: ReturnType<typeof setTimeout> | null = null
+
+function pedido(enSeco: boolean): PedidoCorrida {
+    return {
+        origen: origen.value,
+        en_seco: enSeco,
+        inferir_redes: origen.value === 'wisphub' && redes.value === 'inferir' ? 24 : null,
+        aceptar_claves_nuevas: !enSeco && aceptarClaves.value,
+        volcado_id: origen.value === 'wisphub' ? null : volcado.value?.id ?? null,
+        saldos_a_favor_id: origen.value === 'wisphub' ? saldos.value?.id ?? null : null,
+    }
 }
 
-const listoParaVista = computed(() => (origen.value === 'wisphub' ? resultado.value?.ok === true : archivoVolcado.value !== null))
+/** Lee la corrida hasta que termina (la de la isla sigue aparte, en cualquier pantalla). */
+function seguir(id: number) {
+    if (temporizador) {
+        clearTimeout(temporizador)
+    }
+    temporizador = setTimeout(async () => {
+        const r = await useImportacion().corrida(id)
+        if (r.ok) {
+            corrida.value = r.data
+            problemaCorrida.value = null
+            if (enCurso(r.data)) {
+                seguir(id)
+            }
+        }
+        else {
+            problemaCorrida.value = r.problema
+        }
+    }, 2000)
+}
+onBeforeUnmount(() => {
+    if (temporizador) {
+        clearTimeout(temporizador)
+    }
+})
 
-/* Corridas anteriores (◆ A6). */
+async function correr(enSeco: boolean) {
+    if (!puede('importacion.correr') || !puede('importacion.ver_corridas')) {
+        return
+    }
+    corriendo.value = true
+    problemaCorrida.value = null
+    const r = await useImportacion().correr(pedido(enSeco), nuevaClaveIdempotencia())
+    corriendo.value = false
+    if (!r.ok) {
+        problemaCorrida.value = r.problema
+        if (enSeco) {
+            paso.value = 3
+            corrida.value = null
+        }
+        return
+    }
+    const leida = await useImportacion().corrida(r.data.id)
+    if (!leida.ok) {
+        problemaCorrida.value = leida.problema
+        return
+    }
+    corrida.value = leida.data
+    void navigateTo({ query: { corrida: String(r.data.id) } }, { replace: true })
+    if (!enSeco) {
+        seguirImportacionIsla(leida.data)
+    }
+    if (enCurso(leida.data)) {
+        seguir(r.data.id)
+    }
+}
+
+async function verVistaPrevia() {
+    paso.value = 3
+    await correr(true)
+}
+
+/** La isla sigue la importación real en cualquier pantalla («Servicios 412 de 1,318»). */
+function seguirImportacionIsla(inicial: CorridaImportacion) {
+    seguirProcesoIsla<CorridaImportacion>({
+        texto: `${textoIslaImportar(inicial)} ·`,
+        leer: () => useImportacion().corrida(inicial.id),
+        avance: c => ({ hechos: c.hechos ?? 0, total: c.total ?? 0, terminado: !enCurso(c) }),
+        resultado: c => (c.estado === 'terminada'
+            ? `Listo · ${formatearEntero(c.resultado ? serviciosQueEntran(c.resultado) : 0)} servicios importados · ${formatearEntero(c.resultado?.claves_nuevas.length ?? 0)} claves nuevas`
+            : `Se detuvo: ${c.error?.mensaje ?? 'no se pudo terminar'} · nada se guardó`),
+        ver: { etiqueta: 'Ver resultado', to: `/configuracion/importar?corrida=${inicial.id}` },
+        alTerminar: (c) => {
+            if (corrida.value?.id === c.id) {
+                corrida.value = c
+            }
+        },
+    })
+}
+
+/* Confirmación de nivel 1 antes de importar. */
+const confirmarAbierto = ref(false)
+const resumenConfirmar = computed<ResumenConfirmacion[]>(() => {
+    const r = corrida.value?.resultado
+    if (!r) {
+        return []
+    }
+    return [
+        { etiqueta: 'Clientes', valor: formatearEntero(r.resumen.clientes.creados + r.resumen.clientes.existentes) },
+        { etiqueta: 'Pendiente de cobro', valor: formatearQuetzales(r.dinero.argosisp.pendiente) },
+        { etiqueta: 'Saldos a favor', valor: `${formatearEntero(r.resumen.saldos.creados)} · ${formatearQuetzales(r.dinero.argosisp.saldos_iniciales)}` },
+        ...(r.sin_clave ? [{ etiqueta: 'Claves PPPoE nuevas', valor: `${formatearEntero(r.sin_clave)} (lo aceptaste)` }] : []),
+        { etiqueta: 'Empresa', valor: nombreEmpresa.value },
+    ]
+})
+async function importar(): Promise<Resultado<null>> {
+    await correr(false)
+    return problemaCorrida.value ? { ok: false, problema: problemaCorrida.value } : { ok: true, data: null }
+}
+
+/* Llegar con `?corrida=` (desde la isla o «Corridas anteriores»). */
+const route = useRoute()
+async function abrirCorrida(id: number) {
+    if (!puede('importacion.ver_corridas')) {
+        return
+    }
+    corriendo.value = true
+    const r = await useImportacion().corrida(id)
+    corriendo.value = false
+    if (!r.ok) {
+        problemaCorrida.value = r.problema
+        paso.value = 3
+        return
+    }
+    corrida.value = r.data
+    origen.value = r.data.origen
+    if (enCurso(r.data)) {
+        seguir(id)
+    }
+}
+watch(() => route.query.corrida, (valor) => {
+    const id = Number(valor)
+    if (id && corrida.value?.id !== id) {
+        void abrirCorrida(id)
+    }
+}, { immediate: true })
+
+/* Paso que se ve según la corrida. */
+const pasoCorrida = computed<3 | 4 | 5 | null>(() => {
+    const c = corrida.value
+    if (!c) {
+        return paso.value === 3 ? 3 : null
+    }
+    if (c.en_seco) {
+        return 3
+    }
+    return c.estado === 'terminada' ? 5 : 4
+})
+
+function volverAConexion() {
+    corrida.value = null
+    problemaCorrida.value = null
+    aceptarClaves.value = false
+    paso.value = 2
+    void navigateTo({ query: {} }, { replace: true })
+}
+
+/* Corridas anteriores. */
 const corridasAbierto = ref(false)
+const lista = shallowRef<CorridaImportacion[]>([])
 const problemaCorridas = ref<Problem | null>(null)
 const leyendoCorridas = ref(false)
 async function cargarCorridas() {
     leyendoCorridas.value = true
     const r = await useImportacion().corridas()
     leyendoCorridas.value = false
+    lista.value = r.ok ? r.data.data : []
     problemaCorridas.value = r.ok ? null : r.problema
 }
 watch(corridasAbierto, (v) => {
@@ -208,9 +380,9 @@ watch(corridasAbierto, (v) => {
 })
 
 function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
-    const actual = pasoVisible.value === 2 && n === 1 ? 2 : pasoVisible.value
+    const actual = pasoVisible.value
     if (n === actual || (actual === 2 && n === 1)) {
-        return n < actual ? 'hecho' : 'actual'
+        return 'actual'
     }
     return n < actual ? 'hecho' : 'pendiente'
 }
@@ -225,6 +397,7 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
     >
         <template #acciones>
             <UButton
+                v-if="puede('importacion.ver_corridas')"
                 label="Corridas anteriores"
                 icon="i-lucide-history"
                 color="neutral"
@@ -309,7 +482,7 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
 
             <!-- 1 · Origen y 2 · Conexión. -->
             <section
-                v-if="pasoVisible !== 3"
+                v-if="pasoVisible <= 2"
                 class="surface-card flex min-w-0 flex-col overflow-hidden rounded-isla lg:min-h-0"
                 data-prueba="importar-conexion"
             >
@@ -448,12 +621,12 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
                             <div class="grid gap-4 border-t border-(--ax-borde) pt-4 sm:grid-cols-2">
                                 <UFormField
                                     label="Traer facturas desde"
-                                    help="De fábrica: la instalación más antigua. Se leen por meses."
+                                    help="De fábrica: la instalación más antigua. Se leen por meses. Elegir otra fecha llega cuando la API la acepte."
                                 >
                                     <UInput
-                                        v-model="desde"
-                                        type="date"
+                                        model-value="La instalación más antigua"
                                         icon="i-lucide-calendar"
+                                        disabled
                                         class="w-full"
                                         data-prueba="wisphub-desde"
                                     />
@@ -540,7 +713,7 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
                         <ProblemaAlerta
                             v-if="problemaArchivo"
                             :problema="problemaArchivo"
-                            :reintentar="() => void subir(origen === 'wisphub' ? archivoSaldos : archivoVolcado)"
+                            :reintentar="() => void subir(origen === 'wisphub' ? 'saldos_a_favor' : 'volcado')"
                             :reintentando="subiendo"
                             data-prueba="importar-archivo-error"
                         />
@@ -566,7 +739,7 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
                         @click="paso = 2"
                     />
                     <UButton
-                        v-else
+                        v-else-if="puede('importacion.correr')"
                         label="Ver la vista previa"
                         icon="i-lucide-eye"
                         class="glow-brand flex-1 sm:flex-none"
@@ -578,49 +751,96 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
                 </footer>
             </section>
 
-            <!-- 3 · Vista previa (◆ A6). -->
-            <section
-                v-else
-                class="surface-card flex min-w-0 flex-col overflow-hidden rounded-isla lg:min-h-0"
-                data-prueba="importar-revisar"
-            >
-                <header class="flex items-start gap-3 border-b border-(--ax-borde) p-4">
-                    <div class="flex min-w-0 flex-1 flex-col">
-                        <h2 class="text-base font-bold text-highlighted">
-                            3 · Vista previa
-                        </h2>
-                        <p class="text-meta text-muted">
-                            En seco: se corre todo y se deshace. Nada se guarda.
-                        </p>
+            <!-- 3 · Vista previa en seco, 4 · Importando y 5 · Resultado. -->
+            <template v-else>
+                <ImportarVistaPrevia
+                    v-if="pasoVisible === 3 && corrida?.estado === 'terminada' && corrida.resultado"
+                    v-model:aceptar="aceptarClaves"
+                    :corrida="corrida"
+                    :resultado="corrida.resultado"
+                    :corriendo="corriendo"
+                    @atras="volverAConexion"
+                    @otra-vez="verVistaPrevia"
+                    @importar="confirmarAbierto = true"
+                />
+                <ImportarAvance
+                    v-else-if="pasoVisible === 4 && corrida"
+                    :corrida="corrida"
+                    :reintentando="corriendo"
+                    @reintentar="correr(false)"
+                />
+                <ImportarResultado
+                    v-else-if="pasoVisible === 5 && corrida?.resultado"
+                    :corrida="corrida"
+                    :resultado="corrida.resultado"
+                />
+                <section
+                    v-else
+                    class="surface-card flex min-w-0 flex-col overflow-hidden rounded-isla lg:min-h-0"
+                    data-prueba="importar-revisar-cargando"
+                >
+                    <header class="flex items-start gap-3 border-b border-(--ax-borde) p-4">
+                        <div class="flex min-w-0 flex-1 flex-col">
+                            <h2 class="text-base font-bold text-highlighted">
+                                3 · Vista previa
+                            </h2>
+                            <p class="text-meta text-muted">
+                                En seco: se corre todo y se deshace. Nada se guarda.
+                            </p>
+                        </div>
+                    </header>
+                    <div class="flex flex-1 flex-col gap-4 p-4 sm:p-5">
+                        <ProblemaAlerta
+                            v-if="problemaCorrida"
+                            :problema="problemaCorrida"
+                            :reintentar="verVistaPrevia"
+                            :reintentando="corriendo"
+                            data-prueba="importar-vista-error"
+                        />
+                        <UAlert
+                            v-else-if="corrida?.estado === 'fallida'"
+                            color="error"
+                            variant="subtle"
+                            icon="i-lucide-circle-alert"
+                            :title="`La vista previa se detuvo: ${corrida.error?.mensaje ?? 'no se pudo terminar'}`"
+                            description="No se guardó nada."
+                            :actions="[{ label: 'Reintentar', icon: 'i-lucide-refresh-cw', color: 'error', variant: 'outline', loading: corriendo, onClick: () => void verVistaPrevia() }]"
+                            data-prueba="importar-vista-fallida"
+                        />
+                        <template v-else>
+                            <p class="text-sm text-muted">
+                                {{ corrida ? `${tituloFase(corrida.fase)}${corrida.total !== null && corrida.hechos !== null ? ` · ${formatearEntero(corrida.hechos)} de ${formatearEntero(corrida.total)}` : ''}${corrida.fase_detalle ? ` · ${corrida.fase_detalle}` : ''}` : 'Empezando la vista previa…' }}
+                            </p>
+                            <UProgress
+                                :model-value="corrida?.total ? Math.round(((corrida.hechos ?? 0) / corrida.total) * 100) : null"
+                                size="sm"
+                            />
+                        </template>
                     </div>
-                </header>
-                <div class="flex flex-1 flex-col gap-4 p-4 sm:p-5">
-                    <USkeleton
-                        v-if="corriendo"
-                        class="h-40 w-full"
-                    />
-                    <ProblemaAlerta
-                        v-else-if="problemaVista"
-                        :problema="problemaVista"
-                        :reintentar="verVistaPrevia"
-                        :reintentando="corriendo"
-                        data-prueba="importar-vista-error"
-                    />
-                    <p class="text-sm text-muted">
-                        No se muestran cifras, cuadre ni claves hasta que la vista previa corra en el servidor. No se guardó nada.
-                    </p>
-                </div>
-                <footer class="flex items-center gap-2 border-t border-(--ax-borde) p-4">
-                    <UButton
-                        label="Atrás"
-                        icon="i-lucide-chevron-left"
-                        color="neutral"
-                        variant="ghost"
-                        @click="paso = 2"
-                    />
-                </footer>
-            </section>
+                    <footer class="flex items-center gap-2 border-t border-(--ax-borde) p-4">
+                        <UButton
+                            label="Atrás"
+                            icon="i-lucide-chevron-left"
+                            color="neutral"
+                            variant="ghost"
+                            @click="volverAConexion"
+                        />
+                    </footer>
+                </section>
+            </template>
         </div>
+
+        <ConfirmacionModal
+            v-if="puede('importacion.correr')"
+            v-model:open="confirmarAbierto"
+            :titulo="`¿Importar ${formatearEntero(corrida?.resultado ? serviciosQueEntran(corrida.resultado) : 0)} servicios de ${NOMBRE_ORIGEN[origen]} a ${nombreEmpresa}?`"
+            :resumen="resumenConfirmar"
+            efecto="Es todo o nada: si algo falla, no queda nada guardado. No avisa a clientes ni corta a nadie; correrla otra vez no duplica."
+            :confirmar="`Importar ${formatearEntero(corrida?.resultado ? serviciosQueEntran(corrida.resultado) : 0)} servicios`"
+            icono="i-lucide-upload"
+            color="primary"
+            :ejecutar="importar"
+        />
 
         <USlideover
             v-model:open="corridasAbierto"
@@ -640,6 +860,37 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
                     :reintentando="leyendoCorridas"
                     data-prueba="corridas-error"
                 />
+                <div
+                    v-else
+                    class="flex flex-col"
+                    data-prueba="corridas-lista"
+                >
+                    <ULink
+                        v-for="c in lista"
+                        :key="c.id"
+                        :to="`/configuracion/importar?corrida=${c.id}`"
+                        class="flex items-start gap-3 border-b border-(--ax-borde) py-3 last:border-b-0"
+                        @click="corridasAbierto = false"
+                    >
+                        <div class="flex min-w-0 flex-1 flex-col">
+                            <span class="font-semibold text-highlighted">#{{ c.id }} · {{ NOMBRE_ORIGEN[c.origen] }}{{ c.en_seco ? ' · vista previa' : '' }}</span>
+                            <span class="text-xs text-muted">{{ formatearFechaHora(c.creada_en) }}{{ c.resultado ? ` · ${formatearEntero(serviciosQueEntran(c.resultado))} servicios` : '' }}{{ c.error ? ` · ${c.error.mensaje}` : '' }}</span>
+                        </div>
+                        <UBadge
+                            :label="estadoCorrida(c).label"
+                            :icon="estadoCorrida(c).icon"
+                            :color="estadoCorrida(c).color"
+                            variant="soft"
+                            size="sm"
+                        />
+                    </ULink>
+                    <p
+                        v-if="!lista.length"
+                        class="text-sm text-muted"
+                    >
+                        Todavía no se ha corrido ninguna importación.
+                    </p>
+                </div>
             </template>
         </USlideover>
     </ConfiguracionMarco>

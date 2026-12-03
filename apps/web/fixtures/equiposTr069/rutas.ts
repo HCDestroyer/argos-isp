@@ -40,6 +40,20 @@ export function capacidadesFixture(escenario: EscenarioEquipo): Schema<'Capacida
     return { conocido: true, modelo: 'Huawei EG8145V5', generica: false, catv: true, wifi: true, tr069: true, pppoe: true, voip: true, puertos_ethernet: 4, ssids_wifi: 2, puertos_voip: 1, capacidad: 'Bridging/Routing' }
 }
 
+/** Capacidades del diagnóstico: `null` = no se sabe (genérica); bandas de lo que reporta la ONU. */
+function capacidadesDiagnostico(e: EscenarioEquipo): Schema<'DiagnosticoTr069'>['capacidades'] {
+    if (e === 'generica') {
+        return { wifi: null, bandas: [], puertos_lan: null, catv: null, telefono: null }
+    }
+    if (e === 'omci') {
+        return { wifi: true, bandas: ['2.4'], puertos_lan: 4, catv: false, telefono: false }
+    }
+    if (e === 'acs') {
+        return { wifi: true, bandas: ['2.4', '5'], puertos_lan: 4, catv: null, telefono: null }
+    }
+    return { wifi: true, bandas: ['2.4', '5'], puertos_lan: 4, catv: true, telefono: true }
+}
+
 function redes(escenario: EscenarioEquipo): Schema<'RedWifi'>[] {
     const base = escenario === 'acs' ? 'XOL_FAMILIA' : 'CASA_MENDEZ'
     return [
@@ -55,6 +69,8 @@ function diagnostico(servicioId: number, vivo: boolean): Schema<'DiagnosticoTr06
         ? null
         : {
                 onu_external_id: `argos${servicioId}`,
+                modelo: capacidadesFixture(e)?.modelo ?? null,
+                generica: e === 'generica',
                 estado: e === 'offline' ? 'LOS' : 'Online',
                 senal: e === 'offline' ? null : 'Very good',
                 tr069: e === 'omci' ? 'apagado' as const : 'activo' as const,
@@ -89,6 +105,8 @@ function diagnostico(servicioId: number, vivo: boolean): Schema<'DiagnosticoTr06
         servicio_id: servicioId,
         fuente: e === 'acs' ? 'acs' : e === 'omci' || e === 'generica' ? 'smartolt_omci' : 'smartolt_tr069',
         instancia: e === 'acs' ? null : instancia,
+        capacidades: capacidadesDiagnostico(e),
+        url_smartolt: e === 'acs' ? null : `https://centro.smartolt.com/onu/view/argos${servicioId}`,
         onu,
         wifi: conWifi ? { lectura: vivo ? 'live' : 'cached', leido_en: horaSmartolt(vivo ? 0 : (e === 'offline' ? 210 : 12)), pendiente: false, aviso: null, redes: redes(e) } : null,
         historial,
@@ -105,7 +123,7 @@ function noResponde(): ReturnType<typeof problemaTipado> {
     return problemaTipado(503, 'smartolt_no_responde', 'SmartOLT no responde', 'SmartOLT no respondió a tiempo')
 }
 
-function accion(nombre: 'reiniciar' | 'restaurar' | 'resincronizar', permiso: string) {
+function accion(nombre: 'reiniciar' | 'restaurar' | 'reaplicar', permiso: string) {
     return conPermiso(permiso, conIdempotencia((solicitud) => {
         const servicio = servicioDe(solicitud)
         if (!servicio) {
@@ -118,10 +136,14 @@ function accion(nombre: 'reiniciar' | 'restaurar' | 'resincronizar', permiso: st
         if (e === 'error') {
             return noResponde()
         }
-        if (nombre === 'restaurar' && cuerpoObjeto(solicitud).confirmar !== true) {
+        const cuerpo = cuerpoObjeto(solicitud)
+        if (nombre === 'restaurar' && cuerpo.confirmar !== true) {
             return problemaTipado(422, 'confirmacion_requerida', 'Falta confirmar', 'Restaurar exige confirmar: true')
         }
-        registrarAccion(solicitud, `servicios.${nombre === 'reiniciar' ? 'reiniciar_equipo' : nombre === 'restaurar' ? 'restaurar_equipo' : 'resincronizar_equipo'}`, { tipo: 'servicio', id: servicio.id }, {})
+        if (nombre === 'restaurar' && (typeof cuerpo.motivo !== 'string' || !cuerpo.motivo.trim())) {
+            return datosInvalidos([{ field: 'motivo', message: 'Escribe el motivo' }])
+        }
+        registrarAccion(solicitud, `servicios.${nombre}_equipo`, { tipo: 'servicio', id: servicio.id }, nombre === 'restaurar' ? { motivo: cuerpo.motivo } : {})
         const r: Schema<'AccionEquipo'> = { accion: nombre, encolada: false, mensaje: null }
         return { status: 200, cuerpo: r }
     }))
@@ -185,10 +207,10 @@ export const rutasEquiposTr069: RutasFixture = {
     })),
 
     'POST /api/v1/servicios/:id/equipo/reiniciar': accion('reiniciar', 'servicios.reiniciar_equipo'),
-    'POST /api/v1/servicios/:id/equipo/resincronizar': accion('resincronizar', 'servicios.resincronizar_equipo'),
+    'POST /api/v1/servicios/:id/equipo/reaplicar': accion('reaplicar', 'servicios.reaplicar_equipo'),
     'POST /api/v1/servicios/:id/equipo/restaurar': accion('restaurar', 'servicios.restaurar_equipo'),
 
-    'POST /api/v1/servicios/:id/equipo/clave-web': conPermiso('servicios.cambiar_clave_web_equipo', conIdempotencia((solicitud) => {
+    'POST /api/v1/servicios/:id/equipo/clave-web': conPermiso('servicios.cambiar_clave_onu', conIdempotencia((solicitud) => {
         const servicio = servicioDe(solicitud)
         if (!servicio) {
             return noEncontrado('ese servicio')
@@ -197,7 +219,7 @@ export const rutasEquiposTr069: RutasFixture = {
         if (typeof cuerpo.usuario === 'string' && !/^[A-Za-z0-9]{5,16}$/.test(cuerpo.usuario)) {
             return datosInvalidos([{ field: 'usuario', message: '5 a 16 letras o números' }])
         }
-        registrarAccion(solicitud, 'servicios.cambiar_clave_web_equipo', { tipo: 'servicio', id: servicio.id }, { usuario: cuerpo.usuario, clave: '***' })
+        registrarAccion(solicitud, 'servicios.cambiar_clave_onu', { tipo: 'servicio', id: servicio.id }, { usuario: cuerpo.usuario, clave: '***' })
         return { status: 200, cuerpo: { cambiado: true } }
     })),
 }

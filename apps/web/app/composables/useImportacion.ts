@@ -1,25 +1,24 @@
 import type { Schema, paths } from '@argosisp/contracts'
 
 /**
- * Importar desde otro sistema (Mikrowisp, SmartISP, WispHub; `contratos/importar-otros.md`, A6).
- * Hoy la API da la conexión de WispHub (guardar y probar). Las corridas (vista previa en seco,
- * importar con su avance, resultado y la lista de corridas, §7 del contrato) y subir el volcado o el
- * CSV de saldos al almacenamiento compartido todavía no existen (◆ en los tableros `Pend1203Importar*`):
- * responden como una ruta sin implementar, así la pantalla muestra el error con «Reintentar».
+ * Importar desde otro sistema (Mikrowisp, SmartISP, WispHub; `contratos/importar-otros.md`, A6): la
+ * conexión de WispHub (guardar y probar), subir el volcado o el CSV de saldos al almacenamiento
+ * compartido, correr la vista previa en seco o la importación (202, la corrida avanza en el servidor)
+ * y leer las corridas con su fase, su avance y su resultado.
  */
 export type ConexionOrigen = Schema<'ConexionOrigen'>
 export type PruebaConexionOrigen = Schema<'PruebaConexionOrigen'>
 export type DatosConexionOrigen = paths['/api/v1/importacion/conexiones/{sistema}']['put']['requestBody']['content']['application/json']
 export type SistemaConexion = ConexionOrigen['sistema']
-
-/** Lo que el panel manda para correr la vista previa o la importación (§7, propuesta de A6). */
-export interface PedidoCorrida {
-    origen: 'mikrowisp' | 'smartisp' | 'wisphub'
-    en_seco: boolean
-    desde: string | null
-    inferir_redes: boolean
-    aceptar_claves_nuevas: boolean
-}
+export type CorridaImportacion = Schema<'CorridaImportacion'>
+export type ResultadoImportacion = Schema<'ResultadoImportacion'>
+export type ArchivoImportacion = Schema<'ArchivoImportacion'>
+/**
+ * El pedido de una corrida, sin `desde`: el contrato lo publica como `null` (sin fecha); hasta que A6
+ * lo tipe como fecha, la importación trae las facturas desde la instalación más antigua.
+ */
+export type PedidoCorrida = Omit<paths['/api/v1/importacion/corridas']['post']['requestBody']['content']['application/json'], 'desde'>
+export type CorridaEncolada = Schema<'CorridaEncolada'>
 
 export function useImportacion() {
     const api = useApi()
@@ -39,20 +38,36 @@ export function useImportacion() {
         return resolver(api.POST('/api/v1/importacion/conexiones/{sistema}/probar', { params: { path: { sistema } } }))
     }
 
-    /** ◆ A6: `POST /importacion/corridas` (vista previa en seco o importar). */
-    function correr(_pedido: PedidoCorrida): Promise<Resultado<never>> {
-        return apiPendiente('Correr la importación desde el panel')
+    /** `POST /importacion/archivos?tipo=` (`importacion.subir_archivo`): 413 muy grande, 422 CSV mal formado. */
+    function subirArchivo(tipo: ArchivoImportacion['tipo'], archivo: File): Promise<Resultado<ArchivoImportacion>> {
+        return resolver(api.POST('/api/v1/importacion/archivos', {
+            params: { query: { tipo } },
+            body: { archivo: archivo.name },
+            bodySerializer: () => {
+                const formulario = new FormData()
+                formulario.append('archivo', archivo, archivo.name)
+                return formulario
+            },
+        }))
     }
 
-    /** ◆ A6: subir el volcado (.sql) o el CSV de saldos al almacenamiento compartido. */
-    function subirArchivo(_archivo: File): Promise<Resultado<never>> {
-        return apiPendiente('Subir el archivo de la importación')
+    /**
+     * `POST /importacion/corridas` (`importacion.correr`): 202 con la corrida en cola. 409
+     * `importacion_en_curso` y `wisphub_sin_conexion`.
+     */
+    function correr(pedido: PedidoCorrida, clave: string): Promise<Resultado<CorridaEncolada>> {
+        return resolver(api.POST('/api/v1/importacion/corridas', { params: { header: { 'Idempotency-Key': clave } }, body: pedido }))
     }
 
-    /** ◆ A6: `GET /importacion/corridas` (corridas anteriores). */
-    function corridas(): Promise<Resultado<never>> {
-        return apiPendiente('La lista de corridas de importación')
+    /** `GET /importacion/corridas/:id` (`importacion.ver_corridas`): fase, hechos, total y resultado. */
+    function corrida(id: number): Promise<Resultado<CorridaImportacion>> {
+        return resolver(api.GET('/api/v1/importacion/corridas/{id}', { params: { path: { id } } }))
     }
 
-    return { conexiones, guardarConexion, probarConexion, correr, subirArchivo, corridas }
+    /** `GET /importacion/corridas` (`importacion.ver_corridas`): la más reciente primero. */
+    function corridas(cursor?: string): Promise<Resultado<Pagina<CorridaImportacion>>> {
+        return resolver(api.GET('/api/v1/importacion/corridas', { params: { query: { limit: 50, ...(cursor ? { cursor } : {}) } } }))
+    }
+
+    return { conexiones, guardarConexion, probarConexion, subirArchivo, correr, corrida, corridas }
 }

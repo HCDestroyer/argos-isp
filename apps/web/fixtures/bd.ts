@@ -52,6 +52,7 @@ import { planes, planesPorRouter } from './planes/datos'
 import { implementacionesPlan } from './planes/implementaciones'
 import { redAccesoInicial, sembrarServidoresServicios, type RedAccesoFixtures } from './redAcceso/datos'
 import { puntosAccesoInicial, type PuntosAccesoFixtures } from './puntosAcceso/datos'
+import { importacionInicial, type ImportacionFixtures } from './importacion/rutas'
 import { nodosPortal } from './nodosPortal/datos'
 import { portalCorteInicial } from './portalCorte/datos'
 import { operacionPmInicial, type OperacionPmFixtures } from './operacionPm/datos'
@@ -172,6 +173,8 @@ export interface BaseFixtures {
     redAcceso: RedAccesoFixtures
     /** Puntos de acceso (`contratos/antenas.md`): antenas, rangos, servicios por punto y movimientos. */
     puntosAcceso: PuntosAccesoFixtures
+    /** Importar desde otro sistema (`contratos/importar-otros.md`): conexión, archivos y corridas. */
+    importacion: ImportacionFixtures
     /** QoS por clases (A2, `contratos/qos.md`): perfiles (sin clases) y sus clases. */
     qosPerfiles: PerfilQosFila[]
     qosClases: ClaseQosFixture[]
@@ -413,6 +416,7 @@ function inicial(): BaseFixtures {
         implementacionesPlan,
         redAcceso: redAccesoInicial(),
         puntosAcceso: puntosAccesoInicial(),
+        importacion: importacionInicial(),
         plantillas,
         // Las corridas del cron (facturar y vencer) van al final, con ids que siguen a la semilla.
         acciones: [...acciones, ...accionesCorridas.map((a, i) => ({ ...a, id: siguienteId(acciones) + i, request_id: `req-cron-${siguienteId(acciones) + i}` }))],
