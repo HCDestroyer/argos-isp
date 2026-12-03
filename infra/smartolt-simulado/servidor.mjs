@@ -186,7 +186,7 @@ const CLAVE_VALIDA = /^[\x20-\x7e]{8,32}$/
 
 /** Rutas de una ONU (`/api/onu/<accion>/<id>`), con el estado de la cuenta. Null si no es de una ONU. */
 function responderOnu(ruta, consulta, metodo, form, estado) {
-    const m = /^\/api\/onu\/([a-z_]+)\/([^/]+)$/.exec(ruta)
+    const m = /^\/api\/onu\/([a-z0-9_]+)\/([^/]+)$/.exec(ruta)
     if (!m) return null
     const [, accion, crudo] = m
     const externo = decodeURIComponent(crudo)
