@@ -50,6 +50,8 @@ const dispatcher = new Dispatcher({
     timeoutMs: config.nas.timeoutMs,
     reintentos: config.nas.reintentos,
     esperaMs: config.nas.esperaMs,
+    esperaMaxMs: config.nas.esperaMaxMs,
+    nasCaidoMs: config.nas.nasCaidoMs,
     log,
     metricas,
 })

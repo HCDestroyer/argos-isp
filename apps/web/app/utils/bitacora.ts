@@ -516,6 +516,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'sesiones.completar_prefijo': 'Prefijo IPv6 de la sesión completado',
     'sesiones.desconectar': 'Desconexión de sesión solicitada',
     'sesiones.desconectar_eliminado': 'Sesión del servicio eliminado desconectada',
+    'sesiones.reintentar_coa': 'Desconexión pedida tras volver el router (CoA sin respuesta)',
     // Inventario (A3)
     'bodegas.crear': 'Bodega creada',
     'bodegas.editar': 'Bodega editada',

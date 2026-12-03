@@ -17,6 +17,9 @@ import {
     type OpcionesDispatcher,
 } from '#network/routeros/dispatcher'
 import { ejecutarCambioControl, type EntradaCambioControl } from '#network/routeros/cambio_control'
+import ReintentarCoaPendiente, {
+    routersConCoaPendiente,
+} from '#network/sesiones/actions/reintentar_coa_pendiente'
 import SondearRouters, { type ResultadoSondear } from '#network/routeros/actions/sondear_routers'
 import { correrJobCron } from '#monitoreo/crons/corridas'
 
@@ -161,6 +164,11 @@ export async function ejecutarCronRouterOS(
                         cliente?.cerrar()
                     }
                     salidas.push(await reconciliar(id, 'recuperado'))
+                }
+                // Routers RADIUS que volvieron a dar señales (accounting o sondeo) con sesiones que se
+                // quedaron sin su CoA o Disconnect mientras no respondían: un Disconnect por sesión.
+                for (const id of await routersConCoaPendiente(db.connection())) {
+                    await new ReintentarCoaPendiente().execute({ router_id: id, origen: 'recuperado' }, ctx)
                 }
                 return salidas
             })
