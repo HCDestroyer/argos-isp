@@ -497,7 +497,11 @@ function cliente(
                       ] as const)
                     : null,
             comodato: !pendiente && (momento === 'nuevo' || az.probable(0.12)),
-            plan_temporal: !pendiente && router.tecnologia === 'fibra' && az.probable(0.02),
+            plan_temporal:
+                !pendiente &&
+                router.tecnologia === 'fibra' &&
+                az.probable(0.02) &&
+                plan.clave !== 'fibra-200',
             direccion:
                 k === 0
                     ? direccion

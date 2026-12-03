@@ -127,11 +127,10 @@ export class Historia {
                 }
                 if (s.retiro) this.agregar(s.retiro, { tipo: 'retiro', cliente: c, servicio: s })
                 if (s.plan_temporal) {
-                    this.agregar(dia(inicio.plus({ days: az.entero(40, 120) })), {
-                        tipo: 'plan_temporal',
-                        cliente: c,
-                        servicio: s,
-                    })
+                    const cuando = dia(inicio.plus({ days: az.entero(40, 120) }))
+                    if (!s.retiro || s.retiro > cuando) {
+                        this.agregar(cuando, { tipo: 'plan_temporal', cliente: c, servicio: s })
+                    }
                 }
             }
             if (c.servicios.every((s) => s.pendiente)) continue
