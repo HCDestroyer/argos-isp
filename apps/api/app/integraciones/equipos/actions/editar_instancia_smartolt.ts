@@ -3,7 +3,9 @@ import { ValidacionFallida, type ErrorCampo } from '#shared/errores'
 import { cifrar } from '#shared/cifrado'
 import { verificarVersion } from '#shared/version'
 import { exigirAccesoEmpresa, exigirEmpresaActivaDelContexto } from '#shared/empresa_activa'
-import { normalizarUrl } from '#integraciones/equipos/configuracion'
+import { normalizarUrl, type ConfigSmartOlt } from '#integraciones/equipos/configuracion'
+import * as smartolt from '#integraciones/equipos/smartolt'
+import { errorDeLectura } from '#integraciones/equipos/smartolt_configuracion'
 import {
     CompartidaSinAlcance,
     TABLA_INSTANCIAS,
@@ -25,7 +27,19 @@ export interface PerfilInstanciaEntrada {
     /** id de la OLT en SmartOLT (`get_olts`), de esta instancia */
     smartolt_olt_id: string
     plan_id?: number | null
+    /** número del preset (compatibilidad); este o `authorization_preset_nombre` */
+    authorization_preset_id?: number
+    /** P4: nombre del preset en SmartOLT; Argos lo busca en esa OLT (una llamada por OLT) */
+    authorization_preset_nombre?: string
+    pon_type?: 'gpon' | 'epon' | null
+}
+
+/** Perfil ya con el número del preset (y su nombre si se eligió por nombre). */
+interface PerfilResuelto {
+    smartolt_olt_id: string
+    plan_id?: number | null
     authorization_preset_id: number
+    authorization_preset_nombre: string | null
     pon_type?: 'gpon' | 'epon' | null
 }
 
@@ -40,6 +54,8 @@ export interface EntradaEditarInstancia {
     nota?: string | null
     /** el token de SmartOLT tiene restricciones de zona o VLAN (SmartOLT esconde lo de afuera) */
     token_restringido?: boolean
+    /** la cuenta usa el TR-069 integrado de SmartOLT (§10) */
+    tr069?: boolean
     /** pasar a compartida o devolverla a una empresa (solo con alcance global) */
     compartida?: boolean
     /** la empresa dueña (sin `compartida`); con acceso a ella. Por defecto se conserva (o la activa) */
@@ -95,6 +111,7 @@ export default class EditarInstanciaSmartOlt extends DomainAction<EntradaEditarI
         if (input.token_restringido !== undefined && input.token_restringido !== antes.token_restringido) {
             cambios.token_restringido = input.token_restringido
         }
+        if (input.tr069 !== undefined && input.tr069 !== Boolean(antes.tr069)) cambios.tr069 = input.tr069
         if (input.nota !== undefined) {
             const nota = input.nota?.trim() || null
             if (nota !== (antes.nota ?? null)) cambios.nota = nota
@@ -114,6 +131,13 @@ export default class EditarInstanciaSmartOlt extends DomainAction<EntradaEditarI
         if (input.perfiles) {
             const vistos = new Set<string>()
             input.perfiles.forEach((p, i) => {
+                if (p.authorization_preset_id === undefined && !p.authorization_preset_nombre) {
+                    errores.push({
+                        field: `perfiles.${i}.authorization_preset_id`,
+                        rule: 'requerido',
+                        message: 'Elige el perfil de autorización por su nombre o su número',
+                    })
+                }
                 const k = `${p.smartolt_olt_id.trim()}:${p.plan_id ?? 0}`
                 if (vistos.has(k)) {
                     errores.push({
@@ -162,7 +186,11 @@ export default class EditarInstanciaSmartOlt extends DomainAction<EntradaEditarI
             )
             .map((k) => (k === 'token_cifrado' ? 'token' : k === 'empresa_id' ? 'empresa' : k))
         let perfilesCambiaron = false
-        if (input.perfiles) perfilesCambiaron = await this.reemplazarPerfiles(t, input.id, input.perfiles)
+        if (input.perfiles) {
+            const config = instanciaDesdeFila({ ...antes, ...cambios } as FilaInstancia).config
+            const resueltos = await this.resolverPresets(input.perfiles, config)
+            perfilesCambiaron = await this.reemplazarPerfiles(t, input.id, resueltos)
+        }
         if (perfilesCambiaron) campos.push('perfiles')
 
         if (campos.length > 0) {
@@ -192,17 +220,85 @@ export default class EditarInstanciaSmartOlt extends DomainAction<EntradaEditarI
         return vistaInstancia(despues, t.trx, empresaQueMira(t.ctx))
     }
 
+    /**
+     * P4: los perfiles elegidos por nombre se buscan en SmartOLT (`get_authorization_presets?olt_id=`, una
+     * llamada por OLT y en el presupuesto de la cuenta). Con número, se usa el número (compatibilidad).
+     * Nombre que no existe o que está dos veces en esa OLT: `422` en `perfiles.N.authorization_preset_nombre`.
+     */
+    private async resolverPresets(
+        perfiles: PerfilInstanciaEntrada[],
+        config: ConfigSmartOlt | null,
+    ): Promise<PerfilResuelto[]> {
+        const porOlt = new Map<string, smartolt.PresetSmartOlt[] | null>()
+        const errores: ErrorCampo[] = []
+        const salida: PerfilResuelto[] = []
+        for (const [i, p] of perfiles.entries()) {
+            const nombre = p.authorization_preset_nombre?.trim() || null
+            if (p.authorization_preset_id !== undefined || !nombre) {
+                salida.push({
+                    ...p,
+                    authorization_preset_id: p.authorization_preset_id!,
+                    authorization_preset_nombre: nombre,
+                })
+                continue
+            }
+            const campo = `perfiles.${i}.authorization_preset_nombre`
+            if (!config) {
+                errores.push({
+                    field: campo,
+                    rule: 'smartolt',
+                    message: 'El token de la instancia no se puede leer',
+                })
+                continue
+            }
+            const olt = p.smartolt_olt_id.trim()
+            if (!porOlt.has(olt)) {
+                try {
+                    porOlt.set(olt, await smartolt.presetsAutorizacion(config, olt))
+                } catch (error) {
+                    throw errorDeLectura(error)
+                }
+            }
+            const presets = porOlt.get(olt)
+            const iguales = (presets ?? []).filter((x) => x.nombre.toLowerCase() === nombre.toLowerCase())
+            if (presets === null) {
+                errores.push({
+                    field: campo,
+                    rule: 'smartolt',
+                    message: 'La cuenta de SmartOLT no tiene perfiles de autorización',
+                })
+            } else if (iguales.length !== 1) {
+                errores.push({
+                    field: campo,
+                    rule: iguales.length === 0 ? 'no_existe' : 'ambiguo',
+                    message:
+                        iguales.length === 0
+                            ? `La OLT ${olt} no tiene un perfil «${nombre}» en SmartOLT`
+                            : `La OLT ${olt} tiene más de un perfil «${nombre}»: elige por número`,
+                })
+            } else {
+                salida.push({
+                    ...p,
+                    authorization_preset_id: iguales[0]!.id,
+                    authorization_preset_nombre: iguales[0]!.nombre,
+                })
+            }
+        }
+        if (errores.length > 0) throw new ValidacionFallida(errores)
+        return salida
+    }
+
     /** Reemplaza los perfiles de las OLT de la instancia; true si cambió algo. */
     private async reemplazarPerfiles(
         t: Transaccion,
         instanciaId: number,
-        perfiles: PerfilInstanciaEntrada[],
+        perfiles: PerfilResuelto[],
     ): Promise<boolean> {
         const resumen = (filas: Array<Record<string, unknown>>) =>
             filas
                 .map(
                     (f) =>
-                        `${String(f.smartolt_olt_id).trim()}/${f.plan_id ?? '*'}→${f.authorization_preset_id} ${f.pon_type ?? 'gpon'}`,
+                        `${String(f.smartolt_olt_id).trim()}/${f.plan_id ?? '*'}→${f.authorization_preset_id}${f.authorization_preset_nombre ? ` «${f.authorization_preset_nombre}»` : ''} ${f.pon_type ?? 'gpon'}`,
                 )
                 .sort()
         const previos = resumen(
@@ -214,6 +310,7 @@ export default class EditarInstanciaSmartOlt extends DomainAction<EntradaEditarI
                     'o.smartolt_olt_id',
                     'p.plan_id',
                     'p.authorization_preset_id',
+                    'p.authorization_preset_nombre',
                     'p.pon_type',
                 )) as Array<Record<string, unknown>>,
         )
@@ -246,6 +343,7 @@ export default class EditarInstanciaSmartOlt extends DomainAction<EntradaEditarI
                     smartolt_olt_ref_id: ref.id,
                     plan_id: p.plan_id ?? null,
                     authorization_preset_id: p.authorization_preset_id,
+                    authorization_preset_nombre: p.authorization_preset_nombre,
                     pon_type: p.pon_type ?? 'gpon',
                 })
         }

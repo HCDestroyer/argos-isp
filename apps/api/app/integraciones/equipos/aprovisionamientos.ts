@@ -28,6 +28,11 @@ export interface EquipoPedido {
      * los pedidos anteriores al lote 2 de `contratos/equipos-olt-acs.md`.
      */
     pppoe_por_acs?: boolean
+    /**
+     * §10.4: por dónde va el Wi-Fi inicial, decidido al aceptar (`smartolt`: TR-069 de SmartOLT, con el
+     * ACS de respaldo si la ONU no lo tiene activo; `acs`). Sin el campo (pedidos anteriores): `acs`.
+     */
+    wifi_por?: 'smartolt' | 'acs' | null
 }
 
 export interface FilaAprovisionamiento {

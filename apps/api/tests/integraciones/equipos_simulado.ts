@@ -3,6 +3,7 @@ import { createServer as crearHttps } from 'node:https'
 import type { AddressInfo, Server } from 'node:net'
 import db from '@adonisjs/lucid/services/db'
 import { cifrar } from '#shared/cifrado'
+import { limpiarPresupuestos } from '#integraciones/equipos/smartolt'
 
 /**
  * SmartOLT y GenieACS simulados: un servidor HTTP local por sistema que registra cada petición y
@@ -247,6 +248,8 @@ export async function configurarEquipos(opciones: {
 
 /** Borra la configuración de equipos de todas las empresas (entre pruebas). */
 export async function limpiarEquipos() {
+    // presupuesto y freno de las cuentas de SmartOLT en Redis (contrato §10.7)
+    await limpiarPresupuestos()
     await db.from('integraciones.equipos_perfiles').delete()
     await db.from('integraciones.smartolt_olts').delete()
     await db.from('integraciones.smartolt_instancias').delete()

@@ -42355,6 +42355,10 @@
                       "null"
                     ],
                     "maxLength": 1000
+                  },
+                  "tr069": {
+                    "description": "La cuenta usa el servidor TR-069 integrado de SmartOLT: Argos lee el Wi-Fi y el diagnóstico de sus ONU por SmartOLT (contrato equipos-olt-acs §10)",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -42545,6 +42549,10 @@
                     ],
                     "maxLength": 1000
                   },
+                  "tr069": {
+                    "description": "La cuenta usa el servidor TR-069 integrado de SmartOLT: Argos lee el Wi-Fi y el diagnóstico de sus ONU por SmartOLT (contrato equipos-olt-acs §10)",
+                    "type": "boolean"
+                  },
                   "token_restringido": {
                     "description": "El token tiene restricciones de zona o VLAN en SmartOLT: la lectura de «Traer configuración» lo avisa",
                     "type": "boolean"
@@ -42580,7 +42588,14 @@
                         },
                         "authorization_preset_id": {
                           "type": "integer",
-                          "minimum": 1
+                          "minimum": 1,
+                          "description": "Número del preset (compatibilidad). Manda este o `authorization_preset_nombre`"
+                        },
+                        "authorization_preset_nombre": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "P4: nombre del preset en SmartOLT (de `GET …/olts/:olt_id/perfiles`); Argos lo busca en esa OLT y guarda número y nombre"
                         },
                         "pon_type": {
                           "anyOf": [
@@ -42598,8 +42613,7 @@
                         }
                       },
                       "required": [
-                        "smartolt_olt_id",
-                        "authorization_preset_id"
+                        "smartolt_olt_id"
                       ],
                       "additionalProperties": false
                     },
@@ -43208,6 +43222,87 @@
           }
         },
         "x-permiso": "smartolt.traer_configuracion",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/smartolt/instancias/{id}/olts/{olt_id}/perfiles": {
+      "get": {
+        "operationId": "smartoltPerfilesOlt",
+        "summary": "Perfiles de autorización (presets) de una OLT, leídos de SmartOLT para elegirlos por nombre (P4)",
+        "description": "`GET /api/onu/get_authorization_presets?olt_id=` de SmartOLT: una llamada a pedido, en el presupuesto de la cuenta (contrato equipos-olt-acs §10.7), sin guardar nada. `olt_id` es el id de Argos de la OLT de SmartOLT (`OltSmartOlt.id`). Con el nombre elegido, `PUT …/instancias/:id` acepta `perfiles[].authorization_preset_nombre`. `habilitados: false` si la cuenta no tiene presets. Errores de SmartOLT: `429 smartolt_limite`, `403 smartolt_acceso_negado`, `502 smartolt_no_responde`.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "olt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Perfiles de la OLT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetsOltSmartOlt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.ver",
         "x-implementado": true
       }
     },
@@ -93640,6 +93735,7 @@
                         "servicios.cambiar_plan_pendiente",
                         "servicios.cambiar_titular",
                         "servicios.cambiar_wifi",
+                        "servicios.cambiar_wifi_equipo",
                         "servicios.cancelar_plan_temporal",
                         "servicios.completar_datos",
                         "servicios.crear",
@@ -93656,7 +93752,9 @@
                         "servicios.reactivar",
                         "servicios.rechazar_titular_empresa",
                         "servicios.reenviar_bienvenida",
+                        "servicios.reiniciar_equipo",
                         "servicios.reservar_ip",
+                        "servicios.restaurar_equipo",
                         "servicios.retirar",
                         "servicios.sincronizar_router",
                         "servicios.suspender",
@@ -94147,6 +94245,7 @@
                         "servicios.cambiar_plan_pendiente",
                         "servicios.cambiar_titular",
                         "servicios.cambiar_wifi",
+                        "servicios.cambiar_wifi_equipo",
                         "servicios.cancelar_plan_temporal",
                         "servicios.completar_datos",
                         "servicios.crear",
@@ -94163,7 +94262,9 @@
                         "servicios.reactivar",
                         "servicios.rechazar_titular_empresa",
                         "servicios.reenviar_bienvenida",
+                        "servicios.reiniciar_equipo",
                         "servicios.reservar_ip",
+                        "servicios.restaurar_equipo",
                         "servicios.retirar",
                         "servicios.sincronizar_router",
                         "servicios.suspender",
@@ -102503,6 +102604,14 @@
                           "null"
                         ],
                         "maxLength": 100
+                      },
+                      "antena_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "Reservado (P2, PM 3 dic 2026): la antena del catálogo de A1 de la que cuelga el servicio. Hoy se guarda en el pedido sin validar"
                       }
                     },
                     "required": [],
@@ -104436,6 +104545,555 @@
           }
         },
         "x-permiso": "servicios.ver_equipo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/{id}/equipo/hosts": {
+      "get": {
+        "operationId": "serviciosHostsEquipo",
+        "summary": "Equipos conectados a la ONU, en vivo por el TR-069 de SmartOLT (diagnóstico)",
+        "description": "`get_onu_router_hosts` de SmartOLT: solo con la ONU en `smartolt_tr069` y TR-069 activo (si no, `409 equipo_sin_gestion` o `409 equipo_fuera_de_linea`). SmartOLT pide usarlo solo para diagnosticar una ONU: una lectura por servicio cada 60 s (`429 lectura_reciente`) y una a la vez en la cuenta (`409 equipo_ocupado`).",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Equipos conectados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/HostEquipo"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.ver_equipo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.ver_equipo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/{id}/equipo/reiniciar": {
+      "post": {
+        "operationId": "serviciosReiniciarEquipo",
+        "summary": "Reiniciar la ONU del servicio por SmartOLT",
+        "description": "`POST /api/onu/reboot` de SmartOLT (por la OLT; no necesita TR-069). Solo ONU de una instancia operativa (si no, `409 equipo_sin_gestion`). `encolada: true` si SmartOLT la puso detrás de otras acciones de la ONU. El reinicio por TR-069 solo existe en la web de SmartOLT. Emite `equipo.accion_realizada`. Solo el panel.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reinicio enviado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccionEquipo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.reiniciar_equipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.reiniciar_equipo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/{id}/equipo/restaurar": {
+      "post": {
+        "operationId": "serviciosRestaurarEquipo",
+        "summary": "Restaurar la ONU del servicio a valores de fábrica por SmartOLT",
+        "description": "`POST /api/onu/restore_factory_defaults` de SmartOLT (por la OLT). Borra lo configurado dentro de la ONU. Exige `confirmar: true` (`422 confirmacion_requerida`). Solo ONU de una instancia operativa. Emite `equipo.accion_realizada`. Solo el panel.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirmar": {
+                    "description": "`true`: restaurar de fábrica borra la configuración de la ONU",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "confirmar"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Restauración enviada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccionEquipo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.restaurar_equipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.restaurar_equipo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/{id}/equipo/tr069": {
+      "get": {
+        "operationId": "serviciosDiagnosticoTr069",
+        "summary": "Wi-Fi y problemas del equipo por su fuente (TR-069 de SmartOLT o ACS)",
+        "description": "Contrato equipos-olt-acs §10.5. Fuente por equipo: ONU con el TR-069 de SmartOLT activo → `smartolt_tr069`; si no, el ACS si lo conoce; si no, `smartolt_omci`. Con una ONU llama a SmartOLT (`get_onu_details`; con TR-069 activo además `get_wifi_settings` y `get_onu_status_history`), cada llamada en `audit.red`. `vivo=true` lee el Wi-Fi de la ONU ahora (SmartOLT: una por ONU cada 60 s). Nunca la clave Wi-Fi. `problemas` los deriva Argos de lo que da SmartOLT. Sin equipo gestionado: `409 equipo_sin_gestion`. Solo el panel (token de Iris: 403).",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "vivo",
+            "in": "query",
+            "required": false,
+            "description": "Leer el Wi-Fi de la ONU ahora (`live=1` en SmartOLT: una por ONU cada 60 s); sin él, lo que SmartOLT guardó (lo lee cada hora)",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Diagnóstico del equipo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticoTr069"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.ver_equipo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.ver_equipo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/{id}/equipo/wifi": {
+      "post": {
+        "operationId": "serviciosCambiarWifiEquipo",
+        "summary": "Cambiar el SSID o la clave del Wi-Fi del equipo desde el panel (TR-069 de SmartOLT o ACS)",
+        "description": "En el acto, por la fuente del equipo (§10.2). SmartOLT: SSID principal de la banda (o de las dos), la ONU en línea y ligada a su ACS (`409 equipo_fuera_de_linea`), 5 cambios por ONU y hora (`429 demasiados_cambios_wifi`), SSID sin tildes ni «&» y clave de 8 a 32 (`422 wifi_invalido`). El 200 dice que SmartOLT lo mandó a la ONU, no que ya lo aplicó. ACS: SSID 1 por `setParameterValues`. Sin fuente: `409 equipo_sin_gestion`. La clave nunca vuelve ni se audita. Emite `equipo.accion_realizada`. Solo el panel.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "banda": {
+                    "type": "string",
+                    "enum": [
+                      "2.4",
+                      "5",
+                      "ambas"
+                    ],
+                    "description": "Banda cuyo SSID principal cambia (SmartOLT); `ambas` = 2.4 y 5 GHz. Por el ACS no aplica"
+                  },
+                  "ssid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 200,
+                    "description": "SSID, 1 a 32"
+                  },
+                  "clave": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 200,
+                    "description": "Clave WPA2, 8 a 63. Nunca vuelve en respuestas, eventos ni auditoría"
+                  }
+                },
+                "required": [
+                  "banda"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Wi-Fi cambiado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WifiEquipoCambiado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.cambiar_wifi_equipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.cambiar_wifi_equipo",
         "x-implementado": true
       }
     },
@@ -111563,6 +112221,7 @@
                             "servicios.cambiar_plan_pendiente",
                             "servicios.cambiar_titular",
                             "servicios.cambiar_wifi",
+                            "servicios.cambiar_wifi_equipo",
                             "servicios.cancelar_plan_temporal",
                             "servicios.completar_datos",
                             "servicios.crear",
@@ -111579,7 +112238,9 @@
                             "servicios.reactivar",
                             "servicios.rechazar_titular_empresa",
                             "servicios.reenviar_bienvenida",
+                            "servicios.reiniciar_equipo",
                             "servicios.reservar_ip",
+                            "servicios.restaurar_equipo",
                             "servicios.retirar",
                             "servicios.sincronizar_router",
                             "servicios.suspender",
@@ -113798,6 +114459,32 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "AccionEquipo": {
+        "type": "object",
+        "required": [
+          "accion",
+          "encolada",
+          "mensaje"
+        ],
+        "properties": {
+          "accion": {
+            "type": "string",
+            "enum": [
+              "reiniciar",
+              "restaurar"
+            ]
+          },
+          "encolada": {
+            "type": "boolean"
+          },
+          "mensaje": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -131553,6 +132240,262 @@
           }
         }
       },
+      "DiagnosticoTr069": {
+        "type": "object",
+        "required": [
+          "servicio_id",
+          "fuente",
+          "instancia",
+          "onu",
+          "wifi",
+          "historial",
+          "problemas",
+          "leido_en"
+        ],
+        "properties": {
+          "servicio_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "fuente": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "smartolt_tr069",
+              "acs",
+              "smartolt_omci"
+            ]
+          },
+          "instancia": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre",
+              "tr069"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": "string"
+              },
+              "tr069": {
+                "type": "boolean"
+              }
+            }
+          },
+          "onu": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "onu_external_id",
+              "estado",
+              "senal",
+              "tr069",
+              "perfil_tr069",
+              "wan"
+            ],
+            "properties": {
+              "onu_external_id": {
+                "type": "string"
+              },
+              "estado": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`Online`, `LOS`, `Power fail` u `Offline` (SmartOLT)"
+              },
+              "senal": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`Very good`, `Warning` o `Critical` (SmartOLT)"
+              },
+              "tr069": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "activo",
+                  "sin_conexion",
+                  "apagado",
+                  "no_integrado"
+                ]
+              },
+              "perfil_tr069": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "wan": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "wifi": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "lectura",
+              "leido_en",
+              "pendiente",
+              "aviso",
+              "redes"
+            ],
+            "properties": {
+              "lectura": {
+                "type": "string",
+                "enum": [
+                  "live",
+                  "cached"
+                ]
+              },
+              "leido_en": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Hora de la cuenta de SmartOLT, sin zona"
+              },
+              "pendiente": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "aviso": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "redes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RedWifi"
+                }
+              }
+            }
+          },
+          "historial": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "porcentaje_en_linea",
+              "interrupciones",
+              "segundos",
+              "periodos"
+            ],
+            "properties": {
+              "porcentaje_en_linea": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "interrupciones": {
+                "type": "integer"
+              },
+              "segundos": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              },
+              "periodos": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "estado",
+                    "desde",
+                    "hasta",
+                    "segundos",
+                    "causa"
+                  ],
+                  "properties": {
+                    "estado": {
+                      "type": "string"
+                    },
+                    "desde": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "hasta": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "segundos": {
+                      "type": "integer"
+                    },
+                    "causa": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "problemas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "codigo",
+                "severidad",
+                "mensaje"
+              ],
+              "properties": {
+                "codigo": {
+                  "type": "string"
+                },
+                "severidad": {
+                  "type": "string",
+                  "enum": [
+                    "critico",
+                    "aviso",
+                    "info"
+                  ]
+                },
+                "mensaje": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "leido_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "Diario": {
         "type": "object",
         "required": [
@@ -139345,6 +140288,51 @@
                 "type": "boolean"
               }
             }
+          },
+          "fuente": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "smartolt_tr069",
+              "acs",
+              "smartolt_omci"
+            ],
+            "description": "De dónde salen el Wi-Fi y el diagnóstico de este equipo (contrato equipos-olt-acs §10.2): ONU con el TR-069 de SmartOLT, el ACS de la empresa, o una ONU sin TR-069 (estado, señal y reinicio por la OLT). Con lo último leído"
+          },
+          "tr069": {
+            "type": "object",
+            "required": [
+              "smartolt",
+              "estado_onu",
+              "leido_en"
+            ],
+            "properties": {
+              "smartolt": {
+                "type": "boolean",
+                "description": "La cuenta de SmartOLT del equipo usa su TR-069"
+              },
+              "estado_onu": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "activo",
+                  "sin_conexion",
+                  "apagado",
+                  "no_integrado"
+                ]
+              },
+              "leido_en": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
           }
         }
       },
@@ -140005,6 +140993,62 @@
                 }
               }
             }
+          }
+        }
+      },
+      "HostEquipo": {
+        "type": "object",
+        "required": [
+          "nombre",
+          "ip",
+          "mac",
+          "activo",
+          "interfaz",
+          "origen_direccion",
+          "senal_wifi_dbm"
+        ],
+        "properties": {
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mac": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "activo": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "interfaz": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "origen_direccion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "senal_wifi_dbm": {
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         }
       },
@@ -141183,6 +142227,10 @@
           "token_restringido": {
             "type": "boolean",
             "description": "Marcado a mano: el token tiene restricciones de zona o VLAN en SmartOLT"
+          },
+          "tr069": {
+            "type": "boolean",
+            "description": "La cuenta usa el TR-069 integrado de SmartOLT (Wi-Fi y diagnóstico de sus ONU por SmartOLT)"
           },
           "version": {
             "type": "integer"
@@ -145378,6 +146426,7 @@
           "servicios.cambiar_plan_pendiente",
           "servicios.cambiar_titular",
           "servicios.cambiar_wifi",
+          "servicios.cambiar_wifi_equipo",
           "servicios.cancelar_plan_temporal",
           "servicios.completar_datos",
           "servicios.crear",
@@ -145394,7 +146443,9 @@
           "servicios.reactivar",
           "servicios.rechazar_titular_empresa",
           "servicios.reenviar_bienvenida",
+          "servicios.reiniciar_equipo",
           "servicios.reservar_ip",
+          "servicios.restaurar_equipo",
           "servicios.retirar",
           "servicios.sincronizar_router",
           "servicios.suspender",
@@ -145777,6 +146828,7 @@
           "Cambiar el plan de un servicio pendiente de instalación a otro plan aplicable (sin factura ni prorrateo)",
           "Pasar un servicio pendiente de instalación a otro titular (Argos decide si es un cliente existente por documento y nombre)",
           "Cambiar el nombre o la clave del Wi-Fi del equipo del cliente",
+          "Cambiar desde el panel el nombre o la clave del Wi-Fi del equipo del cliente (TR-069 de SmartOLT o ACS)",
           "Cancelar un plan temporal programado o activo (el servicio vuelve a su plan base)",
           "Completar antes de activar los datos que faltan del titular (solo los vacíos) y corregir el lugar del servicio",
           "Crear servicios",
@@ -145793,7 +146845,9 @@
           "Reactivar servicios manualmente",
           "Rechazar un cambio de titular a una empresa que quedó en revisión; exige además clientes.ver_identidad",
           "Reenviar la bienvenida de un servicio activo por sus canales",
+          "Reiniciar la ONU del cliente por SmartOLT",
           "Reservar en sitio la IP de un servicio pendiente de instalación (IP fija o amarre; vence a los 30 días)",
+          "Restaurar la ONU del cliente a valores de fábrica por SmartOLT (borra su configuración)",
           "Retirar servicios",
           "Sincronizar ya un servicio con su MikroTik (cola, address-list, lease y ARP) y ver qué se corrigió",
           "Suspender servicios manualmente",
@@ -146390,6 +147444,13 @@
                 },
                 "authorization_preset_id": {
                   "type": "integer"
+                },
+                "authorization_preset_nombre": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "P4: nombre del preset en SmartOLT si se eligió por nombre"
                 },
                 "pon_type": {
                   "type": "string",
@@ -154011,6 +155072,103 @@
           }
         }
       },
+      "PresetsOltSmartOlt": {
+        "type": "object",
+        "required": [
+          "olt",
+          "habilitados",
+          "data"
+        ],
+        "properties": {
+          "olt": {
+            "type": "object",
+            "required": [
+              "id",
+              "smartolt_olt_id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "smartolt_olt_id": {
+                "type": "string"
+              },
+              "nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "habilitados": {
+            "type": "boolean",
+            "description": "false si la cuenta no tiene perfiles de autorización habilitados en SmartOLT"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "nombre",
+                "por_defecto",
+                "pon_type",
+                "vlan",
+                "zona",
+                "bajada",
+                "subida"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "por_defecto": {
+                  "type": "boolean"
+                },
+                "pon_type": {
+                  "type": "string",
+                  "enum": [
+                    "gpon",
+                    "epon"
+                  ]
+                },
+                "vlan": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "zona": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "bajada": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Nombre del perfil de velocidad de bajada"
+                },
+                "subida": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Nombre del perfil de velocidad de subida"
+                }
+              }
+            }
+          }
+        }
+      },
       "Problem": {
         "type": "object",
         "required": [
@@ -156564,6 +157722,87 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "RedWifi": {
+        "type": "object",
+        "required": [
+          "puerto",
+          "banda",
+          "principal",
+          "habilitada",
+          "ssid",
+          "ssid_origen",
+          "ssid_reportado",
+          "ssid_reportado_en",
+          "canal",
+          "ancho_canal",
+          "seguridad"
+        ],
+        "properties": {
+          "puerto": {
+            "type": "string"
+          },
+          "banda": {
+            "type": "string",
+            "enum": [
+              "2.4",
+              "5"
+            ]
+          },
+          "principal": {
+            "type": "boolean"
+          },
+          "habilitada": {
+            "type": "boolean"
+          },
+          "ssid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ssid_origen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "smartolt",
+              "onu"
+            ]
+          },
+          "ssid_reportado": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ssid_reportado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hora de la cuenta de SmartOLT, sin zona"
+          },
+          "canal": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ancho_canal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seguridad": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -164729,6 +165968,7 @@
               "servicios.cambiar_plan_pendiente",
               "servicios.cambiar_titular",
               "servicios.cambiar_wifi",
+              "servicios.cambiar_wifi_equipo",
               "servicios.cancelar_plan_temporal",
               "servicios.completar_datos",
               "servicios.crear",
@@ -164745,7 +165985,9 @@
               "servicios.reactivar",
               "servicios.rechazar_titular_empresa",
               "servicios.reenviar_bienvenida",
+              "servicios.reiniciar_equipo",
               "servicios.reservar_ip",
+              "servicios.restaurar_equipo",
               "servicios.retirar",
               "servicios.sincronizar_router",
               "servicios.suspender",
@@ -164903,6 +166145,7 @@
               "servicios.cambiar_plan_pendiente",
               "servicios.cambiar_titular",
               "servicios.cambiar_wifi",
+              "servicios.cambiar_wifi_equipo",
               "servicios.cancelar_plan_temporal",
               "servicios.completar_datos",
               "servicios.crear",
@@ -164917,6 +166160,7 @@
               "servicios.quitar_limite",
               "servicios.reactivar",
               "servicios.reenviar_bienvenida",
+              "servicios.reiniciar_equipo",
               "servicios.reservar_ip",
               "servicios.sincronizar_router",
               "servicios.suspender",
@@ -164989,13 +166233,16 @@
               "servicios.cambiar_plan_pendiente",
               "servicios.cambiar_titular",
               "servicios.cambiar_wifi",
+              "servicios.cambiar_wifi_equipo",
               "servicios.completar_datos",
               "servicios.crear",
               "servicios.desconectar",
               "servicios.editar",
               "servicios.editar_adicional",
               "servicios.quitar_adicional",
+              "servicios.reiniciar_equipo",
               "servicios.reservar_ip",
+              "servicios.restaurar_equipo",
               "servicios.sincronizar_router",
               "servicios.ver",
               "servicios.ver_credencial_adicional",
@@ -175816,6 +177063,40 @@
             "type": "string",
             "enum": [
               "en_proceso"
+            ]
+          }
+        }
+      },
+      "WifiEquipoCambiado": {
+        "type": "object",
+        "required": [
+          "fuente",
+          "puertos",
+          "sin_cambios",
+          "aviso"
+        ],
+        "properties": {
+          "fuente": {
+            "type": "string",
+            "enum": [
+              "smartolt_tr069",
+              "acs",
+              "smartolt_omci"
+            ]
+          },
+          "puertos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sin_cambios": {
+            "type": "boolean"
+          },
+          "aviso": {
+            "type": [
+              "string",
+              "null"
             ]
           }
         }

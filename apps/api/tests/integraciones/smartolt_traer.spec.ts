@@ -13,6 +13,7 @@ import {
 import { Simulado, configurarEquipos, limpiarEquipos } from '#tests/integraciones/equipos_simulado'
 import ProbarInstanciaSmartOlt from '#integraciones/equipos/actions/probar_instancia_smartolt'
 import { contextoPrueba } from '#tests/ayudas'
+import { limpiarPresupuestos } from '#integraciones/equipos/smartolt'
 
 /**
  * «Traer configuración de SmartOLT» (v2 aprobada por el PM el 1 dic 2026, pedidos 1 a 12) contra
@@ -432,6 +433,8 @@ test.group('SmartOLT · traer configuración', (group) => {
         assert.equal(r.body().type, 'urn:argosisp:problema:smartolt_limite')
         assert.equal(r.body().retry_after, 120)
         assert.equal(r.header('retry-after'), '120')
+        // tras el 429 la cuenta queda frenada (contrato equipos-olt-acs §10.7): se suelta a mano para probar el 403
+        await limpiarPresupuestos()
         e.cuenta.falla = { status: 403, cuerpo: { status: false, error: 'Invalid API Key.' } }
         const p = await leer(client, admin, e.instanciaId, 403)
         assert.equal(p.type, 'urn:argosisp:problema:smartolt_acceso_negado')

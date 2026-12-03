@@ -21,6 +21,7 @@ import {
     type CapacidadEquiposEmpresa,
 } from '#integraciones/equipos/capacidades'
 import { leerFilaIris } from '#integraciones/iris/configuracion'
+import { resolverFuente, type FuenteEquipo } from '#integraciones/equipos/tr069'
 
 /**
  * Equipos del cliente (contrato Iris 0.9.0 §12, bloque E: A32, A33 y A35) con SmartOLT (ONU de
@@ -65,18 +66,20 @@ export async function capacidadesIris(
         .where('activa', true)
         .orderBy('id')
         .select('id')) as Array<{ id: number }>
+    const delToken = opciones.empresas ?? (await empresasDelTokenIris(cliente))
+    let contrato = opciones.contratoIris
+    if (contrato === undefined) {
+        const fila = await leerFilaIris(cliente)
+        contrato = fila?.contrato ?? null
+    }
+    // P2 (PM, 3 dic 2026): `wireless` sale `true` de `gestionDe`. `aprovisionamiento` no depende del contrato
+    // (§4.3: con un Iris < 0.9.0 conserva su valor; ese Iris no tiene `aprovisionar`)
     const aprovisionamiento = []
     for (const e of empresas) {
         aprovisionamiento.push({
             empresa_id: Number(e.id),
             ...(await gestionDeEmpresa(Number(e.id), cliente)),
         })
-    }
-    const delToken = opciones.empresas ?? (await empresasDelTokenIris(cliente))
-    let contrato = opciones.contratoIris
-    if (contrato === undefined) {
-        const fila = await leerFilaIris(cliente)
-        contrato = fila?.contrato ?? null
     }
     return { aprovisionamiento, equipos: await capacidadesEquipos(delToken, contrato, cliente) }
 }
@@ -142,11 +145,14 @@ export class AprovisionamientoNoDisponible extends ReglaNegocio {
     }
 }
 
-/** 422 `wifi_no_disponible` (§12.2): `wifi` con un equipo que Argos no configura por el ACS. */
+/**
+ * 422 `wifi_no_disponible` (§12.2): `wifi` con un equipo cuyo Wi-Fi Argos no configura (ni por el
+ * TR-069 de SmartOLT, si es una ONT, ni por el ACS de la empresa).
+ */
 export class WifiNoDisponible extends ReglaNegocio {
     constructor() {
         super(
-            'Argos no configura el Wi-Fi de este equipo (la empresa no tiene ACS TR-069 probado): reenvía sin `wifi`',
+            'Argos no configura el Wi-Fi de este equipo (ni TR-069 de SmartOLT ni ACS probado): reenvía sin `wifi`',
             'wifi_no_disponible',
         )
     }
@@ -555,6 +561,19 @@ export interface VistaGestionEquipo {
         onu_external_id: string | null
         en_acs: boolean
     } | null
+    /**
+     * De qué fuente sale el Wi-Fi y el diagnóstico de este equipo (§10.2): `smartolt_tr069` (ONU con el
+     * TR-069 de SmartOLT), `acs` (GenieACS de la empresa) o `smartolt_omci` (ONU sin TR-069: estado,
+     * señal y reinicio por la OLT). null sin equipo gestionado. Sin llamar a nadie: con lo último leído.
+     */
+    fuente: FuenteEquipo | null
+    tr069: {
+        /** la instancia del equipo usa el TR-069 de SmartOLT */
+        smartolt: boolean
+        /** lo último que dijo SmartOLT del TR-069 de la ONU (null: aún no se leyó) */
+        estado_onu: 'activo' | 'sin_conexion' | 'apagado' | 'no_integrado' | null
+        leido_en: string | null
+    }
 }
 
 /**
@@ -612,6 +631,12 @@ export async function gestionEquipoServicio(servicioId: number): Promise<VistaGe
 
     const acs = await acsDeEmpresa(empresaId)
     const equipo = await equipoGestionado(servicioId, empresaId)
+    const resolucion = await resolverFuente(servicioId, empresaId, { leer: false })
+    const lectura = (await db
+        .from('integraciones.equipos_servicio')
+        .where('servicio_id', servicioId)
+        .select('smartolt_tr069_leido_en')
+        .first()) as { smartolt_tr069_leido_en: Date | null } | null
     return {
         servicio_id: servicioId,
         empresa_id: empresaId,
@@ -658,5 +683,13 @@ export async function gestionEquipoServicio(servicioId: number): Promise<VistaGe
                   en_acs: equipo.acs_device_id !== null,
               }
             : null,
+        fuente: resolucion.fuente,
+        tr069: {
+            smartolt: Boolean(resolucion.instancia?.tr069),
+            estado_onu: resolucion.estado_tr069,
+            leido_en: lectura?.smartolt_tr069_leido_en
+                ? new Date(lectura.smartolt_tr069_leido_en).toISOString()
+                : null,
+        },
     }
 }
