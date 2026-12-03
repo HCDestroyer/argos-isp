@@ -184,3 +184,4 @@ Diagnósticos: `docs/importacion/diagnostico-smartisp.sql` y `docs/importacion/d
 9. `clients.balance` = suma de status 3 en 493 de 673 clientes; los 180 distintos se listan en el reporte con los dos montos. `wallet_balance` = saldo a favor.
 10. `routers.password`: cifrada (88 caracteres): no se importa; credenciales pendientes.
 11. Pagadas sin ningún pago: 69 (Q 1,550) → `saldada_en_origen`. Pagos con `num_bill` que no existe: 11 → pago histórico sin factura.
+12. **Abierta** (`contratos/importar-otros.md`, pregunta 1): ¿`client_services.pass_hot` viene cifrada? El ejemplo de la API pública de SmartISP (https://api.smartisp.us/) la muestra en base64 de 88 caracteres, como `routers.password`. Hoy el adaptador la usa como clave PPPoE. Correr la consulta S2-8 de `diagnostico2-smartisp.sql` antes de la importación real.
