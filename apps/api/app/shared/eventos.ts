@@ -388,6 +388,10 @@ export interface CatalogoEventos {
      * `motivo: 'union_routers'` (aditivo, `contratos/routers.md`): `routers.unir` pasó el servicio al
      * router que queda, que es **el mismo equipo**; llega con `campos: ['router']`, las direcciones no
      * cambian y la sesión no se corta (el NAS es el mismo). RouterOS lo aplica como siempre.
+     * `motivo: 'clave_importada'` (aditivo, `contratos/importar-otros.md` §5.2):
+     * `servicios.fijar_clave_importada` escribió en un servicio importado la clave del `/ppp secret`
+     * de su router, **la misma que ya usa el CPE**; llega con `campos: ['credenciales']` y `coa` no
+     * desconecta. RouterOS reescribe el secret como siempre (mismo valor).
      */
     'servicio.config_cambiada': {
         servicio_id: number
@@ -418,7 +422,7 @@ export interface CatalogoEventos {
             | 'tipo_servicio'
         >
         empresa_anterior_id?: number
-        motivo?: 'plan_temporal' | 'union_routers' | 'promocion_velocidad'
+        motivo?: 'plan_temporal' | 'union_routers' | 'promocion_velocidad' | 'clave_importada'
         plan_temporal_id?: number
         /** con `motivo: 'promocion_velocidad'` (decisión del PM 34): la promoción y su tramo */
         promocion_id?: number

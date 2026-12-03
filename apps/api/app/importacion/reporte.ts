@@ -152,10 +152,20 @@ export interface ReporteImportacion {
             motivo: string
         }>
         /**
-         * servicios ya importados cuya clave no es la del `/ppp secret` del router: falta escribirla
-         * con `servicios.fijar_clave_importada` de A1 (pedido en `integration/a6.md`)
+         * servicios ya importados cuya clave no era la del `/ppp secret` del router: escrita con
+         * `servicios.fijar_clave_importada` (A1, sin Disconnect)
          */
-        claves_por_fijar: Array<{ servicio_origen: string; servicio_id: number; router_origen: string }>
+        claves_fijadas: Array<{ servicio_origen: string; servicio_id: number; router_origen: string }>
+        /**
+         * servicios ya importados cuya clave no es la del router y `servicios.fijar_clave_importada` la
+         * rechazó (p. ej. la cambiaron a mano en ArgosIsp después de importar): `motivo` dice por qué
+         */
+        claves_por_fijar: Array<{
+            servicio_origen: string
+            servicio_id: number
+            router_origen: string
+            motivo: string
+        }>
         /** router sin usuario/clave de la API o sin secreto RADIUS: se importa igual */
         routers_sin_credenciales: Array<{ router_origen: string; nombre: string; faltan: string[] }>
         /** mismo NIT en varios clientes del origen: se importan todos */
@@ -543,9 +553,16 @@ export function formatearReporte(r: ReporteImportacion): string {
         ),
     )
     seccion(
-        'Claves del router por escribir en servicios ya importados (falta servicios.fijar_clave_importada de A1)',
-        d.claves_por_fijar.map(
+        'Claves del router escritas en servicios ya importados (sin desconectar)',
+        d.claves_fijadas.map(
             (x) => `servicio ${x.servicio_origen} → ${x.servicio_id} · router ${x.router_origen}`,
+        ),
+    )
+    seccion(
+        'Claves del router no escritas en servicios ya importados (corregir en el panel)',
+        d.claves_por_fijar.map(
+            (x) =>
+                `servicio ${x.servicio_origen} → ${x.servicio_id} · router ${x.router_origen}: ${x.motivo}`,
         ),
     )
     seccion('Pendiente', r.pendiente)
