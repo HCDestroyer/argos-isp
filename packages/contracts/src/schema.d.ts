@@ -20213,6 +20213,8 @@ export interface components {
                         router: unknown;
                     }[];
                 };
+                /** @description IPv4 (con máscara) que el router tiene en esta VLAN */
+                direcciones_ipv4?: string[];
             }[];
             servidores_pppoe: {
                 ros_id: string;
@@ -20228,8 +20230,15 @@ export interface components {
                 max_sesiones: number | null;
                 deshabilitado: boolean;
                 comment: string | null;
-                /** @description Red del router cuyo gateway es el local-address de su perfil */
+                /** @description Red de Argos cuyo gateway es el local-address de su perfil (o que lo contiene); si no hay, la de la IPv4 de su interfaz */
                 red_ipv4_sugerida_id: number | null;
+                /**
+                 * @description De dónde salió la red sugerida: el local-address del perfil o la IPv4 de la interfaz
+                 * @enum {string|null}
+                 */
+                red_ipv4_sugerida_origen?: "perfil" | "interfaz" | null;
+                /** @description Primera IPv4 (con máscara) del router en la interfaz del servidor */
+                direccion_interfaz?: string | null;
                 argos: {
                     /** @enum {string} */
                     estado: "nuevo" | "adoptado" | "administrado";
@@ -20258,6 +20267,17 @@ export interface components {
                 nombre: string;
                 prefijo: string;
                 tamano_prefijo: number;
+            }[];
+            /** @description IPv4 estáticas del router (`/ip/address`, sin las de las sesiones) */
+            direcciones_ipv4?: {
+                ros_id: string;
+                /** @description IP del router con su máscara, p. ej. 10.20.0.1/24 */
+                direccion: string;
+                /** @description Base de la red (`network` de RouterOS) */
+                red: string | null;
+                interfaz: string;
+                deshabilitada: boolean;
+                comment: string | null;
             }[];
             /** @description Registrados en Argos que el router ya no tiene (deriva) */
             sin_router: {
