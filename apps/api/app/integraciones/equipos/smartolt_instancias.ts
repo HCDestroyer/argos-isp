@@ -43,6 +43,13 @@ export interface FilaInstancia {
     token_restringido: boolean
     /** la cuenta usa el TR-069 integrado de SmartOLT (decisión del PM, 3 dic 2026; contrato §10) */
     tr069: boolean
+    /** apagada a mano: la detección automática ya no la enciende (§10.3) */
+    tr069_bloqueado: boolean
+    /** perfil TR-069 de la cuenta (nombre en SmartOLT) para `enable_tr069` al aprovisionar */
+    tr069_perfil: string | null
+    tr069_interfaz: 'wan' | 'mgmt' | 'dhcp' | null
+    /** PPPoE por el TR-069 de SmartOLT al aprovisionar (empresas sin ACS) */
+    pppoe_por_tr069: boolean
     version: number
     created_at: Date
     updated_at: Date
@@ -59,6 +66,10 @@ export interface InstanciaSmartOlt {
     operativa: boolean
     /** usa el TR-069 integrado de SmartOLT para Wi-Fi y diagnóstico (§10) */
     tr069: boolean
+    tr069Bloqueado: boolean
+    tr069Perfil: string | null
+    tr069Interfaz: 'wan' | 'mgmt' | 'dhcp' | null
+    pppoePorTr069: boolean
 }
 
 export function instanciaDesdeFila(fila: FilaInstancia): InstanciaSmartOlt {
@@ -73,6 +84,10 @@ export function instanciaDesdeFila(fila: FilaInstancia): InstanciaSmartOlt {
         activo: fila.activo,
         operativa: Boolean(fila.activo && config && fila.prueba_ok),
         tr069: Boolean(fila.tr069),
+        tr069Bloqueado: Boolean(fila.tr069_bloqueado),
+        tr069Perfil: fila.tr069_perfil ?? null,
+        tr069Interfaz: fila.tr069_interfaz ?? null,
+        pppoePorTr069: Boolean(fila.pppoe_por_tr069),
     }
 }
 
@@ -222,6 +237,11 @@ export interface VistaInstancia {
     token_restringido: boolean
     /** la cuenta usa el TR-069 integrado de SmartOLT (§10) */
     tr069: boolean
+    /** `tr069` apagada a mano: la detección automática no la vuelve a encender */
+    tr069_bloqueado: boolean
+    tr069_perfil: string | null
+    tr069_interfaz: 'wan' | 'mgmt' | 'dhcp' | null
+    pppoe_por_tr069: boolean
     version: number
     olts: VistaOltSmartOlt[]
 }
@@ -288,6 +308,10 @@ export async function vistaInstancia(
         olts_sincronizadas_en: iso(fila.olts_sincronizadas_en),
         token_restringido: Boolean(fila.token_restringido),
         tr069: Boolean(fila.tr069),
+        tr069_bloqueado: Boolean(fila.tr069_bloqueado),
+        tr069_perfil: fila.tr069_perfil ?? null,
+        tr069_interfaz: fila.tr069_interfaz ?? null,
+        pppoe_por_tr069: Boolean(fila.pppoe_por_tr069),
         version: fila.version,
         olts: visibles.map((o) => ({
             id: Number(o.id),
@@ -538,6 +562,10 @@ export function instanciaSinSecretos(fila: FilaInstancia, tokenNuevo = false): R
         activo: fila.activo,
         token_restringido: Boolean(fila.token_restringido),
         tr069: Boolean(fila.tr069),
+        tr069_bloqueado: Boolean(fila.tr069_bloqueado),
+        tr069_perfil: fila.tr069_perfil ?? null,
+        tr069_interfaz: fila.tr069_interfaz ?? null,
+        pppoe_por_tr069: Boolean(fila.pppoe_por_tr069),
     }
 }
 

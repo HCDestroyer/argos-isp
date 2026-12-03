@@ -7,7 +7,7 @@ import * as genieacs from '#integraciones/equipos/genieacs'
 import { ESPERAS_REINTENTO_WIFI_S, type FilaWifi } from '#integraciones/equipos/aprovisionamientos'
 import * as smartolt from '#integraciones/equipos/smartolt'
 import type { ConfigSmartOlt } from '#integraciones/equipos/configuracion'
-import { guardarEstadoTr069, instanciaDeEquipo } from '#integraciones/equipos/tr069'
+import { detectarTr069, guardarEstadoTr069, instanciaDeEquipo, usaTr069 } from '#integraciones/equipos/tr069'
 
 type Causa = 'equipo_sin_gestion' | 'equipo_sin_respuesta' | 'rechazado_por_equipo' | 'otro'
 
@@ -54,9 +54,12 @@ export default class AplicarWifi extends DomainAction<{ id: number }, ResultadoA
         let causa: Causa | null = null
         let transitorio = false
         const instancia = equipo ? await instanciaDeEquipo(equipo, t.trx) : null
-        if (equipo?.smartolt_external_id && instancia?.operativa && instancia.config && instancia.tr069) {
+        if (equipo?.smartolt_external_id && instancia?.config && usaTr069(instancia)) {
             const r = await this.porSmartOlt(t, fila, instancia.config, equipo.smartolt_external_id)
-            if (r === 'aplicado') return this.resolver(t, fila, 'aplicado', null)
+            if (r === 'aplicado') {
+                await detectarTr069(instancia, servicioId, 'set_wifi_settings')
+                return this.resolver(t, fila, 'aplicado', null)
+            }
             if (r !== 'respaldo') return this.reintentarOFallar(t, fila, r.causa, r.transitorio)
         }
         if (!config.operativo || !config.genieacs || !equipo?.acs_device_id) {
