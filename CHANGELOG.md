@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.31.0](https://github.com/HCDestroyer/argos-isp/compare/v1.30.0...v1.31.0) (2026-12-03)
+
+
+### Funcionalidades
+
+* **importacion:** importar desde WispHub por API, decisiones del PM y claves PPPoE desde el router ([#377](https://github.com/HCDestroyer/argos-isp/issues/377)) ([b3c2a2b](https://github.com/HCDestroyer/argos-isp/commit/b3c2a2bd80a5afdd15e765460c4bdf7e9c38d317))
+* **integraciones:** TR-069 de SmartOLT junto a GenieACS, perfiles por nombre y activar antenas siempre ([#373](https://github.com/HCDestroyer/argos-isp/issues/373)) ([24a4b1c](https://github.com/HCDestroyer/argos-isp/commit/24a4b1cdfc33da644b039fa0f7dd2d4c67c8016a))
+* **web:** isla dinámica para lo pendiente y arreglo de atajos de teclado ([#375](https://github.com/HCDestroyer/argos-isp/issues/375)) ([a542bd6](https://github.com/HCDestroyer/argos-isp/commit/a542bd6d3fda3e2039976846e457c16a4afd4250))
+
 ## [1.30.0](https://github.com/HCDestroyer/argos-isp/compare/v1.29.0...v1.30.0) (2026-12-03)
 
 

@@ -703,6 +703,7 @@ test.group('Red de acceso · descubrir y adoptar', (group) => {
         ],
         pools_ipv4: [{ ros_id: '*Q', nombre: 'pool1', rangos: '100.64.0.2-100.64.0.254' }],
         pools_ipv6: [],
+        direcciones_ipv4: [],
     })
 
     test('tomar control: 502 sin API (lector de A2); vista previa, huella y versión; pasa a administrado', async ({

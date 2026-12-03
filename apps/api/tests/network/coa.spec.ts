@@ -24,6 +24,11 @@ import { bitacoraRed } from '#network/routeros/dispatcher'
 import { claveDesdeTexto } from '#shared/cifrado'
 import { crearClienteFila, crearPlanFila, crearRouterFila, crearServicioFila } from '#tests/core/fabricas'
 import ConfigurarPortalCorte from '#portal/actions/configurar_portal_corte'
+import { registrarContactoRouter } from '#network/contacto_router'
+import { ejecutarCronRouterOS } from '#network/routeros/jobs'
+import ReintentarCoaPendiente, {
+    MOTIVO_COA_PENDIENTE,
+} from '#network/sesiones/actions/reintentar_coa_pendiente'
 
 /**
  * Tarea 6 de A2, de punta a punta con procesos reales:
@@ -654,6 +659,97 @@ test.group('coa · de punta a punta (CambiarEstadoServicio → evento → CoA/Di
                 .first(),
         )
         assert.equal(fallido.payload.error, 'timeout')
+    })
+
+    test('router caído: reintentos acotados, un coa.fallido, no se insiste y al volver un Disconnect por sesión', async ({
+        assert,
+    }) => {
+        // Dos servicios del mismo router, que no contesta (nadie escucha en 127.0.0.5)
+        const e1 = await escenario('127.0.0.5')
+        const e2 = await escenario('127.0.0.5')
+        const ev1 = await cambiar(e1.servicioId, 'suspendido')
+        const r1 = await respuestaFinal(ev1)
+        assert.deepEqual(
+            r1.filas.map((f) => [f.comando.intento, f.respuesta.resultado, f.respuesta.final]),
+            [
+                [1, 'timeout', false],
+                [2, 'timeout', true],
+            ],
+        )
+        // el siguiente evento al mismo router no se envía: `nas_caido`, sin otro coa.fallido
+        const ev2 = await cambiar(e2.servicioId, 'suspendido')
+        const r2 = await respuestaFinal(ev2)
+        assert.lengthOf(r2.filas, 1)
+        assert.deepInclude(r2.final.respuesta, { resultado: 'nas_caido', final: true })
+        assert.equal(r2.final.comando.intento, 0)
+        assert.isFalse(r2.final.ok)
+        const fallidos = await db
+            .from('audit.outbox')
+            .where('evento', 'coa.fallido')
+            .whereRaw(`(payload->>'servicio_id')::bigint IN (?, ?)`, [e1.servicioId, e2.servicioId])
+        assert.lengthOf(fallidos, 1)
+        assert.equal(Number(fallidos[0].payload.servicio_id), e1.servicioId)
+
+        // Mientras no dé señales, la recuperación no pide nada
+        const ctx = contextoPrueba()
+        const nada = await new ReintentarCoaPendiente().execute(
+            { router_id: e1.routerId, origen: 'recuperado' },
+            ctx,
+        )
+        assert.deepEqual(nada.sesiones, [])
+
+        // El router vuelve: llega su accounting y contesta CoA
+        const nasVuelto = nasSimulado('127.0.0.5', 'ack')
+        try {
+            await esperarHasta(() => nasVuelto.lineas.some((l) => l.includes('"listo"')))
+            // (el Start de la sesión ya dejó un contacto; `registrarContactoRouter` lo actualiza como
+            // mucho una vez por intervalo, así que el Interim que llega ahora se fecha un poco después)
+            await registrarContactoRouter(
+                db.connection(),
+                { routerId: e1.routerId },
+                'accounting',
+                new Date(Date.now() + 3600_000),
+            )
+            const ultimo = (await db.from('audit.outbox').max('id as id').first()) as { id: number | null }
+            await ejecutarCronRouterOS('recuperar')
+            const pedidas = await db
+                .from('audit.outbox')
+                .where('evento', 'sesion.desconexion_solicitada')
+                .where('id', '>', Number(ultimo.id ?? 0))
+                .whereRaw(`payload->>'motivo' = ?`, [MOTIVO_COA_PENDIENTE])
+            assert.sameMembers(
+                pedidas.map((p) => Number(p.payload.sesion_id)),
+                [e1.sesionId, e2.sesionId],
+            )
+            const auditada = await db
+                .from('audit.acciones')
+                .where('accion', 'sesiones.reintentar_coa')
+                .where('entidad_id', e1.routerId)
+            assert.lengthOf(auditada, 1)
+            // una sola vez por sesión: otra pasada no pide nada
+            const otra = await new ReintentarCoaPendiente().execute(
+                { router_id: e1.routerId, origen: 'recuperado' },
+                ctx,
+            )
+            assert.deepEqual(otra.sesiones, [])
+
+            // coa manda el Disconnect y el router contesta: cada sesión reconecta con su perfil vigente
+            for (const e of [e1, e2]) {
+                const [eventoId] = await relayar(e.servicioId, Number(ultimo.id ?? 0))
+                const { final } = await respuestaFinal(eventoId!)
+                assert.equal(final.tipo, 'disconnect')
+                assert.isTrue(final.ok)
+                assert.equal(final.comando.razon, `manual: ${MOTIVO_COA_PENDIENTE}`)
+                const paquete = await esperarHasta<PaqueteNas>(() =>
+                    nasVuelto
+                        .json<PaqueteNas>()
+                        .find((p) => p.atributos?.['Acct-Session-Id'] === e.acctSessionId),
+                )
+                assert.equal(paquete.codigo, 'Disconnect-Request')
+            }
+        } finally {
+            nasVuelto.detener()
+        }
     })
 
     test('desconexión manual (DesconectarSesion) → Disconnect-Request a la sesión y audit.red con el motivo', async ({

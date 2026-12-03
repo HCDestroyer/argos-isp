@@ -136,6 +136,10 @@ export default await Env.create(new URL('../', import.meta.url), {
      * entorno: permite `http://` en la URL de Horus y sus receptores (por defecto solo https).
      */
     HORUS_PERMITIR_HTTP: Env.schema.boolean.optional(),
+    /** Importar desde WispHub (A6): acepta `http://` en la URL de su API (solo el simulado de pruebas). */
+    WISPHUB_PERMITIR_HTTP: Env.schema.boolean.optional(),
+    /** Importar desde WispHub (A6): pausa entre peticiones a su API en ms (por defecto 200). */
+    WISPHUB_PAUSA_MS: Env.schema.number.optional(),
     /** URL pública de la API (sin `/api/v1`): receptor de webhooks y enlace de conexión de Horus. */
     API_PUBLIC_URL: Env.schema.string.optional(),
     /** Bearer de GET /metrics (Prometheus). Vacío = /metrics responde 404. */

@@ -69,6 +69,13 @@ export interface Almacen {
     sesionAbierta(sesionId: number): Promise<SesionPorId | null>
     /** true si el evento ya terminó para esa sesión (ACK, NAK o reintentos agotados). */
     yaProcesado(eventoId: string, servicioId: number | null, sesionId: number): Promise<boolean>
+    /**
+     * Router caído (`README.md`, «Router caído»): si el último envío con respuesta o sin ella (sin
+     * contar los `nas_caido`) a ese router en los últimos `ventanaMs` terminó en `timeout` o `error` y
+     * el router no dio señales después (`network.routers_contacto`), devuelve la hora de ese intento;
+     * si no, null. Sale de `audit.red`: vale igual con varias copias de `coa`.
+     */
+    nasCaido(routerId: number | null, nasIp: string, ventanaMs: number): Promise<string | null>
     /** Registra un envío; con `fallido`, además emite `coa.fallido` en la misma transacción. */
     registrar(fila: FilaRed, fallido?: { payload: CoaFallido; requestId: string | null }): Promise<void>
 }
@@ -187,6 +194,29 @@ export class AlmacenPg implements Almacen {
             servicioId === null ? [eventoId, sesionId] : [eventoId, sesionId, servicioId],
         )
         return (rowCount ?? 0) > 0
+    }
+
+    async nasCaido(routerId: number | null, nasIp: string, ventanaMs: number): Promise<string | null> {
+        const destino =
+            routerId === null ? `r.router_id IS NULL AND r.comando->>'nas_ip' = $1` : 'r.router_id = $1'
+        const { rows } = await this.pool.query<{ desde: Date; resultado: string; contacto: Date | null }>(
+            `SELECT r.created_at AS desde, r.respuesta->>'resultado' AS resultado,
+                    rc.ultimo_contacto AS contacto
+               FROM audit.red r
+               LEFT JOIN network.routers_contacto rc ON rc.router_id = r.router_id
+              WHERE ${destino}
+                AND r.tipo IN ('coa', 'disconnect')
+                AND r.created_at > now() - make_interval(secs => $2::double precision)
+                AND r.respuesta->>'final' = 'true'
+                AND r.respuesta->>'resultado' IN ('ack', 'nak', 'timeout', 'error')
+              ORDER BY r.created_at DESC, r.id DESC
+              LIMIT 1`,
+            [routerId === null ? nasIp : routerId, ventanaMs / 1000],
+        )
+        const ultimo = rows[0]
+        if (!ultimo || (ultimo.resultado !== 'timeout' && ultimo.resultado !== 'error')) return null
+        if (ultimo.contacto && ultimo.contacto > ultimo.desde) return null
+        return ultimo.desde.toISOString()
     }
 
     async registrar(
