@@ -1,3 +1,4 @@
+import { usuarioDelActor } from '#shared/contexto'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { Conflicto, Problema, ValidacionFallida } from '#shared/errores'
 import { verificarVersion } from '#shared/version'
@@ -20,8 +21,9 @@ export interface EntradaMoverRouterPunto {
     id: number
     version: number
     router_id: number
-    /** solo cuenta si el punto tiene rango; por defecto `automatico` */
-    rango?: { red_id: number } | 'automatico' | 'mover_red'
+    /** solo cuenta si el punto tiene rango; por defecto `automatico`; `red` usa `red_id` */
+    rango?: 'automatico' | 'red' | 'mover_red'
+    red_id?: number
     motivo: string
 }
 
@@ -155,7 +157,7 @@ export default class MoverRouterPuntoAcceso extends DomainAction<
                 a_router_id: input.router_id,
                 rango: JSON.stringify(rango),
                 motivo: input.motivo,
-                iniciado_por: t.ctx.actor.tipo === 'usuario' ? t.ctx.actor.id : null,
+                iniciado_por: usuarioDelActor(t.ctx.actor),
                 actor: JSON.stringify(t.ctx.actor),
                 request_id: t.ctx.requestId,
                 empresa_activa_id: t.ctx.empresaId ?? null,
@@ -281,17 +283,22 @@ export default class MoverRouterPuntoAcceso extends DomainAction<
             }
             return { rango: { modo: 'mover_red', red_ids: ids }, redIds: ids }
         }
-        if (typeof pedido === 'object') {
+        if (pedido === 'red') {
+            if (!input.red_id) {
+                throw new ValidacionFallida([
+                    { field: 'red_id', message: 'Indica la red del router nuevo', rule: 'required' },
+                ])
+            }
             const red = (await t.trx
                 .from('network.redes_ipv4')
-                .where('id', pedido.red_id)
+                .where('id', input.red_id)
                 .forUpdate()
                 .select('id', 'router_id', 'punto_acceso_id')
                 .first()) as { id: number; router_id: number; punto_acceso_id: number | null } | null
             if (!red || Number(red.router_id) !== input.router_id) {
                 throw new ValidacionFallida([
                     {
-                        field: 'rango.red_id',
+                        field: 'red_id',
                         message: 'La red no existe o no es del router nuevo',
                         rule: 'red',
                     },

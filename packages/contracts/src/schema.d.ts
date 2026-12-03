@@ -19707,8 +19707,8 @@ export interface components {
             /** @description "lat,lng" */
             coordenadas: string | null;
             azimut_grados: number | null;
-            /** @description Metros con un decimal, como texto */
-            altura_m: string | null;
+            /** @description Altura en metros (entera) */
+            altura_m: number | null;
         };
         DecisionIntentoRecuperacion: {
             intento_id: number;
@@ -32145,8 +32145,8 @@ export interface operations {
                     /** @description Latitud y longitud en grados decimales: "14.6349,-90.5069" (latitud −90…90, longitud −180…180) */
                     coordenadas?: string | null;
                     azimut_grados?: number | null;
-                    /** @description Metros con un decimal: "18.5" */
-                    altura_m?: string | null;
+                    /** @description Metros */
+                    altura_m?: number | null;
                 };
             };
         };
@@ -32275,8 +32275,8 @@ export interface operations {
                     /** @description Latitud y longitud en grados decimales: "14.6349,-90.5069" (latitud −90…90, longitud −180…180) */
                     coordenadas?: string | null;
                     azimut_grados?: number | null;
-                    /** @description Metros con un decimal: "18.5" */
-                    altura_m?: string | null;
+                    /** @description Metros */
+                    altura_m?: number | null;
                 };
             };
         };
@@ -79254,9 +79254,13 @@ export interface operations {
                     /** @description version leída; si cambió responde 409 */
                     version: number;
                     router_id: number;
-                    rango: unknown | ("automatico" | "mover_red") | {
-                        red_id: number;
-                    };
+                    /**
+                     * @description Rango en el router nuevo (solo si el punto tiene rango): automatico (por defecto, la primera red libre que alcance), red (la de red_id) o mover_red (las redes del rango pasan al router nuevo)
+                     * @enum {string}
+                     */
+                    rango?: "automatico" | "red" | "mover_red";
+                    /** @description Con rango = red: red del router nuevo */
+                    red_id?: number;
                     motivo: string;
                 };
             };

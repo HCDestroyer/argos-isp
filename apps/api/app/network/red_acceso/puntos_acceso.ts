@@ -55,7 +55,8 @@ export interface DatosAntena {
     ssid: string | null
     coordenadas: string | null
     azimut_grados: number | null
-    altura_m: string | null
+    /** metros enteros */
+    altura_m: number | null
 }
 
 export const CAMPOS_ANTENA = [
@@ -133,7 +134,7 @@ function columnas(c: QueryClientContract) {
                 'tipo_antena', an.tipo_antena, 'marca', an.marca, 'modelo', an.modelo,
                 'ip_gestion', host(an.ip_gestion), 'frecuencia_mhz', an.frecuencia_mhz,
                 'ancho_canal_mhz', an.ancho_canal_mhz, 'ssid', an.ssid, 'coordenadas', an.coordenadas,
-                'azimut_grados', an.azimut_grados, 'altura_m', an.altura_m::text) END AS antena`),
+                'azimut_grados', an.azimut_grados, 'altura_m', an.altura_m) END AS antena`),
         c.raw(`(SELECT coalesce(json_agg(json_build_object('id', ri.id, 'cidr', ri.cidr::text,
                     'ocupacion', ${sqlOcupacionRedV4('ri')}) ORDER BY ri.cidr), '[]'::json)
                    FROM network.redes_ipv4 ri WHERE ri.punto_acceso_id = p.id) AS redes_ipv4`),

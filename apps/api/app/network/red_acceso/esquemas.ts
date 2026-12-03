@@ -145,7 +145,7 @@ export const DatosAntena = definirEsquema(
         ssid: nulable(texto),
         coordenadas: { ...nulable(texto), description: '"lat,lng"' },
         azimut_grados: nulable(entero),
-        altura_m: { ...nulable(texto), description: 'Metros con un decimal, como texto' },
+        altura_m: { ...nulable(entero), description: 'Altura en metros (entera)' },
     }),
 )
 

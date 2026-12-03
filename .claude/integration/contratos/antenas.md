@@ -52,7 +52,7 @@ SELECT id, olt_id, identificador, descripcion, version, created_at, updated_at
 - Una antena nunca aparece en la vista.
 - La vista se quita cuando A4 y A6 lean la tabla nueva.
 
-**`network.puntos_acceso_antena` (1:1, solo antenas).** Columnas: `tipo_antena` (`sectorial` \| `ptmp` \| `ptp` \| `omni`), `marca`, `modelo`, `ip_gestion` (inet), `frecuencia_mhz`, `ancho_canal_mhz`, `ssid`, `coordenadas` ("lat,lng"), `azimut_grados` (0–359) y `altura_m` (texto con un decimal). **Nunca credenciales del equipo**: si algún día hacen falta, será otra decisión.
+**`network.puntos_acceso_antena` (1:1, solo antenas).** Columnas: `tipo_antena` (`sectorial` \| `ptmp` \| `ptp` \| `omni`), `marca`, `modelo`, `ip_gestion` (inet), `frecuencia_mhz`, `ancho_canal_mhz`, `ssid`, `coordenadas` ("lat,lng"), `azimut_grados` (0–359) y `altura_m` (metros enteros). **Nunca credenciales del equipo**: si algún día hacen falta, será otra decisión.
 
 **Columnas comunes en otras tablas.** Las mismas para los dos tipos:
 
@@ -120,7 +120,7 @@ Se aplica a cualquier cambio de router: editar el router del servicio, cambiar a
 
 ```
 POST /api/v1/puntos-acceso/:id/mover-router      (permiso puntos_acceso.mover_router)
-{ "version": 4, "router_id": 12, "rango": { "red_id": 88 } | "automatico" | "mover_red", "motivo": "cambio de torre" }
+{ "version": 4, "router_id": 12, "rango": "automatico" | "red" | "mover_red", "red_id": 88 (solo con "red"), "motivo": "cambio de torre" }
 → 202 MovimientoPuntoAcceso (estado en_curso)
 → 409 conflicto_version · movimiento_en_curso (uno abierto por punto)
 → 422 rango_insuficiente (errors[]: servicios=N, libres=M, red_id) — no cambia nada
@@ -129,7 +129,7 @@ POST /api/v1/puntos-acceso/:id/mover-router      (permiso puntos_acceso.mover_ro
 
 1. **Nada lo limita.** No se consulta al router anterior: puede estar caído.
 2. **Rango (todo o nada, antes de cambiar algo).** Se cuentan los servicios del punto con IPv4 **privada**; los de IP pública siguen la regla de §4 y nunca detienen el movimiento.
-   - `{ red_id }`: red del router nuevo, libre de otro punto, con libres suficientes.
+   - `red` + `red_id`: red del router nuevo, libre de otro punto, con libres suficientes.
    - `automatico` (por defecto): la primera red privada del router nuevo, sin punto, que alcance.
    - `mover_red`: las redes del rango pasan al router nuevo (con diff y `router.redes_cambiadas` de los dos routers) **solo si** ningún servicio de otro punto ni servidor PPPoE las usa. Las IPs no cambian.
    - Punto sin rango (bridge): alcanza con que el router nuevo tenga libres esas IPv4 fuera de los rangos de sus puntos.

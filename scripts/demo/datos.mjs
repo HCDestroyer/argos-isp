@@ -185,7 +185,7 @@ for (const antena of [
         ancho_canal_mhz: 40,
         ssid: 'ARGOS-CENTRO-S1',
         azimut_grados: 120,
-        altura_m: '24.0',
+        altura_m: 24,
         coordenadas: '14.6349,-90.5069',
         zona_id: zonas['Centro'],
         redes_ipv4_ids: [rangoSector.id],

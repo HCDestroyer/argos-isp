@@ -60,7 +60,7 @@ export default class extends BaseSchema {
                     -- sin «?»: knex los toma como parámetros (ver 1761000100001_corregir_coordenadas)
                     coordenadas text CHECK (coordenadas ~ '^-{0,1}[0-9]+([.][0-9]+){0,1}, {0,1}-{0,1}[0-9]+([.][0-9]+){0,1}$'),
                     azimut_grados integer CHECK (azimut_grados BETWEEN 0 AND 359),
-                    altura_m numeric(6,1) CHECK (altura_m >= 0)
+                    altura_m integer CHECK (altura_m BETWEEN 0 AND 1000)
                 );
 
                 ALTER TABLE network.redes_ipv4 ADD COLUMN punto_acceso_id bigint REFERENCES network.puntos_acceso (id);

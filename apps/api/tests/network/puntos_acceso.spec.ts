@@ -579,6 +579,21 @@ test.group('Puntos de acceso · mover a otro router', (group) => {
         }
     })
 
+    test('rango elegido a mano: red del router nuevo', async ({ client, assert }) => {
+        const { r2, antena, svcs } = await escenario(client, 1)
+        const elegida = await red(r2, { mascara: 29 })
+        const r = await mover(client, antena, r2, { rango: 'red', red_id: elegida.id })
+        r.assertStatus(202)
+        assert.deepEqual(r.body().rango, { modo: 'red', red_ids: [elegida.id] })
+        await procesarMovimiento(r.body().id)
+        const ahora = await estado(client.get(`/api/v1/servicios/${svcs[0].id}`).bearerToken(tecnico), 200)
+        assert.isTrue(enRed(ahora.body().ipv4, elegida.base), ahora.body().ipv4)
+        const sinRed = await mover(client, { id: antena.id, version: antena.version + 1 }, r2, {
+            rango: 'red',
+        })
+        assert.oneOf(sinRed.status(), [409, 422])
+    })
+
     test('el rango del router nuevo no alcanza: 422 con los números y nada cambia', async ({
         client,
         assert,

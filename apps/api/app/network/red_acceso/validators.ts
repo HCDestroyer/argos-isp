@@ -94,12 +94,13 @@ const camposAntena = {
     coordenadas: coordenadasEnRango().nullable().optional(),
     azimut_grados: vine.number().withoutDecimals().min(0).max(359).nullable().optional(),
     altura_m: vine
-        .string()
-        .trim()
-        .regex(/^\d{1,5}(\.\d)?$/)
+        .number()
+        .withoutDecimals()
+        .min(0)
+        .max(1000)
         .nullable()
         .optional()
-        .meta({ description: 'Metros con un decimal: "18.5"' }),
+        .meta({ description: 'Metros' }),
 }
 
 export const listarPuntosAccesoValidator = vine.compile(
@@ -155,13 +156,14 @@ export const moverRouterPuntoValidator = vine.compile(
     vine.object({
         version: versionEsperada(),
         router_id: idEntidad(),
-        // `{ red_id }`, `automatico` (la primera red libre que alcance) o `mover_red`; solo con rango
         rango: vine
-            .union([
-                vine.union.if((v) => typeof v === 'string', vine.enum(['automatico', 'mover_red'] as const)),
-                vine.union.else(vine.object({ red_id: idEntidad() })),
-            ])
-            .optional(),
+            .enum(['automatico', 'red', 'mover_red'] as const)
+            .optional()
+            .meta({
+                description:
+                    'Rango en el router nuevo (solo si el punto tiene rango): automatico (por defecto, la primera red libre que alcance), red (la de red_id) o mover_red (las redes del rango pasan al router nuevo)',
+            }),
+        red_id: idEntidad().optional().meta({ description: 'Con rango = red: red del router nuevo' }),
         motivo: vine.string().trim().minLength(3).maxLength(300),
     }),
 )

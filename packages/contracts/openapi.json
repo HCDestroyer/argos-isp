@@ -2410,11 +2410,12 @@
                   },
                   "altura_m": {
                     "type": [
-                      "string",
+                      "integer",
                       "null"
                     ],
-                    "pattern": "^\\d{1,5}(\\.\\d)?$",
-                    "description": "Metros con un decimal: \"18.5\""
+                    "minimum": 0,
+                    "maximum": 1000,
+                    "description": "Metros"
                   }
                 },
                 "required": [
@@ -2706,11 +2707,12 @@
                   },
                   "altura_m": {
                     "type": [
-                      "string",
+                      "integer",
                       "null"
                     ],
-                    "pattern": "^\\d{1,5}(\\.\\d)?$",
-                    "description": "Metros con un decimal: \"18.5\""
+                    "minimum": 0,
+                    "maximum": 1000,
+                    "description": "Metros"
                   }
                 },
                 "required": [
@@ -88583,29 +88585,18 @@
                     "minimum": 1
                   },
                   "rango": {
-                    "anyOf": [
-                      {},
-                      {
-                        "type": "string",
-                        "enum": [
-                          "automatico",
-                          "mover_red"
-                        ]
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "red_id": {
-                            "type": "integer",
-                            "minimum": 1
-                          }
-                        },
-                        "required": [
-                          "red_id"
-                        ],
-                        "additionalProperties": false
-                      }
-                    ]
+                    "type": "string",
+                    "enum": [
+                      "automatico",
+                      "red",
+                      "mover_red"
+                    ],
+                    "description": "Rango en el router nuevo (solo si el punto tiene rango): automatico (por defecto, la primera red libre que alcance), red (la de red_id) o mover_red (las redes del rango pasan al router nuevo)"
+                  },
+                  "red_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Con rango = red: red del router nuevo"
                   },
                   "motivo": {
                     "type": "string",
@@ -88616,7 +88607,6 @@
                 "required": [
                   "version",
                   "router_id",
-                  "rango",
                   "motivo"
                 ],
                 "additionalProperties": false
@@ -131226,10 +131216,10 @@
           },
           "altura_m": {
             "type": [
-              "string",
+              "integer",
               "null"
             ],
-            "description": "Metros con un decimal, como texto"
+            "description": "Altura en metros (entera)"
           }
         }
       },

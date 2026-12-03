@@ -1,3 +1,4 @@
+import { usuarioDelActor } from '#shared/contexto'
 import type { Transaccion } from '#shared/domain_action'
 import { Conflicto, Problema, ValidacionFallida } from '#shared/errores'
 import { actualizarConVersion } from '#shared/version'
@@ -108,7 +109,7 @@ export async function abrirTramoRouter(
         .insert({
             punto_acceso_id: puntoId,
             router_id: routerId,
-            movido_por: t.ctx.actor.tipo === 'usuario' ? t.ctx.actor.id : null,
+            movido_por: usuarioDelActor(t.ctx.actor),
             motivo: extra.motivo,
             movimiento_id: extra.movimiento_id ?? null,
         })
