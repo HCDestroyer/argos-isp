@@ -1552,22 +1552,26 @@
     color: #fca5a5;
 }
 
+/*
+ * Texto blanco con contraste AA (4.5:1) para su tamaño de 14 px: índigo 600 (6.3:1) y verde 700
+ * (5.0:1). El #6366F1 y el #16A34A del tablero dan 4.5 y 3.3: axe los marcaba en el cobro del teléfono.
+ */
 .isla-boton-primario {
-    background-color: #6366f1;
+    background-color: #4f46e5;
     color: #fff;
 }
 
 .isla-boton-primario:hover {
-    background-color: #4f46e5;
+    background-color: #4338ca;
 }
 
 .isla-boton-exito {
-    background-color: #16a34a;
+    background-color: #15803d;
     color: #fff;
 }
 
 .isla-boton-exito:hover {
-    background-color: #15803d;
+    background-color: #166534;
 }
 
 /* Aviso al intentar salir con cambios, encima de la isla. */

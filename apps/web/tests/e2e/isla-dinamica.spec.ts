@@ -49,6 +49,44 @@ test('editar cliente: cambios, salir sin guardar, guardar y deshacer', async ({ 
     await expect(page.locator('[data-prueba="isla-dinamica"]')).toHaveCount(0, { timeout: 6_000 })
 })
 
+/**
+ * Un formulario solo tiene cambios después de que la persona toca algo: abrirlo y salir sin tocar
+ * nada no muestra la isla ni detiene la navegación (lo que la pantalla cambia sola al cargar no
+ * cuenta; CI de la PR #375).
+ */
+test('abrir un formulario sin tocarlo y salir: sin isla y la navegación no se detiene', async ({ page }) => {
+    await entrar(page, 'admin@argos.test')
+    const formularios = [
+        '/clientes/1/editar',
+        '/configuracion/empresa',
+        '/configuracion/empresas',
+        '/configuracion/cajas',
+        '/configuracion/reglas-cobro',
+        '/configuracion/fel',
+        '/usuarios/roles',
+    ]
+    for (const ruta of formularios) {
+        await test.step(ruta, async () => {
+            await page.goto(ruta)
+            await page.locator('main, [id^="dashboard-panel"]').first().waitFor({ timeout: 15_000 })
+            await page.waitForLoadState('networkidle', { timeout: 15_000 })
+            await expect(page.locator('[data-prueba="isla-dinamica"]')).toHaveCount(0)
+            await page.getByRole('link', { name: 'Inicio', exact: true }).filter({ visible: true }).first().click()
+            await expect(page).toHaveURL(/\/$/)
+            await expect(page.locator('[data-prueba="isla-aviso-salir"]')).toHaveCount(0)
+        })
+    }
+    // El panel de editar servicio: abrirlo y cerrarlo sin tocar nada.
+    await page.goto('/servicios/1')
+    await page.locator('[data-prueba="editar-servicio"]').click({ timeout: 20_000 })
+    const panel = page.getByRole('dialog', { name: /^Editar / })
+    await expect(panel).toBeVisible()
+    await page.waitForLoadState('networkidle', { timeout: 15_000 })
+    await expect(panel.locator('[data-prueba="isla-dinamica"]')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(panel).toBeHidden()
+})
+
 test('editar cliente: el error de la API queda en la isla con «Reintentar» y los cambios se conservan', async ({ page }) => {
     await entrar(page, 'admin@argos.test')
     const nombre = await editarCliente(page, 1)

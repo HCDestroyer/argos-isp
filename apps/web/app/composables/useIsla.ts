@@ -213,6 +213,7 @@ export function useCambiosIsla(opciones: OpcionesCambiosIsla): ControlCambios {
             control.mensaje = null
             control.avisoSalir = false
             opciones.descartar()
+            tocado.value = false
         },
         cerrarError() {
             control.fase = 'editando'
@@ -220,8 +221,27 @@ export function useCambiosIsla(opciones: OpcionesCambiosIsla): ControlCambios {
         },
     }) as ControlCambios
 
+    /*
+     * Un formulario solo tiene cambios después de que la persona tocó algo (escribir, elegir,
+     * marcar) dentro del contenido o de un panel. Lo que la pantalla cambia sola al cargar (el
+     * catálogo de campos, un valor por defecto, la normalización de un campo) no cuenta: sin esto,
+     * una diferencia de carga marcaba «cambios sin guardar» y el aviso de salida detenía la
+     * navegación (CI de la PR #375).
+     */
+    const tocado = ref(false)
+    function alTocar(evento: Event) {
+        const objetivo = evento.target
+        if (objetivo instanceof Element && objetivo.closest('form, [role="dialog"], .panel-cuerpo')) {
+            tocado.value = true
+        }
+    }
+    const EVENTOS_TOQUE = ['input', 'change', 'pointerdown', 'keydown'] as const
+    onMounted(() => EVENTOS_TOQUE.forEach(tipo => document.addEventListener(tipo, alTocar, true)))
+    onBeforeUnmount(() => EVENTOS_TOQUE.forEach(tipo => document.removeEventListener(tipo, alTocar, true)))
+
     watchEffect(() => {
-        control.cantidad = opciones.cantidad()
+        const cantidad = opciones.cantidad()
+        control.cantidad = tocado.value ? cantidad : 0
     })
     if (opciones.vigilar) {
         watch(opciones.vigilar, () => {

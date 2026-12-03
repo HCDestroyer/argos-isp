@@ -35,13 +35,18 @@ describe('isla dinámica', () => {
                     },
                     vigilar: () => datos,
                 })
-                return () => h('div')
+                return () => h('form', [h('input', { 'data-prueba': 'campo' })])
             },
         })
-        await mountSuspended(Prueba)
+        const vista = await mountSuspended(Prueba, { attachTo: document.body })
         const { estado } = useIsla()
         expect(estado.cambios?.cantidad).toBe(0)
+        // Lo que cambia la pantalla sola (al cargar) no cuenta: sin tocar nada no hay cambios.
         datos.nombre = 'B'
+        await nextTick()
+        expect(estado.cambios?.cantidad).toBe(0)
+        // Al escribir en el formulario, sí.
+        document.querySelector('[data-prueba="campo"]')!.dispatchEvent(new Event('input', { bubbles: true }))
         await nextTick()
         expect(estado.cambios?.cantidad).toBe(1)
 
@@ -68,6 +73,7 @@ describe('isla dinámica', () => {
         await nextTick()
         expect(datos.nombre).toBe('A')
         expect(estado.cambios?.cantidad).toBe(0)
+        vista.unmount()
     })
 
     it('selección: aparece con elementos elegidos y se va al quitarlos', async () => {

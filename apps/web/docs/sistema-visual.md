@@ -165,7 +165,8 @@ pendiente** y desaparece cuando no; no es una barra de accesos.
   contenido; en el teléfono, a lo ancho (16 px por lado) justo encima de la navegación y de la
   acción fija. Igual en claro y oscuro. Entra con un resorte corto (`isla-entra`); con
   `prefers-reduced-motion`, sin animación. `role="status"` y `aria-live="polite"` en una región
-  que siempre existe. Botones de 36 px (escritorio) y 44 px (teléfono).
+  que siempre existe. Botones de 36 px (escritorio) y 44 px (teléfono). «Guardar» en `#4F46E5` y «Cobrar» en `#15803D` (contraste AA con texto blanco).
+- **Solo con algo tocado:** `useCambiosIsla` cuenta cambios después de un `input`, `change`, `pointerdown` o `keydown` dentro de un formulario, un panel o el contenido; lo que la pantalla cambia sola al cargar no cuenta ni detiene la navegación.
 - **Cambios** (`useCambiosIsla`; en un formulario de página `useCambiosFormulario`, que valida con el
   `UForm`): «N cambios sin guardar · Descartar · Guardar» → «Guardando…» → «Guardado» (con
   «Deshacer» 4 s si la pantalla da cómo deshacer; si no, 2 s) o el error de la API con
