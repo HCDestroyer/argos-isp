@@ -738,6 +738,130 @@ me_acc = T('<div class="cacc"><button class="btn o" onClick="{{mh.si.ir}}">Accio
 tablero('Pend1203EquipoMovil.dc.html', 'Equipo · teléfono: fuente, problemas, Wi-Fi por banda, 24 h y acciones en hoja inferior (estado {"mh":"si"})',
         mfr(me_top, me_seg + me_tira + me_wifi + me_h, me_acc, 'cli', me_hoja), tlogic({'mh': (['no', 'si'], 'no'), 'm': (['no'], 'no')}), '.osc .mnu2{background:#121828!important}', movil=True)
 
+# ------------------------------------------------------------------ gestión del equipo integrada a la tarjeta (PM, 3 dic 2026: «no es perderlo, es integrarlo»)
+# Lo que estaba en la pestaña Equipo como bloques sueltos (cuenta y OLT de SmartOLT, ACS en uso, «si hay que aprovisionar»,
+# comodato) entra en la misma tarjeta: pestañas segmentadas «Estado» y «Configuración», el comodato como una línea de la tira y
+# las acciones de aprovisionar y del comodato en «Más acciones». Un solo nivel de tarjeta. Pendiente de aprobación.
+COMODATO = {'comodato': chip('ok', 'caja', 'En comodato') + ' <span class="m2" style="font-size:12.5px">Huawei EG8145V5 · serie HWTC8A1B2C3D · desde 14 mar 2026</span>',
+            'recuperar': chip('wa', 'alerta', 'Por recuperar') + ' <span class="m2" style="font-size:12.5px">Huawei EG8145V5 · serie HWTC8A1B2C3D · el servicio se retiró el 28 nov</span>',
+            'ninguno': '<span class="m2" style="font-size:12.5px;display:inline-flex;gap:6px;align-items:center"><i:caja:13>Sin equipo en comodato: la ONU es del cliente</span>'}
+
+
+def tira_gestion():
+    caps = ''.join(T('<span class="cap <<n>>"><i:<<i>>:13><<t>></span>', n='' if ok_ else 'no', i=i, t=t_) for i, t_, ok_ in CAPS['tr069'])
+    com = ''.join(T('<div style="display:{{cm.<<k>>.v}};align-items:center;gap:8px;flex-wrap:wrap"><<x>></div>', k=k, x=x) for k, x in COMODATO.items())
+    return T('''<div style="display:flex;align-items:center;gap:14px;padding:14px 18px" class="pn2">
+ <span class="ico ne" style="width:48px;height:48px;border-radius:14px"><i:onu:22></span>
+ <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:16px">Huawei EG8145V5</b><<fu>><<es>></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap"><<caps>></div>
+  <<com>>
+ </div>
+ <div style="display:flex;gap:8px;align-items:center;position:relative"><button class="btn o sm"><i:refresh:13>Leer ahora</button><button class="btn o sm"><i:externo:13>Abrir en SmartOLT</button><button class="btn o sm" onClick="{{mn.si.ir}}">Más acciones<i:ab:12></button></div>
+</div>''', fu=chip(*FUENTE['tr069']), es=chip(*ESTADO_ONU['tr069']), caps=caps, com=com)
+
+
+SEG_EQ = T('''<div style="padding:12px 18px 0;display:flex;align-items:center;gap:10px"><div class="segb" style="display:inline-flex"><button class="ts {{pe.estado.cls}}" onClick="{{pe.estado.ir}}"><i:onu:14>Estado</button><button class="ts {{pe.config.cls}}" onClick="{{pe.config.ir}}"><i:aj:14>Configuración</button></div>
+ <span class="m2" style="font-size:12.5px">Leído de SmartOLT hace 12 min</span></div>''')
+
+ORIGEN_SO = {'ok': 'Se eligió por la OLT del servicio. Si cambias de OLT, la cuenta se escoge sola.'}
+so_ok = (kv('Cuenta', '<b>SmartOLT Centro</b> <button class="lnk" style="margin-left:6px">Abrir</button>') + kv('OLT', '<b>OLT Centro</b> <span class="m2">· en SmartOLT: Centro-MA5800</span>') +
+         kv('Puerto', 'PON 0/1/3') + kv('Identificador de la ONU', '<span class="mono" style="font-size:12.5px">HWTC8A1B2C3D</span>') + kv('Perfil de autorización', 'Fibra 50 · GPON') +
+         T('<div class="m2" style="font-size:12px;display:flex;gap:6px;align-items:center"><i:info:13><<t>></div>', t=ORIGEN_SO['ok']))
+so_sinolt = (alerta('wa', 'alerta', 'Este servicio no tiene una OLT ligada a SmartOLT.', 'Al aprovisionar, Argos buscará la serie de la ONU en las <b>2 cuentas</b> de la empresa (SmartOLT Centro y SmartOLT Norte). Si aparece en las dos, se detiene y te pregunta.') +
+             '<div style="display:flex;gap:8px"><button class="btn o sm"><i:link:13>Ligar la OLT en SmartOLT</button><button class="lnk">Ver las cuentas</button></div>')
+so_ninguna = (alerta('wa', 'alerta', 'La empresa no tiene una cuenta de SmartOLT encendida y probada.', 'Sin ella, Argos no autoriza la ONU ni lee su estado.') + '<button class="lnk" style="align-self:flex-start">Ver las cuentas</button>')
+acs_ok = (kv('ACS en uso', chip('ok', 'check', 'GenieACS de Redes del Valle · operativo')) + kv('PPPoE por el ACS', chip('ok', 'check', 'Encendido')) +
+          kv('Firmware', 'V5R020C10S115') + kv('Último contacto', 'hace 2 min'))
+acs_no = (alerta('wa', 'alerta', 'Esta empresa no tiene ACS.', 'Sin ACS no se configuran Wi-Fi ni PPPoE de la ONU desde Argos. La ONU sigue funcionando y SmartOLT la sigue autorizando y mostrando.') +
+          '<button class="lnk" style="align-self:flex-start">Configurar el ACS</button>')
+apr = (kv('Cuenta', '<b>SmartOLT Centro</b>') + kv('OLT', 'OLT Centro · PON 0/1/3') + kv('Perfil de autorización', 'Fibra 50 · GPON (el de esa OLT para el plan)') +
+       T('<div style="display:{{cf.sinacs.n}}"><<a>></div><div style="display:{{cf.sinacs.v}}"><<b>></div>', a=kv('Wi-Fi inicial', chip('ok', 'check', 'Por el ACS')), b=kv('Wi-Fi inicial', chip('wa', 'alerta', 'No disponible sin ACS'))) +
+       '<div class="m2" style="font-size:12px;display:flex;gap:6px;align-items:center"><i:info:13>Lo usa «Aprovisionar la ONU…» en Más acciones (también desde la orden de Iris).</div>')
+cuerpo_cfg = T('''<div style="display:{{pe.config.v}};min-height:0">
+ <div style="flex:1.35;min-width:0">
+  <<s1>>
+ </div>
+ <div style="flex:1;min-width:0;border-left:1px solid #F1F5F9" class="sxl"><<s2>><<s3>></div>
+</div>''', s1=sec('SmartOLT', '', T('<div style="display:{{cf.okso.v}};flex-direction:column;gap:10px"><<a>></div><div style="display:{{cf.sinolt.v}};flex-direction:column;gap:10px"><<b>></div><div style="display:{{cf.ninguna.v}};flex-direction:column;gap:10px"><<c>></div>', a=so_ok, b=so_sinolt, c=so_ninguna)),
+                s2=sec('ACS (TR-069)', '', T('<div style="display:{{cf.sinacs.n}};flex-direction:column;gap:10px"><<a>></div><div style="display:{{cf.sinacs.v}};flex-direction:column;gap:10px"><<b>></div>', a=acs_ok, b=acs_no)),
+                s3=sec('Al aprovisionar una ONU nueva', '', apr))
+# El «Estado» es la tarjeta aprobada (Pend1203Equipo) sin la tira, que ahora es común a las dos pestañas.
+cuerpo_est = cuerpo_equipo('tr069').replace('{{f.tr069.v}}', '{{pe.estado.v}}').replace(tira('tr069').replace('{{f.tr069.v}}', 'flex'), '')
+
+
+def menu_gestion():
+    return T('''<div class="mnu" style="display:{{mn.si.v}};right:34px;top:206px;width:340px">
+ <div class="mi"><i:refresh:16><div>Volver a aplicar configuración<small>SmartOLT reenvía a la ONU su configuración (VLAN, perfil).</small></div></div>
+ <div class="mi"><i:reinicio:16><div>Reiniciar<small>Por la OLT. El cliente queda sin internet 1 a 2 min.</small></div></div>
+ <hr>
+ <div class="mi" onClick="{{m.aprov.ir}}" style="display:{{est.pend.v}}"><i:onu:16><div>Aprovisionar la ONU…<small>Autoriza la ONU, aplica el Wi-Fi inicial, hace el comodato y activa el servicio.</small></div></div>
+ <div class="mi" onClick="{{m.reap.ir}}" style="display:{{est.act.v}}"><i:onu:16><div>Volver a aprovisionar… <<p1>><small>Para cambiar la ONU o repetir la autorización. Confirmar con resumen.</small></div></div>
+ <div class="mi rj" onClick="{{m.desap.ir}}" style="display:{{est.act.v}}"><i:x:16><div>Desaprovisionar… <<p2>><small style="color:inherit;opacity:.8">Quita la ONU de SmartOLT; el cliente se queda sin internet. Pide motivo.</small></div></div>
+ <hr>
+ <div class="mi" onClick="{{m.camb.ir}}"><i:caja:16><div>Cambiar el equipo en comodato…<small>Sale uno y entra otro en un paso, con motivo y destino del que sale.</small></div></div>
+ <hr>
+ <div class="mi"><i:candado:16><div>Cambiar usuario y clave de la ONU<small>La página web de la ONU. Solo admin y técnico.</small></div></div>
+ <div class="mi rj"><i:fabrica:16><div>Restaurar de fábrica…<small style="color:inherit;opacity:.8">Borra su configuración. Pide motivo y escribir el código del servicio.</small></div></div>
+</div>''', p1=ped('A6'), p2=ped('A6'))
+
+
+form_apr = T('''
+ <div class="pn" style="flex-direction:row;gap:12px;align-items:center"><span class="ico ne" style="width:36px;height:36px;border-radius:11px"><i:onu:17></span><div style="flex:1;font-size:13px;line-height:1.45"><b>SmartOLT Centro</b> · OLT Centro · PON 0/1/3<div class="m2">Perfil Fibra 50 · GPON · Wi-Fi inicial por el ACS</div></div><button class="lnk">Ver configuración</button></div>
+ <div class="gt">Equipo</div>
+ <div><div class="lb">Tipo<span class=req>*</span></div><span class="sgm"><span class="on">ONU (fibra)</span><span>CPE inalámbrico</span><span>Router TR-069</span></span></div>
+ <div class="g2"><<serie>><<unidad>></div>
+ <div class="g2"><<mac>><<modelo>></div>
+ <div class="gt sx" style="padding-top:14px">Wi-Fi inicial <span class="m2" style="text-transform:none;letter-spacing:0;font-weight:500">· por el ACS; opcional</span></div>
+ <div class="g2"><<ssid>><<clave>></div>
+ <div class="m2" style="font-size:12.5px;line-height:1.5;display:flex;gap:6px"><i:info:14>Corre en segundo plano: autoriza la ONU en SmartOLT, aplica el Wi-Fi, asigna IP, hace el comodato y activa el servicio. El avance va en la isla.</div>''',
+              serie=campo('Serie de la ONU', 'HWTC8A1B2C3D', True, '', 'Como la imprime la etiqueta.'), unidad=campo('Equipo de la bodega', 'Huawei EG8145V5 · Mi bodega', False, 'sel', 'Hace el comodato con esa unidad.'),
+              mac=campo('MAC', '~Opcional'), modelo=campo('Modelo', 'EG8145V5'), ssid=campo('Nombre de la red', 'CASA_MENDEZ'), clave=campo('Clave', '~8 a 32 caracteres', False, '', 'Argos no la guarda.', 'candado'))
+p_apr = lado('m', 'aprov', 'onu', 'nf', 'Aprovisionar la ONU de S-000412', 'Rosa Méndez · pendiente de instalación', form_apr,
+             '<span class="m2" style="flex:1;font-size:12.5px">Sigue en segundo plano; el avance va en la isla.</span><button class="btn g">Cancelar</button><button class="btn p"><i:check:15>Aprovisionar</button>', 560)
+m_reap2 = modal('m', 'reap', 'nf', 'onu', '¿Volver a aprovisionar la ONU de Rosa Méndez?', res2([('Servicio', 'S-000412 · Casa'), ('ONU actual', 'HWTC8A1B2C3D'), ('ONU nueva', 'La de la serie que escribas')]) +
+                '<div class="m2">SmartOLT la vuelve a autorizar con el perfil de su OLT y el Wi-Fi inicial. El cliente se desconecta unos segundos.</div>' + ped('API de A6: re-aprovisionar'),
+                '<button class="btn g">Volver</button><span style="flex:1"></span><button class="btn p"><i:onu:15>Volver a aprovisionar</button>')
+m_desap = modal('m', 'desap', 'er', 'x', '¿Desaprovisionar la ONU de Rosa Méndez?', res2([('Servicio', 'S-000412 · Casa'), ('ONU', 'HWTC8A1B2C3D'), ('Comodato', 'Sigue a su nombre hasta recuperarlo')]) +
+                T('<div><div class="lb">Motivo<span class=req>*</span></div><div class="in" style="min-height:44px;align-items:flex-start">El cliente cambió de casa; la ONU se instala en la nueva</div></div>') +
+                '<div class="m2">SmartOLT quita la ONU de la OLT y el cliente se queda sin internet hasta aprovisionarla otra vez.</div>' + ped('API de A6: desaprovisionar'),
+                '<button class="btn g">Volver</button><span style="flex:1"></span><button class="btn rr"><i:x:15>Desaprovisionar</button>', 540)
+ISLA_APR = T('<div style="display:{{m.curso.v}}"><<i>></div>', i=idn('<span>Aprovisionando <b>S-000412</b> · Wi-Fi inicial · <b class="num">3 de 4</b> pasos</span><div class="barr"><i style="width:75%"></i></div>'))
+V_G, L_G = velo('m', ['aprov', 'reap', 'desap'])
+LOG_G = L_G + (" const cf = st.cf || 'ok'; out.cf.okso = { v: cf === 'sinolt' || cf === 'ninguna' ? 'none' : 'flex' };"
+               " out.cf.sinacs.n = cf === 'sinacs' ? 'none' : 'flex'; out.est = { pend: { v: st.est === 'pend' ? 'flex' : 'none' }, act: { v: st.est === 'pend' ? 'none' : 'flex' } };")
+CSS_G = CSS_EQ + '.osc .sxl{border-color:#222A40!important}'
+cuerpo_g = T('<div style="display:flex;flex-direction:column"><<t>><<s>><div style="display:flex;flex-direction:column;margin-top:4px"><<e>><<c>></div></div>', t=tira_gestion(), s=SEG_EQ, e=cuerpo_est, c=cuerpo_cfg) + menu_gestion()
+tablero('Pend1203EquipoGestion.dc.html', 'Equipo · gestión integrada a la tarjeta (pendiente de aprobación): pestañas Estado y Configuración (cuenta y OLT de SmartOLT, ACS en uso, «al aprovisionar»), comodato en la tira y aprovisionar, volver a aprovisionar, desaprovisionar y cambiar el equipo en «Más acciones»',
+        ficha_serv(cuerpo_g, V_G + p_apr + m_reap2 + m_desap + ISLA_APR +
+                   nota('Pestaña y configuración', 'pe', [('estado', 'Estado'), ('config', 'Configuración')], 'left:124px;bottom:24px;top:auto;width:300px').replace('</div></div>', T(
+                       '<button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{cf.sinolt.ir}}">OLT sin ligar</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{cf.ninguna.ir}}">Sin cuenta</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{cf.sinacs.ir}}">Sin ACS</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{cf.ok.ir}}">Todo bien</button></div></div>'), 1) +
+                   nota('Comodato, menú y acciones', 'cm', [('comodato', 'En comodato'), ('recuperar', 'Por recuperar'), ('ninguno', 'Sin comodato')], 'left:auto;right:40px;bottom:24px;top:auto;width:320px').replace('</div></div>', T(
+                       '<button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{mn.si.ir}}">Más acciones</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.aprov.ir}}">Aprovisionar (panel)</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.reap.ir}}">Volver a aprovisionar</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.desap.ir}}">Desaprovisionar (nivel 2)</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.curso.ir}}">Aprovisionando (isla)</button></div></div>'), 1)),
+        tlogic({'pe': (['estado', 'config'], 'estado'), 'cf': (['ok', 'sinolt', 'ninguna', 'sinacs'], 'ok'), 'cm': (['comodato', 'recuperar', 'ninguno'], 'comodato'), 'mn': (['no', 'si'], 'no'),
+                'm': (['no', 'aprov', 'reap', 'desap', 'curso'], 'no'), 'f': (['tr069'], 'tr069'), 'rol': (['admin'], 'admin')}, None, LOG_G), CSS_G)
+
+# teléfono: la misma tarjeta con las pestañas Estado y Configuración y todas las acciones en la hoja inferior
+mg_tira = T('''<div class="mcd"><div class="ml"><div style="display:flex;gap:10px;align-items:center"><span class="ico ne" style="width:40px;height:40px"><i:onu:19></span><div style="flex:1;min-width:0"><b style="font-size:15px">Huawei EG8145V5</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><<f>><<e>></div></div></div>
+ <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="cap"><i:wifi:13>2.4 y 5 GHz</span><span class="cap"><i:lan:13>4 LAN</span><span class="cap"><i:tv:13>CATV</span></div>
+ <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><<c>><span class="m2" style="font-size:12px">serie HWTC8A1B2C3D · desde 14 mar 2026</span></div></div></div>''', f=chip(*FUENTE['tr069']), e=chip(*ESTADO_ONU['tr069']), c=chip('ok', 'caja', 'En comodato'))
+mg_seg = '<div class="segb" style="display:flex"><button class="ts {{pe.estado.cls}}" style="flex:1;justify-content:center" onClick="{{pe.estado.ir}}">Estado</button><button class="ts {{pe.config.cls}}" style="flex:1;justify-content:center" onClick="{{pe.config.ir}}">Configuración</button></div>'
+mg_est = T('<div style="display:{{pe.estado.v}};flex-direction:column;gap:10px"><div class="mcd"><div class="ml"><b style="font-size:13px">Problemas</b><<p>></div></div><<w>></div>', p=probs('tr069'), w=me_wifi)
+mg_cfg = T('''<div style="display:{{pe.config.v}};flex-direction:column;gap:10px">
+ <div class="gt" style="padding:4px 4px 0">SmartOLT</div><div class="mcd"><div class="ml"><<a>></div></div>
+ <div class="gt" style="padding:4px 4px 0">ACS (TR-069)</div><div class="mcd"><div class="ml"><<b>></div></div>
+ <div class="gt" style="padding:4px 4px 0">Al aprovisionar una ONU nueva</div><div class="mcd"><div class="ml"><<c>></div></div>
+</div>''', a=kv('Cuenta', 'SmartOLT Centro') + kv('OLT', 'OLT Centro · PON 0/1/3') + kv('ONU', '<span class="mono" style="font-size:12px">HWTC8A1B2C3D</span>') + kv('Perfil', 'Fibra 50 · GPON'),
+           b=kv('ACS en uso', chip('ok', 'check', 'GenieACS · operativo')) + kv('PPPoE por el ACS', chip('ok', 'check', 'Encendido')) + kv('Último contacto', 'hace 2 min'),
+           c=kv('Wi-Fi inicial', chip('ok', 'check', 'Por el ACS')) + kv('Perfil', 'Fibra 50 · GPON'))
+mg_hoja = T('''<div style="display:{{mh.si.v}};position:absolute;inset:0;background:rgba(15,23,42,.4);z-index:8"></div>
+<div style="display:{{mh.si.v}};position:absolute;left:0;right:0;bottom:0;z-index:9;background:#fff;border-radius:22px 22px 0 0;padding:8px 8px 20px;flex-direction:column" class="mnu2">
+ <div style="width:40px;height:4px;border-radius:9px;background:#CBD5E1;margin:4px auto 8px"></div>
+ <div class="mnu" style="position:static;width:auto;box-shadow:none;border:0"><div class="mi"><i:refresh:17>Leer ahora</div><div class="mi"><i:externo:17>Abrir en SmartOLT</div><div class="mi"><i:personas:17>Ver equipos conectados</div><hr><div class="mi"><i:refresh:17>Volver a aplicar configuración</div><div class="mi"><i:reinicio:17>Reiniciar</div><hr><div class="mi"><i:onu:17>Volver a aprovisionar… <<p>></div><div class="mi rj"><i:x:17>Desaprovisionar… <<p>></div><div class="mi"><i:caja:17>Cambiar el equipo en comodato…</div><hr><div class="mi"><i:candado:17>Cambiar usuario y clave de la ONU</div><div class="mi rj"><i:fabrica:17>Restaurar de fábrica…</div></div>
+</div>''', p=ped('A6'))
+tablero('Pend1203EquipoGestionMovil.dc.html', 'Equipo · gestión integrada en el teléfono (pendiente de aprobación): pestañas Estado y Configuración, comodato en la tira y todas las acciones en la hoja inferior (estado {"pe":"config","mh":"si"})',
+        mfr(me_top, me_seg + mg_tira + mg_seg + mg_est + mg_cfg, me_acc, 'cli', mg_hoja), tlogic({'pe': (['estado', 'config'], 'estado'), 'mh': (['no', 'si'], 'no'), 'm': (['no'], 'no')}), '.osc .mnu2{background:#121828!important}', movil=True)
+
 
 # =====================================================================================
 # 3 · ANTENAS Y PUNTOS DE ACCESO (Red › Red de acceso)
@@ -987,7 +1111,7 @@ def registrar_canvas():
         if fn not in d['order']:
             d['order'].append(fn)
     # cada teléfono junto al primer tablero de su pantalla
-    junto = {'Pend1203ImportarMovil.dc.html': 'Pend1203ImportarConexion.dc.html', 'Pend1203EquipoMovil.dc.html': 'Pend1203Equipo.dc.html', 'Pend1203AntenasMovil.dc.html': 'Pend1203PuntosAcceso.dc.html'}
+    junto = {'Pend1203ImportarMovil.dc.html': 'Pend1203ImportarConexion.dc.html', 'Pend1203EquipoMovil.dc.html': 'Pend1203Equipo.dc.html', 'Pend1203EquipoGestionMovil.dc.html': 'Pend1203EquipoGestion.dc.html', 'Pend1203AntenasMovil.dc.html': 'Pend1203PuntosAcceso.dc.html'}
     for fn, titulo, m in BOARDS:
         if m:
             d['boards'][fn] = {'expand': 'fill', 'h': 844, 'is_interactive': True, 'page': 'pendientes_1203', 'title': titulo, 'w': 390, 'x': 1360, 'y': fila_y.get(junto.get(fn), 0)}

@@ -465,3 +465,44 @@ Texto del PM: «aprobado». Las 11 preguntas quedan como se recomendaron y los t
 9. La lista de puntos de acceso (PON y antenas) es la vista principal de Red de acceso; la vista por OLT, puerto y VLAN queda como detalle del puerto PON.
 10. «Mover a otro router»: el panel con motivo cuenta como la confirmación de nivel 2.
 11. IP pública pendiente: también un contador con filtro en Red › Direcciones IP.
+
+## Gestión del equipo integrada a la tarjeta «Equipo» (pendiente de aprobación, 3 dic 2026)
+
+**Estado: pendiente de aprobación.** Respuesta del PM al ver la gestión vieja debajo de la tarjeta: «no es perderlo, es integrarlo de una buena manera». Propuesta de A4 sobre la del líder, con el sistema visual aprobado (un solo nivel de tarjeta, pestañas segmentadas dentro de la tarjeta, formularios largos en panel lateral, confirmación de 4 niveles, estados con ícono, texto y color, hoja inferior en el teléfono).
+
+- Generador: `generadores/pendientes_1203.py` (tableros `Pend1203EquipoGestion` y `Pend1203EquipoGestionMovil`, claro y oscuro con `{"tema":"osc"}`; estados `pe` = `estado` | `config`, `cf` = `ok` | `sinolt` | `ninguna` | `sinacs`, `cm` = `comodato` | `recuperar` | `ninguno`, `mn` = `si`, `m` = `aprov` | `reap` | `desap` | `curso`, y en el teléfono `mh` = `si`).
+- Capturas: `capturas/pendientes-1203/equipo-gestion-*`.
+
+### Cómo queda
+
+- **Una sola tarjeta.** La tira del equipo es común (modelo, fuente, estado, capacidades y, nuevo, la línea del comodato: «En comodato · Huawei EG8145V5 · serie … · desde …», «Por recuperar» en ámbar o «Sin equipo en comodato»). Debajo, pestañas segmentadas **Estado** (lo aprobado en `Pend1203Equipo`: Wi-Fi, problemas, 24 h y equipos conectados) y **Configuración** (lo de la gestión vieja, en dos columnas sin cajas internas).
+- **Configuración:** SmartOLT (cuenta con «Abrir», OLT en Argos y en SmartOLT, puerto, identificador de la ONU, perfil de autorización y por qué se eligió esa cuenta), ACS (TR-069) en uso (operativo, PPPoE por el ACS, firmware y último contacto) y «Al aprovisionar una ONU nueva» (cuenta, OLT y PON, perfil y Wi-Fi inicial). Los avisos (sin cuenta de SmartOLT, OLT sin ligar, sin ACS) van como alertas en su sección con su acción.
+- **Más acciones** suma dos grupos: aprovisionamiento («Aprovisionar la ONU…» en panel lateral para un servicio pendiente de instalación, con el avance en la isla; «Volver a aprovisionar…» nivel 1 y «Desaprovisionar…» nivel 2 con motivo, los dos ◆ A6) y comodato («Cambiar el equipo en comodato…», el mismo cambio en un paso de Inventario).
+- **Teléfono:** la misma tarjeta con las pestañas a lo ancho, «Cambiar Wi-Fi» en la cápsula y todas las acciones en la hoja inferior.
+
+### Cada función de la gestión vieja y dónde queda
+
+| Función de hoy (bloques bajo la tarjeta) | Dónde queda |
+| --- | --- |
+| Cuenta de SmartOLT con «Abrir» (a la cuenta en Integraciones) | Configuración › SmartOLT › Cuenta |
+| «Ver en SmartOLT» (web de SmartOLT) | Tira: «Abrir en SmartOLT» (ya aprobado, respuesta 6) |
+| Por qué se eligió la cuenta (por la OLT, la única, ya registrada) | Configuración › SmartOLT, nota bajo la cuenta |
+| Sin cuenta de SmartOLT operativa + «Ver las cuentas» | Configuración › SmartOLT, alerta ámbar con su enlace |
+| OLT sin ligar: se busca la serie en N cuentas + «Ligar la OLT en SmartOLT» + «Ver las cuentas» | Configuración › SmartOLT, alerta ámbar con sus dos acciones |
+| SmartOLT no respondió (el ACS se sigue viendo) + «Reintentar» | Error de la tarjeta (ya aprobado: «No se pudo leer el equipo» con «Abrir en SmartOLT» y «Reintentar») |
+| OLT (Argos y SmartOLT), puerto PON, identificador de la ONU | Configuración › SmartOLT |
+| Estado de la ONU y señal | Tira (estado con ícono, texto y color) |
+| ACS: red Wi-Fi y clave (***) | Estado › Wi-Fi por banda (nunca la clave) |
+| ACS: PPPoE por el ACS, firmware, último contacto | Configuración › ACS (TR-069) |
+| Sin ACS + «Configurar el ACS» | Configuración › ACS, alerta ámbar con su enlace |
+| «Si hay que aprovisionar»: cuenta, OLT y PON, perfil de autorización, Wi-Fi inicial | Configuración › Al aprovisionar una ONU nueva |
+| Equipo en comodato (producto, serie o MAC, en comodato o por recuperar) | Tira: línea del comodato; «Cambiar el equipo en comodato…» en Más acciones |
+
+### API
+
+- «Aprovisionar la ONU…» usa `POST /servicios/:id/aprovisionar` y `GET /aprovisionamientos/:id` (`servicios.aprovisionar`), que hoy solo acepta servicios pendientes de instalación (409 `servicio_no_pendiente`).
+- ◆ A6: volver a aprovisionar (cambiar la ONU o repetir la autorización) y desaprovisionar (quitar la ONU de SmartOLT con motivo) no existen. Mientras tanto, la pantalla los muestra con el error de la API y «Reintentar».
+
+### Pregunta para el PM
+
+1. **¿Las dos pestañas «Estado» y «Configuración» dentro de la tarjeta, el comodato en la tira y aprovisionar, volver a aprovisionar, desaprovisionar y cambiar el equipo en «Más acciones»?** Recomendación: sí. Nada de lo que hay hoy se pierde (tabla de arriba) y la pestaña Equipo queda en una sola tarjeta.
