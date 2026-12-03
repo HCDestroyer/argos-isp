@@ -167,6 +167,24 @@ servicios.cambiar_wifi ──▶ integraciones.wifi_solicitudes ──▶ equipo
 siempre (`servicio.estado_cambiado`, `asignacion.cambiada`, `inventario.comodato_asignado`…).
 **Consume**: nada. notify consume `equipo.wifi_resuelto` (`aplicado` → aviso al titular
 `equipo.wifi_cambiado`).
+Desde el 3 dic 2026 también `equipo.accion_realizada` (panel: cambiar Wi-Fi, reiniciar, restaurar; no va a
+Iris).
+
+## TR-069 de SmartOLT junto al ACS (PM, 3 dic 2026; `contratos/equipos-olt-acs.md` §10)
+
+- `tr069.ts`: `resolverFuente` elige la fuente **por servicio y equipo**: `smartolt_tr069` (ONU de una
+  instancia con la marca `tr069` y la ONU con TR-069 activo según `get_onu_details`), `acs` (router o CPE
+  inalámbrico, o respaldo de una ONU sin TR-069 que el ACS conoce) o `smartolt_omci` (ONU sin TR-069:
+  estado, señal, reinicio). También `diagnosticoTr069` (Wi-Fi, historial y problemas derivados) y
+  `hostsDelEquipo`.
+- Acciones del panel: `servicios.cambiar_wifi_equipo`, `servicios.reiniciar_equipo`,
+  `servicios.restaurar_equipo` (`POST /servicios/:id/equipo/wifi|reiniciar|restaurar`). Lecturas:
+  `GET /servicios/:id/equipo/tr069` y `…/equipo/hosts`; `…/equipo/gestion` dice `fuente`.
+- `aprovisionar` (A32) y `equipos.aplicar_wifi` (A35) usan SmartOLT TR-069 para el Wi-Fi de una ONT cuando
+  aplica y el ACS para lo demás.
+- Presupuesto por cuenta de SmartOLT en Redis (`SMARTOLT_PRESUPUESTO_HORA`, 900) y freno tras un 429.
+- P4: `GET /integraciones/smartolt/instancias/:id/olts/:olt_id/perfiles` y
+  `perfiles[].authorization_preset_nombre` en `PUT …/instancias/:id`.
 
 ## De dónde sale cada llamada (sin inventar endpoints)
 
