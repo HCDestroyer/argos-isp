@@ -8,7 +8,7 @@ import ProgramarNotificacion from '#notify/actions/programar_notificacion'
 import EnviarNotificacion from '#notify/actions/enviar_notificacion'
 import { calcularChecks } from '#ledger/checks'
 import { contextoSistema } from '#shared/contexto'
-import { generarMundo, type MundoDemo } from '#operacion/demo/plan'
+import { generarMundo, type AislamientoDemo, type MundoDemo } from '#operacion/demo/plan'
 import { ahoraReal, fijarDia, hoyReal, restaurarReloj } from '#operacion/demo/reloj'
 import { EstadoDemo, ctxSistema, enParalelo, type Progreso } from '#operacion/demo/contexto'
 import { faseEmpresas, faseInventario, fasePlanes, faseRed, faseTesoreria } from '#operacion/demo/preparacion'
@@ -40,6 +40,12 @@ export interface OpcionesDemo {
      * la empresa que usan las demás suites). También acota los crons a las empresas de la demo.
      */
     empresaNueva?: boolean
+    /**
+     * Corrida aislada con esta etiqueta (minúsculas y dígitos): empresa nueva, nombres de catálogo
+     * con sufijo, ids externos `demo_<etiqueta>` y redes IPv4/IPv6 en rangos libres de la base. La
+     * usan las pruebas, que comparten la base con las demás suites.
+     */
+    aislar?: string
     /** archivo del avance (para `--reanudar`) */
     archivoAvance?: string
     log?: Progreso
@@ -72,6 +78,7 @@ interface Avance {
     hoy: string
     fases: string[]
     dia: string | null
+    aislar: AislamientoDemo | null
 }
 
 export function exigirFueraDeProduccion() {
@@ -91,6 +98,35 @@ async function leerAvance(ruta: string): Promise<Avance | null> {
 async function guardarAvance(ruta: string, avance: Avance) {
     await mkdir(dirname(ruta), { recursive: true })
     await writeFile(ruta, JSON.stringify(avance, null, 2))
+}
+
+/**
+ * Rangos libres para una corrida aislada: el primer 10.X.0.0/16 (X de 150 a 250) sin redes que se
+ * traslapen ni routers con su NAS dentro, y el primer /32 de IPv6 2001:dc0…2001:dff sin bloques ni pools dentro.
+ */
+async function rangosLibres(etiqueta: string): Promise<AislamientoDemo> {
+    if (!/^[a-z0-9]{1,20}$/.test(etiqueta)) {
+        throw new Error('La etiqueta de aislamiento lleva de 1 a 20 minúsculas o dígitos')
+    }
+    let octeto: number | null = null
+    for (let x = 150; x <= 250 && octeto === null; x++) {
+        const red = `10.${x}.0.0/16`
+        const usada =
+            (await db.from('network.redes_ipv4').whereRaw('cidr && ?::cidr', [red]).first()) ??
+            (await db.from('network.routers').whereRaw('nas_ip << ?::cidr', [red]).first())
+        if (!usada) octeto = x
+    }
+    let v6: string | null = null
+    for (let h = 0xdc0; h <= 0xdff && v6 === null; h++) {
+        const raiz = `2001:${h.toString(16)}`
+        const red = `${raiz}::/32`
+        const usada =
+            (await db.from('network.ipv6_bloques').whereRaw('prefijo && ?::cidr', [red]).first()) ??
+            (await db.from('network.ipv6_pools').whereRaw('prefijo && ?::cidr', [red]).first())
+        if (!usada) v6 = raiz
+    }
+    if (octeto === null || v6 === null) throw new Error('No hay rangos libres para una corrida aislada')
+    return { etiqueta, octeto, v6 }
 }
 
 export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo> {
@@ -126,6 +162,7 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
             hoy: op.hoy ?? hoyReal(),
             fases: [],
             dia: null,
+            aislar: op.aislar ? await rangosLibres(op.aislar) : null,
         }
         await guardarAvance(ruta, avance)
     }
@@ -136,8 +173,10 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
         empresas: a.empresas === 2 ? 2 : 1,
         meses: a.meses,
         hoy: a.hoy,
+        aislar: a.aislar,
     })
     const e = new EstadoDemo(mundo)
+    const nueva = Boolean(a.aislar) || (op.empresaNueva ?? false)
     const fases: Record<string, number> = {}
     const fase = async (nombre: string, fn: () => Promise<void>, siempre = false) => {
         if (!siempre && a.fases.includes(nombre)) {
@@ -157,11 +196,7 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
     try {
         // catálogos: siempre (buscan o crean), para tener los ids a mano al reanudar
         fijarDia(mundo.preparacion, '08:00')
-        await fase(
-            'empresas',
-            () => faseEmpresas(e, a.empresas === 2 ? 2 : 1, log, op.empresaNueva ?? false),
-            true,
-        )
+        await fase('empresas', () => faseEmpresas(e, a.empresas === 2 ? 2 : 1, log, nueva), true)
         await fase('tesoreria', () => faseTesoreria(e, log), true)
         await fase('red', () => faseRed(e, log), true)
         await fase('planes', () => fasePlanes(e, log), true)
@@ -190,7 +225,7 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
         })
 
         await fase('historia', async () => {
-            const historia = new Historia(e, a.semilla, log, op.forzar || (op.empresaNueva ?? false))
+            const historia = new Historia(e, a.semilla, log, op.forzar || nueva)
             const siguiente = a.dia
                 ? new Date(Date.parse(`${a.dia}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
                 : null

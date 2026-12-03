@@ -25,13 +25,12 @@ import CrearProducto from '#inventario/actions/crear_producto'
 import { entidadPorExterno } from '#core/ids_externos'
 import { LOCALIDADES, LOCALIDADES_SEGUNDA, nitConVerificador } from '#operacion/demo/datos_gt'
 import { PLANES, PLANTILLAS, type RouterDemo } from '#operacion/demo/plan'
-import {
-    SISTEMA_DEMO,
-    ctxSistema,
-    type ClaveEmpresa,
-    type EstadoDemo,
-    type Progreso,
-} from '#operacion/demo/contexto'
+import { ctxSistema, type ClaveEmpresa, type EstadoDemo, type Progreso } from '#operacion/demo/contexto'
+
+/** `.etiqueta` en los correos de una corrida aislada (sufijo `· etiqueta`); '' si no. */
+function etiquetaCorreo(e: EstadoDemo): string {
+    return e.mundo.sufijo ? `.${e.mundo.sufijo.replace(' · ', '')}` : ''
+}
 
 /** Id de lo que devuelve una acción de alta. */
 async function idDe(alta: Promise<{ id: number | string }>): Promise<number> {
@@ -68,15 +67,33 @@ const EMPRESAS = {
     },
 } as const
 
+/**
+ * Datos de la empresa. En una corrida aislada el nombre lleva el sufijo y el NIT sale de la
+ * etiqueta (con su dígito verificador), para no encontrar la empresa de otra corrida.
+ */
+function datosEmpresa(e: EstadoDemo, clave: ClaveEmpresa) {
+    const base = EMPRESAS[clave]
+    if (!e.mundo.sufijo) return { ...base }
+    let h = 0
+    for (const c of e.mundo.sufijo) h = (h * 31 + c.charCodeAt(0)) % 900_000
+    return {
+        ...base,
+        nit: nitConVerificador((clave === 'principal' ? 7_000_000 : 6_000_000) + h),
+        razon_social: `${base.razon_social}${e.mundo.sufijo}`,
+        nombre_comercial: `${base.nombre_comercial}${e.mundo.sufijo}`,
+    }
+}
+
 export async function faseEmpresas(e: EstadoDemo, empresas: 1 | 2, log: Progreso, nueva = false) {
+    const datos = (clave: ClaveEmpresa) => datosEmpresa(e, clave)
     if (nueva) {
-        const nit = EMPRESAS.principal.nit
+        const nit = datos('principal').nit
         const existente = (await db.from('core.empresas').where('nit', nit).select('id').first()) as {
             id: number
         } | null
         const id = existente
             ? Number(existente.id)
-            : Number(await idDe(new CrearEmpresa().execute({ ...EMPRESAS.principal }, ctxSistema())))
+            : Number(await idDe(new CrearEmpresa().execute(datos('principal'), ctxSistema())))
         if (!existente) e.contar('empresas')
         e.empresas.set('principal', id)
     }
@@ -89,20 +106,20 @@ export async function faseEmpresas(e: EstadoDemo, empresas: 1 | 2, log: Progreso
     // sin `nueva`, la principal es la primera empresa activa; se completa si no tiene NIT
     if (!nueva && !principal.nit) {
         await new EditarEmpresa().execute(
-            { id: Number(principal.id), version: principal.version, ...EMPRESAS.principal },
+            { id: Number(principal.id), version: principal.version, ...datos('principal') },
             ctxSistema(),
         )
         e.contar('empresas_editadas')
     }
     if (!nueva) e.empresas.set('principal', Number(principal.id))
     if (empresas === 2) {
-        const nit = EMPRESAS.segunda.nit
+        const nit = datos('segunda').nit
         const existente = (await db.from('core.empresas').where('nit', nit).select('id').first()) as {
             id: number
         } | null
         const id = existente
             ? Number(existente.id)
-            : await idDe(new CrearEmpresa().execute({ ...EMPRESAS.segunda }, ctxSistema()))
+            : await idDe(new CrearEmpresa().execute(datos('segunda'), ctxSistema()))
         if (!existente) e.contar('empresas')
         e.empresas.set('segunda', Number(id))
     }
@@ -186,7 +203,7 @@ export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
             await usuario(
                 e,
                 `Tesorería ${clave === 'principal' ? 'Conecta' : 'Verapaz'}`,
-                `tesoreria.${clave}@demo.ejemplo.gt`,
+                `tesoreria.${clave}${etiquetaCorreo(e)}@demo.ejemplo.gt`,
                 'contabilidad',
             ),
         )
@@ -196,10 +213,15 @@ export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
                 .normalize('NFD')
                 .replace(/[^a-z ]/g, '')
                 .replace(/ /g, '.')
-            const cajeroId = await usuario(e, c.cajero, `${slug}@demo.ejemplo.gt`, 'cajero')
+            const cajeroId = await usuario(
+                e,
+                c.cajero,
+                `${slug}${etiquetaCorreo(e)}@demo.ejemplo.gt`,
+                'cajero',
+            )
             const existente = (await db
                 .from('ledger.cajas')
-                .where({ empresa_id: empresaId, nombre: c.nombre })
+                .where({ empresa_id: empresaId, nombre: `${c.nombre}${e.mundo.sufijo}` })
                 .select('id')
                 .first()) as { id: number } | null
             const id = existente
@@ -208,7 +230,7 @@ export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
                       await idDe(
                           new CrearCaja().execute(
                               {
-                                  nombre: c.nombre,
+                                  nombre: `${c.nombre}${e.mundo.sufijo}`,
                                   cajero_id: cajeroId,
                                   empresa_id: empresaId,
                                   fondo_fijo: '500.00',
@@ -262,12 +284,19 @@ export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
     for (const p of PLANTILLAS) {
         const existente = (await db
             .from('billing.plantillas_facturacion')
-            .where('nombre', p.nombre)
+            .where('nombre', `${p.nombre}${e.mundo.sufijo}`)
             .select('id')
             .first()) as { id: number } | null
         const id = existente
             ? Number(existente.id)
-            : Number(await idDe(new CrearPlantilla().execute({ nombre: p.nombre, ...p.datos }, ctxSistema())))
+            : Number(
+                  await idDe(
+                      new CrearPlantilla().execute(
+                          { nombre: `${p.nombre}${e.mundo.sufijo}`, ...p.datos },
+                          ctxSistema(),
+                      ),
+                  ),
+              )
         if (!existente) e.contar('plantillas')
         e.plantillas.set(p.clave, id)
     }
@@ -284,7 +313,11 @@ export async function faseRed(e: EstadoDemo, log: Progreso) {
     const localidades = [...LOCALIDADES, ...(e.empresas.has('segunda') ? LOCALIDADES_SEGUNDA : [])]
     for (const l of localidades) {
         const empresa = LOCALIDADES.includes(l) ? 'principal' : 'segunda'
-        const existente = (await db.from('core.zonas').where('nombre', l.zona).select('id').first()) as {
+        const existente = (await db
+            .from('core.zonas')
+            .where('nombre', `${l.zona}${e.mundo.sufijo}`)
+            .select('id')
+            .first()) as {
             id: number
         } | null
         const id = existente
@@ -292,7 +325,7 @@ export async function faseRed(e: EstadoDemo, log: Progreso) {
             : Number(
                   await idDe(
                       new CrearZona().execute(
-                          { nombre: l.zona, empresa_sugerida_id: e.empresaId(empresa) },
+                          { nombre: `${l.zona}${e.mundo.sufijo}`, empresa_sugerida_id: e.empresaId(empresa) },
                           ctxSistema(),
                       ),
                   ),
@@ -313,10 +346,10 @@ export async function faseRed(e: EstadoDemo, log: Progreso) {
 async function router(e: EstadoDemo, r: RouterDemo, loc: { lat: number; lon: number }) {
     const empresaId = e.empresaId(r.empresa)
     const ctx = ctxSistema(empresaId)
-    const externo = { sistema: SISTEMA_DEMO, id: `r-${r.clave}` }
+    const externo = { sistema: e.mundo.sistema, id: `r-${r.clave}` }
     let id = await entidadPorExterno('router', externo)
     if (!id) {
-        const host = `10.255.${r.n}.1`
+        const host = r.host
         const creado = await new CrearRouter().execute(
             {
                 nombre: r.nombre,
@@ -369,7 +402,7 @@ async function router(e: EstadoDemo, r: RouterDemo, loc: { lat: number; lon: num
     }
 
     if (r.ipv6) {
-        const prefijo = `2001:db8:${hex(r.n)}::/40`
+        const prefijo = `${e.mundo.v6}:${hex(r.n)}::/40`
         let bloque = (await db
             .from('network.ipv6_bloques')
             .where({ router_id: id, prefijo })
@@ -392,13 +425,13 @@ async function router(e: EstadoDemo, r: RouterDemo, loc: { lat: number; lon: num
         }
         for (const pool of [
             {
-                prefijo: `2001:db8:${hex(r.n)}::/48`,
+                prefijo: `${e.mundo.v6}:${hex(r.n)}::/48`,
                 tipo: 'enlace' as const,
                 tamano_entrega: 64 as const,
                 nombre_en_router: 'argos-v6-enlace',
             },
             {
-                prefijo: `2001:db8:${(r.n * 256 + 128).toString(16)}::/44`,
+                prefijo: `${e.mundo.v6}:${(r.n * 256 + 128).toString(16)}::/44`,
                 tipo: 'delegacion' as const,
                 tamano_entrega: 56 as const,
                 nombre_en_router: 'argos-v6-pd',
@@ -415,7 +448,7 @@ async function router(e: EstadoDemo, r: RouterDemo, loc: { lat: number; lon: num
     }
 
     if (r.puertos_pon > 0) {
-        const nombre = `OLT ${r.zona} (${r.nombre.split(' ')[0]})`
+        const nombre = `OLT ${r.zona} (${r.nombre.split(' ')[0]})${e.mundo.sufijo}`
         let olt = (await db.from('network.olts').where('nombre', nombre).select('id').first()) as {
             id: number
         } | null
@@ -457,14 +490,14 @@ async function router(e: EstadoDemo, r: RouterDemo, loc: { lat: number; lon: num
 export async function fasePlanes(e: EstadoDemo, log: Progreso) {
     const ctx = ctxSistema()
     for (const p of PLANES) {
-        const externo = { sistema: SISTEMA_DEMO, id: `p-${p.clave}` }
+        const externo = { sistema: e.mundo.sistema, id: `p-${p.clave}` }
         let id = await entidadPorExterno('plan', externo)
         if (!id) {
             id = Number(
                 await idDe(
                     new CrearPlan().execute(
                         {
-                            nombre: p.nombre,
+                            nombre: `${p.nombre}${e.mundo.sufijo}`,
                             precio: p.precio,
                             tipo: p.tipo,
                             reuso: p.reuso,
@@ -588,7 +621,7 @@ const PRODUCTOS = [
 export async function faseInventario(e: EstadoDemo, log: Progreso) {
     for (const [clave, empresaId] of e.empresas) {
         const ctx = ctxSistema(empresaId)
-        const nombreBodega = clave === 'principal' ? 'Bodega Central Mixco' : 'Bodega Cobán'
+        const nombreBodega = `${clave === 'principal' ? 'Bodega Central Mixco' : 'Bodega Cobán'}${e.mundo.sufijo}`
         const bodega = (await db
             .from('inventario.bodegas')
             .where({ empresa_id: empresaId, nombre: nombreBodega })

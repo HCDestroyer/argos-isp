@@ -32,6 +32,8 @@ export interface RouterDemo {
     tipo_conexion: 'pppoe' | 'ip_estatica' | 'dhcp_fija'
     /** tercer octeto de 10.255.x.1 (gestión) */
     n: number
+    /** IP de gestión del router (host y NAS) */
+    host: string
     /** red de clientes */
     cidr: string
     gateway: string
@@ -105,6 +107,7 @@ function r(
         publica: false,
         ipv6: tecnologia === 'fibra',
         puertos_pon: puertos,
+        host: `10.255.${n}.1`,
     }
 }
 
@@ -297,6 +300,26 @@ export interface MundoDemo {
     meses: number
     routers: RouterDemo[]
     clientes: ClienteDemo[]
+    /** se agrega a los nombres de catálogo (zonas, routers, planes, plantillas…); '' por defecto */
+    sufijo: string
+    /** `core.ids_externos.sistema` de lo que crea la demo */
+    sistema: string
+    /** /32 de IPv6 de los bloques de los routers (`2001:db8` por defecto) */
+    v6: string
+}
+
+/**
+ * Corrida aislada (pruebas, o una demo sobre una base que ya tiene datos): nombres de catálogo con
+ * sufijo, ids externos propios y redes en rangos libres que elige quien llama (`operacion.ts` los
+ * busca en la base), para no chocar con lo que ya existe.
+ */
+export interface AislamientoDemo {
+    /** minúsculas y dígitos */
+    etiqueta: string
+    /** segundo octeto de 10.X.0.0/16, libre */
+    octeto: number
+    /** /32 de IPv6 libre, p. ej. `2001:dc3` */
+    v6: string
 }
 
 export interface OpcionesMundo {
@@ -305,6 +328,7 @@ export interface OpcionesMundo {
     empresas: 1 | 2
     meses: number
     hoy: string
+    aislar?: AislamientoDemo | null
 }
 
 /** Genera el mundo completo. */
@@ -316,10 +340,22 @@ export function generarMundo(op: OpcionesMundo): MundoDemo {
     const preparacion = inicioDt.minus({ days: 3 }).toISODate()!
     const diasVentana = Math.round(hoyDt.diff(inicioDt, 'days').days)
 
+    const aislar = op.aislar ?? null
     const routers: RouterDemo[] = [
         ...ROUTERS_PRINCIPAL.map((x) => ({ ...x, empresa: 'principal' as const })),
         ...(op.empresas === 2 ? ROUTERS_SEGUNDA.map((x) => ({ ...x, empresa: 'segunda' as const })) : []),
-    ]
+    ].map((x, k) =>
+        aislar
+            ? {
+                  ...x,
+                  nombre: `${x.nombre} · ${aislar.etiqueta}`,
+                  // un /22 por router dentro de 10.X.0.0/16 y la gestión en el último /24 de su bloque
+                  cidr: `10.${aislar.octeto}.${k * 16}.0/22`,
+                  gateway: `10.${aislar.octeto}.${k * 16}.1`,
+                  host: `10.${aislar.octeto}.${k * 16 + 15}.254`,
+              }
+            : x,
+    )
     const nSegunda = op.empresas === 2 ? Math.max(3, Math.round(op.clientes * 0.08)) : 0
     const clientes: ClienteDemo[] = []
     const az = azar.derivar('clientes')
@@ -343,7 +379,17 @@ export function generarMundo(op: OpcionesMundo): MundoDemo {
             ),
         )
     }
-    return { hoy: op.hoy, inicio, preparacion, meses: op.meses, routers, clientes }
+    return {
+        hoy: op.hoy,
+        inicio,
+        preparacion,
+        meses: op.meses,
+        routers,
+        clientes,
+        sufijo: aislar ? ` · ${aislar.etiqueta}` : '',
+        sistema: aislar ? `demo_${aislar.etiqueta}` : 'demo',
+        v6: aislar ? aislar.v6 : '2001:db8',
+    }
 }
 
 function cliente(

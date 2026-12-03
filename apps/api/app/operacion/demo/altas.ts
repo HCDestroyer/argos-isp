@@ -7,7 +7,7 @@ import AsignarComodato from '#inventario/actions/asignar_comodato'
 import db from '@adonisjs/lucid/services/db'
 import { entidadPorExterno } from '#core/ids_externos'
 import { CERO, dec, type Dec } from '#ledger/dinero'
-import { SISTEMA_DEMO, ctxSistema, type EstadoDemo } from '#operacion/demo/contexto'
+import { ctxSistema, type EstadoDemo } from '#operacion/demo/contexto'
 import { PLANES, type ClienteDemo, type ServicioDemo } from '#operacion/demo/plan'
 
 /**
@@ -33,7 +33,7 @@ export function altaCliente(e: EstadoDemo, c: ClienteDemo): Promise<number> {
 
 async function crearCliente(e: EstadoDemo, c: ClienteDemo): Promise<number> {
     const empresaId = e.empresaId(c.empresa)
-    const externo = { sistema: SISTEMA_DEMO, id: c.externo }
+    const externo = { sistema: e.mundo.sistema, id: c.externo }
     let id = await entidadPorExterno('cliente', externo)
     if (!id) {
         const conDocumento = c.nit_cui !== 'CF'
@@ -80,7 +80,7 @@ export async function altaServicio(e: EstadoDemo, c: ClienteDemo, s: ServicioDem
     const empresaId = e.empresaId(c.empresa)
     const ctx = ctxSistema(empresaId)
     const router = e.mundo.routers.find((r) => r.clave === s.router)!
-    const externo = { sistema: SISTEMA_DEMO, id: s.externo }
+    const externo = { sistema: e.mundo.sistema, id: s.externo }
     let id = await entidadPorExterno('servicio', externo)
     if (!id) {
         const creado = await new CrearServicio().execute(
@@ -159,7 +159,7 @@ export function mensualidad(c: ClienteDemo): Dec {
 export async function cargarIdsExistentes(e: EstadoDemo) {
     const filas = (await db
         .from('core.ids_externos')
-        .where('sistema', SISTEMA_DEMO)
+        .where('sistema', e.mundo.sistema)
         .whereIn('entidad_tipo', ['cliente', 'servicio'])
         .select('entidad_tipo', 'externo_id', 'entidad_id')) as Array<{
         entidad_tipo: string

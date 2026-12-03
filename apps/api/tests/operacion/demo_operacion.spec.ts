@@ -3,19 +3,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
-import { SISTEMA_DEMO } from '#operacion/demo/contexto'
 import { BaseConDatos, EntornoProduccion, cargarOperacionDemo } from '#operacion/demo/operacion'
 import { afirmarLibro } from '#tests/contabilidad/verificar_libro'
+import { soloEmpresaPrincipal } from '#tests/ayudas'
 
 /**
  * `demo:operacion` en tamaño mínimo (30 clientes, 6 meses): todo por las acciones, con el libro
  * cuadrado, servicios con empresa y estados coherentes, facturas de 6 periodos y auditoría.
- * Corre con `empresaNueva` (crea su propia empresa y acota los crons a ella) para no tocar la
+ * Corre aislada (`aislar`: empresa propia, nombres, ids externos y redes libres de esta corrida, crons
+ * acotados) y al final deja activa solo la empresa principal, como las demás pruebas de multiempresa, para no tocar la
  * empresa principal que usan las demás suites.
  */
 test.group('operacion · demo:operacion', () => {
     test('carga una operación pequeña por las acciones y la deja cuadrada', async ({ assert }) => {
         const dir = await mkdtemp(join(tmpdir(), 'demo-operacion-'))
+        // etiqueta única: nombres, ids externos y redes propios de esta corrida (la base es compartida)
+        const etiqueta = `p${Date.now().toString(36)}`
         const antesAuditoria = Number(
             ((await db.from('audit.acciones').max('id as n').first()) as { n: string | null }).n ?? 0,
         )
@@ -29,12 +32,12 @@ test.group('operacion · demo:operacion', () => {
                 forzar: true,
                 reanudar: false,
                 enviar: false,
-                empresaNueva: true,
+                aislar: etiqueta,
                 archivoAvance: join(dir, 'avance.json'),
             })
             const empresa = (await db
                 .from('core.empresas')
-                .where('nombre_comercial', 'Conecta Altiplano')
+                .where('nombre_comercial', `Conecta Altiplano · ${etiqueta}`)
                 .select('id')
                 .firstOrFail()) as { id: number }
             const empresaId = Number(empresa.id)
@@ -57,7 +60,7 @@ test.group('operacion · demo:operacion', () => {
             const servicios = (await db
                 .from('core.ids_externos as x')
                 .join('core.servicios as s', 's.id', 'x.entidad_id')
-                .where({ 'x.sistema': SISTEMA_DEMO, 'x.entidad_tipo': 'servicio' })
+                .where({ 'x.sistema': `demo_${etiqueta}`, 'x.entidad_tipo': 'servicio' })
                 .select('s.id', 's.empresa_id', 's.estado')) as Array<{
                 id: number
                 empresa_id: number | null
@@ -166,6 +169,8 @@ test.group('operacion · demo:operacion', () => {
                 BaseConDatos,
             )
         } finally {
+            // como las demás pruebas de multiempresa: la empresa de la demo no queda activa
+            await soloEmpresaPrincipal()
             await rm(dir, { recursive: true, force: true })
         }
     }).timeout(600_000)
