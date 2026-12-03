@@ -30,9 +30,10 @@ Si nunca se guardó, arriba aparece «Aún no se ha guardado» y se muestran los
 ### Guardar
 
 - **Permiso:** `empresa.editar`
-- **Qué pasa:** aparece «Datos de la empresa guardados» con su número de versión. El próximo aviso de cobro ya los usa. El cambio queda en la bitácora.
+- **Dónde:** al cambiar un dato aparece abajo la isla «N cambios sin guardar» con **Guardar** y **Descartar** (ver [La isla de abajo](../general/index.md#la-isla-de-abajo-lo-que-tienes-pendiente)).
+- **Qué pasa:** la isla dice «Guardado» y abajo del formulario se ve la versión nueva. El próximo aviso de cobro ya los usa. El cambio queda en la bitácora.
 
-«Descartar cambios» vuelve a lo último guardado.
+**Descartar** vuelve a lo último guardado.
 
 ## Preguntas frecuentes y errores
 

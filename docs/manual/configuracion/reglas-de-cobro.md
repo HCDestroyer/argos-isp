@@ -25,7 +25,7 @@ Se llega desde **Ajustes → Facturación y cobro → Reglas de cobro y libro**.
 
 ## Acciones
 
-- **Guardar** las reglas: se guardan para la empresa elegida y quedan en la bitácora.
+- **Guardar** las reglas (en la isla de abajo, que aparece al cambiar algo): se guardan para la empresa elegida y quedan en la bitácora.
 - **Descartar** vuelve a lo guardado.
 - **Cambiar el formato de una caja:** se guarda al elegirlo, en la caja (no en el navegador), y lo usa cualquier equipo que cobre con ella.
 

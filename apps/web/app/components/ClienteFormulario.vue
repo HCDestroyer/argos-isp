@@ -14,6 +14,11 @@ import type { FormSubmitEvent, SelectItem } from '@nuxt/ui'
  * se manda `POST /notificaciones/consentimientos`; el registro vive en Iris. Al editar, la casilla
  * parte del último estado conocido (`GET /notificaciones/whatsapp/clientes/:id`); si no se pudo
  * leer, queda deshabilitada con el error y «Reintentar» (nunca se supone un estado).
+ *
+ * Al editar, los cambios se guardan desde la isla dinámica (`useCambiosIsla`, PM 3 dic 2026): «N
+ * cambios sin guardar · Descartar · Guardar», «Guardado» con «Deshacer» 4 s (vuelve a mandar lo de
+ * antes con la versión nueva) o el error con «Reintentar». Salir con cambios sacude la isla. Dentro
+ * de un panel lateral (`islaLocal`) la isla va al final del panel. El alta sigue con su barra.
  */
 const props = withDefaults(defineProps<{
     cliente?: Cliente | null
@@ -22,9 +27,15 @@ const props = withDefaults(defineProps<{
      * servicio («Siguiente: servicio»); «Crear cliente sin servicio» lo crea y va a su ficha.
      */
     conServicio?: boolean
+    /** Al editar dentro de un panel lateral: la isla dinámica va dentro del panel. */
+    islaLocal?: boolean
+    /** Después de «Deshacer» en la isla: el cliente con lo de antes (y su versión nueva). */
+    alDeshacer?: (cliente: Cliente) => void
 }>(), {
     cliente: null,
     conServicio: false,
+    islaLocal: false,
+    alDeshacer: undefined,
 })
 
 const emit = defineEmits<{
@@ -41,6 +52,13 @@ const toast = useToast()
 
 const formulario = useTemplateRef('formulario')
 const estado = reactive<EntradaCliente>(entradaDesdeCliente(props.cliente ?? undefined))
+
+function clonar<T>(valor: T): T {
+    return JSON.parse(JSON.stringify(valor)) as T
+}
+
+/** Lo guardado, para contar los cambios de la isla y descartarlos. */
+const base = shallowRef<EntradaCliente>(clonar(estado))
 
 /** Catálogo activo: `null` mientras carga o si falló (entonces no se manda `campos_personalizados`). */
 const catalogo = shallowRef<CampoPersonalizado[] | null>(null)
@@ -64,6 +82,7 @@ async function cargarCatalogo() {
     }
     catalogo.value = resultado.data
     estado.campos_personalizados = entradaCampos(resultado.data, props.cliente?.campos_personalizados)
+    base.value = { ...base.value, campos_personalizados: clonar(estado.campos_personalizados) }
 }
 
 function opcionesDe(campo: CampoPersonalizado): SelectItem[] {
@@ -197,10 +216,11 @@ watch(() => estado.nit_cui, (valor) => {
 /** En el alta en pasos: qué botón envió el formulario. */
 const seguir = ref(false)
 
-async function alEnviar(evento: FormSubmitEvent<SalidaCliente>) {
+/** Manda el cliente (alta o edición) y deja los errores en el formulario. */
+async function enviarDatos(datos: SalidaCliente): Promise<Resultado<Cliente>> {
     enviando.value = true
     problema.value = null
-    const cuerpo = cuerpoCliente(evento.data, catalogo.value ? { catalogo: catalogo.value, guardados: props.cliente?.campos_personalizados } : undefined)
+    const cuerpo = cuerpoCliente(datos, catalogo.value ? { catalogo: catalogo.value, guardados: props.cliente?.campos_personalizados } : undefined)
     const resultado = props.cliente
         ? await clientesApi.editar(props.cliente.id, { ...cuerpo, version: props.cliente.version })
         : await clientesApi.crear(cuerpo, claveIdempotencia)
@@ -208,8 +228,7 @@ async function alEnviar(evento: FormSubmitEvent<SalidaCliente>) {
 
     if (resultado.ok) {
         await registrarWhatsapp(resultado.data.id)
-        emit('guardado', resultado.data, props.conServicio && seguir.value)
-        return
+        return resultado
     }
     problema.value = resultado.problema
     if (resultado.problema.status === 422) {
@@ -218,7 +237,67 @@ async function alEnviar(evento: FormSubmitEvent<SalidaCliente>) {
             name: error.name ? (CAMPOS_API[error.name] ?? error.name) : error.name,
         })))
     }
+    return resultado
 }
+
+async function alEnviar(evento: FormSubmitEvent<SalidaCliente>) {
+    if (control) {
+        // Al editar, Enter en un campo guarda por la isla.
+        void control.guardar()
+        return
+    }
+    const resultado = await enviarDatos(evento.data)
+    if (resultado.ok) {
+        emit('guardado', resultado.data, props.conServicio && seguir.value)
+    }
+}
+
+/* Isla dinámica al editar: cuántos cambios, guardar, descartar y deshacer. */
+const cantidadCambios = computed(() => contarCambios(estado, base.value)
+    + (whatsappInicial.value !== null && aceptaWhatsappCasilla.value !== whatsappInicial.value ? 1 : 0))
+
+function descartarCambios() {
+    Object.assign(estado, clonar(base.value))
+    if (whatsappInicial.value !== null) {
+        aceptaWhatsappCasilla.value = whatsappInicial.value
+    }
+    formulario.value?.clear()
+    problema.value = null
+}
+
+/** «Deshacer»: vuelve a mandar lo de antes con la versión nueva (solo si lo de antes es válido). */
+function deshacerHacia(anterior: EntradaCliente, guardado: Cliente): (() => Promise<Resultado<Cliente>>) | undefined {
+    const salida = esquema.value.safeParse(anterior)
+    if (!salida.success) {
+        return undefined
+    }
+    const cuerpo = cuerpoCliente(salida.data, catalogo.value ? { catalogo: catalogo.value, guardados: guardado.campos_personalizados } : undefined)
+    return async () => {
+        const resultado = await clientesApi.editar(guardado.id, { ...cuerpo, version: guardado.version })
+        if (resultado.ok) {
+            props.alDeshacer?.(resultado.data)
+        }
+        return resultado
+    }
+}
+
+async function guardarDesdeIsla(): Promise<ResultadoGuardarIsla> {
+    const datos = await formulario.value?.validate({ silent: true, transform: true, nested: true })
+    if (!datos) {
+        return { ok: false, mensaje: 'No se guardó: revisa los campos marcados' }
+    }
+    const anterior = clonar(base.value)
+    const resultado = await enviarDatos(datos as SalidaCliente)
+    if (!resultado.ok) {
+        return { ok: false, mensaje: mensajeIsla(resultado.problema) }
+    }
+    emit('guardado', resultado.data, false)
+    return { ok: true, deshacer: deshacerHacia(anterior, resultado.data) }
+}
+
+const control = props.cliente
+    ? useCambiosIsla({ cantidad: () => cantidadCambios.value, guardar: guardarDesdeIsla, descartar: descartarCambios, vigilar: () => estado, local: props.islaLocal })
+    : null
 
 onMounted(async () => {
     void cargarCatalogo()
@@ -630,7 +709,12 @@ onMounted(async () => {
                 </div>
             </FormularioSeccion>
 
-            <FormularioAcciones>
+            <!-- Al editar, Guardar y Descartar van en la isla dinámica (dentro del panel si es lateral). -->
+            <IslaDinamica
+                v-if="control && islaLocal"
+                :control="control"
+            />
+            <FormularioAcciones v-if="!control">
                 <UButton
                     label="Cancelar"
                     :icon="ICONOS.cancelar"
@@ -666,7 +750,7 @@ onMounted(async () => {
                 <UButton
                     v-else
                     type="submit"
-                    :label="editando ? 'Guardar cambios' : 'Crear cliente'"
+                    label="Crear cliente"
                     icon="i-lucide-check"
                     class="glow-brand justify-center"
                     :loading="enviando"

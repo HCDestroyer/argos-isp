@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Selección en una lista con isla</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.isla-entra{animation:entra .28s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes entra{from{transform:translate(-50%,24px) scale(.92);opacity:0}to{transform:translate(-50%,0) scale(1);opacity:1}}
+@media (prefers-reduced-motion: reduce){.isla-entra{animation:none}}
+</style>
+</helmet>
+<div style="width: 1280px; height: 720px; box-sizing: border-box; position: relative; overflow: hidden; font-family: Inter, system-ui, sans-serif; color: #0F172A; background: linear-gradient(135deg, #EEF2FF 0%, #F8FAFC 45%, #ECFEFF 100%); padding: 24px 32px">
+  <div style="background: #FFFFFF; border: 1px solid #E6E8F0; border-radius: 20px; box-shadow: 0 6px 24px rgba(15,23,42,.06); height: 100%; box-sizing: border-box; display: flex; flex-direction: column">
+    <div style="padding: 22px 28px 14px; display: flex; justify-content: space-between; align-items: center">
+      <h1 style="margin: 0; font-size: 22px; font-weight: 700">Servicios con mora</h1>
+      <span style="font-size: 13px; color: #64748B">Marca varios y actúa desde la isla</span>
+    </div>
+    <div style="display: grid; grid-template-columns: 48px 120px minmax(0, 2fr) minmax(0, 1fr) 140px 130px; padding: 10px 28px; background: #F8FAFC; font-size: 12px; font-weight: 600; color: #475569; text-transform: uppercase; letter-spacing: .04em">
+      <span></span><span>Código</span><span>Cliente</span><span>Plan</span><span style="text-align: right">Saldo</span><span>Estado</span>
+    </div>
+    <sc-for list="{{filas}}" as="f" hint-placeholder-count="8">
+      <label style="{{f.estiloFila}}">
+        <input type="checkbox" checked="{{f.marcada}}" onChange="{{f.alternar}}" aria-label="{{f.etiqueta}}" style="width: 18px; height: 18px; accent-color: #4F46E5">
+        <span style="font-variant-numeric: tabular-nums; color: #475569">{{f.codigo}}</span>
+        <span style="font-weight: 500">{{f.cliente}}</span>
+        <span style="color: #475569">{{f.plan}}</span>
+        <span style="text-align: right; font-variant-numeric: tabular-nums">{{f.saldo}}</span>
+        <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #B45309"><span style="width: 7px; height: 7px; border-radius: 99px; background: #F59E0B" aria-hidden="true"></span>{{f.estado}}</span>
+      </label>
+    </sc-for>
+  </div>
+  <sc-if value="{{hay}}" hint-placeholder-val="{{ true }}">
+    <div class="isla-entra" role="status" aria-live="polite" style="position: absolute; left: 50%; bottom: 28px; transform: translate(-50%, 0); background: #0F172A; color: #F8FAFC; border-radius: 999px; padding: 8px 8px 8px 20px; display: flex; align-items: center; gap: 10px; box-shadow: 0 12px 32px rgba(15,23,42,.28); white-space: nowrap">
+      <span style="font-size: 14px; font-weight: 600">{{texto}}</span>
+      <span style="font-size: 13px; color: #94A3B8; padding-right: 4px">{{total}}</span>
+      <button style="height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #1E293B; color: #E2E8F0; font: 500 14px Inter, sans-serif">Enviar aviso</button>
+      <button style="height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #1E293B; color: #E2E8F0; font: 500 14px Inter, sans-serif">Dar promesa</button>
+      <button style="height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #1E293B; color: #FCA5A5; font: 500 14px Inter, sans-serif">Suspender…</button>
+      <button onClick="{{limpiar}}" aria-label="Quitar selección" style="width: 36px; height: 36px; border: 1px solid #334155; border-radius: 999px; background: transparent; color: #E2E8F0; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { marcadas: { 1: true, 3: true } };
+  }
+  renderVals() {
+    var self = this;
+    var datos = [
+      { id: 1, codigo: 'S-000412', cliente: 'Comercial El Progreso', plan: 'Fibra 100', saldo: 225 },
+      { id: 2, codigo: 'S-000418', cliente: 'María López', plan: 'Fibra 50', saldo: 180 },
+      { id: 3, codigo: 'S-000431', cliente: 'Tienda La Esquina', plan: 'Inalámbrico 20', saldo: 225 },
+      { id: 4, codigo: 'S-000440', cliente: 'Jorge Ramírez', plan: 'Fibra 50', saldo: 360 },
+      { id: 5, codigo: 'S-000452', cliente: 'Farmacia San José', plan: 'Fibra 300', saldo: 410 },
+      { id: 6, codigo: 'S-000467', cliente: 'Ana Castillo', plan: 'Fibra 100', saldo: 225 },
+      { id: 7, codigo: 'S-000470', cliente: 'Taller Hermanos Pérez', plan: 'Inalámbrico 30', saldo: 150 },
+      { id: 8, codigo: 'S-000489', cliente: 'Luis Morales', plan: 'Fibra 50', saldo: 180 }
+    ];
+    var m = this.state.marcadas;
+    var n = 0;
+    var suma = 0;
+    datos.forEach(function (d) { if (m[d.id]) { n++; suma += d.saldo; } });
+    return {
+      filas: datos.map(function (d) {
+        var on = !!m[d.id];
+        return {
+          codigo: d.codigo, cliente: d.cliente, plan: d.plan, estado: 'Limitado',
+          saldo: 'Q ' + d.saldo.toFixed(2), marcada: on, etiqueta: 'Marcar ' + d.cliente,
+          estiloFila: 'display:grid;grid-template-columns:48px 120px minmax(0,2fr) minmax(0,1fr) 140px 130px;align-items:center;padding:0 28px;height:52px;border-top:1px solid #F1F5F9;font-size:14px;cursor:pointer;background:' + (on ? '#EEF2FF' : '#FFFFFF'),
+          alternar: function () {
+            var nuevo = Object.assign({}, self.state.marcadas);
+            nuevo[d.id] = !nuevo[d.id];
+            self.setState({ marcadas: nuevo });
+          }
+        };
+      }),
+      hay: n > 0,
+      texto: n === 1 ? '1 seleccionado' : n + ' seleccionados',
+      total: 'Q ' + suma.toFixed(2) + ' en mora',
+      limpiar: function () { self.setState({ marcadas: {} }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

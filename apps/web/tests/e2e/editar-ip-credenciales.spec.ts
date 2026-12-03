@@ -10,11 +10,11 @@ import { entrar, pestanaServicio } from './ayudas'
  */
 
 /**
- * «Guardar cambios». Un cambio de red (la IP) pide confirmar: el cliente se desconecta unos segundos
+ * «Guardar» de la isla dinámica, al final del panel (PM, 3 dic 2026). Un cambio de red (la IP) pide confirmar: el cliente se desconecta unos segundos
  * (C10 de la auditoría visual del 30 nov 2026). Si aparece, se confirma.
  */
 async function guardar(page: Page, panel: Locator) {
-    await panel.getByRole('button', { name: 'Guardar cambios' }).click()
+    await panel.locator('[data-prueba="isla-guardar"]').click()
     const confirmar = page.getByRole('dialog', { name: '¿Guardar el cambio de red?' })
     if (await confirmar.waitFor({ state: 'visible', timeout: 2_000 }).then(() => true, () => false)) {
         await expect(confirmar).toContainText('El cliente se desconecta unos segundos')

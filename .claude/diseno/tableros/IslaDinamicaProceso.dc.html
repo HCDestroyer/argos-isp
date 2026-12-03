@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Proceso largo con isla</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4F46E5}a:hover{color:#3730A3}
+.isla-entra{animation:entra .28s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes entra{from{transform:translate(-50%,24px) scale(.92);opacity:0}to{transform:translate(-50%,0) scale(1);opacity:1}}
+@media (prefers-reduced-motion: reduce){.isla-entra{animation:none}}
+</style>
+</helmet>
+<div style="width: 1280px; height: 720px; box-sizing: border-box; position: relative; overflow: hidden; font-family: Inter, system-ui, sans-serif; color: #0F172A; background: linear-gradient(135deg, #EEF2FF 0%, #F8FAFC 45%, #ECFEFF 100%); padding: 24px 32px">
+  <div style="background: #FFFFFF; border: 1px solid #E6E8F0; border-radius: 20px; box-shadow: 0 6px 24px rgba(15,23,42,.06); height: 100%; box-sizing: border-box; padding: 28px 32px; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; justify-content: space-between; align-items: center">
+      <h1 style="margin: 0; font-size: 22px; font-weight: 700">Facturas de diciembre</h1>
+      <button onClick="{{iniciar}}" disabled="{{ocupado}}" style="{{estiloBoton}}">Generar las del mes</button>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+      <div style="background: #F8FAFC; border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #64748B">Servicios por facturar</span><span style="font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums">412</span></div>
+      <div style="background: #F8FAFC; border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #64748B">Emitidas</span><span style="font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums">{{hechas}}</span></div>
+      <div style="background: #F8FAFC; border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #64748B">Total del mes</span><span style="font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums">Q 92,700.00</span></div>
+    </div>
+    <p style="margin: 0; font-size: 14px; color: #475569; max-width: 640px">Prueba: pulsa «Generar las del mes». Mientras corre puedes ir a otra pantalla; la isla te sigue con el avance y al terminar te lleva a las facturas.</p>
+  </div>
+  <sc-if value="{{corriendo}}" hint-placeholder-val="{{ true }}">
+    <div class="isla-entra" role="status" aria-live="polite" style="position: absolute; left: 50%; bottom: 28px; transform: translate(-50%, 0); background: #0F172A; color: #F8FAFC; border-radius: 999px; padding: 0 24px; height: 52px; width: 400px; box-sizing: border-box; display: flex; align-items: center; gap: 14px; box-shadow: 0 12px 32px rgba(15,23,42,.28)">
+      <span style="font-size: 14px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums">{{textoAvance}}</span>
+      <div style="flex: 1; height: 6px; background: #334155; border-radius: 99px; overflow: hidden"><div style="{{estiloBarra}}"></div></div>
+    </div>
+  </sc-if>
+  <sc-if value="{{listo}}" hint-placeholder-val="{{ false }}">
+    <div class="isla-entra" role="status" style="position: absolute; left: 50%; bottom: 28px; transform: translate(-50%, 0); background: #0F172A; color: #F8FAFC; border-radius: 999px; padding: 8px 8px 8px 20px; display: flex; align-items: center; gap: 12px; box-shadow: 0 12px 32px rgba(15,23,42,.28); white-space: nowrap">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+      <span style="font-size: 14px; font-weight: 500">412 facturas emitidas</span>
+      <a href="#" style="height: 36px; padding: 0 16px; border-radius: 999px; background: #6366F1; color: #FFFFFF; font-size: 14px; font-weight: 600; display: flex; align-items: center; text-decoration: none">Ver facturas</a>
+      <button onClick="{{cerrar}}" aria-label="Cerrar" style="width: 36px; height: 36px; border: 1px solid #334155; border-radius: 999px; background: transparent; color: #E2E8F0; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { fase: 'quieto', hechas: 0 };
+  }
+  componentWillUnmount() { clearInterval(this.t); }
+  renderVals() {
+    var self = this;
+    var s = this.state;
+    var pct = Math.round((s.hechas / 412) * 100);
+    var ocupado = s.fase === 'corriendo';
+    return {
+      hechas: s.hechas,
+      ocupado: ocupado,
+      estiloBoton: 'height:40px;padding:0 18px;border:0;border-radius:10px;font:600 14px Inter,sans-serif;color:#FFFFFF;background:' + (ocupado ? '#A5B4FC' : '#4F46E5'),
+      corriendo: ocupado,
+      listo: s.fase === 'listo',
+      textoAvance: 'Generando ' + s.hechas + ' de 412',
+      estiloBarra: 'height:100%;background:#22D3EE;width:' + pct + '%',
+      iniciar: function () {
+        if (self.state.fase === 'corriendo') { return; }
+        self.setState({ fase: 'corriendo', hechas: 0 });
+        clearInterval(self.t);
+        self.t = setInterval(function () {
+          var h = Math.min(412, self.state.hechas + 23);
+          self.setState({ hechas: h });
+          if (h >= 412) { clearInterval(self.t); self.setState({ fase: 'listo' }); }
+        }, 180);
+      },
+      cerrar: function () { self.setState({ fase: 'quieto' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

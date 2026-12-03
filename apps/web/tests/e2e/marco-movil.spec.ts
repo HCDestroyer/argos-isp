@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { entrar, ir, llenarFecha } from './ayudas'
+import { entrar, ir, isla, llenarFecha } from './ayudas'
 
 /**
  * Marco del teléfono (tablero MarcoMovil): la acción principal de cada pantalla va en la isla fija
@@ -78,32 +78,30 @@ test('ficha: «Copiar perfil» de QoS es la acción principal y abre su ventana'
     await expect(page.getByRole('dialog')).toBeVisible()
 })
 
-test('formulario de Ajustes: «Descartar / Guardar» fijos abajo y el último campo alcanzable', async ({ page }) => {
+test('formulario de Ajustes: «Descartar / Guardar» en la isla dinámica y el último campo alcanzable', async ({ page }) => {
     await entrar(page, 'admin@argos.test')
     await page.goto('/configuracion/empresa')
-    const pie = page.locator('[data-prueba="pie-configuracion"]')
-    const guardar = pie.getByRole('button', { name: 'Guardar' })
-    await expect(guardar).toBeVisible()
-    const campos = page.locator('[data-prueba="tarjeta-configuracion"] :is(input, textarea, [role="combobox"])')
+    const campos = page.locator('[data-prueba="tarjeta-configuracion"] :is(input, textarea)')
     await expect(campos.first()).toBeVisible()
+    // Sin cambios no hay isla ni pie con botones (PM, 3 dic 2026).
+    await expect(page.locator('[data-prueba="isla-dinamica"]')).toHaveCount(0)
+    await expect(page.locator('[data-prueba="pie-configuracion"]')).toHaveCount(0)
+    const original = await campos.first().inputValue()
+    await campos.first().fill(`${original} Centro`)
+    const laIsla = isla(page)
+    await expect(laIsla).toHaveAttribute('data-estado', 'cambios')
+    await expect(laIsla).toContainText('1 cambio sin guardar')
     if (esTelefono(page)) {
-        await encimaDeLaIsla(page, pie)
-        await alFinal(page)
-        const ultimo = campos.last()
-        await ultimo.scrollIntoViewIfNeeded()
-        const rectCampo = await caja(ultimo)
-        const rectPie = await caja(pie)
-        expect(rectCampo.y + rectCampo.height).toBeLessThanOrEqual(rectPie.y)
-        // Editar el último campo habilita «Guardar» sin salir de la vista.
-        await ultimo.click()
-        await expect(pie).toBeVisible()
+        await encimaDeLaIsla(page, laIsla)
     }
-    else {
-        // En escritorio el pie va al final de la tarjeta, dentro de ella.
-        const tarjeta = await caja(page.locator('[data-prueba="tarjeta-configuracion"]'))
-        const rectPie = await caja(pie)
-        expect(rectPie.y + rectPie.height).toBeLessThanOrEqual(tarjeta.y + tarjeta.height + 1)
-    }
+    // El último campo se puede llevar por encima de la isla.
+    await alFinal(page)
+    const ultimo = campos.last()
+    await ultimo.scrollIntoViewIfNeeded()
+    expect((await caja(ultimo)).y + (await caja(ultimo)).height).toBeLessThanOrEqual((await caja(laIsla)).y)
+    await laIsla.locator('[data-prueba="isla-descartar"]').click()
+    await expect(campos.first()).toHaveValue(original)
+    await expect(page.locator('[data-prueba="isla-dinamica"]')).toHaveCount(0)
 })
 
 test('campo de fecha en dd/mm/aaaa: barras solas, y el calendario escribe la fecha', async ({ page }) => {
@@ -179,4 +177,44 @@ test.describe('cuenta en el teléfono: panel desde abajo (tablero PerfilDrawer)'
         await expect(page.locator('[data-prueba="ayuda-resumen"]')).toBeVisible()
         await expect(page.getByRole('dialog')).toHaveCount(1)
     })
+})
+
+/**
+ * Navegación del teléfono (PM, 3 dic 2026): una cápsula centrada que se compacta al bajar por el
+ * contenido y vuelve a crecer al subir. En escritorio no hay isla de accesos: el encabezado agrupa
+ * sus botones en dos cápsulas.
+ */
+test('navegación del teléfono que se compacta y encabezado en dos cápsulas en escritorio', async ({ page }) => {
+    await entrar(page, 'admin@argos.test')
+    await ir(page, 'Servicios', /\/servicios$/)
+    if (!esTelefono(page)) {
+        await expect(page.locator('[data-prueba="isla-movil"]')).toBeHidden()
+        const haces = page.locator('[data-prueba="capsula-haces"]')
+        await expect(haces.locator('[data-prueba="buscar"]')).toBeVisible()
+        await expect(haces.locator('[data-acceso="clientes"]')).toBeVisible()
+        await expect(haces.locator('[data-prueba="mas-accesos"]')).toBeVisible()
+        const vigilas = page.locator('[data-prueba="capsula-vigilas"]')
+        await expect(vigilas.locator('[data-prueba="acceso-caja"]')).toBeVisible()
+        await expect(vigilas.locator('[data-prueba="menu-usuario"]')).toBeVisible()
+        // Sin nada pendiente, no hay isla dinámica.
+        await expect(page.locator('[data-prueba="isla-dinamica"]')).toHaveCount(0)
+        return
+    }
+    const nav = page.locator('[data-prueba="isla-movil"]')
+    await expect(nav).toHaveAttribute('data-compacta', 'no')
+    const cuerpo = page.locator('.panel-cuerpo').first()
+    const expandida = await caja(nav)
+    expect(Math.abs(expandida.x + expandida.width / 2 - page.viewportSize()!.width / 2)).toBeLessThanOrEqual(2)
+    const desplazar = (delta: number) => cuerpo.evaluate(async (elemento, paso) => {
+        for (let i = 0; i < 6; i++) {
+            elemento.scrollTop += paso / 6
+            await new Promise(listo => setTimeout(listo, 40))
+        }
+    }, delta)
+    await desplazar(300)
+    await expect(nav).toHaveAttribute('data-compacta', 'si')
+    await expect.poll(async () => (await caja(nav)).width).toBeLessThan(expandida.width)
+    await expect(nav.locator('[data-acceso]').first()).toHaveAttribute('aria-label', /.+/)
+    await desplazar(-60)
+    await expect(nav).toHaveAttribute('data-compacta', 'no')
 })

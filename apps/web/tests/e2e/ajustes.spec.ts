@@ -43,18 +43,17 @@ test('de un ajuste a otro con un clic, con la lista a la izquierda o «‹ Ajust
     if (esTelefono(page)) {
         await expect(page.locator('[data-prueba="navegacion-ajustes"]')).toBeHidden()
         await expect(page.locator('[data-prueba="grupo-ajuste"]')).toHaveText('Empresa y fiscal')
-        // El pie fijo («Descartar / Guardar») queda encima de la isla y el último campo se puede llevar por encima.
-        const pie = page.locator('[data-prueba="pie-configuracion"]')
-        const isla = await page.locator('[data-prueba="isla-movil"]').boundingBox()
-        const rectPie = await pie.boundingBox()
-        expect(rectPie!.y + rectPie!.height).toBeLessThanOrEqual(isla!.y)
+        // Sin pie fijo: «Descartar / Guardar» van en la isla dinámica solo con cambios (PM, 3 dic 2026).
+        // La tarjeta se puede llevar por encima de la navegación de abajo.
+        await expect(page.locator('[data-prueba="pie-configuracion"]')).toHaveCount(0)
+        const navegacion = await page.locator('[data-prueba="isla-movil"]').boundingBox()
         await expect.poll(async () => {
             await page.locator('.panel-cuerpo').first().evaluate((cuerpo) => {
                 cuerpo.scrollTop = cuerpo.scrollHeight
             })
             const tarjeta = await page.locator('[data-prueba="tarjeta-configuracion"]').boundingBox()
             return tarjeta!.y + tarjeta!.height
-        }).toBeLessThanOrEqual(rectPie!.y + 1)
+        }).toBeLessThanOrEqual(navegacion!.y + 1)
         await page.locator('[data-prueba="volver-ajustes"]').click()
         await expect(page).toHaveURL(/\/configuracion$/)
         await irAjuste(page, 'Plantillas de facturación', /\/plantillas$/)

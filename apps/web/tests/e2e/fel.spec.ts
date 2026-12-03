@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { elegirEmpresa, entrar, fijarHoyFixtures, ir } from './ayudas'
+import { elegirEmpresa, entrar, fijarHoyFixtures, guardarEnIsla, ir } from './ayudas'
 
 /**
  * Abre la factura de un DTE rechazado desde la cola. La lista sin filtro ya trae un NCRE rechazado
@@ -35,7 +35,7 @@ test('Ajustes → Factura electrónica (FEL): credenciales sin secretos, desacti
     await expect(page.getByRole('region', { name: /Notifications/ }).locator('li')).toHaveCount(0, { timeout: 20_000 })
 
     await page.locator('[data-prueba="fel-modos"]').getByText('Desactivada').click()
-    await page.locator('[data-prueba="fel-guardar"]').click()
+    await guardarEnIsla(page)
     await expect(page.locator('[data-prueba="fel-avisos-por-certificar"]')).toContainText(/\d+ avisos de cobro sin certificar/)
 
     // La FEL de Fibra del Sur está desactivada: su alerta se ve en todo el panel.

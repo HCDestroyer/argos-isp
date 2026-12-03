@@ -165,7 +165,8 @@ Si este cliente ya es responsable de pago de otros, la ficha muestra la lista y 
 
 - **Permiso:** `clientes.editar`
 - **Dónde:** botón «Editar» en la ficha (panel lateral). También existe la página de edición con el mismo formulario.
-- **Qué pasa:** al pulsar «Guardar cambios» la ficha muestra los datos nuevos y el aviso «Cambios guardados». El cambio queda en la línea de tiempo del cliente. Si cambiaste la casilla de WhatsApp, el permiso se manda a Iris después de guardar.
+- **Cómo:** al cambiar un dato aparece la isla «N cambios sin guardar» (al final del panel, o abajo en la página de edición) con **Guardar** y **Descartar**.
+- **Qué pasa:** la isla dice «Guardado» con **Deshacer** por 4 segundos (vuelve a dejar los datos de antes) y la ficha muestra los datos nuevos. El cambio queda en la línea de tiempo del cliente. Si cambiaste la casilla de WhatsApp, el permiso se manda a Iris después de guardar. En la página de edición, si intentas salir con cambios sin guardar, la isla se sacude y no sales.
 
 El teléfono y el móvil solo se validan si los cambiaste: un número viejo con otro formato no te impide guardar lo demás.
 

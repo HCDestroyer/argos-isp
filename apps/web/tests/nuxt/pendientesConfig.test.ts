@@ -205,7 +205,9 @@ describe('configuración · facturación y cobro', () => {
         useEmpresaActiva().elegir(1)
         await esperar(() => expect(enBody('pausa-tope')).not.toBeNull())
         await escribir('[data-prueba="pausa-tope"] input, input[data-prueba="pausa-tope"]', '45')
-        enBody('reglas-cobro-guardar')!.click()
+        // Guardar va en la isla dinámica (PM, 3 dic 2026).
+        await esperar(() => expect(useIsla().estado.cambios?.cantidad).toBe(1))
+        await useIsla().estado.cambios!.guardar()
         await esperar(() => expect(bd.operacionPm.ajustesCobro[1]).toMatchObject({ pausa_tope_dias: 45, version: 1, asientos_requieren_aprobacion: false }))
         const vieja = await useAjustesCobro().editar(0, { pausa_tope_dias: 10 })
         expect(!vieja.ok && vieja.problema.status).toBe(409)
