@@ -17,6 +17,7 @@ import type { PerfilSuspendido } from './config.ts'
  * | config: `ips`, `prefijo_v6` o `router`   | Disconnect | (al reconectar trae la IP, el prefijo o el NAS nuevos)          |
  * | config: `credenciales` (user_ppp, pass_ppp) | Disconnect | (reconecta con las credenciales nuevas; sesiones abiertas antes del cambio) |
  * | config: `router` con `union_routers`     | nada       | (mismo equipo físico: la sesión sigue; `contratos/routers.md`)  |
+ * | config: `credenciales` con `clave_importada` | nada   | (la clave del router que ya usa el CPE; `contratos/importar-otros.md` §5.2) |
  * | config: solo `plan`                      | CoA        | `Mikrotik-Rate-Limit` del estado actual (nada si suspendido)    |
  * | config: `plan` con reuso > 1 (`simple`)  | Disconnect | (al reconectar entra al perfil `plan-<id>` con su cola padre)   |
  * | velocidad o plan en `arbol_pcq`          | nada       | (sin cola por sesión: el dispatcher mueve la lista del plan)    |
@@ -49,6 +50,12 @@ export type CampoConfig = 'plan' | 'ips' | 'prefijo_v6' | 'router' | 'credencial
 /** `servicio.config_cambiada` de `routers.unir` (A1, `contratos/routers.md`) */
 export const MOTIVO_UNION_ROUTERS = 'union_routers'
 
+/**
+ * `servicio.config_cambiada` de `servicios.fijar_clave_importada` (A1, `contratos/importar-otros.md`
+ * §5.2): la clave guardada es la del `/ppp secret` del router, la misma que ya usa el CPE.
+ */
+export const MOTIVO_CLAVE_IMPORTADA = 'clave_importada'
+
 export type EventoServicio =
     | {
           evento: 'servicio.estado_cambiado'
@@ -61,7 +68,10 @@ export type EventoServicio =
           evento: 'servicio.config_cambiada'
           servicio_id: number
           campos: CampoConfig[]
-          /** `union_routers`: el servicio pasó al otro registro del mismo MikroTik (`routers.unir`) */
+          /**
+           * `union_routers`: el servicio pasó al otro registro del mismo MikroTik (`routers.unir`);
+           * `clave_importada`: la clave nueva es la que ya usa el CPE (`servicios.fijar_clave_importada`)
+           */
           motivo?: string
       }
 
@@ -206,6 +216,9 @@ export function decidir(
     // Unión de routers (`routers.unir`, A1): dos registros del mismo MikroTik. El NAS no cambia, la
     // sesión sigue y A1 reatribuye su accounting al router que queda: no hay nada que cortar.
     if (evento.motivo === MOTIVO_UNION_ROUTERS) campos.delete('router')
+    // Clave importada (`servicios.fijar_clave_importada`, A1): ArgosIsp guardó la clave del `/ppp secret`
+    // del router, la misma con la que el CPE ya está conectado: reconectar no cambia nada.
+    if (evento.motivo === MOTIVO_CLAVE_IMPORTADA) campos.delete('credenciales')
     // `credenciales` (A1, cambió `user_ppp` o `pass_ppp`): la sesión sigue con las de antes; al
     // reconectar autentica con las nuevas (o la rechaza `aaa` si las viejas ya no valen).
     const reconectar = (['ips', 'prefijo_v6', 'router', 'credenciales'] as const).filter((c) => campos.has(c))
@@ -216,7 +229,9 @@ export function decidir(
             razon:
                 evento.motivo === MOTIVO_UNION_ROUTERS
                     ? 'unión de routers: mismo equipo, la sesión sigue'
-                    : 'sin campos que afecten a la sesión',
+                    : evento.motivo === MOTIVO_CLAVE_IMPORTADA
+                      ? 'clave importada: es la que ya usa el CPE, la sesión sigue'
+                      : 'sin campos que afecten a la sesión',
         }
     }
     if (!servicio) return { accion: 'nada', razon: 'servicio inexistente' }
