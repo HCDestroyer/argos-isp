@@ -15,6 +15,7 @@
         "contracts:build": "pnpm --filter @argosisp/api openapi:generate && pnpm --filter @argosisp/contracts build",
         "verificar:permisos": "node scripts/verificar-permisos.mjs",
         "demo:datos": "node scripts/demo/datos.mjs",
+        "demo:operacion": "pnpm --filter @argosisp/api exec node ace demo:operacion",
         "importar": "pnpm --filter @argosisp/api importar",
         "importar:plantillas": "pnpm --filter @argosisp/api importar:plantillas",
         "emergencia:secrets-ppp": "pnpm --filter @argosisp/api exec node ace emergencia:secrets-ppp",
