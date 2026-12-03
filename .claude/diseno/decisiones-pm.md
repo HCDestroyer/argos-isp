@@ -390,9 +390,9 @@ El PM aprobó la v2 («Hazlo») con las recomendaciones de la v1 y de la v2:
 3. El precio sugerido va en un botón «Usar Q …»; el campo empieza vacío y el precio es obligatorio para crear el plan.
 4. Una traída a medias por cuenta SmartOLT, mostrando quién la guardó.
 
-## Pendientes de aprobación · 3 dic 2026: importar de otros sistemas, tarjeta «Equipo» y antenas (pendiente de aprobación)
+## Importar de otros sistemas, tarjeta «Equipo» y antenas (aprobado por el PM el 3 dic 2026)
 
-**Estado: pendiente de aprobación del PM.** Nada de esto es regla todavía. Propuesta de A4 dibujada con el sistema visual aprobado (paleta viva con ícono, texto y color; pestañas segmentadas dentro de la tarjeta; un solo nivel de tarjeta; confirmación de 4 niveles; formularios largos en página o panel lateral), la isla dinámica, el encabezado de dos cápsulas y la navegación-cápsula del teléfono.
+**Estado: aprobado por el PM el 3 dic 2026**, con las 11 preguntas tal como se recomendaron (respuestas al final). Propuesta de A4 dibujada con el sistema visual aprobado (paleta viva con ícono, texto y color; pestañas segmentadas dentro de la tarjeta; un solo nivel de tarjeta; confirmación de 4 niveles; formularios largos en página o panel lateral), la isla dinámica, el encabezado de dos cápsulas y la navegación-cápsula del teléfono.
 
 - Generador: `generadores/pendientes_1203.py` (`python3 pendientes_1203.py`). Tableros en la página «Pendientes de aprobación · 3 dic» de `canvas.json` (escritorio a 1280 y teléfono a 390, interactivos, claro y oscuro con `{"tema":"osc"}`).
 - Capturas: `capturas/pendientes-1203/` (49 imágenes, una por estado importante).
@@ -449,3 +449,19 @@ Contrato: `integration/contratos/antenas.md` (rama `agente/a1-antenas`, PR #376)
 9. **Red de acceso: ¿la lista de puntos de acceso (PON y antenas juntos) pasa a ser la vista principal?** Recomendación: sí. La vista de hoy por OLT, puerto y VLAN (`RedAcceso`) queda como el detalle de un puerto PON (VLAN y servidor PPPoE), con las mismas columnas para los dos tipos de punto.
 10. **«Mover a otro router»: ¿el panel con motivo cuenta como la confirmación de nivel 2, sin otra ventana?** Recomendación: sí. El panel ya trae el resumen, la consecuencia y el motivo; otra ventana sería un clic más.
 11. **IP pública pendiente: ¿basta con el resumen del movimiento y el Registro de fallos, o también un contador en Red › Direcciones IP?** Recomendación: también el contador, con filtro a esos servicios, para no olvidarlos cuando se agregue una red pública.
+
+### Respuestas del PM (3 dic 2026)
+
+Texto del PM: «aprobado». Las 11 preguntas quedan como se recomendaron y los tableros `Pend1203*` se construyen tal como están:
+
+1. Origen y conexión en una sola pantalla; 5 pasos.
+2. «Importar» deshabilitado con routers que dejarían servicios sin clave, salvo la casilla «Importar igual» (desmarcada de fábrica, solo con `importacion.correr`).
+3. Claves nuevas: lista con su CSV y «Ver servicio»; el envío en lote por el ACS, después.
+4. Mismo DPI o NIT: filtro «Posibles duplicados» en Clientes; la importación nunca los une sola.
+5. «Cambiar usuario y clave de la ONU» y «Volver a aplicar configuración» entran ya, en «Más acciones»; la clave de la ONU solo admin y técnico (`servicios.cambiar_clave_onu`), sin guardarla en Argos.
+6. «Abrir en SmartOLT» en la tira del equipo y en los errores.
+7. ONU genérica: «Genérica» en ámbar, capacidades «no se sabe», Wi-Fi deshabilitado con su motivo.
+8. Restaurar de fábrica: admin y técnico, nivel 3 con motivo y código del servicio.
+9. La lista de puntos de acceso (PON y antenas) es la vista principal de Red de acceso; la vista por OLT, puerto y VLAN queda como detalle del puerto PON.
+10. «Mover a otro router»: el panel con motivo cuenta como la confirmación de nivel 2.
+11. IP pública pendiente: también un contador con filtro en Red › Direcciones IP.
