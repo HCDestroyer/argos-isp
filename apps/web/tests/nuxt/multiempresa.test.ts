@@ -229,13 +229,18 @@ describe('multiempresa · pantallas', () => {
     })
 
     it('Empresas: pastillas de cada empresa y los datos de la principal con «Todas»', async () => {
-        const vista = await mountSuspended(PaginaEmpresas, { route: '/configuracion/empresas' })
+        // En el documento: la isla cuenta cambios solo después de que se escribe en el formulario.
+        const vista = await mountSuspended(PaginaEmpresas, { route: '/configuracion/empresas', attachTo: document.body })
         await esperar(() => expect(vista.find('[data-prueba="empresa-datos"]').exists()).toBe(true))
         expect(vista.get('[data-prueba="pastillas-empresa"]').text()).toContain('Fibra del Sur')
         expect(vista.get('[data-prueba="pastillas-empresa"]').text()).toContain('ArgosNet')
         const nombre = vista.get('[data-prueba="empresa-datos"] input').element as HTMLInputElement
         expect(nombre.value).toBe('ArgosNet')
-        expect(vista.find('[data-prueba="empresa-guardar"]').exists()).toBe(true)
+        // Guardar va en la isla dinámica (PM, 3 dic 2026): aparece al cambiar algo.
+        expect(useIsla().estado.cambios?.cantidad).toBe(0)
+        await vista.get('[data-prueba="empresa-datos"] input').setValue('ArgosNet Norte')
+        await esperar(() => expect(useIsla().estado.cambios?.cantidad).toBe(1))
+        vista.unmount()
     })
 
     it('ficha del servicio: muestra su empresa y "Cambiar empresa" explica el saldo pendiente', async () => {

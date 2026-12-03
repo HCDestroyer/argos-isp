@@ -7,6 +7,7 @@ const abierto = defineModel<boolean>('open', { default: false })
 const { ids, guardar } = useAccesosRapidos()
 const { puedeSeccion } = usePermisos()
 const toast = useToast()
+const { teclaAcceso } = useAtajos()
 
 const borrador = ref<string[]>([])
 const busqueda = ref('')
@@ -90,7 +91,7 @@ function deFabrica() {
     <USlideover
         v-model:open="abierto"
         title="Personalizar accesos rápidos"
-        :description="`Elige hasta ${MAX_ACCESOS_RAPIDOS} secciones y ordénalas: las 9 primeras se abren con Alt+1…9.`"
+        :description="`Elige hasta ${MAX_ACCESOS_RAPIDOS} secciones y ordénalas: las ${ACCESOS_CON_ATAJO} primeras se abren con ${teclaAcceso}+1…${ACCESOS_CON_ATAJO}.`"
         :ui="{ content: 'max-w-md', body: 'flex flex-col gap-5' }"
     >
         <template #body>

@@ -956,7 +956,7 @@
       "h": 844,
       "is_interactive": true,
       "page": "novedades",
-      "title": "Marco del panel · teléfono: isla de navegación abajo, acción fija y menú «Más» (interactiva)",
+      "title": "Marco del panel · teléfono: navegación abajo en cápsula que se compacta, acción fija y menú «Más» (interactiva; PM 3 dic 2026)",
       "w": 390,
       "x": 0,
       "y": 13840
@@ -1549,6 +1549,55 @@
       "w": 390,
       "x": 1520,
       "y": 4800
+    },
+    "IslaDinamicaEditar.dc.html": {
+      "expand": "fill",
+      "h": 800,
+      "page": "novedades",
+      "title": "Isla dinámica · 1 · Editar un cliente: cambios, guardando, guardado y salir sin guardar (PM 3 dic 2026)",
+      "w": 1280,
+      "x": 520,
+      "y": 13840,
+      "is_interactive": true
+    },
+    "IslaDinamicaMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "page": "novedades",
+      "title": "Isla dinámica · 2 · Teléfono: la isla encima de la navegación de abajo",
+      "w": 390,
+      "x": 1880,
+      "y": 13840,
+      "is_interactive": true
+    },
+    "IslaDinamicaEstados.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "page": "novedades",
+      "title": "Isla dinámica · 3 · Los estados de la isla",
+      "w": 960,
+      "x": 2350,
+      "y": 13840
+    },
+    "IslaDinamicaSeleccion.dc.html": {
+      "expand": "fill",
+      "h": 720,
+      "page": "novedades",
+      "title": "Isla dinámica · 4 · Selección en una lista",
+      "w": 1280,
+      "x": 520,
+      "y": 14780,
+      "is_interactive": true
+    },
+    "IslaDinamicaProceso.dc.html": {
+      "expand": "fill",
+      "h": 720,
+      "page": "novedades",
+      "title": "Isla dinámica · 5 · Algo que tarda (generar facturas)",
+      "w": 1280,
+      "x": 1880,
+      "y": 14780,
+      "is_interactive": true
     }
   },
   "createdOnFiles": {
@@ -1794,6 +1843,11 @@
     "PendIntentosRecuperacion.dc.html",
     "PendVinculosTecnicos.dc.html",
     "MarcoMovil.dc.html",
+    "IslaDinamicaEditar.dc.html",
+    "IslaDinamicaMovil.dc.html",
+    "IslaDinamicaEstados.dc.html",
+    "IslaDinamicaSeleccion.dc.html",
+    "IslaDinamicaProceso.dc.html",
     "PlanContaInicio.dc.html",
     "PlanContaInicioMovil.dc.html",
     "PlanContaConciliar.dc.html",

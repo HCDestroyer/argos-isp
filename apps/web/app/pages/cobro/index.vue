@@ -494,6 +494,36 @@ const montoValido = computed(() => /^\d{1,12}(\.\d{1,2})?$/.test(estado.monto.tr
  */
 const marcadas = ref<number[]>([])
 const totalMarcadas = computed(() => (resumen.value ? sumaMarcadas(facturasPantalla.value, marcadas.value) : null))
+
+/*
+ * Teléfono, pantalla de la lista: las facturas marcadas y «Cobrar Q …» en la isla dinámica (PM, 3 dic
+ * 2026), que lleva a la pantalla del cobro. En escritorio el cobro ya está a la vista (panel derecho,
+ * con su «Cobrar»): la isla no lo repite.
+ */
+const telefono = ref(false)
+let consultaAncho: MediaQueryList | null = null
+function medirAncho() {
+    telefono.value = !(consultaAncho?.matches ?? true)
+}
+onMounted(() => {
+    consultaAncho = window.matchMedia('(min-width: 1024px)')
+    medirAncho()
+    consultaAncho.addEventListener('change', medirAncho)
+})
+onBeforeUnmount(() => consultaAncho?.removeEventListener('change', medirAncho))
+
+useCobroIsla(() => {
+    if (!telefono.value || pantalla.value !== 'lista' || !cliente.value) {
+        return null
+    }
+    const n = marcadas.value.length
+    const total = formatearQuetzales(totalMarcadas.value ?? '0.00')
+    return {
+        texto: n ? `${n} ${n === 1 ? 'factura' : 'facturas'}` : 'Ninguna factura marcada',
+        total,
+        accion: { etiqueta: n ? `Cobrar ${total}` : 'Continuar', icono: 'i-lucide-banknote', prueba: 'continuar-cobro', alElegir: () => { pantalla.value = 'cobro' } },
+    }
+})
 /** Marcadas de otros clientes (pago de terceros): cuántas y cuánto suman. */
 const marcadasDeTerceros = computed(() => {
     const propias = new Set((resumen.value?.facturas ?? []).map(f => f.id))
@@ -1435,28 +1465,6 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                         :reintentando="cargandoServicios"
                     />
                 </template>
-
-                <!--
-                    Teléfono: total marcado y «Continuar» como acción fija, en su isla justo encima de
-                    la navegación (tablero MarcoMovil), sin taparla ni quedar tapada.
-                -->
-                <PanelBarraAccion
-                    v-if="cliente"
-                    class="gap-3 ps-4 lg:hidden"
-                >
-                    <div class="flex min-w-0 flex-1 flex-col">
-                        <span class="text-xs text-muted">{{ marcadas.length }} {{ marcadas.length === 1 ? 'factura' : 'facturas' }}</span>
-                        <span class="text-xl font-bold tabular-nums text-highlighted">{{ formatearQuetzales(totalMarcadas ?? '0.00') }}</span>
-                    </div>
-                    <UButton
-                        label="Continuar"
-                        trailing-icon="i-lucide-chevron-right"
-                        size="xl"
-                        class="glow-brand rounded-full px-6"
-                        data-prueba="continuar-cobro"
-                        @click="pantalla = 'cobro'"
-                    />
-                </PanelBarraAccion>
             </div>
 
             <!--

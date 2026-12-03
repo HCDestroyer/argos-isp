@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { entrar } from './ayudas'
+import { entrar, esperarGuardado, guardarEnIsla } from './ayudas'
 
 /**
  * URL de corte por empresa (`core.empresas.url_corte`): se edita en el formulario de la empresa,
@@ -15,11 +15,11 @@ test('el admin guarda la URL de corte de una empresa y la ve guardada', async ({
     await expect(page.getByText('Al cortar un servicio, el cliente verá esta página en vez de la página de corte de Argos.')).toBeVisible()
     const campo = page.getByLabel('Página de corte propia')
     await campo.fill('fibradelsur.gt/corte')
-    await page.locator('[data-prueba="empresa-guardar"]').click()
+    await guardarEnIsla(page)
     await expect(page.getByText('Una dirección completa con http:// o https://')).toBeVisible()
 
     await campo.fill('https://fibradelsur.gt/corte')
-    await page.locator('[data-prueba="empresa-guardar"]').click()
-    await expect(page.getByRole('listitem').getByText('Empresa actualizada')).toBeVisible()
+    await guardarEnIsla(page)
+    await esperarGuardado(page)
     await expect(campo).toHaveValue('https://fibradelsur.gt/corte')
 })

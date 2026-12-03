@@ -94,35 +94,47 @@ const itemsProveedor = computed<SelectItem[]>(() => catalogo.value
 const itemsAmbiente: SelectItem[] = AMBIENTES.map(valor => ({ label: AMBIENTES_FEL[valor], value: valor }))
 const itemsModo: RadioGroupItem[] = MODOS.map(valor => ({ label: MODOS_FEL[valor].etiqueta, value: valor, description: MODOS_FEL[valor].descripcion }))
 
-const cambios = computed(() => configuracion.value !== null && (estado.proveedor !== configuracion.value.proveedor
-    || estado.ambiente !== configuracion.value.ambiente || estado.modo !== configuracion.value.modo))
-
 watch(() => [estado.proveedor, estado.ambiente, estado.modo], () => {
     // Otros datos son otra operación: otra clave.
     claveGuardar = nuevaClaveIdempotencia()
     problemaGuardar.value = null
 })
 
-async function guardar(evento: FormSubmitEvent<Datos>) {
+async function enviar(datos: Datos): Promise<Problem | null> {
     if (!configuracion.value || empresaId.value === null) {
-        return
+        return null
     }
     guardando.value = true
     problemaGuardar.value = null
-    const resultado = await useFel().configurar({ empresa_id: empresaId.value, ...evento.data, version: configuracion.value.version }, claveGuardar)
+    const resultado = await useFel().configurar({ empresa_id: empresaId.value, ...datos, version: configuracion.value.version }, claveGuardar)
     guardando.value = false
     if (!resultado.ok) {
         const errores = erroresDeFormulario(resultado.problema).filter(e => e.name === 'proveedor' || e.name === 'ambiente')
         if (errores.length) {
             formulario.value?.setErrors(errores)
-            return
+            return resultado.problema
         }
         problemaGuardar.value = problemaFelLegible(resultado.problema)
-        return
+        return problemaGuardar.value
     }
     configuracion.value = resultado.data
     reiniciarFormulario(resultado.data)
-    toast.add({ title: 'FEL guardada', description: `${MODOS_FEL[resultado.data.modo].etiqueta} · ${etiquetaProveedor(resultado.data.proveedor, catalogo.value)} · ${AMBIENTES_FEL[resultado.data.ambiente]}`, icon: 'i-lucide-shield-check', color: 'success' })
+    return null
+}
+
+/** Isla dinámica: cambios sin guardar, Guardar y Descartar (Enter en un campo también guarda). */
+const control = useCambiosFormulario<Datos>({
+    formulario: () => formulario.value,
+    cantidad: () => (configuracion.value && puede('fel.configurar')
+        ? [estado.proveedor !== configuracion.value.proveedor, estado.ambiente !== configuracion.value.ambiente, estado.modo !== configuracion.value.modo].filter(Boolean).length
+        : 0),
+    enviar,
+    descartar: () => configuracion.value && reiniciarFormulario(configuracion.value),
+    vigilar: () => estado,
+})
+
+function guardar(_evento: FormSubmitEvent<Datos>) {
+    void control.guardar()
 }
 
 /* Credenciales por ambiente. */
@@ -590,30 +602,6 @@ onMounted(() => {
                     @hecho="alCambiarContingencia"
                 />
             </template>
-        </template>
-
-        <template
-            v-if="configuracion && puede('fel.configurar')"
-            #pie
-        >
-            <span class="me-auto text-sm text-muted">Cada empresa tiene su NIT, sus cuentas y su libro. Nada se mezcla entre empresas.</span>
-            <UButton
-                label="Descartar"
-                color="neutral"
-                variant="ghost"
-                :disabled="!cambios || guardando"
-                @click="reiniciarFormulario(configuracion)"
-            />
-            <UButton
-                type="submit"
-                :form="idFormulario"
-                label="Guardar"
-                icon="i-lucide-check"
-                :loading="guardando"
-                :disabled="!cambios"
-                class="glow-brand"
-                data-prueba="fel-guardar"
-            />
         </template>
     </ConfiguracionMarco>
 </template>

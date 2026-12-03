@@ -6,7 +6,6 @@ const { puede, destinoPermitido } = usePermisos()
 definePageMeta({ permiso: 'clientes.editar' })
 
 const route = useRoute()
-const toast = useToast()
 
 const clienteId = computed(() => Number(route.params.id))
 const cliente = shallowRef<Cliente | null>(null)
@@ -36,9 +35,14 @@ async function cargar() {
     }
 }
 
-async function alGuardar(actualizado: Cliente) {
-    toast.add({ title: 'Cambios guardados', description: actualizado.nombre, color: 'success', icon: 'i-lucide-circle-check' })
-    await navigateTo(destinoPermitido(`/clientes/${actualizado.id}`))
+/**
+ * Guardado desde la isla dinámica (PM, 3 dic 2026): la pantalla se queda en la edición con lo
+ * guardado (el formulario se vuelve a montar con la versión nueva) y la isla dice «Guardado» con
+ * «Deshacer». Volver a la ficha es con las migas.
+ */
+function alGuardar(actualizado: Cliente) {
+    cliente.value = actualizado
+    generacion.value++
 }
 
 onMounted(cargar)
@@ -68,6 +72,7 @@ onMounted(cargar)
             v-else-if="cliente"
             :key="generacion"
             :cliente="cliente"
+            :al-deshacer="alGuardar"
             @guardado="alGuardar"
             @cancelar="navigateTo(destinoPermitido(`/clientes/${clienteId}`))"
             @recargar="cargar"

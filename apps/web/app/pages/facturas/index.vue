@@ -236,13 +236,27 @@ function abrirGenerar() {
     generarAbierto.value = true
 }
 
-function generarDelMes() {
-    return useFacturas().generar(claveGenerar)
-}
-
-function alGenerar(datos: ResultadoGeneracion) {
-    toast.add({ title: 'Facturas generadas', description: [`${datos.generadas} nuevas`, `${datos.omitidas} ya existían`, datos.errores ? `${datos.errores} con error` : null, datos.bloqueados ? `${datos.bloqueados} detenidas por el bloqueo del libro` : null].filter(Boolean).join(' · '), icon: 'i-lucide-zap', color: 'success' })
-    void lista.recargar()
+/**
+ * La corrida va en la isla dinámica como proceso largo (PM, 3 dic 2026): sigue visible al cambiar
+ * de pantalla y termina con «Listo · N facturas emitidas · Ver facturas». La API no da el avance
+ * (`POST /facturas/generar` responde al terminar): la barra es indeterminada («Generando
+ * facturas…»). Un error queda en la isla con «Reintentar» (misma `Idempotency-Key`).
+ */
+function generarDelMes(): Promise<Resultado<null>> {
+    const clave = claveGenerar
+    iniciarProcesoIsla({
+        texto: 'Generando facturas…',
+        tarea: () => useFacturas().generar(clave),
+        resultado: datos => [
+            `Listo · ${datos.generadas} ${datos.generadas === 1 ? 'factura emitida' : 'facturas emitidas'}`,
+            datos.omitidas ? `${datos.omitidas} ya existían` : null,
+            datos.errores ? `${datos.errores} con error` : null,
+            datos.bloqueados ? `${datos.bloqueados} detenidas por el bloqueo del libro` : null,
+        ].filter(Boolean).join(' · '),
+        ver: { etiqueta: 'Ver facturas', to: '/facturas' },
+        alTerminar: () => void lista.recargar(),
+    })
+    return Promise.resolve({ ok: true, data: null })
 }
 
 const hayFiltros = computed(() => pestana.value !== 'todas' || sat.value !== TODOS || estado.value !== TODOS || clienteId.value !== 0 || servicioId.value !== TODOS || periodo.value !== TODOS)
@@ -396,7 +410,6 @@ onMounted(async () => {
                 icono="i-lucide-zap"
                 color="primary"
                 :ejecutar="generarDelMes"
-                @hecho="alGenerar"
             />
 
             <div class="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]">
