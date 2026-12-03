@@ -50,6 +50,8 @@ export const PERMISOS = {
     'servicios.retirar': 'Retirar servicios',
     'servicios.eliminar':
         'Eliminar un servicio que nunca se usó (sin facturas, pagos, sesiones ni otro historial); solo admin',
+    'servicios.fijar_clave_importada':
+        'Escribir en un servicio importado la clave PPPoE leída del /ppp secret de su router (sin desconectar); solo admin',
     'servicios.sincronizar_router':
         'Sincronizar ya un servicio con su MikroTik (cola, address-list, lease y ARP) y ver qué se corrigió',
     'servicios.activar_instalacion':
@@ -129,6 +131,14 @@ export const PERMISOS = {
     'olts.crear': 'Registrar OLT',
     'olts.editar': 'Editar OLT y sus puertos PON',
     'olts.eliminar': 'Eliminar una OLT sin VLAN asignadas',
+    // puntos de acceso inalámbricos (`contratos/antenas.md`); se ven con red_acceso.ver
+    'antenas.crear': 'Registrar antenas (AP o sectores) con su rango de IP opcional',
+    'antenas.editar': 'Editar antenas y su rango de IP',
+    'antenas.desactivar': 'Desactivar una antena (deja de ofrecerse a servicios nuevos)',
+    'antenas.activar': 'Volver a activar una antena desactivada',
+    'antenas.eliminar': 'Eliminar una antena que nunca tuvo servicios',
+    'puntos_acceso.mover_router':
+        'Mover una antena o puerto PON a otro router con todos sus clientes (job con historial)',
     'vlans.crear': 'Crear VLAN administradas por Argos en un router',
     'vlans.editar': 'Editar VLAN de un router',
     'vlans.eliminar': 'Eliminar VLAN sin servidor PPPoE',
@@ -348,6 +358,13 @@ export const PERMISOS = {
         'Configurar el conector con Horus Flow (URL, código de conexión, webhooks, enlace de conexión); solo admin',
     'horus.probar': 'Probar la conexión con Horus Flow con la configuración guardada',
     'horus.abrir': 'Abrir un cliente, servicio o router en Horus Flow sin volver a iniciar sesión',
+
+    // Importar desde otro sistema por API (A6, `contratos/importar-otros.md` §6); solo admin
+    'importacion.ver_conexiones':
+        'Ver las conexiones a la API de otro sistema para importar (WispHub), sin la clave; solo admin',
+    'importacion.guardar_conexion':
+        'Guardar la URL y la clave de API de otro sistema (WispHub) para importar; solo admin',
+    'importacion.probar_conexion': 'Probar la conexión guardada con la API de otro sistema; solo admin',
 
     // SmartOLT (varias instancias, compartidas solo con alcance global) y ACS por separado
     // (`contratos/equipos-olt-acs.md` §5.2)
@@ -820,6 +837,12 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'olts.crear',
             'olts.editar',
             'olts.eliminar',
+            'antenas.crear',
+            'antenas.editar',
+            'antenas.desactivar',
+            'antenas.activar',
+            'antenas.eliminar',
+            'puntos_acceso.mover_router',
             'vlans.crear',
             'vlans.editar',
             'vlans.eliminar',

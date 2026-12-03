@@ -19,6 +19,7 @@ import BorrarIdentidadesCliente, {
     clientesConIdentidadVencida,
 } from '#core/actions/borrar_identidades_cliente'
 import { correrJobCron } from '#monitoreo/crons/corridas'
+import { procesarMovimientosPuntos } from '#network/red_acceso/cola_movimientos'
 
 /**
  * Crons del núcleo (A1) con BullMQ. Los atiende `node ace eventos:relay` (proceso de A1 que ya
@@ -31,6 +32,7 @@ import { correrJobCron } from '#monitoreo/crons/corridas'
  * | `identidades_vencidas` | 24 h | Contrato Iris 0.10.0 §3.4.3 (A41): borra la identidad (fotos y documento) de los clientes retirados hace más de 12 meses (`clientes.borrar_identidades`) |
  * | `promociones_velocidad` | 1 min | Decisión del PM 18: cierra los tramos de promociones de velocidad con `fin ≤ ahora` y abre el tramo de ahora de cada asignación vigente que aún no se abrió (clave única `promocion + servicio + inicio`) |
  * | `fallas_generales` | 1 min | Decisión del PM 31: abre, amplía y cierra incidentes de falla general (`incidentes_red.evaluar`) |
+ * | `puntos_acceso_movimientos` | 30 s (y al aceptar uno) | `contratos/antenas.md` §8: mueve a su router nuevo los servicios pendientes de cada movimiento de punto de acceso en curso (`puntos_acceso.mover_servicio`, uno por servicio, lock por punto) y cierra el movimiento (`puntos_acceso.cerrar_movimiento`) |
  * | `iris_canjes_sin_uso` | 5 min | Contrato Iris 0.6.3: confirma el canje del conector Iris cuyo `atk_` ya se usó y revoca (desconectando el conector) el que lleva 24 h sin uso. Solo llama a `iris.vencer_canje` si hay algo que hacer |
  *
  * Lock: el worker tiene concurrencia 1 y el job toma un advisory lock de Postgres
@@ -46,6 +48,7 @@ export const CRONS_CORE = {
     planes_temporales: 60_000,
     promociones_velocidad: 60_000,
     fallas_generales: 60_000,
+    puntos_acceso_movimientos: 30_000,
     iris_canjes_sin_uso: 5 * 60_000,
     reservas_ip_vencidas: 60 * 60_000,
     identidades_vencidas: 24 * 60 * 60_000,
@@ -264,6 +267,9 @@ export async function ejecutarCronCore(nombre: string, ahora: Date = new Date())
             return conLock(nombre, () => procesarReservasIpVencidas(ahora))
         case 'identidades_vencidas':
             return conLock(nombre, () => procesarIdentidadesVencidas(ahora))
+        case 'puntos_acceso_movimientos':
+            // el lock fino es por punto de acceso (`procesarMovimiento`); este evita dos barridos a la vez
+            return conLock(nombre, () => procesarMovimientosPuntos())
         default:
             throw new Error(`Cron del núcleo desconocido: ${nombre}`)
     }

@@ -87,6 +87,11 @@ export interface ServicioVista {
     ipv6_duid: string | null
     /** servidor PPPoE del router (`contratos/red-acceso.md` §3); null fuera de PPPoE o sin servidores */
     servidor_pppoe_id: number | null
+    /** punto de acceso: puerto PON o antena (`contratos/antenas.md`); null sin punto */
+    punto_acceso_id: number | null
+    punto_acceso: { id: number; tipo: 'pon' | 'antena'; nombre: string } | null
+    /** cambió de router y el nuevo no tenía IP pública libre: pendiente de decidir (decisión del PM, 3 dic) */
+    ip_publica_pendiente_desde: string | null
     /** `local-address` del PPPoE: gateway de la red de su IPv4 o de su servidor (calculado, §2) */
     local_address: string | null
     /** true = la red no tiene gateway: el local-address es su primera IP utilizable */
@@ -188,6 +193,11 @@ function columnas(cliente: QueryClientContract) {
         's.ipv6_modo',
         's.ipv6_duid',
         's.servidor_pppoe_id',
+        's.punto_acceso_id',
+        cliente.raw(
+            `(SELECT json_build_object('id', pa.id, 'tipo', pa.tipo, 'nombre', COALESCE(pa.nombre, o_pa.nombre || ' · ' || pa.identificador)) FROM network.puntos_acceso pa LEFT JOIN network.olts o_pa ON o_pa.id = pa.olt_id WHERE pa.id = s.punto_acceso_id) AS punto_acceso`,
+        ),
+        's.ip_publica_pendiente_desde',
         cliente.raw(`${sqlLocalAddress('s')} AS local_address`),
         cliente.raw(`${sqlLocalAddressDerivado('s')} AS local_address_derivado`),
         // nombres para pantallas sin permiso de ver routers, planes o zonas
@@ -242,6 +252,8 @@ export interface FiltrosServicios extends OpcionesPaginacion {
     cliente_id?: number
     router_id?: number
     plan_id?: number
+    /** puerto PON o antena del servicio (`contratos/antenas.md`) */
+    punto_acceso_id?: number
     estado?: EstadoServicioConPendiente
     tipo_conexion?: TipoConexion
     /** zona del cliente del servicio */
@@ -274,6 +286,7 @@ export async function listarServicios(
     if (filtros.cliente_id) consulta.where('s.cliente_id', filtros.cliente_id)
     if (filtros.router_id) consulta.where('s.router_id', filtros.router_id)
     if (filtros.plan_id) consulta.where('s.plan_id', filtros.plan_id)
+    if (filtros.punto_acceso_id) consulta.where('s.punto_acceso_id', filtros.punto_acceso_id)
     if (filtros.estado) consulta.where('s.estado', filtros.estado)
     if (filtros.excluir_retirados) consulta.whereNot('s.estado', 'retirado')
     if (filtros.tipo_conexion) consulta.where('s.tipo_conexion', filtros.tipo_conexion)

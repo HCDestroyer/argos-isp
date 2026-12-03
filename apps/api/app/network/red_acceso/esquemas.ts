@@ -12,6 +12,8 @@ import {
     texto,
 } from '#shared/openapi/esquemas'
 
+import { OcupacionPool } from '#network/esquemas'
+
 /** Esquemas de respuesta de la red de acceso (`contratos/red-acceso.md` §4). */
 
 const estado = {
@@ -50,22 +52,30 @@ export const Olt = definirEsquema(
 
 export const Vlan = definirEsquema(
     'Vlan',
-    objeto({
-        id,
-        router_id: id,
-        empresa_id: empresa,
-        interfaz_padre: texto,
-        vlan_id: { ...entero, minimum: 1, maximum: 4094 },
-        nombre: { ...texto, description: 'name de la interfaz VLAN en RouterOS' },
-        puerto_pon_id: nulable(id),
-        puerto_pon: nulable(objeto({ id, identificador: texto, olt_id: id, olt_nombre: texto })),
-        mtu: nulable(entero),
-        estado,
-        ros_id: { ...nulable(texto), description: '.id en RouterOS' },
-        comment: { ...nulable(texto), description: 'argosisp:vlan:<id> si es administrada' },
-        descripcion: nulable(texto),
-        ...auditable,
-    }),
+    objeto(
+        {
+            id,
+            router_id: id,
+            empresa_id: empresa,
+            interfaz_padre: texto,
+            vlan_id: { ...entero, minimum: 1, maximum: 4094 },
+            nombre: { ...texto, description: 'name de la interfaz VLAN en RouterOS' },
+            puerto_pon_id: nulable(id),
+            puerto_pon: nulable(objeto({ id, identificador: texto, olt_id: id, olt_nombre: texto })),
+            punto_acceso_id: {
+                ...nulable(id),
+                description: 'Punto de acceso del que cuelga: puerto PON o antena',
+            },
+            punto_acceso: nulable(objeto({ id, tipo: enumerado(['pon', 'antena']), nombre: texto })),
+            mtu: nulable(entero),
+            estado,
+            ros_id: { ...nulable(texto), description: '.id en RouterOS' },
+            comment: { ...nulable(texto), description: 'argosisp:vlan:<id> si es administrada' },
+            descripcion: nulable(texto),
+            ...auditable,
+        },
+        ['punto_acceso_id', 'punto_acceso'],
+    ),
 )
 
 export const ServidorPppoe = definirEsquema(
@@ -117,18 +127,142 @@ export const ServidorPppoe = definirEsquema(
     }),
 )
 
+/*
+| Puntos de acceso (`contratos/antenas.md`)
+*/
+
+const ocupacion = OcupacionPool
+
+export const DatosAntena = definirEsquema(
+    'DatosAntena',
+    objeto({
+        tipo_antena: enumerado(['sectorial', 'ptmp', 'ptp', 'omni']),
+        marca: nulable(texto),
+        modelo: nulable(texto),
+        ip_gestion: { ...nulable(texto), description: 'IP de gestión (sin credenciales: nunca se guardan)' },
+        frecuencia_mhz: nulable(entero),
+        ancho_canal_mhz: nulable(entero),
+        ssid: nulable(texto),
+        coordenadas: { ...nulable(texto), description: '"lat,lng"' },
+        azimut_grados: nulable(entero),
+        altura_m: { ...nulable(entero), description: 'Altura en metros (entera)' },
+    }),
+)
+
+export const PuntoAcceso = definirEsquema(
+    'PuntoAcceso',
+    objeto({
+        id,
+        tipo: { ...enumerado(['pon', 'antena']), description: 'pon: puerto de una OLT; antena: AP o sector' },
+        etiqueta: { ...texto, description: 'Para mostrar: el nombre de la antena u «OLT · 0/1/3»' },
+        nombre: nulable(texto),
+        olt_id: nulable(id),
+        olt_nombre: nulable(texto),
+        identificador: nulable(texto),
+        router_id: {
+            ...nulable(id),
+            description: 'Obligatorio en antena; en PON, opcional (necesario para tener rango)',
+        },
+        router_nombre: nulable(texto),
+        empresa_id: empresa,
+        zona_id: { ...nulable(id), description: 'Solo un área geográfica: nunca lleva rango' },
+        zona_nombre: nulable(texto),
+        activo: booleano,
+        descripcion: nulable(texto),
+        origen: { ...texto, description: 'argos o el sistema dueño del dato' },
+        id_externo: nulable(texto),
+        solo_lectura: {
+            ...booleano,
+            description: 'El dueño es otro sistema: en Argos no se edita (contratos/antenas.md §5)',
+        },
+        antena: nulable(DatosAntena),
+        redes_ipv4: {
+            ...lista(objeto({ id, cidr: texto, ocupacion })),
+            description: 'Rango del punto: redes IPv4 reservadas para él (vacío = sin rango, bridge)',
+        },
+        ocupacion: { ...nulable(ocupacion), description: 'Ocupación sumada del rango; null sin rango' },
+        vlans: lista(objeto({ id, router_id: id, nombre: texto, vlan_id: entero })),
+        servicios: { ...entero, description: 'Servicios no retirados que cuelgan del punto' },
+        movimiento_en_curso_id: { ...nulable(id), description: 'Movimiento a otro router en curso' },
+        ...auditable,
+    }),
+)
+
+const resultadoServicio = enumerado(['pendiente', 'movido', 'fallido'])
+
+export const MovimientoPuntoAcceso = definirEsquema(
+    'MovimientoPuntoAcceso',
+    objeto({
+        id,
+        punto_acceso_id: id,
+        de_router_id: nulable(id),
+        a_router_id: id,
+        rango: {
+            type: 'object',
+            description: '{ modo: red | automatico | mover_red | sin_rango, red_ids[] }',
+        },
+        motivo: texto,
+        estado: enumerado(['en_curso', 'terminado', 'con_fallos']),
+        total: entero,
+        movidos: entero,
+        fallidos: entero,
+        pendientes: entero,
+        ip_publica_pendiente: {
+            ...entero,
+            description: 'Servicios que quedaron con la IP pública pendiente',
+        },
+        limpieza_pendiente: {
+            ...lista(id),
+            description: 'Routers anteriores que no respondieron: routeros los limpia al volver',
+        },
+        servicios: lista(
+            objeto({
+                servicio_id: id,
+                de_router_id: nulable(id),
+                resultado: resultadoServicio,
+                motivo: nulable(texto),
+                ip_publica_pendiente: booleano,
+            }),
+        ),
+        iniciado_por: nulable(id),
+        created_at: instante,
+        terminado_en: nulable(instante),
+    }),
+)
+
+export const TramoRouterPunto = definirEsquema(
+    'TramoRouterPunto',
+    objeto({
+        id,
+        router_id: nulable(id),
+        router_nombre: nulable(texto),
+        desde: instante,
+        hasta: nulable(instante),
+        movido_por: nulable(id),
+        motivo: nulable(texto),
+        movimiento_id: nulable(id),
+    }),
+)
+
 export const RedAccesoRouter = definirEsquema(
     'RedAccesoRouter',
-    objeto({
-        router_id: id,
-        vlans: lista(Vlan),
-        servidores_pppoe: lista(ServidorPppoe),
-        olts: lista(objeto({ id, nombre: texto, puertos: lista(objeto({ id, identificador: texto })) })),
-        servicios_sin_servidor: {
-            ...entero,
-            description: 'Servicios PPPoE del router sin servidor asignado',
+    objeto(
+        {
+            router_id: id,
+            vlans: lista(Vlan),
+            servidores_pppoe: lista(ServidorPppoe),
+            olts: lista(objeto({ id, nombre: texto, puertos: lista(objeto({ id, identificador: texto })) })),
+            antenas: {
+                ...lista(PuntoAcceso),
+                description: 'Antenas del router (puntos de acceso inalámbricos)',
+            },
+            servicios_sin_servidor: {
+                ...entero,
+                description: 'Servicios PPPoE del router sin servidor asignado',
+            },
         },
-    }),
+        ['antenas'],
+    ),
 )
 
 const marca = objeto({

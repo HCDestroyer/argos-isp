@@ -8,6 +8,7 @@ import { Problema, ValidacionFallida } from '#shared/errores'
 import { normalizarNitCui } from '#core/nit_cui'
 import { plantillaPorDefecto } from '#core/plantilla_por_defecto'
 import CrearServicio, { type EntradaCrearServicio } from '#core/actions/crear_servicio'
+import FijarClaveImportada from '#core/actions/fijar_clave_importada'
 import FijarFacturarDesde from '#importacion/actions/fijar_facturar_desde'
 import { saldoAnticipos } from '#billing/cobros'
 import { saldoCliente, saldoClientePorEmpresa } from '#ledger/consultas'
@@ -33,6 +34,8 @@ import { conteoVacio, type ReporteImportacion } from '#importacion/reporte'
 import { idsExternosDe, type EntidadExterna, type IdsExternos } from '#importacion/ids_externos'
 import { cargaFinancieraA3, type CargaFinanciera } from '#importacion/carga_financiera'
 import { archivarYCuadrar, claveResultado, type ResultadoEntidad } from '#importacion/archivo'
+import { claveSecret, lectorSecretosRouterOS, type LectorSecretosPpp } from '#importacion/secretos_router'
+import { descifrar } from '#shared/cifrado'
 
 /**
  * Núcleo del importador, igual para todos los orígenes (Mikrowisp, SmartISP, CSV): recibe la
@@ -102,6 +105,34 @@ export interface OpcionesImportacion {
      * pueden excluir). El volcado original queda como respaldo.
      */
     excluirTablas?: string[]
+    /**
+     * Lector del `/ppp secret` de los routers ya agregados a ArgosIsp, para completar las claves
+     * PPPoE que el origen no dio en claro (`contratos/importar-otros.md` §5). Por defecto, la API
+     * REST de cada router; null = no leer (todas quedan sin clave utilizable).
+     */
+    secretosPpp?: LectorSecretosPpp | null
+    /**
+     * Importación real aunque algún router con claves pendientes no esté agregado o no responda:
+     * esos servicios entran con una clave nueva (`--aceptar-claves-nuevas`). Sin ella la corrida real
+     * falla antes de crear nada (`ClavesPendientes`); en seco solo avisa.
+     */
+    aceptarClavesNuevas?: boolean
+}
+
+/**
+ * Flujo del PM (`contratos/importar-otros.md` §5): primero se agrega el router a ArgosIsp (túnel y
+ * API REST), luego se importa. Si quedan claves sin completar en routers no agregados o que no
+ * responden, la corrida real se detiene salvo `aceptarClavesNuevas`.
+ */
+export class ClavesPendientes extends Error {
+    constructor(readonly routers: ReporteImportacion['claves_routers']) {
+        super(
+            'Hay servicios PPPoE sin clave utilizable en routers que no están agregados a ArgosIsp o no responden: ' +
+                routers.map((r) => `${r.nombre} (${r.sin_clave})`).join(', ') +
+                '. Agregue esos routers (túnel WireGuard y API REST) y vuelva a correr la importación, ' +
+                'o use --aceptar-claves-nuevas para que ArgosIsp genere claves nuevas (se llevan por el ACS o en visita).',
+        )
+    }
 }
 
 export const PENDIENTE = [
@@ -282,6 +313,10 @@ class Importador {
     /** sistema de origen: prefijo de las claves externas */
     readonly sistema: string
     readonly #routers = new Map<string, number>()
+    /** routers del origen creados por esta corrida: no estaban agregados a ArgosIsp */
+    readonly #routersCreados = new Set<string>()
+    /** router del origen → claves de su `/ppp secret` (solo los que se pudieron leer) */
+    readonly #secretos = new Map<string, Map<string, string>>()
     readonly #planes = new Map<string, number>()
     readonly #clientes = new Map<string, number>()
     readonly #zonas = new Map<string, number>()
@@ -393,6 +428,7 @@ class Importador {
                 promesas: conteoVacio(fuente.promesas.length),
             },
             notas_origen: fuente.notas ?? [],
+            claves_routers: [],
             dinero: {
                 origen: { facturado: '0.00', cobrado: '0.00', pendiente: '0.00', pagos: '0.00' },
                 argosisp: {
@@ -422,6 +458,9 @@ class Importador {
                 cuadra: true,
             },
             diferencias: {
+                claves_nuevas: [],
+                claves_fijadas: [],
+                claves_por_fijar: [],
                 routers_sin_credenciales: [],
                 clientes_nit_duplicado: [],
                 servicios_sin_plan: [],
@@ -468,6 +507,7 @@ class Importador {
 
     async ejecutar() {
         await this.routers()
+        await this.clavesDeRouters()
         await this.redes()
         await this.planes()
         await this.zonas()
@@ -638,6 +678,7 @@ class Importador {
             )
             if (creado) {
                 this.#routers.set(r.id, creado.id)
+                this.#routersCreados.add(r.id)
                 await this.ids.registrar('router', r.id, creado.id)
                 conteo.creados++
                 this.#marcar('routers', r.id, {
@@ -1008,6 +1049,7 @@ class Importador {
                         })
                     }
                     conteo.existentes++
+                    if (s.clave_pendiente) await this.#revisarClaveExistente(s, Number(existente.id))
                     this.#servicios.set(s.id, Number(existente.id))
                     this.#empresaServicio.set(Number(existente.id), Number(existente.empresa_id))
                     if (s.ip) ipTomada.set(s.ip, s.id)
@@ -1056,10 +1098,29 @@ class Importador {
             // el servicio ya existe en el origen: conserva su tipo aunque difiera del router
             // (`contratos/tipo-conexion-router.md`; los routers importados quedan `pppoe` por defecto)
             entrada.conservarTipo = true
+            let claveNueva: ReporteImportacion['diferencias']['claves_nuevas'][number] | null = null
             if (s.tipo_conexion === 'pppoe') {
                 entrada.tipo_conexion = 'pppoe'
                 entrada.user_ppp = s.user_ppp!
                 entrada.pass_ppp = s.pass_ppp ?? undefined
+                if (s.clave_pendiente) {
+                    const delRouter = this.#claveDelRouter(s)
+                    if (delRouter) entrada.pass_ppp = delRouter
+                    else {
+                        const router = this.reporte.claves_routers.find(
+                            (r) => r.router_origen === s.router_id,
+                        )
+                        claveNueva = {
+                            servicio_origen: s.id,
+                            router_origen: s.router_id,
+                            user_ppp: s.user_ppp!,
+                            motivo:
+                                router?.estado === 'listo'
+                                    ? 'el router no tiene su /ppp secret: ArgosIsp genera una clave nueva'
+                                    : 'el router no está agregado o no respondió: ArgosIsp genera una clave nueva',
+                        }
+                    }
+                }
             } else {
                 // contratos/routeros.md: sin credenciales PPP; el dispatcher de A2 crea cola, lease y amarre.
                 entrada.tipo_conexion = s.tipo_conexion
@@ -1080,6 +1141,7 @@ class Importador {
                 entidad_tipo: 'servicio',
                 entidad_id: creado.id,
             })
+            if (claveNueva) d.claves_nuevas.push(claveNueva)
             this.#servicios.set(s.id, creado.id)
             this.#empresaServicio.set(creado.id, this.empresa.id)
             if (this.#plantilla !== null) this.#creadosConPlantilla.set(creado.id, s.id)
@@ -1090,6 +1152,107 @@ class Importador {
 
         for (const dup of d.ips_duplicadas) {
             dup.importado_origen = dup.servicios_origen.find((id) => ipTomada.get(dup.ip) === id) ?? null
+        }
+    }
+
+    /**
+     * Claves PPPoE pendientes por router (`contratos/importar-otros.md` §5): lee el `/ppp secret` de
+     * cada router ya agregado a ArgosIsp que tenga servicios con la clave pendiente. Un router creado
+     * por esta corrida no está agregado (sin túnel ni API). Nunca cambia el modo del router.
+     */
+    async clavesDeRouters() {
+        const pendientes = new Map<string, ServicioOrigen[]>()
+        for (const s of this.fuente.servicios) {
+            if (!s.clave_pendiente || s.tipo_conexion !== 'pppoe' || s.estado === 'retirado') continue
+            const lista = pendientes.get(s.router_id) ?? []
+            lista.push(s)
+            pendientes.set(s.router_id, lista)
+        }
+        const lector =
+            this.opciones.secretosPpp === undefined ? lectorSecretosRouterOS : this.opciones.secretosPpp
+        for (const [routerOrigen, servicios] of [...pendientes].sort(([a], [b]) => a.localeCompare(b))) {
+            const routerId = this.#routers.get(routerOrigen) ?? null
+            const nombre = this.fuente.routers.find((r) => r.id === routerOrigen)?.nombre ?? routerOrigen
+            const fila: ReporteImportacion['claves_routers'][number] = {
+                router_origen: routerOrigen,
+                router_id: routerId,
+                nombre,
+                estado: 'no_agregado',
+                motivo: null,
+                servicios: servicios.length,
+                del_router: 0,
+                sin_clave: servicios.length,
+            }
+            if (routerId !== null && !this.#routersCreados.has(routerOrigen)) {
+                const leido = lector
+                    ? await lector.leer(routerId, this.trx)
+                    : ({
+                          ok: false,
+                          estado: 'sin_credenciales',
+                          motivo: 'lectura de routers apagada',
+                      } as const)
+                if (leido.ok) {
+                    fila.estado = 'listo'
+                    this.#secretos.set(routerOrigen, leido.secretos)
+                    fila.del_router = servicios.filter((s) =>
+                        leido.secretos.has(claveSecret(s.user_ppp!)),
+                    ).length
+                    fila.sin_clave = servicios.length - fila.del_router
+                } else {
+                    fila.estado = leido.estado
+                    fila.motivo = leido.motivo
+                }
+            }
+            this.reporte.claves_routers.push(fila)
+        }
+        const bloqueados = this.reporte.claves_routers.filter((r) => r.estado !== 'listo' && r.sin_clave > 0)
+        if (bloqueados.length > 0 && !this.opciones.dryRun && !this.opciones.aceptarClavesNuevas) {
+            throw new ClavesPendientes(bloqueados)
+        }
+    }
+
+    /**
+     * Clave de un servicio con la clave pendiente: la del `/ppp secret` de su router o null (ArgosIsp
+     * genera una nueva y queda en `claves_nuevas`).
+     */
+    #claveDelRouter(s: ServicioOrigen): string | null {
+        return this.#secretos.get(s.router_id)?.get(claveSecret(s.user_ppp ?? '')) ?? null
+    }
+
+    /**
+     * Servicio ya importado con la clave pendiente (se importó antes de agregar su router): si su clave
+     * no es la del `/ppp secret` del router, se escribe con `servicios.fijar_clave_importada` (A1, sin
+     * Disconnect: es la clave que ya usa el CPE) y queda en `claves_fijadas`. Si la acción la rechaza
+     * (p. ej. 409 `clave_cambiada_a_mano`: alguien la cambió en ArgosIsp después de importar), queda en
+     * `claves_por_fijar` con el motivo y nunca se pisa.
+     */
+    async #revisarClaveExistente(s: ServicioOrigen, servicioId: number) {
+        const delRouter = this.#claveDelRouter(s)
+        if (!delRouter) return
+        const fila = (await this.trx
+            .from('core.servicios')
+            .where('id', servicioId)
+            .select('pass_ppp')
+            .first()) as {
+            pass_ppp: string | null
+        } | null
+        let actual: string | null = null
+        try {
+            actual = fila?.pass_ppp ? descifrar(fila.pass_ppp) : null
+        } catch {
+            actual = null
+        }
+        if (actual === delRouter) return
+        const base = { servicio_origen: s.id, servicio_id: servicioId, router_origen: s.router_id }
+        try {
+            await new FijarClaveImportada().execute(
+                { servicio_id: servicioId, pass_ppp: delRouter, origen: this.opciones.sistema },
+                this.ctx,
+                { trx: this.trx },
+            )
+            this.reporte.diferencias.claves_fijadas.push(base)
+        } catch (error) {
+            this.reporte.diferencias.claves_por_fijar.push({ ...base, motivo: mensajeDe(error) })
         }
     }
 

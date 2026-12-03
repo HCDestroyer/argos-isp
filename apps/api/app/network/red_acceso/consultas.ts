@@ -47,6 +47,9 @@ export interface VlanVista {
     nombre: string
     puerto_pon_id: number | null
     puerto_pon: { id: number; identificador: string; olt_id: number; olt_nombre: string } | null
+    /** punto de acceso del que cuelga: puerto PON o antena (`contratos/antenas.md`); null sin punto */
+    punto_acceso_id: number | null
+    punto_acceso: { id: number; tipo: 'pon' | 'antena'; nombre: string } | null
     mtu: number | null
     estado: EstadoRedAcceso
     ros_id: string | null
@@ -215,6 +218,7 @@ function consultaVlans(cliente: QueryClientContract) {
         .from('network.vlans as v')
         .leftJoin('network.olt_puertos_pon as pp', 'pp.id', 'v.puerto_pon_id')
         .leftJoin('network.olts as o', 'o.id', 'pp.olt_id')
+        .leftJoin('network.puntos_acceso as pa', 'pa.id', 'v.puerto_pon_id')
         .select(
             'v.id',
             'v.router_id',
@@ -222,7 +226,10 @@ function consultaVlans(cliente: QueryClientContract) {
             'v.interfaz_padre',
             'v.vlan_id',
             'v.nombre',
-            'v.puerto_pon_id',
+            'pp.id as puerto_pon_id',
+            'v.puerto_pon_id as punto_acceso_id',
+            'pa.tipo as pa_tipo',
+            'pa.nombre as pa_nombre',
             'pp.identificador as pp_identificador',
             'pp.olt_id as pp_olt_id',
             'o.nombre as pp_olt_nombre',
@@ -236,17 +243,42 @@ function consultaVlans(cliente: QueryClientContract) {
         )
 }
 
-type FilaVlan = Omit<VlanVista, 'puerto_pon' | 'comment'> & {
+type FilaVlan = Omit<VlanVista, 'puerto_pon' | 'comment' | 'punto_acceso'> & {
+    pa_tipo: 'pon' | 'antena' | null
+    pa_nombre: string | null
     pp_identificador: string | null
     pp_olt_id: number | null
     pp_olt_nombre: string | null
 }
 
 function vlanDeFila(f: FilaVlan): VlanVista {
-    const { pp_identificador: identificador, pp_olt_id: oltId, pp_olt_nombre: oltNombre, ...resto } = f
-    const vlan = enteros(resto, ['id', 'router_id', 'empresa_id', 'vlan_id', 'puerto_pon_id', 'mtu'])
+    const {
+        pp_identificador: identificador,
+        pp_olt_id: oltId,
+        pp_olt_nombre: oltNombre,
+        pa_tipo: paTipo,
+        pa_nombre: paNombre,
+        ...resto
+    } = f
+    const vlan = enteros(resto, [
+        'id',
+        'router_id',
+        'empresa_id',
+        'vlan_id',
+        'puerto_pon_id',
+        'punto_acceso_id',
+        'mtu',
+    ])
     return {
         ...vlan,
+        punto_acceso:
+            vlan.punto_acceso_id !== null
+                ? {
+                      id: vlan.punto_acceso_id,
+                      tipo: paTipo!,
+                      nombre: paTipo === 'antena' ? paNombre! : `${oltNombre} · ${identificador}`,
+                  }
+                : null,
         puerto_pon:
             vlan.puerto_pon_id !== null
                 ? {
@@ -271,20 +303,21 @@ export async function verVlan(
 
 export async function listarVlans(
     routerId: number,
-    filtros: { olt_id?: number; puerto_pon_id?: number },
+    filtros: { olt_id?: number; puerto_pon_id?: number; punto_acceso_id?: number },
     empresas: number[] | null,
     cliente: QueryClientContract = db.connection(),
 ): Promise<VlanVista[]> {
     const consulta = consultaVlans(cliente).where('v.router_id', routerId)
     if (filtros.puerto_pon_id) consulta.where('v.puerto_pon_id', filtros.puerto_pon_id)
     if (filtros.olt_id) consulta.where('pp.olt_id', filtros.olt_id)
+    if (filtros.punto_acceso_id) consulta.where('v.puerto_pon_id', filtros.punto_acceso_id)
     filtroEmpresa(consulta, 'v.empresa_id', empresas)
     const filas = (await consulta.orderBy('v.interfaz_padre').orderBy('v.vlan_id')) as FilaVlan[]
     return filas.map(vlanDeFila)
 }
 
 export function vlanParaAuditoria(vlan: VlanVista) {
-    return sinCampos(vlan, ['puerto_pon', 'comment'])
+    return sinCampos(vlan, ['puerto_pon', 'punto_acceso', 'comment'])
 }
 
 /*

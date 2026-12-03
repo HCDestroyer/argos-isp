@@ -388,6 +388,10 @@ export interface CatalogoEventos {
      * `motivo: 'union_routers'` (aditivo, `contratos/routers.md`): `routers.unir` pasó el servicio al
      * router que queda, que es **el mismo equipo**; llega con `campos: ['router']`, las direcciones no
      * cambian y la sesión no se corta (el NAS es el mismo). RouterOS lo aplica como siempre.
+     * `motivo: 'clave_importada'` (aditivo, `contratos/importar-otros.md` §5.2):
+     * `servicios.fijar_clave_importada` escribió en un servicio importado la clave del `/ppp secret`
+     * de su router, **la misma que ya usa el CPE**; llega con `campos: ['credenciales']` y `coa` no
+     * desconecta. RouterOS reescribe el secret como siempre (mismo valor).
      */
     'servicio.config_cambiada': {
         servicio_id: number
@@ -416,9 +420,14 @@ export interface CatalogoEventos {
              * tipo del plan del servicio. Nunca valores: se relee el servicio. Va con `plan` si cambió el plan
              */
             | 'tipo_servicio'
+            /**
+             * cambió el punto de acceso (puerto PON o antena, `contratos/antenas.md` §3). Solo inventario: sin
+             * Disconnect salvo que venga también `ips` (la IP pasó al rango del punto nuevo)
+             */
+            | 'punto_acceso'
         >
         empresa_anterior_id?: number
-        motivo?: 'plan_temporal' | 'union_routers' | 'promocion_velocidad'
+        motivo?: 'plan_temporal' | 'union_routers' | 'promocion_velocidad' | 'clave_importada'
         plan_temporal_id?: number
         /** con `motivo: 'promocion_velocidad'` (decisión del PM 34): la promoción y su tramo */
         promocion_id?: number
@@ -529,16 +538,51 @@ export interface CatalogoEventos {
         routers: number[]
     }
     /**
-     * Cambió la red de acceso (`contratos/red-acceso.md` §5): OLT, puerto PON, VLAN o servidor PPPoE.
-     * `routeros` aplica las VLAN y servidores `administrado`; ignora `adoptado`, OLT y puertos.
+     * Terminó el job de mover un punto de acceso a otro router (`contratos/antenas.md` §8): cuántos
+     * servicios se movieron, fallaron o quedaron con la IP pública pendiente. Lo lee el panel (isla).
+     */
+    'punto_acceso.movido': {
+        movimiento_id: number
+        punto_acceso_id: number
+        tipo: 'pon' | 'antena'
+        empresa_id: number | null
+        de_router_id: number | null
+        a_router_id: number
+        estado: 'terminado' | 'con_fallos'
+        total: number
+        movidos: number
+        fallidos: number
+        ip_publica_pendiente: number
+    }
+    /**
+     * Un servicio con IP pública cambió de router y el router nuevo no tiene IP pública libre (decisión
+     * del PM, 3 dic 2026): el servicio se movió igual y conserva su IP pública anterior hasta que alguien
+     * decida (`core.servicios.ip_publica_pendiente_desde`). Nunca detiene nada. Lo lee el panel y
+     * «Registro de fallos» (advertencia).
+     */
+    'servicio.ip_publica_pendiente': {
+        servicio_id: number
+        empresa_id: number
+        cliente_id: number
+        router_id: number
+        de_router_id: number | null
+        ipv4: string | null
+        motivo: 'sin_ip_publica_libre'
+    }
+    /**
+     * Cambió la red de acceso (`contratos/red-acceso.md` §5): OLT, punto de acceso (puerto PON o
+     * antena), VLAN o servidor PPPoE.
+     * `routeros` aplica las VLAN y servidores `administrado`; ignora `adoptado`, OLT y puntos de acceso.
      * `campos` solo nombres (más `local_address` cuando cambió el gateway de la red del servidor).
      */
     'red_acceso.cambiada': {
         router_id: number | null
         empresa_id: number | null
-        entidad: 'olt' | 'puerto_pon' | 'vlan' | 'servidor_pppoe'
+        /** `puerto_pon` y `antena` son puntos de acceso (`contratos/antenas.md`) */
+        entidad: 'olt' | 'puerto_pon' | 'antena' | 'vlan' | 'servidor_pppoe'
         entidad_id: number
-        accion: 'creada' | 'editada' | 'eliminada' | 'adoptada' | 'tomar_control'
+        /** `movida`: el punto de acceso pasó a otro router (`contratos/antenas.md` §8) */
+        accion: 'creada' | 'editada' | 'eliminada' | 'adoptada' | 'tomar_control' | 'movida'
         estado: 'administrado' | 'adoptado' | null
         campos: string[]
     }
@@ -2362,6 +2406,8 @@ export const EVENTOS = [
     'router.estrategia_cambiada',
     'router.tipo_conexion_cambiado',
     'red_acceso.cambiada',
+    'punto_acceso.movido',
+    'servicio.ip_publica_pendiente',
     'qos.config_cambiada',
     'router.conexion_generada',
     'router.conexion_registrada',
