@@ -23,6 +23,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'servicios.quitar_limite': 'Límite de velocidad quitado',
     'servicios.retirar': 'Servicio retirado',
     'servicios.eliminar': 'Servicio eliminado (sin historial)',
+    'servicios.fijar_clave_importada': 'Clave PPPoE importada desde el router',
     'servicios.activar_instalacion': 'Instalación activada',
     'servicios.sincronizar_router': 'Servicio sincronizado con el router',
     'servicios.desconectar': 'Sesión PPPoE desconectada',
