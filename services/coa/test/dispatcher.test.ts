@@ -114,11 +114,14 @@ describe('decidir (tabla del PM, RouterOS 7.24.5)', () => {
             decidir(config(['credenciales']), servicio({ estado: 'suspendido' }), SUSPENDIDO).accion,
             'disconnect',
         )
-        assert.deepEqual(leerEvento('servicio.config_cambiada', { servicio_id: 7, campos: ['credenciales'] }), {
-            evento: 'servicio.config_cambiada',
-            servicio_id: 7,
-            campos: ['credenciales'],
-        })
+        assert.deepEqual(
+            leerEvento('servicio.config_cambiada', { servicio_id: 7, campos: ['credenciales'] }),
+            {
+                evento: 'servicio.config_cambiada',
+                servicio_id: 7,
+                campos: ['credenciales'],
+            },
+        )
         assert.deepEqual(decidir(config(['plan']), servicio({ estado: 'limitado' }), SUSPENDIDO), {
             accion: 'coa',
             razon: 'cambió el plan',
@@ -155,30 +158,44 @@ describe('decidir (tabla del PM, RouterOS 7.24.5)', () => {
         // Estrategia por capas (control-velocidad.md §7): pcq_plan sin CoA de velocidad; perfil del
         // plan → Disconnect al cambiar de plan; radius_rate_limit sin perfil del plan → CoA.
         assert.equal(
-            decidir(estado('activo', 'limitado'), servicio({ estado: 'limitado', aplicacion: 'pcq_plan' }), SUSPENDIDO)
-                .accion,
+            decidir(
+                estado('activo', 'limitado'),
+                servicio({ estado: 'limitado', aplicacion: 'pcq_plan' }),
+                SUSPENDIDO,
+            ).accion,
             'nada',
         )
         assert.equal(
-            decidir(config(['plan']), servicio({ aplicacion: 'perfil_ppp', grupo: 'plan-3' }), SUSPENDIDO).accion,
+            decidir(config(['plan']), servicio({ aplicacion: 'perfil_ppp', grupo: 'plan-3' }), SUSPENDIDO)
+                .accion,
             'disconnect',
         )
         assert.equal(
-            decidir(config(['plan']), servicio({ aplicacion: 'radius_rate_limit', grupo: null, reuso: 4 }), SUSPENDIDO)
-                .accion,
+            decidir(
+                config(['plan']),
+                servicio({ aplicacion: 'radius_rate_limit', grupo: null, reuso: 4 }),
+                SUSPENDIDO,
+            ).accion,
             'coa',
         )
         // PPPoE con colas simples (bug del PM, 5 nov): la cola estática la reescribe el dispatcher de
         // RouterOS; ni CoA de velocidad (limitar/activar) ni de plan. Suspender sigue siendo CoA.
-        for (const [de, a] of [['activo', 'limitado'], ['limitado', 'activo']] as const) {
+        for (const [de, a] of [
+            ['activo', 'limitado'],
+            ['limitado', 'activo'],
+        ] as const) {
             assert.equal(
-                decidir(estado(de, a), servicio({ estado: a, aplicacion: 'cola_simple', grupo: null }), SUSPENDIDO)
-                    .accion,
+                decidir(
+                    estado(de, a),
+                    servicio({ estado: a, aplicacion: 'cola_simple', grupo: null }),
+                    SUSPENDIDO,
+                ).accion,
                 'nada',
             )
         }
         assert.equal(
-            decidir(config(['plan']), servicio({ aplicacion: 'cola_simple', grupo: null }), SUSPENDIDO).accion,
+            decidir(config(['plan']), servicio({ aplicacion: 'cola_simple', grupo: null }), SUSPENDIDO)
+                .accion,
             'nada',
         )
         assert.equal(
@@ -370,6 +387,137 @@ describe('Dispatcher (NAS simulado por UDP, almacén en memoria)', () => {
         )
         assert.equal(almacen.outbox.length, 1)
         assert.equal(almacen.outbox[0]?.payload.error, 'timeout')
+    })
+
+    /** Dispatcher con la ventana de router caído y el tope del backoff (A1: mover APs de router). */
+    function conVentana(timeoutMs: number, nasCaidoMs: number, esperaMaxMs?: number) {
+        return new Dispatcher({
+            almacen,
+            nas: new ClienteNasUdp(),
+            claveSecretos: CLAVE,
+            suspendido: SUSPENDIDO,
+            puertoNas: nas.puerto,
+            timeoutMs,
+            reintentos: 3,
+            esperaMs: 10,
+            esperaMaxMs,
+            nasCaidoMs,
+            log: silencio,
+        })
+    }
+
+    const desconectarRouter = (id: number, servicioId: number) => ({
+        id,
+        evento: 'servicio.config_cambiada',
+        payload: { servicio_id: servicioId, campos: ['router'] },
+        requestId: `req-${id}`,
+    })
+
+    it('router caído: reintentos acotados, un coa.fallido y luego no se insiste mientras no vuelva', async () => {
+        nas.modo = 'silencio'
+        for (const id of [101, 102, 103]) {
+            almacen.servicios.set(id, servicio({ servicio_id: id }))
+            almacen.sesiones.set(id, [sesion({ id, user_ppp: `cliente-${id}` })])
+        }
+        const d = conVentana(TIMEOUT_CORTO_MS, 60_000)
+        // primer Disconnect: 1 + 3 intentos, el último final, y un coa.fallido
+        const r1 = await d.procesar(desconectarRouter(50, 101))
+        assert.deepEqual(r1.sesiones, [
+            { sesion_id: 101, tipo: 'disconnect', resultado: 'timeout', intentos: 4 },
+        ])
+        assert.equal(nas.recibidos.length, 4)
+        assert.equal(almacen.outbox.length, 1)
+        assert.deepEqual(
+            {
+                tipo: almacen.outbox[0]!.payload.tipo,
+                error: almacen.outbox[0]!.payload.error,
+                nas_ip: almacen.outbox[0]!.payload.nas_ip,
+            },
+            { tipo: 'disconnect', error: 'timeout', nas_ip: '127.0.0.1' },
+        )
+
+        // los siguientes del mismo router: ni un paquete más, ni otro coa.fallido; queda `nas_caido`
+        const r2 = await d.procesar(desconectarRouter(51, 102))
+        const r3 = await d.procesar(desconectarRouter(52, 103))
+        assert.deepEqual(
+            [...r2.sesiones, ...r3.sesiones].map((x) => [x.sesion_id, x.resultado, x.intentos]),
+            [
+                [102, 'nas_caido', 0],
+                [103, 'nas_caido', 0],
+            ],
+        )
+        assert.equal(nas.recibidos.length, 4)
+        assert.equal(almacen.outbox.length, 1)
+        const filas = almacen.red.slice(-2)
+        assert.deepEqual(
+            filas.map((f) => [f.respuesta.resultado, f.respuesta.final, f.ok, f.comando.intento]),
+            [
+                ['nas_caido', true, false, 0],
+                ['nas_caido', true, false, 0],
+            ],
+        )
+        // un evento repetido tampoco vuelve a enviar: la fila `nas_caido` es final
+        const repetido = await d.procesar(desconectarRouter(51, 102))
+        assert.equal(repetido.sesiones[0]?.resultado, 'ya_procesado')
+        assert.equal(nas.recibidos.length, 4)
+    })
+
+    it('router caído: vuelve a intentar si el router dio señales (accounting) o pasó la ventana', async () => {
+        nas.modo = 'silencio'
+        almacen.servicios.set(102, servicio({ servicio_id: 102 }))
+        almacen.sesiones.set(101, [sesion({ id: 101 })])
+        almacen.sesiones.set(102, [sesion({ id: 102, user_ppp: 'cliente-102' })])
+        const d = conVentana(TIMEOUT_CORTO_MS, 60_000)
+        await d.procesar(desconectarRouter(60, 101))
+        assert.equal(nas.recibidos.length, 4)
+        // llegó accounting del router después del fallo: se envía de nuevo y responde
+        almacen.contactos.set(1, new Date(Date.now() + 1))
+        nas.modo = 'ack'
+        const r = await d.procesar(desconectarRouter(61, 102))
+        assert.deepEqual(r.sesiones, [{ sesion_id: 102, tipo: 'disconnect', resultado: 'ack', intentos: 1 }])
+        assert.equal(almacen.outbox.length, 1)
+
+        // sin ventana (0): cada evento intenta (comportamiento anterior)
+        nas.modo = 'silencio'
+        almacen.contactos.clear()
+        const sinVentana = conVentana(TIMEOUT_CORTO_MS, 0)
+        await sinVentana.procesar(desconectarRouter(62, 101))
+        const otra = await sinVentana.procesar(desconectarRouter(63, 102))
+        assert.equal(otra.sesiones[0]?.resultado, 'timeout')
+        assert.equal(almacen.outbox.length, 3)
+    })
+
+    it('un NAK no abre la ventana: el router respondió', async () => {
+        nas.modo = 'nak'
+        almacen.servicios.set(102, servicio({ servicio_id: 102 }))
+        almacen.sesiones.set(101, [sesion({ id: 101 })])
+        almacen.sesiones.set(102, [sesion({ id: 102, user_ppp: 'cliente-102' })])
+        const d = conVentana(TIMEOUT_CORTO_MS, 60_000)
+        await d.procesar(desconectarRouter(70, 101))
+        const r = await d.procesar(desconectarRouter(71, 102))
+        assert.equal(r.sesiones[0]?.resultado, 'nak')
+        assert.equal(nas.recibidos.length, 2)
+    })
+
+    it('backoff con tope: ninguna espera pasa de esperaMaxMs', async () => {
+        nas.modo = 'silencio'
+        const d = new Dispatcher({
+            almacen,
+            nas: new ClienteNasUdp(),
+            claveSecretos: CLAVE,
+            suspendido: SUSPENDIDO,
+            puertoNas: nas.puerto,
+            timeoutMs: 50,
+            reintentos: 3,
+            // sin tope serían 2 s + 4 s + 8 s
+            esperaMs: 2000,
+            esperaMaxMs: 20,
+            log: silencio,
+        })
+        const inicio = Date.now()
+        const r = await d.procesar(suspender(90))
+        assert.equal(r.sesiones[0]?.intentos, 4)
+        assert.ok(Date.now() - inicio < 1500, `tardó ${Date.now() - inicio} ms`)
     })
 
     it('timeout y luego ACK: un solo envío exitoso, sin coa.fallido', async () => {
