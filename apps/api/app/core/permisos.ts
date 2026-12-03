@@ -50,6 +50,8 @@ export const PERMISOS = {
     'servicios.retirar': 'Retirar servicios',
     'servicios.eliminar':
         'Eliminar un servicio que nunca se usó (sin facturas, pagos, sesiones ni otro historial); solo admin',
+    'servicios.fijar_clave_importada':
+        'Escribir en un servicio importado la clave PPPoE leída del /ppp secret de su router (sin desconectar); solo admin',
     'servicios.sincronizar_router':
         'Sincronizar ya un servicio con su MikroTik (cola, address-list, lease y ARP) y ver qué se corrigió',
     'servicios.activar_instalacion':

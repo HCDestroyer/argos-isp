@@ -8,6 +8,7 @@ import { Problema, ValidacionFallida } from '#shared/errores'
 import { normalizarNitCui } from '#core/nit_cui'
 import { plantillaPorDefecto } from '#core/plantilla_por_defecto'
 import CrearServicio, { type EntradaCrearServicio } from '#core/actions/crear_servicio'
+import FijarClaveImportada from '#core/actions/fijar_clave_importada'
 import FijarFacturarDesde from '#importacion/actions/fijar_facturar_desde'
 import { saldoAnticipos } from '#billing/cobros'
 import { saldoCliente, saldoClientePorEmpresa } from '#ledger/consultas'
@@ -458,6 +459,7 @@ class Importador {
             },
             diferencias: {
                 claves_nuevas: [],
+                claves_fijadas: [],
                 claves_por_fijar: [],
                 routers_sin_credenciales: [],
                 clientes_nit_duplicado: [],
@@ -1218,10 +1220,11 @@ class Importador {
     }
 
     /**
-     * Servicio ya importado con la clave pendiente: si su clave no es la del router, queda en
-     * `claves_por_fijar`.
-     * TODO(A1, `integration/a6.md` 2026-12-03): escribirla con `servicios.fijar_clave_importada`
-     * cuando exista; hoy solo se reporta.
+     * Servicio ya importado con la clave pendiente (se importó antes de agregar su router): si su clave
+     * no es la del `/ppp secret` del router, se escribe con `servicios.fijar_clave_importada` (A1, sin
+     * Disconnect: es la clave que ya usa el CPE) y queda en `claves_fijadas`. Si la acción la rechaza
+     * (p. ej. 409 `clave_cambiada_a_mano`: alguien la cambió en ArgosIsp después de importar), queda en
+     * `claves_por_fijar` con el motivo y nunca se pisa.
      */
     async #revisarClaveExistente(s: ServicioOrigen, servicioId: number) {
         const delRouter = this.#claveDelRouter(s)
@@ -1239,12 +1242,17 @@ class Importador {
         } catch {
             actual = null
         }
-        if (actual !== delRouter) {
-            this.reporte.diferencias.claves_por_fijar.push({
-                servicio_origen: s.id,
-                servicio_id: servicioId,
-                router_origen: s.router_id,
-            })
+        if (actual === delRouter) return
+        const base = { servicio_origen: s.id, servicio_id: servicioId, router_origen: s.router_id }
+        try {
+            await new FijarClaveImportada().execute(
+                { servicio_id: servicioId, pass_ppp: delRouter, origen: this.opciones.sistema },
+                this.ctx,
+                { trx: this.trx },
+            )
+            this.reporte.diferencias.claves_fijadas.push(base)
+        } catch (error) {
+            this.reporte.diferencias.claves_por_fijar.push({ ...base, motivo: mensajeDe(error) })
         }
     }
 
