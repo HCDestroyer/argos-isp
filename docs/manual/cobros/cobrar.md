@@ -17,7 +17,7 @@ Una sola pantalla para buscar al cliente, ver lo que debe, registrar el pago y e
 Se llega desde **Accesos directos → Cobrar**, o con el botón «Cobrar» de **Pagos** y de **Caja**.
 
 ::: tip Atajos de teclado
-**Enter** registra el pago. **Esc** limpia la pantalla (o empieza otro cobro después del recibo).
+**F2** busca otro cliente. Con el foco fuera de un campo, los **números**, el **punto** y **Retroceso** escriben el monto recibido (o el abono), **Tab** pasa al siguiente campo, **Enter** registra el pago y **Esc** limpia la pantalla (o empieza otro cobro después del recibo).
 :::
 
 ## Antes de cobrar en efectivo

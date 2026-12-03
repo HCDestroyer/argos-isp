@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Estados de la isla dinámica</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width: 960px; height: 844px; box-sizing: border-box; padding: 40px 48px; font-family: Inter, system-ui, sans-serif; color: #0F172A; background: #FFFFFF; display: flex; flex-direction: column; gap: 22px">
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <h1 style="margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.015em">Los estados de la isla</h1>
+    <p style="margin: 0; font-size: 15px; color: #475569">Una sola cápsula oscura, abajo y al centro. Cambia de forma según lo que haya pendiente; sin nada pendiente, no existe.</p>
+  </div>
+  <div style="display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px 24px; align-items: center">
+    <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Sin nada pendiente</span><span style="font-size: 13px; color: #64748B">La isla no aparece</span></div>
+    <div style="height: 52px; border: 2px dashed #CBD5E1; border-radius: 999px; display: flex; align-items: center; justify-content: center; color: #64748B; font-size: 13px; width: 260px">(nada)</div>
+
+    <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Cambios sin guardar</span><span style="font-size: 13px; color: #64748B">Formularios y ajustes</span></div>
+    <div style="display: flex; align-items: center; gap: 14px; background: #0F172A; color: #F8FAFC; border-radius: 999px; padding: 8px 8px 8px 20px; width: max-content">
+      <span style="width: 8px; height: 8px; border-radius: 99px; background: #FBBF24" aria-hidden="true"></span>
+      <span style="font-size: 14px; font-weight: 500">2 cambios sin guardar</span>
+      <button style="height: 36px; padding: 0 14px; border: 1px solid #334155; border-radius: 999px; background: transparent; color: #E2E8F0; font: 500 14px Inter, sans-serif">Descartar</button>
+      <button style="height: 36px; padding: 0 18px; border: 0; border-radius: 999px; background: #6366F1; color: #FFFFFF; font: 600 14px Inter, sans-serif">Guardar</button>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Guardando</span><span style="font-size: 13px; color: #64748B">Mientras responde el servidor</span></div>
+    <div style="display: flex; align-items: center; gap: 12px; background: #0F172A; color: #F8FAFC; border-radius: 999px; padding: 0 22px; height: 52px; width: max-content">
+      <span style="width: 14px; height: 14px; border: 2px solid #475569; border-top-color: #A5B4FC; border-radius: 99px" aria-hidden="true"></span>
+      <span style="font-size: 14px; font-weight: 500">Guardando…</span>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Guardado</span><span style="font-size: 13px; color: #64748B">4 segundos con «Deshacer», luego se va</span></div>
+    <div style="display: flex; align-items: center; gap: 12px; background: #0F172A; color: #F8FAFC; border-radius: 999px; padding: 8px 8px 8px 20px; width: max-content">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ADE80" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+      <span style="font-size: 14px; font-weight: 500">Guardado</span>
+      <button style="height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #1E293B; color: #E2E8F0; font: 500 14px Inter, sans-serif">Deshacer</button>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">No se pudo guardar</span><span style="font-size: 13px; color: #64748B">Los cambios se conservan</span></div>
+    <div style="display: flex; align-items: center; gap: 12px; background: #0F172A; color: #F8FAFC; border-radius: 999px; padding: 8px 8px 8px 20px; width: max-content">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F87171" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16h.01"/></svg>
+      <span style="font-size: 14px; font-weight: 500">No se guardó: otro usuario lo cambió</span>
+      <button style="height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #6366F1; color: #FFFFFF; font: 600 14px Inter, sans-serif">Reintentar</button>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Selección</span><span style="font-size: 13px; color: #64748B">Listas con casillas</span></div>
+    <div style="display: flex; align-items: center; gap: 10px; background: #0F172A; color: #F8FAFC; border-radius: 999px; padding: 8px 8px 8px 20px; width: max-content">
+      <span style="font-size: 14px; font-weight: 600">5 seleccionados</span>
+      <button style="height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #1E293B; color: #E2E8F0; font: 500 14px Inter, sans-serif">Enviar aviso</button>
+      <button style="height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #1E293B; color: #FCA5A5; font: 500 14px Inter, sans-serif">Suspender…</button>
+      <button aria-label="Quitar selección" style="width: 36px; height: 36px; border: 1px solid #334155; border-radius: 999px; background: transparent; color: #E2E8F0; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Cobro</span><span style="font-size: 13px; color: #64748B">Facturas marcadas</span></div>
+    <div style="display: flex; align-items: center; gap: 12px; background: #0F172A; color: #F8FAFC; border-radius: 999px; padding: 8px 8px 8px 20px; width: max-content">
+      <span style="font-size: 14px; font-weight: 500">2 facturas · <strong style="font-variant-numeric: tabular-nums">Q 450.00</strong></span>
+      <button style="height: 36px; padding: 0 18px; border: 0; border-radius: 999px; background: #16A34A; color: #FFFFFF; font: 600 14px Inter, sans-serif">Cobrar Q 450.00</button>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">Proceso largo</span><span style="font-size: 13px; color: #64748B">Sigue visible al cambiar de pantalla</span></div>
+    <div style="display: flex; align-items: center; gap: 12px; background: #0F172A; color: #F8FAFC; border-radius: 999px; padding: 0 22px; height: 52px; width: 360px; box-sizing: border-box">
+      <span style="font-size: 14px; font-weight: 500; white-space: nowrap">Generando 120 de 412</span>
+      <div style="flex: 1; height: 6px; background: #334155; border-radius: 99px; overflow: hidden"><div style="width: 29%; height: 100%; background: #22D3EE"></div></div>
+    </div>
+  </div>
+  <p style="margin: 0; font-size: 13px; color: #475569">Si hay dos cosas a la vez (un proceso corriendo y cambios sin guardar), manda lo que pide acción: los cambios; el proceso se reduce a un punto con su avance a la izquierda de la isla.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":960,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

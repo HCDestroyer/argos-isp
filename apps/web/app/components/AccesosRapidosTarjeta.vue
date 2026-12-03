@@ -63,11 +63,11 @@ const personalizando = ref(false)
                     </span>
                     <span class="flex-1 truncate font-medium">{{ seccion.etiqueta }}</span>
                     <span
-                        v-if="numero <= 9"
+                        v-if="numero <= ACCESOS_CON_ATAJO"
                         class="hidden gap-0.5 lg:flex"
                     >
                         <UKbd
-                            value="Alt"
+                            value="alt"
                             size="sm"
                         />
                         <UKbd

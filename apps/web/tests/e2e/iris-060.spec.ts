@@ -156,8 +156,9 @@ test('WhatsApp: la baja de Iris en la ficha, la casilla al editar y el interrupt
     await capturar(page, 'editar-whatsapp')
     // Los NIT de los fixtures son de ejemplo y no pasan el dígito verificador: se guarda como CF.
     await page.getByRole('dialog').getByRole('button', { name: 'Consumidor final', exact: true }).click()
-    await page.getByRole('dialog').getByRole('button', { name: /Guardar/ }).click()
-    await expect(page.getByText('Cambios guardados', { exact: true })).toBeVisible()
+    // Isla dinámica (PM, 3 dic 2026): guardar va en la isla, al final del panel.
+    await page.getByRole('dialog').locator('[data-prueba="isla-guardar"]').click()
+    await expect(page.locator('[data-prueba="isla-dinamica"][data-estado="aviso"]')).toContainText('Guardado')
     await expect(tarjeta.locator('[data-prueba="whatsapp-contacto"]')).toHaveText('Acepta avisos por WhatsApp')
     await expect(tarjeta.locator('[data-prueba="whatsapp-entrega"]')).toHaveText('En cola hacia Iris')
 
