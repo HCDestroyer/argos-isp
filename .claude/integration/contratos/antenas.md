@@ -103,6 +103,7 @@ Se aplica a cualquier cambio de router: editar el router del servicio, cambiar a
   - sale `servicio.ip_publica_pendiente { servicio_id, empresa_id, cliente_id, router_id, de_router_id, ipv4, motivo: 'sin_ip_publica_libre' }`, una vez por marca;
   - aparece en «Registro de fallos» como **advertencia** (origen `red`);
   - `warnings[]` lleva `ip_publica_pendiente` mientras siga marcado, y el resumen del movimiento lo cuenta en `ip_publica_pendiente`;
+  - el panel los cuenta en `GET /servicios/ip-publica-pendiente/resumen` (`total`, `desde`, `por_router[]`) y los lista con `GET /servicios?ip_publica_pendiente=true` (Red › Direcciones IP, respuesta 11 del PM);
   - mientras siga marcado, editar el servicio tampoco falla por la IP pública;
   - la marca se quita sola cuando el servicio recibe una IP pública de una red de su router (por ejemplo, al editar después de agregar una red pública).
 
@@ -170,6 +171,7 @@ POST /api/v1/puntos-acceso/:id/mover-router      (permiso puntos_acceso.mover_ro
 | `GET /puntos-acceso/:id` | `red_acceso.ver` | `PuntoAcceso` |
 | `GET /puntos-acceso/:id/historial` | `red_acceso.ver` | `TramoRouterPunto[]`, el más reciente primero |
 | `POST /puntos-acceso/:id/mover-router` | `puntos_acceso.mover_router` | §6. Acepta `Idempotency-Key` |
+| `GET /puntos-acceso/:id/movimientos` | `red_acceso.ver` | Página de `MovimientoPuntoAccesoResumen` (cursor, `?estado=`): cuentas y nombres, sin `servicios[]` |
 | `GET /puntos-acceso/movimientos/:id` | `red_acceso.ver` | `MovimientoPuntoAcceso` |
 | `POST /puntos-acceso/movimientos/:id/reintentar` | `puntos_acceso.mover_router` | |
 | `GET /antenas`, `GET /antenas/:id` | `red_acceso.ver` | Lo mismo con `tipo = antena` |

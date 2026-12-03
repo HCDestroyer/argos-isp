@@ -53,7 +53,7 @@ import ReactivarServicio from '#core/actions/reactivar_servicio'
 import LimitarServicio from '#core/actions/limitar_servicio'
 import QuitarLimiteServicio from '#core/actions/quitar_limite_servicio'
 import DesconectarServicio from '#network/sesiones/actions/desconectar_servicio'
-import { listarServicios, verServicio } from '#core/consultas/servicios'
+import { listarServicios, resumenIpPublicaPendiente, verServicio } from '#core/consultas/servicios'
 import CrearCliente from '#core/actions/crear_cliente'
 import EditarCliente from '#core/actions/editar_cliente'
 import VincularTelegramCliente from '#core/actions/vincular_telegram_cliente'
@@ -129,6 +129,7 @@ import {
     Permiso,
     ResolucionIp,
     ResolucionIpsHorus,
+    ResumenIpPublicaPendiente,
     Rol,
     Servicio,
     Sesion,
@@ -902,6 +903,22 @@ const servicios: Ruta[] = [
         respuesta: { status: 200, descripcion: 'Página de servicios', esquema: pagina(Servicio) },
         handler: (ctx, { query }) =>
             listarServicios(query, ctx.alcance, empresasDeLaLista(ctx.empresa, query.empresas)),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/servicios/ip-publica-pendiente/resumen',
+        operacion: 'serviciosIpPublicaPendienteResumen',
+        resumen: 'Contador de servicios con la IP pública pendiente, por router (Red › Direcciones IP)',
+        descripcion:
+            'Servicios no retirados que cambiaron de router sin IP pública libre en el nuevo ' +
+            '(`ip_publica_pendiente_desde`, `contratos/antenas.md` §4). La lista es ' +
+            '`GET /servicios?ip_publica_pendiente=true`. Mismo alcance y empresa activa que la lista.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.ver',
+        query: v.resumenIpPublicaPendienteValidator,
+        respuesta: { status: 200, descripcion: 'Resumen', esquema: ResumenIpPublicaPendiente },
+        handler: (ctx, { query }) =>
+            resumenIpPublicaPendiente(query, ctx.alcance, empresasDeLaLista(ctx.empresa, query.empresas)),
     }),
     definirRuta({
         metodo: 'post',

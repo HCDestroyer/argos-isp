@@ -216,6 +216,16 @@ export const listarClientesValidator = vine.compile(
             description:
                 'true: clientes con el NIT/CUI marcado inválido (migración de la localización fiscal)',
         }),
+        posibles_duplicados: vine
+            .boolean()
+            .optional()
+            .meta({
+                description:
+                    'true: «Posibles duplicados», los clientes que comparten DPI (CUI) o NIT con otro de las mismas ' +
+                    'empresas (sin espacios ni guiones; nunca CF ni pasaporte). Cada fila trae `duplicado` ' +
+                    '{ grupo_id, clientes[] } y cada grupo sale junto (orden por grupo y luego por id). Solo lee: ' +
+                    'nunca los une. No disponible con el token de Iris (422)',
+            }),
         con_promesa_activa: vine
             .boolean()
             .optional()
@@ -606,6 +616,14 @@ export const listarServiciosValidator = vine.compile(
         router_id: idEntidad().optional(),
         plan_id: idEntidad().optional(),
         punto_acceso_id: idEntidad().optional().meta({ description: 'Servicios de ese puerto PON o antena' }),
+        ip_publica_pendiente: vine
+            .boolean()
+            .optional()
+            .meta({
+                description:
+                    'true: servicios no retirados con la IP pública pendiente (cambiaron de router sin IP pública ' +
+                    'libre en el nuevo, `ip_publica_pendiente_desde`); false: sin ella',
+            }),
         estado: vine.enum(ESTADOS_SERVICIO).optional(),
         tipo_conexion: vine.enum(tiposConexion).optional(),
         zona_id: idEntidad().optional().meta({ description: 'Zona del cliente' }),
@@ -623,6 +641,14 @@ export const listarServiciosValidator = vine.compile(
         tipo_servicio: vine.enum(TIPOS_SERVICIO).optional().meta({
             description: 'Tipo de servicio: internet, cable, iptv o mixto',
         }),
+    }),
+)
+
+/** `GET /servicios/ip-publica-pendiente/resumen` (Red › Direcciones IP). */
+export const resumenIpPublicaPendienteValidator = vine.compile(
+    vine.object({
+        empresas: empresasConsulta(),
+        router_id: idEntidad().optional(),
     }),
 )
 
