@@ -57,6 +57,7 @@ async function cargar() {
 onMounted(cargar)
 
 /* OLT de Argos → instancia y OLT de SmartOLT ligadas (solo lectura, `smartolt.ver`). */
+const cuentaTraer = shallowRef<InstanciaSmartOlt | null>(null)
 const ligadasSmartOlt = shallowRef<Map<number, { instanciaId: number, instancia: string, olt: string }>>(new Map())
 async function cargarSmartOlt() {
     if (!puede('smartolt.ver')) {
@@ -64,6 +65,10 @@ async function cargarSmartOlt() {
     }
     const r = await useSmartOlt().listar()
     if (r.ok) {
+        // Red › OLT vacía: «Traer de SmartOLT» con una cuenta probada que se pueda administrar.
+        cuentaTraer.value = puede('smartolt.traer_configuracion')
+            ? r.data.find(i => i.activo && i.prueba_ok === true && (!i.compartida || useEmpresaActiva().alcanceGlobal.value)) ?? null
+            : null
         ligadasSmartOlt.value = new Map(r.data.flatMap(i => i.olts.filter(o => o.olt).map(o => [o.olt!.id, { instanciaId: i.id, instancia: i.nombre, olt: o.nombre ?? o.smartolt_olt_id }] as const)))
     }
 }
@@ -212,6 +217,43 @@ function elegirPuerto(id: number) {
                 description="Sus VLAN y servidores no aparecen abajo."
                 :actions="[{ label: 'Reintentar', icon: 'i-lucide-refresh-cw', color: 'warning', variant: 'outline', onClick: () => void cargar() }]"
             />
+
+            <!-- Sin OLT en Argos y con una cuenta de SmartOLT: traerlas (tablero PlanSmartoltImportarEntradaRed). -->
+            <section
+                v-if="!problema && !cargando && !olts.length && cuentaTraer"
+                class="surface-card flex flex-col items-center gap-3 rounded-2xl px-4 py-12 text-center"
+                data-prueba="olts-vacia-smartolt"
+            >
+                <span class="pastilla-icono size-16 rounded-2xl bg-(--ax-panel) text-muted">
+                    <UIcon
+                        name="i-lucide-server"
+                        class="size-7"
+                    />
+                </span>
+                <p class="text-lg font-bold text-highlighted">
+                    Todavía no hay OLT en Argos
+                </p>
+                <p class="max-w-md text-sm text-muted">
+                    Tu cuenta de SmartOLT «{{ cuentaTraer.nombre }}» tiene {{ cuentaTraer.olts.filter(o => o.presente).length }} OLT. Tráelas con sus puertos, VLAN, zonas y velocidades.
+                </p>
+                <div class="flex flex-wrap justify-center gap-2">
+                    <UButton
+                        v-if="puede('olts.crear')"
+                        label="Agregar a mano"
+                        icon="i-lucide-plus"
+                        color="neutral"
+                        variant="outline"
+                        @click="oltsAbierto = true"
+                    />
+                    <UButton
+                        label="Traer de SmartOLT"
+                        icon="i-lucide-download"
+                        class="glow-brand"
+                        :to="`/configuracion/integraciones/smartolt/${cuentaTraer.id}/traer`"
+                        data-prueba="traer-de-smartolt"
+                    />
+                </div>
+            </section>
 
             <div
                 v-if="!problema"

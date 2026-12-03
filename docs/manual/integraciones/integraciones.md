@@ -5,6 +5,7 @@ pantallas:
     - /configuracion/integraciones/smartolt/nueva
     - /configuracion/integraciones/smartolt/[id]
     - /configuracion/integraciones/smartolt/[id]/editar
+    - /configuracion/integraciones/smartolt/[id]/traer#traer-configuracion-de-smartolt
 ---
 
 # Integraciones
@@ -36,6 +37,16 @@ Las **cuentas de SmartOLT** (instancias: un subdominio con su token) que usa Arg
 - **Probar conexión** / **Sincronizar OLT** (`smartolt.probar_instancia`): una sola llamada a SmartOLT que comprueba el token y trae las OLT de la cuenta. Una OLT nueva que se llama igual que una OLT de la [red de acceso](../red/red-de-acceso.md) se liga sola.
 - **Ligar cada OLT** (`smartolt.vincular_olt`) con su OLT de Argos: de ahí sale qué cuenta usa cada servicio. Una OLT de Argos se liga a una sola OLT de SmartOLT; las de otra empresa no se pueden elegir. En «…» de cada OLT están sus **perfiles por plan** (qué preset de SmartOLT usa al autorizar una ONU) y «Quitar vínculo».
 - **Apagar / Encender** y **Eliminar** (`smartolt.editar_instancia`, `smartolt.eliminar_instancia`). Apagada no autoriza ONU nuevas ni lee su estado; los aprovisionamientos en proceso se reintentan al encenderla. No se puede eliminar mientras un equipo o un pedido en proceso la use.
+
+#### Traer configuración de SmartOLT
+
+Desde el detalle de una cuenta, **Traer configuración** lee SmartOLT una vez y compara lo que hay allá (OLT, puertos, VLAN, zonas y perfiles de velocidad) con la red de acceso y los planes de Argos. Nada se lee solo: la lectura muestra la hora y quién la hizo, y se usa en todos los pasos.
+
+- **Comparar:** qué es nuevo, qué ya está en Argos y qué es distinto. «Omitir siempre» esconde un elemento en las próximas lecturas sin volver a leer; «Volver a sugerir» lo regresa.
+- **Red:** las OLT, puertos y VLAN que se crean o se ligan. La interfaz de una VLAN nueva se elige de las del router; si el router no responde, se ve el error con «Reintentar» y se puede escribir a mano.
+- **Planes:** cada perfil de velocidad se liga a un plan, crea uno nuevo o se deja sin plan.
+- **Revisar:** el resumen de lo que se va a crear y ligar antes de confirmar (`smartolt.traer_configuracion`). Se puede guardar como borrador y seguir después.
+- **Resultado:** lo que se trajo y lo que falló, con «Reintentar» por fila o «Reintentar lo que falló». Una traída se puede **deshacer** mientras nada de lo creado se haya usado.
 
 ### ACS (GenieACS)
 

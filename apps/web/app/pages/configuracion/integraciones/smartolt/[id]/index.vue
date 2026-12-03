@@ -212,6 +212,9 @@ async function guardarPerfiles() {
 
 const editable = computed(() => puede('smartolt.editar_instancia') && !soloLectura.value)
 
+/** El asistente para traer la configuración: con el permiso, una cuenta que se puede administrar y ya probada. */
+const puedeTraer = computed(() => puede('smartolt.traer_configuracion') && !soloLectura.value && instancia.value?.prueba_ok === true)
+
 onMounted(async () => {
     await cargar()
     void cargarOltsArgos()
@@ -335,6 +338,12 @@ onMounted(async () => {
                     <b>Todavía no se ha probado.</b> Prueba la conexión para comprobar el token y traer las OLT de esta cuenta.
                 </template>
             </UAlert>
+
+            <!-- «Traer configuración de SmartOLT» (v2): entrada o traída a medias. -->
+            <SmartoltTraerAviso
+                v-if="puedeTraer"
+                :instancia="instancia"
+            />
 
             <div class="grid min-w-0 gap-3 xl:grid-cols-[20rem_minmax(0,1fr)]">
                 <div class="flex min-w-0 flex-col gap-3">
@@ -629,6 +638,11 @@ onMounted(async () => {
                     </template>
                 </section>
             </div>
+
+            <SmartoltTraidasLista
+                v-if="puedeTraer"
+                :instancia-id="instancia.id"
+            />
         </div>
 
         <UModal
