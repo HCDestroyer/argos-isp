@@ -349,6 +349,13 @@ export const PERMISOS = {
     'horus.probar': 'Probar la conexión con Horus Flow con la configuración guardada',
     'horus.abrir': 'Abrir un cliente, servicio o router en Horus Flow sin volver a iniciar sesión',
 
+    // Importar desde otro sistema por API (A6, `contratos/importar-otros.md` §6); solo admin
+    'importacion.ver_conexiones':
+        'Ver las conexiones a la API de otro sistema para importar (WispHub), sin la clave; solo admin',
+    'importacion.guardar_conexion':
+        'Guardar la URL y la clave de API de otro sistema (WispHub) para importar; solo admin',
+    'importacion.probar_conexion': 'Probar la conexión guardada con la API de otro sistema; solo admin',
+
     // SmartOLT (varias instancias, compartidas solo con alcance global) y ACS por separado
     // (`contratos/equipos-olt-acs.md` §5.2)
     'smartolt.ver':

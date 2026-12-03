@@ -4,6 +4,8 @@ import { esSoloPunto, FORMATO_PUNTO, type FormatoDecimal } from '#importacion/mo
 import { leerDirectorio } from '#importacion/origenes/csv'
 import { leerDumpMikrowisp } from '#importacion/origenes/mikrowisp'
 import { leerDumpSmartisp } from '#importacion/origenes/smartisp'
+import { fuenteDesdeWisphub } from '#importacion/origenes/wisphub'
+import { descargarWisphub, ErrorWisphub, type ClienteWisphub } from '#importacion/origenes/wisphub_api'
 
 /**
  * Adaptadores de origen: cada uno solo traduce su fuente al formato canónico (`canonico.ts`).
@@ -11,13 +13,13 @@ import { leerDumpSmartisp } from '#importacion/origenes/smartisp'
  * (`importador.ts`) y funcionan igual para todos.
  */
 
-export const ORIGENES = ['mikrowisp', 'smartisp', 'csv'] as const
+export const ORIGENES = ['mikrowisp', 'smartisp', 'wisphub', 'csv'] as const
 export type NombreOrigen = (typeof ORIGENES)[number]
 
 export interface AdaptadorOrigen {
     nombre: NombreOrigen
-    /** qué espera en `--fuente` */
-    fuente: 'archivo' | 'directorio'
+    /** qué espera en `--fuente` (`api`: no lleva; se lee de la API con la conexión guardada) */
+    fuente: 'archivo' | 'directorio' | 'api'
     descripcion: string
     /** separadores decimales que admite (`coma` solo si el origen puede declararla) */
     decimales: 'punto' | 'punto_o_coma'
@@ -27,6 +29,15 @@ export interface AdaptadorOrigen {
 export interface OpcionesLectura {
     /** separador decimal de los montos (por defecto punto) */
     decimal?: FormatoDecimal
+    /** orígenes por API (`wisphub`): cliente ya autenticado y opciones de la descarga */
+    api?: {
+        cliente: ClienteWisphub
+        /** primer día de facturas (YYYY-MM-DD); por defecto la instalación más antigua */
+        desde?: string | null
+        /** prefijo para inferir redes IPv4 de las IPs de los servicios; null = no inferir */
+        inferirRedes?: number | null
+        alAvanzar?: (mensaje: string) => void
+    }
 }
 
 export const ADAPTADORES: Record<NombreOrigen, AdaptadorOrigen> = {
@@ -44,6 +55,22 @@ export const ADAPTADORES: Record<NombreOrigen, AdaptadorOrigen> = {
         descripcion: 'Volcado SQL de la base MySQL de SmartISP (docs/importacion/mapeo-smartisp.md)',
         decimales: 'punto',
         leer: (ruta) => leerDumpSmartisp(ruta),
+    },
+    wisphub: {
+        nombre: 'wisphub',
+        fuente: 'api',
+        descripcion:
+            'API REST de WispHub con la conexión guardada de la empresa (contratos/importar-otros.md)',
+        // JSON: números con punto decimal
+        decimales: 'punto',
+        leer: async (_ruta, opciones) => {
+            if (!opciones.api) {
+                throw new ErrorWisphub('wisphub_sin_conexion', 'WispHub se lee de su API: falta la conexión')
+            }
+            const { cliente, desde, inferirRedes, alAvanzar } = opciones.api
+            const datos = await descargarWisphub(cliente, { desde, alAvanzar })
+            return fuenteDesdeWisphub(datos, { inferirRedes, nombre: 'wisphub-api' })
+        },
     },
     csv: {
         nombre: 'csv',
@@ -73,6 +100,7 @@ export async function leerOrigen(
                 `Para CSV con coma decimal: --origen=csv --decimal=coma`,
         )
     }
+    if (adaptador.fuente === 'api') return adaptador.leer(ruta, { ...opciones, decimal })
     const info = await stat(ruta)
     if (adaptador.fuente === 'directorio' && !info.isDirectory()) {
         throw new Error(`--origen=${origen} lee un directorio con un CSV por entidad; ${ruta} es un archivo`)

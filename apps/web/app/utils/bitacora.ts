@@ -279,6 +279,8 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'facturas.importar_pendiente': 'Aviso de cobro importado',
     'importacion.archivar': 'Filas del sistema anterior archivadas',
     'importacion.fijar_facturar_desde': 'Inicio de facturación fijado al importar',
+    'importacion.guardar_conexion': 'Conexión para importar guardada',
+    'importacion.probar_conexion': 'Conexión para importar probada',
     'facturas.registrar_saldo_inicial': 'Saldo inicial registrado',
     'ipv6.crear': 'Bloque IPv6 creado',
     'ipv6.editar': 'Bloque o pool IPv6 editado',
