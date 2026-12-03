@@ -20,5 +20,14 @@ export function useIp() {
         return consultar(ip.trim())
     }
 
-    return { consultar, duenoDe }
+    /**
+     * Servicios con «IP pública pendiente» (`contratos/antenas.md` §4): conservan la IP pública de su
+     * router anterior porque el nuevo no tenía libres. Contador con filtro en Direcciones IP
+     * (respuesta 11 del PM, 3 dic 2026). ◆ A1: falta el filtro en `GET /servicios`.
+     */
+    function publicaPendiente(): Promise<Resultado<{ total: number }>> {
+        return apiPendiente('El contador de servicios con IP pública pendiente')
+    }
+
+    return { consultar, duenoDe, publicaPendiente }
 }

@@ -3,7 +3,12 @@ import type { Problem } from '@argosisp/contracts'
 import type { SelectItem, TableColumn } from '@nuxt/ui'
 
 /**
- * Red de acceso (tablero RedAcceso, decisión 29 del PM): por dónde llega cada cliente,
+ * Red de acceso › OLT, puertos y VLAN. Desde el 3 dic 2026 (respuesta 9 del PM a los tableros
+ * `Pend1203*`) la vista principal de Red de acceso es la lista de puntos de acceso
+ * (`pages/red/acceso/index.vue`) y esta queda como el detalle de un puerto PON: llega con
+ * `?puerto=<id>` y abre esa OLT y ese puerto con sus VLAN y servidores PPPoE.
+ *
+ * Tablero RedAcceso, decisión 29 del PM: por dónde llega cada cliente,
  * OLT → puerto PON → VLAN → servidor PPPoE → red. Tres columnas: las OLT (y «Sin OLT»), los puertos
  * de la OLT elegida con sus VLAN y clientes, y el camino de cada VLAN del puerto elegido. Lo
  * adoptado (ya estaba en el router y Argos no lo toca) va aparte, con «Tomar control» en la ficha
@@ -14,7 +19,9 @@ import type { SelectItem, TableColumn } from '@nuxt/ui'
  */
 definePageMeta({ permiso: 'red_acceso.ver' })
 
-useHead({ title: 'Red de acceso · ArgosIsp' })
+useHead({ title: 'OLT y VLAN · Red de acceso · ArgosIsp' })
+
+const route = useRoute()
 
 const { puede } = usePermisos()
 
@@ -50,7 +57,13 @@ async function cargar() {
     direcciones.value = nuevasDirecciones
     cargando.value = false
     if (oltElegida.value === null) {
-        oltElegida.value = olts.value[0]?.id ?? SIN_OLT
+        const pedido = Number(route.query.puerto)
+        const conPuerto = olts.value.find(o => o.puertos.some(p => p.id === pedido))
+        oltElegida.value = conPuerto?.id ?? olts.value[0]?.id ?? SIN_OLT
+        if (conPuerto) {
+            puertoElegido.value = pedido
+            vistaMovil.value = 'vlans'
+        }
     }
 }
 
@@ -171,8 +184,8 @@ function elegirPuerto(id: number) {
 
 <template>
     <PanelPagina
-        id="red-acceso"
-        titulo="Red de acceso"
+        id="red-acceso-olts"
+        titulo="OLT, puertos y VLAN"
         icono="i-lucide-cable"
         descripcion="Por dónde llega cada cliente: OLT → puerto PON → VLAN → servidor PPPoE → red"
     >

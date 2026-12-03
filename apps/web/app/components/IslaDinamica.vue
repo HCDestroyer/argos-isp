@@ -62,7 +62,9 @@ const textoProceso = computed(() => {
     if (!p) {
         return ''
     }
-    return p.total !== null && p.hechos !== null ? `${p.texto.replace(/…$/, '')} ${p.hechos} de ${p.total}` : p.texto
+    return p.total !== null && p.hechos !== null
+        ? `${p.texto.replace(/…$/, '')} ${formatearEntero(p.hechos)} de ${formatearEntero(p.total)}${p.unidad ? ` ${p.unidad}` : ''}`
+        : p.texto
 })
 
 /* Sacudida al intentar salir con cambios. */
@@ -285,6 +287,15 @@ function claseAccion(accion: AccionIsla): string {
                                 size="sm"
                                 class="isla-barra min-w-24 flex-1"
                                 :aria-label="textoProceso"
+                            />
+                            <UButton
+                                v-if="proceso.verEnCurso"
+                                :label="proceso.verEnCurso.etiqueta"
+                                :to="proceso.verEnCurso.to"
+                                color="neutral"
+                                variant="outline"
+                                class="isla-boton isla-boton-contorno"
+                                data-prueba="isla-ver-en-curso"
                             />
                         </template>
                         <template v-else>

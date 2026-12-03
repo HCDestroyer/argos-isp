@@ -71,6 +71,22 @@ onMounted(() => {
     }
 })
 
+/*
+ * IP pública pendiente (respuesta 11 del PM a los tableros `Pend1203*`): servicios que cambiaron de
+ * router y conservan la IP pública anterior. Mientras A1 no da el filtro, la tarjeta dice que no se
+ * pudo leer, con «Reintentar» (nunca un cero inventado).
+ */
+const ipPendiente = ref<number | null>(null)
+const problemaIpPendiente = ref<Problem | null>(null)
+async function cargarIpPendiente() {
+    problemaIpPendiente.value = null
+    ipPendiente.value = null
+    const r = await useIp().publicaPendiente()
+    ipPendiente.value = r.ok ? r.data.total : null
+    problemaIpPendiente.value = r.ok ? null : r.problema
+}
+onMounted(cargarIpPendiente)
+
 /* Redes de todos los routers (`GET /routers/:id/direccionamiento`). */
 const routers = shallowRef<RouterNas[]>([])
 const direcciones = ref<Record<number, DireccionamientoRouter | null>>({})
@@ -315,7 +331,7 @@ const routerDelModal = computed(() => modalRed.value?.router_id ?? (Number(route
             </section>
 
             <div
-                class="grid grid-cols-2 gap-3 lg:grid-cols-4"
+                class="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5"
                 data-prueba="contadores-ips"
             >
                 <TarjetaDato
@@ -343,6 +359,16 @@ const routerDelModal = computed(() => modalRed.value?.router_id ?? (Number(route
                     :detalle="contadores.llenas[0] ? `${contadores.llenas[0].cidr} al ${Math.round(contadores.llenas[0].ocupacion.porcentaje)} %` : `Ninguna arriba de ${UMBRAL_RED_LLENA} %`"
                     :problema="problema"
                     @reintentar="cargar"
+                />
+                <TarjetaDato
+                    etiqueta="IP pública pendiente"
+                    icono="i-lucide-globe-lock"
+                    tono="tono-aviso"
+                    :valor="ipPendiente === null ? null : formatearEntero(ipPendiente)"
+                    :detalle="ipPendiente ? 'Conservan la IP de su router anterior' : 'Ninguna'"
+                    :problema="problemaIpPendiente"
+                    data-prueba="contador-ip-publica-pendiente"
+                    @reintentar="cargarIpPendiente"
                 />
                 <TarjetaDato
                     etiqueta="Pools IPv6"

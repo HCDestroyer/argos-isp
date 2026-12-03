@@ -76,6 +76,7 @@ import { rutasPlantillas } from './plantillas/rutas'
 import { rutasPromesas } from './promesas/rutas'
 import { rutasRed } from './red/rutas'
 import { rutasRedAcceso } from './redAcceso/rutas'
+import { rutasPuntosAcceso } from './puntosAcceso/rutas'
 import { rutasQos } from './qos/rutas'
 import { rutasSimulador } from './promesas/simulador'
 import { rutasCatalogoReportes } from './reportes/catalogo'
@@ -574,6 +575,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasEliminacion,
     ...rutasRed,
     ...rutasRedAcceso,
+    ...rutasPuntosAcceso,
     ...rutasQos,
     ...rutasPlanes,
     ...rutasPlantillas,
