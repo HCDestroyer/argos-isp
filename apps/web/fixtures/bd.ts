@@ -381,6 +381,8 @@ export interface BaseFixtures {
     horus: HorusFixtures
     /** Conector con Iris: conector, tokens `atk_` del usuario técnico y webhooks enviados. */
     iris: IrisFixtures
+    /** Agente de retención del IVA por empresa (`POST /fiscal/agente-retenedor`, PlanEmpresaConfig). */
+    agentesRetenedores: Record<number, { activo: boolean, desde: string, numero: string | null }>
 }
 
 function inicial(): BaseFixtures {
@@ -537,6 +539,7 @@ function inicial(): BaseFixtures {
         constancias: constanciasIniciales(),
         activos: activosIniciales(),
         diferimientos: diferimientosIniciales(),
+        agentesRetenedores: {},
     })
     sembrarServidoresServicios(datos.servicios, datos.redAcceso, datos.redesIpv4)
     // Iris 0.14.1: el servicio por instalar cuyo cambio de titular a empresa quedó en revisión.

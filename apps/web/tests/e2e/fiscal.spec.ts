@@ -13,7 +13,7 @@ async function elegirArgosNet(page: Page) {
 test('parámetros: un valor en un mes cerrado se explica y uno futuro se inserta sin tocar el vigente', async ({ page }) => {
     await entrar(page, 'admin@argos.test')
     await ir(page, 'Régimen e impuestos', /\/configuracion\/fiscal/)
-    await expect(page.locator('[data-prueba="elegir-empresa"]')).toBeVisible()
+    // PlanEmpresaConfig: se entra desde «Empresas», con la empresa ya elegida.
     await elegirArgosNet(page)
     await expect(page.locator('[data-prueba="regimen-actual"]')).toContainText('Sobre utilidades')
 

@@ -102,7 +102,11 @@ const puedeAnular = computed(() => puede('pagos.anular') && pago.value !== null 
 const columnasAplicaciones: TableColumn<Aplicacion>[] = [
     { accessorKey: 'factura_id', header: 'Factura' },
     { accessorKey: 'monto', header: 'Aplicado', meta: { class: { th: 'text-right', td: 'text-right' } } },
+    { id: 'mover', header: '', meta: { class: { th: 'w-0', td: 'w-0 text-end' } } },
 ]
+
+/** Reasignar o desaplicar lo que el pago aplicó a una factura (tablero PlanFacturaAnular, pedido 5 del PM). */
+const puedeMover = computed(() => (puede('pagos.desaplicar') || puede('pagos.reasignar')) && pago.value?.estado === 'registrado')
 
 const anticipo = computed(() => {
     if (!pago.value) {
@@ -493,6 +497,18 @@ const itemsMas = computed<DropdownMenuItem[][]>(() => [
                         </template>
                         <template #monto-cell="{ row }">
                             <span class="tabular-nums font-medium">{{ formatearQuetzales(row.original.monto) }}</span>
+                        </template>
+                        <template #mover-cell="{ row }">
+                            <UButton
+                                v-if="puedeMover && new Decimal(row.original.monto).gt(0)"
+                                :to="`/pagos/${pagoId}/mover?factura=${row.original.factura_id}`"
+                                label="Mover"
+                                icon="i-lucide-arrow-right-left"
+                                color="neutral"
+                                variant="ghost"
+                                size="sm"
+                                :data-prueba="`mover-aplicacion-${row.original.factura_id}`"
+                            />
                         </template>
                         <template #empty>
                             <UEmpty

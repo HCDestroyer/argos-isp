@@ -115,7 +115,8 @@ test('nueva factura: elegir un producto sugiere su precio de venta y pide el equ
     await page.goto('/servicios/1')
     await pestanaServicio(page, 'Red y equipo')
     await expect(page.locator('[data-prueba="servicio-equipos"]')).toBeVisible({ timeout: 15_000 })
-    await accionServicio(page, 'Nueva factura')
+    // PlanServicioAcciones: el cargo suelto es «Más › Facturar › Otro cargo» (Nueva factura es la mensualidad).
+    await accionServicio(page, 'Otro cargo')
     const modal = page.getByRole('dialog', { name: 'Nueva factura' })
     await elegir(page, modal, 'cargo-producto-1', /Router TP-Link AX1500/)
     await expect(campo(modal, 'cargo-precio-1')).toHaveValue('650.00')

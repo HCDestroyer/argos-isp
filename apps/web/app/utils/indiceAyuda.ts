@@ -547,12 +547,20 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
         ancla: null,
         temas: [
             'Quién la usa',
+            'La empresa en un solo lugar',
             'Cómo funciona la multiempresa',
             'Pestaña Empresas',
             'Pestaña Sugerencias por zona y router',
             'Preguntas frecuentes y errores',
             'Relacionado',
         ],
+    },
+    '/configuracion/empresas/resumen': {
+        titulo: 'Empresas · La empresa en un solo lugar',
+        resumen: 'En Ajustes › Empresa y fiscal › Empresas cada empresa se ve con sus 8 secciones y su avance: «Lista para facturar · 7 de 8».',
+        pagina: 'configuracion/empresas',
+        ancla: 'la-empresa-en-un-solo-lugar',
+        temas: [],
     },
     '/configuracion/fel': {
         titulo: 'FEL',
@@ -1423,6 +1431,13 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
         resumen: 'Un pago anulado no se reactiva. Si el pago era bueno, regístralo de nuevo.',
         pagina: 'cobros/pagos',
         ancla: 'detalle-de-un-pago',
+        temas: [],
+    },
+    '/pagos/[id]/mover': {
+        titulo: 'Pagos · Mover un pago a saldo a favor o a otra factura',
+        resumen: 'Cuando un pago se aplicó a la factura equivocada, no hace falta anularlo. En «Pagos aplicados» de la factura, o en la tabla del detalle del pago, el botón Mover abre una página con:',
+        pagina: 'cobros/pagos',
+        ancla: 'mover-un-pago-a-saldo-a-favor-o-a-otra-factura',
         temas: [],
     },
     '/perfil': {

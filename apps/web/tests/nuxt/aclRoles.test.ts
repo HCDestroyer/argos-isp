@@ -220,10 +220,9 @@ describe('semana 3 · ACL por pantalla (en ejecución)', () => {
         useUsuarioActual().value = meCajero
         const activo = bd.servicios.find(servicio => servicio.estado === 'activo')
         const wrapper = await montar(`/servicios/${activo?.id}`)
-        // OperServicioFicha: «Promesa de pago» va en el menú «Más» de la ficha, con el resto de acciones.
-        await esperar(() => expect(wrapper.find('[data-prueba="mas-acciones-servicio"]').exists()).toBe(true))
-        const opciones = await opcionesMasServicio(wrapper)
-        expect(opciones).toContain('Promesa de pago')
+        // PlanServicioAcciones (PM, 30 nov 2026): «Promesa de pago» va en la barra del servicio, a la vista.
+        await esperar(() => expect(wrapper.find('[data-prueba="promesa-servicio"]').exists()).toBe(true))
+        const opciones = wrapper.find('[data-prueba="mas-acciones-servicio"]').exists() ? await opcionesMasServicio(wrapper) : []
         const textos = [...botones(wrapper.element), ...opciones]
         for (const accion of ['Suspender', 'Limitar', 'Retirar', 'Desconectar', 'Editar', 'Mostrar']) {
             expect(textos.some(texto => texto.startsWith(accion)), accion).toBe(false)

@@ -25,9 +25,10 @@ import { nuevaSesion } from '../sesiones/datos'
 import { dinero, estadoFactura } from './datos'
 import { notasDeFactura, rutasNotasCredito } from './notasCredito'
 import { extrasDetalle } from './detalle'
-import { accionFelDe, anularConFel, rutasFel } from '../fel/rutas'
+import { accionFelDe, rutasFel } from '../fel/rutas'
 import { anularReciboDe, cajasVisibles, conDatosB11, emitirReciboSiToca, exigirSinPagoMixto } from '../cajas/recibos'
 import { certificaAlEmitir, ultimoCierre } from '../cajas/efectivo'
+import { accionesDeFactura, filtrarPestanaSat, rutasAccionesFactura } from './acciones'
 
 type Factura = Schema<'Factura'>
 type FacturaDetalle = Schema<'FacturaDetalle'>
@@ -59,12 +60,6 @@ function usuarioDe(solicitud: SolicitudFixture): number | null {
 }
 
 /** Como `ReglaNegocio` de la API: 422 con `type` `urn:argosisp:problema:<codigo>`. */
-/** Como `Conflicto` de la API (`anularFactura`): 409 con `type` `urn:argosisp:problema:<codigo>`. */
-function conflicto(codigo: string, titulo: string, detalle: string): RespuestaFixture {
-    const cuerpo: Problem = { type: `urn:argosisp:problema:${codigo}`, title: titulo, status: 409, detail: detalle }
-    return { status: 409, cuerpo }
-}
-
 function reglaNegocio(codigo: string, detalle: string): RespuestaFixture {
     const cuerpo: Problem = { type: `urn:argosisp:problema:${codigo}`, title: 'Regla de negocio', status: 422, detail: detalle }
     return { status: 422, cuerpo }
@@ -618,57 +613,33 @@ export const rutasFacturacion: RutasFixture = {
         if (tipo && !TIPOS_FACTURA.includes(tipo)) {
             return datosInvalidos([{ field: 'tipo', message: 'Tipo inválido', rule: 'enum' }])
         }
-        const filas = deLaEmpresa(bd.facturas, solicitud)
+        const base = deLaEmpresa(bd.facturas, solicitud)
             .filter(f => cliente === undefined || f.cliente_id === cliente)
             .filter(f => servicio === undefined || f.servicio_id === servicio)
-            .filter(f => !estado || f.estado === estado)
             .filter(f => !periodo || f.periodo === periodo)
             .filter(f => !tipo || (f.tipo ?? 'servicio') === tipo)
+            .map(f => ({ ...conDatosB11(f), ...accionFelDe(f) }))
+        // Pestaña y filtro SAT con sus conteos (con los demás filtros, sin estado, pestaña ni SAT).
+        const conPestana = filtrarPestanaSat(base, solicitud)
+        if ('status' in conPestana) {
+            return conPestana
+        }
+        const filas = conPestana.filas
+            .filter(f => !estado || f.estado === estado)
             .sort((a, b) => b.id - a.id)
-        return { status: 200, cuerpo: paginar(filas.map(f => ({ ...conDatosB11(f), ...accionFelDe(f) })), solicitud) }
+        const pagina = paginar(filas, solicitud)
+        return { status: 200, cuerpo: { ...pagina, conteos: solicitud.query.get('cursor') ? null : conPestana.conteos } }
     }),
 
     'GET /api/v1/facturas/:id': conPermiso('facturas.ver', (solicitud) => {
         const factura = bd.facturas.find(f => f.id === idDe(solicitud))
-        return factura ? { status: 200, cuerpo: detalle(factura) } : noEncontrado('la factura')
-    }),
-
-    /**
-     * Como `anularFactura` (A3): una factura con pagos aplicados no se anula (409
-     * `factura_con_pagos`, primero se anula el pago); al anular se revierte su asiento.
-     */
-    'POST /api/v1/facturas/:id/anular': conPermiso('facturas.anular', conIdempotencia((solicitud) => {
-        const factura = bd.facturas.find(f => f.id === idDe(solicitud))
         if (!factura) {
             return noEncontrado('la factura')
         }
-        const motivo = validarMotivo(solicitud)
-        if (Array.isArray(motivo)) {
-            return datosInvalidos(motivo)
-        }
-        if (factura.estado === 'anulada') {
-            return conflicto('factura_anulada', 'Factura anulada', `La factura ${factura.id} ya está anulada`)
-        }
-        if (new Decimal(factura.pagado).minus(factura.acreditado ?? '0').gt(0)) {
-            return conflicto('factura_con_pagos', 'Factura con pagos', `La factura ${factura.id} tiene pagos aplicados (factura ${factura.id}: Q${factura.pagado}); anula primero el pago`)
-        }
-        const revertir = () => {
-            const original = bd.asientos.find(a => a.origen_tipo === 'factura' && a.origen_id === factura.id && a.reversa_de === null)
-            if (original) {
-                bd.asientos.push(asientoReverso(siguienteId(bd.asientos), original, `Anulación de la factura ${factura.id} · ${motivo}`, ahora(), usuarioDe(solicitud)))
-            }
-        }
-        // FEL: con DTE certificado la anulación espera al certificador (`anulacion_pendiente`).
-        const conFel = anularConFel(factura, motivo, solicitud, revertir)
-        if (conFel) {
-            return conFel
-        }
-        const momento = ahora()
-        Object.assign(factura, { estado: 'anulada', anulada_en: momento, motivo_anulacion: motivo, version: factura.version + 1, updated_at: momento })
-        revertir()
-        registrarAccion(solicitud, 'facturas.anular', { tipo: 'factura', id: factura.id }, { motivo })
-        return { status: 200, cuerpo: factura }
-    })),
+        const vista = detalle(factura)
+        const usuario = solicitud.token ? usuariosPorToken[solicitud.token] : undefined
+        return { status: 200, cuerpo: { ...vista, ...accionesDeFactura(vista, new Set(usuario?.permisos ?? [])) } }
+    }),
 
     /** Recibo de un cobro (`Cobro`, A3): una sección por empresa con su marca y su pago. */
     'GET /api/v1/cobros/:id': conPermiso('pagos.ver', (solicitud) => {
@@ -700,6 +671,8 @@ export const rutasFacturacion: RutasFixture = {
         const pago = bd.pagos.find(p => p.id === idDe(solicitud))
         return pago ? { status: 200, cuerpo: pago } : noEncontrado('el pago')
     }),
+
+    ...rutasAccionesFactura(evaluarServicios),
 
     // Como `listarCajas` (A3, B11): `certifica_al_emitir` y `ultimo_cierre` se leen al listar.
     'GET /api/v1/cajas': conPermiso('cajas.ver', solicitud => ({

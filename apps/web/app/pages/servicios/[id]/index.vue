@@ -380,6 +380,34 @@ async function cargarCuenta() {
 }
 
 const saldo = computed<Decimal | null>(() => (facturasPendientes.value ? resumenPendiente(facturasPendientes.value, hoyGuatemala()).pendiente : null))
+/** Algo vencido (la promesa cubre todo lo vencido); `null` si no se pudo leer la cuenta. */
+const vencido = computed<boolean | null>(() => (facturasPendientes.value
+    ? facturasPendientes.value.some(f => f.estado === 'vencida' || diasVencidaFactura(f, hoyGuatemala()) > 0)
+    : null))
+/** Texto del botón Cobrar (tablero PlanServicioAcciones): con el servicio suspendido dice «y reactivar». */
+const textoCobrar = computed(() => (saldo.value ? `Cobrar ${formatearQuetzales(saldo.value)}${servicio.value?.estado === 'suspendido' ? ' y reactivar' : ''}` : 'Cobrar'))
+/** «Nueva factura» es la mensualidad del servicio (`facturas.emitir_periodos`); «Otro cargo», el cargo suelto. */
+const mensualidadAbierta = ref(false)
+function abrirNuevaFactura() {
+    if (puedeFacturasPeriodo.value) {
+        mensualidadAbierta.value = true
+    }
+    else {
+        cargoAbierto.value = true
+    }
+}
+function alEmitirMensualidad(resultado: FacturasPeriodoEmitidas) {
+    const creadas = resultado.creadas
+    toast.add({
+        title: creadas.length === 1 ? 'Factura emitida' : `${creadas.length} facturas emitidas`,
+        description: creadas.map(c => `${etiquetaMes(c.periodo)} · ${formatearQuetzales(c.total)}`).join(' · ') || 'Ya estaban emitidas: no se duplicó nada',
+        icon: 'i-lucide-receipt',
+        color: 'success',
+    })
+    void cargarCuenta()
+    void facturasServicio.recargar()
+    void lineaTiempo.value?.recargar()
+}
 const debe = computed(() => saldo.value !== null && saldo.value.gt(0))
 const proximaFactura = computed(() => (facturasPendientes.value ?? []).map(f => f.vence_en).sort()[0] ?? null)
 
@@ -423,9 +451,10 @@ watch(pestana, (valor) => {
 }, { immediate: true })
 const columnasFacturas: TableColumn<Factura>[] = [
     { accessorKey: 'periodo', header: 'Periodo' },
-    { accessorKey: 'vence_en', header: 'Vence', meta: SOLO_ANCHO },
+    { accessorKey: 'id', header: 'Número', meta: SOLO_ANCHO },
     { accessorKey: 'total', header: 'Total', meta: { class: { th: 'text-end', td: 'text-end' } } },
-    { accessorKey: 'estado', header: 'Estado' },
+    { accessorKey: 'estado', header: 'Cobro' },
+    { id: 'sat', header: 'SAT', meta: { class: { th: 'max-md:hidden', td: 'max-md:hidden' } } },
 ]
 
 /* Servicios del cliente (Contactos: a cargo de sus servicios). */
@@ -465,45 +494,44 @@ function abrirAgregarPromocion() {
     }, { immediate: true })
 }
 
-/* Acciones en una sola fila: Cobrar, la principal de estado y el resto en «Más». */
-const accionPrincipal = computed(() => accionesEstado.value[0] ?? null)
+/* Barra del servicio (tablero PlanServicioAcciones): Cobrar, Nueva factura y Promesa; el resto en «Más». */
 
 /**
  * «Más» del servicio. En el teléfono la acción principal de estado no se ve en la franja (tablero
  * OperServicioFichaMovil: «Más», Promesa y Cobrar abajo), así que su «Más» la trae también.
  */
-function gruposMas(conPrincipal: boolean): DropdownMenuItem[][] {
+function gruposMas(): DropdownMenuItem[][] {
     const actual = servicio.value
     if (!actual) {
         return []
     }
-    const estado: DropdownMenuItem[] = [
-        ...(puedeActivarInstalacion.value && accionPrincipal.value ? [{ label: 'Activar instalación', icon: 'i-lucide-hard-hat', onSelect: () => { activarAbierto.value = true } }] : []),
-        ...accionesEstado.value.slice(conPrincipal ? 0 : 1).map(a => ({ label: a.etiqueta, icon: a.icono, onSelect: () => abrirAccion(a) })),
-        ...(puedeEditar.value ? [{ label: 'Cambiar plan', icon: 'i-lucide-arrow-right-left', onSelect: () => { editando.value = true } }] : []),
-    ]
-    const cobro: DropdownMenuItem[] = [
-        ...(puedePromesa.value ? [{ label: 'Promesa de pago', icon: 'i-lucide-hand', onSelect: abrirPromesa }] : []),
+    const facturar: DropdownMenuItem[] = [
+        ...(puedeCargoUnico.value ? [{ label: 'Otro cargo', description: 'El cargo suelto de hoy (instalación, equipo…)', icon: 'i-lucide-tag', onSelect: () => { cargoAbierto.value = true } }] : []),
+        ...(puedeFacturasPeriodo.value ? [{ label: 'Varios meses o adelantado', icon: 'i-lucide-calendar-plus', to: enlace(`/servicios/${actual.id}/facturas-periodo`) }] : []),
         ...(puedeSimular.value ? [{ label: 'Simular promesa', icon: 'i-lucide-flask-conical', onSelect: () => { simuladorAbierto.value = true } }] : []),
-        // En escritorio «Nueva factura» ya está a la vista en la franja; en el teléfono va en la barra de abajo.
-        ...(puedeCargoUnico.value && conPrincipal ? [{ label: 'Nueva factura', icon: 'i-lucide-receipt', onSelect: () => { cargoAbierto.value = true } }] : []),
-        ...(puedeFacturasPeriodo.value ? [{ label: 'Emitir facturas de periodos', icon: 'i-lucide-calendar-plus', to: enlace(`/servicios/${actual.id}/facturas-periodo`) }] : []),
     ]
-    const red: DropdownMenuItem[] = [
+    const servicioItems: DropdownMenuItem[] = [
+        ...(puedeActivarInstalacion.value ? [{ label: 'Activar instalación', icon: 'i-lucide-hard-hat', onSelect: () => { activarAbierto.value = true } }] : []),
+        ...(puedeEditar.value ? [{ label: 'Cambiar plan', icon: 'i-lucide-arrow-right-left', onSelect: () => { editando.value = true } }] : []),
+        ...accionesEstado.value.map(a => ({ label: a.etiqueta, icon: a.icono, onSelect: () => abrirAccion(a) })),
         ...accionesRed.value.map(a => ({ label: a.etiqueta, icon: a.icono, onSelect: () => abrirAccion(a) })),
         ...(puedeAgregarPromocion.value ? [{ label: 'Agregar a una promoción', icon: 'i-lucide-zap', onSelect: abrirAgregarPromocion }] : []),
         ...(puedeSincronizarRouter.value ? [{ label: 'Sincronizar con el router', icon: 'i-lucide-refresh-cw', onSelect: () => { sincronizarRouterAbierto.value = true } }] : []),
         ...(puedeEditar.value ? [{ label: 'Editar servicio', icon: ICONOS.editar, onSelect: () => { editando.value = true } }] : []),
-        ...(puedeCambiarEmpresa.value ? [{ label: 'Cambiar empresa', icon: 'i-lucide-building-2', onSelect: () => { cambiarEmpresaAbierto.value = true } }] : []),
     ]
-    const baja: DropdownMenuItem[] = [
+    const cuidado: DropdownMenuItem[] = [
+        ...(puedeCambiarEmpresa.value ? [{ label: 'Cambiar empresa', icon: 'i-lucide-building-2', onSelect: () => { cambiarEmpresaAbierto.value = true } }] : []),
         ...accionesDestructivas.value.map(a => ({ label: a.etiqueta, icon: a.icono, color: 'error' as const, onSelect: () => abrirAccion(a) })),
         ...(puedeEliminar.value && eliminable.value?.eliminable ? [{ label: 'Eliminar', icon: ICONOS.eliminar, color: 'error' as const, onSelect: () => { eliminarAbierto.value = true } }] : []),
     ]
-    return [estado, cobro, red, baja].filter(grupo => grupo.length)
+    return [
+        facturar.length ? [{ type: 'label' as const, label: 'Facturar' }, ...facturar] : [],
+        servicioItems.length ? [{ type: 'label' as const, label: 'Servicio' }, ...servicioItems] : [],
+        cuidado.length ? [{ type: 'label' as const, label: 'Cuidado' }, ...cuidado] : [],
+    ].filter(grupo => grupo.length)
 }
-const itemsMas = computed(() => gruposMas(false))
-const itemsMasTelefono = computed(() => gruposMas(true))
+const itemsMas = computed(() => gruposMas())
+const itemsMasTelefono = itemsMas
 
 const enlaceCobro = computed(() => (servicio.value ? `/cobro?cliente=${servicio.value.cliente_id}` : '/cobro'))
 
@@ -551,7 +579,7 @@ onMounted(cargar)
                 aria-label="Servicio"
                 data-prueba="franja-servicio"
             >
-                <div class="flex min-w-0 items-center gap-3">
+                <div class="flex min-w-0 flex-1 items-center gap-3">
                     <span
                         class="pastilla-icono pastilla-tono size-12 shrink-0 rounded-2xl"
                         :class="servicio.estado === 'activo' ? 'tono-exito' : servicio.estado === 'limitado' ? 'tono-aviso' : servicio.estado === 'suspendido' ? 'tono-error' : 'tono-marca'"
@@ -605,7 +633,7 @@ onMounted(cargar)
                                 data-prueba="empresa-servicio"
                             />
                         </div>
-                        <p class="flex flex-wrap items-center gap-x-1 text-meta text-muted">
+                        <p class="flex items-center gap-x-1 truncate text-meta whitespace-nowrap text-muted max-lg:flex-wrap max-lg:whitespace-normal">
                             <ULink
                                 :to="enlace(`/clientes/${servicio.cliente_id}`)"
                                 class="text-default underline underline-offset-2 hover:text-primary"
@@ -669,7 +697,7 @@ onMounted(cargar)
                     <UButton
                         v-if="puede('pagos.registrar') && debe"
                         :to="enlaceCobro"
-                        label="Cobrar"
+                        :label="textoCobrar"
                         :icon="ICONOS.cobrar"
                         color="success"
                         size="lg"
@@ -677,14 +705,28 @@ onMounted(cargar)
                         data-prueba="cobrar-servicio"
                     />
                     <UButton
-                        v-if="puedeCargoUnico"
+                        v-if="puedeFacturasPeriodo || puedeCargoUnico"
                         label="Nueva factura"
-                        icon="i-lucide-plus"
-                        color="primary"
+                        icon="i-lucide-receipt"
+                        :color="debe ? 'neutral' : 'primary'"
+                        :variant="debe ? 'outline' : 'solid'"
                         size="lg"
                         class="hidden rounded-full sm:inline-flex"
                         data-prueba="nueva-factura-servicio"
-                        @click="cargoAbierto = true"
+                        @click="abrirNuevaFactura"
+                    />
+                    <UButton
+                        v-if="puedePromesa"
+                        label="Promesa de pago"
+                        icon="i-lucide-hand"
+                        color="neutral"
+                        variant="outline"
+                        size="lg"
+                        class="hidden rounded-full sm:inline-flex"
+                        :disabled="vencido === false"
+                        :title="vencido === false ? 'No tiene nada vencido' : undefined"
+                        data-prueba="promesa-servicio"
+                        @click="abrirPromesa"
                     />
                     <UButton
                         v-if="puedeActivarInstalacion"
@@ -696,17 +738,6 @@ onMounted(cargar)
                         class="rounded-full"
                         data-prueba="abrir-activar-instalacion"
                         @click="activarAbierto = true"
-                    />
-                    <UButton
-                        v-else-if="accionPrincipal"
-                        :label="accionPrincipal.etiqueta"
-                        :icon="accionPrincipal.icono"
-                        :color="accionPrincipal.color === 'success' ? 'success' : 'neutral'"
-                        variant="outline"
-                        size="lg"
-                        class="hidden rounded-full sm:inline-flex"
-                        :data-prueba="`accion-${accionPrincipal.accion}`"
-                        @click="abrirAccion(accionPrincipal)"
                     />
                     <UDropdownMenu
                         v-if="itemsMas.length"
@@ -1404,18 +1435,26 @@ onMounted(cargar)
                                 <ULink
                                     :to="`/facturas/${row.original.id}`"
                                     class="font-semibold text-highlighted hover:text-primary"
-                                >{{ row.original.periodo }}</ULink>
+                                >{{ etiquetaMes(row.original.periodo) }}</ULink>
                             </template>
-                            <template #vence_en-cell="{ row }">
-                                <span class="text-sm text-muted">{{ formatearFecha(row.original.vence_en) }}</span>
+                            <template #id-cell="{ row }">
+                                <span class="font-mono text-sm">{{ numeroSinSat(row.original) ? '—' : numeroFactura(row.original) }}</span>
                             </template>
                             <template #total-cell="{ row }">
                                 <span class="font-semibold tabular-nums">{{ formatearQuetzales(row.original.total) }}</span>
                             </template>
                             <template #estado-cell="{ row }">
-                                <FacturaEstadoRecibo
+                                <FacturaEstados
                                     :factura="row.original"
-                                    :estado="row.original.estado"
+                                    solo="cobro"
+                                    size="sm"
+                                />
+                            </template>
+                            <template #sat-cell="{ row }">
+                                <FacturaEstados
+                                    :factura="row.original"
+                                    solo="sat"
+                                    size="sm"
                                 />
                             </template>
                             <template #empty>
@@ -1565,27 +1604,30 @@ onMounted(cargar)
                     />
                 </UDropdownMenu>
                 <UButton
+                    v-if="puedeFacturasPeriodo || puedeCargoUnico"
+                    label="Factura"
+                    aria-label="Nueva factura"
+                    icon="i-lucide-receipt"
+                    color="neutral"
+                    variant="outline"
+                    size="lg"
+                    class="justify-center rounded-full"
+                    data-prueba="nueva-factura-telefono"
+                    @click="abrirNuevaFactura"
+                />
+                <UButton
                     v-if="puedePromesa"
-                    :label="puedeCargoUnico ? undefined : 'Promesa'"
+                    label="Promesa"
                     aria-label="Promesa de pago"
                     icon="i-lucide-hand"
                     color="neutral"
                     variant="outline"
                     size="lg"
                     class="justify-center rounded-full"
-                    :class="puedeCargoUnico ? '' : 'flex-1'"
+                    data-prueba="promesa-telefono"
+                    :disabled="vencido === false"
+                    :title="vencido === false ? 'No tiene nada vencido' : undefined"
                     @click="abrirPromesa"
-                />
-                <UButton
-                    v-if="puedeCargoUnico"
-                    label="Nueva factura"
-                    icon="i-lucide-plus"
-                    color="neutral"
-                    variant="outline"
-                    size="lg"
-                    class="flex-1 justify-center rounded-full"
-                    data-prueba="nueva-factura-telefono"
-                    @click="cargoAbierto = true"
                 />
                 <UButton
                     v-if="puede('pagos.registrar') && debe && saldo"
@@ -1594,7 +1636,7 @@ onMounted(cargar)
                     :icon="ICONOS.cobrar"
                     color="success"
                     size="lg"
-                    class="flex-[2] justify-center rounded-full"
+                    class="flex-1 justify-center rounded-full"
                 />
             </RedBarraTelefono>
 
@@ -1614,6 +1656,15 @@ onMounted(cargar)
                 v-model:open="promesaAbierta"
                 :servicio="servicio"
                 @creada="alCrearPromesa"
+            />
+
+            <ServicioNuevaFacturaPanel
+                v-if="puedeFacturasPeriodo"
+                v-model:open="mensualidadAbierta"
+                :servicio="servicio"
+                :con-otro-cargo="puedeCargoUnico"
+                @hecho="alEmitirMensualidad"
+                @otro-cargo="cargoAbierto = true"
             />
 
             <FacturaNuevaPanel

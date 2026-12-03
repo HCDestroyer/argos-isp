@@ -32,12 +32,12 @@ describe('Ajustes · catálogo único', () => {
         useUsuarioActual().value = null
     })
 
-    it('ocho grupos con los nombres aprobados y 30 pantallas (Cajas y efectivo, B11), cada una una sola vez', () => {
+    it('ocho grupos con los nombres aprobados y 31 pantallas (Cajas y efectivo, B11; Empresas, PlanEmpresaConfig), cada una una sola vez', () => {
         expect(SECCIONES_CONFIGURACION.map(seccion => seccion.etiqueta)).toEqual(['Empresa y fiscal', 'Facturación y cobro', 'Clientes y portal', 'Red y equipos', 'Comunicación e integraciones', 'Usuarios y seguridad', 'Apariencia y reportes', 'Sistema'])
-        expect(PAGINAS_AJUSTES).toHaveLength(30)
-        expect(new Set(PAGINAS_AJUSTES.map(p => p.id)).size).toBe(30)
-        expect(new Set(PAGINAS_AJUSTES.map(p => p.ruta)).size).toBe(30)
-        expect(PAGINAS_AJUSTES.map(p => p.etiqueta)).toEqual(expect.arrayContaining(['Datos de la empresa', 'Régimen e impuestos', 'Conceptos y adicionales', 'Corte, caídas y retiro', 'Canales de aviso', 'Registro de fallos']))
+        expect(PAGINAS_AJUSTES).toHaveLength(31)
+        expect(new Set(PAGINAS_AJUSTES.map(p => p.id)).size).toBe(31)
+        expect(new Set(PAGINAS_AJUSTES.map(p => p.ruta)).size).toBe(31)
+        expect(PAGINAS_AJUSTES.map(p => p.etiqueta)).toEqual(expect.arrayContaining(['Empresas', 'Datos de la empresa', 'Régimen e impuestos', 'Conceptos y adicionales', 'Corte, caídas y retiro', 'Canales de aviso', 'Registro de fallos']))
     })
 
     it('cada página de /configuracion y las 7 de fuera están en el catálogo con el permiso de su página', () => {
