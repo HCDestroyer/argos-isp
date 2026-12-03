@@ -42,6 +42,7 @@ Todos los permisos de ArgosIsp con su descripción y los roles que lo tienen. El
 - **Permiso:** `roles.editar`
 - En un rol propio cambias la descripción y los permisos. El nombre no cambia.
 - En un **rol base** solo se edita la descripción: sus permisos se definen en ArgosIsp y se actualizan con cada versión. Para otra combinación, crea un rol propio.
+- Al encender o apagar permisos aparece abajo la isla «N cambios sin guardar» con **Guardar** y **Descartar**. Al guardar dice «Rol … guardado» con **Deshacer** por 4 segundos (vuelve a los permisos de antes).
 
 ::: tip El alcance va en el usuario
 El rol dice **qué** se puede hacer. **Dónde** (un router, una zona o una caja) se elige al asignar el rol a cada usuario.

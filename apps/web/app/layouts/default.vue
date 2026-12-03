@@ -27,27 +27,34 @@ function actualizarContadores() {
 onMounted(actualizarContadores)
 
 /*
- * Atajos de los accesos rápidos: Alt+1…9 abre el acceso de ese número (por la tecla física, así
- * también funciona en Mac, donde Alt+número escribe otro carácter). Nunca dentro de un campo.
+ * Atajos del panel, todos aquí y con `defineShortcuts` de Nuxt UI (falla del 3 dic 2026: «las
+ * combinaciones de teclas no hacen nada»):
+ * - Buscar: `UDashboardSearch` registra `meta_k` (⌘K en Mac, Ctrl+K en Windows y Linux). En Mac
+ *   también se acepta Ctrl+K, que es lo que el panel anunciaba y no hacía nada.
+ * - Alt+1…9 (⌥1…9 en Mac) abre el acceso rápido de ese número. Por la tecla física (`code`), así
+ *   funciona aunque Opción+número escriba otro carácter, y también con el foco en un campo: Alt+número
+ *   no escribe nada en Windows ni en Linux (antes se ignoraba dentro de un campo, como el buscador
+ *   de Clientes, y el atajo «no hacía nada»).
  */
 const accesosRapidos = useAccesosRapidos()
 watch(() => useUsuarioActual().value?.id, () => void accesosRapidos.cargar(), { immediate: true })
-function alTeclearAcceso(evento: KeyboardEvent) {
-    if (!evento.altKey || evento.ctrlKey || evento.metaKey || !/^Digit[1-9]$/.test(evento.code)) {
-        return
-    }
-    const objetivo = evento.target as HTMLElement | null
-    if (objetivo?.closest('input, textarea, select, [contenteditable="true"]')) {
-        return
-    }
-    const seccion = accesosRapidos.accesos.value[Number(evento.code.slice(5)) - 1]
+const { esMac, textoBuscar } = useAtajos()
+useIslaCompacta().instalar()
+
+function abrirAcceso(numero: number) {
+    const seccion = accesosRapidos.accesos.value[numero - 1]
     if (seccion) {
-        evento.preventDefault()
         void navigateTo(seccion.ruta)
     }
 }
-onMounted(() => window.addEventListener('keydown', alTeclearAcceso))
-onBeforeUnmount(() => window.removeEventListener('keydown', alTeclearAcceso))
+
+defineShortcuts(computed(() => ({
+    ...(esMac.value ? { ctrl_k: { usingInput: true, handler: () => { buscando.value = !buscando.value } } } : {}),
+    ...Object.fromEntries(Array.from({ length: ACCESOS_CON_ATAJO }, (_, indice) => [
+        `alt_${indice + 1}`,
+        { usingInput: true, handler: () => abrirAcceso(indice + 1) },
+    ])),
+})))
 // Otra empresa activa: los pendientes de verificar son otros.
 watch(useEmpresaActiva().eleccion, actualizarContadores)
 
@@ -347,7 +354,7 @@ const gruposBusqueda = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() =>
                     <UDashboardSearchButton
                         :collapsed="collapsed"
                         label="Buscar una sección…"
-                        aria-label="Buscar sección (Ctrl+K)"
+                        :aria-label="`Buscar sección (${textoBuscar})`"
                         variant="ghost"
                         color="neutral"
                         size="lg"
@@ -480,11 +487,14 @@ const gruposBusqueda = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() =>
 
         <slot />
 
-        <!-- Teléfono y tableta (< lg): isla de navegación abajo; «Más» abre el menú completo. -->
-        <PanelIslaMovil
+        <!-- Teléfono: navegación abajo («Más» abre el menú completo). -->
+        <PanelIsla
             v-model:menu-abierto="abierto"
             :inicio="inicio"
         />
+        <!-- Isla dinámica: solo con algo pendiente (cambios, selección, cobro o un proceso que sigue
+             al cambiar de pantalla). -->
+        <IslaDinamica />
         <AccesosRapidosEditor v-model:open="personalizando" />
         <!-- La cuenta en el teléfono (desde el círculo y desde «Más») y la ayuda que abre su panel. -->
         <CuentaDrawer />

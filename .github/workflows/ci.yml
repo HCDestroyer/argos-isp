@@ -19,7 +19,8 @@ jobs:
     runs-on: ubuntu-24.04
     # La suite de apps/api (unas 2700 pruebas contra Postgres) ya tarda 30-45 min en el runner y el
     # trabajo completo pasó de 50 min con el panel, el respaldo, el build y los contratos (#305).
-    timeout-minutes: 75
+    # Con unas 3070 pruebas, main ya tarda 64 min y un runner lento pasó de 75 (#376): 100 da margen.
+    timeout-minutes: 100
 
     services:
       postgres:

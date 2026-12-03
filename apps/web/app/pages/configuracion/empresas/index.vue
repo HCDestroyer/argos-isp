@@ -8,6 +8,7 @@ import type { DropdownMenuItem, FormSubmitEvent } from '@nuxt/ui'
  * pastillas de arriba (la empresa activa); sus datos se editan en la misma tarjeta con «Guardar»
  * abajo (edición con `version`, 409 si otra persona la cambió). El logo va en su recuadro. «Nueva»
  * abre el alta en un panel lateral; «Más» lleva las sugerencias por zona y router y desactivar.
+ * Guardar y descartar van en la isla dinámica (PM, 3 dic 2026).
  */
 definePageMeta({ permiso: 'empresas.ver' })
 
@@ -36,7 +37,6 @@ const conflicto = ref(false)
 const masDatos = ref(false)
 
 const editable = computed(() => puede('empresas.editar'))
-const cambios = computed(() => empresa.value !== null && JSON.stringify(entradaEmpresaGrupo(empresa.value)) !== JSON.stringify({ ...estado }))
 
 function rellenar() {
     Object.assign(estado, entradaEmpresaGrupo(empresa.value))
@@ -56,32 +56,46 @@ async function cargar() {
 
 onMounted(cargar)
 
-async function guardar(evento: FormSubmitEvent<SalidaEmpresaGrupo>) {
+async function enviar(datos: SalidaEmpresaGrupo): Promise<Problem | null> {
     const actual = empresa.value
     if (!actual) {
-        return
+        return null
     }
     guardando.value = true
     problemaGuardar.value = null
     conflicto.value = false
-    const resultado = await useEmpresas().editar(actual.id, { ...evento.data, version: actual.version })
+    const resultado = await useEmpresas().editar(actual.id, { ...datos, version: actual.version })
     guardando.value = false
     if (!resultado.ok) {
         if (resultado.problema.type.endsWith(':nit_duplicado')) {
             formulario.value?.setErrors([{ name: 'nit', message: resultado.problema.detail ?? 'Ya existe una empresa activa con ese NIT' }])
-            return
+            return { ...resultado.problema, status: 422 }
         }
         if (resultado.problema.status === 409) {
             conflicto.value = true
-            return
+            return resultado.problema
         }
         problemaGuardar.value = resultado.problema
         if (resultado.problema.status === 422) {
             formulario.value?.setErrors(erroresDeFormulario(resultado.problema))
         }
-        return
+        return resultado.problema
     }
-    reemplazar(resultado.data, 'Empresa actualizada')
+    reemplazar(resultado.data, null)
+    return null
+}
+
+/** Isla dinámica: cambios sin guardar, Guardar y Descartar (Enter en un campo también guarda). */
+const control = useCambiosFormulario<SalidaEmpresaGrupo>({
+    formulario: () => formulario.value,
+    cantidad: () => (editable.value && empresa.value ? contarCambios(estado, entradaEmpresaGrupo(empresa.value)) : 0),
+    enviar,
+    descartar: rellenar,
+    vigilar: () => estado,
+})
+
+function guardar(_evento: FormSubmitEvent<SalidaEmpresaGrupo>) {
+    void control.guardar()
 }
 
 /* Alta («Nueva» en las pastillas: `?nueva=1`), logo y desactivar. */
@@ -95,11 +109,14 @@ const logoAbierto = ref(false)
 const desactivarAbierto = ref(false)
 const sugerenciasAbiertas = ref(false)
 
-function reemplazar(nueva: EmpresaGrupo, mensaje: string) {
+/** `mensaje`: el aviso del alta, el logo o desactivar; al editar, «Guardado» lo dice la isla. */
+function reemplazar(nueva: EmpresaGrupo, mensaje: string | null) {
     const existe = empresas.value.some(e => e.id === nueva.id)
     empresas.value = existe ? empresas.value.map(e => (e.id === nueva.id ? nueva : e)) : [...empresas.value, nueva]
     rellenar()
-    toast.add({ title: mensaje, description: nueva.nombre_comercial, color: 'success', icon: 'i-lucide-circle-check' })
+    if (mensaje) {
+        toast.add({ title: mensaje, description: nueva.nombre_comercial, color: 'success', icon: 'i-lucide-circle-check' })
+    }
     // Las pastillas, el selector y `GET /me` traen el nombre y el logo: se releen.
     void useAuth().cargarMe()
 }
@@ -406,30 +423,10 @@ const pais = computed(() => (empresa.value?.pais === 'GT' ? 'Guatemala · GTQ' :
                     size="sm"
                 />
             </aside>
+            <p class="text-sm text-muted xl:col-span-2">
+                Cada empresa tiene su NIT, sus cuentas y su libro. Nada se mezcla entre empresas.
+            </p>
         </UForm>
-
-        <template #pie>
-            <span class="me-auto text-sm text-muted">Cada empresa tiene su NIT, sus cuentas y su libro. Nada se mezcla entre empresas.</span>
-            <template v-if="editable && empresa">
-                <UButton
-                    label="Descartar"
-                    color="neutral"
-                    variant="ghost"
-                    :disabled="!cambios || guardando"
-                    @click="rellenar"
-                />
-                <UButton
-                    type="submit"
-                    :form="idFormulario"
-                    label="Guardar"
-                    icon="i-lucide-check"
-                    :loading="guardando"
-                    :disabled="!cambios"
-                    class="glow-brand"
-                    data-prueba="empresa-guardar"
-                />
-            </template>
-        </template>
 
         <EmpresaFormulario
             v-model:open="altaAbierta"

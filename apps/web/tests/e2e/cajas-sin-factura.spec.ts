@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { entrar, fijarHoyFixtures, ir } from './ayudas'
+import { entrar, esperarGuardado, fijarHoyFixtures, guardarEnIsla, ir } from './ayudas'
 
 /**
  * Caja sin factura y recibo de pago (tableros B11*, aprobados por el PM el 30 nov 2026), en 1280 y
@@ -126,8 +126,8 @@ test('ajustes de cajas y conceptos que no se facturan', async ({ page }) => {
     await expect(page.locator('[data-prueba="ajuste-fondo-cobros"]')).toHaveValue('200.00')
     await expect(pantalla).toContainText('No hay tope por gasto')
     await page.locator('[data-prueba="ajuste-fondo-cobros"]').fill('250.00')
-    await page.locator('[data-prueba="ajustes-cajas-guardar"]').click()
-    await expect(page.getByText('Ajustes de cajas guardados').first()).toBeVisible()
+    await guardarEnIsla(page)
+    await esperarGuardado(page)
 
     await ir(page, 'Conceptos y adicionales', /\/configuracion\/plantillas-conceptos/)
     const conceptos = page.locator('[data-prueba="tabla-conceptos"]')

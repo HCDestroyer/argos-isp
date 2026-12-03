@@ -24,7 +24,7 @@ Se llega desde **Ajustes → Facturación y cobro → Cajas y efectivo**. Con «
 
 ## Guardar
 
-Cambia solo lo de la empresa elegida; una caja con fondo propio no cambia. Si otra persona guardó mientras editabas, arriba dice «Alguien cambió estos ajustes… No se guardó nada» y ya se cargó lo nuevo: revísalo y vuelve a guardar.
+Al cambiar un ajuste aparece abajo la isla «N cambios sin guardar» con **Guardar** y **Descartar**. Cambia solo lo de la empresa elegida; una caja con fondo propio no cambia. Si otra persona guardó mientras editabas, arriba dice «Alguien cambió estos ajustes… No se guardó nada» y ya se cargó lo nuevo: revísalo y vuelve a guardar.
 
 ## Relacionado
 

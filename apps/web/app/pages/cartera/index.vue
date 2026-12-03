@@ -210,6 +210,28 @@ function abrirGestion(clientes: { id: number, nombre: string }[]) {
     gestionAbierta.value = true
 }
 
+/**
+ * Selección en la isla dinámica (PM, 3 dic 2026): «N clientes elegidos», el resumen, «Registrar
+ * gestión» y quitar la selección. «Castigar…» no actúa sobre la selección (elige sus facturas en su
+ * ventana): sigue al pie de la lista.
+ */
+useSeleccionIsla(() => {
+    if (pestana.value !== 'cobrar' || !elegidos.value.length) {
+        return null
+    }
+    const n = elegidos.value.length
+    return {
+        texto: `${n} ${n === 1 ? 'cliente elegido' : 'clientes elegidos'}`,
+        resumen: `${elegidosFacturas.value} facturas · ${formatearQuetzales(elegidosMonto.value)} vencidos`,
+        acciones: puede('gestiones_cobro.registrar') && elegidosConCliente.value.length
+            ? [{ etiqueta: 'Registrar gestión', icono: 'i-lucide-phone', prueba: 'registrar-gestion', alElegir: () => abrirGestion(elegidosConCliente.value) }]
+            : [],
+        quitar: () => {
+            seleccion.value = {}
+        },
+    }
+})
+
 function alRegistrarGestion(hechas: GestionCobroRegistrada[]) {
     toast.add({
         title: hechas.length === 1 ? 'Gestión registrada' : `${hechas.length} gestiones registradas`,
@@ -629,10 +651,7 @@ onMounted(() => {
                 </div>
 
                 <template #pie>
-                    <template v-if="pestana === 'cobrar' && elegidos.length">
-                        <span data-prueba="seleccion-cartera">{{ elegidos.length }} {{ elegidos.length === 1 ? 'cliente elegido' : 'clientes elegidos' }} · {{ elegidosFacturas }} facturas · {{ formatearQuetzales(elegidosMonto) }} vencidos</span>
-                    </template>
-                    <template v-else-if="pestana === 'cobrar'">
+                    <template v-if="pestana === 'cobrar'">
                         Las gestiones de cobro (llamadas y visitas) se anotan aquí y son la prueba para castigar.
                     </template>
                     <template v-else>
@@ -644,16 +663,6 @@ onMounted(() => {
                     #pie-derecha
                 >
                     <span class="flex items-center gap-2">
-                        <UButton
-                            v-if="puede('gestiones_cobro.registrar') && elegidosConCliente.length"
-                            label="Registrar gestión"
-                            icon="i-lucide-phone"
-                            color="neutral"
-                            variant="outline"
-                            class="rounded-full"
-                            data-prueba="registrar-gestion"
-                            @click="abrirGestion(elegidosConCliente)"
-                        />
                         <UButton
                             v-if="puede('cartera.castigar')"
                             label="Castigar…"

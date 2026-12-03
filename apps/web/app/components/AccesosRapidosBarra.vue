@@ -9,6 +9,7 @@
  * el proveedor de `UApp`.
  */
 const { accesos, porArea } = useAccesosRapidos()
+const { textoAcceso } = useAtajos()
 const comprobantes = useComprobantes()
 const VISIBLES = 2
 
@@ -42,7 +43,7 @@ function personalizar() {
     <nav
         v-if="accesos.length"
         aria-label="Accesos rápidos"
-        class="flex min-w-0 items-center gap-2"
+        class="flex min-w-0 items-center gap-1"
         data-prueba="accesos-rapidos"
     >
         <UButton
@@ -53,7 +54,7 @@ function personalizar() {
             :label="seccion.etiqueta"
             color="neutral"
             variant="ghost"
-            :title="indice < 9 ? `${seccion.etiqueta} (Alt+${indice + 1})` : seccion.etiqueta"
+            :title="indice < ACCESOS_CON_ATAJO ? `${seccion.etiqueta} (${textoAcceso(indice + 1)})` : seccion.etiqueta"
             :aria-label="seccion.etiqueta"
             active-variant="soft"
             active-color="primary"
@@ -140,11 +141,11 @@ function personalizar() {
                                 class="rounded-full"
                             />
                             <span
-                                v-if="numero <= 9"
+                                v-if="numero <= ACCESOS_CON_ATAJO"
                                 class="flex gap-0.5"
                             >
                                 <UKbd
-                                    value="Alt"
+                                    value="alt"
                                     size="sm"
                                 />
                                 <UKbd
