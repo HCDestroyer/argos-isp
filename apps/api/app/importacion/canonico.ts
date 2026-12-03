@@ -90,6 +90,12 @@ export interface ServicioOrigen {
     coordenadas: string | null
     fecha_instalacion: string | null
     estado: EstadoOrigen
+    /**
+     * PPPoE cuya clave el origen no entregó en claro (vacía, enmascarada o cifrada): el importador
+     * la busca en el `/ppp secret` del router ya agregado a ArgosIsp (`contratos/importar-otros.md`
+     * §5). Lo marca el adaptador después de `normalizarFuente`; sin marca, como antes.
+     */
+    clave_pendiente?: boolean
 }
 
 /** Factura del origen (no anulada): lo que el cliente aún debe de ella. */

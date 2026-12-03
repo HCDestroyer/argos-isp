@@ -1,6 +1,6 @@
 # importacion · importador multi-origen (A6)
 
-Lleva a ArgosIsp los datos de otro sistema de gestión (Mikrowisp, SmartISP o cualquiera que exporte a hoja de cálculo): routers, redes IPv4, planes (y su implementación en cada router), zonas, clientes, servicios (PPPoE y WISP sin PPPoE), **todas** las facturas, pagos históricos, promesas vigentes y saldos. Todo se crea **por las acciones de dominio** de A1 (`CrearRouter`, `CrearRedIpv4`, `CrearPlan`, `ImplementarPlan`, `CrearZona`, `CrearCliente`, `CrearServicio`), de A3 (`ImportarFacturaPendiente`, `RegistrarPagoHistorico`, `RegistrarSaldoInicial`, `ImportarPromesa`) y la propia (`ArchivarFilasOrigen`), así que queda auditoría y salen los eventos del outbox. Nunca hay `INSERT` directo; las lecturas para decidir (si ya existe, si la IP está libre) sí van directo a la base.
+Lleva a ArgosIsp los datos de otro sistema de gestión (Mikrowisp, SmartISP, WispHub por su API o cualquiera que exporte a hoja de cálculo): routers, redes IPv4, planes (y su implementación en cada router), zonas, clientes, servicios (PPPoE y WISP sin PPPoE), **todas** las facturas, pagos históricos, promesas vigentes y saldos. Todo se crea **por las acciones de dominio** de A1 (`CrearRouter`, `CrearRedIpv4`, `CrearPlan`, `ImplementarPlan`, `CrearZona`, `CrearCliente`, `CrearServicio`), de A3 (`ImportarFacturaPendiente`, `RegistrarPagoHistorico`, `RegistrarSaldoInicial`, `ImportarPromesa`) y la propia (`ArchivarFilasOrigen`), así que queda auditoría y salen los eventos del outbox. Nunca hay `INSERT` directo; las lecturas para decidir (si ya existe, si la IP está libre) sí van directo a la base.
 
 **Se trae todo** (decisión del PM, "para no perder ni dejar volando datos"):
 
@@ -11,6 +11,7 @@ Lleva a ArgosIsp los datos de otro sistema de gestión (Mikrowisp, SmartISP o cu
 ```sh
 pnpm importar --origen=mikrowisp --fuente=mikrowisp.sql --dry-run --salida=reporte/   # en seco desde el volcado SQL; reporte en Markdown, CSV y JSON
 pnpm importar --origen=smartisp --fuente=smartisp.sql --dry-run                       # SmartISP
+pnpm importar --origen=wisphub --dry-run --inferir-redes=24                           # WispHub por API (conexión guardada en el panel)
 pnpm importar --origen=csv --fuente=exportacion/ --sistema=wisphub --dry-run          # cualquier sistema, con las plantillas CSV
 pnpm importar:plantillas plantillas/                                                  # plantillas CSV vacías con su LEEME
 pnpm importar --origen=<origen> --fuente=<ruta>                                       # real
@@ -44,6 +45,7 @@ origen (volcado .sql, CSV)  ──adaptador──▶  formato canónico  ──n
 | ----------- | --------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `mikrowisp` | volcado SQL (`mysqldump`)         | `origenes/mikrowisp.ts` | Esquema real de Mikrowisp 6 (`docs/importacion/mapeo-mikrowisp.md`); estados, tipos y reglas confirmados con los diagnósticos de datos reales |
 | `smartisp`  | volcado SQL (`mysqldump`)         | `origenes/smartisp.ts`  | Esquema real de SmartISP (`docs/importacion/mapeo-smartisp.md`); estados y control confirmados con los diagnósticos de datos reales           |
+| `wisphub`   | — (API REST de WispHub)           | `origenes/wisphub.ts` + `origenes/wisphub_api.ts` | Especificación pública de la API 1.2.0; lo sin confirmar se omite o avisa con el valor (`contratos/importar-otros.md`)                        |
 | `csv`       | directorio con un CSV por entidad | `origenes/csv.ts`       | Listo: es el formato canónico tal cual. Para cualquier sistema que exporte a hoja de cálculo                                                  |
 
 **Agregar un origen**: un archivo `origenes/<sistema>.ts` que lea la fuente y devuelva `normalizarFuente(filas)` (con `tablasDelEsquema` y `filasCanonicas` de `origenes/esquema_sql.ts` si es un volcado MySQL), y su entrada en `ADAPTADORES` de `origenes/index.ts`. Nada más cambia.
@@ -72,6 +74,22 @@ Mismo origen y mismo id = misma entidad (una segunda corrida no crea nada). Otro
 - **Contraseñas**: la clave PPPoE (y las credenciales del router) viajan a `CrearServicio` / `CrearRouter`, que las cifran; ningún mensaje del adaptador ni del reporte las lleva (lo comprueba `tests/importacion/mikrowisp.spec.ts`).
 
 Datos de prueba: `scripts/importacion/mikrowisp-sintetico.sql` y `scripts/importacion/smartisp-sintetico.sql` son solo `INSERT` con datos inventados (los casos difíciles de cada uno en su cabecera); el volcado de prueba es la estructura real seguida de esos datos (`tests/importacion/ayudas_importacion.ts`). `scripts/importacion/sintetico-csv/` son los datos de Mikrowisp como CSV canónicos (`generar-csv-sintetico.mts`): el importador da el mismo reporte con los dos.
+
+## Origen `wisphub`: API
+
+Diseño, qué trae y qué no, y lo sin confirmar: `.claude/integration/contratos/importar-otros.md`.
+
+- **Conexión** (`conexiones.ts`, tabla `importacion.conexiones_origen`): URL y clave de API por empresa, la clave cifrada con `cifrar()` (`#shared/cifrado`). Acciones `importacion.guardar_conexion` (`PUT /importacion/conexiones/wisphub`, con `version`) e `importacion.probar_conexion` (`POST …/probar`); lista en `GET /importacion/conexiones` (permiso `importacion.ver_conexiones`). Nunca devuelven la clave; el diff la deja como `***`. Sin eventos.
+- **Lectura** (`origenes/wisphub_api.ts`): solo `GET`, `Authorization: Api-Key`, paginación por `offset` hasta `count`, facturas por ventanas de un mes de `fecha_emision` desde `--desde` (o la instalación más antigua), reintentos en red, 429 (respeta `Retry-After`) y 5xx; 401 y 403 con el permiso de WispHub que falta. Toda la descarga termina antes de abrir la transacción.
+- **Traducción** (`origenes/wisphub.ts`): una fila de `/clientes/` = un cliente y su servicio (id `id_servicio`); la factura se enlaza por `cliente.usuario`; un pago por factura cobrada (`f<id_factura>`); el saldo del origen es lo pendiente de las facturas (`clientes.saldo` solo se compara); clave PPPoE vacía o enmascarada → aviso «clave PPPoE pendiente». Cada endpoint es una tabla del archivo del origen.
+- **Redes**: WispHub no las publica; crearlas antes en ArgosIsp o `--inferir-redes=<prefijo>` (aviso por red).
+- Opciones: `--desde=AAAA-MM-DD`, `--inferir-redes=<16..30>`; `--fuente` no aplica. Variables `WISPHUB_PAUSA_MS` (200) y `WISPHUB_PERMITIR_HTTP` (solo el simulado).
+- Respuestas del PM: «Gratis» → plan «Cortesía · <plan>» a precio 0 (lo crea la corrida si falta); «Se Transfirió» no se cuenta y «En Revisión» es deuda; aviso por cliente que comparte DPI o NIT; saldos a favor del CSV del ISP (`--saldos-a-favor`, `cliente_id` y `saldo_a_favor`) como saldo inicial a favor. La clave de API es de un usuario de personal dedicado (manual: `docs/importacion/wisphub.md`).
+- Pruebas: `tests/importacion/wisphub.spec.ts` contra `infra/wisphub-simulado`.
+
+## Claves PPPoE desde el router (`secretos_router.ts`)
+
+Flujo del PM: **primero se agrega el router a ArgosIsp** (túnel WireGuard y API REST), luego se importa. Cuando el adaptador marca `clave_pendiente` (SmartISP: `pass_hot` cifrada o vacía; WispHub: `password_servicio` vacía o enmascarada; `origenes/claves.ts`), `clavesDeRouters` lee el `/ppp secret` de cada router ya agregado (`lectorSecretosRouterOS`, solo `GET`) y `CrearServicio` recibe la clave del router. El reporte trae `claves_routers[]` con un aviso por router (no agregado, sin credenciales, inalcanzable, sin política `sensitive`) y cuántos servicios quedarían sin clave utilizable, `diferencias.claves_nuevas` y `diferencias.claves_por_fijar`. En real, si queda alguno sin clave en un router no listo, la corrida falla (`ClavesPendientes`) salvo `--aceptar-claves-nuevas`. **Nunca cambia el `modo_seguridad` del router**: lo elige el administrador. Para servicios ya importados la escritura espera `servicios.fijar_clave_importada` de A1 (TODO en `importador.ts`). Pruebas: `tests/importacion/claves_router.spec.ts` con `RouterOSFalso`.
 
 ## Origen `csv`: plantillas
 
@@ -232,6 +250,12 @@ No consume. Emite, por las acciones que llama, `servicio.creado` y `asignacion.c
 | `origenes/mikrowisp.ts`                    | Adaptador Mikrowisp 6: tablas y columnas reales y su traducción al formato canónico                            |
 | `origenes/smartisp.ts`                     | Adaptador SmartISP: tablas y columnas reales y su traducción al formato canónico                               |
 | `origenes/csv.ts`                          | Adaptador CSV: lee el directorio, avisa de columnas desconocidas, genera plantillas y LEEME                    |
+| `origenes/wisphub.ts`                      | Adaptador WispHub: traduce lo leído de su API al formato canónico y al archivo del origen                      |
+| `origenes/wisphub_api.ts`                  | Cliente de solo lectura de la API de WispHub y descarga completa                                               |
+| `conexiones.ts`                            | Conexiones por empresa a la API de otro sistema (clave cifrada)                                                |
+| `actions/guardar_conexion.ts`              | `GuardarConexion` (`importacion.guardar_conexion`)                                                             |
+| `actions/probar_conexion.ts`               | `ProbarConexion` (`importacion.probar_conexion`)                                                               |
+| `tests/importacion/wisphub.spec.ts`        | WispHub contra el simulado: lectura, errores, traducción, en seco, real dos veces y la conexión del panel      |
 | `origenes/esquema_sql.ts`                  | Comprobación del esquema de un volcado (`EsquemaIncompleto`), ids, montos, problemas del origen                |
 | `montos.ts`                                | Lectura de montos sin ambigüedad (`leerMonto`) y `--decimal` (`parsearFormatoDecimal`)                         |
 | `csv.ts`                                   | Lector y escritor de CSV (RFC 4180, coma o punto y coma)                                                       |

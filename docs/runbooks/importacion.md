@@ -2,7 +2,7 @@
 orden: 11
 ---
 
-# Runbook · Importación desde otro sistema (Mikrowisp, SmartISP, CSV)
+# Runbook · Importación desde otro sistema (Mikrowisp, SmartISP, WispHub, CSV)
 
 Para el operador que pasa los datos del sistema anterior a ArgosIsp: clientes, routers, planes, servicios, facturas, pagos históricos y saldos. Detalle técnico en `apps/api/app/importacion/README.md`.
 
@@ -14,10 +14,14 @@ La regla es **nunca importar en real sin dos corridas en seco limpias**. La corr
 | ---------------------------------------------------------- | ----------- | ------------------------------------ | --------------------------------------------- |
 | Mikrowisp                                                  | `mikrowisp` | volcado `.sql` de su base MySQL      | `mysqldump` (abajo)                           |
 | SmartISP                                                   | `smartisp`  | volcado `.sql` de su base MySQL      | `mysqldump`; ver la nota de SmartISP          |
+| WispHub                                                    | `wisphub`   | — (su API, con la conexión guardada) | la clave de API de un usuario dedicado (`docs/importacion/wisphub.md`) |
 | Otro sistema, o uno de los anteriores sin acceso a la base | `csv`       | directorio con las plantillas llenas | exportación a Excel/CSV, una hoja por entidad |
 
 - **Mikrowisp** (versión 6) y **SmartISP**: los adaptadores leen el esquema real de cada sistema. Qué tabla y columna da cada dato, y las preguntas abiertas: `docs/importacion/mapeo-mikrowisp.md` y `docs/importacion/mapeo-smartisp.md`. Antes de tocar la base, el comando compara el volcado con las tablas y columnas que necesita; si falta algo se detiene con la lista completa ("no tiene el esquema que espera el origen mikrowisp:" y una línea por tabla o columna). Casi siempre es que el volcado no es de la base completa: repite el `mysqldump` de abajo. Si la tabla existe con otras columnas (otra versión del sistema), manda el mensaje completo al equipo (A6).
 - **CSV**: sirve para cualquier sistema. Ver el paso 0.2.
+- **WispHub**: por su API; paso a paso en `docs/importacion/wisphub.md`.
+
+**Primero se agregan los routers, luego se importa** (decisión del PM). Si el origen no da una clave PPPoE en claro (SmartISP la guarda cifrada; WispHub a veces vacía o enmascarada), ArgosIsp la toma del `/ppp secret` del router, y para eso el router ya tiene que estar agregado a ArgosIsp con su túnel WireGuard y su API REST (usuario con la política `sensitive`). La corrida en seco avisa por router si no está agregado o no responde y cuántos servicios quedarían sin clave; la real se detiene en ese caso salvo `--aceptar-claves-nuevas` (ArgosIsp genera claves nuevas que se llevan al equipo por el ACS o en visita). La importación nunca cambia el modo del router (`radius` o `api`): lo elige el administrador al agregarlo.
 
 El origen y el id de cada fila en ese sistema forman la clave para no importar dos veces lo mismo. **Usa siempre el mismo origen para el mismo ISP**: si empezaste con CSV de un Mikrowisp, sigue con `--origen=csv --sistema=mikrowisp` (o pasa al volcado: `mikrowisp` reconoce lo que entró con `--sistema=mikrowisp`). Con otro `--sistema`, todo se crearía de nuevo.
 
@@ -219,7 +223,7 @@ No sirve para **actualizar** lo ya importado (un cambio de plan o de IP en el or
 
 - [ ] Primera corrida de facturación (`facturas.generar`): los servicios importados no deben recibir facturas de meses anteriores a su `facturar_desde`. Servicios importados **antes** de este cambio (sin fila en `billing.servicios_facturar_desde`) facturan desde su instalación: revísalos antes de la primera corrida (`SELECT s.id FROM core.servicios s LEFT JOIN billing.servicios_facturar_desde fd ON fd.servicio_id = s.id WHERE s.plantilla_facturacion_id IS NOT NULL AND fd.servicio_id IS NULL`) y avisa al equipo.
 - [ ] Los servicios suspendidos en el origen entran activos: el corte lo decide la evaluación con las facturas importadas (cron de corte). Revisar la primera corrida de corte.
-- [ ] Migrar los routers al nuevo RADIUS por grupos (`infra/mikrotik/README.md`).
+- [ ] Revisar `claves_nuevas` y `claves_por_fijar` del reporte: llevar cada clave nueva al equipo por el ACS o en visita. El modo de cada router (`radius` o `api`, `contratos/pppoe-local.md`) lo mantiene o elige el administrador; la importación no lo cambia.
 - [ ] Borrar el volcado, los CSV y los reportes con datos personales cuando ya no se necesiten.
 
 ## Dudas del origen

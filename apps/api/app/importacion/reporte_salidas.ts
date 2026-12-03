@@ -1,4 +1,4 @@
-import type { ReporteImportacion } from '#importacion/reporte'
+import { avisoClavesRouter, type ReporteImportacion } from '#importacion/reporte'
 
 /**
  * Reporte de diferencias para personas: **una línea por diferencia**, agrupada por entidad, con
@@ -376,6 +376,43 @@ export function lineasDiferencias(r: ReporteImportacion): LineaDiferencia[] {
             detalle: `La acción ${x.accion} lo rechazó`,
             causa: x.mensaje,
             accion: 'Corregir el dato en el origen o avisar al equipo si el mensaje no se entiende',
+        })
+    }
+    for (const x of r.claves_routers) {
+        if (x.sin_clave === 0) continue
+        add({
+            entidad: 'router',
+            id_origen: x.router_origen,
+            tipo: x.estado === 'listo' ? 'claves_sin_secret' : 'claves_pendientes',
+            gravedad: 'aviso',
+            detalle: avisoClavesRouter(x),
+            causa: 'El origen no dio esas claves PPPoE en claro (vacías, enmascaradas o cifradas)',
+            accion:
+                x.estado === 'listo'
+                    ? 'Llevar la clave nueva al equipo por el ACS o en visita'
+                    : 'Agregar el router a ArgosIsp (túnel WireGuard y API REST con la política sensitive) y volver a correr la importación',
+        })
+    }
+    for (const x of d.claves_nuevas) {
+        add({
+            entidad: 'servicio',
+            id_origen: x.servicio_origen,
+            tipo: 'clave_nueva',
+            gravedad: 'aviso',
+            detalle: `${x.user_ppp}: ${x.motivo}`,
+            causa: 'Ni el origen ni el router tienen la clave PPPoE',
+            accion: 'Llevar la clave nueva al equipo por el ACS o en visita',
+        })
+    }
+    for (const x of d.claves_por_fijar) {
+        add({
+            entidad: 'servicio',
+            id_origen: x.servicio_origen,
+            tipo: 'clave_por_fijar',
+            gravedad: 'aviso',
+            detalle: 'su clave en ArgosIsp no es la del /ppp secret del router',
+            causa: 'Se importó antes de agregar el router',
+            accion: 'Pendiente de servicios.fijar_clave_importada (A1): hasta entonces, corregir la clave en el panel',
         })
     }
     const orden = (e: string) => {
