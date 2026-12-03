@@ -51,7 +51,7 @@ const pestanas: { acceso: AccesoRapidoClientes, etiqueta: string }[] = [
 ]
 
 /** Filtros de «Más filtros» puestos (los de los contadores no cuentan aquí). */
-const masFiltros = computed(() => [filtros.zonaId, filtros.routerId, filtros.planId, filtros.nitInvalido, acceso.value === null ? true : null]
+const masFiltros = computed(() => [filtros.zonaId, filtros.routerId, filtros.planId, filtros.nitInvalido, filtros.posiblesDuplicados, acceso.value === null ? true : null]
     .filter(valor => valor !== null && valor !== false).length)
 
 function opcionesId(etiqueta: string, filas: { id: number, nombre: string }[]): SelectItem[] {
@@ -160,7 +160,7 @@ watch(() => filtros.q, () => {
     temporizador = setTimeout(aplicarFiltros, 300)
 })
 watch(
-    () => [filtros.zonaId, filtros.estado, filtros.routerId, filtros.planId, filtros.conDeuda, filtros.alDia, filtros.conPromesa, filtros.nitInvalido],
+    () => [filtros.zonaId, filtros.estado, filtros.routerId, filtros.planId, filtros.conDeuda, filtros.alDia, filtros.conPromesa, filtros.nitInvalido, filtros.posiblesDuplicados],
     () => {
         clearTimeout(temporizador)
         void aplicarFiltros()
@@ -388,6 +388,12 @@ onMounted(async () => {
                                 label="NIT o CUI por corregir"
                                 description="No pasó la validación fiscal"
                             />
+                            <USwitch
+                                v-model="filtros.posiblesDuplicados"
+                                label="Posibles duplicados"
+                                description="Mismo DPI o NIT: se unen a mano"
+                                data-prueba="filtro-posibles-duplicados"
+                            />
                         </div>
                     </div>
                 </div>
@@ -434,6 +440,15 @@ onMounted(async () => {
                                                 color="neutral"
                                                 variant="outline"
                                                 size="sm"
+                                            />
+                                            <UBadge
+                                                v-if="row.original.duplicado"
+                                                :label="`Grupo ${row.original.duplicado.grupo_id} · ${row.original.duplicado.clientes.length} clientes`"
+                                                icon="i-lucide-users"
+                                                color="warning"
+                                                variant="soft"
+                                                size="sm"
+                                                data-prueba="grupo-duplicado"
                                             />
                                         </span>
                                         <span

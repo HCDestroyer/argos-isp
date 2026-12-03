@@ -1,8 +1,7 @@
 import type { Problem, Schema } from '@argosisp/contracts'
 import type { RespuestaFixture, RutasFixture, SolicitudFixture } from '~/utils/fetchFixtures'
 import { bd, siguienteId } from '../bd'
-import { ahora, conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, idDe, noEncontrado, numeroQuery, paginar, problemaTipado, registrarAccion, versionCambiada } from '../comun'
-import { usuariosPorToken } from '../comun'
+import { ahora, conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, idDe, noEncontrado, numeroQuery, paginar, problemaTipado, registrarAccion, usuariosPorToken, versionCambiada } from '../comun'
 import { ocupacionRed } from '../routers/pools'
 import type { FilaAntena } from './datos'
 
@@ -188,6 +187,18 @@ function avanzar(movimiento: Movimiento): void {
             continue
         }
         const servicio = bd.servicios.find(s => s.id === fila.servicio_id)
+        const sinPublica = pa().sinPublicaLibre.includes(fila.servicio_id)
+        if (servicio && sinPublica) {
+            // §4: el router nuevo no tiene IP pública libre; conserva la anterior y queda marcado.
+            servicio.router_id = movimiento.a_router_id
+            servicio.router_nombre = destino?.nombre ?? servicio.router_nombre
+            servicio.ip_publica_pendiente_desde = ahora()
+            servicio.version++
+            fila.resultado = 'movido'
+            fila.motivo = `${destino?.nombre ?? 'El router nuevo'} no tenía IP pública libre`
+            fila.ip_publica_pendiente = true
+            continue
+        }
         if (servicio) {
             servicio.router_id = movimiento.a_router_id
             servicio.router_nombre = destino?.nombre ?? servicio.router_nombre
@@ -202,6 +213,7 @@ function avanzar(movimiento: Movimiento): void {
     movimiento.movidos = movimiento.servicios.filter(s => s.resultado === 'movido').length
     movimiento.fallidos = movimiento.servicios.filter(s => s.resultado === 'fallido').length
     movimiento.pendientes = movimiento.servicios.filter(s => s.resultado === 'pendiente').length
+    movimiento.ip_publica_pendiente = movimiento.servicios.filter(s => s.ip_publica_pendiente).length
     if (!movimiento.pendientes) {
         movimiento.estado = movimiento.fallidos ? 'con_fallos' : 'terminado'
         movimiento.terminado_en = ahora()
@@ -209,6 +221,22 @@ function avanzar(movimiento: Movimiento): void {
 }
 
 export const rutasPuntosAcceso: RutasFixture = {
+    /** `GET /servicios/ip-publica-pendiente/resumen` (`contratos/antenas.md` §4, `servicios.ver`). */
+    'GET /api/v1/servicios/ip-publica-pendiente/resumen': conPermiso('servicios.ver', (solicitud) => {
+        const routerId = numeroQuery(solicitud, 'router_id')
+        const marcados = bd.servicios.filter(s => s.estado !== 'retirado' && s.ip_publica_pendiente_desde && (routerId === undefined || s.router_id === routerId))
+        const porRouter = new Map<number, number>()
+        for (const s of marcados) {
+            porRouter.set(s.router_id, (porRouter.get(s.router_id) ?? 0) + 1)
+        }
+        const resumen: Schema<'ResumenIpPublicaPendiente'> = {
+            total: marcados.length,
+            desde: marcados.map(s => s.ip_publica_pendiente_desde ?? '').sort()[0] ?? null,
+            por_router: [...porRouter.entries()].map(([id, total]) => ({ router_id: id, router_nombre: bd.routers.find(r => r.id === id)?.nombre ?? '', total })),
+        }
+        return { status: 200, cuerpo: resumen }
+    }),
+
     'GET /api/v1/puntos-acceso': conPermiso('red_acceso.ver', (solicitud) => {
         const tipo = solicitud.query.get('tipo')
         const routerId = numeroQuery(solicitud, 'router_id')
@@ -239,7 +267,7 @@ export const rutasPuntosAcceso: RutasFixture = {
         for (const fila of movimiento.servicios.filter(s => s.resultado === 'fallido')) {
             fila.resultado = 'pendiente'
             fila.motivo = null
-            delete pa().fallaran[fila.servicio_id]
+            pa().fallaran = Object.fromEntries(Object.entries(pa().fallaran).filter(([id]) => Number(id) !== fila.servicio_id))
         }
         movimiento.estado = 'en_curso'
         movimiento.terminado_en = null
@@ -252,6 +280,38 @@ export const rutasPuntosAcceso: RutasFixture = {
     'GET /api/v1/puntos-acceso/:id': conPermiso('red_acceso.ver', (solicitud) => {
         const punto = buscarPunto(idDe(solicitud) ?? 0)
         return punto ? { status: 200, cuerpo: punto } : noEncontrado('el punto de acceso')
+    }),
+
+    'GET /api/v1/puntos-acceso/:id/movimientos': conPermiso('red_acceso.ver', (solicitud) => {
+        const id = idDe(solicitud) ?? 0
+        if (!buscarPunto(id)) {
+            return noEncontrado('el punto de acceso')
+        }
+        const estado = solicitud.query.get('estado')
+        const nombre = (routerId: number | null) => bd.routers.find(r => r.id === routerId)?.nombre ?? null
+        const filas: Schema<'MovimientoPuntoAccesoResumen'>[] = pa().movimientos
+            .filter(m => m.punto_acceso_id === id && (!estado || m.estado === estado))
+            .sort((a, b) => b.id - a.id)
+            .map(m => ({
+                id: m.id,
+                punto_acceso_id: m.punto_acceso_id,
+                de_router_id: m.de_router_id,
+                de_router_nombre: nombre(m.de_router_id),
+                a_router_id: m.a_router_id,
+                a_router_nombre: nombre(m.a_router_id),
+                motivo: m.motivo,
+                estado: m.estado,
+                total: m.total,
+                movidos: m.movidos,
+                fallidos: m.fallidos,
+                pendientes: m.pendientes,
+                ip_publica_pendiente: m.ip_publica_pendiente,
+                iniciado_por: m.iniciado_por,
+                iniciado_por_nombre: bd.usuarios.find(u => u.id === m.iniciado_por)?.nombre ?? null,
+                created_at: m.created_at,
+                terminado_en: m.terminado_en,
+            }))
+        return { status: 200, cuerpo: paginar(filas, solicitud, 50) }
     }),
 
     'GET /api/v1/puntos-acceso/:id/historial': conPermiso('red_acceso.ver', (solicitud) => {
@@ -450,7 +510,7 @@ export const rutasPuntosAcceso: RutasFixture = {
             return problemaTipado(422, 'punto_con_historial', 'Con historial', 'Tiene servicios o movimientos: desactívala')
         }
         pa().antenas = pa().antenas.filter(a => a.id !== fila.id)
-        delete pa().rangos[fila.id]
+        pa().rangos = Object.fromEntries(Object.entries(pa().rangos).filter(([id]) => Number(id) !== fila.id))
         registrarAccion(solicitud, 'antenas.eliminar', { tipo: 'punto_acceso', id: fila.id }, {})
         return { status: 204, cuerpo: undefined }
     }),

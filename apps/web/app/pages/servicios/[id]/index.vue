@@ -1550,11 +1550,21 @@ onMounted(cargar)
                     </section>
                 </div>
 
-                <!-- Equipo: SmartOLT y ACS. -->
-                <ServicioEquipoGestion
+                <!--
+                    Equipo (tableros Pend1203Equipo*, PM 3 dic 2026): la tarjeta del equipo y, debajo, la
+                    gestión que ya estaba (cuenta de SmartOLT, ACS, aprovisionamiento y comodato).
+                -->
+                <div
                     v-else-if="pestana === 'equipo' && puede('servicios.ver_equipo')"
-                    :servicio-id="servicio.id"
-                />
+                    class="flex min-w-0 flex-col gap-3"
+                >
+                    <ServicioEquipoTarjeta
+                        :servicio-id="servicio.id"
+                        :codigo="servicio.codigo ?? `#${servicio.id}`"
+                        :cliente="servicio.cliente_nombre ?? 'el cliente'"
+                    />
+                    <ServicioEquipoGestion :servicio-id="servicio.id" />
+                </div>
 
                 <!-- Contactos. -->
                 <ClienteContactos

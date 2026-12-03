@@ -20,6 +20,8 @@ export interface PuntosAccesoFixtures {
     movimientos: Schema<'MovimientoPuntoAcceso'>[]
     /** Servicios que el job deja `fallido` (pruebas de «Reintentar los fallidos»), con su motivo. */
     fallaran: Record<number, string>
+    /** Servicios con IP pública que el router nuevo no puede reasignar: quedan «IP pública pendiente». */
+    sinPublicaLibre: number[]
 }
 
 const creado = '2025-02-14T16:00:00.000Z'
@@ -84,5 +86,6 @@ export function puntosAccesoInicial(): PuntosAccesoFixtures {
         ],
         movimientos: [],
         fallaran: { 4: 'CCR-Mixco tiene 2 servidores PPPoE: hay que elegir uno en el servicio.' },
+        sinPublicaLibre: [6],
     }
 }

@@ -1,7 +1,14 @@
-import type { Schema } from '@argosisp/contracts'
+import type { Schema, paths } from '@argosisp/contracts'
 
 export type GestionEquipo = Schema<'GestionEquipo'>
 export type EstadoEquipoVivo = Schema<'EstadoEquipo'>
+export type DiagnosticoEquipo = Schema<'DiagnosticoTr069'>
+export type RedWifiEquipo = Schema<'RedWifi'>
+export type HostEquipo = Schema<'HostEquipo'>
+export type AccionEquipoTr069 = Schema<'AccionEquipo'>
+export type WifiEquipoCambiado = Schema<'WifiEquipoCambiado'>
+export type DatosWifiEquipo = paths['/api/v1/servicios/{id}/equipo/wifi']['post']['requestBody']['content']['application/json']
+export type DatosClaveWebEquipo = paths['/api/v1/servicios/{id}/equipo/clave-web']['post']['requestBody']['content']['application/json']
 
 /**
  * El equipo del cliente gestionado por SmartOLT y el ACS (ficha del servicio › Equipo): qué cuenta y
@@ -19,5 +26,44 @@ export function useEquipoGestionado() {
         return resolver(api.GET('/api/v1/servicios/{id}/equipo', { params: { path: { id: servicioId } } }))
     }
 
-    return { gestion, estado }
+    /**
+     * Tarjeta «Equipo» (tableros `Pend1203Equipo*`, `contratos/equipos-olt-acs.md` §10): fuente, ONU,
+     * Wi-Fi por banda, problemas y últimas 24 h (`GET …/equipo/tr069`, `servicios.ver_equipo`). Con
+     * `vivo`, SmartOLT lee el Wi-Fi ahora (una por ONU cada 60 s).
+     */
+    function diagnostico(servicioId: number, vivo = false): Promise<Resultado<DiagnosticoEquipo>> {
+        return resolver(api.GET('/api/v1/servicios/{id}/equipo/tr069', { params: { path: { id: servicioId }, query: vivo ? { vivo: true } : {} } }))
+    }
+
+    /** `GET …/equipo/hosts` (`servicios.ver_equipo`): equipos conectados, a pedido. */
+    function hosts(servicioId: number): Promise<Resultado<{ data: HostEquipo[] }>> {
+        return resolver(api.GET('/api/v1/servicios/{id}/equipo/hosts', { params: { path: { id: servicioId } } }))
+    }
+
+    /** `POST …/equipo/wifi` (`servicios.cambiar_wifi_equipo`): 422 en el campo; 429 con la hora en que se puede. */
+    function cambiarWifi(servicioId: number, datos: DatosWifiEquipo, clave: string): Promise<Resultado<WifiEquipoCambiado>> {
+        return resolver(api.POST('/api/v1/servicios/{id}/equipo/wifi', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } }, body: datos }))
+    }
+
+    /** `POST …/equipo/reiniciar` (`servicios.reiniciar_equipo`): por la OLT, sin TR-069. */
+    function reiniciar(servicioId: number, clave: string): Promise<Resultado<AccionEquipoTr069>> {
+        return resolver(api.POST('/api/v1/servicios/{id}/equipo/reiniciar', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } } }))
+    }
+
+    /** `POST …/equipo/resincronizar` (`servicios.resincronizar_equipo`): «Volver a aplicar configuración». */
+    function resincronizar(servicioId: number, clave: string): Promise<Resultado<AccionEquipoTr069>> {
+        return resolver(api.POST('/api/v1/servicios/{id}/equipo/resincronizar', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } } }))
+    }
+
+    /** `POST …/equipo/restaurar` (`servicios.restaurar_equipo`): borra la configuración de la ONU. */
+    function restaurar(servicioId: number, clave: string): Promise<Resultado<AccionEquipoTr069>> {
+        return resolver(api.POST('/api/v1/servicios/{id}/equipo/restaurar', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } }, body: { confirmar: true } }))
+    }
+
+    /** `POST …/equipo/clave-web` (`servicios.cambiar_clave_web_equipo`): Argos no la guarda. */
+    function cambiarClaveWeb(servicioId: number, datos: DatosClaveWebEquipo, clave: string): Promise<Resultado<{ cambiado: boolean }>> {
+        return resolver(api.POST('/api/v1/servicios/{id}/equipo/clave-web', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } }, body: datos }))
+    }
+
+    return { gestion, estado, diagnostico, hosts, cambiarWifi, reiniciar, resincronizar, restaurar, cambiarClaveWeb }
 }

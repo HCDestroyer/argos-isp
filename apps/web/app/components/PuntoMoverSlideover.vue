@@ -208,9 +208,15 @@ async function enviar(evento: FormSubmitEvent<Salida>) {
                         />
                     </span>
                     <div class="min-w-0 text-sm">
-                        <p><b class="text-highlighted">Hoy en {{ punto.router_nombre }}</b><template v-if="textoRango(punto)"> · rango <span class="font-mono">{{ textoRango(punto) }}</span></template></p>
+                        <p>
+                            <b class="text-highlighted">Hoy en {{ punto.router_nombre }}</b><template v-if="textoRango(punto)">
+                                · rango <span class="font-mono">{{ textoRango(punto) }}</span>
+                            </template>
+                        </p>
                         <p class="text-muted">
-                            {{ formatearEntero(punto.servicios) }} servicios<template v-if="publicas !== null">: {{ formatearEntero(privadas) }} con IP privada y {{ formatearEntero(publicas) }} con IP pública</template>
+                            {{ formatearEntero(punto.servicios) }} servicios<template v-if="publicas !== null">
+                                : {{ formatearEntero(privadas) }} con IP privada y {{ formatearEntero(publicas) }} con IP pública
+                            </template>
                         </p>
                     </div>
                 </div>

@@ -197,6 +197,15 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'ReglaLealtadModal.vue': { permisos: ['lealtad.configurar'], desde: ['pages/lealtad/index.vue'] },
     'CajaCierreModal.vue': { permisos: ['cajas.cerrar'], desde: ['pages/caja/index.vue'] },
     'CajaNuevaSlideover.vue': { permisos: ['cajas.crear'], desde: ['pages/caja/efectivo.vue'] },
+    // Antenas y puntos de acceso (tableros Pend1203*, PM 3 dic 2026): la lista monta cada panel solo con el permiso de su acción.
+    'AntenaSlideover.vue': { permisos: ['antenas.crear', 'antenas.editar'], desde: ['pages/red/acceso/index.vue'] },
+    'PuntoMoverSlideover.vue': { permisos: ['puntos_acceso.mover_router'], desde: ['pages/red/acceso/index.vue'] },
+    // Tarjeta «Equipo» (tableros Pend1203Equipo*): la pestaña Equipo solo con `servicios.ver_equipo`; cada ventana con el
+    // permiso de su acción. Los equipos conectados leen con el mismo `servicios.ver_equipo` de la tarjeta.
+    'ServicioEquipoTarjeta.vue': { permisos: ['servicios.ver_equipo'], desde: ['pages/servicios/[id]/index.vue'] },
+    'EquipoWifiModal.vue': { permisos: ['servicios.cambiar_wifi_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'] },
+    'EquipoClaveWebModal.vue': { permisos: ['servicios.cambiar_clave_web_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'] },
+    'EquipoConectadosSlideover.vue': { permisos: ['servicios.ver_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'], exentos: { 'components/ServicioEquipoTarjeta.vue': ['servicios.ver_equipo'] } },
     'ClienteEstadoCuenta.vue': { permisos: ['clientes.estado_cuenta'], desde: ['pages/clientes/[id]/index.vue'] },
     'ClienteResponsablePago.vue': { permisos: ['clientes.ver'], desde: ['pages/clientes/[id]/index.vue'] },
     // Rediseño (decisión 13): la revisión en una sola vista se abre desde la cola y desde la pantalla del comprobante.

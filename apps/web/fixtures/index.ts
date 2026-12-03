@@ -61,6 +61,7 @@ import { rutasPlanes } from './planes/rutas'
 import { rutasNodosPortal } from './nodosPortal/rutas'
 import { rutasPortalCorte } from './portalCorte/rutas'
 import { rutasOperacionPm } from './operacionPm/rutas'
+import { rutasEquiposTr069 } from './equiposTr069/rutas'
 import { rutasSmartoltTraer } from './smartoltTraer/rutas'
 import { rutasPromocionesVelocidad } from './promociones/rutas'
 import { rutasPortalContrasena } from './portalContrasena/rutas'
@@ -566,6 +567,8 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasContactos,
     ...rutasTitularesEmpresa,
     ...rutasClientes,
+    // Antes que servicios: `GET /servicios/ip-publica-pendiente/resumen`.
+    ...rutasPuntosAcceso,
     ...rutasServicios,
     ...rutasAsignaciones,
     ...rutasRouters,
@@ -575,7 +578,6 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasEliminacion,
     ...rutasRed,
     ...rutasRedAcceso,
-    ...rutasPuntosAcceso,
     ...rutasQos,
     ...rutasPlanes,
     ...rutasPlantillas,
@@ -619,5 +621,6 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasIris,
     ...rutasSmartoltTraer,
     ...rutasOperacionPm,
+    ...rutasEquiposTr069,
     ...rutasPromocionesVelocidad,
 })

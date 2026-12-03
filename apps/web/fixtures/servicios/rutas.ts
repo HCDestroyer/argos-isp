@@ -737,6 +737,7 @@ export const rutasServicios: RutasFixture = {
             .filter(s => router === undefined || s.router_id === router)
             .filter(s => plan === undefined || s.plan_id === plan)
             .filter(s => punto === undefined || (bd.puntosAcceso.servicios[punto] ?? []).includes(s.id))
+            .filter(s => solicitud.query.get('ip_publica_pendiente') !== 'true' || Boolean(s.ip_publica_pendiente_desde))
             .filter(s => !estado || s.estado === estado)
             .filter((s) => {
                 if (!q) {

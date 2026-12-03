@@ -1,0 +1,203 @@
+import type { Schema } from '@argosisp/contracts'
+import type { RutasFixture, SolicitudFixture } from '~/utils/fetchFixtures'
+import { bd } from '../bd'
+import { conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, idDe, noEncontrado, problemaTipado, registrarAccion } from '../comun'
+
+/**
+ * Tarjeta «Equipo» como la API de A6 (`contratos/equipos-olt-acs.md` §10, TR-069 de SmartOLT):
+ * diagnóstico, equipos conectados y las acciones (Wi-Fi con 422 y 429, reiniciar, volver a aplicar,
+ * restaurar y clave web). Un escenario por servicio para ver cada estado de los tableros
+ * `Pend1203Equipo*`: el 1 con TR-069, el 2 fuera de línea, el 3 genérica, el 4 SmartOLT básico, el 5
+ * por el ACS y el 6 con SmartOLT sin responder. Los demás, con TR-069.
+ */
+export type EscenarioEquipo = 'tr069' | 'offline' | 'generica' | 'omci' | 'acs' | 'error'
+
+const ESCENARIOS: Record<number, EscenarioEquipo> = { 1: 'tr069', 2: 'offline', 3: 'generica', 4: 'omci', 5: 'acs', 6: 'error' }
+
+export function escenarioEquipo(servicioId: number): EscenarioEquipo {
+    return ESCENARIOS[servicioId] ?? 'tr069'
+}
+
+/** Cambios de Wi-Fi por servicio en la última hora (SmartOLT: 5 por ONU). */
+const cambiosWifi: Record<number, number[]> = {}
+
+function horaSmartolt(minutosAtras: number): string {
+    // Hora de la cuenta de SmartOLT (Guatemala), sin zona, como la API.
+    const fecha = new Date(Date.now() - minutosAtras * 60_000 - 6 * 3_600_000)
+    return fecha.toISOString().slice(0, 19).replace('T', ' ')
+}
+
+export function capacidadesFixture(escenario: EscenarioEquipo): Schema<'CapacidadesOnu'> | undefined {
+    if (escenario === 'acs') {
+        return undefined
+    }
+    if (escenario === 'generica') {
+        return { conocido: true, modelo: 'Generic ONU', generica: true, catv: null, wifi: null, tr069: null, pppoe: null, voip: null, puertos_ethernet: null, ssids_wifi: null, puertos_voip: null, capacidad: null }
+    }
+    if (escenario === 'omci') {
+        return { conocido: true, modelo: 'ZTE F660', generica: false, catv: false, wifi: true, tr069: true, pppoe: true, voip: false, puertos_ethernet: 4, ssids_wifi: 1, puertos_voip: 0, capacidad: 'Bridging/Routing' }
+    }
+    return { conocido: true, modelo: 'Huawei EG8145V5', generica: false, catv: true, wifi: true, tr069: true, pppoe: true, voip: true, puertos_ethernet: 4, ssids_wifi: 2, puertos_voip: 1, capacidad: 'Bridging/Routing' }
+}
+
+function redes(escenario: EscenarioEquipo): Schema<'RedWifi'>[] {
+    const base = escenario === 'acs' ? 'XOL_FAMILIA' : 'CASA_MENDEZ'
+    return [
+        { puerto: 'wifi_0/1', banda: '2.4', principal: true, habilitada: true, ssid: base, ssid_origen: 'onu', ssid_reportado: base, ssid_reportado_en: horaSmartolt(12), canal: escenario === 'acs' ? 11 : 6, ancho_canal: '20 MHz', seguridad: 'WPA2' },
+        { puerto: 'wifi_0/5', banda: '5', principal: true, habilitada: true, ssid: `${base}_5G`, ssid_origen: 'onu', ssid_reportado: `${base}_5G`, ssid_reportado_en: horaSmartolt(12), canal: escenario === 'acs' ? 44 : 149, ancho_canal: escenario === 'acs' ? '40 MHz' : '80 MHz', seguridad: 'WPA2' },
+    ]
+}
+
+function diagnostico(servicioId: number, vivo: boolean): Schema<'DiagnosticoTr069'> {
+    const e = escenarioEquipo(servicioId)
+    const instancia = { id: 1, nombre: 'SmartOLT Centro', tr069: e === 'tr069' || e === 'offline' || e === 'generica' }
+    const onu = e === 'acs'
+        ? null
+        : {
+                onu_external_id: `argos${servicioId}`,
+                estado: e === 'offline' ? 'LOS' : 'Online',
+                senal: e === 'offline' ? null : 'Very good',
+                tr069: e === 'omci' ? 'apagado' as const : 'activo' as const,
+                perfil_tr069: e === 'omci' ? null : 'argos-tr069',
+                wan: 'PPPoE',
+            }
+    const conWifi = e === 'tr069' || e === 'offline' || e === 'acs'
+    const historial = e === 'acs'
+        ? null
+        : {
+                porcentaje_en_linea: e === 'offline' ? 86 : e === 'omci' ? 98.7 : e === 'generica' ? 100 : 99.2,
+                interrupciones: e === 'offline' ? 3 : e === 'omci' ? 2 : e === 'generica' ? 0 : 1,
+                segundos: { online: 85_700, offline: 700 },
+                periodos: e === 'generica'
+                    ? [{ estado: 'Online', desde: horaSmartolt(1440), hasta: null, segundos: 86_400, causa: null }]
+                    : [
+                            { estado: 'Online', desde: horaSmartolt(1440), hasta: horaSmartolt(420), segundos: 61_200, causa: null },
+                            { estado: e === 'offline' ? 'LOS' : 'Power fail', desde: horaSmartolt(420), hasta: horaSmartolt(411), segundos: 540, causa: e === 'offline' ? 'LOS' : 'Power fail' },
+                            { estado: 'Online', desde: horaSmartolt(411), hasta: e === 'offline' ? horaSmartolt(95) : null, segundos: e === 'offline' ? 18_960 : 24_660, causa: null },
+                            ...(e === 'offline' ? [{ estado: 'LOS', desde: horaSmartolt(95), hasta: null, segundos: 5_700, causa: 'LOS' }] : []),
+                        ],
+            }
+    const problemas: Schema<'DiagnosticoTr069'>['problemas'] = {
+        tr069: [{ codigo: 'senal_baja', severidad: 'aviso' as const, mensaje: 'Señal baja: −26.8 dBm en la última lectura (aviso de SmartOLT).' }],
+        offline: [{ codigo: 'los', severidad: 'critico' as const, mensaje: 'Sin señal (LOS): la fibra no llega a la ONU. Cable cortado o desconectado.' }, { codigo: 'caidas', severidad: 'aviso' as const, mensaje: '3 caídas en 24 h: más de las que marcan un problema.' }],
+        generica: [{ codigo: 'generica', severidad: 'aviso' as const, mensaje: 'ONU genérica: SmartOLT no reconoce el modelo y sus capacidades no se saben.' }],
+        omci: [{ codigo: 'tr069_apagado', severidad: 'aviso' as const, mensaje: 'TR-069 apagado en esta ONU: actívalo en SmartOLT para ver y cambiar el Wi-Fi desde Argos.' }],
+        acs: [],
+        error: [],
+    }[e]
+    return {
+        servicio_id: servicioId,
+        fuente: e === 'acs' ? 'acs' : e === 'omci' || e === 'generica' ? 'smartolt_omci' : 'smartolt_tr069',
+        instancia: e === 'acs' ? null : instancia,
+        onu,
+        wifi: conWifi ? { lectura: vivo ? 'live' : 'cached', leido_en: horaSmartolt(vivo ? 0 : (e === 'offline' ? 210 : 12)), pendiente: false, aviso: null, redes: redes(e) } : null,
+        historial,
+        problemas,
+        leido_en: new Date().toISOString(),
+    }
+}
+
+function servicioDe(solicitud: SolicitudFixture): Schema<'Servicio'> | undefined {
+    return bd.servicios.find(s => s.id === idDe(solicitud))
+}
+
+function noResponde(): ReturnType<typeof problemaTipado> {
+    return problemaTipado(503, 'smartolt_no_responde', 'SmartOLT no responde', 'SmartOLT no respondió a tiempo')
+}
+
+function accion(nombre: 'reiniciar' | 'restaurar' | 'resincronizar', permiso: string) {
+    return conPermiso(permiso, conIdempotencia((solicitud) => {
+        const servicio = servicioDe(solicitud)
+        if (!servicio) {
+            return noEncontrado('ese servicio')
+        }
+        const e = escenarioEquipo(servicio.id)
+        if (e === 'acs') {
+            return problemaTipado(409, 'equipo_sin_onu', 'Sin ONU', 'Este equipo no es una ONU de SmartOLT')
+        }
+        if (e === 'error') {
+            return noResponde()
+        }
+        if (nombre === 'restaurar' && cuerpoObjeto(solicitud).confirmar !== true) {
+            return problemaTipado(422, 'confirmacion_requerida', 'Falta confirmar', 'Restaurar exige confirmar: true')
+        }
+        registrarAccion(solicitud, `servicios.${nombre === 'reiniciar' ? 'reiniciar_equipo' : nombre === 'restaurar' ? 'restaurar_equipo' : 'resincronizar_equipo'}`, { tipo: 'servicio', id: servicio.id }, {})
+        const r: Schema<'AccionEquipo'> = { accion: nombre, encolada: false, mensaje: null }
+        return { status: 200, cuerpo: r }
+    }))
+}
+
+export const rutasEquiposTr069: RutasFixture = {
+    'GET /api/v1/servicios/:id/equipo/tr069': conPermiso('servicios.ver_equipo', (solicitud) => {
+        const servicio = servicioDe(solicitud)
+        if (!servicio) {
+            return noEncontrado('ese servicio')
+        }
+        if (escenarioEquipo(servicio.id) === 'error') {
+            return noResponde()
+        }
+        return { status: 200, cuerpo: diagnostico(servicio.id, solicitud.query.get('vivo') === 'true') }
+    }),
+
+    'GET /api/v1/servicios/:id/equipo/hosts': conPermiso('servicios.ver_equipo', (solicitud) => {
+        const servicio = servicioDe(solicitud)
+        if (!servicio) {
+            return noEncontrado('ese servicio')
+        }
+        if (escenarioEquipo(servicio.id) !== 'tr069') {
+            return problemaTipado(409, 'equipo_sin_tr069', 'Sin TR-069', 'Los equipos conectados se leen por el TR-069 de SmartOLT')
+        }
+        const hosts: Schema<'HostEquipo'>[] = [
+            { nombre: 'iPhone-de-Rosa', ip: '192.168.100.21', mac: 'A4:C3:F0:12:9B:01', activo: true, interfaz: 'Wi-Fi 5 GHz', origen_direccion: 'DHCP', senal_wifi_dbm: -48 },
+            { nombre: 'Smart-TV-Sala', ip: '192.168.100.30', mac: '7C:1C:4E:88:20:9A', activo: true, interfaz: 'Cable · LAN 1', origen_direccion: 'DHCP', senal_wifi_dbm: null },
+            { nombre: 'LAPTOP-JUAN', ip: '192.168.100.34', mac: '3C:22:FB:10:6D:44', activo: true, interfaz: 'Wi-Fi 2.4 GHz', origen_direccion: 'DHCP', senal_wifi_dbm: -74 },
+        ]
+        return { status: 200, cuerpo: { data: hosts } }
+    }),
+
+    'POST /api/v1/servicios/:id/equipo/wifi': conPermiso('servicios.cambiar_wifi_equipo', conIdempotencia((solicitud) => {
+        const servicio = servicioDe(solicitud)
+        if (!servicio) {
+            return noEncontrado('ese servicio')
+        }
+        const e = escenarioEquipo(servicio.id)
+        if (e === 'offline') {
+            return problemaTipado(409, 'equipo_fuera_de_linea', 'Fuera de línea', 'La ONU está fuera de línea')
+        }
+        const cuerpo = cuerpoObjeto(solicitud)
+        const ssid = typeof cuerpo.ssid === 'string' ? cuerpo.ssid : ''
+        if (ssid && (/[^\x20-\x7E]/.test(ssid) || ssid.includes('&'))) {
+            return problemaTipado(422, 'wifi_invalido', 'Wi-Fi inválido', 'SmartOLT no acepta tildes, «ñ» ni «&» en el nombre', [{ field: 'ssid', message: 'SmartOLT no acepta tildes ni «ñ» en el nombre (422).' }])
+        }
+        if (typeof cuerpo.clave === 'string' && (cuerpo.clave.length < 8 || cuerpo.clave.length > 32)) {
+            return datosInvalidos([{ field: 'clave', message: 'De 8 a 32 caracteres' }])
+        }
+        const hora = Date.now() - 3_600_000
+        const recientes = (cambiosWifi[servicio.id] ?? []).filter(t => t > hora)
+        if (recientes.length >= 5) {
+            const otra = new Date((recientes[0] ?? Date.now()) + 3_600_000)
+            return problemaTipado(429, 'demasiados_cambios_wifi', 'Demasiados cambios', `Es el límite de SmartOLT por ONU. Se puede otra vez a las ${otra.toLocaleTimeString('es-GT', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Guatemala' })}.`)
+        }
+        cambiosWifi[servicio.id] = [...recientes, Date.now()]
+        registrarAccion(solicitud, 'servicios.cambiar_wifi_equipo', { tipo: 'servicio', id: servicio.id }, { banda: cuerpo.banda, ssid, clave: '***' })
+        const r: Schema<'WifiEquipoCambiado'> = { fuente: e === 'acs' ? 'acs' : 'smartolt_tr069', puertos: ['wifi_0/1'], sin_cambios: false, aviso: null }
+        return { status: 200, cuerpo: r }
+    })),
+
+    'POST /api/v1/servicios/:id/equipo/reiniciar': accion('reiniciar', 'servicios.reiniciar_equipo'),
+    'POST /api/v1/servicios/:id/equipo/resincronizar': accion('resincronizar', 'servicios.resincronizar_equipo'),
+    'POST /api/v1/servicios/:id/equipo/restaurar': accion('restaurar', 'servicios.restaurar_equipo'),
+
+    'POST /api/v1/servicios/:id/equipo/clave-web': conPermiso('servicios.cambiar_clave_web_equipo', conIdempotencia((solicitud) => {
+        const servicio = servicioDe(solicitud)
+        if (!servicio) {
+            return noEncontrado('ese servicio')
+        }
+        const cuerpo = cuerpoObjeto(solicitud)
+        if (typeof cuerpo.usuario === 'string' && !/^[A-Za-z0-9]{5,16}$/.test(cuerpo.usuario)) {
+            return datosInvalidos([{ field: 'usuario', message: '5 a 16 letras o números' }])
+        }
+        registrarAccion(solicitud, 'servicios.cambiar_clave_web_equipo', { tipo: 'servicio', id: servicio.id }, { usuario: cuerpo.usuario, clave: '***' })
+        return { status: 200, cuerpo: { cambiado: true } }
+    })),
+}

@@ -18,6 +18,7 @@ const id = computed(() => Number(route.params.id))
 const movimiento = shallowRef<MovimientoPuntoAcceso | null>(null)
 const punto = shallowRef<PuntoAcceso | null>(null)
 const tramos = shallowRef<TramoRouterPunto[]>([])
+const resumen = shallowRef<MovimientoPuntoAccesoResumen | null>(null)
 const servicios = shallowRef<Map<number, Servicio>>(new Map())
 const problema = ref<Problem | null>(null)
 const cargando = ref(false)
@@ -44,11 +45,13 @@ async function cargar() {
     const ok = await leerMovimiento()
     if (ok && movimiento.value) {
         const puntoId = movimiento.value.punto_acceso_id
-        const [p, h, s] = await Promise.all([
+        const [p, h, s, m] = await Promise.all([
             usePuntosAcceso().ver(puntoId),
             usePuntosAcceso().historial(puntoId),
             puede('servicios.ver') ? leerTodas(cursor => useServicios().listar({ punto_acceso_id: puntoId, limit: 200 }, cursor)) : null,
+            leerTodas(cursor => usePuntosAcceso().movimientos(puntoId, undefined, cursor), 4),
         ])
+        resumen.value = m.ok ? m.data.filas.find(x => x.id === id.value) ?? null : null
         punto.value = p.ok ? p.data : null
         tramos.value = h.ok ? h.data : []
         servicios.value = s?.ok ? new Map(s.data.filas.map(x => [x.id, x])) : new Map()
@@ -76,8 +79,8 @@ onBeforeUnmount(() => {
 /* Routers: el tramo que abrió este movimiento y el anterior. */
 const tramoNuevo = computed(() => tramos.value.find(t => t.movimiento_id === id.value) ?? null)
 const tramoAnterior = computed(() => (tramoNuevo.value ? tramos.value.find(t => t.hasta === tramoNuevo.value!.desde && t.id !== tramoNuevo.value!.id) ?? null : null))
-const routerA = computed(() => tramoNuevo.value?.router_nombre ?? punto.value?.router_nombre ?? `Router ${movimiento.value?.a_router_id ?? ''}`)
-const routerDe = computed(() => tramoAnterior.value?.router_nombre ?? (movimiento.value?.de_router_id ? `Router ${movimiento.value.de_router_id}` : 'Sin router'))
+const routerA = computed(() => resumen.value?.a_router_nombre ?? tramoNuevo.value?.router_nombre ?? `Router ${movimiento.value?.a_router_id ?? ''}`)
+const routerDe = computed(() => resumen.value?.de_router_nombre ?? tramoAnterior.value?.router_nombre ?? (movimiento.value?.de_router_id ? `Router ${movimiento.value.de_router_id}` : 'Sin router'))
 const nombrePunto = computed(() => punto.value?.etiqueta ?? `Punto ${movimiento.value?.punto_acceso_id ?? ''}`)
 const estado = computed(() => (movimiento.value ? estadoMovimiento(movimiento.value) : null))
 
@@ -176,7 +179,7 @@ async function reintentar() {
                         {{ nombrePunto }}: {{ routerDe }} → {{ routerA }}
                     </h2>
                     <p class="text-meta text-muted">
-                        Movimiento #{{ movimiento.id }} · {{ formatearFechaHora(movimiento.created_at) }} · «{{ movimiento.motivo }}»
+                        Movimiento #{{ movimiento.id }} · {{ formatearFechaHora(movimiento.created_at) }}{{ resumen?.iniciado_por_nombre ? ` · ${resumen.iniciado_por_nombre}` : '' }} · «{{ movimiento.motivo }}»
                     </p>
                 </div>
                 <UBadge

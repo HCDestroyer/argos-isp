@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
+import type { Ref } from 'vue'
 
 /**
  * Detalle de un punto de acceso a la derecha de la lista (tablero `Pend1203PuntosAcceso`): rango con
@@ -37,16 +38,22 @@ const puedeMover = computed(() => puede('puntos_acceso.mover_router') && props.p
 /** «Eliminar» solo sin historial (`contratos/eliminar.md`): con servicios, deshabilitado con su motivo. */
 const motivoNoEliminar = computed(() => (props.punto.servicios > 0 ? `No se puede: tiene ${formatearEntero(props.punto.servicios)} servicios e historial. Desactívala.` : null))
 
+function abrirCon(bandera: Ref<boolean>): () => void {
+    return () => {
+        bandera.value = true
+    }
+}
+
 const menu = computed<DropdownMenuItem[][]>(() => {
     if (!esAntena.value || soloLectura.value) {
         return []
     }
     const grupo: DropdownMenuItem[] = []
     if (props.punto.activo && puede('antenas.desactivar')) {
-        grupo.push({ label: 'Desactivar', description: `No se ofrece a servicios nuevos; los ${formatearEntero(props.punto.servicios)} la conservan.`, icon: 'i-lucide-circle-pause', onSelect: () => { desactivarAbierto.value = true } })
+        grupo.push({ label: 'Desactivar', description: `No se ofrece a servicios nuevos; los ${formatearEntero(props.punto.servicios)} la conservan.`, icon: 'i-lucide-circle-pause', onSelect: abrirCon(desactivarAbierto) })
     }
     if (!props.punto.activo && puede('antenas.activar')) {
-        grupo.push({ label: 'Activar', description: 'Vuelve a ofrecerse a servicios nuevos.', icon: 'i-lucide-circle-play', onSelect: () => { desactivarAbierto.value = true } })
+        grupo.push({ label: 'Activar', description: 'Vuelve a ofrecerse a servicios nuevos.', icon: 'i-lucide-circle-play', onSelect: abrirCon(desactivarAbierto) })
     }
     if (puede('antenas.eliminar')) {
         grupo.push({
@@ -55,7 +62,7 @@ const menu = computed<DropdownMenuItem[][]>(() => {
             icon: 'i-lucide-x',
             color: 'error',
             disabled: Boolean(motivoNoEliminar.value),
-            onSelect: () => { eliminarAbierto.value = true },
+            onSelect: abrirCon(eliminarAbierto),
         })
     }
     return grupo.length ? [grupo] : []
