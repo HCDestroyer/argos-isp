@@ -471,10 +471,10 @@ export const PERMISOS = {
     'servicios.reiniciar_equipo': 'Reiniciar la ONU del cliente por SmartOLT',
     'servicios.restaurar_equipo':
         'Restaurar la ONU del cliente a valores de fábrica por SmartOLT (borra su configuración)',
-    // respuestas del PM a §10.8 (3 dic 2026): solo personal, nunca el cliente ni Iris
-    'servicios.cambiar_clave_web_equipo':
-        'Cambiar el usuario y la clave de la página web de la ONU del cliente por SmartOLT (solo personal)',
-    'servicios.resincronizar_equipo':
+    // respuestas del PM a §10.8 y a los tableros del 3 dic 2026 (Q4, Q5): solo personal, nunca el cliente ni Iris
+    'servicios.cambiar_clave_onu':
+        'Cambiar el usuario y la clave de la página web de la ONU del cliente por SmartOLT (solo admin y técnico; Argos no la guarda)',
+    'servicios.reaplicar_equipo':
         'Volver a aplicar la configuración de SmartOLT en la ONU del cliente (resync)',
     'servicios.reenviar_bienvenida': 'Reenviar la bienvenida de un servicio activo por sus canales',
     'inventario.ver_unidad':
@@ -746,7 +746,7 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'servicios.cambiar_wifi',
             'servicios.cambiar_wifi_equipo',
             'servicios.reiniciar_equipo',
-            'servicios.resincronizar_equipo',
+            'servicios.reaplicar_equipo',
             'servicios.reenviar_bienvenida',
             'servicios.desconectar',
             'servicios.sincronizar_router',
@@ -814,8 +814,8 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'servicios.cambiar_wifi_equipo',
             'servicios.reiniciar_equipo',
             'servicios.restaurar_equipo',
-            'servicios.resincronizar_equipo',
-            'servicios.cambiar_clave_web_equipo',
+            'servicios.reaplicar_equipo',
+            'servicios.cambiar_clave_onu',
             'servicios.desconectar',
             'servicios.sincronizar_router',
             'servicios.ver_credenciales',

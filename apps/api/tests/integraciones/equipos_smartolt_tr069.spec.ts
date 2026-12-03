@@ -463,10 +463,16 @@ test.group('Equipos · TR-069 de SmartOLT y ACS (§10)', (group) => {
         })
         assert.lengthOf(so.de(`/api/onu/reboot/argos${s.servicioId}`), 1)
 
-        const sin = await estado(post('restaurar', { confirmar: false }), 422)
+        const sin = await estado(
+            post('restaurar', { confirmar: false, motivo: 'Cliente cambió la clave y no entra' }),
+            422,
+        )
         assert.equal(sin.body().type, 'urn:argosisp:problema:confirmacion_requerida')
         assert.lengthOf(so.de('/api/onu/restore_factory_defaults/'), 0)
-        await estado(post('restaurar', { confirmar: true }), 200)
+        await estado(
+            post('restaurar', { confirmar: true, motivo: 'Cliente cambió la clave y no entra' }),
+            200,
+        )
         assert.lengthOf(so.de('/api/onu/restore_factory_defaults/'), 1)
         const fila = await db
             .from('integraciones.equipos_servicio')
@@ -498,7 +504,7 @@ test.group('Equipos · TR-069 de SmartOLT y ACS (§10)', (group) => {
                 .post(`/api/v1/servicios/${s.servicioId}/equipo/restaurar`)
                 .bearerToken(soporte)
                 .header('X-Empresa-Id', '1')
-                .json({ confirmar: true }),
+                .json({ confirmar: true, motivo: 'Prueba de permiso' }),
             403,
         )
     })

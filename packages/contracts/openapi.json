@@ -94350,7 +94350,7 @@
                         "servicios.agregar_adicional",
                         "servicios.aprobar_titular_empresa",
                         "servicios.aprovisionar",
-                        "servicios.cambiar_clave_web_equipo",
+                        "servicios.cambiar_clave_onu",
                         "servicios.cambiar_empresa",
                         "servicios.cambiar_equipo",
                         "servicios.cambiar_plan_pendiente",
@@ -94372,11 +94372,11 @@
                         "servicios.quitar_adicional",
                         "servicios.quitar_limite",
                         "servicios.reactivar",
+                        "servicios.reaplicar_equipo",
                         "servicios.rechazar_titular_empresa",
                         "servicios.reenviar_bienvenida",
                         "servicios.reiniciar_equipo",
                         "servicios.reservar_ip",
-                        "servicios.resincronizar_equipo",
                         "servicios.restaurar_equipo",
                         "servicios.retirar",
                         "servicios.sincronizar_router",
@@ -94867,7 +94867,7 @@
                         "servicios.agregar_adicional",
                         "servicios.aprobar_titular_empresa",
                         "servicios.aprovisionar",
-                        "servicios.cambiar_clave_web_equipo",
+                        "servicios.cambiar_clave_onu",
                         "servicios.cambiar_empresa",
                         "servicios.cambiar_equipo",
                         "servicios.cambiar_plan_pendiente",
@@ -94889,11 +94889,11 @@
                         "servicios.quitar_adicional",
                         "servicios.quitar_limite",
                         "servicios.reactivar",
+                        "servicios.reaplicar_equipo",
                         "servicios.rechazar_titular_empresa",
                         "servicios.reenviar_bienvenida",
                         "servicios.reiniciar_equipo",
                         "servicios.reservar_ip",
-                        "servicios.resincronizar_equipo",
                         "servicios.restaurar_equipo",
                         "servicios.retirar",
                         "servicios.sincronizar_router",
@@ -105108,7 +105108,7 @@
     },
     "/api/v1/servicios/{id}/equipo/clave-web": {
       "post": {
-        "operationId": "serviciosClaveWebEquipo",
+        "operationId": "serviciosCambiarClaveOnu",
         "summary": "Cambiar el usuario y la clave de la página web de la ONU (solo personal)",
         "description": "`change_web_user_pass` de SmartOLT por su TR-069 (la ONU con TR-069 activo: si no, `409 equipo_sin_gestion` o `409 equipo_fuera_de_linea`). Usuario de 5 a 16 y clave de 8 a 16, solo letras y dígitos (`422`). Solo personal (admin y técnico); nunca el portal ni Iris (`403 solo_panel`). La clave nunca vuelve, no se guarda y se audita como `***`. Emite `equipo.accion_realizada`.",
         "tags": [
@@ -105204,7 +105204,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso servicios.cambiar_clave_web_equipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso servicios.cambiar_clave_onu; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -105244,7 +105244,7 @@
             }
           }
         },
-        "x-permiso": "servicios.cambiar_clave_web_equipo",
+        "x-permiso": "servicios.cambiar_clave_onu",
         "x-implementado": true
       }
     },
@@ -105405,6 +105405,110 @@
         "x-implementado": true
       }
     },
+    "/api/v1/servicios/{id}/equipo/reaplicar": {
+      "post": {
+        "operationId": "serviciosReaplicarEquipo",
+        "summary": "Volver a aplicar la configuración de SmartOLT en la ONU del servicio (resync)",
+        "description": "`POST /api/onu/resync_config` de SmartOLT (por la OLT). El panel lo ofrece cuando el diagnóstico trae `resync_fallido`. Solo ONU de una instancia operativa (`409 equipo_sin_gestion`). Emite `equipo.accion_realizada`. Solo el panel.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuración enviada otra vez",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccionEquipo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.reaplicar_equipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.reaplicar_equipo",
+        "x-implementado": true
+      }
+    },
     "/api/v1/servicios/{id}/equipo/reiniciar": {
       "post": {
         "operationId": "serviciosReiniciarEquipo",
@@ -105509,115 +105613,11 @@
         "x-implementado": true
       }
     },
-    "/api/v1/servicios/{id}/equipo/resincronizar": {
-      "post": {
-        "operationId": "serviciosResincronizarEquipo",
-        "summary": "Volver a aplicar la configuración de SmartOLT en la ONU del servicio (resync)",
-        "description": "`POST /api/onu/resync_config` de SmartOLT (por la OLT). El panel lo ofrece cuando el diagnóstico trae `resync_fallido`. Solo ONU de una instancia operativa (`409 equipo_sin_gestion`). Emite `equipo.accion_realizada`. Solo el panel.",
-        "tags": [
-          "servicios"
-        ],
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "panel": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "minimum": 1
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": false,
-            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 255
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Resincronización enviada",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccionEquipo"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No autenticado",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Sin el permiso servicios.resincronizar_equipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No encontrado",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Petición idempotente en curso",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Datos inválidos",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "x-permiso": "servicios.resincronizar_equipo",
-        "x-implementado": true
-      }
-    },
     "/api/v1/servicios/{id}/equipo/restaurar": {
       "post": {
         "operationId": "serviciosRestaurarEquipo",
         "summary": "Restaurar la ONU del servicio a valores de fábrica por SmartOLT",
-        "description": "`POST /api/onu/restore_factory_defaults` de SmartOLT (por la OLT). Borra lo configurado dentro de la ONU. Exige `confirmar: true` (`422 confirmacion_requerida`). Solo ONU de una instancia operativa. Emite `equipo.accion_realizada`. Solo el panel.",
+        "description": "`POST /api/onu/restore_factory_defaults` de SmartOLT (por la OLT). Borra lo configurado dentro de la ONU. Solo admin y técnico (Q8). Exige `confirmar: true` (`422 confirmacion_requerida`) y `motivo` (queda en la auditoría). Solo ONU de una instancia operativa. Emite `equipo.accion_realizada`. Solo el panel.",
         "tags": [
           "servicios"
         ],
@@ -105661,10 +105661,17 @@
                   "confirmar": {
                     "description": "`true`: restaurar de fábrica borra la configuración de la ONU",
                     "type": "boolean"
+                  },
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500,
+                    "description": "Por qué se restaura de fábrica (PM, 3 dic 2026: nivel 3 con motivo); queda en la auditoría"
                   }
                 },
                 "required": [
-                  "confirmar"
+                  "confirmar",
+                  "motivo"
                 ],
                 "additionalProperties": false
               }
@@ -105741,7 +105748,7 @@
       "get": {
         "operationId": "serviciosDiagnosticoTr069",
         "summary": "Wi-Fi y problemas del equipo por su fuente (TR-069 de SmartOLT o ACS)",
-        "description": "Contrato equipos-olt-acs §10.5. Fuente por equipo: ONU con el TR-069 de SmartOLT activo → `smartolt_tr069`; si no, el ACS si lo conoce; si no, `smartolt_omci`. Con una ONU llama a SmartOLT (`get_onu_details`; con TR-069 activo además `get_wifi_settings` y `get_onu_status_history`), cada llamada en `audit.red`. `vivo=true` lee el Wi-Fi de la ONU ahora (SmartOLT: una por ONU cada 60 s). Nunca la clave Wi-Fi. `problemas` los deriva Argos de lo que da SmartOLT. Sin equipo gestionado: `409 equipo_sin_gestion`. Solo el panel (token de Iris: 403).",
+        "description": "Contrato equipos-olt-acs §10.5. Fuente por equipo: ONU con el TR-069 de SmartOLT activo → `smartolt_tr069`; si no, el ACS si lo conoce; si no, `smartolt_omci`. Con una ONU llama a SmartOLT (`get_onu_details`; con TR-069 activo además `get_wifi_settings` y `get_onu_status_history`), cada llamada en `audit.red`. `vivo=true` lee el Wi-Fi de la ONU ahora (SmartOLT: una por ONU cada 60 s). Nunca la clave Wi-Fi. `problemas` los deriva Argos de lo que da SmartOLT. `onu.modelo`, `onu.generica`, `capacidades` (catálogo `get_onu_types`) y `url_smartolt` para la tarjeta «Equipo» (§10.12). Sin equipo gestionado: `409 equipo_sin_gestion`. Solo el panel (token de Iris: 403).",
         "tags": [
           "servicios"
         ],
@@ -113096,7 +113103,7 @@
                             "servicios.agregar_adicional",
                             "servicios.aprobar_titular_empresa",
                             "servicios.aprovisionar",
-                            "servicios.cambiar_clave_web_equipo",
+                            "servicios.cambiar_clave_onu",
                             "servicios.cambiar_empresa",
                             "servicios.cambiar_equipo",
                             "servicios.cambiar_plan_pendiente",
@@ -113118,11 +113125,11 @@
                             "servicios.quitar_adicional",
                             "servicios.quitar_limite",
                             "servicios.reactivar",
+                            "servicios.reaplicar_equipo",
                             "servicios.rechazar_titular_empresa",
                             "servicios.reenviar_bienvenida",
                             "servicios.reiniciar_equipo",
                             "servicios.reservar_ip",
-                            "servicios.resincronizar_equipo",
                             "servicios.restaurar_equipo",
                             "servicios.retirar",
                             "servicios.sincronizar_router",
@@ -115359,7 +115366,7 @@
             "enum": [
               "reiniciar",
               "restaurar",
-              "resincronizar"
+              "reaplicar"
             ]
           },
           "encolada": {
@@ -133307,6 +133314,8 @@
           "fuente",
           "instancia",
           "onu",
+          "capacidades",
+          "url_smartolt",
           "wifi",
           "historial",
           "problemas",
@@ -133358,6 +133367,8 @@
             ],
             "required": [
               "onu_external_id",
+              "modelo",
+              "generica",
               "estado",
               "senal",
               "tr069",
@@ -133367,6 +133378,20 @@
             "properties": {
               "onu_external_id": {
                 "type": "string"
+              },
+              "modelo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Tipo de ONU según SmartOLT (`onu_type_name`)"
+              },
+              "generica": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "true: SmartOLT no reconoce el modelo (tipo genérico; la tarjeta dice «Genérica» en ámbar). null: no se sabe"
               },
               "estado": {
                 "type": [
@@ -133407,6 +133432,60 @@
                 ]
               }
             }
+          },
+          "capacidades": {
+            "type": "object",
+            "required": [
+              "wifi",
+              "bandas",
+              "puertos_lan",
+              "catv",
+              "telefono"
+            ],
+            "properties": {
+              "wifi": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "bandas": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "2.4",
+                    "5"
+                  ]
+                }
+              },
+              "puertos_lan": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "catv": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "telefono": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "description": "Lo que puede el modelo según el catálogo de tipos de su cuenta (`get_onu_types`). `null` = no se sabe: modelo genérico o que la cuenta no conoce (Q7: nunca un Wi-Fi inventado). `bandas` vacía = sin Wi-Fi o no se sabe; lo leído del Wi-Fi de la ONU manda sobre el catálogo. `telefono` = puertos VoIP"
+          },
+          "url_smartolt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La ONU en la web de su cuenta de SmartOLT («Abrir en SmartOLT», Q7); nunca lleva el token. Null sin ONU"
           },
           "wifi": {
             "type": [
@@ -147576,7 +147655,7 @@
           "servicios.agregar_adicional",
           "servicios.aprobar_titular_empresa",
           "servicios.aprovisionar",
-          "servicios.cambiar_clave_web_equipo",
+          "servicios.cambiar_clave_onu",
           "servicios.cambiar_empresa",
           "servicios.cambiar_equipo",
           "servicios.cambiar_plan_pendiente",
@@ -147598,11 +147677,11 @@
           "servicios.quitar_adicional",
           "servicios.quitar_limite",
           "servicios.reactivar",
+          "servicios.reaplicar_equipo",
           "servicios.rechazar_titular_empresa",
           "servicios.reenviar_bienvenida",
           "servicios.reiniciar_equipo",
           "servicios.reservar_ip",
-          "servicios.resincronizar_equipo",
           "servicios.restaurar_equipo",
           "servicios.retirar",
           "servicios.sincronizar_router",
@@ -147985,7 +148064,7 @@
           "Agregar un servicio adicional (streaming, IPTV…) a un servicio: incluido o cobrado",
           "Aprobar un cambio de titular a una empresa que quedó en revisión (representante nuevo o varios candidatos); exige además clientes.ver_identidad",
           "Aprovisionar y activar un servicio pendiente con su equipo (ONT por SmartOLT, router o CPE por el ACS TR-069)",
-          "Cambiar el usuario y la clave de la página web de la ONU del cliente por SmartOLT (solo personal)",
+          "Cambiar el usuario y la clave de la página web de la ONU del cliente por SmartOLT (solo admin y técnico; Argos no la guarda)",
           "Pasar un servicio sin saldo pendiente a otra empresa (NIT)",
           "Cambiar el equipo en comodato de un servicio (sale y entra en una sola operación) y registrar intentos de recuperación",
           "Cambiar el plan de un servicio pendiente de instalación a otro plan aplicable (sin factura ni prorrateo)",
@@ -148007,11 +148086,11 @@
           "Dar de baja un adicional de un servicio (con fecha; no se borra)",
           "Quitar el límite de velocidad",
           "Reactivar servicios manualmente",
+          "Volver a aplicar la configuración de SmartOLT en la ONU del cliente (resync)",
           "Rechazar un cambio de titular a una empresa que quedó en revisión; exige además clientes.ver_identidad",
           "Reenviar la bienvenida de un servicio activo por sus canales",
           "Reiniciar la ONU del cliente por SmartOLT",
           "Reservar en sitio la IP de un servicio pendiente de instalación (IP fija o amarre; vence a los 30 días)",
-          "Volver a aplicar la configuración de SmartOLT en la ONU del cliente (resync)",
           "Restaurar la ONU del cliente a valores de fábrica por SmartOLT (borra su configuración)",
           "Retirar servicios",
           "Sincronizar ya un servicio con su MikroTik (cola, address-list, lease y ARP) y ver qué se corrigió",
@@ -167197,7 +167276,7 @@
               "servicios.agregar_adicional",
               "servicios.aprobar_titular_empresa",
               "servicios.aprovisionar",
-              "servicios.cambiar_clave_web_equipo",
+              "servicios.cambiar_clave_onu",
               "servicios.cambiar_empresa",
               "servicios.cambiar_equipo",
               "servicios.cambiar_plan_pendiente",
@@ -167219,11 +167298,11 @@
               "servicios.quitar_adicional",
               "servicios.quitar_limite",
               "servicios.reactivar",
+              "servicios.reaplicar_equipo",
               "servicios.rechazar_titular_empresa",
               "servicios.reenviar_bienvenida",
               "servicios.reiniciar_equipo",
               "servicios.reservar_ip",
-              "servicios.resincronizar_equipo",
               "servicios.restaurar_equipo",
               "servicios.retirar",
               "servicios.sincronizar_router",
@@ -167397,10 +167476,10 @@
               "servicios.quitar_adicional",
               "servicios.quitar_limite",
               "servicios.reactivar",
+              "servicios.reaplicar_equipo",
               "servicios.reenviar_bienvenida",
               "servicios.reiniciar_equipo",
               "servicios.reservar_ip",
-              "servicios.resincronizar_equipo",
               "servicios.sincronizar_router",
               "servicios.suspender",
               "servicios.terminar_pausa",
@@ -167468,7 +167547,7 @@
               "servicios.activar_instalacion",
               "servicios.agregar_adicional",
               "servicios.aprovisionar",
-              "servicios.cambiar_clave_web_equipo",
+              "servicios.cambiar_clave_onu",
               "servicios.cambiar_equipo",
               "servicios.cambiar_plan_pendiente",
               "servicios.cambiar_titular",
@@ -167480,9 +167559,9 @@
               "servicios.editar",
               "servicios.editar_adicional",
               "servicios.quitar_adicional",
+              "servicios.reaplicar_equipo",
               "servicios.reiniciar_equipo",
               "servicios.reservar_ip",
-              "servicios.resincronizar_equipo",
               "servicios.restaurar_equipo",
               "servicios.sincronizar_router",
               "servicios.ver",

@@ -60,8 +60,8 @@ import { presetsDeOlt } from '#integraciones/equipos/smartolt_configuracion'
 import CambiarWifiEquipo from '#integraciones/equipos/actions/cambiar_wifi_equipo'
 import ReiniciarEquipo from '#integraciones/equipos/actions/reiniciar_equipo'
 import RestaurarEquipo from '#integraciones/equipos/actions/restaurar_equipo'
-import ResincronizarEquipo from '#integraciones/equipos/actions/resincronizar_equipo'
-import CambiarClaveWebEquipo from '#integraciones/equipos/actions/cambiar_clave_web_equipo'
+import ReaplicarEquipo from '#integraciones/equipos/actions/reaplicar_equipo'
+import CambiarClaveOnu from '#integraciones/equipos/actions/cambiar_clave_onu'
 import SincronizarTiposOnuSmartOlt from '#integraciones/equipos/actions/sincronizar_tipos_onu_smartolt'
 import { listarEquiposOnu, tiposDeInstancia } from '#integraciones/equipos/tipos_onu'
 import { exigirBajoLimite, claveLimite } from '#core/limite_ventana'
@@ -473,6 +473,15 @@ const DiagnosticoTr069 = definirEsquema(
         onu: nulable(
             objeto({
                 onu_external_id: texto,
+                modelo: {
+                    ...nulable(texto),
+                    description: 'Tipo de ONU según SmartOLT (`onu_type_name`)',
+                },
+                generica: {
+                    ...nulable(booleano),
+                    description:
+                        'true: SmartOLT no reconoce el modelo (tipo genérico; la tarjeta dice «Genérica» en ámbar). null: no se sabe',
+                },
                 estado: {
                     ...nulable(texto),
                     description: '`Online`, `LOS`, `Power fail` u `Offline` (SmartOLT)',
@@ -483,6 +492,24 @@ const DiagnosticoTr069 = definirEsquema(
                 wan: nulable(texto),
             }),
         ),
+        capacidades: {
+            ...objeto({
+                wifi: nulable(booleano),
+                bandas: lista(enumerado(['2.4', '5'])),
+                puertos_lan: nulable(entero),
+                catv: nulable(booleano),
+                telefono: nulable(booleano),
+            }),
+            description:
+                'Lo que puede el modelo según el catálogo de tipos de su cuenta (`get_onu_types`). `null` = no se sabe: ' +
+                'modelo genérico o que la cuenta no conoce (Q7: nunca un Wi-Fi inventado). `bandas` vacía = sin Wi-Fi ' +
+                'o no se sabe; lo leído del Wi-Fi de la ONU manda sobre el catálogo. `telefono` = puertos VoIP',
+        },
+        url_smartolt: {
+            ...nulable(texto),
+            description:
+                'La ONU en la web de su cuenta de SmartOLT («Abrir en SmartOLT», Q7); nunca lleva el token. Null sin ONU',
+        },
         wifi: nulable(
             objeto({
                 lectura: enumerado(['live', 'cached']),
@@ -545,7 +572,7 @@ const WifiEquipoCambiado = definirEsquema(
 const AccionEquipo = definirEsquema(
     'AccionEquipo',
     objeto({
-        accion: enumerado(['reiniciar', 'restaurar', 'resincronizar']),
+        accion: enumerado(['reiniciar', 'restaurar', 'reaplicar']),
         encolada: booleano,
         mensaje: nulable(texto),
     }),
@@ -595,7 +622,8 @@ const rutas: Ruta[] = [
             'el ACS si lo conoce; si no, `smartolt_omci`. Con una ONU llama a SmartOLT (`get_onu_details`; con TR-069 activo ' +
             'además `get_wifi_settings` y `get_onu_status_history`), cada llamada en `audit.red`. `vivo=true` lee el Wi-Fi de ' +
             'la ONU ahora (SmartOLT: una por ONU cada 60 s). Nunca la clave Wi-Fi. `problemas` los deriva Argos de lo que da ' +
-            'SmartOLT. Sin equipo gestionado: `409 equipo_sin_gestion`. Solo el panel (token de Iris: 403).',
+            'SmartOLT. `onu.modelo`, `onu.generica`, `capacidades` (catálogo `get_onu_types`) y `url_smartolt` para la ' +
+            'tarjeta «Equipo» (§10.12). Sin equipo gestionado: `409 equipo_sin_gestion`. Solo el panel (token de Iris: 403).',
         etiqueta: 'servicios',
         permiso: 'servicios.ver_equipo',
         query: v.diagnosticoTr069Validator,
@@ -689,8 +717,8 @@ const rutas: Ruta[] = [
         resumen: 'Restaurar la ONU del servicio a valores de fábrica por SmartOLT',
         descripcion:
             '`POST /api/onu/restore_factory_defaults` de SmartOLT (por la OLT). Borra lo configurado dentro de la ONU. ' +
-            'Exige `confirmar: true` (`422 confirmacion_requerida`). Solo ONU de una instancia operativa. Emite ' +
-            '`equipo.accion_realizada`. Solo el panel.',
+            'Solo admin y técnico (Q8). Exige `confirmar: true` (`422 confirmacion_requerida`) y `motivo` (queda en la ' +
+            'auditoría). Solo ONU de una instancia operativa. Emite `equipo.accion_realizada`. Solo el panel.',
         etiqueta: 'servicios',
         permiso: 'servicios.restaurar_equipo',
         cuerpo: v.restaurarEquipoValidator,
@@ -701,35 +729,35 @@ const rutas: Ruta[] = [
             const id = Number(params.id)
             await exigirServicio(ctx, id)
             return new RestaurarEquipo().execute(
-                { servicio_id: id, confirmar: cuerpo.confirmar },
+                { servicio_id: id, confirmar: cuerpo.confirmar, motivo: cuerpo.motivo },
                 ctx.contextoAccion(),
             )
         },
     }),
     definirRuta({
         metodo: 'post',
-        ruta: '/servicios/:id/equipo/resincronizar',
-        operacion: 'serviciosResincronizarEquipo',
+        ruta: '/servicios/:id/equipo/reaplicar',
+        operacion: 'serviciosReaplicarEquipo',
         resumen: 'Volver a aplicar la configuración de SmartOLT en la ONU del servicio (resync)',
         descripcion:
             '`POST /api/onu/resync_config` de SmartOLT (por la OLT). El panel lo ofrece cuando el diagnóstico trae ' +
             '`resync_fallido`. Solo ONU de una instancia operativa (`409 equipo_sin_gestion`). Emite ' +
             '`equipo.accion_realizada`. Solo el panel.',
         etiqueta: 'servicios',
-        permiso: 'servicios.resincronizar_equipo',
+        permiso: 'servicios.reaplicar_equipo',
         idempotente: true,
-        respuesta: { status: 200, descripcion: 'Resincronización enviada', esquema: AccionEquipo },
+        respuesta: { status: 200, descripcion: 'Configuración enviada otra vez', esquema: AccionEquipo },
         handler: async (ctx, { params }) => {
             soloPanel(ctx)
             const id = Number(params.id)
             await exigirServicio(ctx, id)
-            return new ResincronizarEquipo().execute({ servicio_id: id }, ctx.contextoAccion())
+            return new ReaplicarEquipo().execute({ servicio_id: id }, ctx.contextoAccion())
         },
     }),
     definirRuta({
         metodo: 'post',
         ruta: '/servicios/:id/equipo/clave-web',
-        operacion: 'serviciosClaveWebEquipo',
+        operacion: 'serviciosCambiarClaveOnu',
         resumen: 'Cambiar el usuario y la clave de la página web de la ONU (solo personal)',
         descripcion:
             '`change_web_user_pass` de SmartOLT por su TR-069 (la ONU con TR-069 activo: si no, `409 equipo_sin_gestion` ' +
@@ -737,7 +765,7 @@ const rutas: Ruta[] = [
             'personal (admin y técnico); nunca el portal ni Iris (`403 solo_panel`). La clave nunca vuelve, no se guarda y ' +
             'se audita como `***`. Emite `equipo.accion_realizada`.',
         etiqueta: 'servicios',
-        permiso: 'servicios.cambiar_clave_web_equipo',
+        permiso: 'servicios.cambiar_clave_onu',
         cuerpo: v.claveWebEquipoValidator,
         idempotente: true,
         respuesta: {
@@ -749,7 +777,7 @@ const rutas: Ruta[] = [
             soloPanel(ctx)
             const id = Number(params.id)
             await exigirServicio(ctx, id)
-            return new CambiarClaveWebEquipo().execute({ ...cuerpo, servicio_id: id }, ctx.contextoAccion())
+            return new CambiarClaveOnu().execute({ ...cuerpo, servicio_id: id }, ctx.contextoAccion())
         },
     }),
     definirRuta({

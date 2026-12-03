@@ -2027,14 +2027,15 @@ export interface CatalogoEventos {
     }
     /**
      * Se hizo una acción sobre el equipo del cliente desde el panel (`contratos/equipos-olt-acs.md` §10.5):
-     * cambiar el Wi-Fi, reiniciar o restaurar de fábrica. Nunca el SSID ni la clave. Sin consumidores
+     * cambiar el Wi-Fi, reiniciar, restaurar de fábrica, volver a aplicar la configuración o cambiar el
+     * usuario y la clave web de la ONU. Nunca el SSID ni la clave. Sin consumidores
      * obligatorios; no va a Iris (su contrato no lo conoce).
      */
     'equipo.accion_realizada': {
         servicio_id: number
         empresa_id: number
         cliente_id: number
-        accion: 'cambiar_wifi' | 'reiniciar' | 'restaurar' | 'resincronizar' | 'cambiar_clave_web'
+        accion: 'cambiar_wifi' | 'reiniciar' | 'restaurar' | 'reaplicar' | 'cambiar_clave_onu'
         fuente: 'smartolt_tr069' | 'acs' | 'smartolt_omci'
         /** SmartOLT la puso en cola detrás de otras acciones de la ONU (`queued`) */
         encolada: boolean

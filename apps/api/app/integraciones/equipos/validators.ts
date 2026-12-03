@@ -380,6 +380,10 @@ export const restaurarEquipoValidator = vine.compile(
         confirmar: vine
             .boolean()
             .meta({ description: '`true`: restaurar de fábrica borra la configuración de la ONU' }),
+        motivo: vine.string().trim().minLength(3).maxLength(500).meta({
+            description:
+                'Por qué se restaura de fábrica (PM, 3 dic 2026: nivel 3 con motivo); queda en la auditoría',
+        }),
     }),
 )
 
