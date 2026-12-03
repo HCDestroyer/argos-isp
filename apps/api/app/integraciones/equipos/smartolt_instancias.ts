@@ -41,6 +41,8 @@ export interface FilaInstancia {
     probado_por_id: number | null
     olts_sincronizadas_en: Date | null
     token_restringido: boolean
+    /** la cuenta usa el TR-069 integrado de SmartOLT (decisión del PM, 3 dic 2026; contrato §10) */
+    tr069: boolean
     version: number
     created_at: Date
     updated_at: Date
@@ -55,6 +57,8 @@ export interface InstanciaSmartOlt {
     config: ConfigSmartOlt | null
     activo: boolean
     operativa: boolean
+    /** usa el TR-069 integrado de SmartOLT para Wi-Fi y diagnóstico (§10) */
+    tr069: boolean
 }
 
 export function instanciaDesdeFila(fila: FilaInstancia): InstanciaSmartOlt {
@@ -68,6 +72,7 @@ export function instanciaDesdeFila(fila: FilaInstancia): InstanciaSmartOlt {
         config,
         activo: fila.activo,
         operativa: Boolean(fila.activo && config && fila.prueba_ok),
+        tr069: Boolean(fila.tr069),
     }
 }
 
@@ -185,7 +190,13 @@ export interface VistaOltSmartOlt {
     /** la suscripción de la OLT en SmartOLT está vencida (de la última sincronización) */
     subscription_expired: boolean
     olt: { id: number; nombre: string } | null
-    perfiles: Array<{ plan_id: number | null; authorization_preset_id: number; pon_type: 'gpon' | 'epon' }>
+    perfiles: Array<{
+        plan_id: number | null
+        authorization_preset_id: number
+        /** P4: nombre del preset en SmartOLT si se eligió por nombre (o null) */
+        authorization_preset_nombre: string | null
+        pon_type: 'gpon' | 'epon'
+    }>
 }
 
 /** `InstanciaSmartOlt` del panel (§5.1): nunca el token (`***`). */
@@ -209,6 +220,8 @@ export interface VistaInstancia {
     olts_sincronizadas_en: string | null
     /** marcado a mano: el token tiene restricciones de zona o VLAN */
     token_restringido: boolean
+    /** la cuenta usa el TR-069 integrado de SmartOLT (§10) */
+    tr069: boolean
     version: number
     olts: VistaOltSmartOlt[]
 }
@@ -249,9 +262,13 @@ export async function vistaInstancia(
             visibles.map((o) => o.id),
         )
         .orderBy('id')
-        .select('smartolt_olt_ref_id', 'plan_id', 'authorization_preset_id', 'pon_type')) as Array<
-        Omit<PerfilOlt, 'id'>
-    >
+        .select(
+            'smartolt_olt_ref_id',
+            'plan_id',
+            'authorization_preset_id',
+            'authorization_preset_nombre',
+            'pon_type',
+        )) as Array<Omit<PerfilOlt, 'id'> & { authorization_preset_nombre: string | null }>
     const instancia = instanciaDesdeFila(fila)
     return {
         id: Number(fila.id),
@@ -270,6 +287,7 @@ export async function vistaInstancia(
         probado_por: await nombreUsuario(fila.probado_por_id ?? null, cliente),
         olts_sincronizadas_en: iso(fila.olts_sincronizadas_en),
         token_restringido: Boolean(fila.token_restringido),
+        tr069: Boolean(fila.tr069),
         version: fila.version,
         olts: visibles.map((o) => ({
             id: Number(o.id),
@@ -286,6 +304,7 @@ export async function vistaInstancia(
                 .map((p) => ({
                     plan_id: p.plan_id === null ? null : Number(p.plan_id),
                     authorization_preset_id: Number(p.authorization_preset_id),
+                    authorization_preset_nombre: p.authorization_preset_nombre ?? null,
                     pon_type: p.pon_type,
                 })),
         })),
@@ -518,6 +537,7 @@ export function instanciaSinSecretos(fila: FilaInstancia, tokenNuevo = false): R
         token: tokenNuevo ? '*** (nuevo)' : '***',
         activo: fila.activo,
         token_restringido: Boolean(fila.token_restringido),
+        tr069: Boolean(fila.tr069),
     }
 }
 

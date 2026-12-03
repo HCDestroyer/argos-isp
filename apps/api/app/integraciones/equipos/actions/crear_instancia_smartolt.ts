@@ -28,6 +28,8 @@ export interface EntradaCrearInstancia {
     empresa_id?: number | null
     activo?: boolean
     nota?: string | null
+    /** la cuenta usa el TR-069 integrado de SmartOLT (§10); por defecto no */
+    tr069?: boolean
 }
 
 /**
@@ -76,6 +78,7 @@ export default class CrearInstanciaSmartOlt extends DomainAction<EntradaCrearIns
                 url: url.url,
                 token_cifrado: cifrar(token),
                 activo: input.activo ?? false,
+                tr069: input.tr069 ?? false,
             })
             .returning('*')) as FilaInstancia[]
         const id = Number(fila!.id)
@@ -86,7 +89,15 @@ export default class CrearInstanciaSmartOlt extends DomainAction<EntradaCrearIns
             empresa_id: empresaId,
             instancia_id: id,
             accion: 'creada',
-            campos: ['nombre', 'url', 'token', 'activo', ...(nota ? ['nota'] : []), 'empresa'],
+            campos: [
+                'nombre',
+                'url',
+                'token',
+                'activo',
+                ...(nota ? ['nota'] : []),
+                ...(input.tr069 ? ['tr069'] : []),
+                'empresa',
+            ],
             operativa: instanciaDesdeFila(fila!).operativa,
         })
         return vistaInstancia(fila!, t.trx, empresaQueMira(t.ctx))

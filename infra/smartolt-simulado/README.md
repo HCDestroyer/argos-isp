@@ -1,9 +1,10 @@
 # SmartOLT simulado (pruebas)
 
 Servidor HTTP sin dependencias (`servidor.mjs`) que imita las **lecturas** de «SmartOLT API 1.0» que usa
-Argos para «Probar» una cuenta y para «Traer configuración de SmartOLT». Sirve al e2e del panel contra la
-API real (`apps/web/tests/e2e/smartolt-traer.spec.ts`) y para probar el asistente a mano. Nunca escribe:
-cualquier método que no sea `GET` responde 405.
+Argos para «Probar» una cuenta y para «Traer configuración de SmartOLT», y las rutas del **TR-069
+integrado** de una ONU (`contratos/equipos-olt-acs.md` §10). Sirve al e2e del panel contra la API real
+(`apps/web/tests/e2e/smartolt-traer.spec.ts`), a `apps/api/tests/integraciones/equipos_smartolt_tr069.spec.ts`
+y para probar a mano. Fuera de las rutas de una ONU, todo método que no sea `GET` responde 405.
 
 ## Arrancarlo
 
@@ -56,3 +57,21 @@ choque: contra la API real, el choque de nombre se provoca eligiendo «Crear» c
 existe. El precio sugerido del par 300M sale de los planes de Argos (`pnpm demo:datos`), no siempre Q 450.00.
 
 Pruebas del simulador contra la API: `apps/api/tests/integraciones/smartolt_huecos.spec.ts`.
+
+## TR-069 de una ONU (`/api/onu/<accion>/<id externo>`)
+
+Cualquier id externo existe; el id elige el caso: con `sintr069`, TR-069 apagado; con `sinconexion`, TR-069
+activo sin sesión en el ACS de SmartOLT (`tr069_device_id` vacío); con `offline`, fuera de línea; con
+`senalcritica`, señal `Critical`; con `caidas`, 4 caídas en 24 h; con `solo24`, sin 5 GHz; con `noexiste`,
+400 `specify_valid_field`. El resto: en línea, TR-069 activo e integrado, Wi-Fi «Casa» (2.4 GHz) y «Casa_5G».
+
+| Ruta | Respuesta |
+| --- | --- |
+| `GET get_onu_details` | `tr069`, `tr069_profile`, `tr069_device_id`, `status`, `signal`, `wifi_ports[]` |
+| `GET get_onu_status`, `get_onu_signal` | estado y señal |
+| `GET get_wifi_settings[?live=1]` | SSID por banda, canal, ancho (nunca la clave); 409 `tr069_not_enabled_integrated` sin TR-069 |
+| `POST set_wifi_settings` | cambia el SSID o la clave de la banda (estado en memoria por cuenta); `tr069_device_not_connected`, `onu_offline`, `incorrect_band`, `invalid_ssid`, `invalid_password`, `wifi_band_not_found`, 5 cambios por ONU y hora (429 `wifi_settings_onu_limit`) |
+| `GET get_onu_router_hosts` | dos equipos (`laptop` por Wi-Fi a -61 dBm, `tv` por cable) |
+| `GET get_onu_status_history` | 24 h |
+| `POST reboot`, `POST restore_factory_defaults` | 200 |
+| `GET get_authorization_presets?olt_id=` | los presets de la tabla de arriba (P4) |

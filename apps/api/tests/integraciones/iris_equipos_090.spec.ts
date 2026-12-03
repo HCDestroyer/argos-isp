@@ -82,7 +82,7 @@ test.group('Iris 0.9.0 · equipos del cliente y bienvenida (§12)', (group) => {
         }
     })
 
-    test('estado: capacidades.aprovisionamiento en false para cada empresa activa', async ({
+    test('estado: capacidades.aprovisionamiento sin integraciones: ftth y tr069 en false, wireless siempre (P2)', async ({
         client,
         assert,
     }) => {
@@ -90,7 +90,8 @@ test.group('Iris 0.9.0 · equipos del cliente y bienvenida (§12)', (group) => {
         const r = await estado(client.get('/api/v1/integraciones/iris/estado').bearerToken(iris), 200)
         const filas = r.body().capacidades.aprovisionamiento as Array<Record<string, unknown>>
         assert.isAtLeast(filas.length, 1)
-        assert.deepEqual(filas[0], { empresa_id: 1, ftth: false, wireless: false, tr069: false })
+        // P2 (PM, 3 dic 2026): un CPE sin TR-069 solo necesita IP y activación
+        assert.deepEqual(filas[0], { empresa_id: 1, ftth: false, wireless: true, tr069: false })
     })
 
     test('GET equipo: 409 equipo_sin_gestion; con equipos en comodato salvo para el asistente', async ({

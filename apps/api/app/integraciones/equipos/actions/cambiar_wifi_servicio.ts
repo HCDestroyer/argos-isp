@@ -7,11 +7,14 @@ import { acsDeEmpresa } from '#integraciones/equipos/acs'
 import {
     EquipoSinGestion,
     VerificacionRequerida,
+    WifiInvalido,
     descubrirEquipo,
     equipoGestionado,
     validarWifi,
 } from '#integraciones/equipos/equipos'
 import { encolarEquipos } from '#integraciones/equipos/cola'
+import { instanciaDeEquipo } from '#integraciones/equipos/tr069'
+import { wifiValidoSmartOlt } from '#integraciones/equipos/smartolt'
 
 /** Métodos de verificación del titular (§12.4). */
 export const METODOS_ASISTENTE = ['codigo_telefono', 'codigo_correo', 'datos_titular'] as const
@@ -47,9 +50,12 @@ export interface SalidaCambiarWifi {
  *
  * - Valida el cuerpo (`422 wifi_invalido`) y la `verificacion` del titular con las reglas del actor
  *   de §7.1 (`422 verificacion_requerida`).
- * - El equipo debe estar gestionado por el ACS de la empresa (GenieACS probado y el equipo con su id
- *   en el ACS, del aprovisionamiento o descubierto por la serie o MAC del comodato): si no,
- *   `409 equipo_sin_gestion`.
+ * - El equipo debe tener una fuente de Wi-Fi (§10.2): una ONU de una instancia de SmartOLT operativa
+ *   que usa su TR-069, o el equipo registrado en el ACS operativo de la empresa (del aprovisionamiento
+ *   o descubierto por la serie o MAC del comodato). Si no, `409 equipo_sin_gestion`. La fuente exacta
+ *   se decide al aplicar (`equipos.aplicar_wifi`), con lo que diga SmartOLT en ese momento.
+ * - Si solo hay SmartOLT (sin ACS de respaldo), valida con sus reglas (SSID sin tildes ni «&», clave
+ *   de 8 a 32): `422 wifi_invalido`.
  * - Tope: **3 cambios por servicio en el día de Guatemala**, sumando todos los actores (cuentan los
  *   aceptados que no fallaron), con el servicio bloqueado: `429 demasiados_cambios_wifi` con
  *   `Retry-After` hasta la medianoche de Guatemala.
@@ -102,21 +108,45 @@ export default class CambiarWifiServicio extends DomainAction<EntradaCambiarWifi
         }
 
         const acs = await acsDeEmpresa(empresaId, t.trx)
-        if (!acs.operativo) {
+        const instanciasVistas = (await t.trx
+            .from('integraciones.smartolt_instancias')
+            .where((q) => q.where('empresa_id', empresaId).orWhereNull('empresa_id'))
+            .where('tr069', true)
+            .select('id')
+            .first()) as { id: number } | null
+        if (!acs.operativo && !instanciasVistas) {
             throw new EquipoSinGestion(
                 null,
-                'La empresa no tiene el ACS (GenieACS) configurado y probado en Argos',
+                'La empresa no tiene el ACS (GenieACS) ni una cuenta de SmartOLT con TR-069 en Argos',
             )
         }
         const equipo =
             (await equipoGestionado(input.servicio_id, empresaId, t.trx)) ??
             (await descubrirEquipo(input.servicio_id, empresaId, t.trx))
-        if (!equipo?.acs_device_id) {
+        const enAcs = Boolean(acs.operativo && equipo?.acs_device_id)
+        const instancia = equipo ? await instanciaDeEquipo(equipo, t.trx) : null
+        const porSmartolt = Boolean(instancia?.operativa && instancia.tr069)
+        if (!enAcs && !porSmartolt) {
             throw new EquipoSinGestion(
                 null,
-                'El equipo de este servicio no está registrado en el ACS (TR-069)',
+                'El equipo de este servicio no está en el ACS (TR-069) ni en una cuenta de SmartOLT con TR-069',
             )
         }
+        if (!enAcs) {
+            const valido = wifiValidoSmartOlt({ ssid: input.ssid, clave: input.clave })
+            const errores = [
+                ...(valido.ssid
+                    ? []
+                    : [{ field: 'ssid', rule: 'formato', message: 'SSID de 1 a 32, sin tildes ni «&»' }]),
+                ...(valido.clave
+                    ? []
+                    : [{ field: 'clave', rule: 'formato', message: 'Clave de 8 a 32 caracteres ASCII' }]),
+            ]
+            if (errores.length > 0) throw new WifiInvalido(errores)
+        }
+        t.anotarAuditoria({
+            fuentes: [...(porSmartolt ? ['smartolt_tr069'] : []), ...(enAcs ? ['acs'] : [])],
+        })
 
         const ahora = DateTime.now().setZone('America/Guatemala')
         const inicioDia = ahora.startOf('day')
