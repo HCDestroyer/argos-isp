@@ -19,8 +19,8 @@ Esta carpeta guarda **el diseño que el PM fue aprobando (21 nov 2026)** para qu
 
 - Índigo `#4F46E5` con acento cian; tarjetas blancas «isla» (borde `#E6E8F0`, sombra suave, radio 16–22); fondo con degradado suave; modo claro y oscuro.
 - **Menú:** isla flotante a 16 px del borde. Compacto (de fábrica) y expandido. El botón para expandir y compactar es un círculo de 28 px **sobre el borde derecho, a la altura del logo, en los dos modos** (‹ y ›).
-- **Encabezado:** sin barra ni pastillas. Cada control es un botón flotante suelto. A la izquierda, «lo que haces»: Buscar (Ctrl K), Cobrar, Cliente y «Más». En medio, aire. A la derecha, «lo que vigilas»: caja, sistema, avisos y la cuenta.
-- **Accesos rápidos:** 2 directos y «Más», según permisos.
+- **Encabezado** (escritorio, cambio aprobado por el PM el 3 dic 2026; antes eran botones sueltos): sin barra. Los botones flotantes van agrupados en **dos cápsulas flotantes** de vidrio. A la izquierda, «lo que haces»: Buscar (Ctrl K, ⌘K en Mac), Cobrar, Cliente y «Más». En medio, aire. A la derecha, «lo que vigilas»: caja, sistema, avisos y la cuenta. Dentro de la cápsula los botones no llevan fondo ni sombra propios (salvo Cobrar en verde y el círculo de la cuenta). En el teléfono siguen sueltos.
+- **Accesos rápidos:** 2 directos y «Más», según permisos; el usuario los elige (de fábrica, los de su rol). Atajos Alt+1…9 (⌥1…9 en Mac), también con el foco en un campo. En escritorio, los accesos del 3.º al 6.º van además en la isla dinámica de abajo.
 - **Caja:** ícono con menú contextual: ir a caja, cerrar caja (abre una ventana) y el resumen del turno con montos.
 - Íconos en todo; estados con ícono, texto y color; pestañas segmentadas (barra gris, activa blanca) **dentro de la misma tarjeta** que su contenido.
 - Listas en lugar de cuadros cuando hay muchos elementos. Buscador y filtros cuando una lista puede crecer.
@@ -29,7 +29,10 @@ Esta carpeta guarda **el diseño que el PM fue aprobando (21 nov 2026)** para qu
 - El desplazamiento ocurre dentro del contenedor, nunca en la página.
 - Botón principal con aire alrededor; ayuda «?» del manual en cada pantalla.
 - **Teléfono (390 px):** por pantallas y a pantalla completa, con la acción principal fija abajo.
-- **Marco del teléfono** (tablero `MarcoMovil`, pedido del PM como en el portal): isla de navegación abajo, a 12 px de los bordes, con Inicio, los 2 accesos rápidos del usuario (Cobrar en verde), Avisos con su punto y «Más», que abre el menú completo a pantalla completa con el buscador. La acción principal fija de cada pantalla va como otra isla justo encima. Desde 1024 px no aparece y manda el menú lateral.
+- **Isla dinámica** (aprobada por el PM el 3 dic 2026, como en Iris; reemplaza la barra de abajo del tablero `MarcoMovil` aprobado el 21 nov). Tableros `MarcoMovil` (teléfono, estado `{"compacta":true}`) e `IslaDinamica` (escritorio); generadores `marco_movil.py` e `isla_dinamica.py`; capturas del panel en `capturas/isla-dinamica/`.
+  - **Teléfono:** la barra de abajo pasa a ser una **cápsula flotante centrada, sin barra de fondo**, a 12 px del borde: Inicio, los 2 accesos rápidos del usuario (Cobrar en verde), Avisos con su punto y «Más», que abre el menú completo a pantalla completa con el buscador. La acción principal de cada pantalla es otra cápsula justo encima (con «Cobrar Q …» a lo ancho).
+  - **Se compacta al bajar** por el contenido (después de 48 px: solo íconos, más baja) y **vuelve a crecer al subir** (12 px), al llegar arriba o al cambiar de pantalla; con el ratón encima o el foco del teclado dentro se ve completa. Con `prefers-reduced-motion` cambia sin animación. El espacio reservado abajo no cambia al compactarse, así el contenido no salta.
+  - **Escritorio (≥ 1024 px):** también aparece, centrada abajo en el área del contenido, junto al menú lateral. Lleva los accesos rápidos del 3.º al 6.º (con su Alt+N) y «Personalizar mis accesos». **Decisión:** no repite la acción principal, porque en escritorio cada pantalla ya la muestra junto a su título (una sola vez por pantalla), ni los 2 primeros accesos, que ya están en la cápsula del encabezado. Si el usuario no tiene más de 2 accesos, en escritorio no aparece.
 
 ## Decisiones por pantalla
 

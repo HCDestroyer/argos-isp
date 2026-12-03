@@ -113,13 +113,24 @@ compacta, › expande; `data-prueba="alternar-menu"`). No hay otro botón de ple
 En el teléfono y la tableta (< 1024 px) no hay menú lateral ni botón de menú: manda la **isla de
 navegación abajo** (abajo). El buscador Ctrl/Cmd+K encuentra todas las secciones permitidas.
 
-## Teléfono: isla de navegación abajo (`PanelIslaMovil`)
+## Isla dinámica abajo (`PanelIsla`)
 
-Pedido del PM (como la barra del portal; tablero `MarcoMovil` en `.claude/diseno/tableros/`):
+Aprobada por el PM el 3 dic 2026, como en Iris (tableros `MarcoMovil` e `IslaDinamica` en
+`.claude/diseno/tableros/`; antes `PanelIslaMovil`, una barra a lo ancho solo en el teléfono):
 
-- Isla flotante abajo, a 12 px de los bordes y del área segura (`env(safe-area-inset-bottom)`), con
-  el radio (22 px), el vidrio y la sombra del menú lateral. Solo bajo `lg`; desde 1024 px no existe.
-- Cinco destinos de 56 px de alto, ícono Lucide con texto corto debajo: **Inicio**, los **2 primeros
+- **Cápsula flotante centrada**, sin barra de fondo, a 12 px del borde y del área segura
+  (`env(safe-area-inset-bottom)`), con el vidrio y la sombra del menú lateral.
+- **Se compacta al bajar** por el contenido (48 px; solo íconos, más baja) y **vuelve a crecer al
+  subir** (12 px), al llegar arriba o al cambiar de pantalla (`useIslaCompacta`, que escucha el
+  `scroll` de `.panel-cuerpo` en captura). Con el ratón encima o el foco del teclado dentro se ve
+  completa; un toque no cuenta (en el teléfono el «hover» y el foco quedan pegados). Con
+  `prefers-reduced-motion` cambia sin animación. `--ax-isla-reserva` no cambia al compactarse: el
+  contenido no salta.
+- **Escritorio (≥ 1024 px):** centrada en el área del contenido, junto al menú lateral, con los
+  accesos rápidos del 3.º al 6.º (Alt+3…6) y «Personalizar mis accesos». No repite la acción
+  principal (va junto al título de cada pantalla) ni los 2 primeros accesos (cápsula del
+  encabezado); sin accesos de más no aparece. Reserva 72 px al final del contenido.
+- **Teléfono:** cinco destinos de 64 × 56 px (48 × 44 compacta), ícono Lucide con texto corto debajo: **Inicio**, los **2 primeros
   accesos rápidos** del usuario (los mismos del encabezado de escritorio; Cobrar en verde), **Avisos**
   con su punto cian y **Más**. Todo según permisos (sin `comprobantes.ver` no hay Avisos). El activo va
   en índigo (700 claro, 300 oscuro, para pasar AA a 11 px) con fondo suave.
@@ -128,12 +139,13 @@ Pedido del PM (como la barra del portal; tablero `MarcoMovil` en `.claude/diseno
   áreas en acordeón con la de la página abierta, Ayuda y Ajustes abajo.
 - En el teléfono el encabezado lleva la marca a la izquierda y, a la derecha, caja, sistema y la
   cuenta; los accesos y los avisos se mudan a la isla.
-- `--ax-isla-reserva` (`main.css`) es el alto que la isla le quita a la pantalla (0 en escritorio):
+- `--ax-isla-reserva` (`main.css`) es el alto que la isla le quita a la pantalla (72 px en escritorio, 0 sin isla):
   el contenedor que se desplaza (`.panel-cuerpo`) termina encima de la isla, así que nada queda
   debajo; también lo usan las barras fijas (`PanelBarraAccion`) y los avisos emergentes (`toaster`
   en `app.config.ts`, que suben además el alto de la barra, `--ax-barra-accion`).
 - **Acción principal fija** (`PanelBarraAccion`, por ejemplo «Promesa» y «Cobrar Q …» de la ficha del
-  cliente): otra isla de vidrio justo encima de la de navegación, sin taparla. La barra publica su
+  cliente): otra cápsula de vidrio centrada justo encima de la de navegación, sin taparla (del ancho
+  de sus botones; con `estirar`, a lo ancho menos 12 px por lado). La barra publica su
   alto real en `--ax-barra-accion` y el contenido lo reserva abajo, así que se puede desplazar hasta
   el último campo o la última fila. Desde `lg` va en su lugar, dentro del flujo.
 - **Cómo la adopta una pantalla:** el botón principal va en el slot `#accion-principal` de
@@ -151,7 +163,13 @@ Pedido del PM (como la barra del portal; tablero `MarcoMovil` en `.claude/diseno
 
 ## Encabezado (`PanelPagina`)
 
-Botones flotantes sueltos; en medio, aire. El título nunca va en el encabezado.
+Desde `lg`, dos cápsulas flotantes de vidrio (`.capsula-encabezado`, PM 3 dic 2026); dentro, los
+botones sin fondo ni sombra propios salvo Cobrar en verde y el círculo de la cuenta. En el teléfono
+siguen sueltos. En medio, aire. El título nunca va en el encabezado.
+
+Atajos (`useAtajos` y `defineShortcuts` del layout): Ctrl K (⌘K en Mac; en Mac también Ctrl+K) abre
+el buscador y Alt+1…9 (⌥1…9) los accesos rápidos, también desde un campo. Los textos de los atajos
+salen de `useAtajos` o de `UKbd` con `meta` y `alt`, nunca escritos a mano.
 
 - **Izquierda, «lo que haces»:** el buscador «Buscar…» (pastilla ancha con Ctrl K, desde `lg`) y
   los accesos rápidos (2 directos, Cobrar en verde, y «Más» en círculo). En el teléfono, la marca
@@ -203,7 +221,7 @@ rol; sin permiso, el acceso no aparece.
 | `ModalTitulo` | Título de modal con icono en pastilla por tipo (info, advertencia, peligro) |
 | `EstadoServicioBadge`, `EstadoPagoBadge`… | Estados con color + icono + texto |
 | `AvisosBoton` | Campana de la barra superior (en el teléfono, Avisos va en la isla) |
-| `PanelIslaMovil` | Navegación del teléfono: isla abajo con Inicio, 2 accesos, Avisos y «Más» |
+| `PanelIsla` | Isla dinámica abajo: en el teléfono Inicio, 2 accesos, Avisos y «Más»; en escritorio, los accesos 3 a 6 |
 | `PanelBarraAccion` | Acción principal fija de una pantalla en el teléfono, encima de la isla (casi siempre por `#accion-principal` de `PanelPagina`) |
 | `CampoFecha` | Fecha en dd/mm/aaaa con calendario; valor `YYYY-MM-DD` para la API y zod |
 

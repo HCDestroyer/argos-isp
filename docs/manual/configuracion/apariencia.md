@@ -30,4 +30,12 @@ El logo de cada empresa (el que sale en el portal del cliente, los PDF y los cor
 
 ## Accesos rápidos
 
-Cada usuario elige sus accesos rápidos de la barra superior (hasta 12). Si no ha elegido ninguno, ve los sugeridos para su rol (por ejemplo, el cajero: Cobrar, Caja, Clientes y Comprobantes). Se guardan por usuario y no afectan a nadie más.
+Cada usuario elige sus accesos rápidos (hasta 12). Si no ha elegido ninguno, ve los sugeridos para su rol (por ejemplo, el cajero: Cobrar, Caja, Clientes y Comprobantes). Se guardan por usuario y no afectan a nadie más.
+
+- **En la computadora**, los 2 primeros van arriba, junto a «Buscar», y el resto en «Más». Del 3.º al 6.º también aparecen en la isla de abajo, centrada; al bajar por una lista se encoge a solo íconos y vuelve a crecer al subir.
+- **En el teléfono**, los 2 primeros van en la isla de abajo, junto a Inicio, Avisos y «Más».
+- **Con el teclado**, **Alt + número** (en Mac, **⌥ + número**) abre el acceso de ese número, del 1 al 9, aunque estés escribiendo en un campo. **Ctrl K** (en Mac, **⌘ K**) abre el buscador de secciones.
+
+::: tip En Linux
+Algunos navegadores en Linux usan Alt + número para cambiar de pestaña y no dejan que llegue al panel. Ahí usa Ctrl K para buscar la sección o los botones de los accesos.
+:::

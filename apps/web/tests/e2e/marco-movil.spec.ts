@@ -180,3 +180,54 @@ test.describe('cuenta en el teléfono: panel desde abajo (tablero PerfilDrawer)'
         await expect(page.getByRole('dialog')).toHaveCount(1)
     })
 })
+
+/**
+ * Isla dinámica (PM, 3 dic 2026): la isla de abajo es una cápsula centrada que se compacta al bajar
+ * por el contenido y vuelve a crecer al subir. En el teléfono lleva la navegación; en escritorio,
+ * los accesos rápidos del 3.º al 6.º, y el encabezado agrupa sus botones en dos cápsulas.
+ */
+test('isla dinámica: cápsula centrada que se compacta al bajar y crece al subir', async ({ page }) => {
+    await entrar(page, 'admin@argos.test')
+    await ir(page, 'Servicios', /\/servicios$/)
+    const isla = page.locator(esTelefono(page) ? '[data-prueba="isla-movil"]' : '[data-prueba="isla-escritorio"]')
+    await expect(isla).toBeVisible()
+    await expect(isla).toHaveAttribute('data-compacta', 'no')
+    const cuerpo = page.locator('.panel-cuerpo').first()
+    const rectCuerpo = await caja(cuerpo)
+    const expandida = await caja(isla)
+    // Centrada en el área del contenido (±2 px) y sin tocar los bordes.
+    expect(Math.abs(expandida.x + expandida.width / 2 - (rectCuerpo.x + rectCuerpo.width / 2))).toBeLessThanOrEqual(2)
+    expect(expandida.x).toBeGreaterThanOrEqual(12)
+
+    // El ratón fuera de la isla (en escritorio, con el puntero encima se ve completa).
+    await page.mouse.move(rectCuerpo.x + 10, rectCuerpo.y + 10)
+    const desplazar = (delta: number) => cuerpo.evaluate(async (elemento, paso) => {
+        for (let i = 0; i < 6; i++) {
+            elemento.scrollTop += paso / 6
+            await new Promise(listo => setTimeout(listo, 40))
+        }
+    }, delta)
+    await desplazar(300)
+    await expect(isla).toHaveAttribute('data-compacta', 'si')
+    await expect.poll(async () => (await caja(isla)).width).toBeLessThan(expandida.width)
+    // Las etiquetas se esconden (solo íconos) pero el nombre accesible queda.
+    await expect(isla.locator('[data-acceso]').first()).toHaveAttribute('aria-label', /.+/)
+    await desplazar(-60)
+    await expect(isla).toHaveAttribute('data-compacta', 'no')
+    await expect.poll(async () => Math.round((await caja(isla)).width)).toBe(Math.round(expandida.width))
+
+    if (!esTelefono(page)) {
+        // Encabezado: «lo que haces» y «lo que vigilas» en dos cápsulas.
+        const haces = page.locator('[data-prueba="capsula-haces"]')
+        await expect(haces.locator('[data-prueba="buscar"]')).toBeVisible()
+        await expect(haces.locator('[data-acceso="clientes"]')).toBeVisible()
+        await expect(haces.locator('[data-prueba="mas-accesos"]')).toBeVisible()
+        const vigilas = page.locator('[data-prueba="capsula-vigilas"]')
+        await expect(vigilas.locator('[data-prueba="acceso-caja"]')).toBeVisible()
+        await expect(vigilas.locator('[data-prueba="menu-usuario"]')).toBeVisible()
+        // La isla no repite los 2 accesos del encabezado ni la acción principal.
+        await expect(isla.locator('[data-acceso="clientes"]')).toHaveCount(0)
+        await expect(isla.getByRole('link', { name: 'Nuevo servicio' })).toHaveCount(0)
+        await expect(isla.locator('[data-acceso="cobro"]')).toBeVisible()
+    }
+})

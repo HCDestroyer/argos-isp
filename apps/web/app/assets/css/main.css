@@ -1112,23 +1112,35 @@
 }
 
 /*
- * Navegación del teléfono (pedido del PM, como el portal): isla flotante abajo (`PanelIslaMovil`)
- * bajo `lg`; desde 1024 px manda el menú lateral y la isla no existe.
+ * Isla dinámica (aprobada por el PM el 3 dic 2026; antes «Navegación del teléfono», tablero
+ * MarcoMovil): una cápsula flotante centrada abajo (`PanelIsla`), sin barra de fondo. En el teléfono
+ * lleva la navegación; desde 1024 px, junto al menú lateral, los accesos rápidos que no caben en el
+ * encabezado. Se compacta al bajar por el contenido (`.isla-compacta`: solo iconos) y vuelve a crecer
+ * al subir, con el ratón encima (`PanelIsla`) o con el foco del teclado dentro (`:focus-visible`; un
+ * toque en el teléfono deja el foco y el «hover» pegados, por eso no cuentan).
  *
  * - `--ax-isla-reserva`: alto que la isla le quita al fondo de la pantalla (68 px de isla + 12 px de
- *   aire + el área segura del iPhone). Vale 0 en escritorio, en el login y con la isla oculta. Lo usan
- *   el contenedor del contenido (`.panel-cuerpo`, termina encima de la isla), la acción fija y los
- *   avisos emergentes (`app.config.ts`).
- * - `.panel-barra-accion`: la acción principal fija de una pantalla (`PanelBarraAccion`) queda como
- *   otra isla justo encima de la de navegación, sin taparla ni quedar tapada; desde `lg`, en su lugar.
+ *   aire + el área segura del iPhone; 72 px en escritorio). Vale 0 en el login y sin isla. No cambia al
+ *   compactarse: el contenido no salta mientras se desplaza. Lo usan el contenedor del contenido
+ *   (`.panel-cuerpo`, termina encima de la isla), la acción fija y los avisos emergentes (`app.config.ts`).
+ * - `.panel-barra-accion`: la acción principal fija de una pantalla (`PanelBarraAccion`) es otra
+ *   cápsula justo encima de la de navegación, sin taparla ni quedar tapada; desde `lg`, en su lugar.
  * - `.menu-movil`: el menú completo («Más») a pantalla completa, respetando las áreas seguras.
  */
 :root {
     --ax-isla-reserva: 0px;
 }
 
-.isla-movil {
-    border-radius: 1.375rem;
+.isla-dinamica {
+    position: fixed;
+    left: 50%;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    z-index: 30;
+    width: max-content;
+    max-width: calc(100% - 1.5rem);
+    padding: 0.375rem;
+    transform: translateX(-50%);
+    border-radius: 9999px;
     background-color: var(--hf-glass-strong);
     -webkit-backdrop-filter: blur(28px) saturate(150%);
     backdrop-filter: blur(28px) saturate(150%);
@@ -1136,13 +1148,61 @@
         0 0 0 1px var(--ax-borde),
         0 18px 40px -18px rgb(30 27 75 / 0.28),
         inset 0 1px 0 var(--hf-glass-edge);
+    transition: padding 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.dark .isla-movil {
+.dark .isla-dinamica {
     box-shadow:
         0 0 0 1px var(--ax-borde),
         0 18px 40px -12px rgb(0 0 0 / 0.6),
         inset 0 1px 0 var(--hf-glass-edge);
+}
+
+/* Teléfono: cada destino mide 64 × 56 px (icono y nombre); compacta, 48 × 44 px (solo icono). */
+.isla-destino {
+    width: 4rem;
+    min-height: 3.5rem;
+    transition:
+        width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+        min-height 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.isla-etiqueta {
+    max-height: 1rem;
+    overflow: hidden;
+    transition:
+        max-height 0.18s ease,
+        opacity 0.18s ease;
+}
+
+/* Escritorio: pastillas de 40 px con icono y nombre; compacta, círculos con el icono. */
+.isla-acceso {
+    height: 2.5rem;
+    gap: 0.4375rem;
+    padding-inline: 0.875rem;
+}
+
+.isla-compacta:not(:has(:focus-visible)) {
+    padding: 0.25rem;
+}
+
+.isla-compacta:not(:has(:focus-visible)) .isla-destino {
+    width: 3rem;
+    min-height: 2.75rem;
+    gap: 0;
+}
+
+.isla-compacta:not(:has(:focus-visible)) .isla-acceso:has(.isla-etiqueta) {
+    width: 2.5rem;
+    padding-inline: 0;
+    justify-content: center;
+    gap: 0;
+}
+
+.isla-compacta:not(:has(:focus-visible)) .isla-etiqueta {
+    max-height: 0;
+    width: 0;
+    opacity: 0;
 }
 
 /* Activo en índigo con fondo suave; 700 en claro y 300 en oscuro para que el texto de 11 px pase AA. */
@@ -1181,6 +1241,10 @@
 @media (max-width: 1023.98px) {
     :root:has(.isla-movil) {
         --ax-isla-reserva: calc(5rem + env(safe-area-inset-bottom));
+    }
+
+    .isla-escritorio {
+        display: none;
     }
 
     /*
@@ -1233,20 +1297,38 @@
         order: 0;
     }
 
+    /* Cápsula de la acción principal (isla dinámica): centrada, del ancho de sus botones; con `estirar`
+     * ocupa el ancho de la pantalla menos 12 px por lado («Cobrar Q 300.00» del tablero). */
     .panel-barra-accion {
         flex-wrap: wrap;
         position: fixed;
-        inset-inline: 0.75rem;
+        left: 50%;
         bottom: calc(var(--ax-isla-reserva) + 0.5rem);
         z-index: 25;
-        padding: 0.5rem;
-        border-radius: 1.375rem;
+        width: max-content;
+        max-width: calc(100% - 1.5rem);
+        transform: translateX(-50%);
+        padding: 0.375rem;
+        border-radius: 9999px;
         background-color: var(--hf-glass-strong);
         -webkit-backdrop-filter: blur(28px) saturate(150%);
         backdrop-filter: blur(28px) saturate(150%);
         box-shadow:
             0 0 0 1px var(--ax-borde),
             0 14px 32px -18px rgb(30 27 75 / 0.3);
+    }
+
+    .panel-barra-accion-estirar {
+        width: calc(100% - 1.5rem);
+    }
+
+    /* Botones de la cápsula redondos, como ella. Con una nota encima («Versión 3 · …»), radio de isla. */
+    .panel-barra-accion > :is(a, button) {
+        border-radius: 9999px;
+    }
+
+    .panel-barra-accion:has(> :is(span, p)) {
+        border-radius: 1.375rem;
     }
 
     .dark .panel-barra-accion {
@@ -1261,8 +1343,11 @@
      */
     [role="dialog"] .panel-barra-accion {
         position: sticky;
-        inset-inline: auto;
+        left: auto;
         bottom: 0;
+        width: auto;
+        max-width: none;
+        transform: none;
         border-radius: 0;
     }
 
@@ -1272,7 +1357,8 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-    .isla-movil,
+    .isla-dinamica,
+    .capsula-encabezado,
     .panel-barra-accion {
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
@@ -1280,8 +1366,81 @@
 }
 
 @media print {
-    .isla-movil,
+    .isla-dinamica,
     .panel-barra-accion {
         display: none;
+    }
+}
+
+/*
+ * Escritorio (isla dinámica, PM 3 dic 2026): la isla de los accesos de más reserva su alto al final
+ * del contenido, así la última fila se puede llevar encima de ella.
+ */
+@media (min-width: 1024px) {
+    :root:has(.isla-escritorio) {
+        --ax-isla-reserva: 4.5rem;
+    }
+
+    /* Centrada en el área del contenido (a la derecha del menú: 16 px de aire + su ancho), no en la ventana. */
+    :root {
+        --ax-ancho-menu: calc(15.25rem + 1rem);
+    }
+
+    :root:has(#dashboard-sidebar-principal[data-collapsed="true"]) {
+        --ax-ancho-menu: calc(4.75rem + 1rem);
+    }
+
+    .isla-escritorio {
+        left: calc(50% + var(--ax-ancho-menu) / 2);
+    }
+
+    :root:has(.isla-escritorio) .panel-cuerpo {
+        padding-bottom: calc(var(--ax-isla-reserva) + 1rem);
+    }
+
+    /*
+     * Encabezado en dos cápsulas flotantes: a la izquierda «lo que haces» (Buscar, Cobrar, Cliente y
+     * Más) y a la derecha «lo que vigilas» (caja, sistema, avisos y la cuenta). Los botones de adentro
+     * pierden su fondo y su sombra propios (salvo Cobrar en verde y el círculo de la cuenta); la
+     * cápsula es el vidrio. Bajo `lg` la cápsula no existe (`display: contents`) y quedan sueltos.
+     */
+    .capsula-encabezado {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.25rem;
+        border-radius: 9999px;
+        background-color: var(--hf-glass-strong);
+        -webkit-backdrop-filter: blur(28px) saturate(150%);
+        backdrop-filter: blur(28px) saturate(150%);
+        box-shadow:
+            0 0 0 1px var(--ax-borde),
+            0 10px 28px -14px rgb(30 27 75 / 0.28),
+            inset 0 1px 0 var(--hf-glass-edge);
+    }
+
+    .dark .capsula-encabezado {
+        box-shadow:
+            0 0 0 1px var(--ax-borde),
+            0 10px 28px -10px rgb(0 0 0 / 0.6),
+            inset 0 1px 0 var(--hf-glass-edge);
+    }
+
+    .capsula-encabezado .boton-flotante:not(.boton-exito, .boton-cuenta) {
+        box-shadow: none;
+    }
+
+    .capsula-encabezado .boton-flotante:not(.boton-exito, .boton-cuenta, :hover, [data-state="open"]) {
+        background-color: transparent;
+    }
+
+    .capsula-encabezado .boton-flotante:hover {
+        transform: none;
+    }
+}
+
+@media (max-width: 1023.98px) {
+    .capsula-encabezado {
+        display: contents;
     }
 }

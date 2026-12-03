@@ -956,7 +956,7 @@
       "h": 844,
       "is_interactive": true,
       "page": "novedades",
-      "title": "Marco del panel · teléfono: isla de navegación abajo, acción fija y menú «Más» (interactiva)",
+      "title": "Marco del panel · teléfono: isla dinámica abajo (cápsula que se compacta), acción fija y menú «Más» (interactiva; PM 3 dic 2026)",
       "w": 390,
       "x": 0,
       "y": 13840
@@ -1549,6 +1549,15 @@
       "w": 390,
       "x": 1520,
       "y": 4800
+    },
+    "IslaDinamica.dc.html": {
+      "expand": "fill",
+      "h": 860,
+      "page": "novedades",
+      "title": "Isla dinámica · escritorio: encabezado en dos cápsulas y accesos 3–6 abajo (PM 3 dic 2026)",
+      "w": 1280,
+      "x": 520,
+      "y": 13840
     }
   },
   "createdOnFiles": {
@@ -1794,6 +1803,7 @@
     "PendIntentosRecuperacion.dc.html",
     "PendVinculosTecnicos.dc.html",
     "MarcoMovil.dc.html",
+    "IslaDinamica.dc.html",
     "PlanContaInicio.dc.html",
     "PlanContaInicioMovil.dc.html",
     "PlanContaConciliar.dc.html",
