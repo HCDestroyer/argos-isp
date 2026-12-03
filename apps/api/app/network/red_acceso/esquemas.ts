@@ -265,6 +265,16 @@ export const RedAccesoRouter = definirEsquema(
     ),
 )
 
+/** IPv4 estática del router (`/ip/address`). */
+const direccionRouter = objeto({
+    ros_id: texto,
+    direccion: { ...texto, description: 'IP del router con su máscara, p. ej. 10.20.0.1/24' },
+    red: { ...nulable(texto), description: 'Base de la red (`network` de RouterOS)' },
+    interfaz: texto,
+    deshabilitada: booleano,
+    comment: nulable(texto),
+})
+
 const marca = objeto({
     estado: enumerado(['nuevo', 'adoptado', 'administrado']),
     id: nulable(id),
@@ -273,60 +283,90 @@ const marca = objeto({
 
 export const DescubrimientoRedAcceso = definirEsquema(
     'DescubrimientoRedAcceso',
-    objeto({
-        router_id: id,
-        leido_en: instante,
-        interfaces: lista(objeto({ nombre: texto, tipo: texto, deshabilitada: booleano })),
-        vlans: lista(
-            objeto({
-                ros_id: texto,
-                nombre: texto,
-                interfaz_padre: texto,
-                vlan_id: entero,
-                mtu: nulable(entero),
-                deshabilitada: booleano,
-                comment: nulable(texto),
-                argos: marca,
-            }),
-        ),
-        servidores_pppoe: lista(
-            objeto({
-                ros_id: texto,
-                service_name: texto,
-                interfaz: texto,
-                perfil: texto,
-                max_mtu: nulable(entero),
-                max_mru: nulable(entero),
-                mrru: nulable(entero),
-                autenticacion: lista(texto),
-                keepalive_timeout: nulable(entero),
-                una_sesion_por_host: booleano,
-                max_sesiones: nulable(entero),
-                deshabilitado: booleano,
-                comment: nulable(texto),
-                red_ipv4_sugerida_id: {
-                    ...nulable(id),
-                    description: 'Red del router cuyo gateway es el local-address de su perfil',
-                },
-                argos: marca,
-            }),
-        ),
-        perfiles: lista(
-            objeto({
-                ros_id: texto,
-                nombre: texto,
-                local_address: nulable(texto),
-                remote_address: nulable(texto),
-                comment: nulable(texto),
-            }),
-        ),
-        pools_ipv4: lista(objeto({ ros_id: texto, nombre: texto, rangos: texto })),
-        pools_ipv6: lista(objeto({ ros_id: texto, nombre: texto, prefijo: texto, tamano_prefijo: entero })),
-        sin_router: {
-            ...lista(objeto({ entidad: enumerado(['vlan', 'servidor_pppoe']), id, nombre: texto })),
-            description: 'Registrados en Argos que el router ya no tiene (deriva)',
+    objeto(
+        {
+            router_id: id,
+            leido_en: instante,
+            interfaces: lista(objeto({ nombre: texto, tipo: texto, deshabilitada: booleano })),
+            vlans: lista(
+                objeto(
+                    {
+                        ros_id: texto,
+                        nombre: texto,
+                        interfaz_padre: texto,
+                        vlan_id: entero,
+                        mtu: nulable(entero),
+                        deshabilitada: booleano,
+                        comment: nulable(texto),
+                        argos: marca,
+                        direcciones_ipv4: {
+                            ...lista(texto),
+                            description: 'IPv4 (con máscara) que el router tiene en esta VLAN',
+                        },
+                    },
+                    ['direcciones_ipv4'],
+                ),
+            ),
+            servidores_pppoe: lista(
+                objeto(
+                    {
+                        ros_id: texto,
+                        service_name: texto,
+                        interfaz: texto,
+                        perfil: texto,
+                        max_mtu: nulable(entero),
+                        max_mru: nulable(entero),
+                        mrru: nulable(entero),
+                        autenticacion: lista(texto),
+                        keepalive_timeout: nulable(entero),
+                        una_sesion_por_host: booleano,
+                        max_sesiones: nulable(entero),
+                        deshabilitado: booleano,
+                        comment: nulable(texto),
+                        red_ipv4_sugerida_id: {
+                            ...nulable(id),
+                            description:
+                                'Red de Argos cuyo gateway es el local-address de su perfil (o que lo contiene); si no ' +
+                                'hay, la de la IPv4 de su interfaz',
+                        },
+                        red_ipv4_sugerida_origen: {
+                            ...nulable(enumerado(['perfil', 'interfaz'])),
+                            description:
+                                'De dónde salió la red sugerida: el local-address del perfil o la IPv4 de la interfaz',
+                        },
+                        direccion_interfaz: {
+                            ...nulable(texto),
+                            description: 'Primera IPv4 (con máscara) del router en la interfaz del servidor',
+                        },
+                        argos: marca,
+                    },
+                    ['red_ipv4_sugerida_origen', 'direccion_interfaz'],
+                ),
+            ),
+            perfiles: lista(
+                objeto({
+                    ros_id: texto,
+                    nombre: texto,
+                    local_address: nulable(texto),
+                    remote_address: nulable(texto),
+                    comment: nulable(texto),
+                }),
+            ),
+            pools_ipv4: lista(objeto({ ros_id: texto, nombre: texto, rangos: texto })),
+            pools_ipv6: lista(
+                objeto({ ros_id: texto, nombre: texto, prefijo: texto, tamano_prefijo: entero }),
+            ),
+            direcciones_ipv4: {
+                ...lista(direccionRouter),
+                description: 'IPv4 estáticas del router (`/ip/address`, sin las de las sesiones)',
+            },
+            sin_router: {
+                ...lista(objeto({ entidad: enumerado(['vlan', 'servidor_pppoe']), id, nombre: texto })),
+                description: 'Registrados en Argos que el router ya no tiene (deriva)',
+            },
         },
-    }),
+        ['direcciones_ipv4'],
+    ),
 )
 
 export const ResultadoAdopcion = definirEsquema(

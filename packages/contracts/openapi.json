@@ -133590,6 +133590,13 @@
                       }
                     }
                   }
+                },
+                "direcciones_ipv4": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "IPv4 (con máscara) que el router tiene en esta VLAN"
                 }
               }
             }
@@ -133682,7 +133689,25 @@
                     "null"
                   ],
                   "minimum": 1,
-                  "description": "Red del router cuyo gateway es el local-address de su perfil"
+                  "description": "Red de Argos cuyo gateway es el local-address de su perfil (o que lo contiene); si no hay, la de la IPv4 de su interfaz"
+                },
+                "red_ipv4_sugerida_origen": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "perfil",
+                    "interfaz"
+                  ],
+                  "description": "De dónde salió la red sugerida: el local-address del perfil o la IPv4 de la interfaz"
+                },
+                "direccion_interfaz": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Primera IPv4 (con máscara) del router en la interfaz del servidor"
                 },
                 "argos": {
                   "type": "object",
@@ -133816,6 +133841,49 @@
                 }
               }
             }
+          },
+          "direcciones_ipv4": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "ros_id",
+                "direccion",
+                "red",
+                "interfaz",
+                "deshabilitada",
+                "comment"
+              ],
+              "properties": {
+                "ros_id": {
+                  "type": "string"
+                },
+                "direccion": {
+                  "type": "string",
+                  "description": "IP del router con su máscara, p. ej. 10.20.0.1/24"
+                },
+                "red": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Base de la red (`network` de RouterOS)"
+                },
+                "interfaz": {
+                  "type": "string"
+                },
+                "deshabilitada": {
+                  "type": "boolean"
+                },
+                "comment": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "IPv4 estáticas del router (`/ip/address`, sin las de las sesiones)"
           },
           "sin_router": {
             "type": "array",

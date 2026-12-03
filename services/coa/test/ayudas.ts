@@ -82,8 +82,37 @@ export class AlmacenMemoria implements Almacen {
         )
     }
 
+    /** `network.routers_contacto` simulado: último contacto por router */
+    readonly contactos = new Map<number, Date>()
+    /** hora de cada fila de `red` (para la ventana de `nasCaido`) */
+    readonly horas: Date[] = []
+
+    async nasCaido(routerId: number | null, nasIp: string, ventanaMs: number) {
+        for (let i = this.red.length - 1; i >= 0; i--) {
+            const f = this.red[i]!
+            const hora = this.horas[i]!
+            if (Date.now() - hora.getTime() >= ventanaMs) return null
+            const destino =
+                routerId === null
+                    ? f.router_id === null && f.comando.nas_ip === nasIp
+                    : f.router_id === routerId
+            const resultado = String(f.respuesta.resultado)
+            if (
+                !destino ||
+                f.respuesta.final !== true ||
+                !['ack', 'nak', 'timeout', 'error'].includes(resultado)
+            )
+                continue
+            if (resultado !== 'timeout' && resultado !== 'error') return null
+            const contacto = routerId === null ? undefined : this.contactos.get(routerId)
+            return contacto && contacto > hora ? null : hora.toISOString()
+        }
+        return null
+    }
+
     async registrar(fila: FilaRed, fallido?: { payload: CoaFallido; requestId: string | null }) {
         this.red.push(fila)
+        this.horas.push(new Date())
         if (fallido) this.outbox.push(fallido)
     }
 }
