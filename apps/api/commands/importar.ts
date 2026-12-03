@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
@@ -44,6 +44,19 @@ export default class Importar extends BaseCommand {
             'Solo con --origen=wisphub: inferir las redes IPv4 de cada router con este prefijo (p. ej. 24) a partir de las IPs de sus servicios',
     })
     declare inferirRedes?: number
+
+    @flags.string({
+        description:
+            'Solo con --origen=wisphub: CSV de saldos a favor que sube el ISP (cliente_id = id_servicio, saldo_a_favor); entran como saldo inicial a favor',
+    })
+    declare saldosAFavor?: string
+
+    @flags.boolean({
+        description:
+            'Importación real aunque haya routers no agregados (o que no responden) con servicios sin clave PPPoE utilizable: ArgosIsp les genera una clave nueva',
+        default: false,
+    })
+    declare aceptarClavesNuevas: boolean
 
     @flags.string({
         description:
@@ -125,8 +138,8 @@ export default class Importar extends BaseCommand {
             this.exitCode = 1
             return
         }
-        if (!porApi && (this.desde || this.inferirRedes !== undefined)) {
-            this.logger.error('--desde e --inferir-redes solo aplican a --origen=wisphub')
+        if (!porApi && (this.desde || this.inferirRedes !== undefined || this.saldosAFavor)) {
+            this.logger.error('--desde, --inferir-redes y --saldos-a-favor solo aplican a --origen=wisphub')
             this.exitCode = 1
             return
         }
@@ -146,7 +159,7 @@ export default class Importar extends BaseCommand {
 
         let fuente
         try {
-            const api = porApi ? await this.conexionApi() : undefined
+            const api = porApi ? await this.conexionApi(base) : undefined
             fuente = await leerOrigen(this.origen, ruta, {
                 decimal: parsearFormatoDecimal(this.decimal),
                 api,
@@ -165,6 +178,7 @@ export default class Importar extends BaseCommand {
                 soloPlanesExistentes: this.soloPlanesExistentes,
                 plantillaId: this.plantilla,
                 fuente: ruta,
+                aceptarClavesNuevas: this.aceptarClavesNuevas,
                 empresa: this.empresa ?? null,
                 excluirTablas: (this.excluirTablas ?? '')
                     .split(',')
@@ -194,7 +208,7 @@ export default class Importar extends BaseCommand {
     }
 
     /** Cliente de la API del origen con la conexión guardada de la empresa de la corrida. */
-    private async conexionApi() {
+    private async conexionApi(base: string) {
         const { default: db } = await import('@adonisjs/lucid/services/db')
         const { resolverEmpresaImportacion } = await import('#importacion/importador')
         const { clienteDeConexion, leerConexion } = await import('#importacion/conexiones')
@@ -207,7 +221,12 @@ export default class Importar extends BaseCommand {
                 `La empresa ${empresa.nombre} no tiene conexión a WispHub: guarde la URL y la clave de API en el panel (Configuración › Importar)`,
             )
         }
+        const { leerSaldosAFavor } = await import('#importacion/origenes/wisphub')
+        const saldosAFavor = this.saldosAFavor
+            ? leerSaldosAFavor(await readFile(resolve(base, this.saldosAFavor), 'utf8'))
+            : undefined
         return {
+            saldosAFavor,
             cliente: clienteDeConexion(fila),
             desde: this.desde ?? null,
             inferirRedes: this.inferirRedes ?? null,

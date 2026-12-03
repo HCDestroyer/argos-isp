@@ -112,7 +112,16 @@ test.group('importacion · WispHub por API (simulado)', (group) => {
             [
                 ['1', '150.00', 10_000, 5000, 'hogar10'],
                 ['2', '300.00', 20_000, 10_000, null],
+                // «Gratis» (respuesta 6 del PM): Cortesía a precio 0 con la velocidad de su plan
+                ['cortesia-1', '0.00', 10_000, 5000, 'hogar10'],
             ],
+        )
+        assert.equal(fuente.planes.find((p) => p.id === 'cortesia-1')!.nombre, 'Cortesía · Hogar 10M')
+        assert.equal(fuente.servicios.find((s) => s.id === '15')!.plan_id, 'cortesia-1')
+        // clave vacía en WispHub: pendiente, se busca en el router
+        assert.deepEqual(
+            fuente.servicios.filter((s) => s.clave_pendiente).map((s) => s.id),
+            ['11'],
         )
         assert.deepEqual(
             fuente.servicios.map((s) => [s.id, s.tipo_conexion, s.user_ppp, s.estado]),
@@ -197,6 +206,15 @@ test.group('importacion · WispHub por API (simulado)', (group) => {
             servicios: { origen: 5, creados: 4, existentes: 0, omitidos: 1 },
             pagos: { origen: 2, creados: 2, existentes: 0, omitidos: 0 },
         })
+        // el router lo crea la corrida (no estaba agregado): bruno quedaría sin clave utilizable
+        assert.deepEqual(
+            r.claves_routers.map((x) => [x.router_origen, x.estado, x.servicios, x.del_router, x.sin_clave]),
+            [['1', 'no_agregado', 1, 0, 1]],
+        )
+        assert.deepEqual(
+            r.diferencias.claves_nuevas.map((x) => x.servicio_origen),
+            ['11'],
+        )
         for (const t of r.tablas) {
             assert.equal(
                 t.leidas,
@@ -218,12 +236,20 @@ test.group('importacion · WispHub por API (simulado)', (group) => {
         const plantillaId = await crearPlantillaFila()
         const trx = await db.transaction()
         try {
+            // sin agregar el router antes, la corrida real exige aceptar claves nuevas
             const primera = await importar(await leer(), {
                 sistema: 'wisphub',
                 dryRun: false,
                 trx,
                 plantillaId,
+                aceptarClavesNuevas: true,
             })
+            const cortesia = (await trx
+                .from('network.planes')
+                .where('nombre', 'Cortesía · Hogar 10M')
+                .select('precio')
+                .first()) as { precio: string } | null
+            assert.equal(cortesia?.precio, '0.00')
             assert.deepEqual(primera.errores, [])
             assert.isTrue(primera.saldos.cuadra)
             const ana = (await trx
@@ -255,6 +281,7 @@ test.group('importacion · WispHub por API (simulado)', (group) => {
                 dryRun: false,
                 trx,
                 plantillaId,
+                aceptarClavesNuevas: true,
             })
             for (const [entidad, c] of Object.entries(segunda.resumen)) {
                 assert.equal(c.creados, 0, `${entidad} no debe crear nada en la segunda corrida`)

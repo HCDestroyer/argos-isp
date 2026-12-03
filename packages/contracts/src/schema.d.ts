@@ -4889,7 +4889,7 @@ export interface paths {
         get?: never;
         /**
          * Crear o editar la conexión de la empresa activa a la API de otro sistema
-         * @description La clave de API se guarda cifrada y nunca vuelve; omitida al editar, se conserva. Al editar, version es obligatoria (409 conflicto_version). Cambiar URL o clave borra la última prueba. 422 url (https obligatorio), api_key.
+         * @description La clave de API se guarda cifrada y nunca vuelve; omitida al editar, se conserva. Al editar, version es obligatoria (409 conflicto_version). Cambiar URL o clave borra la última prueba. 422 url (https obligatorio), api_key. Ayuda para el panel (WispHub): cree en WispHub un usuario de personal solo para ArgosIsp con los permisos «Lista de Clientes», «Lista de Facturas», «Formas de Pagos Facturas», «Planes de Internet» y «Agregar Registros» (WispHub lo exige para el detalle de los planes) y genere con él la clave («Generar Mi APIKey»). Una sola clave por empresa; WispHub la muestra una vez. ArgosIsp solo lee.
          */
         put: operations["importacionGuardarConexion"];
         post?: never;

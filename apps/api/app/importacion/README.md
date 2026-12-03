@@ -84,7 +84,12 @@ Diseño, qué trae y qué no, y lo sin confirmar: `.claude/integration/contratos
 - **Traducción** (`origenes/wisphub.ts`): una fila de `/clientes/` = un cliente y su servicio (id `id_servicio`); la factura se enlaza por `cliente.usuario`; un pago por factura cobrada (`f<id_factura>`); el saldo del origen es lo pendiente de las facturas (`clientes.saldo` solo se compara); clave PPPoE vacía o enmascarada → aviso «clave PPPoE pendiente». Cada endpoint es una tabla del archivo del origen.
 - **Redes**: WispHub no las publica; crearlas antes en ArgosIsp o `--inferir-redes=<prefijo>` (aviso por red).
 - Opciones: `--desde=AAAA-MM-DD`, `--inferir-redes=<16..30>`; `--fuente` no aplica. Variables `WISPHUB_PAUSA_MS` (200) y `WISPHUB_PERMITIR_HTTP` (solo el simulado).
+- Respuestas del PM: «Gratis» → plan «Cortesía · <plan>» a precio 0 (lo crea la corrida si falta); «Se Transfirió» no se cuenta y «En Revisión» es deuda; aviso por cliente que comparte DPI o NIT; saldos a favor del CSV del ISP (`--saldos-a-favor`, `cliente_id` y `saldo_a_favor`) como saldo inicial a favor. La clave de API es de un usuario de personal dedicado (manual: `docs/importacion/wisphub.md`).
 - Pruebas: `tests/importacion/wisphub.spec.ts` contra `infra/wisphub-simulado`.
+
+## Claves PPPoE desde el router (`secretos_router.ts`)
+
+Flujo del PM: **primero se agrega el router a ArgosIsp** (túnel WireGuard y API REST), luego se importa. Cuando el adaptador marca `clave_pendiente` (SmartISP: `pass_hot` cifrada o vacía; WispHub: `password_servicio` vacía o enmascarada; `origenes/claves.ts`), `clavesDeRouters` lee el `/ppp secret` de cada router ya agregado (`lectorSecretosRouterOS`, solo `GET`) y `CrearServicio` recibe la clave del router. El reporte trae `claves_routers[]` con un aviso por router (no agregado, sin credenciales, inalcanzable, sin política `sensitive`) y cuántos servicios quedarían sin clave utilizable, `diferencias.claves_nuevas` y `diferencias.claves_por_fijar`. En real, si queda alguno sin clave en un router no listo, la corrida falla (`ClavesPendientes`) salvo `--aceptar-claves-nuevas`. **Nunca cambia el `modo_seguridad` del router**: lo elige el administrador. Para servicios ya importados la escritura espera `servicios.fijar_clave_importada` de A1 (TODO en `importador.ts`). Pruebas: `tests/importacion/claves_router.spec.ts` con `RouterOSFalso`.
 
 ## Origen `csv`: plantillas
 

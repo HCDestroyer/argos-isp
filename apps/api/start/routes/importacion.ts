@@ -46,7 +46,8 @@ const rutas: Ruta[] = [
         cuerpo: guardarConexionValidator,
         versionada: true,
         descripcion:
-            'La clave de API se guarda cifrada y nunca vuelve; omitida al editar, se conserva. Al editar, version es obligatoria (409 conflicto_version). Cambiar URL o clave borra la última prueba. 422 url (https obligatorio), api_key.',
+            'La clave de API se guarda cifrada y nunca vuelve; omitida al editar, se conserva. Al editar, version es obligatoria (409 conflicto_version). Cambiar URL o clave borra la última prueba. 422 url (https obligatorio), api_key. ' +
+            'Ayuda para el panel (WispHub): cree en WispHub un usuario de personal solo para ArgosIsp con los permisos «Lista de Clientes», «Lista de Facturas», «Formas de Pagos Facturas», «Planes de Internet» y «Agregar Registros» (WispHub lo exige para el detalle de los planes) y genere con él la clave («Generar Mi APIKey»). Una sola clave por empresa; WispHub la muestra una vez. ArgosIsp solo lee.',
         respuesta: { status: 200, descripcion: 'Conexión guardada', esquema: ConexionOrigen },
         handler: async (ctx, { params, cuerpo }) =>
             new GuardarConexion().execute(

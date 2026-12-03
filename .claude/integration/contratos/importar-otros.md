@@ -2,7 +2,7 @@
 
 Dueño: A6 (`apps/api/app/importacion/`). Pedido del PM (2026-12-03): además de Mikrowisp, migrar desde **SmartISP** y **WispHub**. Este contrato amplía `contratos/importacion.md` (acciones de A3, idempotencia, modo B, periodos cerrados), que sigue mandando para todo lo financiero.
 
-Estado: diseño aprobado por A6, pendiente de las preguntas al PM (§9). Implementado: el adaptador **WispHub por API** (§4) y su conexión guardada (§6). SmartISP por API queda en diseño (§3).
+Estado: el PM aprobó las 7 recomendaciones el 2026-12-03 (§9, «Respuestas del PM»). Implementado: el adaptador **WispHub por API** (§4), su conexión guardada (§6) y las claves PPPoE desde el `/ppp secret` del router (§5), para WispHub y SmartISP. SmartISP por API queda en diseño (§3).
 
 Marcas: **confirmado** = lo dice la documentación pública citada; **sin confirmar** = no está en la documentación o es ambiguo, y el adaptador no lo adivina (fila omitida o aviso con el valor real en el reporte).
 
@@ -77,9 +77,9 @@ Sin confirmar (el adaptador no lo adivina):
 | `nombre` | ¿Incluye apellidos? (el perfil trae `apellidos` aparte) | Se usa tal cual |
 | `plan_internet.tipo` | Valores no documentados | `pppoe` (sin distinguir mayúsculas) → detalle PPPoE y servicios PPPoE; `queue`, `simple queue`, `cola`… → detalle de cola y servicios por IP estática; otro → plan omitido con el valor |
 | `/router/` | La documentación lo llama «router wifi» pero los clientes apuntan a `router {id, nombre}` | Se toman como los routers del ISP; `ip` = host y `nas_ip` |
-| «Se Transfirió» | ¿El monto pasó a otra factura? | Solo archivo (no suma deuda: evitaría contarla dos veces); pregunta al PM |
-| «En Revisión» | Pago reportado sin verificar | Entra pendiente, con aviso |
-| «Gratis» | Servicio sin cobro | Entra activo, con aviso (en ArgosIsp: plan o precio 0, decisión del PM) |
+| «Se Transfirió» | La deuda pasó a otra factura (respuesta 5 del PM) | Solo archivo: no se cuenta |
+| «En Revisión» | Deuda pendiente (respuesta 5 del PM) | Entra pendiente, con aviso |
+| «Gratis» | Servicio sin cobro (respuesta 6 del PM) | Entra activo en el plan «Cortesía · <plan>» a precio 0, con la velocidad y el perfil de su plan; lo crea la importación si no existe |
 | `total_cobrado` en una pendiente | ¿Abono parcial? | Pendiente = total − `total_cobrado` (acotado a [0, total]); el abono entra como pago histórico si trae `fecha_pago` |
 | Límite de peticiones | No publicado | Pausa entre páginas (`WISPHUB_PAUSA_MS`), reintentos con espera para 429 y 5xx (respeta `Retry-After`) |
 
@@ -99,7 +99,7 @@ Lo que no trae: lista completa de clientes (sin confirmar), pagos (`payment_news
 
 **Decisión de diseño:** SmartISP se importa **por el volcado SQL** (lo que ya está en `main` y está confirmado con datos reales). La API publicada sirve para consultar cliente por cliente (por DNI), no para migrar una base: no lista clientes ni pagos. Se reabre si SmartISP confirma un endpoint de lista paginada.
 
-**Hallazgo (pregunta 1 al PM):** el ejemplo de la API muestra `client_services.pass_hot` con 88 caracteres en base64 (`Iu8laQX…YnnNA==`), el mismo formato que `routers.password`, que ya sabemos cifrada. El adaptador del volcado hoy pasa `pass_hot` tal cual como clave PPPoE. Si en los datos reales también viene cifrada, cada cliente PPPoE importado quedaría con una clave que su equipo no conoce. Hay que correr la consulta nueva S2-8 de `docs/importacion/diagnostico2-smartisp.sql` (solo longitudes y forma, nunca el valor) antes de la importación real; si sale cifrada, `pass_hot` pasa a «clave pendiente» (§5).
+**Hallazgo (respuesta 1 del PM: se completa desde el router, §5):** el ejemplo de la API muestra `client_services.pass_hot` con 88 caracteres en base64 (`Iu8laQX…YnnNA==`), el mismo formato que `routers.password`, que ya sabemos cifrada. Desde el 2026-12-03 el adaptador del volcado no usa una `pass_hot` con esa forma (ni vacía): la marca como clave pendiente y la importación la toma del `/ppp secret` del router. La consulta S2-8 de `docs/importacion/diagnostico2-smartisp.sql` (solo longitudes y forma, nunca el valor) dice cuántas vienen así en la copia real.
 
 ### 2.3 Resumen por entidad
 
@@ -109,12 +109,12 @@ Lo que no trae: lista completa de clientes (sin confirmar), pagos (`payment_news
 | Redes IPv4 | sí | sí | **no** (§4.3) |
 | Planes | sí | sí | sí (detalle exige «Agregar Registros») |
 | Zonas | sí | sí | sí |
-| Clientes | sí | sí | uno por servicio (pregunta 3) |
-| Servicios PPPoE | sí, con clave | sí; clave **en duda** (pregunta 1) | sí; clave sin confirmar |
+| Clientes | sí | sí | uno por servicio; aviso de los que comparten DPI o NIT |
+| Servicios PPPoE | sí, con clave | sí; la cifrada o vacía se completa desde el router | sí; la vacía o enmascarada se completa desde el router |
 | IPs, MAC | sí | sí | sí |
 | Facturas | todas | todas | todas, por ventanas de fecha (§4.2) |
 | Pagos | sí, uno por pago | sí | **no** como lista: uno por factura cobrada |
-| Saldo a favor | sí | `wallet_balance` | **no** confiable (pregunta 4) |
+| Saldo a favor | sí | `wallet_balance` | del CSV que sube el ISP (`--saldos-a-favor`) |
 | Promesas vigentes | sí | **no** (solo `POST`) | **no** (solo `POST`) |
 
 ## 3. SmartISP por API (solo diseño)
@@ -142,14 +142,14 @@ La clave de API nunca sale en logs, errores, reporte ni archivo.
 | routers | `router`: `id`, `nombre`, `ip` → host y `nas_ip` | Sin credenciales: `router_sin_credenciales` (cargarlas en el panel) |
 | redes | — | §4.3 |
 | planes | `plan_internet` + detalle: `precio`, `bajada`, `subida`, `perfil` → `perfil_ppp` | Velocidades `10M`/`512k` las entiende el formato canónico |
-| clientes | `clientes`: id = `id_servicio`; `nombre`; `nit` = `rfc` o, sin él, `cedula`; `nombre_fiscal` = `razon_social`; `email`; `telefono`; `direccion` (+ `localidad`, `ciudad`); `coordenadas`; `zona.nombre`; `tipo` = `empresa` si `tipo_persona` dice moral/jurídica, si no `persona` | Un cliente por servicio (pregunta 3) |
+| clientes | `clientes`: id = `id_servicio`; `nombre`; `nit` = `rfc` o, sin él, `cedula`; `nombre_fiscal` = `razon_social`; `email`; `telefono`; `direccion` (+ `localidad`, `ciudad`); `coordenadas`; `zona.nombre`; `tipo` = `empresa` si `tipo_persona` dice moral/jurídica, si no `persona` | Un cliente por servicio; aviso por cliente que comparte DPI (`cedula`) o NIT (`rfc`) con otros, para unirlos a mano |
 | servicios | id y cliente = `id_servicio`; `router.id`; `plan_internet.id`; `tipo_conexion` del tipo del plan; `user_ppp` = `cliente_rb`; `pass_ppp` = `password_servicio`; `ip`; `mac` = `mac_cpe`; `fecha_instalacion`; `estado` | Cancelado → retirado (no se importa, sus facturas sí); `precio_plan` distinto del plan → aviso |
 | facturas | id = `id_factura`; cliente y servicio = el `id_servicio` del `cliente.usuario`; `periodo` = mes de `fecha_emision`; `total`; pagado (abajo); `vence` = `fecha_vencimiento`; `emitida` = `fecha_emision`; `concepto` = descripciones de `articulos` (o `folio`) | `usuario` que no está en `clientes` → omitida con el usuario |
 | pagos | uno por factura con `total_cobrado` > 0 y `fecha_pago`: id `f<id_factura>`, monto = `total_cobrado` (acotado al total), `metodo` = `forma_pago.nombre` | Pagada sin `total_cobrado` → sin pago: entra `saldada_en_origen` |
-| saldos | — | El saldo del origen es lo pendiente de las facturas; `clientes.saldo` solo se compara (aviso) |
+| saldos | CSV del ISP (`--saldos-a-favor`): `cliente_id` (= `id_servicio`) y `saldo_a_favor` > 0 | Saldo del origen = pendiente − a favor; la diferencia entra por `RegistrarSaldoInicial` (negativo = anticipo). Sin CSV, lo pendiente de las facturas; `clientes.saldo` solo se compara (aviso). Nunca se adivina |
 | promesas | — | No se pueden leer |
 
-Estados de factura: Pendiente de Pago → pendiente (pagado = `total_cobrado` acotado); Pagada → pagada (pagado = total); En Revisión → pendiente con aviso; Cancelada → solo archivo; Se Transfirió → solo archivo con aviso (pregunta 5).
+Estados de factura: Pendiente de Pago → pendiente (pagado = `total_cobrado` acotado); Pagada → pagada (pagado = total); En Revisión → pendiente con aviso; Cancelada → solo archivo; Se Transfirió → solo archivo, no se cuenta.
 
 ### 4.3 Redes IPv4
 
@@ -163,25 +163,36 @@ WispHub no las publica y el núcleo omite el servicio cuya IP no cae en una red 
 ```sh
 pnpm importar --origen=wisphub --dry-run --salida=reporte/                  # con la conexión guardada de la empresa (§6)
 pnpm importar --origen=wisphub --desde=2021-01-01 --inferir-redes=24 --dry-run
+pnpm importar --origen=wisphub --saldos-a-favor=saldos.csv --dry-run         # con los saldos a favor del ISP
 pnpm importar --origen=wisphub --empresa=<id|nit>                            # real
+pnpm importar --origen=wisphub --aceptar-claves-nuevas                       # real aunque haya routers sin agregar (§5)
 ```
 
 `--fuente` no aplica a `wisphub` (se lee de la API). Variables: `WISPHUB_PAUSA_MS` (pausa entre peticiones, por defecto 200), `WISPHUB_PERMITIR_HTTP=true` solo para el simulado de pruebas.
 
-## 5. Claves PPPoE
+## 5. Claves PPPoE (implementado)
 
-| Origen | ¿Se puede recuperar? |
+| Origen | ¿Se puede recuperar del origen? |
 | --- | --- |
 | Mikrowisp | Sí: `tblservicios.ppppass` o `radcheck` (`Cleartext-Password`) |
-| SmartISP | **Duda**: `pass_hot` parece cifrada (pregunta 1) |
-| WispHub | Sin confirmar: `password_servicio` viene en la lista de clientes según el esquema |
+| SmartISP | No si `pass_hot` viene cifrada (base64 de 44 caracteres o más que termina en `=`) o vacía |
+| WispHub | Sí si `password_servicio` viene en claro; no si viene vacía o enmascarada |
 
-Hoy, si `pass_ppp` falta, `CrearServicio` **genera una nueva**, y el equipo del cliente (que tiene la vieja) deja de conectarse al pasar el router a RADIUS de ArgosIsp. Eso no puede pasar en silencio. Diseño:
+Sin la clave real, `CrearServicio` genera una nueva y el equipo del cliente (que tiene la vieja) deja de conectarse. Por eso, **flujo del PM** («primero se agrega el router y luego se migra»):
 
-1. El adaptador marca el servicio sin clave utilizable (vacía, enmascarada o con forma de cifrado) con el aviso «clave PPPoE pendiente» en el reporte (`formato_campo`, una línea por servicio en `diferencias.csv`). Implementado en WispHub; en SmartISP, cuando la pregunta 1 lo confirme. Siguiente: una lista propia `claves_pendientes` en el reporte, por router.
-2. **Fuente de respaldo: el router.** WispHub y SmartISP suelen escribir `/ppp secret` en el MikroTik. Antes de pasar un router a RADIUS, ArgosIsp lee `/rest/ppp/secret` por la API REST (lo mismo que ya hace el sondeo de routers sin RADIUS, `contratos/pppoe-local.md`) y completa la clave de cada servicio importado por su `name`, con una acción auditada de A1 (`servicios.fijar_clave_importada`, pedida en `integration/a6.md`). El diff queda como `***`.
-3. Si el router no tiene el secreto (el origen usaba su propio RADIUS): la clave nueva se lleva al equipo por el ACS (GenieACS) o en visita, y el router no se migra hasta que no le queden claves pendientes o el PM lo apruebe.
-4. Alternativa a decidir (pregunta 2): con PAP, FreeRADIUS recibe la clave en claro; `aaa` podría aceptar el primer inicio de un usuario importado sin clave y guardarla. Es más rápido pero abre una ventana en la que cualquier clave entra para esos usuarios. No se implementa sin decisión del PM y de A2.
+1. **Agregar el router a ArgosIsp**: su túnel WireGuard y su API REST alcanzable, con un usuario de la API con la política `sensitive` (sin ella RouterOS no devuelve las claves). El administrador elige su `modo_seguridad` (`radius` o `api`, `contratos/pppoe-local.md`) al agregarlo.
+2. **Importar**: ArgosIsp lee el `/ppp secret` de cada router ya agregado que tenga servicios con la clave pendiente y completa cada una por su `name` (sin distinguir mayúsculas). Solo lectura: nunca escribe en el router.
+3. **El administrador mantiene o elige el modo del router.** La importación **nunca** cambia `modo_seguridad` ni sugiere uno: deja el que el router tiene en ArgosIsp, y un router que crea la propia corrida queda con el del origen (`radius` por defecto en el formato canónico). En modo `api`, ArgosIsp administra después los `/ppp secret` en el propio router.
+
+Cómo lo hace (`importador.ts`, `secretos_router.ts`, `origenes/claves.ts`):
+
+- El adaptador marca `clave_pendiente` en cada servicio PPPoE con la clave vacía, enmascarada o cifrada, con un aviso por servicio que nunca lleva la clave.
+- Después de los routers, `clavesDeRouters` agrupa esos servicios por router. Un router creado por la misma corrida **no está agregado**. Para cada router ya agregado lee `GET /rest/ppp/secret` (`lectorSecretosRouterOS`); estados `listo`, `no_agregado`, `sin_credenciales`, `inalcanzable` y `sin_permiso`.
+- El reporte trae `claves_routers[]` (`router_origen`, `router_id`, `nombre`, `estado`, `motivo`, `servicios`, `del_router`, `sin_clave`), una línea por router en el texto y en `diferencias.csv` (`claves_pendientes` o `claves_sin_secret`): «router X: no está agregado a ArgosIsp (agregarlo con su túnel WireGuard y su API REST antes de importar); N de M servicios quedarían sin clave PPPoE utilizable».
+- **En seco** solo avisa. **En real**, si algún router no `listo` deja servicios sin clave, la corrida falla antes de crear servicios (`ClavesPendientes`, nada se guarda), salvo `--aceptar-claves-nuevas`.
+- Servicio nuevo: con la clave del router, `CrearServicio` la recibe y la cifra (lo mismo que hará `servicios.fijar_clave_importada` para los ya creados). Sin secret en un router `listo`: clave nueva, en `diferencias.claves_nuevas` (llevarla por el ACS y, si no hay, en visita).
+- Servicio ya importado (otra corrida, antes de agregar el router): si su clave no es la del router, sale en `diferencias.claves_por_fijar`. **TODO (A1)**: escribirla con `servicios.fijar_clave_importada` (`{ servicio_id, pass_ppp, origen }`, solo sistema, diff `***`), pedida en `integration/a6.md` el 2026-12-03; hasta que exista, solo se reporta.
+- Sin captura de claves por PAP en `aaa` (descartada por el PM).
 
 ## 6. Credenciales de la conexión (implementado)
 
@@ -209,10 +220,13 @@ Sin eventos: es configuración que solo lee el importador (nadie la consume). Si
 
 Tablero `OperConfigImportar` (hoy solo Mikrowisp):
 
-1. **Paso «Origen»**: tres tarjetas, Mikrowisp (sube `.sql`), SmartISP (sube `.sql`) y WispHub (conexión). Para WispHub: URL, clave de API (campo de contraseña; «guardada» si ya hay), botón «Probar» con el resultado («Conectado: 1,234 servicios en 0.8 s» o el motivo), y la fecha «Traer facturas desde».
-2. **Paso «Qué traer»**: igual para todos, con lo que el origen no trae marcado como «no disponible en WispHub» (pagos sueltos, promesas, redes) y la opción «Inferir redes /24».
-3. **Paso «Revisar»**: el reporte de la corrida en seco (resumen por entidad, dinero, cuadre de saldos, claves PPPoE pendientes, `ips_fuera_de_red`, diferencias con su acción).
-4. **Paso «Importar»** y lista de corridas.
+1. **Paso «Origen»**: tres tarjetas, Mikrowisp (sube `.sql`), SmartISP (sube `.sql`) y WispHub (conexión). Para WispHub: URL, clave de API (campo de contraseña; «guardada» si ya hay), botón «Probar» con el resultado («Conectado: 1,234 servicios en 0.8 s» o el motivo), la fecha «Traer facturas desde» y el CSV opcional «Saldos a favor». Texto de ayuda de la clave (respuesta 7 del PM, el mismo del manual `docs/importacion/wisphub.md`):
+
+   > Cree en WispHub un usuario de personal solo para ArgosIsp con los permisos «Lista de Clientes», «Lista de Facturas», «Formas de Pagos Facturas», «Planes de Internet» y «Agregar Registros» (WispHub lo exige para leer el detalle de los planes), y genere con él la clave de API («Generar Mi APIKey» en la Lista de Personal). WispHub permite una sola clave por empresa y la muestra una sola vez. ArgosIsp solo lee: nunca escribe en WispHub.
+2. **Antes de importar**: la lista de routers del origen con su estado en ArgosIsp (agregado y alcanzable o no) y cuántos servicios quedarían sin clave PPPoE utilizable (§5). Nunca un botón de cambiar el modo del router.
+3. **Paso «Qué traer»**: igual para todos, con lo que el origen no trae marcado como «no disponible en WispHub» (pagos sueltos, promesas, redes) y la opción «Inferir redes /24».
+4. **Paso «Revisar»**: el reporte de la corrida en seco (resumen por entidad, dinero, cuadre de saldos, `claves_routers`, `claves_nuevas`, `ips_fuera_de_red`, diferencias con su acción).
+5. **Paso «Importar»** (con la casilla «Aceptar claves nuevas» solo si hay routers sin agregar) y lista de corridas.
 
 API que falta para los pasos 2 a 4 (siguiente tarea de A6): `POST /importacion/corridas` (`origen`, `en_seco`, opciones) que encola un job de BullMQ con lock por empresa y devuelve el id; `GET /importacion/corridas/:id` con estado y reporte JSON; `GET /importacion/corridas`. Permisos `importacion.correr_en_seco` e `importacion.correr`. Hasta entonces la importación corre por consola.
 
@@ -236,3 +250,15 @@ API que falta para los pasos 2 a 4 (siguiente tarea de A6): `POST /importacion/c
 5. **WispHub: facturas «Se Transfirió» y «En Revisión»:** ¿«Se Transfirió» es deuda que pasó a otra factura (no contar) y «En Revisión» deuda pendiente?
 6. **WispHub: servicios «Gratis»:** ¿entran con precio 0 o en un plan «Cortesía»?
 7. **Clave de API de WispHub:** es una por empresa y con los permisos de un usuario. ¿El ISP crea un usuario de personal solo para ArgosIsp con los permisos de lectura de §2.1 (más «Agregar Registros», que exige el detalle del plan)?
+
+### Respuestas del PM (2026-12-03): aprobadas las 7 recomendaciones
+
+1. **SmartISP, `pass_hot` cifrada:** la clave se toma del `/ppp secret` de cada router. Orden: primero se agrega el router y luego se importa (§5). Implementado.
+2. **Clave que no se puede recuperar:** primero el `/ppp secret` del router, después el ACS, después visita técnica. **Sin captura por PAP** (avisado a A2). Implementado lo del router; ACS y visita son operación (`claves_nuevas`).
+3. **WispHub:** un cliente por servicio; el reporte avisa de los clientes que comparten DPI o NIT para unirlos a mano. Implementado.
+4. **Saldo a favor de WispHub:** de un CSV que sube el ISP, como saldo inicial a favor por `RegistrarSaldoInicial`. Nunca se adivina. Implementado (`--saldos-a-favor`).
+5. **«Se Transfirió»** no se cuenta (la deuda pasó a otra factura); **«En Revisión»** es deuda pendiente. Implementado.
+6. **«Gratis»:** plan «Cortesía» a precio 0, que la importación crea si falta («Cortesía · <plan>», con la velocidad de su plan). Implementado.
+7. **Clave de API de WispHub:** el ISP crea un usuario de personal dedicado a ArgosIsp con permisos de lectura más «Agregar Registros». Documentado en el manual (`docs/importacion/wisphub.md`), en la descripción del endpoint y en el texto de ayuda del panel (§7).
+
+Corrección del PM: el modo del router (`radius` o `api`) lo elige el administrador por router; la importación no lo cambia ni indica que haga falta uno en particular.

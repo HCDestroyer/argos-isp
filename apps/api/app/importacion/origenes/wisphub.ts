@@ -1,6 +1,7 @@
 import { isIPv4 } from 'node:net'
 import { CERO, type Dec } from '#ledger/dinero'
 import type { FilaSql, TablaSql } from '#importacion/mysql_dump'
+import { leerCsv } from '#importacion/csv'
 import {
     normalizarFuente,
     type ArchivoOrigen,
@@ -18,6 +19,7 @@ import {
     TrazaOrigen,
     type FilaOrigen,
 } from '#importacion/origenes/esquema_sql'
+import { avisoClavePendiente, estadoClave } from '#importacion/origenes/claves'
 
 /**
  * Adaptador de origen `wisphub`: traduce lo leído de la **API de WispHub** (`wisphub_api.ts`)
@@ -29,7 +31,8 @@ import {
  *
  * Lo esencial:
  * - `/clientes/` es **una fila por servicio** (`id_servicio`): cada una es un cliente y su
- *   servicio en ArgosIsp (pregunta 3 al PM), ids = `id_servicio`.
+ *   servicio en ArgosIsp (respuesta 3 del PM), ids = `id_servicio`; el reporte avisa de los que
+ *   comparten DPI o NIT para unirlos a mano.
  * - La factura dice su cliente por `cliente.usuario` (`texto@empresa`), no el `id_servicio`: se
  *   enlaza con el `usuario` de `/clientes/`.
  * - No hay lista de pagos: un pago por factura con `total_cobrado` y `fecha_pago`.
@@ -56,7 +59,43 @@ export interface OpcionesWisphub {
     inferirRedes?: number | null
     /** nombre con que salen los problemas en el reporte (`wisphub-api:clientes`) */
     nombre?: string
+    /**
+     * Saldos a favor del CSV que sube el ISP (respuesta 4 del PM): entran como saldo inicial a
+     * favor (`RegistrarSaldoInicial` negativo). Nunca se adivinan.
+     */
+    saldosAFavor?: SaldoAFavor[]
 }
+
+/** Fila del CSV de saldos a favor (`cliente_id` = `id_servicio` de WispHub, `saldo_a_favor` > 0). */
+export interface SaldoAFavor {
+    linea: number
+    cliente_id: string
+    saldo_a_favor: string
+}
+
+/**
+ * Lee el CSV de saldos a favor que sube el ISP: columnas `cliente_id` (o `id_servicio`) y
+ * `saldo_a_favor` (o `saldo`), con punto decimal. Las filas con problemas salen en el reporte.
+ */
+export function leerSaldosAFavor(contenido: string): SaldoAFavor[] {
+    const filas = leerCsv(contenido)
+    const columnas = new Set(filas.flatMap((f) => Object.keys(f.valores)))
+    const id = ['cliente_id', 'id_servicio'].find((c) => columnas.has(c))
+    const columnaMonto = ['saldo_a_favor', 'saldo'].find((c) => columnas.has(c))
+    if (filas.length > 0 && (!id || !columnaMonto)) {
+        throw new Error(
+            `${ARCHIVO_SALDOS_A_FAVOR}: se esperan las columnas cliente_id (o id_servicio) y saldo_a_favor; vinieron ${[...columnas].join(', ')}`,
+        )
+    }
+    return filas.map((f) => ({
+        linea: f.linea,
+        cliente_id: (f.valores[id!] ?? '').trim(),
+        saldo_a_favor: (f.valores[columnaMonto!] ?? '').trim(),
+    }))
+}
+
+/** Nombre del archivo de saldos a favor en el reporte. */
+export const ARCHIVO_SALDOS_A_FAVOR = 'saldos_a_favor.csv'
 
 /** Tablas del archivo del origen (una por endpoint). */
 export const TABLAS = {
@@ -147,8 +186,7 @@ function nombreAnidado(valor: unknown): string {
  */
 export function claveUtilizable(valor: unknown): string | null {
     const t = str(valor)
-    if (!t || t.length > 64 || /\s/.test(t) || /^\*+$/.test(t)) return null
-    return t
+    return estadoClave(t) === 'ok' ? t : null
 }
 
 /** Fila plana para el archivo del origen: anidados como JSON y `id` primero. */
@@ -178,8 +216,12 @@ function mes(v: unknown): string | null {
 }
 
 export function fuenteDesdeWisphub(datos: DatosWisphub, opciones: OpcionesWisphub = {}): FuenteCanonica {
-    const { filas, duenosFacturas, problemas, archivo, notas } = filasDesdeWisphub(datos, opciones)
+    const { filas, duenosFacturas, problemas, archivo, notas, clavesPendientes } = filasDesdeWisphub(
+        datos,
+        opciones,
+    )
     const fuente = normalizarFuente(filas)
+    for (const s of fuente.servicios) if (clavesPendientes.has(s.id)) s.clave_pendiente = true
     fuente.problemas.push(...problemas)
     fuente.duenosFacturas = duenosFacturas
     fuente.archivo = archivo
@@ -197,6 +239,8 @@ export function filasDesdeWisphub(
     problemas: ProblemaFila[]
     archivo: ArchivoOrigen
     notas: string[]
+    /** servicios PPPoE cuya clave se completa desde el router */
+    clavesPendientes: Set<string>
 } {
     const nombre = opciones.nombre ?? 'wisphub-api'
     const problemas = new ProblemasOrigen(nombre)
@@ -206,8 +250,11 @@ export function filasDesdeWisphub(
     traza.tabla(TABLAS.formasPago, 'catálogo de formas de pago: el nombre va en cada pago')
     const notas: string[] = [
         'WispHub no publica pagos sueltos: entra un pago por factura cobrada (total_cobrado y fecha_pago)',
-        'WispHub no publica promesas de pago ni saldos a favor: se cargan aparte si hacen falta',
+        'WispHub no publica promesas de pago; los saldos a favor entran del CSV que sube el ISP (--saldos-a-favor)',
     ]
+    const clavesPendientes = new Set<string>()
+    /** plan original de los servicios «Gratis» → su plan Cortesía (precio 0) */
+    const planesCortesia = new Set<string>()
 
     // ── Planes: lista + detalle ──────────────────────────────────────────────
     const detallePorPlan = new Map(datos.planesDetalle.map((d) => [idDe(d.id), d]))
@@ -294,15 +341,19 @@ export function filasDesdeWisphub(
             )
             return
         }
-        if (estado === 'gratis') {
+        const planOrigen = idAnidado(c.plan_internet)
+        // «Gratis» (respuesta 6 del PM): plan Cortesía a precio 0 con la velocidad de su plan
+        const gratis = estado === 'gratis' && planOrigen !== ''
+        if (gratis) {
+            planesCortesia.add(planOrigen)
             problemas.avisar(
                 TABLAS.clientes,
                 linea,
                 id,
-                'servicio «Gratis» en WispHub: entra activo con el precio del plan (pregunta 6 al PM)',
+                `servicio «Gratis» en WispHub: entra activo en el plan Cortesía (precio 0) del plan ${planOrigen}`,
             )
         }
-        const planId = idAnidado(c.plan_internet)
+        const planId = planOrigen
         const tipo = planId ? tipoPorPlan.get(planId) : undefined
         if (planId && !tipo) {
             problemas.omitir(
@@ -316,7 +367,7 @@ export function filasDesdeWisphub(
             return
         }
         const precioPlan = planId ? precioPorPlan.get(planId) : undefined
-        if (precioPlan && str(c.precio_plan)) {
+        if (!gratis && precioPlan && str(c.precio_plan)) {
             const a = monto(c, 'precio_plan')
             const b = montoOrigen({ precio: precioPlan }, 'precio')
             if (a.ok && b.ok && !a.valor.eq(b.valor)) {
@@ -331,22 +382,18 @@ export function filasDesdeWisphub(
         const usuarioRb = str(c.cliente_rb)
         // Sin plan el servicio no se importa (servicios_sin_plan); el tipo solo evita otro error
         const pppoe = tipo === 'pppoe' || (!planId && usuarioRb !== '')
-        const clavePpp = pppoe ? claveUtilizable(c.password_servicio) : null
-        if (pppoe && usuarioRb && !clavePpp) {
-            problemas.avisar(
-                TABLAS.clientes,
-                linea,
-                id,
-                'clave PPPoE pendiente: WispHub no la entregó (vacía o enmascarada); ArgosIsp generará otra. ' +
-                    'Traerla del /ppp secret del router antes de pasarlo a RADIUS (contratos/importar-otros.md §5)',
-            )
+        const estadoPpp = estadoClave(str(c.password_servicio))
+        const clavePpp = pppoe && estadoPpp === 'ok' ? str(c.password_servicio) : null
+        if (pppoe && usuarioRb && estadoPpp !== 'ok') {
+            clavesPendientes.add(id)
+            problemas.avisar(TABLAS.clientes, linea, id, avisoClavePendiente(estadoPpp))
         }
         servicios.push({
             __linea: String(linea),
             id,
             cliente_id: id,
             router_id: idAnidado(c.router),
-            plan_id: planId || null,
+            plan_id: gratis ? idCortesia(planId) : planId || null,
             tipo_conexion: pppoe ? 'pppoe' : 'ip_estatica',
             user_ppp: pppoe ? usuarioRb : null,
             pass_ppp: clavePpp,
@@ -412,7 +459,7 @@ export function filasDesdeWisphub(
             traza.soloArchivo(
                 TABLAS.facturas,
                 linea,
-                '«Se Transfirió» en WispHub: su monto pasó a otra factura (pregunta 5 al PM)',
+                '«Se Transfirió» en WispHub: la deuda pasó a otra factura; no se cuenta',
             )
             return
         }
@@ -493,7 +540,7 @@ export function filasDesdeWisphub(
         }
     })
 
-    // `clientes.saldo` solo se compara con lo pendiente de sus facturas (pregunta 4 al PM)
+    // `clientes.saldo` solo se compara con lo pendiente de sus facturas (respuesta 4 del PM)
     for (const [id, { linea, saldo }] of saldoPorServicio) {
         if (str(saldo.saldo) === '') continue
         const leido = monto(saldo, 'saldo')
@@ -509,6 +556,82 @@ export function filasDesdeWisphub(
                     'no coinciden; se importa lo de las facturas',
             )
         }
+    }
+
+    // ── Planes Cortesía: precio 0, la velocidad y el perfil de su plan ─────
+    for (const original of [...planesCortesia].sort()) {
+        const base = planes.find((p) => p.id === original)
+        if (!base) continue // el plan original no entró: sus servicios salen como plan sin equivalente
+        planes.push({
+            ...base,
+            __linea: undefined,
+            id: idCortesia(original),
+            nombre: `Cortesía · ${base.nombre}`,
+            precio: '0.00',
+        })
+    }
+
+    // ── Clientes que comparten DPI o NIT (respuesta 3 del PM: se unen a mano) ──
+    for (const campo of ['cedula', 'rfc'] as const) {
+        const grupos = new Map<string, Array<{ id: string; linea: number }>>()
+        datos.clientes.forEach((c, i) => {
+            const doc = str(c[campo]).replace(/[\s-]/g, '').toUpperCase()
+            if (!doc || doc === 'CF') return
+            const lista = grupos.get(doc) ?? []
+            lista.push({ id: idDe(c.id_servicio), linea: i + 1 })
+            grupos.set(doc, lista)
+        })
+        const etiqueta = campo === 'cedula' ? 'DPI' : 'NIT'
+        for (const grupo of grupos.values()) {
+            if (grupo.length < 2) continue
+            for (const x of grupo) {
+                const otros = grupo.filter((y) => y.id !== x.id).map((y) => y.id)
+                problemas.avisar(
+                    TABLAS.clientes,
+                    x.linea,
+                    x.id,
+                    `comparte ${etiqueta} con ${otros.join(', ')}: entra como cliente aparte; unirlos a mano si son la misma persona`,
+                )
+            }
+        }
+    }
+
+    // ── Saldos a favor del CSV del ISP ──────────────────────────────────────
+    const saldos: FilaOrigen[] = []
+    const clientesIds = new Set(clientes.map((c) => c.id!))
+    const vistosFavor = new Set<string>()
+    for (const f of opciones.saldosAFavor ?? []) {
+        const id = idDe(f.cliente_id)
+        const leido = montoOrigen({ saldo_a_favor: f.saldo_a_favor }, 'saldo_a_favor')
+        const archivoSaldos = new ProblemasOrigen(ARCHIVO_SALDOS_A_FAVOR)
+        if (!id || !clientesIds.has(id)) {
+            archivoSaldos.omitir(
+                'saldos',
+                f.linea,
+                id || null,
+                `el cliente ${id || '(vacío)'} no está en /clientes/`,
+            )
+        } else if (vistosFavor.has(id)) {
+            archivoSaldos.omitir('saldos', f.linea, id, 'cliente repetido en el CSV: entra la primera fila')
+        } else if (!leido.ok) {
+            archivoSaldos.omitir('saldos', f.linea, id, leido.motivo)
+        } else if (leido.valor.lte(0)) {
+            archivoSaldos.omitir('saldos', f.linea, id, 'saldo_a_favor debe ser mayor que 0')
+        } else {
+            vistosFavor.add(id)
+            const pendiente = pendientePorServicio.get(id) ?? CERO
+            saldos.push({
+                __linea: String(f.linea),
+                cliente_id: id,
+                saldo: pendiente.minus(leido.valor).toFixed(2),
+            })
+        }
+        problemas.lista.push(...archivoSaldos.lista)
+    }
+    if (opciones.saldosAFavor) {
+        notas.push(
+            `Saldos a favor del CSV del ISP: ${saldos.length} de ${opciones.saldosAFavor.length} filas`,
+        )
     }
 
     // ── Routers y redes ──────────────────────────────────────────────────────
@@ -551,7 +674,7 @@ export function filasDesdeWisphub(
         clientes,
         servicios,
         facturas,
-        saldos: [],
+        saldos,
         pagos,
         promesas: [],
     }
@@ -564,13 +687,25 @@ export function filasDesdeWisphub(
             clientes: TABLAS.clientes,
             servicios: TABLAS.clientes,
             facturas: TABLAS.facturas,
-            saldos: 'saldos',
+            saldos: ARCHIVO_SALDOS_A_FAVOR,
             pagos: TABLAS.facturas,
             promesas: 'promesas',
         },
         nombre,
     )
-    return { filas, duenosFacturas, problemas: problemas.lista, archivo: archivoDe(datos, traza), notas }
+    return {
+        filas,
+        duenosFacturas,
+        problemas: problemas.lista,
+        archivo: archivoDe(datos, traza),
+        notas,
+        clavesPendientes,
+    }
+}
+
+/** Id canónico del plan Cortesía de un plan del origen. */
+export function idCortesia(planOrigen: string): string {
+    return `cortesia-${planOrigen}`
 }
 
 /** Una tabla por endpoint, con los objetos aplanados (anidados como JSON). */

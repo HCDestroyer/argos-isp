@@ -4,7 +4,7 @@ import { esSoloPunto, FORMATO_PUNTO, type FormatoDecimal } from '#importacion/mo
 import { leerDirectorio } from '#importacion/origenes/csv'
 import { leerDumpMikrowisp } from '#importacion/origenes/mikrowisp'
 import { leerDumpSmartisp } from '#importacion/origenes/smartisp'
-import { fuenteDesdeWisphub } from '#importacion/origenes/wisphub'
+import { fuenteDesdeWisphub, type SaldoAFavor } from '#importacion/origenes/wisphub'
 import { descargarWisphub, ErrorWisphub, type ClienteWisphub } from '#importacion/origenes/wisphub_api'
 
 /**
@@ -36,6 +36,8 @@ export interface OpcionesLectura {
         desde?: string | null
         /** prefijo para inferir redes IPv4 de las IPs de los servicios; null = no inferir */
         inferirRedes?: number | null
+        /** CSV de saldos a favor que sube el ISP (respuesta 4 del PM) */
+        saldosAFavor?: SaldoAFavor[]
         alAvanzar?: (mensaje: string) => void
     }
 }
@@ -67,9 +69,9 @@ export const ADAPTADORES: Record<NombreOrigen, AdaptadorOrigen> = {
             if (!opciones.api) {
                 throw new ErrorWisphub('wisphub_sin_conexion', 'WispHub se lee de su API: falta la conexión')
             }
-            const { cliente, desde, inferirRedes, alAvanzar } = opciones.api
+            const { cliente, desde, inferirRedes, alAvanzar, saldosAFavor } = opciones.api
             const datos = await descargarWisphub(cliente, { desde, alAvanzar })
-            return fuenteDesdeWisphub(datos, { inferirRedes, nombre: 'wisphub-api' })
+            return fuenteDesdeWisphub(datos, { inferirRedes, saldosAFavor, nombre: 'wisphub-api' })
         },
     },
     csv: {
