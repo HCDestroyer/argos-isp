@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { Queue } from 'bullmq'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
-import env from '#start/env'
+import { colaCron } from '#monitoreo/crons/locks'
 import type { Actor } from '#shared/contexto'
 import { contextoMovimiento } from '#network/red_acceso/movimientos'
 import MoverServicioPuntoAcceso from '#network/actions/mover_servicio_punto_acceso'
@@ -20,22 +19,14 @@ import CerrarMovimientoPuntoAcceso from '#network/actions/cerrar_movimiento_punt
 export const NOMBRE_JOB_MOVIMIENTOS = 'puntos_acceso_movimientos'
 const LOCK_MOVIMIENTO = 4171
 
-let cola: Queue | null = null
-
-/** Despierta al worker. Sin Redis (o en pruebas) no pasa nada: el cron lo toma igual. */
+/**
+ * Despierta al worker con un job del cron en la cola del núcleo. Usa la cola compartida de los crons
+ * (`colaCron`, una conexión por proceso que se cierra al terminar la app), nunca una propia. Si Redis
+ * falla no pasa nada: el cron lo toma igual.
+ */
 export async function encolarMovimientos(): Promise<void> {
-    if (process.env.MOVIMIENTOS_SIN_COLA === 'true') return
     try {
-        cola ??= new Queue('core-cron', {
-            connection: {
-                host: env.get('REDIS_HOST') ?? '127.0.0.1',
-                port: env.get('REDIS_PORT') ?? 6379,
-                password: env.get('REDIS_PASSWORD') || undefined,
-                maxRetriesPerRequest: null,
-            },
-            prefix: env.get('COLAS_PREFIJO') ?? 'argosisp',
-        })
-        await cola.add(
+        await colaCron('core-cron').add(
             NOMBRE_JOB_MOVIMIENTOS,
             {},
             {
@@ -47,12 +38,6 @@ export async function encolarMovimientos(): Promise<void> {
     } catch (error) {
         logger.warn({ err: error }, 'No se pudo encolar el movimiento de punto de acceso; lo toma el cron')
     }
-}
-
-/** Cierra la cola abierta por `encolarMovimientos` (al apagar o en pruebas). */
-export async function cerrarColaMovimientos(): Promise<void> {
-    if (cola) await cola.close()
-    cola = null
 }
 
 export interface ResultadoMovimiento {

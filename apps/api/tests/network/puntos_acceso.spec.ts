@@ -11,8 +11,6 @@ import { marcarPendiente, quitarPendiente } from '#network/routeros/dispatcher'
  * IP pública al cambiar de router (decisión del PM, 3 dic 2026).
  */
 
-process.env.MOVIMIENTOS_SIN_COLA = 'true'
-
 type Cliente = any
 
 let contadorNas = 0
