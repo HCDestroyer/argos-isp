@@ -183,6 +183,10 @@ export const PuntoAcceso = definirEsquema(
         ocupacion: { ...nulable(ocupacion), description: 'Ocupación sumada del rango; null sin rango' },
         vlans: lista(objeto({ id, router_id: id, nombre: texto, vlan_id: entero })),
         servicios: { ...entero, description: 'Servicios no retirados que cuelgan del punto' },
+        servicios_ip_publica: {
+            ...entero,
+            description: 'De esos, los que tienen una IPv4 pública (al mover de router conservan su regla)',
+        },
         movimiento_en_curso_id: { ...nulable(id), description: 'Movimiento a otro router en curso' },
         ...auditable,
     }),
@@ -218,9 +222,17 @@ export const MovimientoPuntoAcceso = definirEsquema(
         servicios: lista(
             objeto({
                 servicio_id: id,
+                codigo: nulable(texto),
+                cliente_id: id,
+                cliente_nombre: texto,
                 de_router_id: nulable(id),
                 resultado: resultadoServicio,
                 motivo: nulable(texto),
+                ipv4_anterior: { ...nulable(texto), description: 'IPv4 al crearse el movimiento' },
+                ipv4_nueva: {
+                    ...nulable(texto),
+                    description: 'IPv4 con la que quedó en el router nuevo; null si no se movió',
+                },
                 ip_publica_pendiente: booleano,
             }),
         ),
@@ -256,6 +268,41 @@ export const MovimientoPuntoAccesoResumen = definirEsquema(
     }),
 )
 
+export const DestinosPuntoAcceso = definirEsquema(
+    'DestinosPuntoAcceso',
+    objeto({
+        necesitan: {
+            ...entero,
+            description: 'Servicios del punto con IPv4 privada: los que necesitan lugar en el router nuevo',
+        },
+        routers: lista(
+            objeto({
+                router_id: id,
+                nombre: texto,
+                en_linea: {
+                    ...nulable(booleano),
+                    description: 'Como Router.en_linea: true responde, false no, null no se sabe',
+                },
+                ultimo_contacto: nulable(instante),
+                ipv4_libres: {
+                    ...entero,
+                    description: 'IPv4 privadas libres fuera de los rangos de los puntos',
+                },
+                ipv4_libres_mejor_red: {
+                    ...entero,
+                    description:
+                        'La red privada sin punto con más libres (la que usaría el rango «Automático»)',
+                },
+                ipv4_publicas_libres: entero,
+                cabe: {
+                    ...booleano,
+                    description: 'Con el rango «Automático» (o en bridge) los servicios caben; solo orienta',
+                },
+            }),
+        ),
+    }),
+)
+
 export const TramoRouterPunto = definirEsquema(
     'TramoRouterPunto',
     objeto({
@@ -265,6 +312,7 @@ export const TramoRouterPunto = definirEsquema(
         desde: instante,
         hasta: nulable(instante),
         movido_por: nulable(id),
+        movido_por_nombre: { ...nulable(texto), description: 'Nombre de quien lo movió (o lo creó)' },
         motivo: nulable(texto),
         movimiento_id: nulable(id),
     }),

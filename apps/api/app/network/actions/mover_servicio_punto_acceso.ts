@@ -58,6 +58,12 @@ export default class MoverServicioPuntoAcceso extends DomainAction<
                 motivo = error.detalle ?? error.titulo
             }
         }
+        // la IPv4 con la que quedó en el router nuevo (null si falló)
+        let ipv4Nueva: string | null = null
+        if (resultado === 'movido') {
+            const movido = await verServicio(input.servicio_id, t.trx)
+            ipv4Nueva = movido.ipv4
+        }
         await t.trx
             .from('network.puntos_acceso_movimientos_servicios')
             .where('movimiento_id', input.movimiento_id)
@@ -65,6 +71,7 @@ export default class MoverServicioPuntoAcceso extends DomainAction<
             .update({
                 resultado,
                 motivo,
+                ipv4_nueva: ipv4Nueva,
                 intentos: t.trx.knexRawQuery('intentos + 1'),
                 updated_at: t.trx.knexRawQuery('now()'),
             } as Record<string, unknown>)

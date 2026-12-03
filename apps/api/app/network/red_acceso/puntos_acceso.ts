@@ -106,6 +106,8 @@ export interface PuntoAccesoVista {
     vlans: Array<{ id: number; router_id: number; nombre: string; vlan_id: number }>
     /** servicios no retirados que cuelgan del punto */
     servicios: number
+    /** de esos, los que tienen una IPv4 pública vigente (al mover, siguen la regla de §4) */
+    servicios_ip_publica: number
     /** movimiento a otro router en curso, si hay */
     movimiento_en_curso_id: number | null
     version: number
@@ -143,6 +145,10 @@ function columnas(c: QueryClientContract) {
                    FROM network.vlans v WHERE v.puerto_pon_id = p.id) AS vlans`),
         c.raw(`(SELECT count(*) FROM core.servicios s
                  WHERE s.punto_acceso_id = p.id AND s.estado <> 'retirado')::int AS servicios`),
+        c.raw(`(SELECT count(DISTINCT s.id) FROM core.servicios s
+                  JOIN network.ipv4_asignaciones a ON a.servicio_id = s.id AND a.fin IS NULL
+                  JOIN network.redes_ipv4 rp ON rp.id = a.red_id AND rp.publica
+                 WHERE s.punto_acceso_id = p.id AND s.estado <> 'retirado')::int AS servicios_ip_publica`),
         c.raw(`(SELECT m.id FROM network.puntos_acceso_movimientos m
                  WHERE m.punto_acceso_id = p.id AND m.estado = 'en_curso' LIMIT 1) AS movimiento_en_curso_id`),
         'p.version',
@@ -270,6 +276,7 @@ export function puntoParaAuditoria(p: PuntoAccesoVista): Record<string, unknown>
         'ocupacion',
         'vlans',
         'servicios',
+        'servicios_ip_publica',
         'movimiento_en_curso_id',
         'antena',
     ])

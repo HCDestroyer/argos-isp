@@ -151,10 +151,10 @@ POST /api/v1/puntos-acceso/:id/mover-router      (permiso puntos_acceso.mover_ro
 5. **Progreso.** `GET /puntos-acceso/movimientos/:id` devuelve:
    - `estado`, `total`, `movidos`, `fallidos`, `pendientes`, `ip_publica_pendiente`;
    - `limpieza_pendiente[]`: routers anteriores que `routeros` tiene pendientes;
-   - `servicios[]` con su resultado, motivo e `ip_publica_pendiente`.
+   - `servicios[]` con su resultado, motivo, `ip_publica_pendiente`, `codigo`, `cliente_id`, `cliente_nombre`, `ipv4_anterior` e `ipv4_nueva`.
    - Es lo que lee la isla dinámica («Moviendo 37 de 120 clientes»).
 6. **Historial.**
-   - `network.puntos_acceso_routers`: `desde`, `hasta`, `router_id`, `movido_por`, `motivo`, `movimiento_id`. El alta abre el primer tramo. Se lee con `GET /puntos-acceso/:id/historial`.
+   - `network.puntos_acceso_routers`: `desde`, `hasta`, `router_id`, `movido_por`, `motivo`, `movimiento_id`. El alta abre el primer tramo. Se lee con `GET /puntos-acceso/:id/historial`, que suma `movido_por_nombre`.
    - El movimiento con cada servicio y su resultado.
    - Por servicio, su diff y su tramo de `asignaciones_historial`.
 7. **Consumidores (revisado en `main` 1.30.0; no hace falta trabajo de A2):**
@@ -171,6 +171,7 @@ POST /api/v1/puntos-acceso/:id/mover-router      (permiso puntos_acceso.mover_ro
 | `GET /puntos-acceso/:id` | `red_acceso.ver` | `PuntoAcceso` |
 | `GET /puntos-acceso/:id/historial` | `red_acceso.ver` | `TramoRouterPunto[]`, el más reciente primero |
 | `POST /puntos-acceso/:id/mover-router` | `puntos_acceso.mover_router` | §6. Acepta `Idempotency-Key` |
+| `GET /puntos-acceso/:id/destinos` | `red_acceso.ver` | `DestinosPuntoAcceso`: `necesitan` y por router `en_linea`, `ultimo_contacto`, `ipv4_libres`, `ipv4_libres_mejor_red`, `ipv4_publicas_libres`, `cabe` (selector de «Mover»; solo orienta) |
 | `GET /puntos-acceso/:id/movimientos` | `red_acceso.ver` | Página de `MovimientoPuntoAccesoResumen` (cursor, `?estado=`): cuentas y nombres, sin `servicios[]` |
 | `GET /puntos-acceso/movimientos/:id` | `red_acceso.ver` | `MovimientoPuntoAcceso` |
 | `POST /puntos-acceso/movimientos/:id/reintentar` | `puntos_acceso.mover_router` | |
@@ -190,7 +191,7 @@ POST /api/v1/puntos-acceso/:id/mover-router      (permiso puntos_acceso.mover_ro
   - dueño del dato: `origen`, `id_externo`, `solo_lectura`;
   - `antena` (o null);
   - rango: `redes_ipv4[] { id, cidr, ocupacion }` y `ocupacion` sumada (`OcupacionPool`: total, asignadas, libres, reservadas, porcentaje; null sin rango);
-  - `vlans[]`, `servicios` (no retirados), `movimiento_en_curso_id`, `version`.
+  - `vlans[]`, `servicios` (no retirados), `servicios_ip_publica` (de ellos, con IPv4 pública), `movimiento_en_curso_id`, `version`.
 - Las acciones del puerto PON y de la antena comparten `editarPunto`, `eliminarPunto`, `fijarRangoPunto`, `emitirPuntoAcceso`, la IPAM y el mover. Cada tipo solo valida lo suyo (identificador del PON, datos de la antena).
 - Eliminar un router borra sus antenas (no pueden tener servicios) y deja sin router sus PON. Eliminar una zona con puntos responde 422 (`puntos_acceso`). `routers.unir` pasa los puntos del absorbido al que queda: es el mismo equipo y su rango ya se movió con las redes.
 
