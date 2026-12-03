@@ -21,6 +21,7 @@ import inventario from '#start/routes/inventario'
 import monitoreo from '#start/routes/monitoreo'
 import apariencia from '#start/routes/apariencia'
 import extractosBancarios from '#start/routes/extractos_bancarios'
+import importacion from '#start/routes/importacion'
 import irisProspectos from '#start/routes/iris_prospectos'
 import equiposIris from '#start/routes/equipos_iris'
 import smartoltTraer from '#start/routes/smartolt_traer'
@@ -32,6 +33,7 @@ export const registroRutas: Ruta[] = [
     ...billing,
     ...ledger,
     ...extractosBancarios,
+    ...importacion,
     ...fiscal,
     ...lealtad,
     ...inventario,

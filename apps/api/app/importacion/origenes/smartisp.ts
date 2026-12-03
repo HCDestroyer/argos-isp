@@ -21,6 +21,7 @@ import {
     type DefTabla,
     type FilaOrigen,
 } from '#importacion/origenes/esquema_sql'
+import { avisoClavePendiente, estadoClave } from '#importacion/origenes/claves'
 
 /**
  * Adaptador de origen `smartisp`: lee un volcado SQL de la base de **SmartISP** (`mysqldump` o
@@ -156,8 +157,12 @@ export async function leerDumpSmartisp(archivo: string): Promise<FuenteCanonica>
 
 /** Igual que `leerDumpSmartisp` con el texto del volcado (pruebas). */
 export function fuenteDesdeDumpSmartisp(contenido: string, nombre = 'smartisp.sql'): FuenteCanonica {
-    const { filas, duenosFacturas, problemas, archivo } = filasDesdeDumpSmartisp(contenido, nombre)
+    const { filas, duenosFacturas, problemas, archivo, clavesPendientes } = filasDesdeDumpSmartisp(
+        contenido,
+        nombre,
+    )
     const fuente = normalizarFuente(filas)
+    for (const s of fuente.servicios) if (clavesPendientes.has(s.id)) s.clave_pendiente = true
     fuente.problemas.push(...problemas)
     fuente.duenosFacturas = duenosFacturas
     fuente.archivo = archivo
@@ -173,6 +178,8 @@ export function filasDesdeDumpSmartisp(
     duenosFacturas: Map<string, string>
     problemas: ProblemaFila[]
     archivo: ArchivoOrigen
+    /** servicios PPPoE con `pass_hot` vacía o cifrada: la clave se completa desde el router */
+    clavesPendientes: Set<string>
 } {
     const todas = leerDumpMysql(contenido)
     const t = tablasDelEsquema(todas, ESQUEMA, {
@@ -381,6 +388,7 @@ export function filasDesdeDumpSmartisp(
         }
     })
 
+    const clavesPendientes = new Set<string>()
     const servicios: FilaOrigen[] = t.servicios.filas.map((s, i) => {
         traza.vincular(ESQUEMA.servicios.tabla, i + 1, 'servicios', normalizarId(s.id))
         const ctl = control.get(normalizarId(s.router_id))
@@ -398,6 +406,17 @@ export function filasDesdeDumpSmartisp(
         } else tipo = 'ip_estatica'
         const mac = texto(s.mac)
         const status = texto(s.status).toLowerCase()
+        // Respuesta 1 del PM: `pass_hot` cifrada (o vacía) no se usa como clave; se toma del router
+        const estadoPpp = estadoClave(s.pass_hot)
+        if (tipo === 'pppoe' && usuario && estadoPpp !== 'ok') {
+            clavesPendientes.add(normalizarId(s.id))
+            problemas.avisar(
+                ESQUEMA.servicios.tabla,
+                i + 1,
+                normalizarId(s.id),
+                avisoClavePendiente(estadoPpp),
+            )
+        }
         return {
             __linea: String(i + 1),
             id: normalizarId(s.id),
@@ -406,7 +425,7 @@ export function filasDesdeDumpSmartisp(
             plan_id: normalizarId(s.plan_id),
             tipo_conexion: tipo,
             user_ppp: tipo === 'pppoe' ? usuario : null,
-            pass_ppp: tipo === 'pppoe' ? s.pass_hot : null,
+            pass_ppp: tipo === 'pppoe' && estadoPpp === 'ok' ? s.pass_hot : null,
             ip: s.ip,
             mac: MAC_VACIA.test(mac) ? null : mac,
             amarre_ip_mac: tipo !== 'pppoe' && texto(ctl?.arpmac) === '1' ? 'si' : 'no',
@@ -519,7 +538,13 @@ export function filasDesdeDumpSmartisp(
         },
         nombre,
     )
-    return { filas, duenosFacturas, problemas: problemas.lista, archivo: traza.archivo(todas) }
+    return {
+        filas,
+        duenosFacturas,
+        problemas: problemas.lista,
+        archivo: traza.archivo(todas),
+        clavesPendientes,
+    }
 }
 
 /** Fecha → `YYYY-MM` (primer día del mes en el formato canónico); vacía o `0000-00-00` → null. */
