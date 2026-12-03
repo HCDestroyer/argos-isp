@@ -35,6 +35,7 @@ import { opcionesCorteRouter } from '#network/routeros/opciones_corte'
 import { emitirRedesCambiadas } from '#network/conexion/tunel_corte'
 import { reconciliarSecrets, sesionesQuitadas } from '#network/routeros/pppoe_local'
 import { cerrarSesionesQuitadas } from '#network/sesiones/sesiones'
+import ReintentarCoaPendiente from '#network/sesiones/actions/reintentar_coa_pendiente'
 import {
     aplicarCorte,
     aplicarEstado,
@@ -516,6 +517,20 @@ export default class ReconciliarRouterOS extends DomainAction<EntradaReconciliar
                 cliente.cerrar()
             }
             t.alConfirmar(() => quitarPendiente(input.router_id))
+            // El router respondió: las sesiones que se quedaron sin su CoA o Disconnect mientras no
+            // respondía reciben un Disconnect (una vez por sesión; `services/coa`, «Router caído»).
+            if (router.con_credenciales) {
+                const { sesiones } = await new ReintentarCoaPendiente().execute(
+                    { router_id: input.router_id, origen: 'reconciliar' },
+                    t.ctx,
+                    { trx: t.trx },
+                )
+                if (sesiones.length > 0) {
+                    salida.avisos.push(
+                        `${sesiones.length} sesión(es) sin respuesta a su CoA o Disconnect: se pidió desconectarlas`,
+                    )
+                }
+            }
             const colas = salida.colas_simples
             if (colas !== null) {
                 const arbol = nodosArbol
