@@ -16,7 +16,6 @@ definePageMeta({ permiso: 'cajas.ver' })
 useHead({ title: 'Cajas y efectivo · Ajustes · ArgosIsp' })
 
 const { puede } = usePermisos()
-const toast = useToast()
 const { eleccion, empresaId, empresa } = useEmpresaActiva()
 const enTodas = computed(() => eleccion.value === 'todas' || empresaId.value === null)
 
@@ -42,12 +41,16 @@ function igual(a: string, b: string): boolean {
     }
 }
 
-const sinCambios = computed(() => ajustes.value === null || (
-    igual(estado.fondo_cobros, ajustes.value.fondo_cobros)
-    && igual(estado.fondo_caja_chica, ajustes.value.fondo_caja_chica)
-    && igual(estado.custodia_tope, ajustes.value.custodia_tope)
-    && estado.custodia_plazo_dias === ajustes.value.custodia_plazo_dias
-    && estado.autoentrega === ajustes.value.autoentrega))
+/** Cuántos de los 5 ajustes difieren de lo guardado (los montos se comparan como números). */
+function contarCambiosCajas(guardados: AjustesCajas): number {
+    return [
+        !igual(estado.fondo_cobros, guardados.fondo_cobros),
+        !igual(estado.fondo_caja_chica, guardados.fondo_caja_chica),
+        !igual(estado.custodia_tope, guardados.custodia_tope),
+        estado.custodia_plazo_dias !== guardados.custodia_plazo_dias,
+        estado.autoentrega !== guardados.autoentrega,
+    ].filter(Boolean).length
+}
 
 function rellenar(datos: AjustesCajas) {
     ajustes.value = datos
@@ -75,12 +78,11 @@ async function cargar() {
     }
 }
 
-async function guardar(evento: FormSubmitEvent<EntradaAjustesCajas>) {
+async function enviar(datos: EntradaAjustesCajas): Promise<Problem | null> {
     if (!ajustes.value) {
-        return
+        return null
     }
     const actual = ajustes.value
-    const datos = evento.data
     const cambios: CambiosAjustesCajas = {}
     if (!igual(datos.fondo_cobros, actual.fondo_cobros)) {
         cambios.fondo_cobros = new Decimal(datos.fondo_cobros).toFixed(2)
@@ -105,17 +107,30 @@ async function guardar(evento: FormSubmitEvent<EntradaAjustesCajas>) {
         if (resultado.problema.status === 409) {
             conflicto.value = true
             await cargar()
-            return
+            return resultado.problema
         }
         problemaGuardar.value = resultado.problema
         if (resultado.problema.status === 422) {
             formulario.value?.setErrors(erroresDeFormulario(resultado.problema))
         }
-        return
+        return resultado.problema
     }
     conflicto.value = false
     rellenar(resultado.data)
-    toast.add({ title: 'Ajustes de cajas guardados', description: `Para ${empresa.value?.nombre_comercial ?? 'la empresa activa'}.`, icon: 'i-lucide-circle-check', color: 'success' })
+    return null
+}
+
+/** Isla dinámica: cambios sin guardar, Guardar y Descartar (Enter en un campo también guarda). */
+const control = useCambiosFormulario<EntradaAjustesCajas>({
+    formulario: () => formulario.value,
+    cantidad: () => (editable.value && ajustes.value ? contarCambiosCajas(ajustes.value) : 0),
+    enviar,
+    descartar: () => ajustes.value && rellenar(ajustes.value),
+    vigilar: () => estado,
+})
+
+function guardar(_evento: FormSubmitEvent<EntradaAjustesCajas>) {
+    void control.guardar()
 }
 
 function recargar() {
@@ -304,38 +319,13 @@ onMounted(recargar)
                     class="mb-4"
                     :problema="problemaGuardar"
                 />
+                <p
+                    class="py-3 text-sm text-muted"
+                    data-prueba="ajustes-cajas-pie"
+                >
+                    Cambia solo lo de {{ empresa?.nombre_comercial ?? 'la empresa activa' }}. Una caja con fondo propio no cambia.
+                </p>
             </UForm>
-        </template>
-
-        <template
-            v-if="ajustes && !enTodas"
-            #pie
-        >
-            <span
-                class="me-auto text-sm text-muted"
-                data-prueba="ajustes-cajas-pie"
-            >
-                Cambia solo lo de {{ empresa?.nombre_comercial ?? 'la empresa activa' }}. Una caja con fondo propio no cambia.
-            </span>
-            <template v-if="editable">
-                <UButton
-                    label="Descartar"
-                    color="neutral"
-                    variant="ghost"
-                    :disabled="sinCambios || enviando"
-                    @click="ajustes && rellenar(ajustes)"
-                />
-                <UButton
-                    type="submit"
-                    :form="idFormulario"
-                    label="Guardar"
-                    icon="i-lucide-check"
-                    :loading="enviando"
-                    :disabled="sinCambios"
-                    class="glow-brand"
-                    data-prueba="ajustes-cajas-guardar"
-                />
-            </template>
         </template>
     </ConfiguracionMarco>
 </template>

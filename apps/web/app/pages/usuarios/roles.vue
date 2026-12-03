@@ -85,7 +85,6 @@ watch(rolId, (id) => {
 const editable = computed(() => rol.value !== null && !rol.value.base && puede('roles.editar'))
 const elegidosSet = computed(() => new Set(elegidos.value))
 const grupos = computed(() => agruparPermisos(catalogo.value, filtro.value))
-const cambiado = computed(() => rol.value !== null && comoPermisos(elegidos.value).join() !== comoPermisos(rol.value.permisos).join())
 
 function cambiar(nombre: string, valor: boolean) {
     const nuevos = new Set(elegidos.value)
@@ -120,22 +119,49 @@ function descartar() {
     elegidos.value = rol.value ? [...rol.value.permisos] : []
 }
 
-async function guardar() {
+async function guardar(): Promise<ResultadoGuardarIsla> {
     const actual = rol.value
     if (!actual) {
-        return
+        return { ok: false, mensaje: null }
     }
     guardando.value = true
     problemaGuardar.value = null
+    const anteriores = [...actual.permisos]
     const resultado = await useRoles().editar(actual.id, { version: actual.version, descripcion: actual.descripcion, permisos: comoPermisos(elegidos.value) })
     guardando.value = false
     if (!resultado.ok) {
         problemaGuardar.value = resultado.problema
-        return
+        return { ok: false, mensaje: mensajeIsla(resultado.problema) }
     }
     roles.value = roles.value.map(r => (r.id === resultado.data.id ? resultado.data : r))
-    toast.add({ title: `Rol ${resultado.data.nombre} guardado`, description: `${resultado.data.permisos.length} permisos`, icon: 'i-lucide-circle-check', color: 'success' })
+    const guardado = resultado.data
+    return {
+        ok: true,
+        texto: `Rol ${guardado.nombre} guardado`,
+        // «Deshacer»: vuelve a mandar los permisos de antes con la versión nueva.
+        deshacer: async () => {
+            const vuelta = await useRoles().editar(guardado.id, { version: guardado.version, descripcion: guardado.descripcion, permisos: comoPermisos(anteriores) })
+            if (vuelta.ok) {
+                roles.value = roles.value.map(r => (r.id === vuelta.data.id ? vuelta.data : r))
+            }
+            return vuelta
+        },
+    }
 }
+
+/** Isla dinámica: cuántos permisos cambiaron, Guardar (con «Deshacer») y Descartar. */
+useCambiosIsla({
+    cantidad: () => {
+        if (!editable.value || !rol.value) {
+            return 0
+        }
+        const antes = new Set(rol.value.permisos)
+        const ahora = new Set(elegidos.value)
+        return [...ahora].filter(p => !antes.has(p)).length + [...antes].filter(p => !ahora.has(p)).length
+    },
+    guardar,
+    descartar,
+})
 
 /* Alcance: para cada persona con el rol, dónde vale. */
 type TipoAlcance = 'todo' | 'router' | 'zona' | 'caja'
@@ -377,25 +403,8 @@ function alGuardar(guardado: Rol) {
 
                 <footer class="flex flex-wrap items-center gap-3 border-t border-(--ax-borde) p-4">
                     <p class="min-w-0 flex-1 text-xs text-muted">
-                        Cada permiso es una acción del sistema; lo que no está encendido ni siquiera aparece en el menú.
+                        Cada permiso es una acción del sistema; lo que no está encendido ni siquiera aparece en el menú. Guardar y descartar van en la isla de abajo.
                     </p>
-                    <template v-if="editable">
-                        <UButton
-                            label="Descartar"
-                            color="neutral"
-                            variant="ghost"
-                            :disabled="!cambiado || guardando"
-                            @click="descartar"
-                        />
-                        <UButton
-                            label="Guardar rol"
-                            :icon="ICONOS.guardar"
-                            :loading="guardando"
-                            :disabled="!cambiado"
-                            data-prueba="guardar-rol"
-                            @click="guardar"
-                        />
-                    </template>
                 </footer>
             </section>
 

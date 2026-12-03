@@ -1,10 +1,10 @@
 """Genera el tablero `MarcoMovil.dc.html`: marco del panel en el teléfono (isla de navegación abajo,
 acción fija encima y menú «Más» a pantalla completa). Escribe en la carpeta del artifact.
 
-Isla dinámica (aprobada por el PM el 3 dic 2026): la isla y la acción fija son cápsulas flotantes
+Cápsula (aprobada por el PM el 3 dic 2026): la navegación y la acción fija son cápsulas flotantes
 centradas, sin barra de fondo. Con el estado `{"compacta":true}` (o la propiedad `compacta`) se ve
-compacta, como al bajar por el contenido: solo íconos y más baja. El escritorio está en
-`isla_dinamica.py` (tablero `IslaDinamica`)."""
+compacta, como al bajar por el contenido: solo íconos y más baja. La isla dinámica de lo pendiente
+(cambios sin guardar, selección, cobro, proceso) va encima: tableros `IslaDinamica*`."""
 import os, sys
 
 DESTINO = sys.argv[1] if len(sys.argv) > 1 else 'MarcoMovil.dc.html'

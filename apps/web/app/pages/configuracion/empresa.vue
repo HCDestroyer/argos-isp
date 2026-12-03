@@ -5,14 +5,14 @@ import type { FormSubmitEvent } from '@nuxt/ui'
 /**
  * Configuración · empresa (A5): contacto, horario e instrucciones de pago. Salen en el aviso de
  * cobro (`{{empresa.*}}`), en el portal y en las notificaciones. Sin `empresa.editar` se ve en
- * modo lectura. `version: 0` = nunca se guardó (valores por defecto).
+ * modo lectura. `version: 0` = nunca se guardó (valores por defecto). Guardar y descartar van en
+ * la isla dinámica (PM, 3 dic 2026).
  */
 definePageMeta({ permiso: 'empresa.ver' })
 
 useHead({ title: 'Contacto y pagos · ArgosIsp' })
 
 const { puede } = usePermisos()
-const toast = useToast()
 
 const empresa = shallowRef<Empresa | null>(null)
 const cargando = ref(false)
@@ -28,7 +28,6 @@ const problemaGuardar = ref<Problem | null>(null)
 
 const editable = computed(() => puede('empresa.editar'))
 const conflicto = computed(() => problemaGuardar.value?.status === 409)
-const sinCambios = computed(() => empresa.value !== null && JSON.stringify(entradaDesdeEmpresa(empresa.value)) === JSON.stringify({ ...estado }))
 
 function rellenar(datos: Empresa) {
     empresa.value = datos
@@ -47,23 +46,36 @@ async function cargar() {
     }
 }
 
-async function guardar(evento: FormSubmitEvent<SalidaEmpresa>) {
+async function enviar(datos: SalidaEmpresa): Promise<Problem | null> {
     if (!empresa.value) {
-        return
+        return null
     }
     enviando.value = true
     problemaGuardar.value = null
-    const resultado = await useEmpresa().editar({ ...evento.data, version: empresa.value.version })
+    const resultado = await useEmpresa().editar({ ...datos, version: empresa.value.version })
     enviando.value = false
     if (!resultado.ok) {
         problemaGuardar.value = resultado.problema
         if (resultado.problema.status === 422) {
             formulario.value?.setErrors(erroresDeFormulario(resultado.problema))
         }
-        return
+        return resultado.problema
     }
     rellenar(resultado.data)
-    toast.add({ title: 'Datos de la empresa guardados', description: `Versión ${resultado.data.version}. El próximo aviso de cobro ya los usa.`, icon: 'i-lucide-building-2', color: 'success' })
+    return null
+}
+
+/** Isla dinámica: cambios sin guardar, Guardar y Descartar (Enter en un campo también guarda). */
+const cambios = useCambiosFormulario<SalidaEmpresa>({
+    formulario: () => formulario.value,
+    cantidad: () => (editable.value && empresa.value ? contarCambios(estado, entradaDesdeEmpresa(empresa.value)) : 0),
+    enviar,
+    descartar: () => empresa.value && rellenar(empresa.value),
+    vigilar: () => estado,
+})
+
+function guardar(_evento: FormSubmitEvent<SalidaEmpresa>) {
+    void cambios.guardar()
 }
 
 onMounted(cargar)
@@ -239,30 +251,11 @@ onMounted(cargar)
                         v-else-if="problemaGuardar && problemaGuardar.status !== 422"
                         :problema="problemaGuardar"
                     />
+                    <p class="text-sm text-muted">
+                        {{ editable ? `Versión ${empresa.version} · Sale en el aviso de cobro, el portal y las notificaciones.` : 'Solo lectura: editar requiere el permiso empresa.editar.' }}
+                    </p>
                 </UForm>
             </template>
         </div>
-
-        <template #pie>
-            <span class="me-auto text-sm text-muted">{{ editable ? `Versión ${empresa?.version ?? '—'} · Sale en el aviso de cobro, el portal y las notificaciones.` : 'Solo lectura: editar requiere el permiso empresa.editar.' }}</span>
-            <template v-if="editable && empresa">
-                <UButton
-                    label="Descartar"
-                    color="neutral"
-                    variant="ghost"
-                    :disabled="sinCambios || enviando"
-                    @click="empresa && rellenar(empresa)"
-                />
-                <UButton
-                    type="submit"
-                    :form="idFormulario"
-                    label="Guardar"
-                    icon="i-lucide-check"
-                    :loading="enviando"
-                    :disabled="sinCambios"
-                    class="glow-brand"
-                />
-            </template>
-        </template>
     </ConfiguracionMarco>
 </template>

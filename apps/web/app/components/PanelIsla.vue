@@ -1,19 +1,15 @@
 <script setup lang="ts">
 /**
- * Isla dinámica de abajo (aprobada por el PM el 3 dic 2026; antes `PanelIslaMovil`, tablero
- * `MarcoMovil`). Una cápsula flotante centrada, sin barra de fondo, que se compacta al bajar por el
- * contenido y vuelve a crecer al subir (`useIslaCompacta`); con el ratón encima o el foco del
+ * Navegación del teléfono (tablero `MarcoMovil`; cápsula aprobada por el PM el 3 dic 2026, antes
+ * `PanelIslaMovil`). Una cápsula flotante centrada, sin barra de fondo, que se compacta al bajar por
+ * el contenido y vuelve a crecer al subir (`useIslaCompacta`); con el ratón encima o el foco del
  * teclado dentro se ve completa. Fuera del área segura del iPhone (`env(safe-area-inset-bottom)`).
+ * Solo bajo 1024 px: en escritorio manda el menú lateral.
  *
- * - Teléfono y tableta (< 1024 px): Inicio, los 2 primeros accesos rápidos del usuario (los mismos
- *   del encabezado de escritorio; Cobrar en verde), Avisos con su punto y «Más», que abre el menú
- *   completo a pantalla completa con el buscador. La acción principal de la pantalla va en otra
- *   cápsula justo encima (`PanelBarraAccion`).
- * - Escritorio (≥ 1024 px), junto al menú lateral: los accesos rápidos que no caben en el encabezado
- *   (del 3.º al 6.º, con su atajo Alt+N) y «Personalizar mis accesos». No repite nada del encabezado:
- *   ahí ya están Buscar, los 2 primeros accesos y «Más», y la acción principal de cada pantalla va
- *   junto a su título (decisión documentada en `.claude/diseno/README.md`, «Isla dinámica»). Sin
- *   accesos de más, en escritorio no aparece.
+ * Lleva Inicio, los 2 primeros accesos rápidos del usuario (los mismos del encabezado de escritorio;
+ * Cobrar en verde), Avisos con su punto y «Más», que abre el menú completo a pantalla completa con el
+ * buscador. La acción principal de la pantalla va en otra cápsula justo encima (`PanelBarraAccion`) y,
+ * cuando hay algo pendiente, la isla dinámica (`IslaDinamica`) encima de todo.
  *
  * Todo según permisos: sin el permiso el destino no aparece (nunca deshabilitado). El espacio que
  * ocupa lo reserva `--ax-isla-reserva` (`main.css`), que usan el contenido, la acción fija y los
@@ -32,12 +28,9 @@ const { puede } = usePermisos()
 const { accesos } = useAccesosRapidos()
 const comprobantes = useComprobantes()
 const { compacta } = useIslaCompacta()
-const { textoAcceso } = useAtajos()
 
 /** Accesos que van en el encabezado de escritorio (`AccesosRapidosBarra`) y en la isla del teléfono. */
 const EN_ENCABEZADO = 2
-/** Accesos de más que caben en la isla de escritorio. */
-const EN_ISLA_ESCRITORIO = 4
 
 interface DestinoIsla {
     id: string
@@ -75,11 +68,6 @@ const destinos = computed<DestinoIsla[]>(() => [
         : []),
 ])
 
-/** Escritorio: los accesos del 3.º en adelante, con su número de atajo. */
-const accesosEscritorio = computed(() => accesos.value
-    .slice(EN_ENCABEZADO, EN_ENCABEZADO + EN_ISLA_ESCRITORIO)
-    .map((seccion, indice) => ({ seccion, numero: EN_ENCABEZADO + indice + 1 })))
-
 /** El destino activo: el de la ruta (Inicio solo exacto) y nunca dos a la vez; con el menú abierto, «Más». */
 const activo = computed(() => {
     if (menuAbierto.value) {
@@ -99,8 +87,6 @@ function claseDestino(destino: { id: string, exito?: boolean }): string {
     return `${base} ${activo.value === destino.id ? 'isla-activo' : 'text-muted hover:text-highlighted'}`
 }
 
-const personalizando = ref(false)
-
 /**
  * Con el ratón encima, la isla se ve completa aunque esté compacta. Solo el ratón: en el teléfono el
  * toque deja un «hover» pegado y la isla nunca volvería a compactarse.
@@ -115,7 +101,7 @@ const claseCompacta = computed(() => ({ 'isla-compacta': compacta.value && !enci
 <template>
     <nav
         aria-label="Navegación inferior"
-        class="isla-movil isla-dinamica lg:hidden"
+        class="isla-movil isla-capsula lg:hidden"
         :class="claseCompacta"
         :data-compacta="compacta ? 'si' : 'no'"
         data-prueba="isla-movil"
@@ -171,55 +157,5 @@ const claseCompacta = computed(() => ({ 'isla-compacta': compacta.value && !enci
                 </UButton>
             </li>
         </ul>
-    </nav>
-
-    <nav
-        v-if="accesosEscritorio.length"
-        aria-label="Más accesos rápidos"
-        class="isla-escritorio isla-dinamica max-lg:hidden"
-        :class="claseCompacta"
-        :data-compacta="compacta ? 'si' : 'no'"
-        data-prueba="isla-escritorio"
-        @pointerenter="alEntrar"
-        @pointerleave="encima = false"
-    >
-        <ul class="flex items-center gap-1">
-            <li
-                v-for="{ seccion, numero } in accesosEscritorio"
-                :key="seccion.id"
-            >
-                <UButton
-                    :to="seccion.ruta"
-                    :icon="seccion.icono"
-                    color="neutral"
-                    variant="ghost"
-                    :title="`${seccion.etiqueta} (${textoAcceso(numero)})`"
-                    :aria-label="seccion.etiqueta"
-                    :aria-current="enRuta(seccion.ruta) ? 'page' : undefined"
-                    class="isla-acceso rounded-full text-meta font-semibold"
-                    :class="[
-                        enRuta(seccion.ruta) ? (seccion.id === 'cobro' ? 'isla-exito isla-exito-activo' : 'isla-activo') : (seccion.id === 'cobro' ? 'isla-exito' : 'text-muted hover:text-highlighted'),
-                    ]"
-                    :data-acceso="seccion.id"
-                >
-                    <span class="isla-etiqueta">{{ seccion.etiqueta }}</span>
-                </UButton>
-            </li>
-            <li
-                class="ms-0.5 border-s border-(--ax-borde) ps-1.5"
-            >
-                <UButton
-                    icon="i-lucide-sliders-horizontal"
-                    color="neutral"
-                    variant="ghost"
-                    class="isla-acceso size-10 justify-center rounded-full p-0 text-muted hover:text-highlighted"
-                    title="Personalizar mis accesos"
-                    aria-label="Personalizar mis accesos"
-                    data-prueba="isla-personalizar"
-                    @click="personalizando = true"
-                />
-            </li>
-        </ul>
-        <AccesosRapidosEditor v-model:open="personalizando" />
     </nav>
 </template>

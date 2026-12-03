@@ -72,9 +72,7 @@ test.describe('Windows y Linux', () => {
         await page.getByPlaceholder(/Nombre, NIT/).first().click()
         await page.keyboard.press('Alt+Digit2')
         await expect(page).toHaveURL(/\/servicios$/)
-        // Los accesos 3 a 6 van en la isla de abajo con su atajo: Alt+3 abre el tercero (Cobrar).
-        const isla = page.locator('[data-prueba="isla-escritorio"]')
-        await expect(isla.locator('[data-acceso="cobro"]')).toHaveAttribute('title', 'Cobrar (Alt+3)')
+        // Alt+3 abre el tercero (Cobrar), que va en «Más».
         await page.keyboard.press('Alt+Digit3')
         await expect(page).toHaveURL(/\/cobro$/)
         // En «Más» los números se ven con su tecla (`UKbd`): «Alt».
@@ -143,15 +141,14 @@ test('cobro: F2, números, punto, Retroceso, Enter y Esc', async ({ page }) => {
     await expect(listo).toBeHidden()
 })
 
-test('accesos del encabezado e isla de abajo navegan con un clic', async ({ page }) => {
+test('accesos del encabezado navegan con un clic', async ({ page }) => {
     await entrar(page, 'admin@argos.test')
     const encabezado = page.locator('[data-prueba="capsula-haces"]')
     await encabezado.locator('[data-acceso="servicios"]').click()
     await expect(page).toHaveURL(/\/servicios$/)
     await encabezado.locator('[data-acceso="clientes"]').click()
     await expect(page).toHaveURL(/\/clientes$/)
-    const isla = page.locator('[data-prueba="isla-escritorio"]')
-    await isla.locator('[data-acceso="facturas"]').click()
+    await encabezado.locator('[data-prueba="mas-accesos"]').click()
+    await page.locator('[data-prueba="menu-accesos-rapidos"]').getByRole('link', { name: /Facturas/ }).click()
     await expect(page).toHaveURL(/\/facturas$/)
-    await expect(isla.locator('[data-acceso="facturas"]')).toHaveAttribute('aria-current', 'page')
 })

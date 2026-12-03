@@ -487,12 +487,14 @@ const gruposBusqueda = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() =>
 
         <slot />
 
-        <!-- Isla dinámica abajo: en el teléfono la navegación («Más» abre el menú completo); en
-             escritorio, los accesos rápidos que no caben en el encabezado. -->
+        <!-- Teléfono: navegación abajo («Más» abre el menú completo). -->
         <PanelIsla
             v-model:menu-abierto="abierto"
             :inicio="inicio"
         />
+        <!-- Isla dinámica: solo con algo pendiente (cambios, selección, cobro o un proceso que sigue
+             al cambiar de pantalla). -->
+        <IslaDinamica />
         <AccesosRapidosEditor v-model:open="personalizando" />
         <!-- La cuenta en el teléfono (desde el círculo y desde «Más») y la ayuda que abre su panel. -->
         <CuentaDrawer />

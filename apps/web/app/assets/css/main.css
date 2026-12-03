@@ -1112,15 +1112,15 @@
 }
 
 /*
- * Isla dinámica (aprobada por el PM el 3 dic 2026; antes «Navegación del teléfono», tablero
- * MarcoMovil): una cápsula flotante centrada abajo (`PanelIsla`), sin barra de fondo. En el teléfono
- * lleva la navegación; desde 1024 px, junto al menú lateral, los accesos rápidos que no caben en el
- * encabezado. Se compacta al bajar por el contenido (`.isla-compacta`: solo iconos) y vuelve a crecer
+ * Navegación del teléfono (PM, 3 dic 2026; tablero MarcoMovil): una cápsula flotante centrada abajo
+ * (`PanelIsla`), sin barra de fondo, solo bajo 1024 px (en escritorio manda el menú lateral). La isla
+ * dinámica de lo pendiente (`IslaDinamica`) va aparte, justo encima. Se compacta al bajar por el
+ * contenido (`.isla-compacta`: solo iconos) y vuelve a crecer
  * al subir, con el ratón encima (`PanelIsla`) o con el foco del teclado dentro (`:focus-visible`; un
  * toque en el teléfono deja el foco y el «hover» pegados, por eso no cuentan).
  *
  * - `--ax-isla-reserva`: alto que la isla le quita al fondo de la pantalla (68 px de isla + 12 px de
- *   aire + el área segura del iPhone; 72 px en escritorio). Vale 0 en el login y sin isla. No cambia al
+ *   aire + el área segura del iPhone). Vale 0 en escritorio, en el login y sin isla. No cambia al
  *   compactarse: el contenido no salta mientras se desplaza. Lo usan el contenedor del contenido
  *   (`.panel-cuerpo`, termina encima de la isla), la acción fija y los avisos emergentes (`app.config.ts`).
  * - `.panel-barra-accion`: la acción principal fija de una pantalla (`PanelBarraAccion`) es otra
@@ -1131,7 +1131,7 @@
     --ax-isla-reserva: 0px;
 }
 
-.isla-dinamica {
+.isla-capsula {
     position: fixed;
     left: 50%;
     bottom: calc(0.75rem + env(safe-area-inset-bottom));
@@ -1151,7 +1151,7 @@
     transition: padding 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.dark .isla-dinamica {
+.dark .isla-capsula {
     box-shadow:
         0 0 0 1px var(--ax-borde),
         0 18px 40px -12px rgb(0 0 0 / 0.6),
@@ -1175,13 +1175,6 @@
         opacity 0.18s ease;
 }
 
-/* Escritorio: pastillas de 40 px con icono y nombre; compacta, círculos con el icono. */
-.isla-acceso {
-    height: 2.5rem;
-    gap: 0.4375rem;
-    padding-inline: 0.875rem;
-}
-
 .isla-compacta:not(:has(:focus-visible)) {
     padding: 0.25rem;
 }
@@ -1189,13 +1182,6 @@
 .isla-compacta:not(:has(:focus-visible)) .isla-destino {
     width: 3rem;
     min-height: 2.75rem;
-    gap: 0;
-}
-
-.isla-compacta:not(:has(:focus-visible)) .isla-acceso:has(.isla-etiqueta) {
-    width: 2.5rem;
-    padding-inline: 0;
-    justify-content: center;
     gap: 0;
 }
 
@@ -1243,9 +1229,6 @@
         --ax-isla-reserva: calc(5rem + env(safe-area-inset-bottom));
     }
 
-    .isla-escritorio {
-        display: none;
-    }
 
     /*
      * El contenedor que se desplaza termina encima de la isla: nada queda debajo de ella y lo que
@@ -1357,7 +1340,7 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-    .isla-dinamica,
+    .isla-capsula,
     .capsula-encabezado,
     .panel-barra-accion {
         -webkit-backdrop-filter: none;
@@ -1366,36 +1349,22 @@
 }
 
 @media print {
-    .isla-dinamica,
+    .isla-capsula,
+    .isla-dinamica-region,
     .panel-barra-accion {
         display: none;
     }
 }
 
-/*
- * Escritorio (isla dinámica, PM 3 dic 2026): la isla de los accesos de más reserva su alto al final
- * del contenido, así la última fila se puede llevar encima de ella.
- */
+/* Escritorio (PM, 3 dic 2026). */
 @media (min-width: 1024px) {
-    :root:has(.isla-escritorio) {
-        --ax-isla-reserva: 4.5rem;
-    }
-
-    /* Centrada en el área del contenido (a la derecha del menú: 16 px de aire + su ancho), no en la ventana. */
+    /* Centro del área del contenido (a la derecha del menú: 16 px de aire + su ancho), para la isla dinámica. */
     :root {
         --ax-ancho-menu: calc(15.25rem + 1rem);
     }
 
     :root:has(#dashboard-sidebar-principal[data-collapsed="true"]) {
         --ax-ancho-menu: calc(4.75rem + 1rem);
-    }
-
-    .isla-escritorio {
-        left: calc(50% + var(--ax-ancho-menu) / 2);
-    }
-
-    :root:has(.isla-escritorio) .panel-cuerpo {
-        padding-bottom: calc(var(--ax-isla-reserva) + 1rem);
     }
 
     /*
@@ -1442,5 +1411,311 @@
 @media (max-width: 1023.98px) {
     .capsula-encabezado {
         display: contents;
+    }
+}
+
+/*
+ * Isla dinámica de lo pendiente (`IslaDinamica`, PM 3 dic 2026, tableros `IslaDinamica*`): una cápsula
+ * oscura (#0F172A, texto #F8FAFC) abajo y al centro del área del contenido; en el teléfono, justo
+ * encima de la navegación (y de la acción fija, si la hay). Igual en claro y en oscuro. Aparece solo
+ * con algo pendiente: mientras está, el contenido reserva su alto para que la última fila no quede
+ * debajo.
+ */
+:root:has(.isla-dinamica:not(.isla-dinamica-local)) .panel-cuerpo {
+    padding-bottom: calc(var(--ax-barra-accion, 0px) + 6rem);
+}
+
+.isla-dinamica {
+    --isla-fondo: #0f172a;
+    --isla-texto: #f8fafc;
+    position: fixed;
+    z-index: 40;
+    left: 50%;
+    bottom: calc(var(--ax-isla-reserva) + var(--ax-barra-accion, 0px) + 0.75rem);
+    translate: -50% 0;
+    max-width: calc(100% - 1.5rem);
+    color: var(--isla-texto);
+}
+
+.isla-contenido {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.375rem 0.375rem 0.375rem 1.125rem;
+    border-radius: 9999px;
+    background-color: var(--isla-fondo);
+    box-shadow:
+        0 12px 32px rgb(15 23 42 / 0.28),
+        0 0 0 1px rgb(255 255 255 / 0.06);
+    white-space: nowrap;
+}
+
+.isla-dinamica-ancha .isla-contenido {
+    min-width: min(25rem, calc(100vw - 1.5rem));
+    padding-inline: 1.375rem;
+    min-height: 3.25rem;
+}
+
+.isla-texto {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+/* Textos largos (el error de la API, el resultado de un proceso): hasta dos renglones. */
+.isla-texto-largo {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    line-height: 1.25rem;
+}
+
+.isla-texto-tenue {
+    color: #cbd5e1;
+    font-weight: 400;
+}
+
+.isla-punto {
+    width: 0.5rem;
+    height: 0.5rem;
+    flex: none;
+    border-radius: 9999px;
+}
+
+/* Proceso corriendo mientras otra cosa pide acción: un punto cian que late. */
+.isla-punto-proceso {
+    width: 0.625rem;
+    height: 0.625rem;
+    flex: none;
+    border-radius: 9999px;
+    background-color: #22d3ee;
+    box-shadow: 0 0 0 0 rgb(34 211 238 / 0.6);
+    animation: isla-late 1.6s ease-out infinite;
+}
+
+@keyframes isla-late {
+    to {
+        box-shadow: 0 0 0 8px rgb(34 211 238 / 0);
+    }
+}
+
+.isla-barra [data-slot='indicator'] {
+    background-color: #22d3ee;
+}
+
+.isla-barra [data-slot='base'] {
+    background-color: #334155;
+}
+
+/* Botones de la isla: 44 px en el teléfono, 36 px en escritorio; fuera de la capa, ganan a la variante. */
+.isla-boton {
+    height: 2.75rem;
+    flex: none;
+    justify-content: center;
+    padding-inline: 1.125rem;
+    border-radius: 9999px;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.isla-boton-circulo {
+    width: 2.75rem;
+    padding: 0;
+}
+
+.isla-boton-contorno,
+.isla-boton-contorno:hover {
+    background-color: transparent;
+    color: #e2e8f0;
+    box-shadow: inset 0 0 0 1px #334155;
+}
+
+.isla-boton-contorno:hover {
+    background-color: #1e293b;
+}
+
+.isla-boton-suave {
+    background-color: #1e293b;
+    color: #e2e8f0;
+}
+
+.isla-boton-suave:hover {
+    background-color: #334155;
+    color: #f8fafc;
+}
+
+.isla-boton-peligro,
+.isla-boton-peligro:hover {
+    color: #fca5a5;
+}
+
+.isla-boton-primario {
+    background-color: #6366f1;
+    color: #fff;
+}
+
+.isla-boton-primario:hover {
+    background-color: #4f46e5;
+}
+
+.isla-boton-exito {
+    background-color: #16a34a;
+    color: #fff;
+}
+
+.isla-boton-exito:hover {
+    background-color: #15803d;
+}
+
+/* Aviso al intentar salir con cambios, encima de la isla. */
+.isla-aviso-salir {
+    position: absolute;
+    bottom: calc(100% + 0.5rem);
+    left: 50%;
+    translate: -50% 0;
+    width: max-content;
+    max-width: calc(100vw - 1.5rem);
+    padding: 0.5rem 0.875rem;
+    border-radius: 0.75rem;
+    border: 1px solid #fcd34d;
+    background-color: #fffbeb;
+    color: #92400e;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    white-space: normal;
+    text-align: center;
+    box-shadow: 0 6px 18px rgb(15 23 42 / 0.08);
+}
+
+/* Entra con un resorte corto; con `prefers-reduced-motion` la regla global la deja sin animación. */
+.isla-entra-enter-active {
+    animation: isla-entra 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.isla-entra-leave-active {
+    transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.isla-entra-leave-to {
+    opacity: 0;
+    transform: translateY(12px);
+}
+
+@keyframes isla-entra {
+    from {
+        transform: translateY(24px) scale(0.92);
+        opacity: 0;
+    }
+
+    to {
+        transform: none;
+        opacity: 1;
+    }
+}
+
+.isla-sacude {
+    animation: isla-sacude 0.4s;
+}
+
+@keyframes isla-sacude {
+    0%,
+    100% {
+        transform: none;
+    }
+
+    20% {
+        transform: translateX(-10px);
+    }
+
+    40% {
+        transform: translateX(10px);
+    }
+
+    60% {
+        transform: translateX(-6px);
+    }
+
+    80% {
+        transform: translateX(6px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .isla-entra-enter-active,
+    .isla-sacude,
+    .isla-punto-proceso {
+        animation: none;
+    }
+}
+
+/* Dentro de una ventana o panel lateral: pegada al final del panel, centrada. */
+.isla-dinamica-region-local {
+    position: sticky;
+    bottom: 0.75rem;
+    z-index: 5;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.isla-dinamica-local {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    translate: none;
+    pointer-events: auto;
+}
+
+@media (max-width: 1023.98px) {
+    /* Teléfono: a lo ancho (16 px por lado), el texto ocupa lo que sobra y los botones a la derecha. */
+    .isla-dinamica:not(.isla-dinamica-local) {
+        left: 1rem;
+        right: 1rem;
+        translate: none;
+        max-width: none;
+    }
+
+    .isla-dinamica:not(.isla-dinamica-local) .isla-contenido {
+        min-width: 0;
+    }
+
+    .isla-dinamica:not(.isla-dinamica-local) .isla-texto {
+        flex: 1 1 auto;
+    }
+
+    .isla-dinamica .isla-contenido {
+        gap: 0.5rem;
+    }
+
+    .isla-dinamica .isla-aviso-salir {
+        max-width: calc(100vw - 2rem);
+    }
+}
+
+/* «Descartar» en el teléfono angosto: solo la ✕ (con su nombre para lectores), como en el tablero. */
+@media (max-width: 639.98px) {
+    .isla-boton-solo-icono-movil {
+        width: 2.75rem;
+        padding: 0;
+    }
+}
+
+@media (min-width: 1024px) {
+    .isla-dinamica:not(.isla-dinamica-local) {
+        left: calc(50% + var(--ax-ancho-menu) / 2);
+        bottom: 1.5rem;
+    }
+
+    .isla-boton {
+        height: 2.25rem;
+        padding-inline: 0.875rem;
+    }
+
+    .isla-boton-circulo {
+        width: 2.25rem;
+        padding: 0;
     }
 }

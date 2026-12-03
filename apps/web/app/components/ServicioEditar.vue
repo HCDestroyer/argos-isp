@@ -51,10 +51,14 @@ const servidores = shallowRef<ServidorPppoe[]>([])
 const redes = shallowRef<RedIpv4[]>([])
 const claveVisible = ref(false)
 
+/** Lo guardado, para contar los cambios de la isla y descartarlos. */
+const base = shallowRef<EntradaEdicionServicio>(entradaEdicionDesde(props.servicio))
+
 watch(abierto, async (valor) => {
     if (!valor) {
         return
     }
+    base.value = entradaEdicionDesde(props.servicio)
     Object.assign(estado, entradaEdicionDesde(props.servicio))
     problema.value = null
     claveVisible.value = false
@@ -227,29 +231,52 @@ const resumenRed = computed<ResumenConfirmacion[]>(() => [
     { etiqueta: 'Qué cambia', valor: Object.keys(pendienteRed.value ?? {}).flatMap(c => CAMPOS_RED[c as keyof CambiosServicio] ?? []).join(', ') },
 ])
 
+/** La confirmación del cambio de red espera aquí la respuesta para la isla. */
+let alConfirmarRed: ((resultado: ResultadoGuardarIsla) => void) | null = null
+
 async function guardarRed(): Promise<Resultado<null>> {
     const cambios = pendienteRed.value
-    if (cambios) {
-        await guardar(cambios)
-    }
+    const resolver = alConfirmarRed
+    alConfirmarRed = null
+    const resultado: ResultadoGuardarIsla = cambios ? await guardar(cambios) : { ok: false, mensaje: null }
+    resolver?.(resultado)
     return { ok: true, data: null }
 }
 
-function enviar(evento: FormSubmitEvent<SalidaEdicionServicio>) {
-    const cambios = cambiosServicio(evento.data, props.servicio)
+watch(confirmarRed, (abierta) => {
+    if (!abierta && alConfirmarRed) {
+        // Cerró la confirmación sin guardar: la isla vuelve a «N cambios sin guardar».
+        alConfirmarRed({ ok: false, mensaje: null })
+        alConfirmarRed = null
+    }
+})
+
+/** Enter en un campo guarda por la isla, como su botón. */
+function enviar(_evento: FormSubmitEvent<SalidaEdicionServicio>) {
+    void control.guardar()
+}
+
+async function guardarDesdeIsla(): Promise<ResultadoGuardarIsla> {
+    const datos = await formulario.value?.validate({ silent: true, transform: true, nested: true })
+    if (!datos) {
+        return { ok: false, mensaje: 'No se guardó: revisa los campos marcados' }
+    }
+    const cambios = cambiosServicio(datos as SalidaEdicionServicio, props.servicio)
     if (Object.keys(cambios).length === 1) {
         abierto.value = false
-        return
+        return { ok: false, mensaje: null }
     }
     if (Object.keys(cambios).some(c => c in CAMPOS_RED)) {
         pendienteRed.value = cambios
         confirmarRed.value = true
-        return
+        return new Promise((resolver) => {
+            alConfirmarRed = resolver
+        })
     }
-    void guardar(cambios)
+    return guardar(cambios)
 }
 
-async function guardar(cambios: CambiosServicio) {
+async function guardar(cambios: CambiosServicio): Promise<ResultadoGuardarIsla> {
     enviando.value = true
     problema.value = null
     const resultado = await useServicios().editar(props.servicio.id, cambios)
@@ -259,13 +286,13 @@ async function guardar(cambios: CambiosServicio) {
         emit('guardado', resultado.data)
         // Tipo de plan (A1): advertencias que no bloquean, ya guardado.
         avisarAdvertencias(toast, resultado.data.warnings, 'Servicio guardado con advertencias')
-        return
+        return { ok: true }
     }
     // 409 que no son de versión (IP, prefijo o usuario de otro servicio o de una sesión abierta): en su campo.
     const enCampo = conflictoEnCampo(resultado.problema)
     if (enCampo) {
         formulario.value?.setErrors([enCampo])
-        return
+        return { ok: false, mensaje: 'No se guardó: revisa los campos marcados' }
     }
     const errores = erroresDeFormulario(resultado.problema)
     if (errores.length) {
@@ -275,7 +302,22 @@ async function guardar(cambios: CambiosServicio) {
     if (!errores.length || errores.some(e => !e.name || !campos.has(e.name))) {
         problema.value = resultado.problema
     }
+    return { ok: false, mensaje: mensajeIsla(resultado.problema) }
 }
+
+function descartarCambios() {
+    Object.assign(estado, { ...base.value })
+    formulario.value?.clear()
+    problema.value = null
+}
+
+const control = useCambiosIsla({
+    cantidad: () => (abierto.value ? contarCambios(estado, base.value) : 0),
+    guardar: guardarDesdeIsla,
+    descartar: descartarCambios,
+    vigilar: () => estado,
+    local: true,
+})
 
 const recargando = ref(false)
 
@@ -289,13 +331,14 @@ async function recargar() {
         return
     }
     emit('guardado', resultado.data)
+    base.value = entradaEdicionDesde(resultado.data)
     Object.assign(estado, entradaEdicionDesde(resultado.data))
     problema.value = null
 }
 
 /** Falla de red o del servidor: se envía de nuevo lo mismo. */
 function reenviar() {
-    void formulario.value?.submit()
+    void control.guardar()
 }
 
 const accionProblema = computed(() => {
@@ -733,28 +776,9 @@ const accionProblema = computed(() => {
                     :reintentando="recargando || enviando"
                     data-prueba="editar-servicio-error"
                 />
+                <!-- Guardar y descartar: la isla dinámica, al final del panel. -->
+                <IslaDinamica :control="control" />
             </UForm>
-        </template>
-
-        <template #footer>
-            <div class="flex w-full justify-end gap-2">
-                <UButton
-                    label="Cancelar"
-                    :icon="ICONOS.cancelar"
-                    color="neutral"
-                    variant="ghost"
-                    :disabled="enviando"
-                    @click="abierto = false"
-                />
-                <UButton
-                    type="submit"
-                    form="form-editar-servicio"
-                    label="Guardar cambios"
-                    icon="i-lucide-save"
-                    :loading="enviando"
-                    data-prueba="guardar-servicio"
-                />
-            </div>
         </template>
     </USlideover>
     <ConfirmacionModal

@@ -113,23 +113,18 @@ compacta, › expande; `data-prueba="alternar-menu"`). No hay otro botón de ple
 En el teléfono y la tableta (< 1024 px) no hay menú lateral ni botón de menú: manda la **isla de
 navegación abajo** (abajo). El buscador Ctrl/Cmd+K encuentra todas las secciones permitidas.
 
-## Isla dinámica abajo (`PanelIsla`)
+## Teléfono: navegación abajo (`PanelIsla`)
 
-Aprobada por el PM el 3 dic 2026, como en Iris (tableros `MarcoMovil` e `IslaDinamica` en
-`.claude/diseno/tableros/`; antes `PanelIslaMovil`, una barra a lo ancho solo en el teléfono):
+Cápsula aprobada por el PM el 3 dic 2026 (tablero `MarcoMovil`; antes `PanelIslaMovil`, una barra a
+lo ancho). Solo bajo `lg`; desde 1024 px manda el menú lateral.
 
 - **Cápsula flotante centrada**, sin barra de fondo, a 12 px del borde y del área segura
   (`env(safe-area-inset-bottom)`), con el vidrio y la sombra del menú lateral.
 - **Se compacta al bajar** por el contenido (48 px; solo íconos, más baja) y **vuelve a crecer al
   subir** (12 px), al llegar arriba o al cambiar de pantalla (`useIslaCompacta`, que escucha el
   `scroll` de `.panel-cuerpo` en captura). Con el ratón encima o el foco del teclado dentro se ve
-  completa; un toque no cuenta (en el teléfono el «hover» y el foco quedan pegados). Con
-  `prefers-reduced-motion` cambia sin animación. `--ax-isla-reserva` no cambia al compactarse: el
-  contenido no salta.
-- **Escritorio (≥ 1024 px):** centrada en el área del contenido, junto al menú lateral, con los
-  accesos rápidos del 3.º al 6.º (Alt+3…6) y «Personalizar mis accesos». No repite la acción
-  principal (va junto al título de cada pantalla) ni los 2 primeros accesos (cápsula del
-  encabezado); sin accesos de más no aparece. Reserva 72 px al final del contenido.
+  completa; un toque no cuenta. Con `prefers-reduced-motion` cambia sin animación.
+  `--ax-isla-reserva` no cambia al compactarse: el contenido no salta.
 - **Teléfono:** cinco destinos de 64 × 56 px (48 × 44 compacta), ícono Lucide con texto corto debajo: **Inicio**, los **2 primeros
   accesos rápidos** del usuario (los mismos del encabezado de escritorio; Cobrar en verde), **Avisos**
   con su punto cian y **Más**. Todo según permisos (sin `comprobantes.ver` no hay Avisos). El activo va
@@ -139,7 +134,7 @@ Aprobada por el PM el 3 dic 2026, como en Iris (tableros `MarcoMovil` e `IslaDin
   áreas en acordeón con la de la página abierta, Ayuda y Ajustes abajo.
 - En el teléfono el encabezado lleva la marca a la izquierda y, a la derecha, caja, sistema y la
   cuenta; los accesos y los avisos se mudan a la isla.
-- `--ax-isla-reserva` (`main.css`) es el alto que la isla le quita a la pantalla (72 px en escritorio, 0 sin isla):
+- `--ax-isla-reserva` (`main.css`) es el alto que la isla le quita a la pantalla (0 en escritorio):
   el contenedor que se desplaza (`.panel-cuerpo`) termina encima de la isla, así que nada queda
   debajo; también lo usan las barras fijas (`PanelBarraAccion`) y los avisos emergentes (`toaster`
   en `app.config.ts`, que suben además el alto de la barra, `--ax-barra-accion`).
@@ -160,6 +155,32 @@ Aprobada por el PM el 3 dic 2026, como en Iris (tableros `MarcoMovil` e `IslaDin
   se pega al final del panel.
 - **Fechas:** `CampoFecha` (nunca `UInput type="date"`, que sale en «mm/dd/yyyy»): se escribe en
   dd/mm/aaaa con las barras solas y trae su calendario; recibe y devuelve `YYYY-MM-DD`.
+
+## Isla dinámica de lo pendiente (`IslaDinamica`, `useIsla`)
+
+Aprobada por el PM el 3 dic 2026 (tableros `IslaDinamica*`). Aparece **solo cuando hay algo
+pendiente** y desaparece cuando no; no es una barra de accesos.
+
+- Cápsula oscura (`#0F172A`, texto `#F8FAFC`, radio completo, sombra) abajo y al centro del área del
+  contenido; en el teléfono, a lo ancho (16 px por lado) justo encima de la navegación y de la
+  acción fija. Igual en claro y oscuro. Entra con un resorte corto (`isla-entra`); con
+  `prefers-reduced-motion`, sin animación. `role="status"` y `aria-live="polite"` en una región
+  que siempre existe. Botones de 36 px (escritorio) y 44 px (teléfono).
+- **Cambios** (`useCambiosIsla`; en un formulario de página `useCambiosFormulario`, que valida con el
+  `UForm`): «N cambios sin guardar · Descartar · Guardar» → «Guardando…» → «Guardado» (con
+  «Deshacer» 4 s si la pantalla da cómo deshacer; si no, 2 s) o el error de la API con
+  «Reintentar» (los cambios se conservan; al tocar un campo vuelve a «Guardar»). Salir con cambios
+  (`onBeforeRouteLeave`) no sale: la isla se sacude y dice «Tienes cambios sin guardar»; cerrar la
+  pestaña pide confirmar al navegador. En un panel lateral (`local: true`) la pinta el propio
+  formulario con `<IslaDinamica :control>` al final del panel.
+- **Selección** (`useSeleccionIsla`), **cobro** (`useCobroIsla`) y **proceso largo**
+  (`iniciarProcesoIsla`, vive en el módulo y sigue al cambiar de pantalla).
+- Dos cosas a la vez: cambios, luego selección, luego cobro; el proceso queda como un punto cian.
+- Convertidas: editar cliente (página y panel lateral, con «Deshacer»), editar servicio (panel),
+  roles (con «Deshacer»), Ajustes › Datos de la empresa, Contacto y pagos, Factura electrónica,
+  Cajas y efectivo y Reglas de cobro; selección en Cartera; cobro del teléfono; «Generar las del mes».
+  Pendientes: Ajustes › Corte, caídas y retiro (`portal-corte`, dos guardados y su confirmación de
+  red) y los formularios de alta, que siguen con su barra.
 
 ## Encabezado (`PanelPagina`)
 
@@ -221,7 +242,8 @@ rol; sin permiso, el acceso no aparece.
 | `ModalTitulo` | Título de modal con icono en pastilla por tipo (info, advertencia, peligro) |
 | `EstadoServicioBadge`, `EstadoPagoBadge`… | Estados con color + icono + texto |
 | `AvisosBoton` | Campana de la barra superior (en el teléfono, Avisos va en la isla) |
-| `PanelIsla` | Isla dinámica abajo: en el teléfono Inicio, 2 accesos, Avisos y «Más»; en escritorio, los accesos 3 a 6 |
+| `PanelIsla` | Navegación del teléfono: cápsula abajo con Inicio, 2 accesos, Avisos y «Más», que se compacta al bajar |
+| `IslaDinamica` | Isla dinámica de lo pendiente (`useIsla`): cambios sin guardar, guardando, guardado, error, selección, cobro y proceso largo |
 | `PanelBarraAccion` | Acción principal fija de una pantalla en el teléfono, encima de la isla (casi siempre por `#accion-principal` de `PanelPagina`) |
 | `CampoFecha` | Fecha en dd/mm/aaaa con calendario; valor `YYYY-MM-DD` para la API y zod |
 
