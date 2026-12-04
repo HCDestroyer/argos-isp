@@ -9,12 +9,25 @@
 import { definirRuta, type Ruta } from '#shared/rutas'
 import { lista, pagina } from '#shared/openapi/esquemas'
 import { exigirAlcance } from '#core/acl'
-import { NoEncontrado } from '#shared/errores'
+import { NoEncontrado, Prohibido } from '#shared/errores'
+import { esTokenIris } from '#integraciones/iris/atencion'
 import { empresasDeLaLista } from '#shared/empresa_activa'
 import * as v from '#network/red_acceso/validators'
-import { MovimientoPuntoAcceso, PuntoAcceso, TramoRouterPunto } from '#network/red_acceso/esquemas'
+import {
+    ClavePuntoAcceso,
+    DestinosPuntoAcceso,
+    MovimientoPuntoAcceso,
+    MovimientoPuntoAccesoResumen,
+    PuntoAcceso,
+    TramoRouterPunto,
+} from '#network/red_acceso/esquemas'
 import { listarPuntosAcceso, verPuntoAcceso, type PuntoAccesoVista } from '#network/red_acceso/puntos_acceso'
-import { historialRoutersPunto, verMovimiento } from '#network/red_acceso/movimientos'
+import {
+    destinosPunto,
+    historialRoutersPunto,
+    listarMovimientosPunto,
+    verMovimiento,
+} from '#network/red_acceso/movimientos'
 import { exigirVisible } from '#network/red_acceso/reglas'
 import CrearAntena from '#network/actions/crear_antena'
 import EditarAntena from '#network/actions/editar_antena'
@@ -22,6 +35,8 @@ import DesactivarAntena from '#network/actions/desactivar_antena'
 import ActivarAntena from '#network/actions/activar_antena'
 import EliminarAntena from '#network/actions/eliminar_antena'
 import MoverRouterPuntoAcceso from '#network/actions/mover_router_punto_acceso'
+import FijarClavePuntoAcceso from '#network/actions/fijar_clave_punto_acceso'
+import VerClavePuntoAcceso from '#network/actions/ver_clave_punto_acceso'
 import ReintentarMovimientoPuntoAcceso from '#network/actions/reintentar_movimiento_punto_acceso'
 import type { ContextoAccion } from '#shared/contexto'
 import type { Alcance } from '#core/acl'
@@ -79,6 +94,84 @@ const puntosAcceso: Ruta[] = [
         handler: async (ctx, { params }) => {
             const punto = await puntoVisible(ctx, Number(params.id))
             return historialRoutersPunto(punto.id)
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/puntos-acceso/:id/movimientos',
+        operacion: 'puntosAccesoMovimientos',
+        resumen: 'Movimientos del punto de acceso a otro router, el más reciente primero',
+        descripcion:
+            'Cada movimiento con sus cuentas (movidos, fallidos, pendientes, IP pública pendiente) y los nombres ' +
+            'de los routers y de quien lo pidió, sin la lista de servicios: el detalle es ' +
+            '`GET /puntos-acceso/movimientos/:id`. Paginado por cursor; `estado` filtra.',
+        etiqueta: ETIQUETA,
+        permiso: 'red_acceso.ver',
+        query: v.listarMovimientosPuntoValidator,
+        respuesta: {
+            status: 200,
+            descripcion: 'Página de movimientos',
+            esquema: pagina(MovimientoPuntoAccesoResumen),
+        },
+        handler: async (ctx, { params, query }) => {
+            const punto = await puntoVisible(ctx, Number(params.id))
+            return listarMovimientosPunto(punto.id, query)
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/puntos-acceso/:id/destinos',
+        operacion: 'puntosAccesoDestinos',
+        resumen: 'Routers a los que se puede mover el punto, con su contacto y sus IPv4 libres',
+        descripcion:
+            'Para el selector de «Mover a otro router» («en línea · N IP libres»): routers activos, sin el ' +
+            'actual, en el alcance y la empresa del usuario. `necesitan` y `cabe` siguen la misma regla que ' +
+            '`mover-router` (422 `rango_insuficiente`), pero solo orientan: la acción vuelve a comprobarlo.',
+        etiqueta: ETIQUETA,
+        permiso: 'red_acceso.ver',
+        query: v.destinosPuntoValidator,
+        respuesta: { status: 200, descripcion: 'Destinos', esquema: DestinosPuntoAcceso },
+        handler: async (ctx, { params, query }) => {
+            const punto = await puntoVisible(ctx, Number(params.id))
+            return destinosPunto(punto, ctx.alcance, empresasDeLaLista(ctx.empresa, query.empresas))
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/puntos-acceso/:id/fijar-clave',
+        operacion: 'puntosAccesoFijarClave',
+        resumen: 'Guardar o borrar la contraseña de gestión de una antena de la torre',
+        descripcion:
+            'Decisión del PM (4 dic 2026). Se guarda cifrada; la vista solo dice `antena.tiene_clave`. Queda ' +
+            'en `audit.cambios` como `***`. 422 `punto_sin_gestion` en un puerto PON; 409 `conflicto_version`. ' +
+            'El token de Iris recibe 403. La IP, el puerto y el usuario se editan con `PUT /antenas/:id`.',
+        etiqueta: ETIQUETA,
+        permiso: 'puntos_acceso.fijar_clave',
+        cuerpo: v.fijarClavePuntoValidator,
+        versionada: true,
+        respuesta: { status: 200, descripcion: 'Punto de acceso', esquema: PuntoAcceso },
+        handler: async (ctx, { cuerpo, params }) => {
+            if (esTokenIris(ctx)) throw new Prohibido('Iris no guarda claves de las antenas de la torre')
+            const punto = await puntoVisible(ctx, Number(params.id))
+            return new FijarClavePuntoAcceso().execute({ ...cuerpo, id: punto.id }, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/puntos-acceso/:id/ver-clave',
+        operacion: 'puntosAccesoVerClave',
+        resumen: 'Ver la contraseña de gestión de una antena de la torre (cada lectura queda auditada)',
+        descripcion:
+            'Decisión del PM (4 dic 2026): depende del permiso `puntos_acceso.ver_clave` (de fábrica admin y ' +
+            'técnico; se puede dar a otros roles). Cada lectura queda en la auditoría (quién, cuándo, de qué ' +
+            'antena), nunca la clave. 422 `punto_sin_gestion` en un puerto PON. El token de Iris recibe 403.',
+        etiqueta: ETIQUETA,
+        permiso: 'puntos_acceso.ver_clave',
+        respuesta: { status: 200, descripcion: 'Datos de gestión con la clave', esquema: ClavePuntoAcceso },
+        handler: async (ctx, { params }) => {
+            if (esTokenIris(ctx)) throw new Prohibido('Iris no lee claves de las antenas de la torre')
+            const punto = await puntoVisible(ctx, Number(params.id))
+            return new VerClavePuntoAcceso().execute({ id: punto.id }, ctx.contextoAccion())
         },
     }),
     definirRuta({
@@ -177,7 +270,7 @@ const puntosAcceso: Ruta[] = [
         resumen: 'Registrar una antena (AP o sector) con su rango opcional',
         descripcion:
             '409 `punto_duplicado` (nombre en el router), `red_de_otro_punto` o `externo_duplicado`; 422 si una ' +
-            'red del rango no es del router. Nunca se guardan credenciales del equipo.',
+            'red del rango no es del router. La contraseña de gestión se fija aparte (`fijar-clave`).',
         etiqueta: ETIQUETA,
         permiso: 'antenas.crear',
         cuerpo: v.crearAntenaValidator,

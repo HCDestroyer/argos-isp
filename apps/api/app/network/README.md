@@ -92,7 +92,7 @@ Pedido del PM (5 nov): un servidor PPPoE por VLAN, una o dos VLAN por puerto PON
 
 Decisiones del PM y del líder (3 dic 2026): la antena es el gemelo inalámbrico del puerto PON, con **un solo mecanismo** para los dos.
 
-- **Tablas:** `network.puntos_acceso` (la de los puertos PON renombrada, con `tipo` `pon` | `antena`, `router_id`, `nombre`, `empresa_id`, `zona_id`, `activo`, `origen`, `id_externo`) y `network.puntos_acceso_antena` (1:1: tipo, marca, modelo, IP de gestión, frecuencia, canal, SSID, coordenadas, azimut, altura; nunca credenciales). `network.olt_puertos_pon` queda como **vista actualizable** (solo `tipo = 'pon'`), así el código de SmartOLT sigue igual.
+- **Tablas:** `network.puntos_acceso` (la de los puertos PON renombrada, con `tipo` `pon` | `antena`, `router_id`, `nombre`, `empresa_id`, `zona_id`, `activo`, `origen`, `id_externo`) y `network.puntos_acceso_antena` (1:1: tipo, marca, modelo, IP de gestión, frecuencia, canal, SSID, coordenadas, azimut, altura, puerto y usuario de gestión y la contraseña cifrada; la vista solo dice `tiene_clave`). `network.olt_puertos_pon` queda como **vista actualizable** (solo `tipo = 'pon'`), así el código de SmartOLT sigue igual.
 - **Comunes a los dos tipos:**
   - `vlans.puerto_pon_id` (la VLAN cuelga de un PON o de una antena; en la API, `punto_acceso_id`);
   - `redes_ipv4.punto_acceso_id` (el **rango**: la red queda reservada para el punto);
@@ -109,6 +109,10 @@ Decisiones del PM y del líder (3 dic 2026): la antena es el gemelo inalámbrico
   - no consume eventos.
 - **Dueño del dato:** con `origen` en `ORIGENES_DUENOS` (hoy vacía), el punto es de solo lectura en Argos (409 `punto_de_sistema_externo`). Lo escribe solo su sincronización.
 - Rutas en `start/routes/puntos_acceso.ts`. Para ver: `red_acceso.ver`.
+- **Movimientos del punto** (`listarMovimientosPunto`, `GET /puntos-acceso/:id/movimientos`): los movimientos del punto, el más reciente primero, con sus cuentas y los nombres de los routers y de quien lo pidió; desde el historial de la antena se llega a uno viejo (tableros `Pend1203AntenaMovimiento`).
+- **Para las pantallas** (`Pend1203*`): el detalle del movimiento lleva por servicio `codigo`, `cliente_nombre`, `ipv4_anterior` e `ipv4_nueva` (columnas de `puntos_acceso_movimientos_servicios`: la anterior al crear el movimiento, la nueva en `puntos_acceso.mover_servicio`); el historial, `movido_por_nombre`; el punto, `servicios_ip_publica`; y `GET /puntos-acceso/:id/destinos` (`destinosPunto`) da el selector de «Mover» con `en_linea` e IPv4 libres de cada router.
+- **Clave de gestión de la antena** (decisión del PM, 4 dic 2026): `puntos_acceso_antena.puerto_gestion`, `usuario_gestion` y `contrasena_gestion` (cifrada `v1`, como `routers.api_password`). La vista solo dice `antena.tiene_clave`. `puntos_acceso.fijar_clave` (`POST /puntos-acceso/:id/fijar-clave`, con `version`; diff `***` y `red_acceso.cambiada` con `contrasena_gestion`) y `puntos_acceso.ver_clave` (`POST /puntos-acceso/:id/ver-clave`; cada lectura en `audit.acciones`, nunca la clave). De fábrica admin y técnico; el token de Iris recibe 403; un PON, 422 `punto_sin_gestion`.
+- **IP pública pendiente** (respuesta 11 del PM): contador por router en `GET /servicios/ip-publica-pendiente/resumen` y la lista en `GET /servicios?ip_publica_pendiente=true` (Red › Direcciones IP; `core/consultas/servicios.ts`).
 
 ## Modo de velocidad único por router (`contratos/control-velocidad.md` §11)
 
