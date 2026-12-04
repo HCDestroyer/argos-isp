@@ -1,0 +1,200 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from '@japa/runner'
+import db from '@adonisjs/lucid/services/db'
+import { BaseConDatos, EntornoProduccion, cargarOperacionDemo } from '#operacion/demo/operacion'
+import { afirmarLibro } from '#tests/contabilidad/verificar_libro'
+import { soloEmpresaPrincipal } from '#tests/ayudas'
+
+/**
+ * `demo:operacion` en tamaño mínimo (30 clientes, 6 meses): todo por las acciones, con el libro
+ * cuadrado, servicios con empresa y estados coherentes, facturas de 6 periodos y auditoría.
+ * Corre aislada (`aislar`: empresa propia, nombres, ids externos y redes libres de esta corrida, crons
+ * acotados) y al final deja activa solo la empresa principal, como las demás pruebas de multiempresa, para no tocar la
+ * empresa principal que usan las demás suites.
+ */
+test.group('operacion · demo:operacion', () => {
+    test('carga una operación pequeña por las acciones y la deja cuadrada', async ({ assert }) => {
+        const dir = await mkdtemp(join(tmpdir(), 'demo-operacion-'))
+        // etiqueta única: nombres, ids externos y redes propios de esta corrida (la base es compartida)
+        const etiqueta = `p${Date.now().toString(36)}`
+        const antesAuditoria = Number(
+            ((await db.from('audit.acciones').max('id as n').first()) as { n: string | null }).n ?? 0,
+        )
+        try {
+            const resumen = await cargarOperacionDemo({
+                clientes: 30,
+                empresas: 1,
+                semilla: 4242,
+                meses: 6,
+                concurrencia: 4,
+                forzar: true,
+                reanudar: false,
+                enviar: false,
+                aislar: etiqueta,
+                archivoAvance: join(dir, 'avance.json'),
+            })
+            const empresa = (await db
+                .from('core.empresas')
+                .where('nombre_comercial', `Conecta Altiplano · ${etiqueta}`)
+                .select('id')
+                .firstOrFail()) as { id: number }
+            const empresaId = Number(empresa.id)
+
+            // el reloj real volvió
+            assert.isAtMost(
+                Math.abs(new Date().getTime() - performance.timeOrigin - performance.now()),
+                60_000,
+            )
+
+            // libro: cada asiento cuadra y los invariantes del auditor se cumplen
+            assert.isNotEmpty(resumen.libro)
+            for (const l of resumen.libro) {
+                assert.equal(l.debe, l.haber, `empresa ${l.empresa_id}`)
+                assert.equal(l.descuadrados, 0)
+            }
+            await afirmarLibro(assert, empresaId)
+
+            // servicios de la demo: todos con empresa y en un estado del ciclo de vida
+            const servicios = (await db
+                .from('core.ids_externos as x')
+                .join('core.servicios as s', 's.id', 'x.entidad_id')
+                .where({ 'x.sistema': `demo_${etiqueta}`, 'x.entidad_tipo': 'servicio' })
+                .select('s.id', 's.empresa_id', 's.estado')) as Array<{
+                id: number
+                empresa_id: number | null
+                estado: string
+            }>
+            assert.isAbove(servicios.length, 25)
+            for (const s of servicios) {
+                assert.equal(Number(s.empresa_id), Number(empresaId), `servicio ${s.id}`)
+                assert.include(
+                    ['pendiente_instalacion', 'activo', 'limitado', 'suspendido', 'retirado'],
+                    s.estado,
+                )
+            }
+            const ids = servicios.map((s) => Number(s.id))
+            // un pendiente de instalación no factura; un retirado tiene su retiro
+            const pendientesFacturados = await db
+                .from('billing.facturas')
+                .whereIn(
+                    'servicio_id',
+                    servicios.filter((s) => s.estado === 'pendiente_instalacion').map((s) => Number(s.id)),
+                )
+                .count('* as n')
+                .first()
+            assert.equal(Number(pendientesFacturados.n), 0)
+            for (const s of servicios.filter((x) => x.estado === 'retirado')) {
+                assert.isNotNull(await db.from('core.servicios_retiros').where('servicio_id', s.id).first())
+            }
+            // un servicio limitado o suspendido debe algo vencido
+            for (const s of servicios.filter((x) => x.estado === 'limitado' || x.estado === 'suspendido')) {
+                const vencidas = await db
+                    .from('billing.facturas')
+                    .where('servicio_id', s.id)
+                    .where('estado', 'vencida')
+                    .count('* as n')
+                    .first()
+                assert.isAbove(Number(vencidas.n), 0, `servicio ${s.id} ${s.estado} sin facturas vencidas`)
+            }
+
+            // facturas de 6 periodos (meses) y cobros
+            const meses = (await db
+                .from('billing.facturas')
+                .whereIn('servicio_id', ids)
+                .select(db.raw(`count(DISTINCT to_char(periodo, 'YYYY-MM'))::int as n`))
+                .first()) as { n: number }
+            assert.equal(meses.n, 6)
+            assert.deepEqual(Object.keys(resumen.facturas_por_periodo).length, 6)
+            const pagos = await db
+                .from('billing.pagos')
+                .where('empresa_id', empresaId)
+                .count('* as n')
+                .first()
+            assert.isAbove(Number(pagos.n), 50)
+            const turnos = await db
+                .from('ledger.cajas_turnos as t')
+                .join('ledger.cajas as c', 'c.id', 't.caja_id')
+                .where('c.empresa_id', empresaId)
+                .whereNotNull('t.cerrado_en')
+                .count('* as n')
+                .first()
+            assert.isAbove(Number(turnos.n), 10)
+
+            // auditoría de las acciones de la demo
+            const auditadas = (await db
+                .from('audit.acciones')
+                .where('id', '>', antesAuditoria)
+                .where('request_id', 'like', 'demo-operacion-%')
+                .where('resultado', 'ok')
+                .groupBy('accion')
+                .select('accion', db.raw('count(*)::int as n'))) as Array<{ accion: string; n: number }>
+            const porAccion = Object.fromEntries(auditadas.map((a) => [a.accion, a.n]))
+            for (const accion of [
+                'clientes.crear',
+                'servicios.crear',
+                'facturas.emitir',
+                'pagos.registrar',
+                'cajas.abrir',
+                'cajas.cerrar',
+                'routers.crear',
+                'planes.crear',
+            ]) {
+                assert.isAbove(porAccion[accion] ?? 0, 0, `sin auditoría de ${accion}`)
+            }
+            // los cambios de estado salieron por el outbox
+            const eventos = await db
+                .from('audit.outbox')
+                .where('evento', 'factura.emitida')
+                .whereRaw(`(payload->>'empresa_id')::bigint = ?`, [empresaId])
+                .count('* as n')
+                .first()
+            assert.isAbove(Number(eventos.n), 0)
+
+            // sobre una base con datos se niega sin --forzar
+            await assert.rejects(
+                () =>
+                    cargarOperacionDemo({
+                        clientes: 30,
+                        empresas: 1,
+                        semilla: 4242,
+                        meses: 6,
+                        concurrencia: 1,
+                        forzar: false,
+                        reanudar: false,
+                        enviar: false,
+                        archivoAvance: join(dir, 'otro.json'),
+                    }),
+                BaseConDatos,
+            )
+        } finally {
+            // como las demás pruebas de multiempresa: la empresa de la demo no queda activa
+            await soloEmpresaPrincipal()
+            await rm(dir, { recursive: true, force: true })
+        }
+    }).timeout(600_000)
+
+    test('nunca corre con NODE_ENV=production', async ({ assert }) => {
+        const antes = process.env.NODE_ENV
+        process.env.NODE_ENV = 'production'
+        try {
+            await assert.rejects(
+                () =>
+                    cargarOperacionDemo({
+                        clientes: 5,
+                        empresas: 1,
+                        semilla: 1,
+                        meses: 2,
+                        concurrencia: 1,
+                        forzar: true,
+                        reanudar: false,
+                        enviar: false,
+                    }),
+                EntornoProduccion,
+            )
+        } finally {
+            process.env.NODE_ENV = antes
+        }
+    })
+})
