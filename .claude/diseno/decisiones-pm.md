@@ -501,7 +501,7 @@ Texto del PM: «aprobado». Las 11 preguntas quedan como se recomendaron y los t
 ### API
 
 - «Aprovisionar la ONU…» usa `POST /servicios/:id/aprovisionar` y `GET /aprovisionamientos/:id` (`servicios.aprovisionar`), que hoy solo acepta servicios pendientes de instalación (409 `servicio_no_pendiente`).
-- ◆ A6: volver a aprovisionar (cambiar la ONU o repetir la autorización) y desaprovisionar (quitar la ONU de SmartOLT con motivo) no existen. Mientras tanto, la pantalla los muestra con el error de la API y «Reintentar».
+- Volver a aprovisionar: `POST /servicios/:id/equipo/reaprovisionar` `{ serie?, motivo? }` (`servicios.reaprovisionar_equipo`); con la misma serie ya autorizada, 409 `equipo_ya_autorizado` sugiere «Volver a aplicar configuración». Desaprovisionar: `POST /servicios/:id/equipo/desaprovisionar` `{ confirmar, motivo }` (`servicios.desaprovisionar_equipo`), nivel 2. Si el comodato no coincide con la ONU (`comodato.coincide: false`), después se ofrece «Cambiar el equipo en comodato…» (API de A6, `caa9af61`).
 
 ### Pregunta para el PM
 
@@ -511,3 +511,22 @@ Texto del PM: «aprobado». Las 11 preguntas quedan como se recomendaron y los t
 
 - Texto del PM: «no es perderlo, es integrarlo de una buena manera!» y, al ver `Pend1203EquipoGestion` sin los controles de diseño: «hazlo!». **Aprobado:** pestañas Estado y Configuración en la misma tarjeta, comodato en la tira y aprovisionar, volver a aprovisionar, desaprovisionar y cambiar el equipo en «Más acciones». A6 construye volver a aprovisionar y desaprovisionar para un servicio instalado.
 - Pregunta nueva del PM: «el tx, rx, niveles de catv? usuarios conectados etc? es por servicio?». Sí, todo es por servicio (su ONU). Se pide a A6 la lectura de niveles ópticos (recepción en la ONU y en la OLT, transmisión, temperatura) y el nivel de CATV si SmartOLT lo da, y a A4 dibujar la sección «Señal» en la pestaña Estado. Los usuarios conectados ya están en «Ver equipos conectados».
+
+## Señal de la ONU en la tarjeta Equipo (pendiente de aprobación, 4 dic 2026)
+
+**Estado: pendiente de aprobación.** Pregunta del PM: «el tx, rx, niveles de catv? usuarios conectados etc?». Todo es por servicio.
+
+- Tableros: `Pend1203EquipoGestion` y `Pend1203EquipoGestionMovil`, pestaña Estado, sección **Señal** (estado `sn` = `guardada` | `vivo` | `aviso`, claro y oscuro). Capturas: `capturas/pendientes-1203/equipo-gestion-senal-*` y `equipo-gestion-movil-senal-*`.
+- Datos: `DiagnosticoTr069.senal` (A6, `caa9af61`). Sin lectura en vivo solo vienen la recepción en la ONU y en la OLT; con «Leer ahora» (`vivo=true`, una vez por minuto) suman transmisión, temperatura y CATV óptico. Lo que no viene se ve «—» con «Solo en vivo», nunca inventado.
+- Arriba a la derecha, «Guardada por SmartOLT · hace …» o «En vivo · hace …» y el «?»: el nivel de RF de CATV (dBmV) **no se muestra**, porque SmartOLT no lo da por la API; el «?» lo explica. Si no se pudo leer en vivo, la alerta con el `aviso`.
+- Cada nivel lleva su estado con ícono, texto y color. Umbrales GPON clase B+ (orientan; la calidad de SmartOLT sigue en la tira):
+  - recepción en la ONU (1490 nm): buena de −8 a −25 dBm; débil de −25 a −27; crítica bajo −27 o sobre −8 (saturada);
+  - recepción en la OLT (1310 nm): buena de −8 a −27 dBm; débil de −27 a −29; crítica bajo −29 o sobre −8;
+  - transmisión de la ONU: normal de +0.5 a +5 dBm; fuera de rango (ámbar) fuera de eso;
+  - temperatura: normal hasta 60 °C; alta de 60 a 70 (ámbar); crítica sobre 70;
+  - CATV óptico: bueno de −8 a +2 dBm; bajo de −10 a −8 o alto sobre +2 (ámbar); crítico bajo −10.
+- Junto a la señal, «Equipos conectados» con su cuenta (la de la última lectura, una por minuto) y «Ver»; la sección suelta de equipos conectados desaparece.
+
+### Pregunta para el PM
+
+1. **¿La sección Señal con esos umbrales, sin el RF de CATV y con «Equipos conectados» junto a ella?** Recomendación: sí.
