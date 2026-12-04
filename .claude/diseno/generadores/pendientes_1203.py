@@ -938,8 +938,8 @@ def filas_fibra(k):
         editable = (k == 'perso') or not fijo
         err = k == 'perso' and i == 0
         out += T('<div class="tr" style="grid-template-columns:<<c>>;align-items:start"><div style="min-width:0"><b><<a>></b><<b>></div><div><<mn>><<em>></div><div><<mx>></div><div><<av>></div><span class="m2" style="font-size:12px;line-height:1.4"><<f>></span></div>',
-                 c=CL, a=a, b=(T('<div class="m2" style="font-size:12px"><<x>></div>', x=b) if b else ''), mn=celda(mn, editable, err),
-                 em=(T('<div class="erm" style="display:{{er.e422.v}}"><i:alerta:12>Debe ser menor que el máximo (422).</div>') if err else ''), mx=celda(mx, editable), av=celda(av, editable), f=f)
+                 c=CL, a=a, b=(T('<div class="m2" style="font-size:12px"><<x>></div>', x=b) if b else ''), mn=(T('<span style="display:{{er.e422.n}}"><<x>></span><span style="display:{{er.e422.v}}"><<y>></span>', x=celda(mn, editable), y=celda('−5 dBm', True, True)) if err else celda(mn, editable)),
+                 em=(T('<div class="erm" style="display:{{er.e422.v}}"><i:alerta:12>Debe ser menor que «Saturada sobre» (−8 dBm).</div>') if err else ''), mx=celda(mx, editable), av=celda(av, editable), f=f)
     return out
 
 
@@ -953,8 +953,8 @@ tab_fibra = T('''<div style="display:{{t.fibra.v}};flex-direction:column;flex:1;
  </div>
  <div class="lh" style="grid-template-columns:<<c>>;padding:9px 18px;margin-top:14px"><span>Nivel</span><span>Mal bajo</span><span>Saturada sobre</span><span>Aviso</span><span>Fuente</span></div>
  <div class="sc" style="flex:1">
-  <div style="display:{{pf.bplus.v}}"><<b>></div><div style="display:{{pf.cplus.v}}"><<cc>></div><div style="display:{{pf.perso.v}}"><<p>></div>
-  <div class="m2" style="font-size:12.5px;padding:12px 18px;display:flex;gap:6px;line-height:1.5"><i:info:14>Recepción: bajo el mínimo es <b>mal</b>; entre el mínimo y el mínimo más el margen, <b>aviso</b>; sobre el máximo, <b>saturada</b>. Transmisión fuera de rango, aviso. El margen de aviso de 2 dB es de Argos, no del estándar. Con un perfil estándar solo se editan la temperatura y el CATV.</div>
+  <div style="display:{{pf.bplus.v}};flex-direction:column"><<b>></div><div style="display:{{pf.cplus.v}};flex-direction:column"><<cc>></div><div style="display:{{pf.perso.v}};flex-direction:column"><<p>></div>
+  <div class="m2" style="font-size:12.5px;padding:12px 18px;display:flex;gap:6px;line-height:1.5"><i:info:14><span>Recepción: bajo el mínimo es <b>mal</b>; entre el mínimo y el mínimo más el margen, <b>aviso</b>; sobre el máximo, <b>saturada</b>. Transmisión fuera de rango, aviso. El margen de aviso de 2 dB es de Argos, no del estándar. Con un perfil estándar solo se editan la temperatura y el CATV.</span></div>
  </div>
 </div>''', c=CL, a409=alerta('er', 'alerta', 'No se guardó: otro usuario cambió los límites (409).', 'Vuelve a cargarlos y repite el cambio.', '<button class="btn o sm" style="flex:0 0 auto"><i:refresh:13>Recargar</button>'),
                perf=perf_f, b=filas_fibra('bplus'), cc=filas_fibra('cplus'), p=filas_fibra('perso'))
@@ -993,8 +993,8 @@ tablero('Pend1203LimitesSenal.dc.html', 'Límites de señal (pendiente de aproba
 # teléfono
 ml_top = mtop('Límites de señal', 'Ajustes · SmartOLT', LUNA)
 ml_rows = ''.join(T('<div class="ml"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1"><<a>></b><<x>></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;font-size:12px"><div><span class="m2">Mal bajo</span><div><<mn>></div></div><div><span class="m2">Saturada sobre</span><div><<mx>></div></div><div><span class="m2">Aviso</span><div><<av>></div></div></div><span class="m2" style="font-size:11.5px"><<f>></span></div>',
-                    a=a, x='', mn=T('<span style="display:{{pf.perso.n}}"><<v>></span><span style="display:{{pf.perso.v}}"><<w>></span>', v=celda(mn, not fijo), w=celda(mn, True)), mx=T('<span style="display:{{pf.perso.n}}"><<v>></span><span style="display:{{pf.perso.v}}"><<w>></span>', v=celda(mx, not fijo), w=celda(mx, True)),
-                    av=celda(av, False), f=f) for a, b, mn, mx, av, f, fijo in FIBRA['bplus'])
+                    a=a, x='', mn=T('<span style="display:{{pf.perso.n}}"><<v>></span><span style="display:{{pf.perso.v}}"><<w>></span>', v=celda(mn, not fijo), w=celda(mnp, True)), mx=T('<span style="display:{{pf.perso.n}}"><<v>></span><span style="display:{{pf.perso.v}}"><<w>></span>', v=celda(mx, not fijo), w=celda(mx, True)),
+                    av=T('<span style="display:{{pf.perso.n}}"><<v>></span><span style="display:{{pf.perso.v}}"><<w>></span>', v=celda(av, not fijo), w=celda(av, True)), f=f) for (a, b, mn, mx, av, f, fijo), (_a, _b, mnp, _c, _d, _e, _f) in zip(FIBRA['bplus'], FIBRA['perso']))
 ml_body = T('''<div class="segb" style="display:flex"><button class="ts on" style="flex:1;justify-content:center"><i:pon:14>Fibra</button><button class="ts" style="flex:1;justify-content:center"><i:antena:14>Antenas</button></div>
 <div style="display:flex;align-items:center;gap:8px;padding:0 4px"><span class="m2" style="font-size:12.5px">Origen:</span><span style="display:{{pf.perso.n}}"><<o1>></span><span style="display:{{pf.perso.v}}"><<o2>></span></div>
 <div class="orig {{pf.bplus.cls}}" style="padding:10px 12px"><span class="rd"></span><div><b style="font-size:13.5px">Estándar B+ <span class="b ok" style="margin-left:4px">De fábrica</span></b></div></div>

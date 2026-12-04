@@ -543,6 +543,21 @@ Texto del PM: «los limites pueden ser configurables, ademas como base es segun 
     - `inalambrico`: señal del cliente (RSSI), SNR y calidad del enlace (CCQ), con valores de fábrica de uso común y editables.
   El servidor elige la tecnología por el punto de acceso del servicio (puerto PON o antena). La señal de las antenas todavía no se lee: modelo y pantallas preparados, todo en null con el aviso «Sin fuente de lectura para esta antena». La fuente se decide cuando el PM diga qué marcas usa.
 
+### Pantalla «Límites de señal» (pendiente de aprobación, 4 dic 2026)
+
+Tableros `Pend1203LimitesSenal` y `Pend1203LimitesSenalMovil` (claro y oscuro). Ruta: Ajustes › Integraciones › SmartOLT › Límites de señal. Capturas `capturas/pendientes-1203/limites-*`.
+
+- Pestañas **Fibra** y **Antenas**, y arriba a la derecha el **origen**: «De fábrica», «Global» o «De la empresa · versión N».
+- **Fibra:** perfil «Estándar B+ (de fábrica)», «Estándar C+» o «Personalizado». Cada nivel muestra mal bajo, saturada sobre, margen de aviso y su **fuente** (ITU-T G.984.2 o «De Argos (aprobado por el PM)» en temperatura y CATV). Con B+ o C+ los valores del estándar se ven con candado; temperatura y CATV siguen editables (contrato §10.14). Con «Personalizado» se edita todo y la fuente dice «Personalizado (base: …)».
+- **Antenas:** aviso «Las antenas todavía no tienen lectura», perfil «Estándar (guías de fabricantes)» o «Personalizado»; RSSI, SNR y CCQ con bien desde / mal bajo y la fuente (guías de Ubiquiti airMAX y MikroTik Wireless).
+- Los cambios se guardan con la isla («2 cambios sin guardar»). **Restablecer al estándar** pide confirmación de nivel 1. Un 409 por versión muestra «No se guardó: otro usuario cambió los límites» con «Recargar»; un 422 marca el campo con su mensaje.
+- Cambiar y restablecer: solo admin (`limites_senal.cambiar`, `limites_senal.restablecer`). Ver: `servicios.ver_equipo`.
+- En la tarjeta Equipo, el «?» de Señal termina con «Límites: Estándar B+ (de fábrica) · Cambiar» (el enlace solo con permiso). En un servicio inalámbrico la sección Señal lista RSSI, SNR, CCQ y piso de ruido en «—» con el aviso «Sin fuente de lectura para esta antena».
+
+### Pregunta para el PM
+
+1. **¿La pantalla «Límites de señal» así?** Recomendación: sí.
+
 ### Claves de los equipos del cliente (aprobado por el PM el 4 dic 2026)
 
 Texto del PM: «la clave se puede guardar, ejemplo el tecnico le deja una contraseña diferente y en la instalacion, ademas no tomas en cuenta que el servicio del cliente lleva 2 cosas 1 antena y la otra 1 router»; a las preguntas: «1. en base a permisos» y «2. si las puede anotar».
