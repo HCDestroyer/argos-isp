@@ -516,6 +516,8 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'puntos_acceso.mover_servicio': 'Servicio pasado al router nuevo de su antena o puerto PON',
     'puntos_acceso.cerrar_movimiento': 'Movimiento de antena o puerto PON terminado',
     'puntos_acceso.reintentar_movimiento': 'Movimiento de antena o puerto PON reintentado',
+    'puntos_acceso.fijar_clave': 'Clave de gestión de la antena anotada',
+    'puntos_acceso.ver_clave': 'Clave de gestión de la antena vista',
     'vlans.crear': 'VLAN creada en el router',
     'vlans.editar': 'VLAN editada',
     'vlans.eliminar': 'VLAN eliminada',
