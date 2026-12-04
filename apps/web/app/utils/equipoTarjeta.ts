@@ -207,3 +207,98 @@ export function limiteWifi(problema: Problem): string | null {
     }
     return 'SmartOLT no acepta más cambios de Wi-Fi en esta ONU por ahora. Intenta más tarde.'
 }
+
+/* ---------------------------------------------------------------- señal (pendiente de aprobación, 4 dic 2026) */
+
+/** Sin `catv_rf_dbmv`: openapi-fetch lo descarta (tipo `null` en el contrato) y nunca se muestra. */
+type Senal = Omit<NonNullable<Diagnostico['senal']>, 'catv_rf_dbmv'>
+
+export interface NivelSenal {
+    clave: 'rx_onu' | 'rx_olt' | 'tx' | 'temperatura' | 'catv'
+    etiqueta: string
+    detalle: string | null
+    /** «−21.4 dBm» o «—» si no vino. */
+    valor: string
+    estado: Chip
+}
+
+const SOLO_VIVO: Chip = { label: 'Solo en vivo', color: 'neutral', icon: 'i-lucide-clock' }
+const SIN_DATO: Chip = { label: 'Sin dato', color: 'neutral', icon: 'i-lucide-minus' }
+const bueno = (label = 'Buena'): Chip => ({ label, color: 'success', icon: 'i-lucide-check' })
+const debil = (label = 'Débil'): Chip => ({ label, color: 'warning', icon: 'i-lucide-triangle-alert' })
+const critico = (label = 'Crítica'): Chip => ({ label, color: 'error', icon: 'i-lucide-x' })
+
+/**
+ * Umbrales GPON clase B+ (tablero `Pend1203EquipoGestion`, sección Señal). Orientan: la calidad de
+ * SmartOLT sigue en la tira.
+ */
+export function estadoRxOnu(dbm: number): Chip {
+    if (dbm > -8) {
+        return critico('Saturada')
+    }
+    if (dbm >= -25) {
+        return bueno()
+    }
+    return dbm >= -27 ? debil() : critico()
+}
+
+export function estadoRxOlt(dbm: number): Chip {
+    if (dbm > -8) {
+        return critico('Saturada')
+    }
+    if (dbm >= -27) {
+        return bueno()
+    }
+    return dbm >= -29 ? debil() : critico()
+}
+
+export function estadoTx(dbm: number): Chip {
+    return dbm >= 0.5 && dbm <= 5 ? bueno('Normal') : debil('Fuera de rango')
+}
+
+export function estadoTemperatura(c: number): Chip {
+    if (c <= 60) {
+        return bueno('Normal')
+    }
+    return c <= 70 ? debil('Alta') : critico('Crítica')
+}
+
+export function estadoCatv(dbm: number): Chip {
+    if (dbm < -10) {
+        return critico('Crítico')
+    }
+    if (dbm < -8) {
+        return debil('Bajo')
+    }
+    return dbm > 2 ? debil('Alto') : bueno('Bueno')
+}
+
+function dbm(valor: number): string {
+    const texto = valor.toLocaleString('es-GT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+    return `${valor > 0 ? '+' : ''}${texto.replace('-', '−')} dBm`
+}
+
+/**
+ * Los niveles de la sección Señal. Sin lectura en vivo, transmisión, temperatura y CATV óptico llegan
+ * en null: «—» con «Solo en vivo». El RF de CATV (dBmV) no se muestra: SmartOLT no lo da.
+ */
+export function nivelesSenal(senal: Senal): NivelSenal[] {
+    const faltante = senal.lectura === 'vivo' ? SIN_DATO : SOLO_VIVO
+    const nivel = (clave: NivelSenal['clave'], etiqueta: string, detalle: string | null, valor: number | null, texto: (v: number) => string, estado: (v: number) => Chip, siFalta: Chip): NivelSenal => (
+        valor === null ? { clave, etiqueta, detalle, valor: '—', estado: siFalta } : { clave, etiqueta, detalle, valor: texto(valor), estado: estado(valor) }
+    )
+    return [
+        nivel('rx_onu', 'Recepción en la ONU', '1490 nm', senal.rx_onu_dbm, dbm, estadoRxOnu, SIN_DATO),
+        nivel('rx_olt', 'Recepción en la OLT', '1310 nm', senal.rx_olt_dbm, dbm, estadoRxOlt, SIN_DATO),
+        nivel('tx', 'Transmisión de la ONU', null, senal.tx_dbm, dbm, estadoTx, faltante),
+        nivel('temperatura', 'Temperatura', null, senal.temperatura_c, v => `${Math.round(v)} °C`, estadoTemperatura, faltante),
+        nivel('catv', 'CATV óptico', 'recepción', senal.catv_rx_dbm, dbm, estadoCatv, faltante),
+    ]
+}
+
+/** «Guardada por SmartOLT · hace 12 min» o «En vivo · hace 10 s». */
+export function leidoSenal(senal: Pick<Senal, 'lectura' | 'leido_en'>, ahora: Date = new Date()): string {
+    const segundos = Math.max(0, Math.round((ahora.getTime() - new Date(senal.leido_en).getTime()) / 1000))
+    const hace = segundos < 60 ? `hace ${segundos} s` : segundos < 3600 ? `hace ${Math.round(segundos / 60)} min` : formatearFechaHora(senal.leido_en)
+    return `${senal.lectura === 'vivo' ? 'En vivo' : 'Guardada por SmartOLT'} · ${hace}`
+}

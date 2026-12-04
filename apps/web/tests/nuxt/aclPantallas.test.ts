@@ -207,6 +207,7 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'EquipoClaveWebModal.vue': { permisos: ['servicios.cambiar_clave_onu'], desde: ['components/ServicioEquipoTarjeta.vue'] },
     // Gestión integrada (Pend1203EquipoGestion): la pestaña Configuración lee con el `servicios.ver_equipo` de la tarjeta.
     'ServicioEquipoConfiguracion.vue': { permisos: ['servicios.ver_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'], exentos: { 'components/ServicioEquipoTarjeta.vue': ['servicios.ver_equipo'] } },
+    'EquipoReaprovisionarModal.vue': { permisos: ['servicios.reaprovisionar_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'] },
     'EquipoAprovisionarSlideover.vue': { permisos: ['servicios.aprovisionar'], desde: ['components/ServicioEquipoTarjeta.vue'] },
     'EquipoConectadosSlideover.vue': { permisos: ['servicios.ver_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'], exentos: { 'components/ServicioEquipoTarjeta.vue': ['servicios.ver_equipo'] } },
     'ClienteEstadoCuenta.vue': { permisos: ['clientes.estado_cuenta'], desde: ['pages/clientes/[id]/index.vue'] },

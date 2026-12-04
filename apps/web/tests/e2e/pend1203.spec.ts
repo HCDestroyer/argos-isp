@@ -103,6 +103,20 @@ test('Tarjeta Equipo: TR-069 con Wi-Fi por banda y 422; ONU genérica sin Wi-Fi 
     await expect(tarjeta).toHaveAttribute('data-fuente', 'smartolt_tr069')
     await expect(tarjeta.locator('[data-prueba="equipo-fuente"]')).toHaveText('TR-069 de SmartOLT')
     await expect(tarjeta.locator('[data-banda="5"]')).toContainText('CASA_MENDEZ_5G')
+    // Señal: guardada solo trae la recepción; «Leer ahora» suma transmisión, temperatura y CATV óptico.
+    const senal = tarjeta.locator('[data-prueba="equipo-senal"]')
+    await expect(senal).toHaveAttribute('data-lectura', 'guardada')
+    await expect(senal.locator('[data-nivel="tx"]')).toContainText('Solo en vivo')
+    if (escritorio()) {
+        await tarjeta.locator('[data-prueba="equipo-leer"]').click()
+    }
+    else {
+        await page.locator('[data-prueba="equipo-acciones-movil"]').click()
+        await page.getByRole('button', { name: 'Leer ahora' }).click()
+    }
+    await expect(senal).toHaveAttribute('data-lectura', 'vivo')
+    await expect(senal.locator('[data-nivel="tx"]')).toContainText('+2.3 dBm')
+    await expect(senal.locator('[data-nivel="rx_onu"]')).toContainText('Débil')
     await capturar(page, 'equipo-tr069')
 
     await tarjeta.locator('[data-banda="5"] [data-prueba="equipo-cambiar-wifi"]').click()
@@ -135,20 +149,33 @@ test('Tarjeta Equipo: Configuración integrada (SmartOLT, ACS y al aprovisionar)
     await expect(config.locator('[data-prueba="equipo-aprovisionar"]')).toContainText('Wi-Fi inicial')
     await capturar(page, 'equipo-configuracion')
 
-    // Desaprovisionar: nivel 2 con motivo; mientras A6 no da la acción, el error de la API y nada cambia.
-    if (escritorio()) {
-        await tarjeta.locator('[data-prueba="equipo-mas-acciones"]').click()
-        await page.getByRole('menuitem', { name: /Desaprovisionar/ }).click()
+    // Volver a aprovisionar: con la misma ONU, 409 que sugiere «Volver a aplicar»; con otra serie, el aviso
+    // de que el comodato no coincide y «Cambiar el equipo en comodato…».
+    async function menuAccion(nombre: RegExp, boton: string) {
+        if (escritorio()) {
+            await tarjeta.locator('[data-prueba="equipo-mas-acciones"]').click()
+            await page.getByRole('menuitem', { name: nombre }).click()
+        }
+        else {
+            await page.locator('[data-prueba="equipo-acciones-movil"]').click()
+            await page.getByRole('button', { name: boton }).click()
+        }
     }
-    else {
-        await page.locator('[data-prueba="equipo-acciones-movil"]').click()
-        await page.getByRole('button', { name: 'Desaprovisionar…' }).click()
-    }
+    await menuAccion(/Volver a aprovisionar/, 'Volver a aprovisionar…')
+    await page.locator('[data-prueba="reaprovisionar-confirmar"]').click()
+    await expect(page.locator('[data-prueba="reaprovisionar-ya-autorizado"]')).toBeVisible()
+    await page.locator('[data-prueba="reaprovisionar-serie"]').fill('ZTEGC8A1B2C3')
+    await page.locator('[data-prueba="reaprovisionar-confirmar"]').click()
+    await expect(page.getByText('no coincide con la ONU').first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Cambiar el equipo en comodato…' }).first()).toBeVisible()
+
+    // Desaprovisionar: nivel 2 con motivo.
+    await menuAccion(/Desaprovisionar/, 'Desaprovisionar…')
     const dialogo = page.getByRole('dialog')
     await dialogo.getByRole('textbox').first().fill('El cliente cambió de casa')
     await dialogo.getByRole('button', { name: 'Desaprovisionar' }).click()
-    await expect(dialogo).toContainText('todavía no está disponible')
-    await page.keyboard.press('Escape')
+    await expect(dialogo).toBeHidden()
+    await expect(page.getByText('ONU desaprovisionada').first()).toBeVisible()
 
     // Un servicio pendiente de instalación: «Aprovisionar la ONU…» en panel lateral y el avance en la isla.
     await page.evaluate(() => {

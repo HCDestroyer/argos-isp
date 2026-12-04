@@ -12,6 +12,7 @@ const props = defineProps<{
 }>()
 
 const abierto = defineModel<boolean>('open', { default: false })
+const emit = defineEmits<{ leidos: [cantidad: number] }>()
 
 const hosts = shallowRef<HostEquipo[] | null>(null)
 const problema = ref<Problem | null>(null)
@@ -32,6 +33,7 @@ async function leer() {
     problema.value = r.ok ? null : r.problema
     if (r.ok) {
         leidoEn.value = Date.now()
+        emit('leidos', r.data.data.length)
     }
 }
 

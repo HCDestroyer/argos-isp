@@ -43,6 +43,30 @@ export function capacidadesFixture(escenario: EscenarioEquipo): Schema<'Capacida
     return { conocido: true, modelo: 'Huawei EG8145V5', generica: false, catv: true, wifi: true, tr069: true, pppoe: true, voip: true, puertos_ethernet: 4, ssids_wifi: 2, puertos_voip: 1, capacidad: 'Bridging/Routing' }
 }
 
+/**
+ * Señal de la ONU: sin `vivo` solo la recepción en la ONU y en la OLT; en vivo, también transmisión,
+ * temperatura y CATV óptico (el 3, genérica, sin CATV). El 4 no logra leer en vivo (aviso de una por
+ * minuto). El RF de CATV nunca viene.
+ */
+function senalFixture(e: EscenarioEquipo, vivo: boolean): Schema<'DiagnosticoTr069'>['senal'] {
+    if (e === 'acs') {
+        return null
+    }
+    const enVivo = vivo && e !== 'omci' && e !== 'offline'
+    return {
+        calidad: e === 'offline' ? null : 'Very good',
+        rx_onu_dbm: e === 'offline' ? null : (enVivo ? -25.6 : -21.4),
+        rx_olt_dbm: e === 'offline' ? null : -24.8,
+        tx_dbm: enVivo ? 2.3 : null,
+        temperatura_c: enVivo ? 48 : null,
+        catv_rx_dbm: enVivo && e === 'tr069' ? -0.8 : null,
+        catv_rf_dbmv: null,
+        lectura: enVivo ? 'vivo' : 'guardada',
+        leido_en: new Date(Date.now() - (enVivo ? 10_000 : 12 * 60_000)).toISOString(),
+        aviso: vivo && !enVivo ? (e === 'offline' ? 'La ONU está fuera de línea.' : 'SmartOLT permite una lectura por minuto en esta ONU: se muestra la guardada.') : null,
+    }
+}
+
 /** Capacidades del diagnóstico: `null` = no se sabe (genérica); bandas de lo que reporta la ONU. */
 function capacidadesDiagnostico(e: EscenarioEquipo): Schema<'DiagnosticoTr069'>['capacidades'] {
     if (e === 'generica') {
@@ -109,6 +133,7 @@ function diagnostico(servicioId: number, vivo: boolean): Schema<'DiagnosticoTr06
         fuente: e === 'acs' ? 'acs' : e === 'omci' || e === 'generica' ? 'smartolt_omci' : 'smartolt_tr069',
         instancia: e === 'acs' ? null : instancia,
         capacidades: capacidadesDiagnostico(e),
+        senal: senalFixture(e, vivo),
         url_smartolt: e === 'acs' ? null : `https://centro.smartolt.com/onu/view/argos${servicioId}`,
         onu,
         wifi: conWifi ? { lectura: vivo ? 'live' : 'cached', leido_en: horaSmartolt(vivo ? 0 : (e === 'offline' ? 210 : 12)), pendiente: false, aviso: null, redes: redes(e) } : null,
@@ -261,6 +286,46 @@ export const rutasEquiposTr069: RutasFixture = {
         cambiosWifi[servicio.id] = [...recientes, Date.now()]
         registrarAccion(solicitud, 'servicios.cambiar_wifi_equipo', { tipo: 'servicio', id: servicio.id }, { banda: cuerpo.banda, ssid, clave: '***' })
         const r: Schema<'WifiEquipoCambiado'> = { fuente: e === 'acs' ? 'acs' : 'smartolt_tr069', puertos: ['wifi_0/1'], sin_cambios: false, aviso: null }
+        return { status: 200, cuerpo: r }
+    })),
+
+    /** Como A6: con la misma serie ya autorizada, 409 `equipo_ya_autorizado`; con otra, cambia la ONU. */
+    'POST /api/v1/servicios/:id/equipo/reaprovisionar': conPermiso('servicios.reaprovisionar_equipo', conIdempotencia((solicitud) => {
+        const servicio = servicioDe(solicitud)
+        if (!servicio) {
+            return noEncontrado('ese servicio')
+        }
+        if (escenarioEquipo(servicio.id) === 'acs') {
+            return problemaTipado(409, 'equipo_sin_gestion', 'Sin ONU', 'Este equipo no es una ONU de SmartOLT')
+        }
+        const cuerpo = cuerpoObjeto(solicitud)
+        const actual = `HWTC8A1B2C${servicio.id}D`
+        const serie = typeof cuerpo.serie === 'string' && cuerpo.serie.trim() ? cuerpo.serie.trim().toUpperCase() : actual
+        if (!/^[A-Z0-9]{8,16}$/.test(serie)) {
+            return datosInvalidos([{ field: 'serie', message: 'La serie no es válida' }])
+        }
+        if (serie === actual) {
+            return problemaTipado(409, 'equipo_ya_autorizado', 'Ya autorizada', 'Esa ONU ya está autorizada con su perfil: usa «Volver a aplicar configuración»')
+        }
+        registrarAccion(solicitud, 'servicios.reaprovisionar_equipo', { tipo: 'servicio', id: servicio.id }, { serie, motivo: cuerpo.motivo ?? null })
+        const r: Schema<'ReaprovisionarEquipo'> = { accion: 'reaprovisionar', modo: 'cambiar_onu', serie, serie_anterior: actual, mensaje: null, comodato: { unidad_id: 1, serie: actual, estado: 'en_comodato', coincide: false } }
+        return { status: 200, cuerpo: r }
+    })),
+
+    'POST /api/v1/servicios/:id/equipo/desaprovisionar': conPermiso('servicios.desaprovisionar_equipo', conIdempotencia((solicitud) => {
+        const servicio = servicioDe(solicitud)
+        if (!servicio) {
+            return noEncontrado('ese servicio')
+        }
+        const cuerpo = cuerpoObjeto(solicitud)
+        if (cuerpo.confirmar !== true) {
+            return problemaTipado(422, 'confirmacion_requerida', 'Falta confirmar', 'Desaprovisionar exige confirmar: true')
+        }
+        if (typeof cuerpo.motivo !== 'string' || !cuerpo.motivo.trim()) {
+            return datosInvalidos([{ field: 'motivo', message: 'Escribe el motivo' }])
+        }
+        registrarAccion(solicitud, 'servicios.desaprovisionar_equipo', { tipo: 'servicio', id: servicio.id }, { motivo: cuerpo.motivo })
+        const r: Schema<'DesaprovisionarEquipo'> = { accion: 'desaprovisionar', ya_no_estaba: false, mensaje: null, comodato: { unidad_id: 1, serie: `HWTC8A1B2C${servicio.id}D`, estado: 'en_comodato', coincide: true } }
         return { status: 200, cuerpo: r }
     })),
 

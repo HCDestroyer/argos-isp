@@ -2,7 +2,11 @@ import type { Schema, paths } from '@argosisp/contracts'
 
 export type GestionEquipo = Schema<'GestionEquipo'>
 export type EstadoEquipoVivo = Schema<'EstadoEquipo'>
-export type DiagnosticoEquipo = Schema<'DiagnosticoTr069'>
+/**
+ * El diagnóstico como lo entrega el cliente tipado: openapi-fetch descarta `senal.catv_rf_dbmv`, que el
+ * contrato publica con tipo `null` (SmartOLT no da el RF de CATV y el panel no lo muestra).
+ */
+export type DiagnosticoEquipo = Omit<Schema<'DiagnosticoTr069'>, 'senal'> & { senal: Omit<NonNullable<Schema<'DiagnosticoTr069'>['senal']>, 'catv_rf_dbmv'> | null }
 export type RedWifiEquipo = Schema<'RedWifi'>
 export type HostEquipo = Schema<'HostEquipo'>
 export type AccionEquipoTr069 = Schema<'AccionEquipo'>
@@ -11,6 +15,10 @@ export type DatosWifiEquipo = paths['/api/v1/servicios/{id}/equipo/wifi']['post'
 export type AprovisionamientoAceptado = Schema<'AprovisionamientoAceptado'>
 export type Aprovisionamiento = Schema<'Aprovisionamiento'>
 export type DatosAprovisionar = paths['/api/v1/servicios/{id}/aprovisionar']['post']['requestBody']['content']['application/json']
+export type ReaprovisionarEquipo = Schema<'ReaprovisionarEquipo'>
+export type DesaprovisionarEquipo = Schema<'DesaprovisionarEquipo'>
+export type DatosReaprovisionar = paths['/api/v1/servicios/{id}/equipo/reaprovisionar']['post']['requestBody']['content']['application/json']
+export type SenalEquipo = NonNullable<DiagnosticoEquipo['senal']>
 export type DatosClaveWebEquipo = paths['/api/v1/servicios/{id}/equipo/clave-web']['post']['requestBody']['content']['application/json']
 
 /**
@@ -82,14 +90,18 @@ export function useEquipoGestionado() {
         return resolver(api.GET('/api/v1/aprovisionamientos/{id}', { params: { path: { id } } }))
     }
 
-    /** ◆ A6: volver a aprovisionar un servicio ya instalado (cambiar la ONU o repetir la autorización). */
-    function reaprovisionar(_servicioId: number): Promise<Resultado<AprovisionamientoAceptado>> {
-        return apiPendiente('Volver a aprovisionar la ONU')
+    /**
+     * `POST …/equipo/reaprovisionar` (`servicios.reaprovisionar_equipo`): cambiar la ONU (con `serie`)
+     * o repetir la autorización. 409 `equipo_ya_autorizado` con la misma serie (usar «Volver a aplicar»),
+     * `equipo_no_encontrado`, `equipo_en_uso`, `perfil_sin_mapear`; 422 en `serie` u `onu_sin_capacidad`.
+     */
+    function reaprovisionar(servicioId: number, datos: DatosReaprovisionar, clave: string): Promise<Resultado<ReaprovisionarEquipo>> {
+        return resolver(api.POST('/api/v1/servicios/{id}/equipo/reaprovisionar', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } }, body: datos }))
     }
 
-    /** ◆ A6: desaprovisionar (quitar la ONU de SmartOLT) con motivo. */
-    function desaprovisionar(_servicioId: number, _motivo: string): Promise<Resultado<AccionEquipoTr069>> {
-        return apiPendiente('Desaprovisionar la ONU')
+    /** `POST …/equipo/desaprovisionar` (`servicios.desaprovisionar_equipo`): quita la ONU de SmartOLT; nivel 2 con motivo. */
+    function desaprovisionar(servicioId: number, motivo: string, clave: string): Promise<Resultado<DesaprovisionarEquipo>> {
+        return resolver(api.POST('/api/v1/servicios/{id}/equipo/desaprovisionar', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } }, body: { confirmar: true, motivo } }))
     }
 
     return { aprovisionar, aprovisionamiento, reaprovisionar, desaprovisionar, gestion, estado, diagnostico, hosts, cambiarWifi, reiniciar, reaplicar, restaurar, cambiarClaveWeb }

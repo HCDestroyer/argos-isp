@@ -164,6 +164,8 @@ const reaplicarAbierto = ref(false)
 const restaurarAbierto = ref(false)
 const claveWebAbierto = ref(false)
 const hojaAbierta = ref(false)
+/** Cuántos equipos conectados dio la última lectura (se leen a pedido, una vez por minuto). */
+const conectados = ref<{ cantidad: number, leidoEn: number } | null>(null)
 const aprovisionarAbierto = ref(false)
 const reaprovisionarAbierto = ref(false)
 const desaprovisionarAbierto = ref(false)
@@ -196,8 +198,12 @@ const menu = computed<DropdownMenuItem[][]>(() => {
         if (props.estadoServicio === 'pendiente_instalacion') {
             aprovisionamiento.push({ label: 'Aprovisionar la ONU…', description: 'Autoriza la ONU, aplica el Wi-Fi inicial, hace el comodato y activa el servicio.', icon: 'i-lucide-router', onSelect: abrirCon(aprovisionarAbierto) })
         }
-        else if (props.estadoServicio !== 'retirado' && conOnu.value) {
+    }
+    if (props.estadoServicio !== 'pendiente_instalacion' && props.estadoServicio !== 'retirado' && conOnu.value) {
+        if (puede('servicios.reaprovisionar_equipo')) {
             aprovisionamiento.push({ label: 'Volver a aprovisionar…', description: 'Para cambiar la ONU o repetir la autorización.', icon: 'i-lucide-router', onSelect: abrirCon(reaprovisionarAbierto) })
+        }
+        if (puede('servicios.desaprovisionar_equipo')) {
             aprovisionamiento.push({ label: 'Desaprovisionar…', description: 'Quita la ONU de SmartOLT; el cliente se queda sin internet. Pide motivo.', icon: 'i-lucide-x', color: 'error', onSelect: abrirCon(desaprovisionarAbierto) })
         }
     }
@@ -218,7 +224,7 @@ const menu = computed<DropdownMenuItem[][]>(() => {
 /** Hoja inferior del teléfono: lectura y enlace arriba, las acciones del menú debajo. */
 const hoja = computed<DropdownMenuItem[][]>(() => [
     [
-        { label: 'Leer ahora', icon: 'i-lucide-refresh-cw', disabled: fueraDeLinea.value, onSelect: () => void cargar() },
+        { label: 'Leer ahora', icon: 'i-lucide-refresh-cw', disabled: fueraDeLinea.value, onSelect: () => void cargar(true) },
         ...(urlSmartolt.value && !esAcs.value ? [{ label: 'Abrir en SmartOLT', icon: 'i-lucide-external-link', to: urlSmartolt.value, target: '_blank' }] : []),
         { label: 'Ver equipos conectados', icon: 'i-lucide-users', disabled: Boolean(motivoConectados.value), description: motivoConectados.value ?? undefined, onSelect: abrirCon(conectadosAbierto) },
     ],
@@ -228,6 +234,23 @@ const hoja = computed<DropdownMenuItem[][]>(() => [
 function elegirDeHoja(item: DropdownMenuItem, evento: Event) {
     hojaAbierta.value = false
     item.onSelect?.(evento)
+}
+
+/**
+ * Después de volver a aprovisionar o desaprovisionar: si el comodato no coincide con la ONU, se ofrece
+ * «Cambiar el equipo en comodato…».
+ */
+function alAprovisionamiento(r: ReaprovisionarEquipo | DesaprovisionarEquipo, texto: string) {
+    const noCoincide = r.comodato && !r.comodato.coincide
+    toast.add({
+        title: r.mensaje ?? texto,
+        description: noCoincide ? `El comodato (${r.comodato?.serie ?? 'sin serie'}) no coincide con la ONU.` : undefined,
+        color: noCoincide ? 'warning' : 'success',
+        icon: noCoincide ? 'i-lucide-triangle-alert' : 'i-lucide-check',
+        actions: noCoincide && puede('servicios.cambiar_equipo') ? [{ label: 'Cambiar el equipo en comodato…', color: 'warning', variant: 'outline', onClick: () => emit('cambiarEquipo') }] : undefined,
+        duration: noCoincide ? 12_000 : 5000,
+    })
+    void cargar()
 }
 
 function alHecho(texto: string) {
@@ -341,11 +364,11 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
                         color="neutral"
                         variant="outline"
                         size="sm"
-                        :loading="cargando"
+                        :loading="cargando || leyendoVivo"
                         :disabled="fueraDeLinea"
-                        :title="fueraDeLinea ? 'La ONU está fuera de línea' : undefined"
+                        :title="fueraDeLinea ? 'La ONU está fuera de línea' : 'Lee en vivo el Wi-Fi y la señal (una vez por minuto)'"
                         data-prueba="equipo-leer"
-                        @click="cargar()"
+                        @click="cargar(true)"
                     />
                     <UButton
                         v-if="urlSmartolt && !esAcs"
@@ -621,6 +644,102 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
                         </div>
 
                         <div class="flex min-w-0 flex-col border-(--ax-borde) lg:border-s">
+                            <!--
+                                Señal (pendiente de aprobación, 4 dic 2026): recepción en la ONU y en la OLT; con
+                                «Leer ahora» también transmisión, temperatura y CATV óptico. Junto a ella, los
+                                equipos conectados con su cuenta.
+                            -->
+                            <section
+                                class="flex flex-col gap-1 border-b border-(--ax-borde) p-4"
+                                data-prueba="equipo-senal"
+                                :data-lectura="diag.senal?.lectura ?? 'sin_dato'"
+                            >
+                                <div class="mb-1 flex items-center gap-2">
+                                    <h3 class="flex-1 text-xs font-semibold tracking-[0.06em] text-muted uppercase">
+                                        Señal
+                                    </h3>
+                                    <span
+                                        v-if="diag.senal"
+                                        class="text-xs text-muted"
+                                        data-prueba="equipo-senal-leido"
+                                    >{{ leidoSenal(diag.senal) }}</span>
+                                    <UPopover :content="{ align: 'end' }">
+                                        <UButton
+                                            icon="i-lucide-circle-help"
+                                            color="neutral"
+                                            variant="ghost"
+                                            size="xs"
+                                            class="rounded-full"
+                                            aria-label="Ayuda: señal"
+                                        />
+                                        <template #content>
+                                            <p class="max-w-72 p-3 text-xs">
+                                                Recepción en la ONU (1490 nm) y en la OLT (1310 nm), transmisión, temperatura y CATV óptico. «Leer ahora» trae los que solo llegan en vivo, una vez por minuto. El nivel de RF de CATV (dBmV) no se lee por la API de SmartOLT.
+                                            </p>
+                                        </template>
+                                    </UPopover>
+                                </div>
+                                <UAlert
+                                    v-if="diag.senal?.aviso"
+                                    color="warning"
+                                    variant="subtle"
+                                    icon="i-lucide-clock"
+                                    title="No se leyó en vivo."
+                                    :description="diag.senal.aviso"
+                                    class="mb-1"
+                                    data-prueba="equipo-senal-aviso"
+                                />
+                                <template v-if="diag.senal">
+                                    <DatoPar
+                                        v-for="n in nivelesSenal(diag.senal)"
+                                        :key="n.clave"
+                                        :etiqueta="n.detalle ? `${n.etiqueta} · ${n.detalle}` : n.etiqueta"
+                                        :data-nivel="n.clave"
+                                    >
+                                        <span class="inline-flex items-center gap-2">
+                                            <b class="font-mono text-[0.8rem]">{{ n.valor }}</b>
+                                            <UBadge
+                                                :label="n.estado.label"
+                                                :icon="n.estado.icon"
+                                                :color="n.estado.color"
+                                                variant="soft"
+                                                size="sm"
+                                            />
+                                        </span>
+                                    </DatoPar>
+                                </template>
+                                <p
+                                    v-else
+                                    class="text-sm text-muted"
+                                >
+                                    {{ esAcs ? 'Este equipo lo gestiona el ACS: la señal óptica la da SmartOLT.' : 'SmartOLT no dio la señal de esta ONU.' }}
+                                </p>
+                                <div class="mt-1 flex items-center gap-3 border-t border-(--ax-borde) pt-3">
+                                    <span class="pastilla-icono size-8 shrink-0 rounded-lg bg-(--ax-panel) text-muted">
+                                        <UIcon
+                                            name="i-lucide-users"
+                                            class="size-4"
+                                        />
+                                    </span>
+                                    <span class="min-w-0 flex-1 text-sm">
+                                        <b class="text-highlighted">Equipos conectados</b>
+                                        <span
+                                            class="text-muted"
+                                            data-prueba="equipo-conectados-cuenta"
+                                        >{{ motivoConectados ? ` · ${motivoConectados}` : (conectados ? ` · ${formatearEntero(conectados.cantidad)} · leídos a las ${formatearHora(new Date(conectados.leidoEn))}` : ' · se leen a pedido, una vez por minuto') }}</span>
+                                    </span>
+                                    <UButton
+                                        label="Ver"
+                                        color="neutral"
+                                        variant="outline"
+                                        size="sm"
+                                        :disabled="Boolean(motivoConectados)"
+                                        data-prueba="equipo-ver-conectados"
+                                        @click="conectadosAbierto = true"
+                                    />
+                                </div>
+                            </section>
+
                             <!-- Últimas 24 h. -->
                             <section
                                 class="flex flex-col gap-3 border-b border-(--ax-borde) p-4"
@@ -677,24 +796,6 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
                                         Sin caídas en 24 h.
                                     </p>
                                 </template>
-                            </section>
-
-                            <!-- Equipos conectados. -->
-                            <section class="flex flex-col gap-1.5 p-4">
-                                <h3 class="text-xs font-semibold tracking-[0.06em] text-muted uppercase">
-                                    Equipos conectados
-                                </h3>
-                                <UButton
-                                    label="Ver equipos conectados"
-                                    icon="i-lucide-users"
-                                    color="neutral"
-                                    variant="outline"
-                                    class="self-start"
-                                    :disabled="Boolean(motivoConectados)"
-                                    data-prueba="equipo-ver-conectados"
-                                    @click="conectadosAbierto = true"
-                                />
-                                <span class="text-xs text-muted">{{ motivoConectados ?? 'Se lee a pedido, una vez por minuto. Solo con TR-069 de SmartOLT.' }}</span>
                             </section>
                         </div>
                     </div>
@@ -775,20 +876,18 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
             :gestion="gestion"
             @aceptado="emit('aprovisionado')"
         />
-        <ConfirmacionModal
-            v-if="puede('servicios.aprovisionar')"
+        <EquipoReaprovisionarModal
+            v-if="puede('servicios.reaprovisionar_equipo')"
             v-model:open="reaprovisionarAbierto"
-            :titulo="`¿Volver a aprovisionar la ONU de ${cliente}?`"
-            :resumen="[{ etiqueta: 'Servicio', valor: codigo }, { etiqueta: 'ONU actual', valor: equipo?.serie ?? diag?.onu?.onu_external_id ?? '—' }]"
-            efecto="SmartOLT la vuelve a autorizar con el perfil de su OLT y el Wi-Fi inicial. El cliente se desconecta unos segundos."
-            confirmar="Volver a aprovisionar"
-            icono="i-lucide-router"
-            color="primary"
-            :ejecutar="() => useEquipoGestionado().reaprovisionar(servicioId)"
-            @hecho="alHecho('Aprovisionamiento enviado')"
+            :servicio-id="servicioId"
+            :codigo="codigo"
+            :cliente="cliente"
+            :serie-actual="equipo?.serie ?? diag?.onu?.onu_external_id ?? null"
+            @hecho="r => alAprovisionamiento(r, 'Aprovisionamiento enviado')"
+            @reaplicar="reaplicarAbierto = true"
         />
         <AccionMotivoModal
-            v-if="puede('servicios.aprovisionar')"
+            v-if="puede('servicios.desaprovisionar_equipo')"
             v-model:open="desaprovisionarAbierto"
             :titulo="`¿Desaprovisionar la ONU de ${cliente}?`"
             :resumen="[{ etiqueta: 'Servicio', valor: codigo }, { etiqueta: 'ONU', valor: equipo?.serie ?? diag?.onu?.onu_external_id ?? '—' }, { etiqueta: 'Comodato', valor: comodato ? 'Sigue a su nombre hasta recuperarlo' : 'Sin comodato' }]"
@@ -796,8 +895,8 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
             confirmar="Desaprovisionar"
             icono="i-lucide-x"
             placeholder="Ej.: el cliente cambió de casa; la ONU se instala en la nueva"
-            :ejecutar="(motivo) => useEquipoGestionado().desaprovisionar(servicioId, motivo)"
-            @hecho="alHecho('Desaprovisionamiento enviado')"
+            :ejecutar="(motivo, claveIdem) => useEquipoGestionado().desaprovisionar(servicioId, motivo, claveIdem)"
+            @hecho="r => alAprovisionamiento(r, 'ONU desaprovisionada')"
         />
         <EquipoWifiModal
             v-if="puede('servicios.cambiar_wifi_equipo')"
@@ -812,6 +911,7 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
             v-model:open="conectadosAbierto"
             :servicio-id="servicioId"
             :codigo="codigo"
+            @leidos="n => { conectados = { cantidad: n, leidoEn: Date.now() } }"
         />
         <EquipoClaveWebModal
             v-if="puede('servicios.cambiar_clave_onu')"
