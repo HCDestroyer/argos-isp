@@ -484,6 +484,10 @@ export const crearServicioValidator = vine.compile(
             description:
                 'Servidor PPPoE del router (solo pppoe). Sin él se deriva de la red; con varios candidatos 422 servidor_pppoe_requerido',
         }),
+        punto_acceso_id: idEntidad().nullable().optional().meta({
+            description:
+                'Punto de acceso (puerto PON o antena) del router del servicio. Si tiene rango, la IPv4 privada sale de ahí (409 punto_sin_ipv4 si está lleno); 422 punto_de_otro_router, punto_de_otra_empresa o punto_inactivo',
+        }),
         red_ipv4_id: idEntidad().optional().meta({
             description: 'Red IPv4 del router de la que asignar la IP (422 si no es del router o está llena)',
         }),
@@ -559,6 +563,10 @@ export const editarServicioValidator = vine.compile(
             description:
                 'Servidor PPPoE del router (solo pppoe). Sin él se deriva de la red; con varios candidatos 422 servidor_pppoe_requerido',
         }),
+        punto_acceso_id: idEntidad().nullable().optional().meta({
+            description:
+                'Punto de acceso (puerto PON o antena) del router del servicio. Si tiene rango, la IPv4 privada sale de ahí (409 punto_sin_ipv4 si está lleno); 422 punto_de_otro_router, punto_de_otra_empresa o punto_inactivo',
+        }),
         ipv4: ipv4()
             .nullable()
             .optional()
@@ -597,6 +605,7 @@ export const listarServiciosValidator = vine.compile(
         cliente_id: idEntidad().optional(),
         router_id: idEntidad().optional(),
         plan_id: idEntidad().optional(),
+        punto_acceso_id: idEntidad().optional().meta({ description: 'Servicios de ese puerto PON o antena' }),
         estado: vine.enum(ESTADOS_SERVICIO).optional(),
         tipo_conexion: vine.enum(tiposConexion).optional(),
         zona_id: idEntidad().optional().meta({ description: 'Zona del cliente' }),

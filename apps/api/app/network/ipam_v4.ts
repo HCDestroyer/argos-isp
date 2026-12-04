@@ -1,5 +1,5 @@
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
-import { Conflicto, ReglaNegocio, ValidacionFallida } from '#shared/errores'
+import { Conflicto, Problema, ReglaNegocio, ValidacionFallida } from '#shared/errores'
 import { sqlGatewayEfectivo, sqlLimitesRedV4 } from '#network/ocupacion'
 
 /**
@@ -19,6 +19,69 @@ import { sqlGatewayEfectivo, sqlLimitesRedV4 } from '#network/ocupacion'
 export interface Ipv4Asignada {
     ip: string
     red_id: number
+    /**
+     * Se pidió IP pública y el router no tiene libres, pero no se debía bloquear (`publicaSinBloquear`):
+     * el servicio conserva su IP pública anterior, o toma una privada si no tenía (decisión del PM, 3 dic)
+     */
+    ip_publica_pendiente?: boolean
+}
+
+/**
+ * Punto de acceso del servicio para la IPAM (`contratos/antenas.md` §2). `con_rango`: tiene redes
+ * propias (y la regla de la IP pública deja usarlas, `rangoDelPuntoAplica`): la IPv4 sale solo de ahí.
+ * Sin rango: de las redes del router que no son de ningún punto. `exigir`: la IP vigente también debe
+ * cumplir la regla (alta, cambio de punto o de router); si no, se conserva aunque no la cumpla.
+ */
+export interface PuntoIpam {
+    id: number
+    nombre: string
+    con_rango: boolean
+    exigir: boolean
+}
+
+/** 409 cuando el rango del punto no tiene IPv4 libres: nunca se toma otra red en silencio. */
+export class PuntoSinIpv4 extends Problema {
+    constructor(punto: { nombre: string }) {
+        super(
+            409,
+            'punto_sin_ipv4',
+            'Punto de acceso sin IPv4 libres',
+            `El rango de «${punto.nombre}» no tiene IPv4 libres: amplíalo o asigna otra red al punto de acceso`,
+            [
+                {
+                    field: 'punto_acceso_id',
+                    message: `El rango de «${punto.nombre}» está lleno`,
+                    rule: 'llena',
+                },
+            ],
+        )
+    }
+}
+
+/**
+ * Regla única IP pública ↔ rango del punto (decisión del PM, 3 dic 2026): un plan con IP pública siempre
+ * conserva una IP pública; el rango (privado) del punto de acceso solo gobierna las IP privadas. Si el PM
+ * decide otra cosa, se cambia aquí.
+ */
+export function rangoDelPuntoAplica(requierePublica: boolean): boolean {
+    return !requierePublica
+}
+
+/** ¿La red (`punto_acceso_id` de la red) sirve a un servicio con este punto? */
+function redSirvePunto(redPunto: number | null, punto: PuntoIpam | null | undefined): boolean {
+    if (punto?.con_rango) return redPunto === punto.id
+    return redPunto === null || (punto !== null && punto !== undefined && redPunto === punto.id)
+}
+
+function exigirRedDelPunto(redPunto: number | null, punto: PuntoIpam | null | undefined, field: string) {
+    if (redSirvePunto(redPunto, punto)) return
+    const mensaje = punto?.con_rango
+        ? `La IP no es del rango de «${punto.nombre}»`
+        : 'La red está reservada para otro punto de acceso'
+    throw new ValidacionFallida(
+        [{ field, message: mensaje, rule: punto?.con_rango ? 'ip_fuera_del_punto' : 'red_de_otro_punto' }],
+        mensaje,
+    )
 }
 
 async function bloquearRouter(trx: TransactionClientContract, routerId: number) {
@@ -101,10 +164,32 @@ export async function asignarIpv4(
          * conserva la vigente y, si hay que tomar otra, nunca toma de una red `publica`.
          */
         publica?: boolean
+        /** punto de acceso del servicio (`contratos/antenas.md` §2); ausente = como antes, sin punto */
+        punto?: PuntoIpam | null
+        /**
+         * Con `publica: true` y sin IPs públicas libres: no lanza `sin_ip_publica`. Conserva la IP pública
+         * vigente (o toma una privada) y devuelve `ip_publica_pendiente` (cambio de router, decisión del PM)
+         */
+        publicaSinBloquear?: boolean
     },
 ): Promise<Ipv4Asignada> {
     await bloquearRouter(trx, entrada.routerId)
-    if (entrada.redId) await exigirRedDelRouter(trx, entrada.redId, entrada.routerId)
+    const punto = rangoDelPuntoAplica(entrada.publica === true) ? entrada.punto : null
+    if (entrada.redId) {
+        await exigirRedDelRouter(trx, entrada.redId, entrada.routerId)
+        const red = (await trx
+            .from('network.redes_ipv4')
+            .where('id', entrada.redId)
+            .select('punto_acceso_id')
+            .first()) as {
+            punto_acceso_id: number | null
+        }
+        exigirRedDelPunto(
+            red.punto_acceso_id === null ? null : Number(red.punto_acceso_id),
+            punto,
+            'red_ipv4_id',
+        )
+    }
     const actual = await ipv4Vigente(trx, entrada.servicioId)
 
     if (entrada.ip) {
@@ -115,7 +200,8 @@ export async function asignarIpv4(
                     r.gateway IS NULL AND host(${sqlGatewayEfectivo('r')}) = host(?::inet) AS es_gateway_derivado,
                     r.rango_inicio IS NOT NULL
                         AND NOT (?::inet BETWEEN r.rango_inicio AND r.rango_fin) AS fuera_de_rango,
-                    host(r.rango_inicio) AS rango_inicio, host(r.rango_fin) AS rango_fin
+                    host(r.rango_inicio) AS rango_inicio, host(r.rango_fin) AS rango_fin,
+                    r.punto_acceso_id
                FROM network.redes_ipv4 r
               WHERE r.router_id = ? AND r.cidr >>= ?::inet`,
             [entrada.ip, entrada.ip, entrada.ip, entrada.ip, entrada.ip, entrada.routerId, entrada.ip],
@@ -129,6 +215,7 @@ export async function asignarIpv4(
                 fuera_de_rango: boolean
                 rango_inicio: string | null
                 rango_fin: string | null
+                punto_acceso_id: number | null
             }>
         }
         const red = rows[0]
@@ -172,6 +259,7 @@ export async function asignarIpv4(
             throw new ValidacionFallida([{ field: 'ipv4', message: mensaje, rule: 'rango' }], mensaje)
         }
         if (actual && actual.ip === entrada.ip && actual.red_id === red.id) return actual
+        exigirRedDelPunto(red.punto_acceso_id === null ? null : Number(red.punto_acceso_id), punto, 'ipv4')
 
         const ocupada = (await trx
             .from('network.ipv4_asignaciones')
@@ -204,21 +292,41 @@ export async function asignarIpv4(
     }
 
     const automatica = !entrada.redId
+    let actualPublica = false
     if (actual) {
-        const enRouter = (await trx
+        const redActual = (await trx
             .from('network.redes_ipv4')
             .where('id', actual.red_id)
-            .where('router_id', entrada.routerId)
-            .select('publica')
-            .first()) as { publica: boolean } | null
+            .select('publica', 'router_id', 'punto_acceso_id')
+            .first()) as { publica: boolean; router_id: number; punto_acceso_id: number | null } | null
+        actualPublica = Boolean(redActual?.publica)
+        const enRouter = redActual !== null && Number(redActual.router_id) === entrada.routerId
         const mismaClase =
-            !automatica || entrada.publica === undefined || Boolean(enRouter?.publica) === entrada.publica
-        if (enRouter && mismaClase && (!entrada.redId || Number(actual.red_id) === entrada.redId)) {
+            !automatica || entrada.publica === undefined || Boolean(redActual?.publica) === entrada.publica
+        const sirvePunto =
+            !punto?.exigir ||
+            redSirvePunto(
+                (redActual?.punto_acceso_id ?? null) === null ? null : Number(redActual!.punto_acceso_id),
+                punto,
+            )
+        if (
+            enRouter &&
+            mismaClase &&
+            sirvePunto &&
+            (!entrada.redId || Number(actual.red_id) === entrada.redId)
+        ) {
             return actual
         }
-        await liberarIpv4(trx, entrada.servicioId)
     }
     const soloPublicas = automatica && entrada.publica === true
+    // con punto: solo su rango; sin rango (o sin punto), las redes que no son de ningún punto
+    const conRango = Boolean(punto?.con_rango) && !soloPublicas
+    const filtroPunto = soloPublicas
+        ? 'TRUE'
+        : conRango
+          ? 'r.punto_acceso_id = ?::bigint'
+          : 'r.punto_acceso_id IS NULL'
+    const valoresPunto = conRango ? [punto!.id] : []
 
     const { rows } = (await trx.rawQuery(
         `SELECT r.id AS red_id, host(k.base + g.n) AS ip
@@ -227,7 +335,8 @@ export async function asignarIpv4(
            CROSS JOIN LATERAL generate_series(k.ini, k.fin) AS g(n)
           WHERE r.router_id = ?
             AND (?::bigint = 0 OR r.id = ?::bigint)
-            AND (?::bigint <> 0 OR r.publica = ?::boolean)
+            AND (?::bigint <> 0 OR ?::boolean OR r.publica = ?::boolean)
+            AND ${filtroPunto}
             AND k.base + g.n <> ${sqlGatewayEfectivo('r')}
             AND NOT EXISTS (
                 SELECT 1 FROM network.ipv4_asignaciones a
@@ -245,17 +354,38 @@ export async function asignarIpv4(
             entrada.redId ?? 0,
             entrada.redId ?? 0,
             entrada.redId ?? 0,
+            // en el rango del punto la clase de la red no filtra (el rango ya es la regla)
+            conRango,
             soloPublicas,
+            ...valoresPunto,
             entrada.servicioId,
         ],
     )) as { rows: Array<{ red_id: number; ip: string }> }
     const libre = rows[0]
+    if (!libre && soloPublicas && entrada.publicaSinBloquear) {
+        // decisión del PM (3 dic): no se detiene; conserva la pública que tenía o toma una privada
+        if (actual && actualPublica) return { ...actual, ip_publica_pendiente: true }
+        try {
+            const privada = await asignarIpv4(trx, {
+                servicioId: entrada.servicioId,
+                routerId: entrada.routerId,
+                publica: false,
+                punto: entrada.punto,
+            })
+            return { ...privada, ip_publica_pendiente: true }
+        } catch (error) {
+            // tampoco hay privada: se conserva lo que tenía (si tenía) y queda pendiente igual
+            if (actual) return { ...actual, ip_publica_pendiente: true }
+            throw error
+        }
+    }
     if (!libre && soloPublicas) {
         throw new ReglaNegocio(
             'El router no tiene IPs públicas libres: agrega una red IPv4 marcada como pública',
             'sin_ip_publica',
         )
     }
+    if (!libre && conRango && !entrada.redId) throw new PuntoSinIpv4(punto!)
     if (!libre && entrada.redId) {
         throw new ValidacionFallida(
             [{ field: 'red_ipv4_id', message: 'La red IPv4 no tiene IPs libres', rule: 'llena' }],
@@ -265,6 +395,7 @@ export async function asignarIpv4(
     if (!libre) {
         throw new ReglaNegocio('El router no tiene IPv4 libres en sus redes', 'sin_ipv4_libres')
     }
+    if (actual) await liberarIpv4(trx, entrada.servicioId)
     await trx
         .insertQuery()
         .table('network.ipv4_asignaciones')
