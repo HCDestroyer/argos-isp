@@ -7,6 +7,8 @@ import GenerarTokenIris from '#core/actions/generar_token_iris'
 import { ROL_IRIS, usuarioIris } from '#core/integraciones_iris'
 import { productoEn } from '#tests/inventario/ayudas_inventario'
 import { ConsumidorEquiposCliente } from '#integraciones/equipos/consumidor_equipos_cliente'
+import { PERMISOS_IRIS } from '#core/integraciones_iris'
+import MigracionIris0160 from '#database/migrations/1796349773998_permisos_iris_0160'
 
 /**
  * Equipos en casa del cliente y sus claves (PM, 4 dic 2026; contrato `equipos-olt-acs.md` §10.15): la
@@ -26,23 +28,34 @@ async function servicio() {
     return crearServicioFila({ cliente_id: clienteId, empresa_id: 1 })
 }
 
-/** Token de Iris con `equipos_cliente.fijar_clave` (la propuesta de contrato lo suma a sus alcances). */
+/**
+ * Token de Iris: desde la 0.16.0 (acordada) trae `equipos_cliente.fijar_clave` de fábrica. Para probar que
+ * nunca ve la clave, se le da además `equipos_cliente.ver_clave` (que Argos nunca le da).
+ */
 async function tokenIrisConClave() {
     const { token } = await new GenerarTokenIris().execute({ nombre: unico('Iris') }, contextoPrueba())
     const id = (await usuarioIris())!
     await db.from('core.usuarios').where('id', id).update({ activo: true, alcance_global: true })
     await db.from('core.usuarios_empresas').where('usuario_id', id).delete()
+    const fila = await db
+        .from('core.tokens_api')
+        .where('usuario_id', id)
+        .whereNull('revocado_en')
+        .orderBy('id', 'desc')
+        .firstOrFail()
+    if (!fila.alcances.permisos.includes('equipos_cliente.fijar_clave')) {
+        throw new Error('el token de Iris debería traer equipos_cliente.fijar_clave (0.16.0)')
+    }
     const rol = await db.from('core.roles').where('nombre', ROL_IRIS).firstOrFail()
     await db.rawQuery(
         `INSERT INTO core.roles_permisos (role_id, permiso_id)
-         SELECT ?, id FROM core.permisos WHERE nombre IN ('equipos_cliente.fijar_clave', 'equipos_cliente.ver_clave')
+         SELECT ?, id FROM core.permisos WHERE nombre = 'equipos_cliente.ver_clave'
          ON CONFLICT DO NOTHING`,
         [rol.id],
     )
     await db.rawQuery(
         `UPDATE core.tokens_api
-            SET alcances = jsonb_set(alcances, '{permisos}',
-                (alcances -> 'permisos') || '["equipos_cliente.fijar_clave", "equipos_cliente.ver_clave"]'::jsonb)
+            SET alcances = jsonb_set(alcances, '{permisos}', (alcances -> 'permisos') || '["equipos_cliente.ver_clave"]'::jsonb)
           WHERE usuario_id = ? AND revocado_en IS NULL`,
         [id],
     )
@@ -465,5 +478,54 @@ test.group('Equipos del cliente y sus claves (§10.15)', (group) => {
         // la clave que Iris manda después del cierre encuentra la serie nueva
         const delServicio = await db.from('integraciones.equipos_cliente').where('servicio_id', s)
         assert.lengthOf(delServicio, 1)
+    })
+
+    test('0.16.0 acordada: el token de Iris trae fijar_clave, nunca ver_clave; la migración la da a los vigentes', async ({
+        assert,
+    }) => {
+        assert.include([...PERMISOS_IRIS], 'equipos_cliente.fijar_clave')
+        assert.notInclude([...PERMISOS_IRIS], 'equipos_cliente.ver_clave')
+        const { token } = await new GenerarTokenIris().execute({ nombre: unico('Iris') }, contextoPrueba())
+        void token
+        const id = (await usuarioIris())!
+        const trx = await db.transaction()
+        try {
+            // un token y un rol de antes de la 0.16.0
+            await trx.rawQuery(
+                `UPDATE core.tokens_api
+                    SET alcances = jsonb_set(alcances, '{permisos}', (alcances -> 'permisos') - 'equipos_cliente.fijar_clave')
+                  WHERE usuario_id = ? AND revocado_en IS NULL`,
+                [id],
+            )
+            const rol = await trx.from('core.roles').where('nombre', ROL_IRIS).firstOrFail()
+            await trx.rawQuery(
+                `DELETE FROM core.roles_permisos
+                  WHERE role_id = ? AND permiso_id = (SELECT id FROM core.permisos WHERE nombre = 'equipos_cliente.fijar_clave')`,
+                [rol.id],
+            )
+            const migracion = () =>
+                new MigracionIris0160(trx, '1796349773998_permisos_iris_0160', false).execUp()
+            await migracion()
+            const tokens = await trx.from('core.tokens_api').where('usuario_id', id).whereNull('revocado_en')
+            for (const t of tokens) assert.include(t.alcances.permisos, 'equipos_cliente.fijar_clave')
+            const delRol = await trx
+                .from('core.roles_permisos as rp')
+                .join('core.permisos as p', 'p.id', 'rp.permiso_id')
+                .where('rp.role_id', rol.id)
+                .where('p.nombre', 'equipos_cliente.fijar_clave')
+            assert.lengthOf(delRol, 1)
+            const cambios = await trx
+                .from('audit.cambios')
+                .where('request_id', 'migracion:1796349773998_permisos_iris_0160')
+            assert.isAtLeast(cambios.length, 2)
+            // otra vez: no cambia nada ni deja otro diff
+            await migracion()
+            const otra = await trx
+                .from('audit.cambios')
+                .where('request_id', 'migracion:1796349773998_permisos_iris_0160')
+            assert.lengthOf(otra, cambios.length)
+        } finally {
+            await trx.rollback()
+        }
     })
 })
