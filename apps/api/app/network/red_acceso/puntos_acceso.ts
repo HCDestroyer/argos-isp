@@ -57,6 +57,11 @@ export interface DatosAntena {
     azimut_grados: number | null
     /** metros enteros */
     altura_m: number | null
+    /** puerto de gestión del equipo (web, SSH o API) */
+    puerto_gestion: number | null
+    usuario_gestion: string | null
+    /** hay contraseña guardada (cifrada); la contraseña nunca sale en la vista (`puntos_acceso.ver_clave`) */
+    tiene_clave: boolean
 }
 
 export const CAMPOS_ANTENA = [
@@ -70,6 +75,8 @@ export const CAMPOS_ANTENA = [
     'coordenadas',
     'azimut_grados',
     'altura_m',
+    'puerto_gestion',
+    'usuario_gestion',
 ] as const satisfies ReadonlyArray<keyof DatosAntena>
 
 export interface RedDelPunto {
@@ -136,7 +143,9 @@ function columnas(c: QueryClientContract) {
                 'tipo_antena', an.tipo_antena, 'marca', an.marca, 'modelo', an.modelo,
                 'ip_gestion', host(an.ip_gestion), 'frecuencia_mhz', an.frecuencia_mhz,
                 'ancho_canal_mhz', an.ancho_canal_mhz, 'ssid', an.ssid, 'coordenadas', an.coordenadas,
-                'azimut_grados', an.azimut_grados, 'altura_m', an.altura_m) END AS antena`),
+                'azimut_grados', an.azimut_grados, 'altura_m', an.altura_m,
+                'puerto_gestion', an.puerto_gestion, 'usuario_gestion', an.usuario_gestion,
+                'tiene_clave', an.contrasena_gestion IS NOT NULL) END AS antena`),
         c.raw(`(SELECT coalesce(json_agg(json_build_object('id', ri.id, 'cidr', ri.cidr::text,
                     'ocupacion', ${sqlOcupacionRedV4('ri')}) ORDER BY ri.cidr), '[]'::json)
                    FROM network.redes_ipv4 ri WHERE ri.punto_acceso_id = p.id) AS redes_ipv4`),

@@ -4,6 +4,7 @@ import { estado, unico, usuarioConRoles } from '#tests/ayudas'
 import { crearClienteFila, crearPlanFila, crearRouterFila, redUnica } from '#tests/core/fabricas'
 import { procesarMovimiento } from '#network/red_acceso/cola_movimientos'
 import { marcarPendiente, quitarPendiente } from '#network/routeros/dispatcher'
+import { tokenIris } from '#tests/core/ayudas_iris_0100'
 
 /**
  * Puntos de acceso (`contratos/antenas.md`): el puerto PON y la antena con el mismo mecanismo; rango de
@@ -1102,5 +1103,172 @@ test.group('Puntos de acceso · movimientos del punto y IP pública pendiente (p
 
         const { token: cajero } = await usuarioConRoles(['cajero'])
         await estado(client.get(`/api/v1/puntos-acceso/${antena.id}/destinos`).bearerToken(cajero), 403)
+    })
+})
+
+test.group('Puntos de acceso · clave de gestión de la antena (decisión del PM, 4 dic)', (group) => {
+    let tecnico: string
+    group.setup(async () => {
+        ;({ token: tecnico } = await usuarioConRoles(['tecnico']))
+    })
+
+    const CLAVE = 'Torre#Norte-2026'
+
+    async function fijar(client: Cliente, token: string, id: number, version: number, clave: string | null) {
+        return client
+            .post(`/api/v1/puntos-acceso/${id}/fijar-clave`)
+            .bearerToken(token)
+            .json({ version, clave })
+    }
+
+    test('guarda la clave cifrada, la vista solo dice tiene_clave y cada lectura queda auditada', async ({
+        client,
+        assert,
+    }) => {
+        const antena = await crearAntena(client, tecnico, await router(), {
+            ip_gestion: '10.99.0.2',
+            puerto_gestion: 8443,
+            usuario_gestion: 'ubnt',
+        })
+        assert.containsSubset(antena.antena, {
+            ip_gestion: '10.99.0.2',
+            puerto_gestion: 8443,
+            usuario_gestion: 'ubnt',
+            tiene_clave: false,
+        })
+
+        const r = await fijar(client, tecnico, antena.id, antena.version, CLAVE)
+        r.assertStatus(200)
+        assert.isTrue(r.body().antena.tiene_clave)
+        assert.equal(r.body().version, antena.version + 1)
+        assert.notInclude(JSON.stringify(r.body()), CLAVE)
+
+        // cifrada en reposo
+        const fila = await db
+            .from('network.puntos_acceso_antena')
+            .where('punto_acceso_id', antena.id)
+            .firstOrFail()
+        assert.match(fila.contrasena_gestion, /^v1\./)
+        assert.notInclude(fila.contrasena_gestion, CLAVE)
+
+        // nunca en el detalle ni en la lista
+        const detalle = await estado(client.get(`/api/v1/antenas/${antena.id}`).bearerToken(tecnico), 200)
+        const lista = await estado(
+            client.get(`/api/v1/puntos-acceso?q=${encodeURIComponent(antena.nombre)}`).bearerToken(tecnico),
+            200,
+        )
+        assert.notInclude(JSON.stringify(detalle.body()), CLAVE)
+        assert.notInclude(JSON.stringify(lista.body()), CLAVE)
+        assert.isTrue(lista.body().data[0].antena.tiene_clave)
+
+        // audit.cambios con ***
+        const cambios = await db
+            .from('audit.cambios')
+            .where({ entidad_tipo: 'antena', entidad_id: antena.id, campo: 'contrasena_gestion' })
+        assert.lengthOf(cambios, 1)
+        assert.equal(JSON.stringify(cambios[0].despues), JSON.stringify('***'))
+
+        const ver = await estado(
+            client.post(`/api/v1/puntos-acceso/${antena.id}/ver-clave`).bearerToken(tecnico),
+            200,
+        )
+        assert.deepEqual(ver.body(), {
+            punto_acceso_id: antena.id,
+            ip_gestion: '10.99.0.2',
+            puerto_gestion: 8443,
+            usuario_gestion: 'ubnt',
+            clave: CLAVE,
+        })
+        await estado(client.post(`/api/v1/puntos-acceso/${antena.id}/ver-clave`).bearerToken(tecnico), 200)
+        const lecturas = await db
+            .from('audit.acciones')
+            .where({ accion: 'puntos_acceso.ver_clave', entidad_tipo: 'antena', entidad_id: antena.id })
+        assert.lengthOf(lecturas, 2)
+        assert.isNotNull(lecturas[0].actor_id)
+
+        // la clave no está en ningún rastro: acciones, cambios ni eventos
+        const acciones = await db
+            .from('audit.acciones')
+            .where('entidad_id', antena.id)
+            .whereIn('accion', ['puntos_acceso.ver_clave', 'puntos_acceso.fijar_clave'])
+        const outbox = await db
+            .from('audit.outbox')
+            .whereRaw(`payload->>'entidad_id' = ?`, [String(antena.id)])
+        const rastro = JSON.stringify([acciones, cambios, outbox])
+        assert.notInclude(rastro, CLAVE)
+        const fijada = acciones.find((a) => a.accion === 'puntos_acceso.fijar_clave')!
+        assert.equal(fijada.entrada.clave, '***')
+        assert.isTrue(
+            outbox.some((e) => (e.payload.campos as string[] | undefined)?.includes('contrasena_gestion')),
+        )
+
+        // borrar
+        const borrada = await fijar(client, tecnico, antena.id, antena.version + 1, null)
+        borrada.assertStatus(200)
+        assert.isFalse(borrada.body().antena.tiene_clave)
+        const vacia = await estado(
+            client.post(`/api/v1/puntos-acceso/${antena.id}/ver-clave`).bearerToken(tecnico),
+            200,
+        )
+        assert.isNull(vacia.body().clave)
+
+        // versión vieja: 409
+        const vieja = await fijar(client, tecnico, antena.id, antena.version, CLAVE)
+        vieja.assertStatus(409)
+    })
+
+    test('permisos: soporte 403, un rol a medida con ver_clave sí, el token de Iris 403, un PON 422', async ({
+        client,
+        assert,
+    }) => {
+        const antena = await crearAntena(client, tecnico, await router())
+        await estado(fijar(client, tecnico, antena.id, antena.version, CLAVE), 200)
+
+        const { token: soporte } = await usuarioConRoles(['soporte'])
+        await estado(client.post(`/api/v1/puntos-acceso/${antena.id}/ver-clave`).bearerToken(soporte), 403)
+        await estado(fijar(client, soporte, antena.id, antena.version + 1, 'otra'), 403)
+
+        // asignable a otro rol (p. ej. IT)
+        const nombre = unico('rol_it').replace('-', '_')
+        const [rol] = (await db.table('core.roles').insert({ nombre }).returning('id')) as Array<{
+            id: number
+        }>
+        const permisos = (await db
+            .from('core.permisos')
+            .whereIn('nombre', ['red_acceso.ver', 'puntos_acceso.ver_clave'])
+            .select('id')) as Array<{ id: number }>
+        assert.lengthOf(permisos, 2)
+        await db
+            .table('core.roles_permisos')
+            .multiInsert(permisos.map((p) => ({ role_id: rol!.id, permiso_id: p.id })))
+        const it = await usuarioConRoles([nombre])
+        const visto = await estado(
+            client.post(`/api/v1/puntos-acceso/${antena.id}/ver-clave`).bearerToken(it.token),
+            200,
+        )
+        assert.equal(visto.body().clave, CLAVE)
+        await estado(fijar(client, it.token, antena.id, antena.version + 1, 'otra'), 403)
+
+        const iris = await tokenIris()
+        await estado(client.post(`/api/v1/puntos-acceso/${antena.id}/ver-clave`).bearerToken(iris), 403)
+        await estado(fijar(client, iris, antena.id, antena.version + 1, 'otra'), 403)
+
+        // un puerto PON no guarda clave
+        const [olt] = (await db
+            .table('network.olts')
+            .insert({ nombre: unico('OLT') })
+            .returning('id')) as Array<{
+            id: number
+        }>
+        const [pon] = (await db
+            .table('network.olt_puertos_pon')
+            .insert({ olt_id: olt!.id, identificador: '0/1/1' })
+            .returning('id')) as Array<{ id: number }>
+        const { token: admin } = await usuarioConRoles(['admin'])
+        const r = await client.post(`/api/v1/puntos-acceso/${pon!.id}/ver-clave`).bearerToken(admin)
+        r.assertStatus(422)
+        assert.equal(r.body().type, 'urn:argosisp:problema:punto_sin_gestion')
+        const f = await fijar(client, admin, pon!.id, 1, 'x')
+        f.assertStatus(422)
     })
 })
