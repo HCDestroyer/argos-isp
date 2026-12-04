@@ -2263,7 +2263,7 @@
       "post": {
         "operationId": "antenasCrear",
         "summary": "Registrar una antena (AP o sector) con su rango opcional",
-        "description": "409 `punto_duplicado` (nombre en el router), `red_de_otro_punto` o `externo_duplicado`; 422 si una red del rango no es del router. Nunca se guardan credenciales del equipo.",
+        "description": "409 `punto_duplicado` (nombre en el router), `red_de_otro_punto` o `externo_duplicado`; 422 si una red del rango no es del router. La contraseña de gestión se fija aparte (`fijar-clave`).",
         "tags": [
           "red_acceso"
         ],
@@ -2419,6 +2419,24 @@
                     "minimum": 0,
                     "maximum": 1000,
                     "description": "Metros"
+                  },
+                  "puerto_gestion": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 65535,
+                    "description": "Puerto de gestión del equipo (web, SSH o API)"
+                  },
+                  "usuario_gestion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Usuario de gestión; la contraseña se fija con POST /puntos-acceso/:id/fijar-clave"
                   }
                 },
                 "required": [
@@ -2716,6 +2734,24 @@
                     "minimum": 0,
                     "maximum": 1000,
                     "description": "Metros"
+                  },
+                  "puerto_gestion": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 65535,
+                    "description": "Puerto de gestión del equipo (web, SSH o API)"
+                  },
+                  "usuario_gestion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Usuario de gestión; la contraseña se fija con POST /puntos-acceso/:id/fijar-clave"
                   }
                 },
                 "required": [
@@ -88912,6 +88948,129 @@
         "x-implementado": true
       }
     },
+    "/api/v1/puntos-acceso/{id}/fijar-clave": {
+      "post": {
+        "operationId": "puntosAccesoFijarClave",
+        "summary": "Guardar o borrar la contraseña de gestión de una antena de la torre",
+        "description": "Decisión del PM (4 dic 2026). Se guarda cifrada; la vista solo dice `antena.tiene_clave`. Queda en `audit.cambios` como `***`. 422 `punto_sin_gestion` en un puerto PON; 409 `conflicto_version`. El token de Iris recibe 403. La IP, el puerto y el usuario se editan con `PUT /antenas/:id`.",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  },
+                  "clave": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Contraseña de gestión del equipo; null la borra. Se guarda cifrada"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Punto de acceso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PuntoAcceso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso puntos_acceso.fijar_clave; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "puntos_acceso.fijar_clave",
+        "x-implementado": true
+      }
+    },
     "/api/v1/puntos-acceso/{id}/historial": {
       "get": {
         "operationId": "puntosAccesoHistorial",
@@ -89269,6 +89428,79 @@
           }
         },
         "x-permiso": "red_acceso.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/puntos-acceso/{id}/ver-clave": {
+      "post": {
+        "operationId": "puntosAccesoVerClave",
+        "summary": "Ver la contraseña de gestión de una antena de la torre (cada lectura queda auditada)",
+        "description": "Decisión del PM (4 dic 2026): depende del permiso `puntos_acceso.ver_clave` (de fábrica admin y técnico; se puede dar a otros roles). Cada lectura queda en la auditoría (quién, cuándo, de qué antena), nunca la clave. 422 `punto_sin_gestion` en un puerto PON. El token de Iris recibe 403.",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Datos de gestión con la clave",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClavePuntoAcceso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso puntos_acceso.ver_clave; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "puntos_acceso.ver_clave",
         "x-implementado": true
       }
     },
@@ -95812,7 +96044,9 @@
                         "prospectos.registrar",
                         "proveedores.editar",
                         "proveedores.ver",
+                        "puntos_acceso.fijar_clave",
                         "puntos_acceso.mover_router",
+                        "puntos_acceso.ver_clave",
                         "qos.gestionar",
                         "qos.ver",
                         "recordatorios.asignar",
@@ -96332,7 +96566,9 @@
                         "prospectos.registrar",
                         "proveedores.editar",
                         "proveedores.ver",
+                        "puntos_acceso.fijar_clave",
                         "puntos_acceso.mover_router",
+                        "puntos_acceso.ver_clave",
                         "qos.gestionar",
                         "qos.ver",
                         "recordatorios.asignar",
@@ -114456,7 +114692,9 @@
                             "prospectos.registrar",
                             "proveedores.editar",
                             "proveedores.ver",
+                            "puntos_acceso.fijar_clave",
                             "puntos_acceso.mover_router",
+                            "puntos_acceso.ver_clave",
                             "qos.gestionar",
                             "qos.ver",
                             "recordatorios.asignar",
@@ -125764,6 +126002,47 @@
           }
         }
       },
+      "ClavePuntoAcceso": {
+        "type": "object",
+        "required": [
+          "punto_acceso_id",
+          "ip_gestion",
+          "puerto_gestion",
+          "usuario_gestion",
+          "clave"
+        ],
+        "properties": {
+          "punto_acceso_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "ip_gestion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "puerto_gestion": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "usuario_gestion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Contraseña de gestión en claro; null si no hay"
+          }
+        }
+      },
       "Cliente": {
         "type": "object",
         "required": [
@@ -132545,7 +132824,10 @@
           "ssid",
           "coordenadas",
           "azimut_grados",
-          "altura_m"
+          "altura_m",
+          "puerto_gestion",
+          "usuario_gestion",
+          "tiene_clave"
         ],
         "properties": {
           "tipo_antena": {
@@ -132574,7 +132856,7 @@
               "string",
               "null"
             ],
-            "description": "IP de gestión (sin credenciales: nunca se guardan)"
+            "description": "IP de gestión del equipo"
           },
           "frecuencia_mhz": {
             "type": [
@@ -132613,6 +132895,23 @@
               "null"
             ],
             "description": "Altura en metros (entera)"
+          },
+          "puerto_gestion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Puerto de gestión (web, SSH o API)"
+          },
+          "usuario_gestion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tiene_clave": {
+            "type": "boolean",
+            "description": "Hay contraseña de gestión guardada (cifrada). La contraseña nunca sale aquí: `POST /puntos-acceso/:id/ver-clave` (`puntos_acceso.ver_clave`, auditado)"
           }
         }
       },
@@ -149215,7 +149514,9 @@
           "prospectos.registrar",
           "proveedores.editar",
           "proveedores.ver",
+          "puntos_acceso.fijar_clave",
           "puntos_acceso.mover_router",
+          "puntos_acceso.ver_clave",
           "qos.gestionar",
           "qos.ver",
           "recordatorios.asignar",
@@ -149627,7 +149928,9 @@
           "Registrar en Iris a alguien interesado en un servicio y ver los prospectos registrados desde Argos (contrato Iris 0.10.0 §3.6)",
           "Crear y editar proveedores",
           "Ver proveedores",
+          "Guardar o borrar la contraseña de gestión de una antena de la torre",
           "Mover una antena o puerto PON a otro router con todos sus clientes (job con historial)",
+          "Ver la contraseña de gestión de una antena de la torre (cada lectura queda auditada)",
           "Crear perfiles de QoS, crear, editar, activar y desactivar sus clases y elegir el perfil de un router",
           "Ver los perfiles y clases de QoS (prioridad por protocolo en el árbol)",
           "Asignar una plantilla de recordatorio a servicios o suscripciones (también en lote)",
@@ -169130,7 +169433,9 @@
               "prospectos.registrar",
               "proveedores.editar",
               "proveedores.ver",
+              "puntos_acceso.fijar_clave",
               "puntos_acceso.mover_router",
+              "puntos_acceso.ver_clave",
               "qos.gestionar",
               "qos.ver",
               "recordatorios.asignar",
@@ -169425,7 +169730,9 @@
               "olts.eliminar",
               "planes.sincronizar",
               "planes.ver",
+              "puntos_acceso.fijar_clave",
               "puntos_acceso.mover_router",
+              "puntos_acceso.ver_clave",
               "qos.gestionar",
               "qos.ver",
               "red.ver",

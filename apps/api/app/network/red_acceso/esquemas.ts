@@ -139,13 +139,32 @@ export const DatosAntena = definirEsquema(
         tipo_antena: enumerado(['sectorial', 'ptmp', 'ptp', 'omni']),
         marca: nulable(texto),
         modelo: nulable(texto),
-        ip_gestion: { ...nulable(texto), description: 'IP de gestión (sin credenciales: nunca se guardan)' },
+        ip_gestion: { ...nulable(texto), description: 'IP de gestión del equipo' },
         frecuencia_mhz: nulable(entero),
         ancho_canal_mhz: nulable(entero),
         ssid: nulable(texto),
         coordenadas: { ...nulable(texto), description: '"lat,lng"' },
         azimut_grados: nulable(entero),
         altura_m: { ...nulable(entero), description: 'Altura en metros (entera)' },
+        puerto_gestion: { ...nulable(entero), description: 'Puerto de gestión (web, SSH o API)' },
+        usuario_gestion: nulable(texto),
+        tiene_clave: {
+            ...booleano,
+            description:
+                'Hay contraseña de gestión guardada (cifrada). La contraseña nunca sale aquí: ' +
+                '`POST /puntos-acceso/:id/ver-clave` (`puntos_acceso.ver_clave`, auditado)',
+        },
+    }),
+)
+
+export const ClavePuntoAcceso = definirEsquema(
+    'ClavePuntoAcceso',
+    objeto({
+        punto_acceso_id: id,
+        ip_gestion: nulable(texto),
+        puerto_gestion: nulable(entero),
+        usuario_gestion: nulable(texto),
+        clave: { ...nulable(texto), description: 'Contraseña de gestión en claro; null si no hay' },
     }),
 )
 

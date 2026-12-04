@@ -137,6 +137,11 @@ export const PERMISOS = {
     'antenas.desactivar': 'Desactivar una antena (deja de ofrecerse a servicios nuevos)',
     'antenas.activar': 'Volver a activar una antena desactivada',
     'antenas.eliminar': 'Eliminar una antena que nunca tuvo servicios',
+    // decisión del PM (4 dic 2026): la clave de gestión de la antena de la torre; la misma forma que
+    // `…ver_clave` / `…fijar_clave` de los equipos del cliente (A6)
+    'puntos_acceso.ver_clave':
+        'Ver la contraseña de gestión de una antena de la torre (cada lectura queda auditada)',
+    'puntos_acceso.fijar_clave': 'Guardar o borrar la contraseña de gestión de una antena de la torre',
     'puntos_acceso.mover_router':
         'Mover una antena o puerto PON a otro router con todos sus clientes (job con historial)',
     'vlans.crear': 'Crear VLAN administradas por Argos en un router',
@@ -843,6 +848,8 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'antenas.activar',
             'antenas.eliminar',
             'puntos_acceso.mover_router',
+            'puntos_acceso.ver_clave',
+            'puntos_acceso.fijar_clave',
             'vlans.crear',
             'vlans.editar',
             'vlans.eliminar',

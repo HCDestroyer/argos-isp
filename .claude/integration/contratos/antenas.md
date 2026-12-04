@@ -52,7 +52,7 @@ SELECT id, olt_id, identificador, descripcion, version, created_at, updated_at
 - Una antena nunca aparece en la vista.
 - La vista se quita cuando A4 y A6 lean la tabla nueva.
 
-**`network.puntos_acceso_antena` (1:1, solo antenas).** Columnas: `tipo_antena` (`sectorial` \| `ptmp` \| `ptp` \| `omni`), `marca`, `modelo`, `ip_gestion` (inet), `frecuencia_mhz`, `ancho_canal_mhz`, `ssid`, `coordenadas` ("lat,lng"), `azimut_grados` (0–359) y `altura_m` (metros enteros). **Nunca credenciales del equipo**: si algún día hacen falta, será otra decisión.
+**`network.puntos_acceso_antena` (1:1, solo antenas).** Columnas: `tipo_antena` (`sectorial` \| `ptmp` \| `ptp` \| `omni`), `marca`, `modelo`, `ip_gestion` (inet), `frecuencia_mhz`, `ancho_canal_mhz`, `ssid`, `coordenadas` ("lat,lng"), `azimut_grados` (0–359) y `altura_m` (metros enteros). Gestión (decisión del PM, 4 dic 2026): `puerto_gestion`, `usuario_gestion` y `contrasena_gestion` (cifrada `v1` en reposo, como `routers.api_password`). La vista solo dice `tiene_clave`; la clave se fija con `puntos_acceso.fijar_clave` y se lee con `puntos_acceso.ver_clave` (cada lectura auditada, nunca la clave; de fábrica admin y técnico; Iris 403).
 
 **Columnas comunes en otras tablas.** Las mismas para los dos tipos:
 
@@ -171,6 +171,8 @@ POST /api/v1/puntos-acceso/:id/mover-router      (permiso puntos_acceso.mover_ro
 | `GET /puntos-acceso/:id` | `red_acceso.ver` | `PuntoAcceso` |
 | `GET /puntos-acceso/:id/historial` | `red_acceso.ver` | `TramoRouterPunto[]`, el más reciente primero |
 | `POST /puntos-acceso/:id/mover-router` | `puntos_acceso.mover_router` | §6. Acepta `Idempotency-Key` |
+| `POST /puntos-acceso/:id/fijar-clave` | `puntos_acceso.fijar_clave` | `{ version, clave \| null }` → `PuntoAcceso`. Cifrada en reposo; diff `***`. 422 `punto_sin_gestion` (PON); Iris 403 |
+| `POST /puntos-acceso/:id/ver-clave` | `puntos_acceso.ver_clave` | `ClavePuntoAcceso` (con la clave). Cada lectura auditada, nunca la clave; Iris 403 |
 | `GET /puntos-acceso/:id/destinos` | `red_acceso.ver` | `DestinosPuntoAcceso`: `necesitan` y por router `en_linea`, `ultimo_contacto`, `ipv4_libres`, `ipv4_libres_mejor_red`, `ipv4_publicas_libres`, `cabe` (selector de «Mover»; solo orienta) |
 | `GET /puntos-acceso/:id/movimientos` | `red_acceso.ver` | Página de `MovimientoPuntoAccesoResumen` (cursor, `?estado=`): cuentas y nombres, sin `servicios[]` |
 | `GET /puntos-acceso/movimientos/:id` | `red_acceso.ver` | `MovimientoPuntoAcceso` |
