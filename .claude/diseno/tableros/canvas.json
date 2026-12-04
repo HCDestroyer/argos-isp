@@ -1667,7 +1667,7 @@
       "title": "Antenas · Red › Red de acceso: puertos PON y antenas lado a lado (router, tipo, rango con ocupación, servicios), detalle de la antena o del puerto, y el movimiento en la isla (claro/oscuro)",
       "w": 1280,
       "x": 0,
-      "y": 7000
+      "y": 8000
     },
     "Pend1203AntenaForm.dc.html": {
       "expand": "fill",
@@ -1677,7 +1677,7 @@
       "title": "Antenas · formulario en panel lateral: datos, equipo (sin credenciales), ubicación y rango propio o bridge; crear, editar con la isla de cambios y 409 nombre repetido",
       "w": 1280,
       "x": 0,
-      "y": 8000
+      "y": 9000
     },
     "Pend1203AntenaMover.dc.html": {
       "expand": "fill",
@@ -1687,7 +1687,7 @@
       "title": "Antenas · «Mover a otro router»: router nuevo, rango (automático, elegir red o llevar las redes), IP pública que no detiene nada, motivo; 422 no caben, 422 red en uso y el avance en la isla",
       "w": 1280,
       "x": 0,
-      "y": 9000
+      "y": 10000
     },
     "Pend1203AntenaMovimiento.dc.html": {
       "expand": "fill",
@@ -1697,7 +1697,7 @@
       "title": "Antenas · resumen del movimiento (movidos, fallidos con reintentar, «IP pública pendiente», limpieza del router anterior) e historial del punto de acceso",
       "w": 1280,
       "x": 0,
-      "y": 10000
+      "y": 11000
     },
     "Pend1203ImportarMovil.dc.html": {
       "expand": "fill",
@@ -1727,7 +1727,7 @@
       "title": "Antenas · teléfono: lista con rango y ocupación, ficha, mover a pantalla completa y avance en la isla (estado {\"p\":\"lista|ficha|mover|curso\"})",
       "w": 390,
       "x": 1360,
-      "y": 7000
+      "y": 8000
     },
     "Pend1203EquipoGestion.dc.html": {
       "expand": "fill",
@@ -1748,6 +1748,26 @@
       "w": 390,
       "x": 1360,
       "y": 6000
+    },
+    "Pend1203LimitesSenal.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "pendientes_1203",
+      "title": "Límites de señal (pendiente de aprobación): Fibra (Estándar B+ de fábrica, C+ o Personalizado, con la fuente de cada valor, temperatura y CATV) y Antenas (estándar de los fabricantes o personalizado), origen, restablecer (nivel 1), 409 y 422",
+      "w": 1280,
+      "x": 0,
+      "y": 7000
+    },
+    "Pend1203LimitesSenalMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "pendientes_1203",
+      "title": "Límites de señal · teléfono (pendiente de aprobación): perfil y valores por nivel; en Personalizado se editan (estado {\"pf\":\"bplus|cplus|perso\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 7000
     }
   },
   "createdOnFiles": {
@@ -2071,7 +2091,9 @@
     "Pend1203EquipoMovil.dc.html",
     "Pend1203AntenasMovil.dc.html",
     "Pend1203EquipoGestion.dc.html",
-    "Pend1203EquipoGestionMovil.dc.html"
+    "Pend1203EquipoGestionMovil.dc.html",
+    "Pend1203LimitesSenal.dc.html",
+    "Pend1203LimitesSenalMovil.dc.html"
   ],
   "pages": [
     {

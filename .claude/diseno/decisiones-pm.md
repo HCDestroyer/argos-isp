@@ -542,3 +542,11 @@ Texto del PM: «los limites pueden ser configurables, ademas como base es segun 
     - `fibra`: GPON B+ de fábrica, C+ o personalizado, más temperatura y CATV.
     - `inalambrico`: señal del cliente (RSSI), SNR y calidad del enlace (CCQ), con valores de fábrica de uso común y editables.
   El servidor elige la tecnología por el punto de acceso del servicio (puerto PON o antena). La señal de las antenas todavía no se lee: modelo y pantallas preparados, todo en null con el aviso «Sin fuente de lectura para esta antena». La fuente se decide cuando el PM diga qué marcas usa.
+
+### Claves de los equipos del cliente (aprobado por el PM el 4 dic 2026)
+
+Texto del PM: «la clave se puede guardar, ejemplo el tecnico le deja una contraseña diferente y en la instalacion, ademas no tomas en cuenta que el servicio del cliente lleva 2 cosas 1 antena y la otra 1 router»; a las preguntas: «1. en base a permisos» y «2. si las puede anotar».
+
+- Un servicio inalámbrico tiene dos equipos en casa del cliente: **antena del cliente (CPE)** y **router del cliente**. Un servicio de fibra tiene la ONU (la maneja SmartOLT) y, si lo hay, un router propio. Cada equipo guarda marca, modelo, serie, MAC, IP de gestión, usuario y **contraseña cifrada**, ligado a su unidad de comodato cuando la hay. La antena de la torre (punto de acceso) también puede guardar la suya.
+- **Ver y copiar la clave depende de permisos**, no de un rol fijo. De fábrica la tienen admin y técnico; a cualquier otro rol (soporte, IT) se le puede dar. Cada vez que alguien la ve o la copia queda en la auditoría (quién, cuándo, de qué equipo), nunca la clave. La clave nunca sale en listas, bitácora, eventos, avisos ni en el portal del cliente.
+- **El técnico puede anotarlas desde Iris** al cerrar la instalación o una visita. Iris solo escribe; nunca las lee de vuelta. También se anotan o cambian desde el panel.
