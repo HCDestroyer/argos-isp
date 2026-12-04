@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Límites de señal (pendiente de aprobación): Fibra (Estándar B+ de fábrica, C+ o Personalizado, con la fuente de cada valor, temperatura y CATV) y Antenas (estándar de los fabricantes o personalizado), origen, restablecer (nivel 1), 409 y 422</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#0F172A}
+a{color:#4338CA}a:hover{color:#3730A3}
+.isla{background:#fff;border:1px solid #E6E8F0;box-shadow:0 10px 30px rgba(15,23,42,.08)}
+.f{background:#fff;border:1px solid #E6E8F0;box-shadow:0 6px 18px rgba(15,23,42,.08)}
+.rail{width:56px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px;border-radius:12px;color:#64748B;font-size:10px;font-weight:600;text-decoration:none;cursor:pointer}
+.rail.on{background:#EEF2FF;color:#4338CA}
+.ci{position:relative;width:42px;height:42px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;color:#475569;cursor:pointer;box-sizing:border-box}
+.pt{position:absolute;top:9px;right:9px;width:8px;height:8px;border-radius:999px;border:2px solid #fff}
+.pi{display:inline-flex;align-items:center;gap:7px;height:42px;padding:0 16px;border-radius:999px;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer;box-sizing:border-box}
+.card{background:#fff;border:1px solid #E6E8F0;border-radius:16px}
+.btn{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:9px 16px;font-weight:600;font-size:13px;border:1px solid transparent;cursor:pointer;font-family:inherit;white-space:nowrap}
+.btn.p{background:#4F46E5;color:#fff;box-shadow:0 6px 16px rgba(79,70,229,.3)}
+.btn.v{background:#16A34A;color:#fff}
+.btn.o{background:#fff;color:#334155;border-color:#E2E8F0}
+.btn.g{background:transparent;color:#475569}
+.ib{width:32px;height:32px;border-radius:9px;border:0;background:transparent;color:#64748B;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.ib:hover{background:#F1F5F9;color:#0F172A}
+.av{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:0 0 auto}
+.th{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B;text-align:left;padding:11px 16px;background:#F8FAFC}
+.td{padding:12px 16px;border-top:1px solid #F1F5F9;font-size:14px;vertical-align:middle}
+tr.fila{cursor:pointer}tr.fila:hover td{background:#FAFAFF}tr.sel td{background:#EEF2FF}
+.b{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.b.ok{background:#DCFCE7;color:#166534}.b.wa{background:#FEF3C7;color:#92400E}.b.er{background:#FEE2E2;color:#B91C1C}.b.in{background:#EEF2FF;color:#3730A3}.b.ne{background:#F1F5F9;color:#475569}
+.num{font-variant-numeric:tabular-nums}
+.r{text-align:right}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.copy{cursor:copy;font-family:ui-monospace,Menlo,monospace;font-size:13px;background:#F1F5F9;border-radius:6px;padding:2px 6px}
+.fc{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;font-size:13px;font-weight:600;color:#475569;cursor:pointer;border:1px solid #E2E8F0;background:#fff}
+.fc.on{background:#4F46E5;color:#fff;border-color:#4F46E5}
+.fc .c{font-size:11px;border-radius:999px;padding:0 6px;background:#F1F5F9;color:#475569}
+.fc.on .c{background:rgba(255,255,255,.25);color:#fff}
+.kv{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;padding:9px 0;border-top:1px solid #F1F5F9}
+.kv>span:first-child{color:#64748B}
+.mi{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;font-size:14px;color:#334155;cursor:pointer}
+.mi:hover{background:#F1F5F9}
+.mcap{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#94A3B8;padding:8px 10px 4px}
+.tab{display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:999px;font-size:13px;font-weight:600;color:#475569;cursor:pointer;border:0;background:transparent;font-family:inherit}
+.tab:hover{background:#F1F5F9}
+.tab.on{background:#EEF2FF;color:#3730A3}
+.tab .c{font-size:11px;border-radius:999px;padding:0 6px;background:#F1F5F9}
+.tab.on .c{background:#fff}
+.kpi{background:#F8FAFC;border-radius:12px;padding:12px 14px}
+.kpi .l{font-size:12px;color:#64748B;display:flex;align-items:center;gap:6px}
+.kpi b{font-size:20px;display:block;margin-top:2px}
+.sec{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B;margin:0 0 10px}
+.dot{width:8px;height:8px;border-radius:999px;display:inline-block}
+.tl{display:flex;gap:12px;padding:10px 0;border-top:1px solid #F1F5F9;font-size:14px}
+.tl .ic{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+
+.paso{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:14px;cursor:pointer;border:0;background:transparent;font-family:inherit;text-align:left;width:100%}
+.paso:hover{background:#F8FAFC}
+.paso .n{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;background:#F1F5F9;color:#64748B;font-weight:700;font-size:13px}
+.paso b{font-size:14px;color:#334155;display:block}.paso small{font-size:12px;color:#94A3B8}
+.paso.on{background:#EEF2FF}.paso.on .n{background:#4F46E5;color:#fff;box-shadow:0 6px 14px rgba(79,70,229,.35)}.paso.on b{color:#3730A3}
+.paso.ok .n{background:#DCFCE7;color:#166534}
+.lb{font-size:13px;font-weight:600;color:#334155;display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.lb .req{color:#B91C1C}
+.in{display:flex;align-items:center;gap:8px;border:1px solid #CBD5E1;border-radius:12px;padding:10px 12px;font-size:14px;color:#0F172A;background:#fff;cursor:text;min-height:20px}
+.in.ph{color:#94A3B8}
+.in.sel{cursor:pointer}.in.sel::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid #94A3B8;border-bottom:2px solid #94A3B8;transform:rotate(45deg) translateY(-2px)}
+.in.auto{background:#F8FAFC;border-style:dashed;cursor:default}
+.ay{font-size:12px;color:#64748B;margin-top:5px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.op{border:1.5px solid #E2E8F0;border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:flex-start;cursor:pointer;background:#fff}
+.op.on{border-color:#4F46E5;background:#EEF2FF;box-shadow:0 0 0 3px rgba(79,70,229,.12)}
+.op .rd{width:16px;height:16px;border-radius:999px;border:2px solid #CBD5E1;flex:0 0 auto;margin-top:2px}
+.op.on .rd{border:5px solid #4F46E5}
+.plan{border:1.5px solid #E2E8F0;border-radius:16px;padding:14px;cursor:pointer;background:#fff;display:flex;flex-direction:column;gap:4px}
+.plan.on{border-color:#4F46E5;box-shadow:0 0 0 3px rgba(79,70,229,.12)}
+.plan b{font-size:20px}
+.tit{font-size:18px;font-weight:700;margin:0}
+.subt{font-size:13px;color:#64748B;margin:2px 0 0}
+.res{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:7px 0;border-top:1px solid #F1F5F9}
+.res span:first-child{color:#64748B}
+.pc{display:inline-flex;align-items:center;gap:8px;border:0;background:transparent;font-family:inherit;font-size:13px;font-weight:600;color:#64748B;cursor:pointer;padding:4px 6px;border-radius:999px;white-space:nowrap}
+.pc .n{width:24px;height:24px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;background:#F1F5F9;color:#64748B;font-size:12px;font-weight:700}
+.pc.on{color:#3730A3}.pc.on .n{background:#4F46E5;color:#fff;box-shadow:0 0 0 4px #E0E7FF}
+.pc.ok{color:#166534}.pc.ok .n{background:#DCFCE7;color:#166534}
+.ln{flex:1;height:2px;border-radius:2px;background:#E2E8F0;min-width:24px}.ln.ok{background:#86EFAC}.ln.fin{display:none}
+.ok-note{display:flex;gap:8px;align-items:center;font-size:12px;color:#166534;background:#F0FDF4;border-radius:10px;padding:8px 10px}
+.tg{display:inline-flex;align-items:center}.tg i{width:44px;height:26px;border-radius:999px;background:#CBD5E1;position:relative;display:inline-block}.tg i::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}.tg.on i{background:#16A34A}.tg.on i::after{left:21px}html,body{height:100%;overflow:hidden}
+*{box-sizing:border-box}
+button{font-family:inherit}
+.segb{display:inline-flex;gap:4px;padding:4px;background:#F1F5F9;border-radius:14px;max-width:100%;overflow:auto}
+.ts{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:10px;font-size:13px;font-weight:600;color:#64748B;cursor:pointer;border:0;background:transparent;white-space:nowrap}
+.ts.on{background:#fff;color:#4338CA;box-shadow:0 2px 8px rgba(15,23,42,.12)}
+.ts .c{font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px;background:#E2E8F0;color:#475569}
+.ts .c.rj{background:#FEE2E2;color:#B91C1C}
+.migas{font-size:13px;color:#64748B;display:flex;align-items:center;gap:6px;height:22px;flex:0 0 auto}
+.migas b{color:#0F172A;font-weight:600}
+.h1{font-size:22px;font-weight:700;margin:0;letter-spacing:-.01em}
+.sub{font-size:13px;color:#64748B}
+.busca{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:999px;border:1px solid #E2E8F0;background:#fff;color:#94A3B8;font-size:13px;cursor:text}
+.selp{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:999px;border:1px solid #E2E8F0;background:#fff;color:#334155;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.lh{display:grid;gap:12px;padding:9px 18px;background:#F8FAFC;border-top:1px solid #EEF0F5;border-bottom:1px solid #EEF0F5;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B;align-items:center}
+.lr{display:grid;gap:12px;padding:12px 18px;border-bottom:1px solid #F1F5F9;align-items:center;font-size:13px;cursor:pointer;min-width:0}
+.lr:hover{background:#FAFAFF}.lr.on{background:#F5F7FF;box-shadow:inset 3px 0 0 #4F46E5}
+.lr>*{min-width:0}
+.el{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m2{font-size:12px;color:#64748B}
+.bar{display:block;height:6px;border-radius:999px;background:#EEF0F5;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:999px;background:#4F46E5}
+.ico{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.ico.ok{background:#DCFCE7;color:#166534}.ico.wa{background:#FEF3C7;color:#92400E}.ico.er{background:#FEE2E2;color:#B91C1C}.ico.ne{background:#F1F5F9;color:#64748B}.ico.nf{background:#EEF2FF;color:#4338CA}.ico.cy{background:#CFFAFE;color:#0E7490}
+.av2{display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:14px;font-size:13px}
+.av2.wa{background:#FFFBEB;border:1px solid #FDE68A;color:#92400E}.av2.er{background:#FEF2F2;border:1px solid #FECACA;color:#991B1B}.av2.nf{background:#EEF2FF;border:1px solid #C7D2FE;color:#3730A3}.av2.ok{background:#F0FDF4;border:1px solid #BBF7D0;color:#166534}
+.lnk{border:0;background:transparent;color:#4338CA;font-weight:600;font-size:13px;cursor:pointer;padding:0;white-space:nowrap}
+.sc{overflow:auto;min-height:0}
+.nota{position:absolute;right:28px;bottom:28px;width:360px;background:#0F172A;color:#E2E8F0;border-radius:16px;padding:14px 16px;font-size:12.5px;line-height:1.5;box-shadow:0 20px 40px rgba(15,23,42,.3);z-index:6}
+.nota b{color:#fff}
+.b.nf{background:#EEF2FF;color:#3730A3}.b.cy{background:#CFFAFE;color:#0E7490}
+.nuevo{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#0E7490;background:#CFFAFE;border-radius:999px;padding:2px 7px}
+
+.pan{display:flex;flex-direction:column;min-height:0;overflow:hidden;border-radius:20px}
+.ph2{padding:14px 18px;border-bottom:1px solid #F1F5F9;display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.pf{padding:12px 18px;border-top:1px solid #F1F5F9;display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.kv2{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;padding:8px 0;border-top:1px solid #F1F5F9}
+.kv2:first-child{border-top:0}
+.kv2>span:first-child{color:#64748B;flex:0 0 auto}
+.kv2>*:last-child{text-align:right;min-width:0}
+.cd{background:#fff;border:1px solid #E6E8F0;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;min-width:0}
+.cdh{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B;margin-bottom:8px}
+.cdh .lnk{margin-left:auto;text-transform:none;letter-spacing:0}
+.btn.r{background:#fff;color:#B91C1C;border-color:#FECACA}
+.btn.rr{background:#B91C1C;color:#fff}
+.btn.sm{padding:6px 12px;font-size:12.5px}
+.velo{position:absolute;inset:0;background:rgba(15,23,42,.45);z-index:8}
+.dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:22px;padding:22px;z-index:9;flex-direction:column;gap:12px;max-height:88%;overflow:auto}
+.dest{border:2px solid #4F46E5;border-radius:14px;padding:10px 14px;background:#fff;box-shadow:0 0 0 4px rgba(79,70,229,.12);font-size:22px;font-weight:700;display:flex;align-items:center;gap:8px}
+.sn{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;font-size:13.5px;font-weight:600;color:#475569;cursor:pointer;text-decoration:none}
+.sn:hover{background:#F8FAFC}.sn.on{background:#EEF2FF;color:#3730A3}
+.sn small{display:block;font-weight:500;font-size:11.5px;color:#94A3B8}
+.cod{font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.6;background:#0F172A;color:#CBD5E1;border-radius:14px;padding:14px;overflow:auto;white-space:pre}
+.cod em{color:#67E8F9;font-style:normal}.cod u{color:#FCD34D;text-decoration:none}
+.tk80{width:302px;background:#fff;border:1px solid #E2E8F0;box-shadow:0 12px 30px rgba(15,23,42,.14);padding:16px 14px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;line-height:1.5;color:#0F172A}
+.tk80 hr{border:0;border-top:1px dashed #94A3B8;margin:7px 0}
+.tk80 .fl{display:flex;justify-content:space-between;gap:8px}
+.rd2{width:18px;height:18px;border-radius:999px;border:2px solid #CBD5E1;flex:0 0 auto;box-sizing:border-box}
+.rd2.on{border:5.5px solid #4F46E5}
+.ck2{width:20px;height:20px;border-radius:6px;border:2px solid #CBD5E1;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;color:#fff;box-sizing:border-box}
+.ck2.on{background:#4F46E5;border-color:#4F46E5}
+.dfa{background:#FEE2E2;color:#991B1B;border-radius:6px;padding:1px 6px;text-decoration:line-through}
+.dfb{background:#DCFCE7;color:#166534;border-radius:6px;padding:1px 6px}
+.rap{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:10px;border:1px solid #E2E8F0;background:#fff;font-weight:600;font-size:13px;cursor:pointer}
+.mbar{flex:0 0 auto;display:flex;gap:8px;padding:10px 12px 14px;background:#fff;border-top:1px solid #E6E8F0}
+.mbar .btn{flex:1;justify-content:center;padding:13px 10px;font-size:14px}
+
+.tema{position:absolute;inset:0}
+.tema.movil{background:#fff}.tema.movil.osc{background:#0B0F1A}
+.osc .mbar,.osc nav[style*="border-top:1px solid #E6E8F0"]{background:#121A2B!important;border-color:#1E2638!important}
+.osc{background:radial-gradient(1200px 500px at 20% -10%,#1B1F45 0%,transparent 60%),radial-gradient(900px 400px at 100% 0%,#0B2A33 0%,transparent 55%),#0B0F1A;color:#E2E8F0}
+.osc .isla,.osc .f,.osc .card,.osc .cd,.osc .tk80{background:#121A2B!important;border-color:#1E2638!important;box-shadow:0 10px 30px rgba(0,0,0,.35)!important}
+.osc [style*="background:#fff"]{background:#121A2B!important}
+.osc [style*="background:#F8FAFC"],.osc [style*="background:#FAFBFE"],.osc [style*="background:#FCFCFE"],.osc [style*="background:#F1F5F9"],.osc .lh,.osc .kpi,.osc .segb,.osc .gr{background:#0F1524!important}
+.osc [style*="#F1F5F9"],.osc [style*="#E6E8F0"],.osc [style*="#E2E8F0"],.osc [style*="#EEF0F5"],.osc [style*="#CBD5E1"]{border-color:#1E2638!important}
+.osc [style*="color:#0F172A"],.osc [style*="color:#334155"]{color:#E2E8F0!important}
+.osc .h1,.osc b{color:#F1F5F9}
+.osc .m2,.osc .sub,.osc .migas,.osc .ay,.osc .th,.osc .sec,.osc .cdh,.osc .lb,.osc .kv2>span:first-child,.osc .kv>span:first-child{color:#94A3B8!important}
+.osc .migas b{color:#E2E8F0}
+.osc a,.osc .lnk{color:#A5B4FC}
+.osc .rail{color:#94A3B8}.osc .rail.on{background:rgba(129,140,248,.16);color:#C7D2FE}
+.osc .ci,.osc .ib{color:#CBD5E1}.osc .ib:hover{background:#1E2638}
+.osc .pt{border-color:#121A2B}
+.osc .btn.p{background:#818CF8;color:#0B0F1A;box-shadow:none}
+.osc .btn.o{background:transparent!important;color:#CBD5E1;border-color:#2A3550!important}
+.osc .btn.g{color:#CBD5E1}
+.osc .btn.v{background:#22C55E;color:#052E16}
+.osc .btn.r{background:transparent!important;color:#FCA5A5;border-color:#7F1D1D!important}
+.osc .btn.rr{background:#F87171;color:#1F0A0A}
+.osc .ts{color:#94A3B8}.osc .ts.on{background:#1E2638!important;color:#C7D2FE;box-shadow:none}
+.osc .ts .c{background:#1E2638;color:#CBD5E1}.osc .ts .c.rj{background:rgba(248,113,113,.18);color:#FCA5A5}
+.osc .in,.osc .busca,.osc .selp,.osc .fc,.osc .op,.osc .rap,.osc .pillf,.osc .opb{background:#0F1524!important;border-color:#2A3550!important;color:#E2E8F0}
+.osc .in.ph,.osc .busca{color:#64748B}
+.osc .in.auto{background:#121A2B!important}
+.osc .fc.on{background:#818CF8!important;color:#0B0F1A;border-color:#818CF8!important}
+.osc .op.on,.osc .opb.on{background:rgba(129,140,248,.14)!important;border-color:#818CF8!important}
+.osc .lr{border-color:#1A2235}.osc .lr:hover{background:#161E31}.osc .lr.on{background:#18213A;box-shadow:inset 3px 0 0 #818CF8}
+.osc .kv2,.osc .kv,.osc .tl{border-color:#1A2235}
+.osc .b.ok{background:rgba(34,197,94,.16);color:#86EFAC}.osc .b.wa{background:rgba(245,158,11,.16);color:#FCD34D}
+.osc .b.er{background:rgba(248,113,113,.16);color:#FCA5A5}.osc .b.in,.osc .b.nf{background:rgba(129,140,248,.18);color:#C7D2FE}
+.osc .b.ne{background:#1E2638;color:#CBD5E1}.osc .b.cy{background:rgba(34,211,238,.14);color:#67E8F9}
+.osc .ico.ok{background:rgba(34,197,94,.16);color:#86EFAC}.osc .ico.wa{background:rgba(245,158,11,.16);color:#FCD34D}
+.osc .ico.er{background:rgba(248,113,113,.16);color:#FCA5A5}.osc .ico.ne{background:#1E2638;color:#CBD5E1}
+.osc .ico.nf{background:rgba(129,140,248,.18);color:#C7D2FE}.osc .ico.cy{background:rgba(34,211,238,.14);color:#67E8F9}
+.osc .av2.wa{background:rgba(245,158,11,.10);border-color:rgba(245,158,11,.35);color:#FCD34D}
+.osc .av2.er{background:rgba(248,113,113,.10);border-color:rgba(248,113,113,.35);color:#FCA5A5}
+.osc .av2.nf{background:rgba(129,140,248,.10);border-color:rgba(129,140,248,.35);color:#C7D2FE}
+.osc .av2.ok{background:rgba(34,197,94,.10);border-color:rgba(34,197,94,.35);color:#86EFAC}
+.osc .av2 b{color:inherit}
+.osc .copy,.osc .cmdp{background:#1E2638;color:#E2E8F0}
+.osc .tg i{background:#334155}.osc .tg.on i{background:#22C55E}
+.osc .ck2,.osc .rd2{border-color:#475569}.osc .ck2.on{background:#818CF8;border-color:#818CF8}.osc .rd2.on{border-color:#818CF8}
+.osc .dest{background:#0F1524;border-color:#818CF8;color:#F1F5F9;box-shadow:0 0 0 4px rgba(129,140,248,.18)}
+.osc .velo{background:rgba(2,6,23,.65)}
+.osc .bar{background:#1E2638}
+.osc .nuevo{background:rgba(34,211,238,.14);color:#67E8F9}
+.osc .mi{color:#CBD5E1}.osc .mi:hover{background:#1E2638}
+.osc .sn{color:#CBD5E1}.osc .sn.on{background:rgba(129,140,248,.16);color:#C7D2FE}
+.osc .dot.vv{box-shadow:0 0 0 4px rgba(34,197,94,.18)!important}
+
+.kt{background:#fff;border:1px solid #E6E8F0;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;position:relative}
+.kt .kl{font-size:12.5px;color:#64748B;display:flex;align-items:center;gap:6px;font-weight:600}
+.kt .kv{font-size:23px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kt .ks{font-size:12px;color:#64748B;display:flex;align-items:center;gap:6px}
+.q{width:20px;height:20px;border-radius:999px;border:1.5px solid #CBD5E1;color:#64748B;background:#fff;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;cursor:help;margin-left:auto;flex:0 0 auto;padding:0}
+.q.on{background:#4F46E5;border-color:#4F46E5;color:#fff}
+.pop{position:absolute;z-index:11;width:330px;border-radius:16px;padding:14px 16px;font-size:13px;line-height:1.5;display:flex;flex-direction:column;gap:8px}
+.pop h4{margin:0;font-size:14px}.pop .pl{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B}
+.pop .tec{font-size:12px;color:#64748B;border-top:1px solid #F1F5F9;padding-top:8px}
+.stp{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;cursor:pointer}
+.stp:hover{background:#F8FAFC}.stp.on{background:#EEF2FF}
+.stp .n{width:28px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-weight:700;font-size:12.5px;background:#F1F5F9;color:#64748B}
+.stp.ok .n{background:#DCFCE7;color:#166534}.stp.on .n{background:#4F46E5;color:#fff}.stp.wa .n{background:#FEF3C7;color:#92400E}
+.stp b{font-size:13.5px;display:block}.stp small{font-size:12px;color:#64748B;display:block}
+.tar{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid #F1F5F9}
+.tar:first-child{border-top:0}
+.cnt{min-width:30px;height:30px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;padding:0 8px}
+.cr{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px;border-radius:14px;border:1px solid #E6E8F0;background:#fff;font-size:13px;font-weight:600;cursor:pointer;flex:1;min-width:0;text-align:left;font-family:inherit}
+.cr small{font-weight:500;color:#64748B;font-size:11.5px}
+.bl{display:grid;grid-template-columns:20px 64px minmax(0,1fr) 96px 150px;gap:10px;align-items:center;padding:11px 16px;border-bottom:1px solid #F1F5F9;font-size:13px;cursor:pointer}
+.bl.on{background:#F5F7FF;box-shadow:inset 3px 0 0 #4F46E5}
+.sug{border:1.5px solid #E2E8F0;border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:13px;cursor:pointer}
+.sug.on{border-color:#4F46E5;background:#EEF2FF}
+.pasos{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.osc .kt,.osc .cr,.osc .sug,.osc .pop{background:#121A2B!important;border-color:#1E2638!important;color:#E2E8F0}
+.osc .kt .kv,.osc .stp b,.osc .cr,.osc .pop h4{color:#F1F5F9}
+.osc .kt .kl,.osc .kt .ks,.osc .stp small,.osc .cr small,.osc .pop .pl,.osc .pop .tec{color:#94A3B8!important;border-color:#1E2638}
+.osc .q{background:#0F1524;border-color:#2A3550;color:#CBD5E1}.osc .q.on{background:#818CF8;border-color:#818CF8;color:#0B0F1A}
+.osc .stp:hover{background:#161E31}.osc .stp.on,.osc .sug.on,.osc .bl.on{background:rgba(129,140,248,.14)!important;border-color:#818CF8}
+.osc .stp .n{background:#1E2638;color:#CBD5E1}.osc .stp.on .n{background:#818CF8;color:#0B0F1A}.osc .stp.ok .n{background:rgba(34,197,94,.16);color:#86EFAC}.osc .stp.wa .n{background:rgba(245,158,11,.16);color:#FCD34D}
+.osc .tar,.osc .bl{border-color:#1A2235}
+.b.ok{background:#DCFCE7;color:#15803D}.b.ok svg{color:#22C55E}.ico.ok{background:#DCFCE7;color:#15803D}.av2.ok{background:#F0FDF4;border:1px solid #C1EFD2;box-shadow:inset 4px 0 0 #22C55E;color:#334155}.av2.ok .ai{background:#22C55E;color:#fff}.osc .b.ok{background:#153431;color:#4ADE80}.osc .b.ok svg{color:#4ADE80}.osc .ico.ok{background:#153431;color:#4ADE80}.osc .av2.ok{background:#14292D;border-color:#18553B;box-shadow:inset 4px 0 0 #22C55E;color:#CBD5E1}.osc .av2.ok .ai{background:#22C55E;color:#0B0F1A}
+.b.wa{background:#FEF3C7;color:#B45309}.b.wa svg{color:#F59E0B}.ico.wa{background:#FEF3C7;color:#B45309}.av2.wa{background:#FFFBEB;border:1px solid #FCE4BB;box-shadow:inset 4px 0 0 #F59E0B;color:#334155}.av2.wa .ai{background:#F59E0B;color:#fff}.osc .b.wa{background:#362D23;color:#FBBF24}.osc .b.wa svg{color:#FBBF24}.osc .ico.wa{background:#362D23;color:#FBBF24}.osc .av2.wa{background:#292525;border-color:#61471E;box-shadow:inset 4px 0 0 #F59E0B;color:#CBD5E1}.osc .av2.wa .ai{background:#F59E0B;color:#0B0F1A}
+.b.er{background:#FEE2E2;color:#B91C1C}.b.er svg{color:#EF4444}.ico.er{background:#FEE2E2;color:#B91C1C}.av2.er{background:#FEF2F2;border:1px solid #FBCBCB;box-shadow:inset 4px 0 0 #EF4444;color:#334155}.av2.er .ai{background:#EF4444;color:#fff}.osc .b.er{background:#351F2C;color:#F87171}.osc .b.er svg{color:#F87171}.osc .ico.er{background:#351F2C;color:#F87171}.osc .av2.er{background:#281C2B;border-color:#5F2732;box-shadow:inset 4px 0 0 #EF4444;color:#CBD5E1}.osc .av2.er .ai{background:#EF4444;color:#0B0F1A}
+.b.cy{background:#E0F2FE;color:#0369A1}.b.cy svg{color:#0EA5E9}.ico.cy{background:#E0F2FE;color:#0369A1}.av2.cy{background:#F0F9FF;border:1px solid #BCE6F9;box-shadow:inset 4px 0 0 #0EA5E9;color:#334155}.av2.cy .ai{background:#0EA5E9;color:#fff}.osc .b.cy{background:#112F47;color:#38BDF8}.osc .b.cy svg{color:#38BDF8}.osc .ico.cy{background:#112F47;color:#38BDF8}.osc .av2.cy{background:#12263B;border-color:#11496C;box-shadow:inset 4px 0 0 #0EA5E9;color:#CBD5E1}.osc .av2.cy .ai{background:#0EA5E9;color:#0B0F1A}
+.b.ne{background:#F1F5F9;color:#475569}.b.ne svg{color:#64748B}.ico.ne{background:#F1F5F9;color:#475569}.av2.ne{background:#F8FAFC;border:1px solid #D4D8DF;box-shadow:inset 4px 0 0 #64748B;color:#334155}.av2.ne .ai{background:#64748B;color:#fff}.osc .b.ne{background:#272E3F;color:#CBD5E1}.osc .b.ne svg{color:#CBD5E1}.osc .ico.ne{background:#272E3F;color:#CBD5E1}.osc .av2.ne{background:#1F2636;border-color:#40495A;box-shadow:inset 4px 0 0 #94A3B8;color:#CBD5E1}.osc .av2.ne .ai{background:#94A3B8;color:#0B0F1A}
+
+.b.nf{background:#E0F2FE;color:#0369A1}.osc .b.nf{background:#14304A;color:#38BDF8}
+.av2{border-radius:12px;padding:12px 14px 12px 16px;align-items:flex-start;line-height:1.45}
+.av2 b{color:#0F172A}.osc .av2 b{color:#F1F5F9}
+.av2 .ai{width:24px;height:24px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;margin-top:-1px}
+/* pestañas segmentadas: barra gris, activa blanca */
+.segb{background:#F3F5F7;border-radius:12px;padding:4px;gap:2px}
+.ts{border-radius:9px;padding:7px 12px;font-size:13.5px;font-weight:500;color:#475569}
+.ts.on{background:#fff;color:#4F46E5;font-weight:600;box-shadow:0 1px 2px rgba(16,24,40,.08);outline:1px solid #E7EAEE}
+.ts .c{background:#E2E8F0;color:#334155}.ts .c.rj{background:#FEE2E2;color:#B91C1C}
+.osc .segb{background:#0F1424}.osc .ts{color:#94A3B8}
+.osc .ts.on{background:#1E2440!important;color:#A5B4FC;outline-color:#2A3350;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+.osc .ts .c{background:#222A40;color:#CBD5E1}.osc .ts .c.rj{background:#3A1F2B;color:#F87171}
+/* un solo nivel de tarjeta: dentro de la isla, paneles grises sin borde y secciones con línea */
+.pn>.b{align-self:flex-start}
+.pn{background:#F3F5F7;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.osc .pn{background:#0F1424}
+.sx{border-top:1px solid #E7EAEE}.osc .sx{border-color:#222A40}
+.gt{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748B;display:flex;align-items:center;gap:8px}
+.osc .gt{color:#94A3B8}
+.lr{cursor:default}.lr:hover{background:transparent}
+.lh{background:#F8F9FA;border-color:#E7EAEE}.osc .lh{background:#0F1424!important;border-color:#222A40!important}
+.osc .lr{border-color:#1A2235}
+.isla{border-color:#E7EAEE}
+.btn.v{background:#15803D}
+/* opciones de una fila (ligar · crear · omitir): mismas pestañas segmentadas, en chico */
+.sgm{display:inline-flex;gap:2px;padding:3px;background:#F3F5F7;border-radius:10px}
+.sgm span{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:500;color:#475569;white-space:nowrap;cursor:pointer}
+.sgm span.on{background:#fff;color:#4F46E5;font-weight:600;box-shadow:0 1px 2px rgba(16,24,40,.08);outline:1px solid #E7EAEE}
+.osc .sgm{background:#0F1424}.osc .sgm span{color:#94A3B8}.osc .sgm span.on{background:#1E2440;color:#A5B4FC;outline-color:#2A3350}
+.sel2{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:9px;border:1px solid #CBD5E1;background:#fff;font-size:12.5px;font-weight:600;color:#334155;white-space:nowrap;max-width:100%;overflow:hidden}
+.sel2.fal{border-color:#F59E0B;background:#FFFBEB;color:#B45309}
+.osc .sel2{background:#0F1424;border-color:#2A3350;color:#E2E8F0}.osc .sel2.fal{background:#2A2418;border-color:#B45309;color:#FBBF24}
+.ck2.dis{background:#CBD5E1;border-color:#CBD5E1}.osc .ck2.dis{background:#2A3350;border-color:#2A3350}
+/* barra de avance por categoría */
+.bar3{display:flex;height:10px;border-radius:999px;overflow:hidden;background:#E7EAEE;gap:2px;min-width:0}
+.bar3 i{display:block;height:100%}
+.bar3 .ok{background:#22C55E}.bar3 .cy{background:#0EA5E9}.bar3 .wa{background:#F59E0B}.bar3 .ne{background:#CBD5E1}
+.osc .bar3{background:#222A40}.osc .bar3 .ok{background:#4ADE80}.osc .bar3 .cy{background:#38BDF8}.osc .bar3 .wa{background:#FBBF24}.osc .bar3 .ne{background:#475569}
+.ley{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#475569;white-space:nowrap}.ley i{width:8px;height:8px;border-radius:999px;display:inline-block}
+.osc .ley{color:#94A3B8}
+.cat{display:grid;grid-template-columns:36px minmax(0,190px) minmax(0,1fr) minmax(0,260px) 90px;gap:14px;align-items:center;padding:14px 20px}
+.cat .t{font-size:14.5px;font-weight:600}.cat .s{font-size:12.5px;color:#64748B}
+.osc .cat .s{color:#94A3B8}
+/* pasos a la izquierda */
+.stp{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:12px}
+.stp .n{width:26px;height:26px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12.5px;background:#F1F5F9;color:#475569;flex:0 0 auto}
+.stp b{display:block;font-size:13.5px}.stp small{display:block;font-size:12px;color:#64748B}
+.stp.on{background:#EEF2FF}.stp.on .n{background:#4F46E5;color:#fff}.stp.ok .n{background:#DCFCE7;color:#15803D}
+.stp.rec .n{background:#E0F2FE;color:#0369A1}
+.osc .stp.on{background:#1E2440}.osc .stp .n{background:#222A40;color:#CBD5E1}.osc .stp.on .n{background:#818CF8;color:#0B0F1A}
+.osc .stp.ok .n{background:#153431;color:#4ADE80}.osc .stp.rec .n{background:#112F47;color:#38BDF8}.osc .stp small{color:#94A3B8}
+/* confianza del emparejamiento */
+.conf{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.prc{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:9px;border:1px solid #CBD5E1;background:#fff;font-weight:600;font-variant-numeric:tabular-nums;font-size:13px}
+.prc.vacio{color:#94A3B8;border-color:#F59E0B}
+.osc .prc{background:#0F1424;border-color:#2A3350;color:#E2E8F0}.osc .prc.vacio{border-color:#B45309;color:#64748B}
+.sug{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#EEF2FF;color:#4338CA;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.osc .sug{background:#1E2440;color:#A5B4FC}
+/* antes / después */
+.ad{display:grid;grid-template-columns:minmax(0,1fr) 28px minmax(0,1fr);gap:8px;align-items:stretch}
+.ad .fl{display:flex;align-items:center;justify-content:center;color:#94A3B8}
+.ad ul{margin:0;padding-left:18px;font-size:13px;line-height:1.6}
+.nv{color:#0369A1;font-weight:600}.osc .nv{color:#38BDF8}
+/* menú de «Omitir» */
+.menu{position:absolute;background:#fff;border:1px solid #E7EAEE;border-radius:12px;box-shadow:0 12px 32px -8px rgba(16,24,40,.22);padding:6px;width:300px;z-index:5}
+.menu .mi{display:flex;gap:10px;padding:9px 10px;border-radius:9px;font-size:13px;align-items:flex-start;cursor:pointer}
+.menu .mi:hover{background:#F3F5F7}.menu .mi small{display:block;color:#64748B;font-size:12px;font-weight:400}
+.osc .menu{background:#121828;border-color:#2A3350}.osc .menu .mi:hover{background:#1E2440}.osc .menu .mi small{color:#94A3B8}
+/* modal de confirmación (nivel 1) */
+.md{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:520px;background:#fff;border:1px solid #E7EAEE;border-radius:16px;box-shadow:0 24px 48px -12px rgba(16,24,40,.3);z-index:9;display:flex;flex-direction:column}
+.md .mh{display:flex;gap:12px;padding:18px 20px 0;align-items:flex-start}
+.md .mb{padding:14px 20px;display:flex;flex-direction:column;gap:10px;font-size:13.5px}
+.md .mf{display:flex;gap:8px;padding:14px 20px;border-top:1px solid #E7EAEE;background:#F8F9FA;border-radius:0 0 16px 16px}
+.res2{background:#F3F5F7;border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13px}
+.res2 span{color:#64748B}.res2 b{text-align:right;font-variant-numeric:tabular-nums}
+.osc .md{background:#121828;border-color:#2A3350}.osc .md .mf{background:#0F1424;border-color:#222A40}.osc .res2{background:#0F1424}.osc .res2 span{color:#94A3B8}
+.velo2{position:absolute;inset:0;background:rgba(15,23,42,.35);z-index:8}
+.osc .velo2{background:rgba(2,6,23,.65)}
+.mbar{flex-direction:column}
+.mbar .fila{display:flex;gap:8px}
+.osc .mbar{background:#0B0F1A;border-color:#222A40}
+.prog5{display:flex;gap:4px}.prog5 i{flex:1;height:5px;border-radius:999px;background:#E2E8F0}.prog5 i.on{background:#4F46E5}.prog5 i.ok{background:#22C55E}.prog5 i.rec{background:#0EA5E9}
+.osc .prog5 i{background:#222A40}.osc .prog5 i.on{background:#818CF8}.osc .prog5 i.ok{background:#4ADE80}.osc .prog5 i.rec{background:#38BDF8}
+.ml{padding:12px 14px;border-bottom:1px solid #E7EAEE;display:flex;flex-direction:column;gap:7px}
+.osc .ml{border-color:#222A40}
+.mini{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748B}.osc .mini{color:#94A3B8}
+.osc [style*="color:#B45309"]{color:#FBBF24!important}.osc [style*="color:#B91C1C"]{color:#F87171!important}.osc [style*="color:#15803D"]{color:#4ADE80!important}
+.osc [style*="color:#0F172A"]{color:#F1F5F9!important}
+
+/* encabezado de dos cápsulas de vidrio (PM, 3 dic 2026) */
+.capx{display:flex;align-items:center;gap:2px;height:44px;padding:0 4px;border-radius:999px;background:rgba(255,255,255,.72);backdrop-filter:blur(14px);border:1px solid rgba(230,232,240,.9);box-shadow:0 6px 20px rgba(15,23,42,.07)}
+.capx .cb{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:600;color:#334155;white-space:nowrap;position:relative}
+.capx .cb.vd{background:#15803D;color:#fff}
+.capx .cb.ic{width:36px;padding:0;justify-content:center}
+.capx .cb .pt{position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:999px;border:2px solid #fff}
+.capx .bus{width:210px;color:#94A3B8;font-weight:500}
+.capx .av{width:34px;height:34px;padding:0;justify-content:center;background:#E0E7FF;color:#3730A3;font-weight:700}
+.osc .capx{background:rgba(18,24,40,.75);border-color:#222A40}.osc .capx .cb{color:#CBD5E1}.osc .capx .cb.vd{background:#22C55E;color:#052E16}
+.osc .capx .av{background:#1E2440;color:#C7D2FE}.osc .capx .cb .pt{border-color:#121828}
+/* isla dinámica (tableros IslaDinamica*) */
+.idn{position:absolute;left:50%;transform:translateX(-50%);bottom:26px;z-index:7;background:#0F172A;color:#F8FAFC;border-radius:999px;height:52px;padding:0 8px 0 22px;display:flex;align-items:center;gap:14px;box-shadow:0 12px 32px rgba(15,23,42,.28);font-size:14px;white-space:nowrap}
+.idn .bt{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:999px;background:#1E293B;color:#F8FAFC;font-weight:600;font-size:13.5px}
+.idn .bt.p{background:#4F46E5}.idn .bt.o{background:transparent;border:1px solid #334155}
+.idn .barr{width:150px;height:6px;background:#334155;border-radius:99px;overflow:hidden}.idn .barr i{display:block;height:100%;background:#22D3EE;border-radius:99px}
+.idn .dt{width:8px;height:8px;border-radius:999px;background:#F59E0B;flex:0 0 auto}
+.idn .ok{color:#4ADE80}.idn .er{color:#F87171}
+.idn small{color:#94A3B8;font-size:12.5px}
+/* tarjeta-opción grande (origen) */
+.orig{flex:1;min-width:0;display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:14px;border:1.5px solid #E2E8F0;background:#fff;cursor:pointer}
+.orig.on{border-color:#4F46E5;background:#EEF2FF;box-shadow:0 0 0 3px rgba(79,70,229,.12)}
+.orig b{display:block;font-size:14.5px}.orig small{display:block;font-size:12px;color:#64748B;line-height:1.4;margin-top:2px}
+.orig .rd{width:18px;height:18px;border-radius:999px;border:2px solid #CBD5E1;flex:0 0 auto;margin-top:2px}.orig.on .rd{border:6px solid #4F46E5}
+.osc .orig{background:#0F1424;border-color:#2A3350}.osc .orig.on{background:#1E2440;border-color:#818CF8}.osc .orig small{color:#94A3B8}.osc .orig.on .rd{border-color:#818CF8}
+/* zona para soltar un archivo */
+.drop{border:1.5px dashed #CBD5E1;border-radius:14px;padding:16px;display:flex;gap:12px;align-items:center;background:#F8FAFC}
+.osc .drop{background:#0F1424;border-color:#2A3350}
+/* barra de ocupación de un rango */
+.ocu{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ocu .br{height:6px;border-radius:99px;background:#E7EAEE;overflow:hidden}.ocu .br i{display:block;height:100%;border-radius:99px;background:#22C55E}
+.ocu .br i.wa{background:#F59E0B}.ocu .br i.er{background:#EF4444}
+.ocu small{font-size:11.5px;color:#64748B;font-variant-numeric:tabular-nums}
+.osc .ocu .br{background:#222A40}.osc .ocu small{color:#94A3B8}
+/* línea de 24 h */
+.l24{display:flex;height:22px;border-radius:8px;overflow:hidden;gap:1px;background:#E7EAEE}
+.l24 i{display:block;height:100%}.l24 .ok{background:#22C55E}.l24 .er{background:#EF4444}.l24 .wa{background:#F59E0B}.l24 .ne{background:#CBD5E1}
+.osc .l24{background:#222A40}.osc .l24 .ok{background:#4ADE80}.osc .l24 .er{background:#F87171}.osc .l24 .wa{background:#FBBF24}
+.hh{display:flex;justify-content:space-between;font-size:11px;color:#94A3B8;font-variant-numeric:tabular-nums}
+/* fila de problema / fila genérica de lista sin caja */
+.pr{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid #F1F5F9;font-size:13px;line-height:1.45}
+.pr:first-child{border-top:0}
+.pr .ai{width:24px;height:24px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
+.osc .pr{border-color:#1A2235}
+/* capacidades */
+.cap{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#F1F5F9;color:#334155;font-size:12px;font-weight:600;white-space:nowrap}
+.cap.no{background:transparent;border:1px dashed #CBD5E1;color:#94A3B8;text-decoration:line-through}
+.osc .cap{background:#1E2440;color:#CBD5E1}.osc .cap.no{background:transparent;border-color:#334155;color:#64748B}
+/* menú desplegable */
+.mnu{position:absolute;flex-direction:column;background:#fff;border:1px solid #E7EAEE;border-radius:14px;box-shadow:0 16px 36px -8px rgba(16,24,40,.25);padding:6px;width:320px;z-index:6}
+.mnu .mi{display:flex;gap:10px;padding:9px 10px;border-radius:10px;font-size:13.5px;font-weight:600;align-items:flex-start;color:#0F172A}
+.mnu .mi small{display:block;font-weight:500;font-size:12px;color:#64748B}
+.mnu .mi.rj{color:#B91C1C}.mnu .mi.off{color:#94A3B8}.mnu .mi.off small{color:#94A3B8}
+.mnu hr{border:0;border-top:1px solid #F1F5F9;margin:4px 6px}
+.osc .mnu{background:#121828;border-color:#2A3350}.osc .mnu .mi{color:#E2E8F0}.osc .mnu .mi.rj{color:#F87171}.osc .mnu .mi.off,.osc .mnu .mi.off small{color:#64748B}.osc .mnu hr{border-color:#222A40}
+/* panel lateral */
+.lado{position:absolute;right:16px;top:16px;bottom:16px;border-radius:22px;z-index:9;display:flex;flex-direction:column;overflow:hidden}
+/* campos con error */
+.in.err{border-color:#EF4444;box-shadow:0 0 0 3px rgba(239,68,68,.12)}
+.erm{font-size:12px;color:#B91C1C;margin-top:5px;display:flex;gap:5px;align-items:center}
+.osc .erm{color:#F87171}.osc .in.err{border-color:#F87171}
+.cnt2{font-size:11.5px;color:#94A3B8;font-variant-numeric:tabular-nums;margin-left:auto}
+/* teléfono: navegación y acción en cápsulas flotantes (MarcoMovil, PM 3 dic) */
+.mfr{height:100%;display:flex;flex-direction:column;position:relative}
+.mfr .mcont{flex:1;min-height:0;overflow:auto;padding:0 12px 150px;display:flex;flex-direction:column;gap:10px}
+.mfr .mcont>*{flex:0 0 auto}
+.cnav{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;display:flex;gap:2px;padding:5px;border-radius:999px;background:rgba(255,255,255,.86);backdrop-filter:blur(14px);border:1px solid #E6E8F0;box-shadow:0 10px 30px rgba(15,23,42,.14);z-index:6}
+.cnav span{width:54px;height:46px;border-radius:999px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10px;font-weight:600;color:#64748B;position:relative}
+.cnav span.on{color:#4338CA;background:#EEF2FF}.cnav span.vd{color:#fff;background:#15803D}
+.cnav .pt{position:absolute;top:6px;right:14px;width:7px;height:7px;border-radius:999px;background:#06B6D4}
+.cacc{position:absolute;left:12px;right:12px;bottom:74px;display:flex;gap:8px;z-index:6}
+.cacc .btn{flex:1;justify-content:center;height:48px;font-size:14.5px;box-shadow:0 10px 24px rgba(15,23,42,.18)}
+.cacc .btn.o{flex:0 0 auto;background:#fff}
+.mcd{background:#fff;border:1px solid #E7EAEE;border-radius:18px;display:flex;flex-direction:column;overflow:hidden}
+.mcd .ml:last-child{border-bottom:0}
+.idn.m{bottom:132px;height:48px;font-size:13.5px;padding:0 6px 0 16px}
+.osc .cnav{background:rgba(18,24,40,.85);border-color:#222A40}.osc .cnav span{color:#94A3B8}.osc .cnav span.on{background:#1E2440;color:#C7D2FE}
+.osc .cacc .btn.o{background:#121828!important}
+.osc .mcd{background:#121828;border-color:#222A40}
+/* filas de tabla compactas */
+.tr{display:grid;gap:12px;padding:11px 18px;border-bottom:1px solid #F1F5F9;align-items:center;font-size:13px;min-width:0}
+.tr.on{background:#F5F7FF;box-shadow:inset 3px 0 0 #4F46E5}
+.osc .tr{border-color:#1A2235}.osc .tr.on{background:#18213A;box-shadow:inset 3px 0 0 #818CF8}
+.ped{font-size:11.5px;font-weight:600;color:#6D28D9;background:#F5F3FF;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.osc .ped{background:#2A2145;color:#C4B5FD}
+.kpi2{background:#F3F5F7;border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.kpi2 span{font-size:12px;color:#64748B;display:flex;align-items:center;gap:6px}.kpi2 b{font-size:22px;font-variant-numeric:tabular-nums}
+.osc .kpi2{background:#0F1424}.osc .kpi2 span{color:#94A3B8}
+</style>
+</helmet>
+<div style="width:100%;height:100vh;min-height:560px;background:radial-gradient(1200px 500px at 20% -10%,#E0E7FF 0%,transparent 60%),radial-gradient(900px 400px at 100% 0%,#CFFAFE 0%,transparent 55%),#F4F6FB;position:relative;overflow:hidden">
+<div class="tema {{tema}}"><nav class="isla" aria-label="Menú principal compacto" style="position:absolute;left:16px;top:16px;bottom:16px;width:76px;border-radius:22px;padding:12px 10px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:2">
+    <div style="width:40px;height:40px;border-radius:13px;background:linear-gradient(135deg,#4F46E5,#06B6D4);margin-bottom:10px"></div><span title="Expandir menú" aria-label="Expandir menú" role="button" style="position:absolute;right:-14px;top:24px;width:28px;height:28px;border-radius:999px;background:#fff;border:1px solid #E2E8F0;box-shadow:0 4px 12px rgba(15,23,42,.12);display:flex;align-items:center;justify-content:center;cursor:pointer;color:#4338CA;z-index:3"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span><a class="rail" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</a><a class="rail" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/></svg>Día a día</a><a class="rail" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/></svg>Facturas</a><a class="rail" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="14" width="20" height="7" rx="2"/></svg>Red</a><a class="rail" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/></svg>Inventario</a><a class="rail" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V10l7-5 7 5v11"/></svg>Finanzas</a><a class="rail" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/></svg>Reportes</a>
+    <a class="rail on" href="#" style="margin-top:auto"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Ajustes</a></nav><header style="position:absolute;left:108px;right:16px;top:16px;height:44px;display:flex;align-items:center;gap:10px;z-index:2">
+ <div class="capx"><span class="cb bus"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Buscar…<span style="margin-left:auto;font-size:11px">Ctrl K</span></span><span class="cb vd"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>Cobrar</span><span class="cb"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M19 8v6M16 11h6"/></svg>Cliente</span><span class="cb ic" title="Más accesos"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></span></div>
+ <span style="flex:1"></span>
+ <div class="capx"><span class="cb ic" title="Caja"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg><span class="pt" style="background:#16A34A"></span></span><span class="cb ic" title="Sistema"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span class="pt" style="background:#F59E0B"></span></span><span class="cb ic" title="Avisos"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/></svg><span class="pt" style="background:#06B6D4"></span></span><span class="cb av">AC</span></div>
+</header><main style="position:absolute;left:108px;right:16px;top:70px;bottom:16px;display:flex;flex-direction:column;gap:10px;min-height:0;padding:0 4px">
+<div class="migas">Ajustes › Comunicación e integraciones › Integraciones › SmartOLT › <b>Límites de señal</b></div>
+<div style="display:flex;align-items:center;gap:10px;flex:0 0 auto">
+ <div style="min-width:0"><h1 class="h1">Límites de señal</h1><div class="sub">Cuándo un nivel de la señal está bien, en aviso o mal, por tecnología. El estándar es la base; los cambios son de Redes del Valle.</div></div><span style="flex:1"></span><button class="ib f" title="Ayuda: límites de señal" aria-label="Ayuda: límites de señal" style="width:40px;height:40px;border-radius:999px;cursor:help;flex:0 0 auto"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 17h.01"/></svg></button><button class="ib f" title="Tema claro u oscuro" aria-label="Tema" style="width:40px;height:40px;border-radius:999px" onClick="{{tTema}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button></div><section class="isla pan" style="flex:1;min-width:0">
+ <div style="padding:14px 18px 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+  <div class="segb" style="display:inline-flex"><button class="ts {{t.fibra.cls}}" onClick="{{t.fibra.ir}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="6" r="3"/><path d="M12 9v4M12 13 6 19M12 13l6 6M12 13v6"/></svg>Fibra</button><button class="ts {{t.antenas.cls}}" onClick="{{t.antenas.ir}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12v9M8 21h8"/><path d="M8.5 8.5a5 5 0 0 1 7 0M5.6 5.6a9 9 0 0 1 12.8 0"/><circle cx="12" cy="11" r="1.4"/></svg>Antenas</button></div>
+  <span style="flex:1"></span><span class="m2" style="font-size:12.5px">Origen:</span><span style="display:{{pf.bplus.v}}"><span class="b ne"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01"/></svg>De fábrica</span></span><span style="display:{{pf.cplus.v}}"><span class="b cy"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01"/></svg>De la empresa · versión 3</span></span><span style="display:{{pf.perso.v}}"><span class="b cy"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M9 15h.01M15 15h.01"/></svg>De la empresa · versión 3</span></span>
+ </div>
+ <div style="display:{{t.fibra.v}};flex-direction:column;flex:1;min-height:0">
+ <div style="padding:14px 18px 0;display:flex;flex-direction:column;gap:12px">
+  <div style="display:{{er.e409.v}}"><div class="av2 er" style=""><span class="ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg></span><div style="flex:1;min-width:0"><b>No se guardó: otro usuario cambió los límites (409).</b> Vuelve a cargarlos y repite el cambio.</div><button class="btn o sm" style="flex:0 0 auto"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Recargar</button></div></div>
+  <div class="lb" style="margin:0">Perfil</div><div style="display:flex;gap:10px"><div class="orig {{pf.bplus.cls}}" onClick="{{pf.bplus.ir}}" style="padding:10px 12px"><span class="rd"></span><div><b style="font-size:13.5px">Estándar B+ <span class="b ok" style="margin-left:4px">Recomendado</span></b><small>De fábrica. La clase más común de las redes GPON.</small></div></div><div class="orig {{pf.cplus.cls}}" onClick="{{pf.cplus.ir}}" style="padding:10px 12px"><span class="rd"></span><div><b style="font-size:13.5px">Estándar C+</b><small>Para OLT con óptica C+ (enlaces más largos).</small></div></div><div class="orig {{pf.perso.cls}}" onClick="{{pf.perso.ir}}" style="padding:10px 12px"><span class="rd"></span><div><b style="font-size:13.5px">Personalizado</b><small>Tus propios valores; el estándar queda como referencia.</small></div></div></div>
+ </div>
+ <div class="lh" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);padding:9px 18px;margin-top:14px"><span>Nivel</span><span>Mal bajo</span><span>Saturada sobre</span><span>Aviso</span><span>Fuente</span></div>
+ <div class="sc" style="flex:1">
+  <div style="display:{{pf.bplus.v}};flex-direction:column"><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);align-items:start"><div style="min-width:0"><b>Recepción en la ONU</b><div class="m2" style="font-size:12px">1490 nm</div></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">−27 dBm</b></span></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">−8 dBm</b></span></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">2 dB</b></span></div><span class="m2" style="font-size:12px;line-height:1.4">ITU-T G.984.2 Enm. 1: sensibilidad y sobrecarga de la ONU</span></div><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);align-items:start"><div style="min-width:0"><b>Recepción en la OLT</b><div class="m2" style="font-size:12px">1310 nm</div></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">−28 dBm</b></span></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">−8 dBm</b></span></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">2 dB</b></span></div><span class="m2" style="font-size:12px;line-height:1.4">ITU-T G.984.2 Enm. 1: receptor de la OLT</span></div><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);align-items:start"><div style="min-width:0"><b>Transmisión de la ONU</b><div class="m2" style="font-size:12px">1310 nm</div></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">+0.5 dBm</b></span></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">+5 dBm</b></span></div><div><span class="m2">—</span></div><span class="m2" style="font-size:12px;line-height:1.4">ITU-T G.984.2: potencia media lanzada</span></div><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);align-items:start"><div style="min-width:0"><b>Temperatura de la ONU</b></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">aviso 60 °C</span></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">crítico 70 °C</span></div><div><span class="m2">—</span></div><span class="m2" style="font-size:12px;line-height:1.4">De Argos: rango habitual de operación de las ONU</span></div><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);align-items:start"><div style="min-width:0"><b>CATV óptico</b><div class="m2" style="font-size:12px">1550 nm</div></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">−10 dBm</span></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">+2 dBm</span></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">2 dB</span></div><span class="m2" style="font-size:12px;line-height:1.4">De Argos: receptor de un overlay CATV</span></div></div><div style="display:{{pf.cplus.v}};flex-direction:column"><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);align-items:start"><div style="min-width:0"><b>Recepción en la ONU</b><div class="m2" style="font-size:12px">1490 nm</div></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">−30 dBm</b></span></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">−8 dBm</b></span></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">2 dB</b></span></div><span class="m2" style="font-size:12px;line-height:1.4">ITU-T G.984.2 Enm. 2: sensibilidad y sobrecarga de la ONU</span></div><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);align-items:start"><div style="min-width:0"><b>Recepción en la OLT</b><div class="m2" style="font-size:12px">1310 nm</div></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">−32 dBm</b></span></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">−12 dBm</b></span></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">2 dB</b></span></div><span class="m2" style="font-size:12px;line-height:1.4">ITU-T G.984.2 Enm. 2: receptor de la OLT</span></div><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);align-items:start"><div style="min-width:0"><b>Transmisión de la ONU</b><div class="m2" style="font-size:12px">1310 nm</div></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">+0.5 dBm</b></span></div><div><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">+5 dBm</b></span></div><div><span class="m2">—</span></div><span class="m2" style="font-size:12px;line-height:1.4">ITU-T G.984.2: potencia media lanzada</span></div><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);align-items:start"><div style="min-width:0"><b>Temperatura de la ONU</b></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">aviso 60 °C</span></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">crítico 70 °C</span></div><div><span class="m2">—</span></div><span class="m2" style="font-size:12px;line-height:1.4">De Argos: rango habitual de operación de las ONU</span></div><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);align-items:start"><div style="min-width:0"><b>CATV óptico</b><div class="m2" style="font-size:12px">1550 nm</div></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">−10 dBm</span></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">+2 dBm</span></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">2 dB</span></div><span class="m2" style="font-size:12px;line-height:1.4">De Argos: receptor de un overlay CATV</span></div></div><div style="display:{{pf.perso.v}};flex-direction:column"><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);align-items:start"><div style="min-width:0"><b>Recepción en la ONU</b><div class="m2" style="font-size:12px">1490 nm</div></div><div><span style="display:{{er.e422.n}}"><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">−25 dBm</span></span><span style="display:{{er.e422.v}}"><span class="in err" style="padding:6px 10px;font-size:13px;min-height:0">−5 dBm</span></span><div class="erm" style="display:{{er.e422.v}}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>Debe ser menor que «Saturada sobre» (−8 dBm).</div></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">−8 dBm</span></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">2 dB</span></div><span class="m2" style="font-size:12px;line-height:1.4">Personalizado (base: ITU-T G.984.2 Enm. 1)</span></div><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);align-items:start"><div style="min-width:0"><b>Recepción en la OLT</b><div class="m2" style="font-size:12px">1310 nm</div></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">−28 dBm</span></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">−8 dBm</span></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">2 dB</span></div><span class="m2" style="font-size:12px;line-height:1.4">Personalizado (base: ITU-T G.984.2 Enm. 1)</span></div><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);align-items:start"><div style="min-width:0"><b>Transmisión de la ONU</b><div class="m2" style="font-size:12px">1310 nm</div></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">+0.5 dBm</span></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">+5 dBm</span></div><div><span class="m2">—</span></div><span class="m2" style="font-size:12px;line-height:1.4">Personalizado (base: ITU-T G.984.2)</span></div><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);align-items:start"><div style="min-width:0"><b>Temperatura de la ONU</b></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">aviso 60 °C</span></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">crítico 70 °C</span></div><div><span class="m2">—</span></div><span class="m2" style="font-size:12px;line-height:1.4">Personalizado (base: De Argos)</span></div><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr);align-items:start"><div style="min-width:0"><b>CATV óptico</b><div class="m2" style="font-size:12px">1550 nm</div></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">−10 dBm</span></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">+2 dBm</span></div><div><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">2 dB</span></div><span class="m2" style="font-size:12px;line-height:1.4">Personalizado (base: De Argos)</span></div></div>
+  <div class="m2" style="font-size:12.5px;padding:12px 18px;display:flex;gap:6px;line-height:1.5"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg><span>Recepción: bajo el mínimo es <b>mal</b>; entre el mínimo y el mínimo más el margen, <b>aviso</b>; sobre el máximo, <b>saturada</b>. Transmisión fuera de rango, aviso. El margen de aviso de 2 dB es de Argos, no del estándar. Con un perfil estándar solo se editan la temperatura y el CATV.</span></div>
+ </div>
+</div><div style="display:{{t.antenas.v}};flex-direction:column;flex:1;min-height:0">
+ <div style="padding:14px 18px 0;display:flex;flex-direction:column;gap:12px">
+  <div class="av2 cy" style=""><span class="ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg></span><div style="flex:1;min-width:0"><b>Las antenas todavía no tienen lectura.</b> Estos límites quedan listos y se aplican en cuanto haya una fuente de lectura.</div></div>
+  <div class="lb" style="margin:0">Perfil</div>
+  <div style="display:flex;gap:10px"><div class="orig {{pa.est.cls}}" onClick="{{pa.est.ir}}" style="padding:10px 12px"><span class="rd"></span><div><b style="font-size:13.5px">Estándar <span class="b ok" style="margin-left:4px">Recomendado</span></b><small>De fábrica: las guías de los fabricantes.</small></div></div><div class="orig {{pa.perso.cls}}" onClick="{{pa.perso.ir}}" style="padding:10px 12px"><span class="rd"></span><div><b style="font-size:13.5px">Personalizado</b><small>Tus propios valores.</small></div></div></div>
+ </div>
+ <div class="lh" style="grid-template-columns:minmax(0,1.3fr) 150px 150px minmax(0,1.6fr);padding:9px 18px;margin-top:14px"><span>Nivel</span><span>Bien</span><span>Mal</span><span>Fuente</span></div>
+ <div class="sc" style="flex:1"><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 150px 150px minmax(0,1.6fr);align-items:start"><div><b>Señal del cliente</b><div class="m2" style="font-size:12px">RSSI</div></div><div><span style="display:{{pa.est.v}}"><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">bien desde −65 dBm</b></span></span><span style="display:{{pa.perso.v}}"><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">bien desde −65 dBm</span></span></div><div><span style="display:{{pa.est.v}}"><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">mal bajo −75 dBm</b></span></span><span style="display:{{pa.perso.v}}"><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">mal bajo −75 dBm</span></span></div><span class="m2" style="font-size:12px;line-height:1.4">Guías de alineación de Ubiquiti airMAX y MikroTik Wireless (no hay estándar formal)</span></div><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 150px 150px minmax(0,1.6fr);align-items:start"><div><b>Relación señal a ruido</b><div class="m2" style="font-size:12px">SNR</div></div><div><span style="display:{{pa.est.v}}"><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">bien desde 25 dB</b></span></span><span style="display:{{pa.perso.v}}"><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">bien desde 25 dB</span></span></div><div><span style="display:{{pa.est.v}}"><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">mal bajo 15 dB</b></span></span><span style="display:{{pa.perso.v}}"><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">mal bajo 15 dB</span></span></div><span class="m2" style="font-size:12px;line-height:1.4">Guías de alineación de Ubiquiti airMAX y MikroTik Wireless (no hay estándar formal)</span></div><div class="tr" style="grid-template-columns:minmax(0,1.3fr) 150px 150px minmax(0,1.6fr);align-items:start"><div><b>Calidad del enlace</b><div class="m2" style="font-size:12px">CCQ o equivalente</div></div><div><span style="display:{{pa.est.v}}"><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">bien desde 80 %</b></span></span><span style="display:{{pa.perso.v}}"><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">bien desde 80 %</span></span></div><div><span style="display:{{pa.est.v}}"><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b class="mono" style="font-size:12.5px">mal bajo 60 %</b></span></span><span style="display:{{pa.perso.v}}"><span class="in " style="padding:6px 10px;font-size:13px;min-height:0">mal bajo 60 %</span></span></div><span class="m2" style="font-size:12px;line-height:1.4">Guías de alineación de Ubiquiti airMAX y MikroTik Wireless (no hay estándar formal)</span></div><div class="m2" style="font-size:12.5px;padding:12px 18px;display:flex;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg>Más es mejor: desde «bien» está bien; entre «mal» y «bien», aviso; bajo «mal», mal. El piso de ruido es informativo, sin estado.</div></div>
+</div>
+ <div class="pf"><button class="btn o" onClick="{{m.rest.ir}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Restablecer al estándar</button><span style="flex:1"></span><span class="m2" style="font-size:12.5px">Los evalúa el servidor: diagnóstico, problemas y alertas usan estos mismos.</span></div>
+</section>
+</main><div class="velo2" style="display:{{velo_m}}"></div><div class="md" role="dialog" aria-label="¿Restablecer los límites de fibra al estándar?" style="display:{{m.rest.v}};width:520px">
+ <div class="mh"><span class="ico nf" style="width:40px;height:40px;border-radius:12px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg></span><div style="flex:1;min-width:0;padding-top:8px"><b style="font-size:16.5px">¿Restablecer los límites de fibra al estándar?</b></div><button class="ib" aria-label="Cerrar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+ <div class="mb"><div class="res2"><span>Tecnología</span><b>Fibra</b><span>Perfil</span><b>Personalizado → Estándar B+</b><span>Empresa</span><b>Redes del Valle</b></div><div class="m2">Vuelven los valores de fábrica (ITU-T G.984.2 clase B+, con temperatura y CATV de Argos). El diagnóstico y las alertas los usan desde ya.</div></div>
+ <div class="mf"><button class="btn g">Volver</button><span style="flex:1"></span><button class="btn p"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/></svg>Restablecer</button></div>
+</div><div style="display:{{pf.perso.v}}"><div class="idn " role="status" aria-live="polite" style=""><span class="dt"></span><span>2 cambios sin guardar</span><span class="bt o">Descartar</span><span class="bt p">Guardar</span></div></div><div class="nota" style="left:124px;bottom:24px;top:auto;width:300px"><b>Límites</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"><button class="fc {{t.fibra.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{t.fibra.ir}}">Fibra</button><button class="fc {{t.antenas.cls}}" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{t.antenas.ir}}">Antenas</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{pf.bplus.ir}}">B+</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{pf.cplus.ir}}">C+</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{pf.perso.ir}}">Personalizado</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{er.e422.ir}}">422 en el campo</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{er.e409.ir}}">409 versión</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.rest.ir}}">Restablecer (nivel 1)</button></div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const st = this.state || {};
+const G = {"t": {"ids": ["fibra", "antenas"], "def": "fibra"}, "pf": {"ids": ["bplus", "cplus", "perso"], "def": "bplus"}, "pa": {"ids": ["est", "perso"], "def": "est"}, "er": {"ids": ["no", "e409", "e422"], "def": "no"}, "m": {"ids": ["no", "rest"], "def": "no"}};
+const L = {};
+const out = {};
+const cur = (g) => (st[g] === undefined ? G[g].def : st[g]);
+Object.keys(G).forEach((g) => {
+const c = cur(g); const o = {};
+G[g].ids.forEach((id) => { o[id] = { cls: id === c ? 'on' : '', v: id === c ? 'flex' : 'none', b: id === c ? 'block' : 'none', ir: () => this.setState({ [g]: id }) }; });
+out[g] = o; out[g + 'On'] = c !== G[g].def ? 'block' : 'none';
+});
+Object.keys(L).forEach((n) => {
+let rows = L[n].rows;
+if (L[n].por) { const c = cur(L[n].por); rows = rows.filter((r) => c === L[n].todos || String(r.g || '').split(' ').includes(c)); }
+const k = 's_' + n; const s = st[k] === undefined ? L[n].def : st[k];
+out[n] = rows.map((r) => ({ ...r, cls: r.id === s ? 'on' : '', ver: () => this.setState({ [k]: r.id }) }));
+out[n + 'Sel'] = L[n].rows.find((r) => r.id === s) || L[n].rows[0];
+out[n + 'N'] = rows.length;
+out[n + 'Vacio'] = rows.length ? 'none' : 'block';
+});
+out.tema = st.tema === 'osc' ? 'osc' : '';
+out.tTema = () => this.setState({ tema: st.tema === 'osc' ? 'claro' : 'osc' });
+out.velo_m = ["rest"].some((i) => out.m[i] && out.m[i].v === 'flex') ? 'block' : 'none';
+return out;
+}
+}
+</script>
+</body>
+</html>

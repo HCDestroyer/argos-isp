@@ -389,3 +389,197 @@ El PM aprobó la v2 («Hazlo») con las recomendaciones de la v1 y de la v2:
 2. Con «Usar lo recomendado», lo que pide un dato del usuario se omite y queda como opcional.
 3. El precio sugerido va en un botón «Usar Q …»; el campo empieza vacío y el precio es obligatorio para crear el plan.
 4. Una traída a medias por cuenta SmartOLT, mostrando quién la guardó.
+
+## Importar de otros sistemas, tarjeta «Equipo» y antenas (aprobado por el PM el 3 dic 2026)
+
+**Estado: aprobado por el PM el 3 dic 2026**, con las 11 preguntas tal como se recomendaron (respuestas al final). Propuesta de A4 dibujada con el sistema visual aprobado (paleta viva con ícono, texto y color; pestañas segmentadas dentro de la tarjeta; un solo nivel de tarjeta; confirmación de 4 niveles; formularios largos en página o panel lateral), la isla dinámica, el encabezado de dos cápsulas y la navegación-cápsula del teléfono.
+
+- Generador: `generadores/pendientes_1203.py` (`python3 pendientes_1203.py`). Tableros en la página «Pendientes de aprobación · 3 dic» de `canvas.json` (escritorio a 1280 y teléfono a 390, interactivos, claro y oscuro con `{"tema":"osc"}`).
+- Capturas: `capturas/pendientes-1203/` (49 imágenes, una por estado importante).
+- La marca violeta «◆» en un tablero señala lo que necesita API que todavía no existe (lista abajo).
+
+### 1 · Importar desde otro sistema (`/configuracion/importar`)
+
+Contrato: `integration/contratos/importar-otros.md` (rama `agente/a6-importar-otros`, PR #377), con las 7 respuestas del PM.
+
+- **`Pend1203ImportarConexion`**: pasos a la izquierda (Origen, Conexión, Vista previa, Importar, Resultado) y una sola tarjeta con «1 · Origen» (Mikrowisp, SmartISP, WispHub) y «2 · Conexión». Mikrowisp y SmartISP suben el volcado (en SmartISP se avisa que las claves PPPoE vienen cifradas y salen del router). WispHub: URL, clave de API (guardada, nunca se vuelve a mostrar), «Probar» con su resultado (conectado con servicios y tiempo, 401, 403 con el permiso de WispHub que falta), el texto de ayuda de la respuesta 7, «Traer facturas desde», el CSV opcional de saldos a favor y las redes (usar las de Argos, recomendado, o inferir /24). A la izquierda, «Antes de importar: agrega tus routers», el orden del PM.
+- **`Pend1203ImportarRevisar`**: la vista previa en seco con pestañas Resumen (por entidad, cuadre de saldos y el plan «Cortesía · <plan>»), Routers y claves PPPoE (un renglón por router: agregado, no agregado, no responde, sin permiso `sensitive`, con «N servicios quedarían sin clave PPPoE» y su acción: agregar router, leer otra vez o revisar conexión), Mismo DPI o NIT, Saldos a favor (filas que no se usan) y Diferencias. **Nunca ofrece cambiar el modo del router**: solo dice que la importación no lo cambia. «Importar» está deshabilitado mientras haya routers sin clave, salvo que se marque «Importar igual: N servicios con clave PPPoE nueva». Confirmación de nivel 1 con resumen.
+- **`Pend1203ImportarProgreso`**: las fases con su avance y la isla dinámica «Importando de WispHub · Servicios 412 de 1,318», que sigue en cualquier pantalla; «Listo · Ver resultado»; «Se detuvo: … nada se guardó · Reintentar»; y con cambios sin guardar a la vez, el proceso queda como un punto con su avance.
+- **`Pend1203ImportarResultado`**: claves tomadas del router, de WispHub, nuevas (`claves_nuevas`) y por fijar; la lista de claves nuevas con cómo llega la clave al equipo (por el ACS o en visita) y las claves por router.
+- **`Pend1203ImportarMovil`**: un paso por pantalla, la acción en cápsula y el avance en la isla.
+
+### 2 · Tarjeta «Equipo» en la ficha del servicio
+
+Contrato: `integration/contratos/equipos-olt-acs.md` §10 (TR-069 de SmartOLT) y las respuestas del PM del 3 dic. Reemplaza el dibujo de `PendEquipoServicio`, que tenía tarjetas dentro de tarjetas.
+
+- **`Pend1203Equipo`**: una tira con el modelo, «Genérica» si SmartOLT no reconoce el modelo, la fuente (TR-069 de SmartOLT, GenieACS o SmartOLT básico), el estado y la señal, y las capacidades (Wi-Fi y bandas, puertos LAN, CATV, teléfono; tachadas si no tiene o no se sabe). Debajo, Wi-Fi con un panel por banda (SSID, canal, ancho, seguridad, encendida, «leído hace…», aviso de cambio pendiente, «Cambiar nombre o clave») y «Leer en vivo»; Problemas con ícono, texto y color; Últimas 24 h (porcentaje en línea, caídas, línea del día y lista); «Ver equipos conectados». Acciones: «Leer ahora», «Abrir en SmartOLT» y «Más acciones» (Volver a aplicar configuración, Reiniciar, Cambiar usuario y clave de la ONU, Restaurar de fábrica). Estados: ONU genérica sin Wi-Fi, SmartOLT básico, GenieACS (sin historial de 24 h), fuera de línea (cambiar Wi-Fi deshabilitado con su motivo), SmartOLT no responde (sin datos y «Reintentar»), rol soporte (restaurar y clave de la ONU deshabilitados: «Solo admin y técnico»).
+- **`Pend1203EquipoAcciones`**: cambiar Wi-Fi (banda 2.4, 5 o las dos; reglas de SmartOLT a la vista; 422 en el campo; 429 con la hora en que se puede otra vez), reiniciar (nivel 1), volver a aplicar (nivel 1), restaurar de fábrica (nivel 3: motivo y escribir `S-000412`), usuario y clave de la ONU (dos campos) y equipos conectados en panel lateral (una lectura por minuto).
+- **`Pend1203EquipoMovil`**: la misma tarjeta en el teléfono, «Cambiar Wi-Fi» en la cápsula y las demás acciones en una hoja inferior.
+
+### 3 · Antenas y puntos de acceso (Red › Red de acceso)
+
+Contrato: `integration/contratos/antenas.md` (rama `agente/a1-antenas`, PR #376).
+
+- **`Pend1203PuntosAcceso`**: una lista con puertos PON y antenas lado a lado (Todos, Puertos PON, Antenas), con las mismas columnas para los dos: router, tipo, rango con su barra de ocupación (verde, ámbar desde 80 %, rojo desde 90 %; «Sin rango (bridge)» si no tiene), servicios y estado. El detalle a la derecha (rango, equipo, VLAN y servicios) tiene «Editar», «Mover a otro router» y «⋯» (Desactivar; Eliminar deshabilitado con su motivo cuando hay historial).
+- **`Pend1203AntenaForm`**: el formulario en panel lateral (datos, equipo sin credenciales, ubicación, rango propio o bridge con las redes del router y su ocupación; una red de otro punto o pública se ve deshabilitada con su motivo). Al editar, el router no se cambia ahí y la isla muestra «N cambios sin guardar»; 409 por nombre repetido en el mismo campo.
+- **`Pend1203AntenaMover`**: router nuevo; rango Automático (recomendado), Elegir una red o Llevar las redes de la antena; aviso de IP pública que «no detiene nada»; motivo. 422 «no caben» y 422 «red en uso» con «no se cambió nada» y la marca en la opción. Al aceptar, el panel se cierra y la isla muestra «Moviendo Sector Norte 5G a MK Sur · 37 de 120 clientes».
+- **`Pend1203AntenaMovimiento`**: el resumen (movidos, no movidos con «Reintentar los fallidos», de ellos con «IP pública pendiente» y su lista, limpieza pendiente del router anterior), los servicios con su resultado y el historial de la antena (tramos por router, quién y por qué).
+- **`Pend1203AntenasMovil`**: lista, ficha, mover a pantalla completa y avance en la isla.
+
+### API que piden los tableros (marcas «◆»)
+
+| Para | Dueño | Qué |
+| --- | --- | --- |
+| Importar desde el panel | A6 | `POST /importacion/corridas` (`origen`, `en_seco`, `desde`, `inferir_redes`, `aceptar_claves_nuevas`), `GET /importacion/corridas/:id` y `GET /importacion/corridas` (§7 del contrato). Para la isla: `fase` y `hechos`/`total` de la fase en curso; sin eso, barra indeterminada «Importando servicios…». Subir el volcado y el CSV de saldos al almacenamiento compartido. Reporte con `claves_routers[]`, `claves_nuevas[]`, los grupos con el mismo DPI o NIT y los errores del CSV |
+| Posibles duplicados | A1 | Filtro en Clientes para los grupos con el mismo DPI o NIT que dejó una importación |
+| Claves nuevas por el ACS en lote | A6 | Opcional (pregunta 3) |
+| Tarjeta «Equipo» | A6 | En `DiagnosticoTr069`: `onu.modelo`, `onu.generica` y `capacidades { wifi, bandas[], puertos_lan, catv, telefono }`; `url_smartolt` de la ONU (Q7); `POST /servicios/:id/equipo/reaplicar` (`resync_config`, Q5); `POST /servicios/:id/equipo/clave-web` (`change_web_user_pass`, Q4) con su permiso |
+| Antenas | A1 | Ya está en el contrato. Falta solo `GET /puntos-acceso/:id/movimientos` para llegar a un movimiento viejo desde el historial |
+
+### Preguntas para el PM (cada una con mi recomendación)
+
+1. **¿Origen y conexión en una sola pantalla, y «Qué traer» dentro de la conexión?** Recomendación: sí. Lo único que se elige es la fecha de las facturas, el CSV de saldos y las redes, y caben juntos; así quedan 5 pasos en vez de 6.
+2. **«Importar» deshabilitado si hay routers que dejarían servicios sin clave, salvo con la casilla «Importar igual».** Recomendación: sí, con la casilla siempre desmarcada de fábrica y solo para quien tiene `importacion.correr`. Es lo que hace la API (`--aceptar-claves-nuevas`).
+3. **Claves nuevas: ¿un botón «Enviar por el ACS» para todas, o una por una desde cada servicio?** Recomendación: para empezar, la lista con su CSV y «Ver servicio». El envío en lote, después, cuando A6 tenga la acción (es la segunda opción del PM, después del router).
+4. **Clientes con el mismo DPI o NIT: ¿quedan en un filtro «Posibles duplicados» de Clientes para unirlos a mano?** Recomendación: sí; la importación nunca los une sola (respuesta 3 del PM).
+5. **Tarjeta «Equipo»: ¿«Cambiar usuario y clave de la ONU» (Q4) y «Volver a aplicar configuración» (Q5) entran ya?** Recomendación: sí, los dos en «Más acciones». La clave de la ONU solo para admin y técnico, con permiso propio (`servicios.cambiar_clave_onu`), sin guardarla en Argos. «Volver a aplicar» se destaca en Problemas cuando aparece «resync fallido».
+6. **«Abrir en SmartOLT» (Q7):** Recomendación: sí, en la tira del equipo y en los errores, abre la ONU en la web de SmartOLT (firmware, prueba de velocidad y lo que la API no da).
+7. **ONU genérica:** SmartOLT no dice qué tiene. Recomendación: mostrar «Genérica» en ámbar, las capacidades como «no se sabe» y el Wi-Fi deshabilitado con su motivo, nunca un Wi-Fi inventado.
+8. **Restaurar de fábrica (Q6): ¿admin y técnico, con nivel 3?** Recomendación: sí, los dos roles, con motivo y escribir el código del servicio.
+9. **Red de acceso: ¿la lista de puntos de acceso (PON y antenas juntos) pasa a ser la vista principal?** Recomendación: sí. La vista de hoy por OLT, puerto y VLAN (`RedAcceso`) queda como el detalle de un puerto PON (VLAN y servidor PPPoE), con las mismas columnas para los dos tipos de punto.
+10. **«Mover a otro router»: ¿el panel con motivo cuenta como la confirmación de nivel 2, sin otra ventana?** Recomendación: sí. El panel ya trae el resumen, la consecuencia y el motivo; otra ventana sería un clic más.
+11. **IP pública pendiente: ¿basta con el resumen del movimiento y el Registro de fallos, o también un contador en Red › Direcciones IP?** Recomendación: también el contador, con filtro a esos servicios, para no olvidarlos cuando se agregue una red pública.
+
+### Respuestas del PM (3 dic 2026)
+
+Texto del PM: «aprobado». Las 11 preguntas quedan como se recomendaron y los tableros `Pend1203*` se construyen tal como están:
+
+1. Origen y conexión en una sola pantalla; 5 pasos.
+2. «Importar» deshabilitado con routers que dejarían servicios sin clave, salvo la casilla «Importar igual» (desmarcada de fábrica, solo con `importacion.correr`).
+3. Claves nuevas: lista con su CSV y «Ver servicio»; el envío en lote por el ACS, después.
+4. Mismo DPI o NIT: filtro «Posibles duplicados» en Clientes; la importación nunca los une sola.
+5. «Cambiar usuario y clave de la ONU» y «Volver a aplicar configuración» entran ya, en «Más acciones»; la clave de la ONU solo admin y técnico (`servicios.cambiar_clave_onu`), sin guardarla en Argos.
+6. «Abrir en SmartOLT» en la tira del equipo y en los errores.
+7. ONU genérica: «Genérica» en ámbar, capacidades «no se sabe», Wi-Fi deshabilitado con su motivo.
+8. Restaurar de fábrica: admin y técnico, nivel 3 con motivo y código del servicio.
+9. La lista de puntos de acceso (PON y antenas) es la vista principal de Red de acceso; la vista por OLT, puerto y VLAN queda como detalle del puerto PON.
+10. «Mover a otro router»: el panel con motivo cuenta como la confirmación de nivel 2.
+11. IP pública pendiente: también un contador con filtro en Red › Direcciones IP.
+
+## Gestión del equipo integrada a la tarjeta «Equipo» (pendiente de aprobación, 3 dic 2026)
+
+**Estado: pendiente de aprobación.** Respuesta del PM al ver la gestión vieja debajo de la tarjeta: «no es perderlo, es integrarlo de una buena manera». Propuesta de A4 sobre la del líder, con el sistema visual aprobado (un solo nivel de tarjeta, pestañas segmentadas dentro de la tarjeta, formularios largos en panel lateral, confirmación de 4 niveles, estados con ícono, texto y color, hoja inferior en el teléfono).
+
+- Generador: `generadores/pendientes_1203.py` (tableros `Pend1203EquipoGestion` y `Pend1203EquipoGestionMovil`, claro y oscuro con `{"tema":"osc"}`; estados `pe` = `estado` | `config`, `cf` = `ok` | `sinolt` | `ninguna` | `sinacs`, `cm` = `comodato` | `recuperar` | `ninguno`, `mn` = `si`, `m` = `aprov` | `reap` | `desap` | `curso`, y en el teléfono `mh` = `si`).
+- Capturas: `capturas/pendientes-1203/equipo-gestion-*`.
+
+### Cómo queda
+
+- **Una sola tarjeta.** La tira del equipo es común (modelo, fuente, estado, capacidades y, nuevo, la línea del comodato: «En comodato · Huawei EG8145V5 · serie … · desde …», «Por recuperar» en ámbar o «Sin equipo en comodato»). Debajo, pestañas segmentadas **Estado** (lo aprobado en `Pend1203Equipo`: Wi-Fi, problemas, 24 h y equipos conectados) y **Configuración** (lo de la gestión vieja, en dos columnas sin cajas internas).
+- **Configuración:** SmartOLT (cuenta con «Abrir», OLT en Argos y en SmartOLT, puerto, identificador de la ONU, perfil de autorización y por qué se eligió esa cuenta), ACS (TR-069) en uso (operativo, PPPoE por el ACS, firmware y último contacto) y «Al aprovisionar una ONU nueva» (cuenta, OLT y PON, perfil y Wi-Fi inicial). Los avisos (sin cuenta de SmartOLT, OLT sin ligar, sin ACS) van como alertas en su sección con su acción.
+- **Más acciones** suma dos grupos: aprovisionamiento («Aprovisionar la ONU…» en panel lateral para un servicio pendiente de instalación, con el avance en la isla; «Volver a aprovisionar…» nivel 1 y «Desaprovisionar…» nivel 2 con motivo, los dos ◆ A6) y comodato («Cambiar el equipo en comodato…», el mismo cambio en un paso de Inventario).
+- **Teléfono:** la misma tarjeta con las pestañas a lo ancho, «Cambiar Wi-Fi» en la cápsula y todas las acciones en la hoja inferior.
+
+### Cada función de la gestión vieja y dónde queda
+
+| Función de hoy (bloques bajo la tarjeta) | Dónde queda |
+| --- | --- |
+| Cuenta de SmartOLT con «Abrir» (a la cuenta en Integraciones) | Configuración › SmartOLT › Cuenta |
+| «Ver en SmartOLT» (web de SmartOLT) | Tira: «Abrir en SmartOLT» (ya aprobado, respuesta 6) |
+| Por qué se eligió la cuenta (por la OLT, la única, ya registrada) | Configuración › SmartOLT, nota bajo la cuenta |
+| Sin cuenta de SmartOLT operativa + «Ver las cuentas» | Configuración › SmartOLT, alerta ámbar con su enlace |
+| OLT sin ligar: se busca la serie en N cuentas + «Ligar la OLT en SmartOLT» + «Ver las cuentas» | Configuración › SmartOLT, alerta ámbar con sus dos acciones |
+| SmartOLT no respondió (el ACS se sigue viendo) + «Reintentar» | Error de la tarjeta (ya aprobado: «No se pudo leer el equipo» con «Abrir en SmartOLT» y «Reintentar») |
+| OLT (Argos y SmartOLT), puerto PON, identificador de la ONU | Configuración › SmartOLT |
+| Estado de la ONU y señal | Tira (estado con ícono, texto y color) |
+| ACS: red Wi-Fi y clave (***) | Estado › Wi-Fi por banda (nunca la clave) |
+| ACS: PPPoE por el ACS, firmware, último contacto | Configuración › ACS (TR-069) |
+| Sin ACS + «Configurar el ACS» | Configuración › ACS, alerta ámbar con su enlace |
+| «Si hay que aprovisionar»: cuenta, OLT y PON, perfil de autorización, Wi-Fi inicial | Configuración › Al aprovisionar una ONU nueva |
+| Equipo en comodato (producto, serie o MAC, en comodato o por recuperar) | Tira: línea del comodato; «Cambiar el equipo en comodato…» en Más acciones |
+
+### API
+
+- «Aprovisionar la ONU…» usa `POST /servicios/:id/aprovisionar` y `GET /aprovisionamientos/:id` (`servicios.aprovisionar`), que hoy solo acepta servicios pendientes de instalación (409 `servicio_no_pendiente`).
+- Volver a aprovisionar: `POST /servicios/:id/equipo/reaprovisionar` `{ serie?, motivo? }` (`servicios.reaprovisionar_equipo`); con la misma serie ya autorizada, 409 `equipo_ya_autorizado` sugiere «Volver a aplicar configuración». Desaprovisionar: `POST /servicios/:id/equipo/desaprovisionar` `{ confirmar, motivo }` (`servicios.desaprovisionar_equipo`), nivel 2. Si el comodato no coincide con la ONU (`comodato.coincide: false`), después se ofrece «Cambiar el equipo en comodato…» (API de A6, `caa9af61`).
+
+### Pregunta para el PM
+
+1. **¿Las dos pestañas «Estado» y «Configuración» dentro de la tarjeta, el comodato en la tira y aprovisionar, volver a aprovisionar, desaprovisionar y cambiar el equipo en «Más acciones»?** Recomendación: sí. Nada de lo que hay hoy se pierde (tabla de arriba) y la pestaña Equipo queda en una sola tarjeta.
+
+### Respuesta del PM sobre la tarjeta Equipo integrada (4 dic 2026)
+
+- Texto del PM: «no es perderlo, es integrarlo de una buena manera!» y, al ver `Pend1203EquipoGestion` sin los controles de diseño: «hazlo!». **Aprobado:** pestañas Estado y Configuración en la misma tarjeta, comodato en la tira y aprovisionar, volver a aprovisionar, desaprovisionar y cambiar el equipo en «Más acciones». A6 construye volver a aprovisionar y desaprovisionar para un servicio instalado.
+- Pregunta nueva del PM: «el tx, rx, niveles de catv? usuarios conectados etc? es por servicio?». Sí, todo es por servicio (su ONU). Se pide a A6 la lectura de niveles ópticos (recepción en la ONU y en la OLT, transmisión, temperatura) y el nivel de CATV si SmartOLT lo da, y a A4 dibujar la sección «Señal» en la pestaña Estado. Los usuarios conectados ya están en «Ver equipos conectados».
+
+## Señal de la ONU en la tarjeta Equipo (pendiente de aprobación, 4 dic 2026)
+
+**Estado: pendiente de aprobación.** Pregunta del PM: «el tx, rx, niveles de catv? usuarios conectados etc?». Todo es por servicio.
+
+- Tableros: `Pend1203EquipoGestion` y `Pend1203EquipoGestionMovil`, pestaña Estado, sección **Señal** (estado `sn` = `guardada` | `vivo` | `aviso`, claro y oscuro). Capturas: `capturas/pendientes-1203/equipo-gestion-senal-*` y `equipo-gestion-movil-senal-*`.
+- Datos: `DiagnosticoTr069.senal` (A6, `caa9af61`). Sin lectura en vivo solo vienen la recepción en la ONU y en la OLT; con «Leer ahora» (`vivo=true`, una vez por minuto) suman transmisión, temperatura y CATV óptico. Lo que no viene se ve «—» con «Solo en vivo», nunca inventado.
+- Arriba a la derecha, «Guardada por SmartOLT · hace …» o «En vivo · hace …» y el «?»: el nivel de RF de CATV (dBmV) **no se muestra**, porque SmartOLT no lo da por la API; el «?» lo explica. Si no se pudo leer en vivo, la alerta con el `aviso`.
+- Cada nivel lleva su estado con ícono, texto y color. Umbrales GPON clase B+ (orientan; la calidad de SmartOLT sigue en la tira):
+  - recepción en la ONU (1490 nm): buena de −8 a −25 dBm; débil de −25 a −27; crítica bajo −27 o sobre −8 (saturada);
+  - recepción en la OLT (1310 nm): buena de −8 a −27 dBm; débil de −27 a −29; crítica bajo −29 o sobre −8;
+  - transmisión de la ONU: normal de +0.5 a +5 dBm; fuera de rango (ámbar) fuera de eso;
+  - temperatura: normal hasta 60 °C; alta de 60 a 70 (ámbar); crítica sobre 70;
+  - CATV óptico: bueno de −8 a +2 dBm; bajo de −10 a −8 o alto sobre +2 (ámbar); crítico bajo −10.
+- Junto a la señal, «Equipos conectados» con su cuenta (la de la última lectura, una por minuto) y «Ver»; la sección suelta de equipos conectados desaparece.
+
+### Pregunta para el PM
+
+1. **¿La sección Señal con esos umbrales, sin el RF de CATV y con «Equipos conectados» junto a ella?** Recomendación: sí.
+
+### Respuesta del PM sobre la sección «Señal» (4 dic 2026)
+
+Texto del PM: «los limites pueden ser configurables, ademas como base es segun el estandar». Queda así:
+
+- **Sección «Señal» aprobada** (tableros de `Pend1203EquipoGestion` con señal guardada, en vivo y sin lectura en vivo).
+- **Los límites son configurables por empresa** (CLAUDE.md §14: nada global implícito). Los valores de fábrica son los del estándar GPON ITU-T G.984.2, clase B+: la ONU recibe bien entre −8 y −27 dBm y la OLT entre −8 y −28 dBm, y la ONU transmite entre +0.5 y +5 dBm. Se puede elegir también clase C+ o «Personalizado». Temperatura y CATV óptico llevan sus valores de fábrica, también editables.
+- Los límites los aplica el servidor (A6). Las pantallas, los problemas de la tarjeta y cualquier alerta usan el mismo cálculo; el panel no lleva límites propios.
+- **Límites por tecnología (4 dic 2026).** Texto del PM: «pero en antenas es otros estandar» y «por ahora dejalo sin lectura, pero preparado». Los límites se guardan por empresa y por tecnología:
+    - `fibra`: GPON B+ de fábrica, C+ o personalizado, más temperatura y CATV.
+    - `inalambrico`: señal del cliente (RSSI), SNR y calidad del enlace (CCQ), con valores de fábrica de uso común y editables.
+  El servidor elige la tecnología por el punto de acceso del servicio (puerto PON o antena). La señal de las antenas todavía no se lee: modelo y pantallas preparados, todo en null con el aviso «Sin fuente de lectura para esta antena». La fuente se decide cuando el PM diga qué marcas usa.
+
+### Pantalla «Límites de señal» (pendiente de aprobación, 4 dic 2026)
+
+Tableros `Pend1203LimitesSenal` y `Pend1203LimitesSenalMovil` (claro y oscuro). Ruta: Ajustes › Integraciones › SmartOLT › Límites de señal. Capturas `capturas/pendientes-1203/limites-*`.
+
+- Pestañas **Fibra** y **Antenas**, y arriba a la derecha el **origen**: «De fábrica», «Global» o «De la empresa · versión N».
+- **Fibra:** perfil «Estándar B+ (de fábrica)», «Estándar C+» o «Personalizado». Cada nivel muestra mal bajo, saturada sobre, margen de aviso y su **fuente** (ITU-T G.984.2 o «De Argos (aprobado por el PM)» en temperatura y CATV). Con B+ o C+ los valores del estándar se ven con candado; temperatura y CATV siguen editables (contrato §10.14). Con «Personalizado» se edita todo y la fuente dice «Personalizado (base: …)».
+- **Antenas:** aviso «Las antenas todavía no tienen lectura», perfil «Estándar (guías de fabricantes)» o «Personalizado»; RSSI, SNR y CCQ con bien desde / mal bajo y la fuente (guías de Ubiquiti airMAX y MikroTik Wireless).
+- Los cambios se guardan con la isla («2 cambios sin guardar»). **Restablecer al estándar** pide confirmación de nivel 1. Un 409 por versión muestra «No se guardó: otro usuario cambió los límites» con «Recargar»; un 422 marca el campo con su mensaje.
+- Cambiar y restablecer: solo admin (`limites_senal.cambiar`, `limites_senal.restablecer`). Ver: `servicios.ver_equipo`.
+- En la tarjeta Equipo, el «?» de Señal termina con «Límites: Estándar B+ (de fábrica) · Cambiar» (el enlace solo con permiso). En un servicio inalámbrico la sección Señal lista RSSI, SNR, CCQ y piso de ruido en «—» con el aviso «Sin fuente de lectura para esta antena».
+
+### Pregunta para el PM
+
+1. **¿La pantalla «Límites de señal» así?** Recomendación: sí.
+
+### Claves de los equipos del cliente (aprobado por el PM el 4 dic 2026)
+
+Texto del PM: «la clave se puede guardar, ejemplo el tecnico le deja una contraseña diferente y en la instalacion, ademas no tomas en cuenta que el servicio del cliente lleva 2 cosas 1 antena y la otra 1 router»; a las preguntas: «1. en base a permisos» y «2. si las puede anotar».
+
+- Un servicio inalámbrico tiene dos equipos en casa del cliente: **antena del cliente (CPE)** y **router del cliente**. Un servicio de fibra tiene la ONU (la maneja SmartOLT) y, si lo hay, un router propio. Cada equipo guarda marca, modelo, serie, MAC, IP de gestión, usuario y **contraseña cifrada**, ligado a su unidad de comodato cuando la hay. La antena de la torre (punto de acceso) también puede guardar la suya.
+- **Ver y copiar la clave depende de permisos**, no de un rol fijo. De fábrica la tienen admin y técnico; a cualquier otro rol (soporte, IT) se le puede dar. Cada vez que alguien la ve o la copia queda en la auditoría (quién, cuándo, de qué equipo), nunca la clave. La clave nunca sale en listas, bitácora, eventos, avisos ni en el portal del cliente.
+- **El técnico puede anotarlas desde Iris** al cerrar la instalación o una visita. Iris solo escribe; nunca las lee de vuelta. También se anotan o cambian desde el panel.
+
+### Equipos en casa del cliente y sus claves en la tarjeta Equipo (pendiente de aprobación, 4 dic 2026)
+
+Tableros `Pend1203EquiposCliente` y `Pend1203EquiposClienteMovil` (claro y oscuro). Capturas `capturas/pendientes-1203/equipos-cliente-*`. Contrato `equipos-olt-acs.md` §10.15.
+
+- En la pestaña Estado de la tarjeta Equipo, la sección **«Equipos en casa del cliente»** con «Agregar equipo». Servicio inalámbrico: **antena del cliente** y **router del cliente**; fibra: la **ONU** de SmartOLT y el **router propio** si existe.
+- Cada equipo: marca y modelo, la línea de su comodato («En comodato · desde…» o «Del cliente · sin comodato»), serie, MAC, IP de gestión con «Abrir», usuario y **clave `••••••`** con «Ver», «Copiar» y «Cambiar clave», y debajo quién y cuándo la cambió.
+- **«Ver»** muestra la clave con «Se oculta en 30 s» y un aviso dice que quedó registrado en la bitácora; «Copiar» también queda registrado. Sin `equipos_cliente.ver_clave`, «Ver» y «Copiar» quedan deshabilitados con el motivo.
+- «Cambiar clave» en un diálogo de 2 campos (usuario y clave nueva): Argos solo la anota, no la cambia en el equipo. Agregar o editar el equipo en panel lateral (sin la clave).
+- La antena de la torre usa el mismo patrón en su detalle y su formulario (`puntos_acceso.ver_clave` y `puntos_acceso.fijar_clave`).
+
+### Pregunta para el PM
+
+1. **¿Los equipos del cliente y sus claves así, dentro de la tarjeta Equipo?** Recomendación: sí.
+
+### Límites de señal y equipos del cliente: tableros aprobados (4 dic 2026)
+
+Texto del PM: «Ok, aprobado». Se aprueban tal como están los tableros `Pend1203LimitesSenal` y `Pend1203EquiposCliente`, en escritorio y teléfono, con la temperatura y el CATV editables también en los perfiles estándar (contrato `equipos-olt-acs.md` §10.14).
