@@ -16,6 +16,7 @@ import {
     onuSinConfigurar,
     type Peticion,
     type Respuesta,
+    limpiarLimitesEquipo,
 } from '#tests/integraciones/equipos_simulado'
 
 /**
@@ -156,6 +157,7 @@ test.group('Equipos · TR-069 de SmartOLT y ACS (§10)', (group) => {
         }
     })
     group.each.setup(async () => {
+        await limpiarLimitesEquipo()
         so.limpiar()
         acs.limpiar()
         cuenta = crearEstado()
@@ -348,7 +350,13 @@ test.group('Equipos · TR-069 de SmartOLT y ACS (§10)', (group) => {
         assert.equal(so.de('/api/onu/get_wifi_settings/')[0]!.consulta.get('live'), '1')
         const redS = await red(s.servicioId, 'smartolt')
         const rutas = redS.map((f) => String(f.comando.ruta).split('/')[3])
-        assert.sameMembers(rutas, ['get_onu_details', 'get_wifi_settings', 'get_onu_status_history'])
+        // con `vivo`, además los niveles en vivo de la OLT (§10.13)
+        assert.sameMembers(rutas, [
+            'get_onu_details',
+            'get_wifi_settings',
+            'get_onu_status_history',
+            'get_onu_full_status_info',
+        ])
 
         // ONU fuera de línea, con señal crítica y caídas
         const mala = await servicio()

@@ -2,7 +2,7 @@ import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { Conflicto, NoEncontrado, Problema } from '#shared/errores'
 import type { Transaccion } from '#shared/domain_action'
-import { LimiteExcedido } from '#core/limite_ventana'
+import { LimiteExcedido, claveLimite, contarEnVentana } from '#core/limite_ventana'
 import { ErrorEquipos } from '#integraciones/equipos/http'
 import { acsDeEmpresa, type AcsEmpresa } from '#integraciones/equipos/acs'
 import {
@@ -291,10 +291,87 @@ export interface VistaTr069 {
     capacidades: CapacidadesTarjeta
     /** la ONU en la web de su cuenta de SmartOLT (Q7); nunca lleva el token */
     url_smartolt: string | null
+    /** niveles ópticos de la ONU (PM, 4 dic 2026); null sin ONU en SmartOLT */
+    senal: VistaSenal | null
     wifi: smartolt.AjustesWifi | null
     historial: smartolt.HistorialEstado | null
     problemas: ProblemaEquipo[]
     leido_en: string
+}
+
+/**
+ * Niveles de la ONU por servicio. `guardada`: lo que SmartOLT guardó en `get_onu_details` (recepción
+ * en la ONU y en la OLT; sin llamada extra). `vivo` («Leer ahora», `vivo=true`): además
+ * `get_onu_full_status_info` desde la OLT (transmisión, temperatura y potencia óptica de CATV), una vez
+ * por servicio y minuto; SmartOLT lo pide solo a pedido, nunca en sondeo. Lo que SmartOLT no da va en
+ * null: el voltaje y el nivel de RF de CATV no existen en su API para una ONU.
+ */
+export interface VistaSenal {
+    /** `Very good`, `Warning`, `Critical` (SmartOLT) */
+    calidad: string | null
+    /** recepción en la ONU (1490 nm) */
+    rx_onu_dbm: number | null
+    /** recepción en la OLT de lo que manda la ONU (1310 nm) */
+    rx_olt_dbm: number | null
+    /** transmisión de la ONU (solo en vivo y si la OLT lo informa) */
+    tx_dbm: number | null
+    temperatura_c: number | null
+    /** potencia óptica de CATV que recibe la ONU (solo en vivo y si la OLT lo informa) */
+    catv_rx_dbm: number | null
+    /** nivel de RF de CATV: SmartOLT no lo da; siempre null */
+    catv_rf_dbmv: null
+    lectura: 'guardada' | 'vivo'
+    leido_en: string
+    /** por qué no hay lectura en vivo (límite de una por minuto o SmartOLT no respondió) */
+    aviso: string | null
+}
+
+/** Segundos entre dos lecturas de niveles en vivo de un servicio. */
+export const NIVELES_CADA_S = 60
+
+async function senalDe(
+    servicioId: number,
+    detalle: smartolt.DetalleOnu,
+    inst: InstanciaSmartOlt | null,
+    externo: string,
+    vivo: boolean,
+): Promise<VistaSenal> {
+    const senal: VistaSenal = {
+        calidad: detalle.signal,
+        rx_onu_dbm: detalle.senal_1490_dbm,
+        rx_olt_dbm: detalle.senal_1310_dbm,
+        tx_dbm: null,
+        temperatura_c: null,
+        catv_rx_dbm: null,
+        catv_rf_dbmv: null,
+        lectura: 'guardada',
+        leido_en: new Date().toISOString(),
+        aviso: null,
+    }
+    if (!vivo || !inst?.operativa || !inst.config) return senal
+    try {
+        const limite = await contarEnVentana(claveLimite('equipo_niveles', servicioId), NIVELES_CADA_S)
+        if (limite.cuenta > 1) {
+            senal.aviso = `Los niveles en vivo se leen una vez por minuto: otra vez en ${limite.reiniciaEnS} s`
+            return senal
+        }
+    } catch {
+        // sin Redis se lee igual (SmartOLT tiene su propio límite)
+    }
+    try {
+        const n = await smartolt.nivelesEnVivo(inst.config, externo, servicioId)
+        senal.rx_onu_dbm = n.rx_onu_dbm ?? senal.rx_onu_dbm
+        senal.rx_olt_dbm = n.rx_olt_dbm ?? senal.rx_olt_dbm
+        senal.tx_dbm = n.tx_dbm
+        senal.temperatura_c = n.temperatura_c
+        senal.catv_rx_dbm = n.catv_rx_dbm
+        senal.lectura = 'vivo'
+        senal.leido_en = new Date().toISOString()
+    } catch (error) {
+        if (!(error instanceof smartolt.ErrorSmartOlt || error instanceof ErrorEquipos)) throw error
+        senal.aviso = `SmartOLT no dio los niveles en vivo: ${error.message}`
+    }
+    return senal
 }
 
 /** Caídas en 24 h desde las que se avisa. */
@@ -492,6 +569,8 @@ export async function diagnosticoTr069(
                 : null,
         capacidades: tarjeta,
         url_smartolt: externo && inst?.config ? smartolt.enlaceOnu(inst.config, externo) : null,
+        senal:
+            externo && r.detalle ? await senalDe(servicioId, r.detalle, inst, externo, opciones.vivo) : null,
         wifi,
         historial,
         problemas: problemasDe(r.detalle, estado, Boolean(inst?.tr069), wifi, historial),

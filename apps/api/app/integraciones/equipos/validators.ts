@@ -357,7 +357,7 @@ export const diagnosticoTr069Validator = vine.compile(
     vine.object({
         vivo: vine.boolean().optional().meta({
             description:
-                'Leer el Wi-Fi de la ONU ahora (`live=1` en SmartOLT: una por ONU cada 60 s); sin él, lo que SmartOLT guardó (lo lee cada hora)',
+                'Leer ahora: el Wi-Fi de la ONU en vivo (`live=1` en SmartOLT: una por ONU cada 60 s) y sus niveles ópticos desde la OLT (`get_onu_full_status_info`, uno por servicio y minuto); sin él, lo que SmartOLT guardó',
         }),
     }),
 )
@@ -383,6 +383,29 @@ export const restaurarEquipoValidator = vine.compile(
         motivo: vine.string().trim().minLength(3).maxLength(500).meta({
             description:
                 'Por qué se restaura de fábrica (PM, 3 dic 2026: nivel 3 con motivo); queda en la auditoría',
+        }),
+    }),
+)
+
+/** `POST /servicios/:id/equipo/reaprovisionar` (§10.13). */
+export const reaprovisionarEquipoValidator = vine.compile(
+    vine.object({
+        serie: vine.string().trim().maxLength(40).nullable().optional().meta({
+            description:
+                'Serie (o MAC en EPON) de la ONU nueva para cambiar la ONU; sin ella, la misma de antes (repetir la autorización)',
+        }),
+        motivo: vine.string().trim().maxLength(500).nullable().optional().meta({
+            description: 'Por qué se vuelve a aprovisionar (opcional; queda en la auditoría)',
+        }),
+    }),
+)
+
+/** `POST /servicios/:id/equipo/desaprovisionar` (§10.13). */
+export const desaprovisionarEquipoValidator = vine.compile(
+    vine.object({
+        confirmar: vine.boolean().meta({ description: '`true`: el cliente se queda sin internet' }),
+        motivo: vine.string().trim().minLength(3).maxLength(500).meta({
+            description: 'Por qué se quita la ONU de SmartOLT (obligatorio; queda en la auditoría)',
         }),
     }),
 )

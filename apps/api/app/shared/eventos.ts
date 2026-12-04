@@ -2035,7 +2035,14 @@ export interface CatalogoEventos {
         servicio_id: number
         empresa_id: number
         cliente_id: number
-        accion: 'cambiar_wifi' | 'reiniciar' | 'restaurar' | 'reaplicar' | 'cambiar_clave_onu'
+        accion:
+            | 'cambiar_wifi'
+            | 'reiniciar'
+            | 'restaurar'
+            | 'reaplicar'
+            | 'cambiar_clave_onu'
+            | 'reaprovisionar'
+            | 'desaprovisionar'
         fuente: 'smartolt_tr069' | 'acs' | 'smartolt_omci'
         /** SmartOLT la puso en cola detrás de otras acciones de la ONU (`queued`) */
         encolada: boolean

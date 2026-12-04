@@ -580,3 +580,27 @@ Acciones de «Más acciones» (todas con `Idempotency-Key`, auditoría y `equipo
 | Reiniciar | `POST /servicios/:id/equipo/reiniciar` | `servicios.reiniciar_equipo` | admin, soporte, técnico |
 | Cambiar usuario y clave de la ONU (Q4) | `POST /servicios/:id/equipo/clave-web` | `servicios.cambiar_clave_onu` | admin, técnico. Nunca el cliente ni Iris; Argos no guarda la clave |
 | Restaurar de fábrica (Q8) | `POST /servicios/:id/equipo/restaurar` `{ confirmar: true, motivo }` | `servicios.restaurar_equipo` | admin, técnico |
+
+
+### 10.13 Gestión integrada: volver a aprovisionar, desaprovisionar y niveles (PM, 4 dic 2026)
+
+Tarjeta «Equipo» integrada (`Pend1203EquipoGestion`): pestañas Estado y Configuración, y en «Más acciones» aprovisionar, **volver a aprovisionar**, **desaprovisionar** y cambiar el equipo en comodato. Todo por servicio (su ONU); solo el panel (token de Iris: `403 solo_panel`); `Idempotency-Key`, auditoría y `equipo.accion_realizada`.
+
+| Acción | Ruta | Permiso | Roles | Qué hace en SmartOLT |
+| --- | --- | --- | --- | --- |
+| Volver a aprovisionar | `POST /servicios/:id/equipo/reaprovisionar` `{ serie?, motivo? }` | `servicios.reaprovisionar_equipo` | admin, técnico | ONU aún autorizada y otra serie → `POST /api/onu/update_sn/{id}` (`new_sn`; la nueva toma la configuración) → `modo: cambiar_onu`. ONU que ya no está → `unconfigured_onus` + `authorize_onu` con el perfil de su OLT y el plan, mismo id externo → `modo: autorizar` |
+| Desaprovisionar | `POST /servicios/:id/equipo/desaprovisionar` `{ confirmar: true, motivo }` | `servicios.desaprovisionar_equipo` | admin, técnico | `POST /api/onu/delete/{id}`. El cliente se queda sin internet. Argos guarda serie y cuenta y olvida el id externo |
+
+Respuestas: `ReaprovisionarEquipo { accion, modo, serie, serie_anterior, mensaje, comodato }` y `DesaprovisionarEquipo { accion, ya_no_estaba, mensaje, comodato }`. Errores: `409 equipo_ya_autorizado` (misma serie y autorizada: es «Volver a aplicar»), `equipo_no_encontrado`, `equipo_en_uso`, `perfil_sin_mapear`, `equipo_sin_gestion`; `422` en `serie` (formato de SmartOLT: 12 mayúsculas o dígitos, o MAC; o lo que diga `update_sn`), `onu_sin_capacidad` (cable y modelo sin CATV), `motivo`, `confirmacion_requerida`. **El comodato no se mueve aquí**: `comodato { unidad_id, serie, estado, coincide }` sale de la lectura pública de inventario; con `coincide: false` el panel ofrece «Cambiar el equipo en comodato…» (`POST /servicios/:id/equipos/cambiar`, `servicios.cambiar_equipo`). Desaprovisionar no cambia el estado del servicio ni el comodato.
+
+**Niveles (`DiagnosticoTr069.senal`).** Qué da la especificación oficial (`https://www.smartolt.com/openapi.json`, revisada el 4 dic 2026):
+
+| Endpoint | Da | Cuándo lo usa Argos |
+| --- | --- | --- |
+| `get_onu_details` | `signal` (Very good / Warning / Critical), `signal_1490` (recepción en la ONU), `signal_1310` (recepción en la OLT); lo guardado por SmartOLT | cada lectura del diagnóstico (ya se llamaba) |
+| `get_onu_signal` | lo mismo, fresco: `onu_signal`, `onu_signal_1490`, `onu_signal_1310`, `onu_signal_value` | no lo usa en el diagnóstico (daría lo mismo que el anterior) |
+| `get_onu_full_status_info` | **texto** de la consola de la OLT (~5 s, en vivo). El único ejemplo (Huawei) trae `Rx optical power(dBm)`, `Tx optical power(dBm)`, `Temperature(C)`, `OLT Rx ONT optical power(dBm)` y `CATV Rx optical power(dBm)` (potencia **óptica** de CATV), además de MAC, IP y WAN | solo con `vivo=true` («Leer ahora»), uno por servicio y minuto; nunca en sondeo |
+
+**No existen** en la API para una ONU: voltaje, corriente de polarización y nivel de RF de CATV (dBmV); el voltaje y la temperatura de la especificación son de la OLT (`get_olt_uptime_and_env_temperature`). Por eso `catv_rf_dbmv` es siempre null. **Sin confirmar:** el texto de otras marcas (ZTE, etc.): Argos lee solo las etiquetas del ejemplo y deja en null lo que no reconoce. Nunca devuelve el texto crudo.
+
+`senal { calidad, rx_onu_dbm, rx_olt_dbm, tx_dbm, temperatura_c, catv_rx_dbm, catv_rf_dbmv (null), lectura: guardada | vivo, leido_en, aviso }`; null sin ONU en SmartOLT. Los usuarios conectados siguen en `GET /servicios/:id/equipo/hosts`.

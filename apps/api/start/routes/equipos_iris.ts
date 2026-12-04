@@ -24,6 +24,8 @@ import {
     entero,
 } from '#shared/openapi/esquemas'
 import { NoEncontrado, Problema } from '#shared/errores'
+
+const numero = { type: 'number' }
 import { exigirAccesoEmpresa, exigirEmpresaActivaDelContexto } from '#shared/empresa_activa'
 import { CabeceraIrisRequerida, exigirActorIris } from '#integraciones/iris/atencion'
 import * as v from '#integraciones/equipos/validators'
@@ -62,6 +64,8 @@ import ReiniciarEquipo from '#integraciones/equipos/actions/reiniciar_equipo'
 import RestaurarEquipo from '#integraciones/equipos/actions/restaurar_equipo'
 import ReaplicarEquipo from '#integraciones/equipos/actions/reaplicar_equipo'
 import CambiarClaveOnu from '#integraciones/equipos/actions/cambiar_clave_onu'
+import ReaprovisionarEquipo from '#integraciones/equipos/actions/reaprovisionar_equipo'
+import DesaprovisionarEquipo from '#integraciones/equipos/actions/desaprovisionar_equipo'
 import SincronizarTiposOnuSmartOlt from '#integraciones/equipos/actions/sincronizar_tipos_onu_smartolt'
 import { listarEquiposOnu, tiposDeInstancia } from '#integraciones/equipos/tipos_onu'
 import { exigirBajoLimite, claveLimite } from '#core/limite_ventana'
@@ -505,6 +509,49 @@ const DiagnosticoTr069 = definirEsquema(
                 'modelo genérico o que la cuenta no conoce (Q7: nunca un Wi-Fi inventado). `bandas` vacía = sin Wi-Fi ' +
                 'o no se sabe; lo leído del Wi-Fi de la ONU manda sobre el catálogo. `telefono` = puertos VoIP',
         },
+        senal: {
+            ...nulable(
+                objeto({
+                    calidad: {
+                        ...nulable(texto),
+                        description: '`Very good`, `Warning` o `Critical` (SmartOLT)',
+                    },
+                    rx_onu_dbm: { ...nulable(numero), description: 'Recepción en la ONU (1490 nm, dBm)' },
+                    rx_olt_dbm: {
+                        ...nulable(numero),
+                        description: 'Recepción en la OLT de lo que manda la ONU (1310 nm, dBm)',
+                    },
+                    tx_dbm: {
+                        ...nulable(numero),
+                        description: 'Transmisión de la ONU (dBm). Solo en vivo y si la OLT lo informa',
+                    },
+                    temperatura_c: {
+                        ...nulable(numero),
+                        description: 'Temperatura de la ONU (°C). Solo en vivo y si la OLT lo informa',
+                    },
+                    catv_rx_dbm: {
+                        ...nulable(numero),
+                        description:
+                            'Potencia óptica de CATV que recibe la ONU (dBm, no RF). Solo en vivo y si la OLT lo informa',
+                    },
+                    catv_rf_dbmv: {
+                        type: 'null',
+                        description: 'Nivel de RF de CATV (dBmV): SmartOLT no lo da; siempre null',
+                    },
+                    lectura: enumerado(['guardada', 'vivo']),
+                    leido_en: instante,
+                    aviso: {
+                        ...nulable(texto),
+                        description:
+                            'Por qué no hay lectura en vivo (una por minuto o SmartOLT no respondió)',
+                    },
+                }),
+            ),
+            description:
+                'Niveles de la ONU (§10.13). Sin `vivo`, los guardados por SmartOLT en `get_onu_details` (rx en la ONU y en la OLT). ' +
+                'Con `vivo=true`, además `get_onu_full_status_info` desde la OLT (tx, temperatura, CATV óptico), uno por servicio y minuto; nunca en sondeo. ' +
+                'Voltaje y RF de CATV: SmartOLT no los da. Null sin ONU',
+        },
         url_smartolt: {
             ...nulable(texto),
             description:
@@ -575,6 +622,44 @@ const AccionEquipo = definirEsquema(
         accion: enumerado(['reiniciar', 'restaurar', 'reaplicar']),
         encolada: booleano,
         mensaje: nulable(texto),
+    }),
+)
+
+const ComodatoOnu = nulable(
+    objeto({
+        unidad_id: idEsquema,
+        serie: nulable(texto),
+        estado: texto,
+        coincide: {
+            ...booleano,
+            description:
+                'La unidad en comodato es la ONU que quedó en SmartOLT; si no, falta «Cambiar el equipo en comodato»',
+        },
+    }),
+)
+
+const ReaprovisionarEquipoSalida = definirEsquema(
+    'ReaprovisionarEquipo',
+    objeto({
+        accion: enumerado(['reaprovisionar']),
+        modo: enumerado(['cambiar_onu', 'autorizar']),
+        serie: texto,
+        serie_anterior: nulable(texto),
+        mensaje: nulable(texto),
+        comodato: ComodatoOnu,
+    }),
+)
+
+const DesaprovisionarEquipoSalida = definirEsquema(
+    'DesaprovisionarEquipo',
+    objeto({
+        accion: enumerado(['desaprovisionar']),
+        ya_no_estaba: {
+            ...booleano,
+            description: 'SmartOLT ya no tenía la ONU: Argos solo dejó de apuntarla',
+        },
+        mensaje: nulable(texto),
+        comodato: ComodatoOnu,
     }),
 )
 
@@ -778,6 +863,62 @@ const rutas: Ruta[] = [
             const id = Number(params.id)
             await exigirServicio(ctx, id)
             return new CambiarClaveOnu().execute({ ...cuerpo, servicio_id: id }, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/servicios/:id/equipo/reaprovisionar',
+        operacion: 'serviciosReaprovisionarEquipo',
+        resumen:
+            'Volver a aprovisionar la ONU de un servicio instalado: cambiar la ONU o repetir la autorización',
+        descripcion:
+            'Contrato equipos-olt-acs §10.13. ONU aún autorizada y otra `serie` → `update_sn` de SmartOLT (`modo: cambiar_onu`, misma configuración). ' +
+            'ONU que ya no está en SmartOLT → la busca entre las no configuradas y la autoriza con el perfil de su OLT y el plan (`modo: autorizar`). ' +
+            '409 `equipo_ya_autorizado` (misma serie y autorizada: usa reaplicar), `equipo_no_encontrado`, `equipo_en_uso`, `perfil_sin_mapear`, ' +
+            '`equipo_sin_gestion`; 422 `serie` o `onu_sin_capacidad` (cable sin CATV). No mueve el comodato: `comodato.coincide` dice si falta ' +
+            '«Cambiar el equipo en comodato». Admin y técnico. Emite `equipo.accion_realizada`. Solo el panel.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.reaprovisionar_equipo',
+        cuerpo: v.reaprovisionarEquipoValidator,
+        idempotente: true,
+        respuesta: {
+            status: 200,
+            descripcion: 'ONU aprovisionada otra vez',
+            esquema: ReaprovisionarEquipoSalida,
+        },
+        handler: async (ctx, { params, cuerpo }) => {
+            soloPanel(ctx)
+            const id = Number(params.id)
+            await exigirServicio(ctx, id)
+            return new ReaprovisionarEquipo().execute({ ...cuerpo, servicio_id: id }, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/servicios/:id/equipo/desaprovisionar',
+        operacion: 'serviciosDesaprovisionarEquipo',
+        resumen: 'Desaprovisionar: quitar la ONU del servicio de SmartOLT (el cliente se queda sin internet)',
+        descripcion:
+            'Contrato equipos-olt-acs §10.13. `POST /api/onu/delete` de SmartOLT. Exige `confirmar: true` (422 `confirmacion_requerida`) y ' +
+            '`motivo` (en la auditoría). Argos guarda la serie y la cuenta para volver a aprovisionar; no toca el estado del servicio ni el ' +
+            'comodato. Sin ONU en SmartOLT: 409 `equipo_sin_gestion`. Admin y técnico. Emite `equipo.accion_realizada`. Solo el panel.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.desaprovisionar_equipo',
+        cuerpo: v.desaprovisionarEquipoValidator,
+        idempotente: true,
+        respuesta: {
+            status: 200,
+            descripcion: 'ONU quitada de SmartOLT',
+            esquema: DesaprovisionarEquipoSalida,
+        },
+        handler: async (ctx, { params, cuerpo }) => {
+            soloPanel(ctx)
+            const id = Number(params.id)
+            await exigirServicio(ctx, id)
+            return new DesaprovisionarEquipo().execute(
+                { servicio_id: id, confirmar: cuerpo.confirmar, motivo: cuerpo.motivo },
+                ctx.contextoAccion(),
+            )
         },
     }),
     definirRuta({
