@@ -644,12 +644,37 @@ def hist(k):
     return T('''<div style="display:flex;gap:10px"><div class="kpi2"><span>En línea</span><b><<p>></b></div><div class="kpi2"><span>Caídas</span><b><<n>></b></div></div><<b>><div><<f>></div>''', p=pct, n=n, b=barra_, f=filas)
 
 
-def cuerpo_equipo(k, con_tira=True):
+# Señal de la ONU (pregunta del PM del 4 dic: «el tx, rx, niveles de catv? usuarios conectados?»), pendiente de aprobación.
+# Umbrales GPON clase B+ (orientan; la fuente de la calidad sigue siendo SmartOLT):
+#   recepción en la ONU (1490 nm): buena de −8 a −25 dBm, débil de −25 a −27, crítica bajo −27 o sobre −8 (saturada);
+#   recepción en la OLT (1310 nm): buena de −8 a −27 dBm, débil de −27 a −29, crítica bajo −29 o sobre −8;
+#   transmisión de la ONU: normal de +0.5 a +5 dBm, fuera de rango (ámbar) fuera de eso;
+#   temperatura: normal hasta 60 °C, alta de 60 a 70, crítica sobre 70;
+#   CATV óptico: bueno de −8 a +2 dBm, bajo de −10 a −8 o alto sobre +2 (ámbar), crítico bajo −10.
+SENAL = {
+    'guardada': [('Recepción en la ONU', '1490 nm', '−21.4 dBm', ('ok', 'check', 'Buena')), ('Recepción en la OLT', '1310 nm', '−24.8 dBm', ('ok', 'check', 'Buena')),
+                 ('Transmisión de la ONU', '', '—', ('ne', 'reloj', 'Solo en vivo')), ('Temperatura', '', '—', ('ne', 'reloj', 'Solo en vivo')), ('CATV óptico', 'recepción', '—', ('ne', 'reloj', 'Solo en vivo'))],
+    'vivo': [('Recepción en la ONU', '1490 nm', '−25.6 dBm', ('wa', 'alerta', 'Débil')), ('Recepción en la OLT', '1310 nm', '−26.1 dBm', ('ok', 'check', 'Buena')),
+             ('Transmisión de la ONU', '', '+2.3 dBm', ('ok', 'check', 'Normal')), ('Temperatura', '', '48 °C', ('ok', 'check', 'Normal')), ('CATV óptico', 'recepción', '−0.8 dBm', ('ok', 'check', 'Bueno'))],
+}
+SENAL['aviso'] = SENAL['guardada']
+LEIDO_SENAL = {'guardada': 'Guardada por SmartOLT · hace 12 min', 'vivo': 'En vivo · hace 10 s', 'aviso': 'Guardada por SmartOLT · hace 12 min'}
+
+
+def senal_sec(k_):
+    filas_ = ''.join(T('<div class="kv2" style="align-items:center"><span><<a>><<b>></span><span style="display:flex;gap:8px;align-items:center"><b class="mono" style="font-size:12.5px"><<v>></b><<c>></span></div>', a=a, b=(T(' <span class="m2" style="font-size:11.5px">· <<x>></span>', x=b) if b else ''), v=v, c=chip(*c_)) for a, b, v, c_ in SENAL[k_])
+    av = alerta('wa', 'reloj', 'No se leyó en vivo.', 'SmartOLT permite una lectura por minuto en esta ONU: se muestra la guardada.') if k_ == 'aviso' else ''
+    cab_ = T('<span class="m2" style="font-size:12px"><<l>></span><button class="ib" title="Niveles: recepción en la ONU y en la OLT, transmisión, temperatura y CATV óptico. «Leer ahora» trae los que solo llegan en vivo (una vez por minuto). El nivel de RF de CATV (dBmV) no se lee por la API de SmartOLT." aria-label="Ayuda: señal" style="width:26px;height:26px"><i:ayuda:14></button>', l=LEIDO_SENAL[k_])
+    con = ('<div class="pr" style="align-items:center"><span class="ai ico ne" style="width:30px;height:30px;border-radius:9px"><i:personas:15></span><div style="flex:1"><b>Equipos conectados</b> <span class="m2">· 4 · leído hace 3 min</span></div><button class="btn o sm">Ver</button></div>')
+    return sec('Señal', cab_, av + filas_ + con)
+
+
+def cuerpo_equipo(k, con_tira=True, senal=None):
     hosts_btn = ('<button class="btn o" onClick="{{m.hosts.ir}}" style="align-self:flex-start"><i:personas:15>Ver equipos conectados</button><div class="m2" style="font-size:12px">Se lee a pedido, una vez por minuto. Solo con TR-069 de SmartOLT.</div>'
                  if k in ('tr069',) else T('<button class="btn o" disabled style="align-self:flex-start;opacity:.45;cursor:not-allowed"><i:personas:15>Ver equipos conectados</button><div class="m2" style="font-size:12px"><<r>></div>',
                                           r={'generica': 'SmartOLT no puede leer los equipos de una ONU genérica.', 'omci': 'Necesita el TR-069 de SmartOLT en la ONU.', 'acs': 'Solo con TR-069 de SmartOLT.', 'offline': 'La ONU está fuera de línea.'}[k]))
     izq = sec('Wi-Fi', ('<button class="btn g sm"><i:refresh:13>Leer en vivo</button>' if k in ('tr069', 'acs') else ''), wifi_v[k]) + sec('Problemas', '', probs(k))
-    der = sec('Últimas 24 h', '', hist(k)) + sec('Equipos conectados', '', hosts_btn)
+    der = (senal_sec(senal) + sec('Últimas 24 h', '', hist(k))) if senal else (sec('Últimas 24 h', '', hist(k)) + sec('Equipos conectados', '', hosts_btn))
     return T('<div style="display:{{f.<<k>>.v}};flex-direction:column"><<t>><div style="display:flex;min-height:0"><div style="flex:1.35;min-width:0"><<i>></div><div style="flex:1;min-width:0;border-left:1px solid #F1F5F9" class="sxl"><<d>></div></div></div>',
              k=k, t=(tira(k) if con_tira else ''), i=izq, d=der)
 
@@ -787,7 +812,7 @@ cuerpo_cfg = T('''<div style="display:{{pe.config.v}};min-height:0">
                 s2=sec('ACS (TR-069)', '', T('<div style="display:{{cf.sinacs.n}};flex-direction:column;gap:10px"><<a>></div><div style="display:{{cf.sinacs.v}};flex-direction:column;gap:10px"><<b>></div>', a=acs_ok, b=acs_no)),
                 s3=sec('Al aprovisionar una ONU nueva', '', apr))
 # El «Estado» es la tarjeta aprobada (Pend1203Equipo) sin la tira, que ahora es común a las dos pestañas.
-cuerpo_est = cuerpo_equipo('tr069', con_tira=False).replace('{{f.tr069.v}}', '{{pe.estado.v}}')
+cuerpo_est = ''.join(T('<div style="display:{{sn.<<k>>.v}};flex-direction:column"><<c>></div>', k=k_, c=cuerpo_equipo('tr069', con_tira=False, senal=k_).replace('{{f.tr069.v}}', '{{pe.estado.v}}')) for k_ in ('guardada', 'vivo', 'aviso'))
 
 
 def menu_gestion():
@@ -803,7 +828,7 @@ def menu_gestion():
  <hr>
  <div class="mi"><i:candado:16><div>Cambiar usuario y clave de la ONU<small>La página web de la ONU. Solo admin y técnico.</small></div></div>
  <div class="mi rj"><i:fabrica:16><div>Restaurar de fábrica…<small style="color:inherit;opacity:.8">Borra su configuración. Pide motivo y escribir el código del servicio.</small></div></div>
-</div>''', p1=ped('A6'), p2=ped('A6'))
+</div>''', p1='', p2='')
 
 
 form_apr = T('''
@@ -820,11 +845,12 @@ form_apr = T('''
 p_apr = lado('m', 'aprov', 'onu', 'nf', 'Aprovisionar la ONU de S-000412', 'Rosa Méndez · pendiente de instalación', form_apr,
              '<span class="m2" style="flex:1;font-size:12.5px">Sigue en segundo plano; el avance va en la isla.</span><button class="btn g">Cancelar</button><button class="btn p"><i:check:15>Aprovisionar</button>', 560)
 m_reap2 = modal('m', 'reap', 'nf', 'onu', '¿Volver a aprovisionar la ONU de Rosa Méndez?', res2([('Servicio', 'S-000412 · Casa'), ('ONU actual', 'HWTC8A1B2C3D'), ('ONU nueva', 'La de la serie que escribas')]) +
-                '<div class="m2">SmartOLT la vuelve a autorizar con el perfil de su OLT y el Wi-Fi inicial. El cliente se desconecta unos segundos.</div>' + ped('API de A6: re-aprovisionar'),
+                T('<div class="g2"><<a>><<b>></div>', a=campo('Serie de la ONU nueva', '~Vacía = la misma ONU', False, '', 'Para cambiar la ONU sin pasar por Inventario.'), b=campo('Motivo', 'La ONU se cambió por garantía')) +
+                '<div class="m2">SmartOLT la vuelve a autorizar con el perfil de su OLT y el Wi-Fi inicial. El cliente se desconecta unos segundos. Con la misma serie ya autorizada, usa «Volver a aplicar configuración».</div>',
                 '<button class="btn g">Volver</button><span style="flex:1"></span><button class="btn p"><i:onu:15>Volver a aprovisionar</button>')
 m_desap = modal('m', 'desap', 'er', 'x', '¿Desaprovisionar la ONU de Rosa Méndez?', res2([('Servicio', 'S-000412 · Casa'), ('ONU', 'HWTC8A1B2C3D'), ('Comodato', 'Sigue a su nombre hasta recuperarlo')]) +
                 T('<div><div class="lb">Motivo<span class=req>*</span></div><div class="in" style="min-height:44px;align-items:flex-start">El cliente cambió de casa; la ONU se instala en la nueva</div></div>') +
-                '<div class="m2">SmartOLT quita la ONU de la OLT y el cliente se queda sin internet hasta aprovisionarla otra vez.</div>' + ped('API de A6: desaprovisionar'),
+                '<div class="m2">SmartOLT quita la ONU de la OLT y el cliente se queda sin internet hasta aprovisionarla otra vez.</div>',
                 '<button class="btn g">Volver</button><span style="flex:1"></span><button class="btn rr"><i:x:15>Desaprovisionar</button>', 540)
 ISLA_APR = T('<div style="display:{{m.curso.v}}"><<i>></div>', i=idn('<span>Aprovisionando <b>S-000412</b> · Wi-Fi inicial · <b class="num">3 de 4</b> pasos</span><div class="barr"><i style="width:75%"></i></div>'))
 V_G, L_G = velo('m', ['aprov', 'reap', 'desap'])
@@ -836,17 +862,25 @@ tablero('Pend1203EquipoGestion.dc.html', 'Equipo · gestión integrada a la tarj
         ficha_serv(cuerpo_g, V_G + p_apr + m_reap2 + m_desap + ISLA_APR +
                    nota('Pestaña y configuración', 'pe', [('estado', 'Estado'), ('config', 'Configuración')], 'left:124px;bottom:24px;top:auto;width:300px').replace('</div></div>', T(
                        '<button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{cf.sinolt.ir}}">OLT sin ligar</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{cf.ninguna.ir}}">Sin cuenta</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{cf.sinacs.ir}}">Sin ACS</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{cf.ok.ir}}">Todo bien</button></div></div>'), 1) +
+                   nota('Señal', 'sn', [('guardada', 'Guardada'), ('vivo', 'En vivo'), ('aviso', 'Sin lectura en vivo')], 'left:450px;bottom:24px;top:auto;width:220px') +
                    nota('Comodato, menú y acciones', 'cm', [('comodato', 'En comodato'), ('recuperar', 'Por recuperar'), ('ninguno', 'Sin comodato')], 'left:auto;right:40px;bottom:24px;top:auto;width:320px').replace('</div></div>', T(
                        '<button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{mn.si.ir}}">Más acciones</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.aprov.ir}}">Aprovisionar (panel)</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.reap.ir}}">Volver a aprovisionar</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.desap.ir}}">Desaprovisionar (nivel 2)</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.curso.ir}}">Aprovisionando (isla)</button></div></div>'), 1)),
         tlogic({'pe': (['estado', 'config'], 'estado'), 'cf': (['ok', 'sinolt', 'ninguna', 'sinacs'], 'ok'), 'cm': (['comodato', 'recuperar', 'ninguno'], 'comodato'), 'mn': (['no', 'si'], 'no'),
-                'm': (['no', 'aprov', 'reap', 'desap', 'curso'], 'no'), 'f': (['tr069'], 'tr069'), 'rol': (['admin'], 'admin')}, None, LOG_G), CSS_G)
+                'm': (['no', 'aprov', 'reap', 'desap', 'curso'], 'no'), 'f': (['tr069'], 'tr069'), 'rol': (['admin'], 'admin'), 'sn': (['guardada', 'vivo', 'aviso'], 'guardada')}, None, LOG_G), CSS_G)
 
 # teléfono: la misma tarjeta con las pestañas Estado y Configuración y todas las acciones en la hoja inferior
 mg_tira = T('''<div class="mcd"><div class="ml"><div style="display:flex;gap:10px;align-items:center"><span class="ico ne" style="width:40px;height:40px"><i:onu:19></span><div style="flex:1;min-width:0"><b style="font-size:15px">Huawei EG8145V5</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><<f>><<e>></div></div></div>
  <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="cap"><i:wifi:13>2.4 y 5 GHz</span><span class="cap"><i:lan:13>4 LAN</span><span class="cap"><i:tv:13>CATV</span></div>
  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><<c>><span class="m2" style="font-size:12px">serie HWTC8A1B2C3D · desde 14 mar 2026</span></div></div></div>''', f=chip(*FUENTE['tr069']), e=chip(*ESTADO_ONU['tr069']), c=chip('ok', 'caja', 'En comodato'))
 mg_seg = '<div class="segb" style="display:flex"><button class="ts {{pe.estado.cls}}" style="flex:1;justify-content:center" onClick="{{pe.estado.ir}}">Estado</button><button class="ts {{pe.config.cls}}" style="flex:1;justify-content:center" onClick="{{pe.config.ir}}">Configuración</button></div>'
-mg_est = T('<div style="display:{{pe.estado.v}};flex-direction:column;gap:10px"><div class="mcd"><div class="ml"><b style="font-size:13px">Problemas</b><<p>></div></div><<w>></div>', p=probs('tr069'), w=me_wifi)
+def senal_movil(k_):
+    filas_ = ''.join(T('<div class="kv2" style="align-items:center"><span><<a>></span><span style="display:flex;gap:6px;align-items:center"><b class="mono" style="font-size:12px"><<v>></b><<c>></span></div>', a=a, v=v, c=chip(*c_)) for a, b, v, c_ in SENAL[k_])
+    av = alerta('wa', 'reloj', 'No se leyó en vivo.', 'Una lectura por minuto: se muestra la guardada.') if k_ == 'aviso' else ''
+    return T('''<div style="display:{{sn.<<k>>.v}};flex-direction:column;gap:6px"><div class="gt" style="padding:4px 4px 0;display:flex;align-items:center;gap:6px"><span style="flex:1">Señal</span><span class="m2" style="text-transform:none;letter-spacing:0;font-weight:500"><<l>></span></div>
+ <div class="mcd"><div class="ml"><<av>><<f>></div><div class="ml" style="flex-direction:row;align-items:center;gap:10px"><i:personas:16><div style="flex:1"><b>Equipos conectados</b> <span class="m2">· 4</span></div><button class="btn o sm">Ver</button></div></div></div>''', k=k_, l=LEIDO_SENAL[k_], av=av, f=filas_)
+
+
+mg_est = T('<div style="display:{{pe.estado.v}};flex-direction:column;gap:10px"><<s>><div class="mcd"><div class="ml"><b style="font-size:13px">Problemas</b><<p>></div></div><<w>></div>', s=''.join(senal_movil(k_) for k_ in ('guardada', 'vivo', 'aviso')), p=probs('tr069'), w=me_wifi)
 mg_cfg = T('''<div style="display:{{pe.config.v}};flex-direction:column;gap:10px">
  <div class="gt" style="padding:4px 4px 0">SmartOLT</div><div class="mcd"><div class="ml"><<a>></div></div>
  <div class="gt" style="padding:4px 4px 0">ACS (TR-069)</div><div class="mcd"><div class="ml"><<b>></div></div>
@@ -858,9 +892,9 @@ mg_hoja = T('''<div style="display:{{mh.si.v}};position:absolute;inset:0;backgro
 <div style="display:{{mh.si.v}};position:absolute;left:0;right:0;bottom:0;z-index:9;background:#fff;border-radius:22px 22px 0 0;padding:8px 8px 20px;flex-direction:column" class="mnu2">
  <div style="width:40px;height:4px;border-radius:9px;background:#CBD5E1;margin:4px auto 8px"></div>
  <div class="mnu" style="position:static;width:auto;box-shadow:none;border:0"><div class="mi"><i:refresh:17>Leer ahora</div><div class="mi"><i:externo:17>Abrir en SmartOLT</div><div class="mi"><i:personas:17>Ver equipos conectados</div><hr><div class="mi"><i:refresh:17>Volver a aplicar configuración</div><div class="mi"><i:reinicio:17>Reiniciar</div><hr><div class="mi"><i:onu:17>Volver a aprovisionar… <<p>></div><div class="mi rj"><i:x:17>Desaprovisionar… <<p>></div><div class="mi"><i:caja:17>Cambiar el equipo en comodato…</div><hr><div class="mi"><i:candado:17>Cambiar usuario y clave de la ONU</div><div class="mi rj"><i:fabrica:17>Restaurar de fábrica…</div></div>
-</div>''', p=ped('A6'))
+</div>''', p='')
 tablero('Pend1203EquipoGestionMovil.dc.html', 'Equipo · gestión integrada en el teléfono (pendiente de aprobación): pestañas Estado y Configuración, comodato en la tira y todas las acciones en la hoja inferior (estado {"pe":"config","mh":"si"})',
-        mfr(me_top, me_seg + mg_tira + mg_seg + mg_est + mg_cfg, me_acc, 'cli', mg_hoja), tlogic({'pe': (['estado', 'config'], 'estado'), 'mh': (['no', 'si'], 'no'), 'm': (['no'], 'no')}), '.osc .mnu2{background:#121828!important}', movil=True)
+        mfr(me_top, me_seg + mg_tira + mg_seg + mg_est + mg_cfg, me_acc, 'cli', mg_hoja), tlogic({'pe': (['estado', 'config'], 'estado'), 'mh': (['no', 'si'], 'no'), 'm': (['no'], 'no'), 'sn': (['guardada', 'vivo', 'aviso'], 'guardada')}), '.osc .mnu2{background:#121828!important}', movil=True)
 
 
 # =====================================================================================
