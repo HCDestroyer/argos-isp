@@ -530,3 +530,11 @@ Texto del PM: «aprobado». Las 11 preguntas quedan como se recomendaron y los t
 ### Pregunta para el PM
 
 1. **¿La sección Señal con esos umbrales, sin el RF de CATV y con «Equipos conectados» junto a ella?** Recomendación: sí.
+
+### Respuesta del PM sobre la sección «Señal» (4 dic 2026)
+
+Texto del PM: «los limites pueden ser configurables, ademas como base es segun el estandar». Queda así:
+
+- **Sección «Señal» aprobada** (tableros de `Pend1203EquipoGestion` con señal guardada, en vivo y sin lectura en vivo).
+- **Los límites son configurables por empresa** (CLAUDE.md §14: nada global implícito). Los valores de fábrica son los del estándar GPON ITU-T G.984.2, clase B+: la ONU recibe bien entre −8 y −27 dBm y la OLT entre −8 y −28 dBm, y la ONU transmite entre +0.5 y +5 dBm. Se puede elegir también clase C+ o «Personalizado». Temperatura y CATV óptico llevan sus valores de fábrica, también editables.
+- Los límites los aplica el servidor (A6). Las pantallas, los problemas de la tarjeta y cualquier alerta usan el mismo cálculo; el panel no lleva límites propios.
