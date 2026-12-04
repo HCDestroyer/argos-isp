@@ -649,3 +649,24 @@ Las dos escrituras dejan el diff por campo en `audit.cambios` (`entidad_tipo: li
 
 - Fibra (`GET /servicios/:id/equipo/tr069`): `senal.estados { rx_onu, rx_olt, tx, temperatura, catv_rx }` (`bien` \| `aviso` \| `mal` \| `saturada` \| null sin valor) y `senal.limites { tecnologia, perfil, origen, valores }`. Problemas: con algún nivel de recepción en dBm, por los límites (`senal_critica`, `senal_baja`, `senal_saturada`, y en vivo `tx_fuera_de_rango`, `temperatura_alta`/`temperatura_critica`, `catv_baja`/`catv_alta`); sin dBm, por la calidad de SmartOLT (`Critical`/`Warning`).
 - Inalámbrico (`GET /servicios/:id/equipo/inalambrico`, `DiagnosticoInalambrico`): **sin fuente de lectura todavía** (el PM elige las marcas). `senal { rssi_dbm, snr_db, ccq_pct, ruido_dbm, estados { rssi, snr, ccq }, limites, lectura, leido_en, aviso }` con los niveles en null y `aviso: «Sin fuente de lectura para esta antena»`. Un servicio sin equipo inalámbrico: `409 equipo_sin_gestion`.
+
+
+### 10.15 Equipos en casa del cliente y sus claves (PM, 4 dic 2026)
+
+PM: «la clave se puede guardar, ejemplo el tecnico le deja una contraseña diferente y en la instalacion, ademas … el servicio del cliente lleva 2 cosas 1 antena y la otra 1 router»; «1. en base a permisos»; «2. si las puede anotar».
+
+**Tabla** `integraciones.equipos_cliente` (no `equipos_servicio`, que es uno por servicio y es la ONT/CPE gestionada): uno por rol y servicio (`antena_cliente`, `router_cliente`, `onu`), con marca, modelo, serie, MAC, `ip_gestion`, puerto, usuario, **clave cifrada en reposo** (`cifrar()` de `#shared/cifrado`, como las credenciales de routers y SmartOLT), `clave_cambiada_en`/`clave_cambiada_por`, `unidad_id` del comodato (se valida con la lectura pública `equiposDelServicio` de inventario) y `version`.
+
+| Ruta | Permiso (= acción) | Roles de fábrica | Qué hace |
+| --- | --- | --- | --- |
+| `GET /servicios/:id/equipos-cliente` | `equipos_cliente.ver` | admin, soporte, técnico (y `lectura`) | `{ data: EquipoCliente[] }` sin la clave: `tiene_clave`, `clave_cambiada_en` |
+| `POST /servicios/:id/equipos-cliente` | `equipos_cliente.agregar` | admin, técnico | `{ rol, marca?, modelo?, serie?, mac?, ip_gestion?, puerto?, usuario?, unidad_id? }`; `409 equipo_cliente_repetido`; `422 unidad_id` si no está en comodato en el servicio |
+| `PUT /servicios/:id/equipos-cliente/:equipo_id` | `equipos_cliente.editar` | admin, técnico | Los mismos datos (no rol ni clave) con `version` (409) |
+| `POST /servicios/:id/equipos-cliente/clave` | `equipos_cliente.fijar_clave` | admin, técnico (e Iris, propuesta 0.16.0) | Panel: `{ equipo_id, version, usuario?, clave }`. Iris: `{ rol, serie \| mac, usuario?, clave }` con `Idempotency-Key` obligatoria (`contratos/iris.md` §14) |
+| `POST /servicios/:id/equipos-cliente/:equipo_id/ver-clave` | `equipos_cliente.ver_clave` | admin, técnico (asignable a cualquier rol) | `{ equipo_id, rol, usuario, clave }` en claro, `Cache-Control: no-store`, sin idempotencia (la respuesta no se guarda). Token de Iris: `403 solo_panel`. `404` sin clave |
+
+Reglas:
+- La clave **nunca** sale en listas, eventos, bitácora, avisos ni en el portal; la respuesta idempotente de `fijar_clave` no la lleva.
+- `audit.acciones` la registra como `***` (`camposEntradaOcultos`). En `audit.cambios` va como el campo `password` (`***`).
+- Cada `ver_clave` deja siempre su fila en `audit.acciones`: quién, cuándo y qué equipo, con resultado `ok` y nunca la clave.
+- Todas las escrituras dejan el diff en `audit.cambios` (`entidad_tipo: equipo_cliente`) y emiten `servicio.equipos_cliente_cambiado`: `servicio_id`, `empresa_id`, `cliente_id`, `equipo_id`, `rol`, `accion` (`agregado` \| `editado` \| `clave`), `campos[]` (`clave` si cambió), `clave_cambiada`, `origen` (`iris` \| null). Nunca la clave ni el usuario. No va a Iris.
