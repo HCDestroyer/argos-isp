@@ -452,21 +452,21 @@ En el worker, paso `wifi` por SmartOLT: lee `get_onu_details`; con TR-069 activo
 | Método y ruta | Permiso = acción | Qué hace |
 | --- | --- | --- |
 | `GET /servicios/:id/equipo/gestion` | `servicios.ver_equipo` | además: `fuente` (`smartolt_tr069` \| `acs` \| `smartolt_omci` \| null) y `tr069 { smartolt, estado_onu, leido_en }`. Sigue sin llamar a nadie |
-| `GET /servicios/:id/equipo/tr069?vivo=` | `servicios.ver_equipo` | `DiagnosticoTr069`: `fuente`, `instancia`, `onu { estado, senal, tr069, perfil_tr069, wan }`, `wifi { lectura, leido_en, pendiente, aviso, redes[] }` (nunca la clave), `historial` (24 h), `problemas[]`. Llamadas: `get_onu_details` y, con TR-069 activo, `get_wifi_settings` (`live=1` con `vivo`) y `get_onu_status_history` |
+| `GET /servicios/:id/equipo/tr069?vivo=` | `servicios.ver_equipo` | `DiagnosticoTr069`: `fuente`, `instancia`, `onu { modelo, generica, estado, senal, tr069, perfil_tr069, wan }`, `capacidades { wifi, bandas[], puertos_lan, catv, telefono }` y `url_smartolt` (§10.12), `wifi { lectura, leido_en, pendiente, aviso, redes[] }` (nunca la clave), `historial` (24 h), `problemas[]`. Llamadas: `get_onu_details` y, con TR-069 activo, `get_wifi_settings` (`live=1` con `vivo`) y `get_onu_status_history` |
 | `GET /servicios/:id/equipo/hosts` | `servicios.ver_equipo` | `get_onu_router_hosts`: `{ data: HostEquipo[] }` (nombre, ip, mac, activo, interfaz, origen_direccion, senal_wifi_dbm). Solo `smartolt_tr069`; una lectura por servicio cada 60 s (`429 lectura_reciente`) |
 | `POST /servicios/:id/equipo/wifi` | `servicios.cambiar_wifi_equipo` | `{ banda: '2.4' \| '5' \| 'ambas', ssid?, clave? }` en el acto por la fuente del equipo; `WifiEquipoCambiado { fuente, puertos[], sin_cambios, aviso }`. `409 equipo_fuera_de_linea`, `409 equipo_ocupado`, `409 equipo_sin_gestion`, `422 wifi_invalido`, `429 demasiados_cambios_wifi` |
 | `POST /servicios/:id/equipo/reiniciar` | `servicios.reiniciar_equipo` | `reboot` por la OLT; `AccionEquipo { accion, encolada, mensaje }` |
-| `POST /servicios/:id/equipo/restaurar` | `servicios.restaurar_equipo` | `{ confirmar: true }` (`422 confirmacion_requerida`); `restore_factory_defaults` |
+| `POST /servicios/:id/equipo/restaurar` | `servicios.restaurar_equipo` | `{ confirmar: true, motivo }` (`422 confirmacion_requerida`; sin `motivo`, `422` en el campo); `restore_factory_defaults`. Admin y técnico (Q8); el motivo queda en `audit.acciones` |
 | `GET /integraciones/smartolt/instancias/:id/olts/:olt_id/perfiles` | `smartolt.ver` | P4: los presets de autorización de esa OLT leídos de SmartOLT (una llamada, cuenta en el presupuesto) |
-| `POST /servicios/:id/equipo/resincronizar` | `servicios.resincronizar_equipo` | Q5: `resync_config`; `AccionEquipo` |
-| `POST /servicios/:id/equipo/clave-web` | `servicios.cambiar_clave_web_equipo` | Q4: `{ usuario?, clave? }` → `{ cambiado: true }`. Solo personal |
+| `POST /servicios/:id/equipo/reaplicar` | `servicios.reaplicar_equipo` | Q5: «Volver a aplicar configuración», `resync_config`; `AccionEquipo` (`accion: reaplicar`). Admin, soporte y técnico |
+| `POST /servicios/:id/equipo/clave-web` | `servicios.cambiar_clave_onu` | Q4: `{ usuario?, clave? }` → `{ cambiado: true }`. Solo admin y técnico; Argos no guarda la clave (`***` en la auditoría) |
 | `GET /integraciones/smartolt/instancias/:id/tipos-onu` | `smartolt.ver` | §10.10: el catálogo guardado de tipos de ONU de la cuenta |
 | `POST /integraciones/smartolt/instancias/:id/tipos-onu/sincronizar` | `smartolt.sincronizar_tipos_onu` | §10.10: `get_onu_types` a pedido (una llamada) |
 | `GET /integraciones/smartolt/equipos?modelo=&generica=&sin_catv=` | `servicios.ver_equipo` | §10.10: las ONU de la empresa con su modelo y lo que puede cada una, por cursor |
 
 Errores de SmartOLT para la persona (`problemaDeSmartOlt`): perfil no integrado → `409 equipo_sin_gestion`; `onu_offline`, `tr069_device_not_connected`, `tr069_unable_to_process_command` → `409 equipo_fuera_de_linea`; `onu_busy`, `already_a_request_in_progress` → `409 equipo_ocupado`; `wifi_settings_onu_limit` → `429 demasiados_cambios_wifi` (`Retry-After: 3600`); validaciones → `422 wifi_invalido`; otro 429 → `429 smartolt_limite`; 403 → `403 smartolt_acceso_negado`; sin respuesta → `503 equipo_sin_respuesta`.
 
-Permisos nuevos (migración `1796276864115`): `servicios.cambiar_wifi_equipo` y `servicios.reiniciar_equipo` (`admin`, `soporte`, `tecnico`), `servicios.restaurar_equipo` (`admin`, `tecnico`). Migración `1796313756809`: `servicios.cambiar_clave_web_equipo` (`admin`, `tecnico`), `servicios.resincronizar_equipo` (`admin`, `soporte`, `tecnico`) y `smartolt.sincronizar_tipos_onu` (`admin`). `equipo.accion_realizada.accion` suma `resincronizar` y `cambiar_clave_web`; `equipos.config_cambiada.accion` suma `tr069_detectada`. Evento nuevo `equipo.accion_realizada` (`servicio_id`, `empresa_id`, `cliente_id`, `accion`: `cambiar_wifi` \| `reiniciar` \| `restaurar`, `fuente`, `encolada`; nunca SSID ni clave; no va a Iris).
+Permisos nuevos (migración `1796276864115`): `servicios.cambiar_wifi_equipo` y `servicios.reiniciar_equipo` (`admin`, `soporte`, `tecnico`), `servicios.restaurar_equipo` (`admin`, `tecnico`). Migración `1796313756809`: `servicios.cambiar_clave_web_equipo` (`admin`, `tecnico`), `servicios.resincronizar_equipo` (`admin`, `soporte`, `tecnico`) y `smartolt.sincronizar_tipos_onu` (`admin`); la migración `1796337052218` (tarjeta «Equipo», 3 dic 2026) los renombra a `servicios.cambiar_clave_onu` y `servicios.reaplicar_equipo` en roles y tokens. Todas las acciones sobre la ONU aceptan `Idempotency-Key`. `equipo.accion_realizada.accion` suma `reaplicar` y `cambiar_clave_onu`; `equipos.config_cambiada.accion` suma `tr069_detectada`. Evento nuevo `equipo.accion_realizada` (`servicio_id`, `empresa_id`, `cliente_id`, `accion`: `cambiar_wifi` \| `reiniciar` \| `restaurar`, `fuente`, `encolada`; nunca SSID ni clave; no va a Iris).
 
 A35 (`POST /servicios/:id/wifi`, Iris) acepta un equipo con cualquiera de las dos fuentes y `equipos.aplicar_wifi` decide al aplicar: SmartOLT TR-069 (2.4 y 5 GHz) o el ACS. `equipo.wifi_resuelto` no cambia de forma. Con solo SmartOLT, el SSID y la clave se validan con sus reglas al aceptar.
 
@@ -505,10 +505,10 @@ Toda llamada a SmartOLT pasa por `presupuesto()` (`smartolt.ts`): un contador en
 - **Q1:** se detecta sola; se puede apagar a mano y el apagado se queda (§10.3). Los dos cambios se auditan.
 - **Q2:** al aprovisionar una ONT de una cuenta que usa el TR-069 de SmartOLT, `enable_tr069` con el perfil de la instancia. Si falla no tumba la instalación: queda en la auditoría.
 - **Q3:** sí, PPPoE por `set_onu_wan_mode_pppoe` con `configuration_method=TR069` para empresas sin ACS, con `pppoe_por_tr069` en la cuenta. SmartOLT solo acepta usuario y clave con letras y dígitos (hasta 64): si no, el paso `equipo` falla con un texto claro (`reintentable`). La clave va como `***` en `audit.red`.
-- **Q4:** sí, `servicios.cambiar_clave_web_equipo`, **solo personal** (admin y técnico): nunca el portal ni Iris (403 `solo_panel`; el permiso no está en los alcances del token de Iris). La clave nunca se guarda ni se registra (`***`).
-- **Q5:** sí, «Volver a aplicar configuración»: `servicios.resincronizar_equipo` (admin, soporte, técnico) con `resync_config`.
-- **Q6:** restaurar de fábrica para admin y técnico (sin cambios).
-- **Q7:** sí: `smartolt.enlace_onu` en `GET /servicios/:id/equipo/gestion`, solo la URL de la ONU en el subdominio de su cuenta, nunca el token.
+- **Q4:** sí, `servicios.cambiar_clave_onu` (antes `servicios.cambiar_clave_web_equipo`), **solo personal** (admin y técnico): nunca el portal ni Iris (403 `solo_panel`; el permiso no está en los alcances del token de Iris). La clave nunca se guarda ni se registra (`***`).
+- **Q5:** sí, «Volver a aplicar configuración»: `servicios.reaplicar_equipo` (antes `servicios.resincronizar_equipo`; admin, soporte, técnico) con `resync_config`, en `POST /servicios/:id/equipo/reaplicar`.
+- **Q6:** restaurar de fábrica para admin y técnico (sin cambios). Tableros del 3 dic (Q8): nivel 3, con `motivo` obligatorio.
+- **Q7:** sí: `smartolt.enlace_onu` en `GET /servicios/:id/equipo/gestion` y `url_smartolt` en `GET /servicios/:id/equipo/tr069`, solo la URL de la ONU en el subdominio de su cuenta, nunca el token.
 
 ### 10.9 Lo que debe mostrar el panel (cuando haya diseño; la tarjeta «Equipo» completa está en §10.11)
 
@@ -548,8 +548,126 @@ Todo sale de `GET /servicios/:id/equipo/gestion` (sin llamar a nadie) salvo lo m
 3. **Dónde está:** cuenta (instancia) de SmartOLT, OLT de Argos y de SmartOLT, puerto PON, perfil de autorización (nombre si se eligió por nombre); botón **«Abrir en SmartOLT»** (`smartolt.enlace_onu`), para firmware y prueba de velocidad.
 4. **Estado en vivo** (`GET /servicios/:id/equipo`, A33): en línea, señal rx/tx, último contacto.
 5. **Wi-Fi** (en vivo, `GET …/equipo/tr069`; solo si `capacidades.wifi` no es `false` y la fuente tiene Wi-Fi): una tarjeta por banda con SSID, canal, ancho, seguridad, encendida; «Leer ahora» (`vivo=true`) y aviso de cambio pendiente; botón «Cambiar nombre o clave» (`servicios.cambiar_wifi_equipo`).
-6. **Problemas** (en vivo, `problemas[]`): icono, texto y color por severidad; con `resync_fallido`, botón **«Volver a aplicar configuración»** (`servicios.resincronizar_equipo`).
+6. **Problemas** (en vivo, `problemas[]`): icono, texto y color por severidad; con `resync_fallido`, botón **«Volver a aplicar configuración»** (`servicios.reaplicar_equipo`).
 7. **Historial 24 h:** porcentaje en línea y caídas.
 8. **Equipos conectados** a pedido (`GET …/equipo/hosts`): nombre, IP, MAC, cable o Wi-Fi y señal; aviso de una lectura por minuto.
 9. **Acciones** (cada una con su permiso; se ocultan si la fuente o el modelo no lo permiten): Reiniciar, Restaurar de fábrica (confirmación escrita), **Cambiar clave web de la ONU** (solo admin y técnico; nunca muestra la clave actual).
 10. Errores con «Reintentar» y nunca datos inventados; con el token de Iris o en el portal del cliente nada de esto aparece.
+
+
+### 10.12 Tarjeta «Equipo» aprobada (tableros `Pend1203Equipo*`, PM 3 dic 2026)
+
+Lo que la tira del equipo necesita y no estaba en §10.5 sale de `GET /servicios/:id/equipo/tr069`:
+
+| Campo | Qué es |
+| --- | --- |
+| `onu.modelo` | el tipo de ONU que dice SmartOLT (`onu_type_name`) |
+| `onu.generica` | `true`: tipo genérico («Genérica» en ámbar); `null`: no se sabe |
+| `capacidades.wifi` | del catálogo de la cuenta (`get_onu_types`): `true`, `false` o `null` (no se sabe) |
+| `capacidades.bandas[]` | `2.4` y/o `5`: por `wifi_radios` del tipo; lo leído del Wi-Fi de la ONU manda. Vacía = sin Wi-Fi o no se sabe |
+| `capacidades.puertos_lan` | `ethernet_ports` del tipo |
+| `capacidades.catv` | `catv` del tipo |
+| `capacidades.telefono` | `voip_ports > 0` |
+| `url_smartolt` | la ONU en la web de su cuenta («Abrir en SmartOLT»); nunca lleva el token |
+
+Una genérica o un modelo que la cuenta no conoce: todas las capacidades en `null` y `bandas` vacía (Q7: «no se sabe», nunca un Wi-Fi inventado); el Wi-Fi de una genérica no se lee.
+
+Acciones de «Más acciones» (todas con `Idempotency-Key`, auditoría y `equipo.accion_realizada`; solo el panel):
+
+| Acción | Ruta | Permiso | Roles |
+| --- | --- | --- | --- |
+| Volver a aplicar configuración (Q5) | `POST /servicios/:id/equipo/reaplicar` | `servicios.reaplicar_equipo` | admin, soporte, técnico |
+| Reiniciar | `POST /servicios/:id/equipo/reiniciar` | `servicios.reiniciar_equipo` | admin, soporte, técnico |
+| Cambiar usuario y clave de la ONU (Q4) | `POST /servicios/:id/equipo/clave-web` | `servicios.cambiar_clave_onu` | admin, técnico. Nunca el cliente ni Iris; Argos no guarda la clave |
+| Restaurar de fábrica (Q8) | `POST /servicios/:id/equipo/restaurar` `{ confirmar: true, motivo }` | `servicios.restaurar_equipo` | admin, técnico |
+
+
+### 10.13 Gestión integrada: volver a aprovisionar, desaprovisionar y niveles (PM, 4 dic 2026)
+
+Tarjeta «Equipo» integrada (`Pend1203EquipoGestion`): pestañas Estado y Configuración, y en «Más acciones» aprovisionar, **volver a aprovisionar**, **desaprovisionar** y cambiar el equipo en comodato. Todo por servicio (su ONU); solo el panel (token de Iris: `403 solo_panel`); `Idempotency-Key`, auditoría y `equipo.accion_realizada`.
+
+| Acción | Ruta | Permiso | Roles | Qué hace en SmartOLT |
+| --- | --- | --- | --- | --- |
+| Volver a aprovisionar | `POST /servicios/:id/equipo/reaprovisionar` `{ serie?, motivo? }` | `servicios.reaprovisionar_equipo` | admin, técnico | ONU aún autorizada y otra serie → `POST /api/onu/update_sn/{id}` (`new_sn`; la nueva toma la configuración) → `modo: cambiar_onu`. ONU que ya no está → `unconfigured_onus` + `authorize_onu` con el perfil de su OLT y el plan, mismo id externo → `modo: autorizar` |
+| Desaprovisionar | `POST /servicios/:id/equipo/desaprovisionar` `{ confirmar: true, motivo }` | `servicios.desaprovisionar_equipo` | admin, técnico | `POST /api/onu/delete/{id}`. El cliente se queda sin internet. Argos guarda serie y cuenta y olvida el id externo |
+
+Respuestas: `ReaprovisionarEquipo { accion, modo, serie, serie_anterior, mensaje, comodato }` y `DesaprovisionarEquipo { accion, ya_no_estaba, mensaje, comodato }`. Errores: `409 equipo_ya_autorizado` (misma serie y autorizada: es «Volver a aplicar»), `equipo_no_encontrado`, `equipo_en_uso`, `perfil_sin_mapear`, `equipo_sin_gestion`; `422` en `serie` (formato de SmartOLT: 12 mayúsculas o dígitos, o MAC; o lo que diga `update_sn`), `onu_sin_capacidad` (cable y modelo sin CATV), `motivo`, `confirmacion_requerida`. **El comodato no se mueve aquí**: `comodato { unidad_id, serie, estado, coincide }` sale de la lectura pública de inventario; con `coincide: false` el panel ofrece «Cambiar el equipo en comodato…» (`POST /servicios/:id/equipos/cambiar`, `servicios.cambiar_equipo`). Desaprovisionar no cambia el estado del servicio ni el comodato.
+
+**Niveles (`DiagnosticoTr069.senal`).** Qué da la especificación oficial (`https://www.smartolt.com/openapi.json`, revisada el 4 dic 2026):
+
+| Endpoint | Da | Cuándo lo usa Argos |
+| --- | --- | --- |
+| `get_onu_details` | `signal` (Very good / Warning / Critical), `signal_1490` (recepción en la ONU), `signal_1310` (recepción en la OLT); lo guardado por SmartOLT | cada lectura del diagnóstico (ya se llamaba) |
+| `get_onu_signal` | lo mismo, fresco: `onu_signal`, `onu_signal_1490`, `onu_signal_1310`, `onu_signal_value` | no lo usa en el diagnóstico (daría lo mismo que el anterior) |
+| `get_onu_full_status_info` | **texto** de la consola de la OLT (~5 s, en vivo). El único ejemplo (Huawei) trae `Rx optical power(dBm)`, `Tx optical power(dBm)`, `Temperature(C)`, `OLT Rx ONT optical power(dBm)` y `CATV Rx optical power(dBm)` (potencia **óptica** de CATV), además de MAC, IP y WAN | solo con `vivo=true` («Leer ahora»), uno por servicio y minuto; nunca en sondeo |
+
+**No existen** en la API para una ONU: voltaje, corriente de polarización y nivel de RF de CATV (dBmV); el voltaje y la temperatura de la especificación son de la OLT (`get_olt_uptime_and_env_temperature`). Por eso el contrato **no** tiene un campo de RF de CATV (se quitó `catv_rf_dbmv` el 4 dic: el cliente tipado lo perdía y SmartOLT nunca lo da). **Sin confirmar:** el texto de otras marcas (ZTE, etc.): Argos lee solo las etiquetas del ejemplo y deja en null lo que no reconoce. Nunca devuelve el texto crudo.
+
+`senal { calidad, rx_onu_dbm, rx_olt_dbm, tx_dbm, temperatura_c, catv_rx_dbm, estados, limites, lectura: guardada | vivo, leido_en, aviso }` (`estados` y `limites`: §10.14); null sin ONU en SmartOLT. Los usuarios conectados siguen en `GET /servicios/:id/equipo/hosts`.
+
+
+### 10.14 Límites de la señal por empresa y tecnología (PM, 4 dic 2026)
+
+PM: «los limites pueden ser configurables, ademas como base es segun el estandar» y «en antenas es otro estándar». Los límites son **por empresa y por tecnología** (CLAUDE.md §14) y los aplica **el servidor**: el diagnóstico, los problemas y cualquier alerta usan el mismo cálculo; el panel no lleva límites propios.
+
+**Tabla** `integraciones.limites_senal`: `empresa_id` (null = los de fábrica globales, sembrados por la migración `1796347600817`), `tecnologia` (`fibra` \| `inalambrico`), `perfil`, `valores` (jsonb), `version`. Efectivos = los de la empresa → los globales → los de fábrica del código (`origen`: `empresa` \| `global` \| `fabrica`).
+
+**Tecnología del servicio:** puerto PON → `fibra`; antena → `inalambrico`. Mientras no esté el catálogo de antenas de A1 (`contratos/antenas.md`), Argos la deduce del equipo: `ont` → fibra, `cpe_wireless` → inalámbrico (`tecnologiaDelServicio`). Cuando llegue, se elige por el punto de acceso.
+
+**Fibra** (perfiles `clase_b_plus` de fábrica, `clase_c_plus`, `personalizado`). Recepción: bajo `min` es `mal`, entre `min` y `min + aviso_margen` es `aviso`, sobre `max` es `saturada`; transmisión fuera de `min`..`max` es `aviso`; temperatura desde `aviso` es `aviso` y desde `critico` es `mal`.
+
+| Nivel | B+ (fábrica) | C+ | Fuente |
+| --- | --- | --- | --- |
+| Recepción en la ONU (1490 nm) | −27 a −8 dBm, aviso 2 dB | −30 a −8 dBm, aviso 2 dB | ITU-T G.984.2 (B+: Enmienda 1; C+: Enmienda 2): sensibilidad mínima y sobrecarga del receptor de la ONU |
+| Recepción en la OLT (1310 nm) | −28 a −8 dBm, aviso 2 dB | −32 a −12 dBm, aviso 2 dB | ídem, receptor de la OLT |
+| Transmisión de la ONU (1310 nm) | +0.5 a +5 dBm | +0.5 a +5 dBm | ídem, potencia media lanzada de la ONU |
+| Temperatura de la ONU | aviso 60, crítico 70 °C | igual | **No** es de G.984.2: tablero aprobado por el PM (rango de operación habitual de las ONU) |
+| CATV óptico (1550 nm) | −10 a +2 dBm, aviso 2 dB (bien desde −8) | igual | **No** es de G.984.2: tablero aprobado por el PM (receptor de un overlay CATV) |
+
+El margen de aviso de 2 dB es de Argos (no del estándar). Con un perfil de clase solo se editan temperatura y CATV; con `personalizado`, todo.
+
+**Inalámbrico** (perfiles `estandar` de fábrica, `personalizado`). Más es mejor: desde `bien` es `bien`, entre `mal` y `bien` es `aviso`, bajo `mal` es `mal`.
+
+| Nivel | Fábrica | Fuente |
+| --- | --- | --- |
+| Señal del cliente (RSSI) | bien ≥ −65 dBm, aviso −65 a −75, mal < −75 | Sin estándar formal para punto a multipunto: umbrales de uso común en las guías de alineación de los fabricantes (Ubiquiti airMAX, MikroTik Wireless) |
+| SNR | bien ≥ 25 dB, aviso 15 a 25, mal < 15 | ídem |
+| Calidad del enlace (CCQ o equivalente) | bien ≥ 80 %, aviso 60 a 80, mal < 60 | ídem |
+| Piso de ruido | informativo, sin estado | — |
+
+**API** (empresa activa):
+
+| Ruta | Permiso | Qué hace |
+| --- | --- | --- |
+| `GET /integraciones/equipos/limites-senal?tecnologia=` | `servicios.ver_equipo` | `{ data: LimitesSenal[] }`, uno por tecnología: `tecnologia`, `perfil`, `origen`, `version` (0 = la empresa no tiene los suyos), `valores`, `actualizado_en` |
+| `POST /integraciones/equipos/limites-senal` | `limites_senal.cambiar` (admin) | `{ tecnologia, version, perfil, valores? }`. 409 `conflicto_version`; 422 por perfil de otra tecnología, nivel ajeno, nivel fijo del perfil o rangos sin sentido |
+| `POST /integraciones/equipos/limites-senal/restablecer` | `limites_senal.restablecer` (admin) | `{ tecnologia, version }`: vuelve a los de fábrica |
+
+Las dos escrituras dejan el diff por campo en `audit.cambios` (`entidad_tipo: limites_senal`) y emiten `equipos.config_cambiada` con `sistema: senal`, `accion: limites_senal`, `instancia_id: null`, `campos: ['limites_senal', …niveles que cambiaron]` y `tecnologia`.
+
+**Diagnóstico:**
+
+- Fibra (`GET /servicios/:id/equipo/tr069`): `senal.estados { rx_onu, rx_olt, tx, temperatura, catv_rx }` (`bien` \| `aviso` \| `mal` \| `saturada` \| null sin valor) y `senal.limites { tecnologia, perfil, origen, valores }`. Problemas: con algún nivel de recepción en dBm, por los límites (`senal_critica`, `senal_baja`, `senal_saturada`, y en vivo `tx_fuera_de_rango`, `temperatura_alta`/`temperatura_critica`, `catv_baja`/`catv_alta`); sin dBm, por la calidad de SmartOLT (`Critical`/`Warning`).
+- Inalámbrico (`GET /servicios/:id/equipo/inalambrico`, `DiagnosticoInalambrico`): **sin fuente de lectura todavía** (el PM elige las marcas). `senal { rssi_dbm, snr_db, ccq_pct, ruido_dbm, estados { rssi, snr, ccq }, limites, lectura, leido_en, aviso }` con los niveles en null y `aviso: «Sin fuente de lectura para esta antena»`. Un servicio sin equipo inalámbrico: `409 equipo_sin_gestion`.
+
+
+### 10.15 Equipos en casa del cliente y sus claves (PM, 4 dic 2026)
+
+PM: «la clave se puede guardar, ejemplo el tecnico le deja una contraseña diferente y en la instalacion, ademas … el servicio del cliente lleva 2 cosas 1 antena y la otra 1 router»; «1. en base a permisos»; «2. si las puede anotar».
+
+**Tabla** `integraciones.equipos_cliente` (no `equipos_servicio`, que es uno por servicio y es la ONT/CPE gestionada): uno por rol y servicio (`antena_cliente`, `router_cliente`, `onu`), con marca, modelo, serie, MAC, `ip_gestion`, puerto, usuario, **clave cifrada en reposo** (`cifrar()` de `#shared/cifrado`, como las credenciales de routers y SmartOLT), `clave_cambiada_en`/`clave_cambiada_por`, `unidad_id` del comodato (se valida con la lectura pública `equiposDelServicio` de inventario) y `version`.
+
+| Ruta | Permiso (= acción) | Roles de fábrica | Qué hace |
+| --- | --- | --- | --- |
+| `GET /servicios/:id/equipos-cliente` | `equipos_cliente.ver` | admin, soporte, técnico (y `lectura`) | `{ data: EquipoCliente[] }` sin la clave: `tiene_clave`, `clave_cambiada_en` |
+| `POST /servicios/:id/equipos-cliente` | `equipos_cliente.agregar` | admin, técnico | `{ rol, marca?, modelo?, serie?, mac?, ip_gestion?, puerto?, usuario?, unidad_id? }`; `409 equipo_cliente_repetido`; `422 unidad_id` si no está en comodato en el servicio |
+| `PUT /servicios/:id/equipos-cliente/:equipo_id` | `equipos_cliente.editar` | admin, técnico | Los mismos datos (no rol ni clave) con `version` (409) |
+| `POST /servicios/:id/equipos-cliente/clave` | `equipos_cliente.fijar_clave` | admin, técnico (e Iris, propuesta 0.16.0) | Panel: `{ equipo_id, version, usuario?, clave }`. Por rol (Iris y panel): `{ rol, serie \| mac (exactamente uno), reemplaza?, usuario?, clave }`; `409 equipo_cliente_distinto` con `extensions.actual`; códigos `clave_invalida`, `usuario_invalido`, `identificador_requerido`, `identificador_doble`, `mac_invalida` (`contratos/iris.md` §14) |
+| `POST /servicios/:id/equipos-cliente/:equipo_id/ver-clave` | `equipos_cliente.ver_clave` | admin, técnico (asignable a cualquier rol) | `{ equipo_id, rol, usuario, clave }` en claro, `Cache-Control: no-store`, sin idempotencia (la respuesta no se guarda). Token de Iris: `403 solo_panel`. `404` sin clave |
+
+Reglas:
+- La clave **nunca** sale en listas, eventos, bitácora, avisos ni en el portal; la respuesta idempotente de `fijar_clave` no la lleva.
+- `audit.acciones` la registra como `***` (`camposEntradaOcultos`). En `audit.cambios` va como el campo `password` (`***`).
+- Cada `ver_clave` deja siempre su fila en `audit.acciones`: quién, cuándo y qué equipo, con resultado `ok` y nunca la clave.
+- **Comodato:** el grupo `equipos_cliente` del outbox (`equipos:worker`, `equipos_cliente.seguir_comodato`) consume `inventario.equipo_cambiado` (el equipo pasa a la unidad que entra y pierde la clave) e `inventario.comodato_asignado` (liga la unidad si coincide la serie o la MAC), de forma idempotente (`iris.md` §14.4).
+- Todas las escrituras dejan el diff en `audit.cambios` (`entidad_tipo: equipo_cliente`) y emiten `servicio.equipos_cliente_cambiado`: `servicio_id`, `empresa_id`, `cliente_id`, `equipo_id`, `rol`, `accion` (`agregado` \| `editado` \| `clave` \| `reemplazado`), `campos[]` (`clave` si cambió), `clave_cambiada`, `origen` (`iris` \| `inventario` \| null). Nunca la clave ni el usuario. No va a Iris.

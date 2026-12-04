@@ -1,3 +1,4 @@
+import { PERFILES_SENAL, TECNOLOGIAS_SENAL } from '#integraciones/equipos/limites_senal'
 import vine from '@vinejs/vine'
 import { dinero, idEntidad, instanteIso } from '#shared/validadores'
 import { reglasPaginacion } from '#shared/paginacion'
@@ -357,7 +358,7 @@ export const diagnosticoTr069Validator = vine.compile(
     vine.object({
         vivo: vine.boolean().optional().meta({
             description:
-                'Leer el Wi-Fi de la ONU ahora (`live=1` en SmartOLT: una por ONU cada 60 s); sin él, lo que SmartOLT guardó (lo lee cada hora)',
+                'Leer ahora: el Wi-Fi de la ONU en vivo (`live=1` en SmartOLT: una por ONU cada 60 s) y sus niveles ópticos desde la OLT (`get_onu_full_status_info`, uno por servicio y minuto); sin él, lo que SmartOLT guardó',
         }),
     }),
 )
@@ -380,6 +381,86 @@ export const restaurarEquipoValidator = vine.compile(
         confirmar: vine
             .boolean()
             .meta({ description: '`true`: restaurar de fábrica borra la configuración de la ONU' }),
+        motivo: vine.string().trim().minLength(3).maxLength(500).meta({
+            description:
+                'Por qué se restaura de fábrica (PM, 3 dic 2026: nivel 3 con motivo); queda en la auditoría',
+        }),
+    }),
+)
+
+const dbm = () => vine.number().range([-100, 100])
+const recepcion = () =>
+    vine.object({ min: dbm(), max: dbm(), aviso_margen: vine.number().range([0, 20]) }).optional()
+const umbral = () => vine.object({ bien: dbm(), mal: dbm() }).optional()
+
+/** `GET /integraciones/equipos/limites-senal` (§10.14). */
+export const listarLimitesSenalValidator = vine.compile(
+    vine.object({
+        tecnologia: vine.enum(TECNOLOGIAS_SENAL).optional().meta({ description: 'Solo esta tecnología' }),
+    }),
+)
+
+/** `POST /integraciones/equipos/limites-senal` (§10.14). */
+export const cambiarLimitesSenalValidator = vine.compile(
+    vine.object({
+        tecnologia: vine.enum(TECNOLOGIAS_SENAL),
+        version: vine.number().withoutDecimals().min(0).meta({
+            description:
+                'La versión leída (0 si la empresa usa los globales o los de fábrica): 409 si cambió',
+        }),
+        perfil: vine.enum(PERFILES_SENAL).meta({
+            description:
+                'Fibra: clase_b_plus (de fábrica), clase_c_plus o personalizado. Inalámbrico: estandar (de fábrica) o personalizado',
+        }),
+        valores: vine
+            .object({
+                rx_onu: recepcion(),
+                rx_olt: recepcion(),
+                tx: vine.object({ min: dbm(), max: dbm() }).optional(),
+                temperatura: vine
+                    .object({ aviso: vine.number().range([0, 150]), critico: vine.number().range([0, 150]) })
+                    .optional(),
+                catv_rx: recepcion(),
+                rssi: umbral(),
+                snr: umbral(),
+                ccq: umbral(),
+            })
+            .optional()
+            .meta({
+                description:
+                    'Solo los niveles de la tecnología. Con un perfil del estándar, solo temperatura y catv_rx (fibra); con personalizado, cualquiera. Lo que falta queda como estaba',
+            }),
+    }),
+)
+
+/** `POST /integraciones/equipos/limites-senal/restablecer` (§10.14). */
+export const restablecerLimitesSenalValidator = vine.compile(
+    vine.object({
+        tecnologia: vine.enum(TECNOLOGIAS_SENAL),
+        version: vine.number().withoutDecimals().min(0),
+    }),
+)
+
+/** `POST /servicios/:id/equipo/reaprovisionar` (§10.13). */
+export const reaprovisionarEquipoValidator = vine.compile(
+    vine.object({
+        serie: vine.string().trim().maxLength(40).nullable().optional().meta({
+            description:
+                'Serie (o MAC en EPON) de la ONU nueva para cambiar la ONU; sin ella, la misma de antes (repetir la autorización)',
+        }),
+        motivo: vine.string().trim().maxLength(500).nullable().optional().meta({
+            description: 'Por qué se vuelve a aprovisionar (opcional; queda en la auditoría)',
+        }),
+    }),
+)
+
+/** `POST /servicios/:id/equipo/desaprovisionar` (§10.13). */
+export const desaprovisionarEquipoValidator = vine.compile(
+    vine.object({
+        confirmar: vine.boolean().meta({ description: '`true`: el cliente se queda sin internet' }),
+        motivo: vine.string().trim().minLength(3).maxLength(500).meta({
+            description: 'Por qué se quita la ONU de SmartOLT (obligatorio; queda en la auditoría)',
+        }),
     }),
 )
 

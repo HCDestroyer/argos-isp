@@ -24,6 +24,8 @@ import {
     entero,
 } from '#shared/openapi/esquemas'
 import { NoEncontrado, Problema } from '#shared/errores'
+
+const numero = { type: 'number' }
 import { exigirAccesoEmpresa, exigirEmpresaActivaDelContexto } from '#shared/empresa_activa'
 import { CabeceraIrisRequerida, exigirActorIris } from '#integraciones/iris/atencion'
 import * as v from '#integraciones/equipos/validators'
@@ -60,8 +62,14 @@ import { presetsDeOlt } from '#integraciones/equipos/smartolt_configuracion'
 import CambiarWifiEquipo from '#integraciones/equipos/actions/cambiar_wifi_equipo'
 import ReiniciarEquipo from '#integraciones/equipos/actions/reiniciar_equipo'
 import RestaurarEquipo from '#integraciones/equipos/actions/restaurar_equipo'
-import ResincronizarEquipo from '#integraciones/equipos/actions/resincronizar_equipo'
-import CambiarClaveWebEquipo from '#integraciones/equipos/actions/cambiar_clave_web_equipo'
+import ReaplicarEquipo from '#integraciones/equipos/actions/reaplicar_equipo'
+import CambiarClaveOnu from '#integraciones/equipos/actions/cambiar_clave_onu'
+import ReaprovisionarEquipo from '#integraciones/equipos/actions/reaprovisionar_equipo'
+import DesaprovisionarEquipo from '#integraciones/equipos/actions/desaprovisionar_equipo'
+import CambiarLimitesSenal from '#integraciones/equipos/actions/cambiar_limites_senal'
+import RestablecerLimitesSenal from '#integraciones/equipos/actions/restablecer_limites_senal'
+import { limitesDeEmpresa, TECNOLOGIAS_SENAL } from '#integraciones/equipos/limites_senal'
+import { diagnosticoInalambrico } from '#integraciones/equipos/inalambrico'
 import SincronizarTiposOnuSmartOlt from '#integraciones/equipos/actions/sincronizar_tipos_onu_smartolt'
 import { listarEquiposOnu, tiposDeInstancia } from '#integraciones/equipos/tipos_onu'
 import { exigirBajoLimite, claveLimite } from '#core/limite_ventana'
@@ -464,6 +472,89 @@ const RedWifi = definirEsquema(
     }),
 )
 
+const EstadoNivel = nulable(enumerado(['bien', 'aviso', 'mal', 'saturada']))
+const Recepcion = objeto({ min: numero, max: numero, aviso_margen: numero })
+const Umbral = objeto({ bien: numero, mal: numero })
+
+const ValoresLimitesSenal = definirEsquema('ValoresLimitesSenal', {
+    ...objeto(
+        {
+            rx_onu: {
+                ...Recepcion,
+                description:
+                    'Fibra: recepción en la ONU (dBm). Bajo `min` mal; hasta `min + aviso_margen` aviso; sobre `max` saturada',
+            },
+            rx_olt: { ...Recepcion, description: 'Fibra: recepción en la OLT (dBm)' },
+            tx: {
+                ...objeto({ min: numero, max: numero }),
+                description: 'Fibra: transmisión de la ONU (dBm); fuera de rango, aviso',
+            },
+            temperatura: {
+                ...objeto({ aviso: numero, critico: numero }),
+                description: 'Fibra: temperatura de la ONU (°C)',
+            },
+            catv_rx: { ...Recepcion, description: 'Fibra: potencia óptica de CATV (dBm)' },
+            rssi: {
+                ...Umbral,
+                description:
+                    'Inalámbrico: señal del cliente (dBm). Desde `bien` bien; desde `mal` aviso; bajo `mal` mal',
+            },
+            snr: { ...Umbral, description: 'Inalámbrico: relación señal a ruido (dB)' },
+            ccq: { ...Umbral, description: 'Inalámbrico: calidad del enlace (CCQ o equivalente, %)' },
+        },
+        ['rx_onu', 'rx_olt', 'tx', 'temperatura', 'catv_rx', 'rssi', 'snr', 'ccq'],
+    ),
+    description: 'Fibra trae rx_onu, rx_olt, tx, temperatura y catv_rx; inalámbrico, rssi, snr y ccq',
+})
+
+const LimitesSenalEfectivos = definirEsquema(
+    'LimitesSenal',
+    objeto({
+        tecnologia: enumerado(['fibra', 'inalambrico']),
+        perfil: enumerado(['clase_b_plus', 'clase_c_plus', 'estandar', 'personalizado']),
+        origen: {
+            ...enumerado(['empresa', 'global', 'fabrica']),
+            description: 'De dónde vienen: los de la empresa, los globales o los de fábrica',
+        },
+        version: { ...entero, description: '0 = la empresa no tiene los suyos' },
+        valores: ValoresLimitesSenal,
+        actualizado_en: nulable(instante),
+    }),
+)
+
+const LimitesUsados = {
+    ...objeto({
+        tecnologia: enumerado(['fibra', 'inalambrico']),
+        perfil: enumerado(['clase_b_plus', 'clase_c_plus', 'estandar', 'personalizado']),
+        origen: enumerado(['empresa', 'global', 'fabrica']),
+        valores: ValoresLimitesSenal,
+    }),
+    description: 'Los límites con que el servidor evaluó (perfil y de dónde vienen)',
+}
+
+const DiagnosticoInalambrico = definirEsquema(
+    'DiagnosticoInalambrico',
+    objeto({
+        servicio_id: idEsquema,
+        tecnologia: enumerado(['inalambrico']),
+        senal: objeto({
+            rssi_dbm: { ...nulable(numero), description: 'Señal del cliente (dBm)' },
+            snr_db: { ...nulable(numero), description: 'Relación señal a ruido (dB)' },
+            ccq_pct: { ...nulable(numero), description: 'Calidad del enlace (CCQ o equivalente, %)' },
+            ruido_dbm: { ...nulable(numero), description: 'Piso de ruido (dBm): informativo, sin estado' },
+            estados: objeto({ rssi: EstadoNivel, snr: EstadoNivel, ccq: EstadoNivel }),
+            limites: LimitesUsados,
+            lectura: nulable(enumerado(['guardada', 'vivo'])),
+            leido_en: nulable(instante),
+            aviso: { ...nulable(texto), description: 'Hoy siempre «Sin fuente de lectura para esta antena»' },
+        }),
+        problemas: lista(
+            objeto({ codigo: texto, severidad: enumerado(['critico', 'aviso', 'info']), mensaje: texto }),
+        ),
+        leido_en: instante,
+    }),
+)
+
 const DiagnosticoTr069 = definirEsquema(
     'DiagnosticoTr069',
     objeto({
@@ -473,6 +564,15 @@ const DiagnosticoTr069 = definirEsquema(
         onu: nulable(
             objeto({
                 onu_external_id: texto,
+                modelo: {
+                    ...nulable(texto),
+                    description: 'Tipo de ONU según SmartOLT (`onu_type_name`)',
+                },
+                generica: {
+                    ...nulable(booleano),
+                    description:
+                        'true: SmartOLT no reconoce el modelo (tipo genérico; la tarjeta dice «Genérica» en ámbar). null: no se sabe',
+                },
                 estado: {
                     ...nulable(texto),
                     description: '`Online`, `LOS`, `Power fail` u `Offline` (SmartOLT)',
@@ -483,6 +583,75 @@ const DiagnosticoTr069 = definirEsquema(
                 wan: nulable(texto),
             }),
         ),
+        capacidades: {
+            ...objeto({
+                wifi: nulable(booleano),
+                bandas: lista(enumerado(['2.4', '5'])),
+                puertos_lan: nulable(entero),
+                catv: nulable(booleano),
+                telefono: nulable(booleano),
+            }),
+            description:
+                'Lo que puede el modelo según el catálogo de tipos de su cuenta (`get_onu_types`). `null` = no se sabe: ' +
+                'modelo genérico o que la cuenta no conoce (Q7: nunca un Wi-Fi inventado). `bandas` vacía = sin Wi-Fi ' +
+                'o no se sabe; lo leído del Wi-Fi de la ONU manda sobre el catálogo. `telefono` = puertos VoIP',
+        },
+        senal: {
+            ...nulable(
+                objeto({
+                    calidad: {
+                        ...nulable(texto),
+                        description: '`Very good`, `Warning` o `Critical` (SmartOLT)',
+                    },
+                    rx_onu_dbm: { ...nulable(numero), description: 'Recepción en la ONU (1490 nm, dBm)' },
+                    rx_olt_dbm: {
+                        ...nulable(numero),
+                        description: 'Recepción en la OLT de lo que manda la ONU (1310 nm, dBm)',
+                    },
+                    tx_dbm: {
+                        ...nulable(numero),
+                        description: 'Transmisión de la ONU (dBm). Solo en vivo y si la OLT lo informa',
+                    },
+                    temperatura_c: {
+                        ...nulable(numero),
+                        description: 'Temperatura de la ONU (°C). Solo en vivo y si la OLT lo informa',
+                    },
+                    catv_rx_dbm: {
+                        ...nulable(numero),
+                        description:
+                            'Potencia óptica de CATV que recibe la ONU (dBm, no RF). Solo en vivo y si la OLT lo informa',
+                    },
+                    estados: {
+                        ...objeto({
+                            rx_onu: EstadoNivel,
+                            rx_olt: EstadoNivel,
+                            tx: EstadoNivel,
+                            temperatura: EstadoNivel,
+                            catv_rx: EstadoNivel,
+                        }),
+                        description:
+                            'Cada nivel evaluado por el servidor con los límites de fibra de la empresa (§10.14): `bien`, `aviso`, `mal`, `saturada` (recepción sobre el máximo) o null sin valor. El panel no lleva límites propios',
+                    },
+                    limites: LimitesUsados,
+                    lectura: enumerado(['guardada', 'vivo']),
+                    leido_en: instante,
+                    aviso: {
+                        ...nulable(texto),
+                        description:
+                            'Por qué no hay lectura en vivo (una por minuto o SmartOLT no respondió)',
+                    },
+                }),
+            ),
+            description:
+                'Niveles de la ONU (§10.13). Sin `vivo`, los guardados por SmartOLT en `get_onu_details` (rx en la ONU y en la OLT). ' +
+                'Con `vivo=true`, además `get_onu_full_status_info` desde la OLT (tx, temperatura, CATV óptico), uno por servicio y minuto; nunca en sondeo. ' +
+                'Voltaje y RF de CATV: SmartOLT no los da (no van en el contrato). Cada nivel trae su `estado` con los límites de fibra de la empresa. Null sin ONU',
+        },
+        url_smartolt: {
+            ...nulable(texto),
+            description:
+                'La ONU en la web de su cuenta de SmartOLT («Abrir en SmartOLT», Q7); nunca lleva el token. Null sin ONU',
+        },
         wifi: nulable(
             objeto({
                 lectura: enumerado(['live', 'cached']),
@@ -545,9 +714,47 @@ const WifiEquipoCambiado = definirEsquema(
 const AccionEquipo = definirEsquema(
     'AccionEquipo',
     objeto({
-        accion: enumerado(['reiniciar', 'restaurar', 'resincronizar']),
+        accion: enumerado(['reiniciar', 'restaurar', 'reaplicar']),
         encolada: booleano,
         mensaje: nulable(texto),
+    }),
+)
+
+const ComodatoOnu = nulable(
+    objeto({
+        unidad_id: idEsquema,
+        serie: nulable(texto),
+        estado: texto,
+        coincide: {
+            ...booleano,
+            description:
+                'La unidad en comodato es la ONU que quedó en SmartOLT; si no, falta «Cambiar el equipo en comodato»',
+        },
+    }),
+)
+
+const ReaprovisionarEquipoSalida = definirEsquema(
+    'ReaprovisionarEquipo',
+    objeto({
+        accion: enumerado(['reaprovisionar']),
+        modo: enumerado(['cambiar_onu', 'autorizar']),
+        serie: texto,
+        serie_anterior: nulable(texto),
+        mensaje: nulable(texto),
+        comodato: ComodatoOnu,
+    }),
+)
+
+const DesaprovisionarEquipoSalida = definirEsquema(
+    'DesaprovisionarEquipo',
+    objeto({
+        accion: enumerado(['desaprovisionar']),
+        ya_no_estaba: {
+            ...booleano,
+            description: 'SmartOLT ya no tenía la ONU: Argos solo dejó de apuntarla',
+        },
+        mensaje: nulable(texto),
+        comodato: ComodatoOnu,
     }),
 )
 
@@ -595,7 +802,8 @@ const rutas: Ruta[] = [
             'el ACS si lo conoce; si no, `smartolt_omci`. Con una ONU llama a SmartOLT (`get_onu_details`; con TR-069 activo ' +
             'además `get_wifi_settings` y `get_onu_status_history`), cada llamada en `audit.red`. `vivo=true` lee el Wi-Fi de ' +
             'la ONU ahora (SmartOLT: una por ONU cada 60 s). Nunca la clave Wi-Fi. `problemas` los deriva Argos de lo que da ' +
-            'SmartOLT. Sin equipo gestionado: `409 equipo_sin_gestion`. Solo el panel (token de Iris: 403).',
+            'SmartOLT. `onu.modelo`, `onu.generica`, `capacidades` (catálogo `get_onu_types`) y `url_smartolt` para la ' +
+            'tarjeta «Equipo» (§10.12). Sin equipo gestionado: `409 equipo_sin_gestion`. Solo el panel (token de Iris: 403).',
         etiqueta: 'servicios',
         permiso: 'servicios.ver_equipo',
         query: v.diagnosticoTr069Validator,
@@ -689,8 +897,8 @@ const rutas: Ruta[] = [
         resumen: 'Restaurar la ONU del servicio a valores de fábrica por SmartOLT',
         descripcion:
             '`POST /api/onu/restore_factory_defaults` de SmartOLT (por la OLT). Borra lo configurado dentro de la ONU. ' +
-            'Exige `confirmar: true` (`422 confirmacion_requerida`). Solo ONU de una instancia operativa. Emite ' +
-            '`equipo.accion_realizada`. Solo el panel.',
+            'Solo admin y técnico (Q8). Exige `confirmar: true` (`422 confirmacion_requerida`) y `motivo` (queda en la ' +
+            'auditoría). Solo ONU de una instancia operativa. Emite `equipo.accion_realizada`. Solo el panel.',
         etiqueta: 'servicios',
         permiso: 'servicios.restaurar_equipo',
         cuerpo: v.restaurarEquipoValidator,
@@ -701,35 +909,35 @@ const rutas: Ruta[] = [
             const id = Number(params.id)
             await exigirServicio(ctx, id)
             return new RestaurarEquipo().execute(
-                { servicio_id: id, confirmar: cuerpo.confirmar },
+                { servicio_id: id, confirmar: cuerpo.confirmar, motivo: cuerpo.motivo },
                 ctx.contextoAccion(),
             )
         },
     }),
     definirRuta({
         metodo: 'post',
-        ruta: '/servicios/:id/equipo/resincronizar',
-        operacion: 'serviciosResincronizarEquipo',
+        ruta: '/servicios/:id/equipo/reaplicar',
+        operacion: 'serviciosReaplicarEquipo',
         resumen: 'Volver a aplicar la configuración de SmartOLT en la ONU del servicio (resync)',
         descripcion:
             '`POST /api/onu/resync_config` de SmartOLT (por la OLT). El panel lo ofrece cuando el diagnóstico trae ' +
             '`resync_fallido`. Solo ONU de una instancia operativa (`409 equipo_sin_gestion`). Emite ' +
             '`equipo.accion_realizada`. Solo el panel.',
         etiqueta: 'servicios',
-        permiso: 'servicios.resincronizar_equipo',
+        permiso: 'servicios.reaplicar_equipo',
         idempotente: true,
-        respuesta: { status: 200, descripcion: 'Resincronización enviada', esquema: AccionEquipo },
+        respuesta: { status: 200, descripcion: 'Configuración enviada otra vez', esquema: AccionEquipo },
         handler: async (ctx, { params }) => {
             soloPanel(ctx)
             const id = Number(params.id)
             await exigirServicio(ctx, id)
-            return new ResincronizarEquipo().execute({ servicio_id: id }, ctx.contextoAccion())
+            return new ReaplicarEquipo().execute({ servicio_id: id }, ctx.contextoAccion())
         },
     }),
     definirRuta({
         metodo: 'post',
         ruta: '/servicios/:id/equipo/clave-web',
-        operacion: 'serviciosClaveWebEquipo',
+        operacion: 'serviciosCambiarClaveOnu',
         resumen: 'Cambiar el usuario y la clave de la página web de la ONU (solo personal)',
         descripcion:
             '`change_web_user_pass` de SmartOLT por su TR-069 (la ONU con TR-069 activo: si no, `409 equipo_sin_gestion` ' +
@@ -737,7 +945,7 @@ const rutas: Ruta[] = [
             'personal (admin y técnico); nunca el portal ni Iris (`403 solo_panel`). La clave nunca vuelve, no se guarda y ' +
             'se audita como `***`. Emite `equipo.accion_realizada`.',
         etiqueta: 'servicios',
-        permiso: 'servicios.cambiar_clave_web_equipo',
+        permiso: 'servicios.cambiar_clave_onu',
         cuerpo: v.claveWebEquipoValidator,
         idempotente: true,
         respuesta: {
@@ -749,8 +957,150 @@ const rutas: Ruta[] = [
             soloPanel(ctx)
             const id = Number(params.id)
             await exigirServicio(ctx, id)
-            return new CambiarClaveWebEquipo().execute({ ...cuerpo, servicio_id: id }, ctx.contextoAccion())
+            return new CambiarClaveOnu().execute({ ...cuerpo, servicio_id: id }, ctx.contextoAccion())
         },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/servicios/:id/equipo/reaprovisionar',
+        operacion: 'serviciosReaprovisionarEquipo',
+        resumen:
+            'Volver a aprovisionar la ONU de un servicio instalado: cambiar la ONU o repetir la autorización',
+        descripcion:
+            'Contrato equipos-olt-acs §10.13. ONU aún autorizada y otra `serie` → `update_sn` de SmartOLT (`modo: cambiar_onu`, misma configuración). ' +
+            'ONU que ya no está en SmartOLT → la busca entre las no configuradas y la autoriza con el perfil de su OLT y el plan (`modo: autorizar`). ' +
+            '409 `equipo_ya_autorizado` (misma serie y autorizada: usa reaplicar), `equipo_no_encontrado`, `equipo_en_uso`, `perfil_sin_mapear`, ' +
+            '`equipo_sin_gestion`; 422 `serie` o `onu_sin_capacidad` (cable sin CATV). No mueve el comodato: `comodato.coincide` dice si falta ' +
+            '«Cambiar el equipo en comodato». Admin y técnico. Emite `equipo.accion_realizada`. Solo el panel.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.reaprovisionar_equipo',
+        cuerpo: v.reaprovisionarEquipoValidator,
+        idempotente: true,
+        respuesta: {
+            status: 200,
+            descripcion: 'ONU aprovisionada otra vez',
+            esquema: ReaprovisionarEquipoSalida,
+        },
+        handler: async (ctx, { params, cuerpo }) => {
+            soloPanel(ctx)
+            const id = Number(params.id)
+            await exigirServicio(ctx, id)
+            return new ReaprovisionarEquipo().execute({ ...cuerpo, servicio_id: id }, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/servicios/:id/equipo/desaprovisionar',
+        operacion: 'serviciosDesaprovisionarEquipo',
+        resumen: 'Desaprovisionar: quitar la ONU del servicio de SmartOLT (el cliente se queda sin internet)',
+        descripcion:
+            'Contrato equipos-olt-acs §10.13. `POST /api/onu/delete` de SmartOLT. Exige `confirmar: true` (422 `confirmacion_requerida`) y ' +
+            '`motivo` (en la auditoría). Argos guarda la serie y la cuenta para volver a aprovisionar; no toca el estado del servicio ni el ' +
+            'comodato. Sin ONU en SmartOLT: 409 `equipo_sin_gestion`. Admin y técnico. Emite `equipo.accion_realizada`. Solo el panel.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.desaprovisionar_equipo',
+        cuerpo: v.desaprovisionarEquipoValidator,
+        idempotente: true,
+        respuesta: {
+            status: 200,
+            descripcion: 'ONU quitada de SmartOLT',
+            esquema: DesaprovisionarEquipoSalida,
+        },
+        handler: async (ctx, { params, cuerpo }) => {
+            soloPanel(ctx)
+            const id = Number(params.id)
+            await exigirServicio(ctx, id)
+            return new DesaprovisionarEquipo().execute(
+                { servicio_id: id, confirmar: cuerpo.confirmar, motivo: cuerpo.motivo },
+                ctx.contextoAccion(),
+            )
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/servicios/:id/equipo/inalambrico',
+        operacion: 'serviciosDiagnosticoInalambrico',
+        resumen: 'Señal del equipo inalámbrico (antena) del servicio',
+        descripcion:
+            'Contrato equipos-olt-acs §10.14. Hoy sin fuente de lectura (el PM elige las marcas): los niveles van en null con ' +
+            '`aviso` «Sin fuente de lectura para esta antena»; los límites de `inalambrico` de la empresa ya vienen. Un servicio sin ' +
+            'equipo inalámbrico: `409 equipo_sin_gestion`. Solo el panel.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.ver_equipo',
+        respuesta: { status: 200, descripcion: 'Diagnóstico inalámbrico', esquema: DiagnosticoInalambrico },
+        handler: async (ctx, { params }) => {
+            soloPanel(ctx)
+            const id = Number(params.id)
+            const empresaId = await exigirServicioIris(ctx, id, false)
+            return diagnosticoInalambrico(id, empresaId)
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/integraciones/equipos/limites-senal',
+        operacion: 'equiposLimitesSenal',
+        resumen: 'Límites de la señal del equipo en la empresa activa, por tecnología, y de dónde vienen',
+        descripcion:
+            'Contrato equipos-olt-acs §10.14. Uno por tecnología (`fibra`, `inalambrico`): los de la empresa, si no los globales y si no ' +
+            'los de fábrica (`origen`). `version` 0 = la empresa no tiene los suyos.',
+        etiqueta: 'integraciones',
+        permiso: 'servicios.ver_equipo',
+        query: v.listarLimitesSenalValidator,
+        respuesta: {
+            status: 200,
+            descripcion: 'Límites efectivos',
+            esquema: objeto({ data: lista(LimitesSenalEfectivos), nextCursor: nulable(texto) }),
+        },
+        handler: async (ctx, { query }) => {
+            const empresaId = exigirEmpresaActivaDelContexto(ctx.contextoAccion())
+            const tecnologias = query.tecnologia ? [query.tecnologia] : TECNOLOGIAS_SENAL
+            const data = []
+            for (const tecnologia of tecnologias) data.push(await limitesDeEmpresa(empresaId, tecnologia))
+            return { data, nextCursor: null }
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/integraciones/equipos/limites-senal',
+        operacion: 'equiposCambiarLimitesSenal',
+        resumen: 'Cambiar los límites de la señal de una tecnología en la empresa activa',
+        descripcion:
+            'Contrato equipos-olt-acs §10.14. Fibra: `clase_b_plus` (de fábrica), `clase_c_plus` o `personalizado`; inalámbrico: ' +
+            '`estandar` o `personalizado`. Con `version` (409 `conflicto_version`); 422 por nivel ajeno a la tecnología, nivel fijo del ' +
+            'perfil o rangos sin sentido. Diff en `audit.cambios` y `equipos.config_cambiada` (`campos: [limites_senal, …]`). Solo admin.',
+        etiqueta: 'integraciones',
+        permiso: 'limites_senal.cambiar',
+        cuerpo: v.cambiarLimitesSenalValidator,
+        idempotente: true,
+        versionada: true,
+        respuesta: { status: 200, descripcion: 'Límites guardados', esquema: LimitesSenalEfectivos },
+        handler: async (ctx, { cuerpo }) =>
+            new CambiarLimitesSenal().execute(
+                {
+                    tecnologia: cuerpo.tecnologia,
+                    version: cuerpo.version,
+                    perfil: cuerpo.perfil,
+                    valores: cuerpo.valores as Record<string, unknown> | undefined,
+                },
+                ctx.contextoAccion(),
+            ),
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/integraciones/equipos/limites-senal/restablecer',
+        operacion: 'equiposRestablecerLimitesSenal',
+        resumen: 'Volver a los límites de fábrica (el estándar) de una tecnología en la empresa activa',
+        descripcion:
+            'Contrato equipos-olt-acs §10.14. Fibra: clase B+ de ITU-T G.984.2 con temperatura y CATV de fábrica; inalámbrico: los ' +
+            'umbrales de uso común. Con `version` (409). Diff y `equipos.config_cambiada`. Solo admin.',
+        etiqueta: 'integraciones',
+        permiso: 'limites_senal.restablecer',
+        cuerpo: v.restablecerLimitesSenalValidator,
+        idempotente: true,
+        versionada: true,
+        respuesta: { status: 200, descripcion: 'Límites de fábrica', esquema: LimitesSenalEfectivos },
+        handler: async (ctx, { cuerpo }) =>
+            new RestablecerLimitesSenal().execute(cuerpo, ctx.contextoAccion()),
     }),
     definirRuta({
         metodo: 'get',

@@ -187,8 +187,33 @@ Iris).
   `perfiles[].authorization_preset_nombre` en `PUT …/instancias/:id`.
 - Respuestas a §10.8: la marca `tr069` de la cuenta se detecta sola (`smartolt.detectar_tr069`) y el
   apagado a mano se queda (`tr069_bloqueado`); `enable_tr069` con el perfil de la cuenta al aprovisionar;
-  PPPoE por TR-069 sin ACS (`pppoe_por_tr069`); `servicios.cambiar_clave_web_equipo` (solo personal);
-  `servicios.resincronizar_equipo`; `smartolt.enlace_onu` en la ficha.
+  PPPoE por TR-069 sin ACS (`pppoe_por_tr069`); `servicios.cambiar_clave_onu` (solo admin y técnico);
+  `servicios.reaplicar_equipo`; `smartolt.enlace_onu` en la ficha.
+- Tarjeta «Equipo» (tableros `Pend1203Equipo*`, PM 3 dic 2026; contrato §10.12): `DiagnosticoTr069` trae
+  `onu.modelo`, `onu.generica`, `capacidades { wifi, bandas[], puertos_lan, catv, telefono }` (del catálogo
+  de tipos; genérica o desconocida = `null`) y `url_smartolt`. Acciones con `Idempotency-Key`, auditoría y
+  `equipo.accion_realizada`: `POST …/equipo/reaplicar` (`resync_config`, `servicios.reaplicar_equipo`),
+  `POST …/equipo/clave-web` (`change_web_user_pass`, `servicios.cambiar_clave_onu`, la clave como `***`
+  y nunca guardada) y `POST …/equipo/restaurar` con `motivo` (admin y técnico). La migración
+  `1796337052218` renombra los permisos viejos en roles y tokens.
+- Gestión integrada (PM, 4 dic 2026; contrato §10.13, `gestion_onu.ts`): `POST …/equipo/reaprovisionar`
+  (`servicios.reaprovisionar_equipo`: `update_sn` si la ONU sigue autorizada, o `authorize_onu` otra vez si
+  ya no está) y `POST …/equipo/desaprovisionar` (`servicios.desaprovisionar_equipo`: `delete` con motivo).
+  Admin y técnico. El comodato no se mueve: la respuesta dice si coincide. `DiagnosticoTr069.senal`: niveles
+  guardados de `get_onu_details` y, con `vivo`, los de `get_onu_full_status_info` (uno por minuto).
+- Límites de la señal por empresa y tecnología (`limites_senal.ts`, contrato §10.14): fibra (G.984.2 B+ de
+  fábrica, C+ o personalizado; temperatura y CATV) e inalámbrico (RSSI, SNR, CCQ de uso común).
+  `GET/POST /integraciones/equipos/limites-senal` y `…/restablecer` (`limites_senal.cambiar`,
+  `limites_senal.restablecer`), con `version`, diff y `equipos.config_cambiada` (`sistema: senal`). El
+  diagnóstico trae `senal.estados` y `senal.limites`; `GET /servicios/:id/equipo/inalambrico` (sin fuente
+  de lectura todavía).
+- Equipos en casa del cliente y sus claves (`equipos_cliente.ts`, contrato §10.15): antena, router y ONU
+  por servicio con la clave cifrada; `GET/POST /servicios/:id/equipos-cliente`, `PUT …/:equipo_id`,
+  `POST …/clave` (`equipos_cliente.fijar_clave`, también Iris por rol y serie o MAC) y `POST …/:equipo_id/
+  ver-clave` (`equipos_cliente.ver_clave`, siempre auditado, nunca el token de Iris). Emite
+  `servicio.equipos_cliente_cambiado` sin la clave. Consume `inventario.equipo_cambiado` e
+  `inventario.comodato_asignado` (grupo `equipos_cliente` en `equipos:worker`) para dejar la serie y la MAC
+  del rol al día antes de que Iris anote la clave (`iris.md` §14.4).
 - `tipos_onu.ts` (§10.10): catálogo de tipos de ONU por cuenta (`get_onu_types`, al probar y a pedido),
   capacidades por modelo (CATV, Wi-Fi, TR-069, PPPoE, genérica) y los rechazos `onu_sin_catv` /
   `onu_sin_capacidad` antes de llamar a SmartOLT; lista `GET /integraciones/smartolt/equipos`.

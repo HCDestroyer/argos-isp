@@ -108,8 +108,9 @@ const error = (status, codigo, mensaje) => ({
 /**
  * ONU por su id externo (cualquiera existe). El id elige el caso: con «sintr069», TR-069 apagado; con
  * «sinconexion», TR-069 activo sin sesión en el ACS de SmartOLT; con «offline», fuera de línea; con
- * «solo24», sin 5 GHz; con «noexiste», 400 `specify_valid_field`. Las demás: en línea, TR-069 activo
- * con perfil integrado, Wi-Fi de 2.4 y 5 GHz.
+ * «solo24», sin 5 GHz; con «resyncfallido», la última resincronización falló (`resync_config` la
+ * arregla); con «noexiste», 400 `specify_valid_field`. Las demás: en línea, TR-069 activo con perfil
+ * integrado, Wi-Fi de 2.4 y 5 GHz.
  */
 export function onuSimulada(externo) {
     const tr069 = !externo.includes('sintr069')
@@ -139,19 +140,26 @@ export function onuSimulada(externo) {
         tr069_profile: tr069 ? 'SmartOLT' : null,
         tr069_device_id: tr069 && !externo.includes('sinconexion') ? `00259E-HG8546M-${externo}` : null,
         administrative_status: 'Enabled',
-        is_failed_resync_config: 0,
+        is_failed_resync_config: externo.includes('resyncfallido') ? 1 : 0,
         status: externo.includes('offline') ? 'Offline' : 'Online',
         last_status_change: '2026-12-01 08:00:00',
-        signal: externo.includes('senalcritica') ? 'Critical' : 'Very good',
-        signal_1310: '-21.40',
-        signal_1490: '-19.80',
+        signal: externo.includes('senalcritica') ? 'Critical' : externo.includes('senalbaja') ? 'Warning' : 'Very good',
+        // «senalcritica»: bajo la sensibilidad de la clase B+; «senalbaja»: en el margen de aviso; «saturada»: sobre -8
+        signal_1310: externo.includes('senalcritica') ? '-30.10' : '-21.40',
+        signal_1490: externo.includes('senalcritica')
+            ? '-28.50'
+            : externo.includes('senalbaja')
+              ? '-26.00'
+              : externo.includes('saturada')
+                ? '-6.50'
+                : '-19.80',
         wifi_ports: [],
     }
 }
 
 /** Estado de una cuenta: Wi-Fi de cada ONU y los cambios de la última hora. */
 export function crearEstado() {
-    return { wifi: new Map(), cambios: new Map() }
+    return { wifi: new Map(), cambios: new Map(), resincronizadas: new Set(), borradas: new Set(), series: new Map() }
 }
 
 function wifiDe(estado, onu) {
@@ -191,7 +199,8 @@ function responderOnu(ruta, consulta, metodo, form, estado) {
     const [, accion, crudo] = m
     const externo = decodeURIComponent(crudo)
     const onu = onuSimulada(externo)
-    const noExiste = externo.includes('noexiste')
+    if (estado?.series?.has(externo)) onu.sn = estado.series.get(externo)
+    const noExiste = externo.includes('noexiste') || Boolean(estado?.borradas?.has(externo))
     const integrado = onu.tr069 === 'Enabled'
     const sinTr069 = () =>
         error(409, 'tr069_not_enabled_integrated', 'TR069 is not enabled or not integrated')
@@ -205,6 +214,7 @@ function responderOnu(ruta, consulta, metodo, form, estado) {
                 status: true,
                 onu_details: {
                     ...onu,
+                    ...(estado?.resincronizadas?.has(externo) ? { is_failed_resync_config: 0 } : {}),
                     wifi_ports: redes.map((r) => ({
                         port: r.port,
                         band: r.band,
@@ -221,15 +231,44 @@ function responderOnu(ruta, consulta, metodo, form, estado) {
             cuerpo: { status: true, onu_status: onu.status, last_status_change: onu.last_status_change },
         }
     }
+    if (metodo === 'GET' && accion === 'get_onu_full_status_info') {
+        // texto de la consola de la OLT (ejemplo Huawei de la especificación); «zte»: otra marca, sin esas etiquetas
+        const texto = externo.includes('zte')
+            ? 'ONU interface: gpon-onu_1/1/1:7\nPhase state: working\nONU Distance: 1945m\n'
+            : [
+                  'Optical status:',
+                  'Module type                            : GPON',
+                  `Rx optical power(dBm)                  : ${onu.signal_1490}`,
+                  'Tx optical power(dBm)                  : 2.12',
+                  `Temperature(C)                         : ${externo.includes('caliente') ? 72 : 47}`,
+                  `OLT Rx ONT optical power(dBm)          : ${onu.signal_1310}`,
+                  `CATV Rx optical power(dBm)             : ${externo.includes('concatv') ? '-6.30' : '-'}`,
+                  'Run state               : online',
+                  'MAC address                : 0087-C6AA-082A',
+              ].join('\n')
+        return { status: 200, cuerpo: { status: true, full_status_info: texto } }
+    }
+    if (metodo === 'POST' && accion === 'delete') {
+        estado?.borradas?.add(externo)
+        return ok('ONU was deleted')
+    }
+    if (metodo === 'POST' && accion === 'update_sn') {
+        const nueva = form.get('new_sn') ?? ''
+        if (!nueva) return error(400, null, 'Invalid parameters: Please specify the new SN/MAC')
+        if (!/^[A-Z0-9]{12}$/.test(nueva))
+            return error(400, null, 'Invalid parameters: The SN field must contain 12 uppercase alphanumeric characters')
+        estado?.series?.set(externo, nueva)
+        return ok(`MAC/SN updated for ONU with ONU external ID ${externo}`)
+    }
     if (metodo === 'GET' && accion === 'get_onu_signal') {
         return {
             status: 200,
             cuerpo: {
                 status: true,
                 onu_signal: onu.signal,
-                onu_signal_value: '-19.80 dBm / -21.40 dBm',
-                onu_signal_1310: '-21.40 dBm',
-                onu_signal_1490: '-19.80 dBm',
+                onu_signal_value: `${onu.signal_1490} dBm / ${onu.signal_1310} dBm`,
+                onu_signal_1310: `${onu.signal_1310} dBm`,
+                onu_signal_1490: `${onu.signal_1490} dBm`,
             },
         }
     }
@@ -390,7 +429,10 @@ function responderOnu(ruta, consulta, metodo, form, estado) {
         }
     }
     if (metodo === 'POST' && accion === 'reboot') return ok('Device reboot command sent')
-    if (metodo === 'POST' && accion === 'resync_config') return ok('ONU config resynced')
+    if (metodo === 'POST' && accion === 'resync_config') {
+        estado?.resincronizadas?.add(externo)
+        return ok('ONU config resynced')
+    }
     if (metodo === 'POST' && accion === 'enable_tr069') {
         if (!form.get('tr069_profile'))
             return error(400, 'specify_field', 'Invalid parameters: tr069_profile')
