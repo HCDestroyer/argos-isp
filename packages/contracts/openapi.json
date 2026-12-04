@@ -133634,8 +133634,8 @@
           "estado",
           "fase",
           "fase_detalle",
-          "hechos",
-          "total",
+          "fase_hechos",
+          "fase_total",
           "avance_en",
           "error",
           "creada_por",
@@ -133730,7 +133730,7 @@
               "promesas",
               "cuadre"
             ],
-            "description": "Fase en curso (la última al terminar). Para la isla del panel junto con hechos y total"
+            "description": "Fase en curso (la última al terminar). Para la isla del panel junto con fase_hechos y fase_total"
           },
           "fase_detalle": {
             "type": [
@@ -133739,19 +133739,19 @@
             ],
             "description": "Detalle de la lectura del origen (p. ej. qué mes de facturas de WispHub va)"
           },
-          "hechos": {
+          "fase_hechos": {
             "type": [
               "integer",
               "null"
             ],
             "description": "Hechos de la fase en curso"
           },
-          "total": {
+          "fase_total": {
             "type": [
               "integer",
               "null"
             ],
-            "description": "Total de la fase en curso; null = no se sabe (barra indeterminada)"
+            "description": "Cuántos trae la fase en curso; null = no se sabe (barra indeterminada)"
           },
           "avance_en": {
             "type": [
@@ -133847,8 +133847,8 @@
           "estado",
           "fase",
           "fase_detalle",
-          "hechos",
-          "total",
+          "fase_hechos",
+          "fase_total",
           "avance_en",
           "error",
           "creada_por",
@@ -133944,7 +133944,7 @@
               "promesas",
               "cuadre"
             ],
-            "description": "Fase en curso (la última al terminar). Para la isla del panel junto con hechos y total"
+            "description": "Fase en curso (la última al terminar). Para la isla del panel junto con fase_hechos y fase_total"
           },
           "fase_detalle": {
             "type": [
@@ -133953,19 +133953,19 @@
             ],
             "description": "Detalle de la lectura del origen (p. ej. qué mes de facturas de WispHub va)"
           },
-          "hechos": {
+          "fase_hechos": {
             "type": [
               "integer",
               "null"
             ],
             "description": "Hechos de la fase en curso"
           },
-          "total": {
+          "fase_total": {
             "type": [
               "integer",
               "null"
             ],
-            "description": "Total de la fase en curso; null = no se sabe (barra indeterminada)"
+            "description": "Cuántos trae la fase en curso; null = no se sabe (barra indeterminada)"
           },
           "avance_en": {
             "type": [

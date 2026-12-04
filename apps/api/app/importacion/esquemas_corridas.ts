@@ -156,16 +156,17 @@ const propiedadesCorrida = {
     estado: enumerado(ESTADOS_CORRIDA),
     fase: {
         ...nulable(enumerado(FASES_CORRIDA)),
-        description: 'Fase en curso (la última al terminar). Para la isla del panel junto con hechos y total',
+        description:
+            'Fase en curso (la última al terminar). Para la isla del panel junto con fase_hechos y fase_total',
     },
     fase_detalle: {
         ...nulable(texto),
         description: 'Detalle de la lectura del origen (p. ej. qué mes de facturas de WispHub va)',
     },
-    hechos: { ...nulable(entero), description: 'Hechos de la fase en curso' },
-    total: {
+    fase_hechos: { ...nulable(entero), description: 'Hechos de la fase en curso' },
+    fase_total: {
         ...nulable(entero),
-        description: 'Total de la fase en curso; null = no se sabe (barra indeterminada)',
+        description: 'Cuántos trae la fase en curso; null = no se sabe (barra indeterminada)',
     },
     avance_en: nulable(instante),
     error: {

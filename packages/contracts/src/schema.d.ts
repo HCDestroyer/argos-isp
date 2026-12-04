@@ -19999,16 +19999,16 @@ export interface components {
             /** @enum {string} */
             estado: "en_cola" | "corriendo" | "terminada" | "fallida";
             /**
-             * @description Fase en curso (la última al terminar). Para la isla del panel junto con hechos y total
+             * @description Fase en curso (la última al terminar). Para la isla del panel junto con fase_hechos y fase_total
              * @enum {string|null}
              */
             fase: "leyendo" | "routers" | "redes" | "planes" | "zonas" | "clientes" | "servicios" | "facturas" | "pagos" | "saldos" | "promesas" | "cuadre" | null;
             /** @description Detalle de la lectura del origen (p. ej. qué mes de facturas de WispHub va) */
             fase_detalle: string | null;
             /** @description Hechos de la fase en curso */
-            hechos: number | null;
-            /** @description Total de la fase en curso; null = no se sabe (barra indeterminada) */
-            total: number | null;
+            fase_hechos: number | null;
+            /** @description Cuántos trae la fase en curso; null = no se sabe (barra indeterminada) */
+            fase_total: number | null;
             /** Format: date-time */
             avance_en: string | null;
             /** @description Solo en fallida: `claves_pendientes`, `interrumpida`, `archivo_no_disponible`, `wisphub_*` o `error`. Nada se guardó */
@@ -20046,16 +20046,16 @@ export interface components {
             /** @enum {string} */
             estado: "en_cola" | "corriendo" | "terminada" | "fallida";
             /**
-             * @description Fase en curso (la última al terminar). Para la isla del panel junto con hechos y total
+             * @description Fase en curso (la última al terminar). Para la isla del panel junto con fase_hechos y fase_total
              * @enum {string|null}
              */
             fase: "leyendo" | "routers" | "redes" | "planes" | "zonas" | "clientes" | "servicios" | "facturas" | "pagos" | "saldos" | "promesas" | "cuadre" | null;
             /** @description Detalle de la lectura del origen (p. ej. qué mes de facturas de WispHub va) */
             fase_detalle: string | null;
             /** @description Hechos de la fase en curso */
-            hechos: number | null;
-            /** @description Total de la fase en curso; null = no se sabe (barra indeterminada) */
-            total: number | null;
+            fase_hechos: number | null;
+            /** @description Cuántos trae la fase en curso; null = no se sabe (barra indeterminada) */
+            fase_total: number | null;
             /** Format: date-time */
             avance_en: string | null;
             /** @description Solo en fallida: `claves_pendientes`, `interrumpida`, `archivo_no_disponible`, `wisphub_*` o `error`. Nada se guardó */
