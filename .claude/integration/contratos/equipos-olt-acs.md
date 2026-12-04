@@ -11,7 +11,8 @@ Estado: **versión 1 (25 nov 2026): análisis y plan.** Quien lo ejecute cambia 
 | 3 · SmartOLT multi-instancia | Hecho (25 nov 2026). Desviación: `GET`/`PUT /integraciones/equipos` y `POST …/probar` (compatibilidad, la instancia propia de id menor + el ACS) se quitan en el lote 4 junto con su pantalla, para no romper el panel entre lotes. `PUT …/instancias/:id` admite además `compartida` (alcance global) y `nota` (tablero aprobado) |
 | 4 · Panel | Hecho (25 nov 2026), fiel a los tableros aprobados (`PendSmartolt*`, `PendAcs*`, `PendEquipoServicio*`). Se quitaron `GET`/`PUT /integraciones/equipos` y `POST …/probar` con su pantalla. Agregados para los tableros: `nota`, `empresa_id` al crear o editar una instancia, `prueba_latencia_ms` y `probado_por` en instancia y ACS (migración `1795641078261_alter_smartolt_acs_prueba`) y `GET /servicios/:id/equipo/gestion` (ficha del servicio › Equipo, `servicios.ver_equipo`, solo lee Argos, 403 al token de Iris). Rutas del panel: `/configuracion/integraciones/smartolt/nueva`, `…/smartolt/:id` (detalle) y `…/smartolt/:id/editar` (el tablero separa detalle y formulario) |
 | 5 · Cierre | Hecho (25 nov 2026): `a6.md`, `infra/genieacs/README.md`. `CHANGELOG.md` lo escribe el flujo de versiones del líder (release-please) al mergear |
-| 6 · TR-069 de SmartOLT (§10), P2 y P4 (3 dic 2026) | Hecho en la API (rama `agente/a6-smartolt-tr069`, 3 dic 2026). Sin pantallas: esperan el diseño del PM (§10.9) |
+| 6 · TR-069 de SmartOLT (§10), P2 y P4 (3 dic 2026) | Hecho en la API (rama `agente/a6-smartolt-tr069`, 3 dic 2026, #373). Sin pantallas: esperan el diseño del PM (§10.9) |
+| 7 · Respuestas a §10.8 y tipos de ONU (§10.10) (3 dic 2026) | Hecho en la API (rama `agente/a6-smartolt-tr069-2`). Sin pantallas (§10.9) |
 
 Pedido del PM: «SmartOLT y ACS pueden estar separados, ya que ahora depende uno del otro; además SmartOLT, al ser el sistema multi agente, puede tener varias instancias/subdominios de SmartOLT y a su vez tener en cada uno varias OLTs».
 
@@ -426,7 +427,10 @@ La lectura que decide (`get_onu_details`) se hace en cada operación que escribe
 
 ### 10.3 Modelo
 
-- `integraciones.smartolt_instancias.tr069` boolean NOT NULL DEFAULT false: la cuenta usa su TR-069 integrado. Lo marca quien administra la instancia (`POST`/`PUT …/instancias`, campo `tr069`; queda en `audit.cambios` y en `equipos.config_cambiada.campos`). Sin la marca, Argos nunca pide a SmartOLT Wi-Fi ni diagnóstico TR-069 de esa cuenta.
+- `integraciones.smartolt_instancias.tr069` boolean NOT NULL DEFAULT false: la cuenta usa su TR-069 integrado. **Se detecta sola** (Q1, PM 3 dic 2026): cuando una ONU de la cuenta dice `tr069 = Enabled` con `tr069_device_id` y su `get_wifi_settings` responde (o un `set_wifi_settings` sale bien), la acción de sistema `smartolt.detectar_tr069` la enciende (fila en `audit.acciones` con la evidencia, diff en `audit.cambios`, `equipos.config_cambiada` con `accion: tr069_detectada`). También se pone a mano (`POST`/`PUT …/instancias`, campo `tr069`).
+- `smartolt_instancias.tr069_bloqueado` boolean: **apagarla a mano se queda**: `tr069: false` por la API pone `tr069_bloqueado = true` y la detección ya no la enciende; `tr069: true` a mano lo quita. Los dos cambios quedan en `audit.cambios`.
+- `smartolt_instancias.tr069_perfil` (nombre del perfil TR-069 en SmartOLT, ligado a la OLT) y `tr069_interfaz` (`wan`, `mgmt`, `dhcp`; null = la de la OLT): con perfil y sin apagado a mano, Argos llama a `enable_tr069` en cada ONT que aprovisiona (Q2). Con perfil, la cuenta cuenta como «usa TR-069» aunque la marca aún no se haya detectado (`usaTr069`).
+- `smartolt_instancias.pppoe_por_tr069` boolean DEFAULT false: PPPoE de la ONU por el TR-069 de SmartOLT al aprovisionar, para empresas **sin ACS** (Q3). Por defecto apagado: se enciende por cuenta, como `pppoe_por_acs` en el ACS.
 - `integraciones.equipos_servicio.smartolt_tr069`, `smartolt_tr069_leido_en` (arriba).
 - `integraciones.equipos_perfiles.authorization_preset_nombre` text NULL (P4).
 
@@ -454,10 +458,15 @@ En el worker, paso `wifi` por SmartOLT: lee `get_onu_details`; con TR-069 activo
 | `POST /servicios/:id/equipo/reiniciar` | `servicios.reiniciar_equipo` | `reboot` por la OLT; `AccionEquipo { accion, encolada, mensaje }` |
 | `POST /servicios/:id/equipo/restaurar` | `servicios.restaurar_equipo` | `{ confirmar: true }` (`422 confirmacion_requerida`); `restore_factory_defaults` |
 | `GET /integraciones/smartolt/instancias/:id/olts/:olt_id/perfiles` | `smartolt.ver` | P4: los presets de autorización de esa OLT leídos de SmartOLT (una llamada, cuenta en el presupuesto) |
+| `POST /servicios/:id/equipo/resincronizar` | `servicios.resincronizar_equipo` | Q5: `resync_config`; `AccionEquipo` |
+| `POST /servicios/:id/equipo/clave-web` | `servicios.cambiar_clave_web_equipo` | Q4: `{ usuario?, clave? }` → `{ cambiado: true }`. Solo personal |
+| `GET /integraciones/smartolt/instancias/:id/tipos-onu` | `smartolt.ver` | §10.10: el catálogo guardado de tipos de ONU de la cuenta |
+| `POST /integraciones/smartolt/instancias/:id/tipos-onu/sincronizar` | `smartolt.sincronizar_tipos_onu` | §10.10: `get_onu_types` a pedido (una llamada) |
+| `GET /integraciones/smartolt/equipos?modelo=&generica=&sin_catv=` | `servicios.ver_equipo` | §10.10: las ONU de la empresa con su modelo y lo que puede cada una, por cursor |
 
 Errores de SmartOLT para la persona (`problemaDeSmartOlt`): perfil no integrado → `409 equipo_sin_gestion`; `onu_offline`, `tr069_device_not_connected`, `tr069_unable_to_process_command` → `409 equipo_fuera_de_linea`; `onu_busy`, `already_a_request_in_progress` → `409 equipo_ocupado`; `wifi_settings_onu_limit` → `429 demasiados_cambios_wifi` (`Retry-After: 3600`); validaciones → `422 wifi_invalido`; otro 429 → `429 smartolt_limite`; 403 → `403 smartolt_acceso_negado`; sin respuesta → `503 equipo_sin_respuesta`.
 
-Permisos nuevos (migración `1796276864115`): `servicios.cambiar_wifi_equipo` y `servicios.reiniciar_equipo` (`admin`, `soporte`, `tecnico`), `servicios.restaurar_equipo` (`admin`, `tecnico`). Evento nuevo `equipo.accion_realizada` (`servicio_id`, `empresa_id`, `cliente_id`, `accion`: `cambiar_wifi` \| `reiniciar` \| `restaurar`, `fuente`, `encolada`; nunca SSID ni clave; no va a Iris).
+Permisos nuevos (migración `1796276864115`): `servicios.cambiar_wifi_equipo` y `servicios.reiniciar_equipo` (`admin`, `soporte`, `tecnico`), `servicios.restaurar_equipo` (`admin`, `tecnico`). Migración `1796313756809`: `servicios.cambiar_clave_web_equipo` (`admin`, `tecnico`), `servicios.resincronizar_equipo` (`admin`, `soporte`, `tecnico`) y `smartolt.sincronizar_tipos_onu` (`admin`). `equipo.accion_realizada.accion` suma `resincronizar` y `cambiar_clave_web`; `equipos.config_cambiada.accion` suma `tr069_detectada`. Evento nuevo `equipo.accion_realizada` (`servicio_id`, `empresa_id`, `cliente_id`, `accion`: `cambiar_wifi` \| `reiniciar` \| `restaurar`, `fuente`, `encolada`; nunca SSID ni clave; no va a Iris).
 
 A35 (`POST /servicios/:id/wifi`, Iris) acepta un equipo con cualquiera de las dos fuentes y `equipos.aplicar_wifi` decide al aplicar: SmartOLT TR-069 (2.4 y 5 GHz) o el ACS. `equipo.wifi_resuelto` no cambia de forma. Con solo SmartOLT, el SSID y la clave se validan con sus reglas al aceptar.
 
@@ -481,7 +490,7 @@ La API no tiene una lista de «problemas» (sin confirmar). Argos los deriva de 
 
 Toda llamada a SmartOLT pasa por `presupuesto()` (`smartolt.ts`): un contador en Redis por cuenta (hash de la URL) y hora (`<COLAS_PREFIJO>:limite:smartolt:<cuenta>:hora`), compartido por todas las copias de la API y del worker. Pasado `SMARTOLT_PRESUPUESTO_HORA` (900 por defecto) Argos no llama (`429 smartolt_limite`, código interno `presupuesto_argos`). Si SmartOLT responde 429 por el límite de la cuenta, la cuenta queda frenada los `retry_after` segundos (máximo una hora; código interno `freno_smartolt`). Si Redis no responde, se llama igual (queda en el log). Cada llamada queda en `audit.red` (`tipo smartolt`), con `password`, `token` y claves como `***`; la cabecera `X-Token` nunca se guarda.
 
-### 10.8 Preguntas abiertas (PM)
+### 10.8 Preguntas (PM) — respondidas el 3 dic 2026 (abajo, «Respuestas»)
 
 - **Q1 · Marca `tr069` por cuenta.** La API no dice si una cuenta tiene el TR-069 integrado activo: Argos lo marca a mano por instancia (por defecto **no**). ¿Así, o se enciende sola la primera vez que una ONU de la cuenta responde `tr069 = Enabled`?
 - **Q2 · Activar TR-069 desde Argos.** SmartOLT permite `enable_tr069` con el nombre del perfil. ¿Argos lo activa al aprovisionar una ONT (con un perfil por instancia), o se deja al perfil de autorización y a la web de SmartOLT?
@@ -491,6 +500,56 @@ Toda llamada a SmartOLT pasa por `presupuesto()` (`smartolt.ts`): un contador en
 - **Q6 · Restaurar de fábrica.** ¿Lo dejamos a `admin` y `tecnico` (hoy) o solo `admin`?
 - **Q7 · Lo que solo está en la web de SmartOLT** (firmware, prueba de velocidad, reinicio por TR-069): ¿un enlace directo a la ONU en SmartOLT (`https://<subdominio>.smartolt.com/onu/details/<id>`) desde la ficha?
 
-### 10.9 Lo que debe mostrar el panel (cuando haya diseño)
+**Respuestas (PM, 3 dic 2026): aprobadas las 7 recomendaciones.**
+
+- **Q1:** se detecta sola; se puede apagar a mano y el apagado se queda (§10.3). Los dos cambios se auditan.
+- **Q2:** al aprovisionar una ONT de una cuenta que usa el TR-069 de SmartOLT, `enable_tr069` con el perfil de la instancia. Si falla no tumba la instalación: queda en la auditoría.
+- **Q3:** sí, PPPoE por `set_onu_wan_mode_pppoe` con `configuration_method=TR069` para empresas sin ACS, con `pppoe_por_tr069` en la cuenta. SmartOLT solo acepta usuario y clave con letras y dígitos (hasta 64): si no, el paso `equipo` falla con un texto claro (`reintentable`). La clave va como `***` en `audit.red`.
+- **Q4:** sí, `servicios.cambiar_clave_web_equipo`, **solo personal** (admin y técnico): nunca el portal ni Iris (403 `solo_panel`; el permiso no está en los alcances del token de Iris). La clave nunca se guarda ni se registra (`***`).
+- **Q5:** sí, «Volver a aplicar configuración»: `servicios.resincronizar_equipo` (admin, soporte, técnico) con `resync_config`.
+- **Q6:** restaurar de fábrica para admin y técnico (sin cambios).
+- **Q7:** sí: `smartolt.enlace_onu` en `GET /servicios/:id/equipo/gestion`, solo la URL de la ONU en el subdominio de su cuenta, nunca el token.
+
+### 10.9 Lo que debe mostrar el panel (cuando haya diseño; la tarjeta «Equipo» completa está en §10.11)
 
 Ficha del servicio › Equipo: la fuente (`smartolt_tr069` «TR-069 de SmartOLT», `acs` «ACS», `smartolt_omci` «SmartOLT sin TR-069») con su estado TR-069; una tarjeta Wi-Fi por banda (SSID, canal, ancho, seguridad, encendida, «leído hace…», aviso de cambio pendiente) con «Leer ahora» (`vivo`) y «Cambiar nombre o clave» (formulario corto: banda, SSID, clave; reglas de SmartOLT a la vista); la lista de problemas con icono, texto y color por severidad; el historial de 24 h (porcentaje en línea y caídas); «Ver equipos conectados» a pedido (tabla con nombre, IP, MAC, cable o Wi-Fi y señal; aviso de una lectura por minuto); botones «Reiniciar» y «Restaurar de fábrica» (este con confirmación escrita). Configuración › SmartOLT: el interruptor «Usar el TR-069 de SmartOLT» por instancia, y en los perfiles por OLT y plan un selector de presets por nombre (P4) en vez del número. Errores con «Reintentar» y nunca datos inventados.
+
+### 10.10 Tipos de ONU y lo que puede cada modelo (PM, 3 dic 2026)
+
+Pedido del PM: tener en cuenta lo que puede cada tipo o modelo de ONU (perfil «genérico», el modelo, si tiene CATV).
+
+**Lo que da SmartOLT** (especificación oficial, <https://www.smartolt.com/openapi.json>): `GET /api/system/get_onu_types` (y `GET /api/system/get_onu_types_by_pon_type/{pon_type}`) → `response[]`: `id`, `name`, `pon_type` (`gpon` \| `epon`), `capability` (`Bridging` \| `Bridging/Routing`), `ethernet_ports`, `wifi_ports` (número de SSID), `voip_ports`, `catv` (`"0"`/`"1"`), `allow_custom_profiles` (`"0"`/`"1"`) y la distribución de bandas (`wifi_radios`: null, 1 o 2; `wifi_5g_first_slot`, `wifi_first_radio_band`, `wifi_ssid_bands`). Además `POST /api/system/add_onu_type` y `GET /api/system/get_onu_type_image/{id}` (Argos no los usa). La ONU dice su tipo en `onu_type_name` (`get_onu_details`, `get_onus_details_by_sn`, `unconfigured_onus`). `enable_catv` responde 400 «CATV not supported by ONU-Type».
+
+**Sin confirmar** (no está en la especificación): un campo que diga «genérico» y si un tipo admite TR-069 o configurar Wi-Fi. Argos los **deduce** y lo dice en el esquema:
+- `generica`: el nombre del tipo dice «generic» / «genérica»;
+- `wifi`: `wifi_ports > 0` y no genérica;
+- `tr069` y `pppoe`: `capability` con `Routing` y no genérica.
+
+**Dónde se guarda:** `integraciones.smartolt_tipos_onu` (`instancia_id`, `smartolt_id`, `nombre`, `pon_type`, `capacidad`, `puertos_ethernet`, `ssids_wifi`, `puertos_voip`, `catv`, `perfiles_propios`, `wifi_radios`, `generica`, `presente`, `sincronizado_en`; único por instancia e id). Se lee al **probar** la cuenta (una llamada más; si falla, la prueba vale igual) y a pedido (`POST …/tipos-onu/sincronizar`); nunca por sondeo, siempre en el presupuesto. El tipo de la ONU de cada servicio queda en `equipos_servicio.smartolt_onu_tipo` (al autorizarla, al descubrirla y en cada lectura de `get_onu_details`) y se liga al catálogo **de su cuenta** por nombre, sin mayúsculas. Un tipo que no está en el catálogo es **desconocido**: todo `null` y Argos no bloquea nada (queda el respaldo reactivo, p. ej. `catv_no_soportado`).
+
+**Antes de actuar:**
+
+| Dónde | Regla |
+| --- | --- |
+| `aprovisionar` (panel e Iris §12.2) con `equipo.modelo` de un tipo conocido | servicio con cable y modelo sin CATV → `422 onu_sin_catv` (código nuevo, aditivo para Iris; `extensions`: `capacidad`, `modelo`, `generica`); `wifi` con un modelo sin Wi-Fi o genérico → `422 wifi_no_disponible` (o `capacidad_no_disponible` con 0.14.3), los códigos de siempre |
+| Worker de `aprovisionar` (el tipo lo dice SmartOLT al encontrar la ONU) | cable y modelo sin CATV → `fallido` antes de autorizar, causa `otro` con el texto; Wi-Fi en un modelo sin Wi-Fi → paso `wifi` fallido; modelo genérico o sin ruteo → no se llama `enable_tr069` ni PPPoE por TR-069 (queda en la auditoría) |
+| `POST …/equipo/wifi`, `…/clave-web` | modelo sin Wi-Fi / sin TR-069 o genérico → `422 onu_sin_capacidad` sin llamar a SmartOLT |
+| A35 (`POST /servicios/:id/wifi`, Iris) | un modelo sin Wi-Fi no va por SmartOLT: sin ACS → `409 equipo_sin_gestion` (código de siempre) |
+| Agregar el componente `cable` a un servicio (A1, `core`) | `exigirCatvDeServicio(servicio_id)` de `#integraciones/equipos/tipos_onu` → `422 onu_sin_catv` (pedido a A1 en `a6.md`) |
+
+**Lectura:** `GET /servicios/:id/equipo/gestion` → `equipo.capacidades` (`CapacidadesOnu`: `conocido`, `modelo`, `generica`, `catv`, `wifi`, `tr069`, `pppoe`, `voip`, `puertos_ethernet`, `ssids_wifi`, `puertos_voip`, `capacidad`); `GET /integraciones/smartolt/instancias/:id/tipos-onu` (catálogo); `GET /integraciones/smartolt/equipos` (lista filtrable por `modelo`, `generica` y `sin_catv`).
+
+### 10.11 La tarjeta «Equipo» de la ficha del servicio (para el diseño)
+
+Todo sale de `GET /servicios/:id/equipo/gestion` (sin llamar a nadie) salvo lo marcado «en vivo».
+
+1. **Encabezado:** tipo de equipo (ONT, router TR-069, CPE), **modelo** y la marca «Genérica» si aplica; serie y MAC; la **fuente** («TR-069 de SmartOLT», «ACS», «SmartOLT sin TR-069») con el estado TR-069 de la ONU (activo, sin conexión al ACS, apagado, perfil no integrado) y hace cuánto se leyó.
+2. **Lo que puede este modelo** (`equipo.capacidades`): CATV, Wi-Fi (con número de SSID), puertos Ethernet, VoIP, TR-069/PPPoE. Modelo desconocido: «Modelo no está en el catálogo de SmartOLT» y un enlace a «Leer tipos de ONU».
+3. **Dónde está:** cuenta (instancia) de SmartOLT, OLT de Argos y de SmartOLT, puerto PON, perfil de autorización (nombre si se eligió por nombre); botón **«Abrir en SmartOLT»** (`smartolt.enlace_onu`), para firmware y prueba de velocidad.
+4. **Estado en vivo** (`GET /servicios/:id/equipo`, A33): en línea, señal rx/tx, último contacto.
+5. **Wi-Fi** (en vivo, `GET …/equipo/tr069`; solo si `capacidades.wifi` no es `false` y la fuente tiene Wi-Fi): una tarjeta por banda con SSID, canal, ancho, seguridad, encendida; «Leer ahora» (`vivo=true`) y aviso de cambio pendiente; botón «Cambiar nombre o clave» (`servicios.cambiar_wifi_equipo`).
+6. **Problemas** (en vivo, `problemas[]`): icono, texto y color por severidad; con `resync_fallido`, botón **«Volver a aplicar configuración»** (`servicios.resincronizar_equipo`).
+7. **Historial 24 h:** porcentaje en línea y caídas.
+8. **Equipos conectados** a pedido (`GET …/equipo/hosts`): nombre, IP, MAC, cable o Wi-Fi y señal; aviso de una lectura por minuto.
+9. **Acciones** (cada una con su permiso; se ocultan si la fuente o el modelo no lo permiten): Reiniciar, Restaurar de fábrica (confirmación escrita), **Cambiar clave web de la ONU** (solo admin y técnico; nunca muestra la clave actual).
+10. Errores con «Reintentar» y nunca datos inventados; con el token de Iris o en el portal del cliente nada de esto aparece.

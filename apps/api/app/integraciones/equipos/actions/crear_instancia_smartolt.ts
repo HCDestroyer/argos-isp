@@ -28,8 +28,11 @@ export interface EntradaCrearInstancia {
     empresa_id?: number | null
     activo?: boolean
     nota?: string | null
-    /** la cuenta usa el TR-069 integrado de SmartOLT (§10); por defecto no */
+    /** la cuenta usa el TR-069 integrado de SmartOLT (§10); por defecto no (se detecta sola) */
     tr069?: boolean
+    tr069_perfil?: string | null
+    tr069_interfaz?: 'wan' | 'mgmt' | 'dhcp' | null
+    pppoe_por_tr069?: boolean
 }
 
 /**
@@ -79,6 +82,11 @@ export default class CrearInstanciaSmartOlt extends DomainAction<EntradaCrearIns
                 token_cifrado: cifrar(token),
                 activo: input.activo ?? false,
                 tr069: input.tr069 ?? false,
+                // creada con `tr069: false` explícito = apagada a mano (no se detecta sola)
+                tr069_bloqueado: input.tr069 === false,
+                tr069_perfil: input.tr069_perfil?.trim() || null,
+                tr069_interfaz: input.tr069_interfaz ?? null,
+                pppoe_por_tr069: input.pppoe_por_tr069 ?? false,
             })
             .returning('*')) as FilaInstancia[]
         const id = Number(fila!.id)

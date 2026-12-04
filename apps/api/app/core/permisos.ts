@@ -377,6 +377,8 @@ export const PERMISOS = {
         'Eliminar una instancia de SmartOLT que ningún equipo ni pedido en curso usa',
     'smartolt.vincular_olt': 'Vincular una OLT de SmartOLT con una OLT de la red de acceso de Argos',
     'smartolt.probar_instancia': 'Probar la conexión con una instancia de SmartOLT y sincronizar sus OLT',
+    'smartolt.sincronizar_tipos_onu':
+        'Leer de SmartOLT los tipos de ONU de una cuenta (modelos y lo que puede cada uno)',
     'smartolt.traer_configuracion':
         'Leer y comparar la configuración de una cuenta de SmartOLT con Argos y traerla (OLT, puertos, VLAN, zonas y planes), con borrador y omitidos',
     'smartolt.deshacer_traida':
@@ -476,6 +478,11 @@ export const PERMISOS = {
     'servicios.reiniciar_equipo': 'Reiniciar la ONU del cliente por SmartOLT',
     'servicios.restaurar_equipo':
         'Restaurar la ONU del cliente a valores de fábrica por SmartOLT (borra su configuración)',
+    // respuestas del PM a §10.8 (3 dic 2026): solo personal, nunca el cliente ni Iris
+    'servicios.cambiar_clave_web_equipo':
+        'Cambiar el usuario y la clave de la página web de la ONU del cliente por SmartOLT (solo personal)',
+    'servicios.resincronizar_equipo':
+        'Volver a aplicar la configuración de SmartOLT en la ONU del cliente (resync)',
     'servicios.reenviar_bienvenida': 'Reenviar la bienvenida de un servicio activo por sus canales',
     'inventario.ver_unidad':
         'Ver una unidad (serie, MAC, modelo, estado e historial) sin costos ni proveedor',
@@ -746,6 +753,7 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'servicios.cambiar_wifi',
             'servicios.cambiar_wifi_equipo',
             'servicios.reiniciar_equipo',
+            'servicios.resincronizar_equipo',
             'servicios.reenviar_bienvenida',
             'servicios.desconectar',
             'servicios.sincronizar_router',
@@ -813,6 +821,8 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'servicios.cambiar_wifi_equipo',
             'servicios.reiniciar_equipo',
             'servicios.restaurar_equipo',
+            'servicios.resincronizar_equipo',
+            'servicios.cambiar_clave_web_equipo',
             'servicios.desconectar',
             'servicios.sincronizar_router',
             'servicios.ver_credenciales',

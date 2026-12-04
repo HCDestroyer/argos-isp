@@ -12,6 +12,9 @@ import {
     type InstanciaSmartOlt,
 } from '#integraciones/equipos/smartolt_instancias'
 import * as smartolt from '#integraciones/equipos/smartolt'
+import { contextoSistema } from '#shared/contexto'
+import DetectarTr069SmartOlt from '#integraciones/equipos/actions/detectar_tr069_smartolt'
+import { capacidadesDelServicio, guardarTipoOnu } from '#integraciones/equipos/tipos_onu'
 import {
     EquipoSinGestion,
     EquipoSinRespuesta,
@@ -39,13 +42,42 @@ import {
 
 export type FuenteEquipo = 'smartolt_tr069' | 'acs' | 'smartolt_omci'
 
-/** ¿Alguna instancia operativa que ve la empresa usa el TR-069 de SmartOLT? (marca `equipos.wifi`) */
+/**
+ * ¿La cuenta trabaja con su TR-069 integrado? Operativa y con la marca `tr069` (detectada o puesta a
+ * mano), o con un perfil TR-069 configurado y sin apagado a mano: entonces Argos lo activa en cada ONT
+ * que aprovisiona (§10.3).
+ */
+export function usaTr069(i: InstanciaSmartOlt | null | undefined): boolean {
+    return Boolean(i?.operativa && (i.tr069 || (i.tr069Perfil && !i.tr069Bloqueado)))
+}
+
+/** ¿Alguna instancia que ve la empresa usa el TR-069 de SmartOLT? (marca `equipos.wifi`) */
 export async function smartoltTr069DeEmpresa(
     empresaId: number,
     cliente: QueryClientContract = db.connection(),
 ): Promise<boolean> {
     const instancias = await instanciasDeEmpresa(empresaId, cliente)
-    return instancias.some((i) => i.operativa && i.tr069)
+    return instancias.some((i) => usaTr069(i))
+}
+
+/**
+ * Una ONU de la cuenta respondió por el TR-069 integrado: enciende la marca `tr069` si no está ni se
+ * apagó a mano (`smartolt.detectar_tr069`, en su propia transacción: es un hecho observado aunque quien
+ * llama se revierta). Devuelve true si la cuenta quedó con la marca.
+ */
+export async function detectarTr069(
+    instancia: InstanciaSmartOlt,
+    servicioId: number,
+    evidencia: string,
+): Promise<boolean> {
+    if (instancia.tr069) return true
+    if (instancia.tr069Bloqueado) return false
+    await new DetectarTr069SmartOlt().execute(
+        { instancia_id: instancia.id, servicio_id: servicioId, evidencia },
+        contextoSistema('worker'),
+    )
+    instancia.tr069 = true
+    return true
 }
 
 /** La instancia del equipo (la guardada o la de §4.2 sin buscar). */
@@ -124,7 +156,20 @@ export async function resolverFuente(
         }
     } else if (instancia?.operativa && instancia.config && opciones.leer) {
         detalle = await smartolt.detalles(instancia.config, equipo.smartolt_external_id, servicioId)
+        // detección (§10.3): la ONU dice TR-069 activo y su Wi-Fi responde por el TR-069 integrado
+        if (detalle && !instancia.tr069Bloqueado && smartolt.estadoTr069(detalle) === 'activo') {
+            try {
+                await smartolt.ajustesWifi(instancia.config, equipo.smartolt_external_id, servicioId)
+                await detectarTr069(instancia, servicioId, 'get_wifi_settings')
+                estado = 'activo'
+            } catch (error) {
+                if (!(error instanceof smartolt.ErrorSmartOlt)) throw error
+                if (smartolt.CODIGOS_NO_INTEGRADO.includes(error.codigo ?? '')) estado = 'no_integrado'
+            }
+            if (estado) await guardarEstadoTr069(servicioId, estado, cliente)
+        }
     }
+    if (detalle?.onu_type_name) await guardarTipoOnu(servicioId, detalle.onu_type_name, cliente)
     const conTr069 = Boolean(instancia?.operativa && instancia.tr069)
     // sin lectura guardada en una cuenta con TR-069: se espera SmartOLT (la siguiente lectura lo confirma)
     const tr069Usable = conTr069 && (estado === null || estado === 'activo' || estado === 'sin_conexion')
@@ -385,7 +430,8 @@ export async function diagnosticoTr069(
     let estado = r.estado_tr069
     const externo = r.equipo.smartolt_external_id
     if (externo && inst?.operativa && inst.config) {
-        if (inst.tr069 && estado === 'activo') {
+        const caps = await capacidadesDelServicio(servicioId)
+        if (inst.tr069 && estado === 'activo' && caps.wifi !== false) {
             try {
                 wifi = await smartolt.ajustesWifi(inst.config, externo, servicioId, opciones.vivo)
             } catch (error) {
@@ -472,7 +518,7 @@ export async function servicioDelEquipo(
 }
 
 export interface SalidaAccionEquipo {
-    accion: 'reiniciar' | 'restaurar'
+    accion: 'reiniciar' | 'restaurar' | 'resincronizar'
     /** SmartOLT la puso en cola detrás de otras acciones de la ONU: aún no está hecha */
     encolada: boolean
     mensaje: string | null
@@ -482,7 +528,7 @@ export interface SalidaAccionEquipo {
 export async function accionOnuDelServicio(
     t: Transaccion,
     servicioId: number,
-    accion: 'reiniciar' | 'restaurar',
+    accion: 'reiniciar' | 'restaurar' | 'resincronizar',
 ): Promise<SalidaAccionEquipo> {
     const servicio = await servicioDelEquipo(t, servicioId)
     let r: smartolt.ResultadoAccionOnu
@@ -496,13 +542,15 @@ export async function accionOnuDelServicio(
         if (!externo || !res.instancia?.operativa || !res.instancia.config) {
             throw new EquipoSinGestion(
                 null,
-                'Solo se reinicia o restaura una ONU de una instancia de SmartOLT encendida y probada',
+                'Solo se reinicia, restaura o resincroniza una ONU de una instancia de SmartOLT encendida y probada',
             )
         }
-        r =
-            accion === 'reiniciar'
-                ? await smartolt.reiniciar(res.instancia.config, externo, servicioId)
-                : await smartolt.restaurarFabrica(res.instancia.config, externo, servicioId)
+        const hacer = {
+            reiniciar: smartolt.reiniciar,
+            restaurar: smartolt.restaurarFabrica,
+            resincronizar: smartolt.resincronizar,
+        }[accion]
+        r = await hacer(res.instancia.config, externo, servicioId)
     } catch (error) {
         throw problemaDeSmartOlt(error)
     }

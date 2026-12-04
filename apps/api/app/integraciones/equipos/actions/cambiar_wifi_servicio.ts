@@ -13,7 +13,8 @@ import {
     validarWifi,
 } from '#integraciones/equipos/equipos'
 import { encolarEquipos } from '#integraciones/equipos/cola'
-import { instanciaDeEquipo } from '#integraciones/equipos/tr069'
+import { instanciaDeEquipo, usaTr069 } from '#integraciones/equipos/tr069'
+import { capacidadesDelServicio } from '#integraciones/equipos/tipos_onu'
 import { wifiValidoSmartOlt } from '#integraciones/equipos/smartolt'
 
 /** Métodos de verificación del titular (§12.4). */
@@ -111,7 +112,11 @@ export default class CambiarWifiServicio extends DomainAction<EntradaCambiarWifi
         const instanciasVistas = (await t.trx
             .from('integraciones.smartolt_instancias')
             .where((q) => q.where('empresa_id', empresaId).orWhereNull('empresa_id'))
-            .where('tr069', true)
+            .where((q) =>
+                q
+                    .where('tr069', true)
+                    .orWhere((w) => w.whereNotNull('tr069_perfil').where('tr069_bloqueado', false)),
+            )
             .select('id')
             .first()) as { id: number } | null
         if (!acs.operativo && !instanciasVistas) {
@@ -125,7 +130,11 @@ export default class CambiarWifiServicio extends DomainAction<EntradaCambiarWifi
             (await descubrirEquipo(input.servicio_id, empresaId, t.trx))
         const enAcs = Boolean(acs.operativo && equipo?.acs_device_id)
         const instancia = equipo ? await instanciaDeEquipo(equipo, t.trx) : null
-        const porSmartolt = Boolean(instancia?.operativa && instancia.tr069)
+        // §10.10: una ONU cuyo modelo no tiene Wi-Fi (o genérica) no cambia su Wi-Fi por SmartOLT
+        const capsOnu = equipo?.smartolt_external_id
+            ? await capacidadesDelServicio(input.servicio_id, t.trx)
+            : null
+        const porSmartolt = usaTr069(instancia) && capsOnu?.wifi !== false
         if (!enAcs && !porSmartolt) {
             throw new EquipoSinGestion(
                 null,
