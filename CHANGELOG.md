@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.32.0](https://github.com/HCDestroyer/argos-isp/compare/v1.31.0...v1.32.0) (2026-12-04)
+
+
+### Funcionalidades
+
+* **core:** fijar la clave PPPoE importada desde el router ([#380](https://github.com/HCDestroyer/argos-isp/issues/380)) ([2b4e06a](https://github.com/HCDestroyer/argos-isp/commit/2b4e06a932e27cf8472d817337f90505bbf46bf6))
+* **importacion:** importar desde el panel — subir archivos, corridas con avance por fase (A6) ([#385](https://github.com/HCDestroyer/argos-isp/issues/385)) ([7984a15](https://github.com/HCDestroyer/argos-isp/commit/7984a1568def0ac03d14dc4d9efe55f4e03f2969))
+* **integraciones:** TR-069 de SmartOLT parte 2 y capacidades por tipo de ONU ([#382](https://github.com/HCDestroyer/argos-isp/issues/382)) ([9f85777](https://github.com/HCDestroyer/argos-isp/commit/9f857775f46c05e38bda0b28d7a1e8a3be5ddc4e))
+* **network:** adoptar la red de acceso con /ip/address y coa sin insistir contra un router caído ([#381](https://github.com/HCDestroyer/argos-isp/issues/381)) ([5fd4a8a](https://github.com/HCDestroyer/argos-isp/commit/5fd4a8a7dfde9752ba9379538349ddb08b7c5659))
+* **network:** puntos de acceso (puertos PON y antenas) con rango propio y mover de router ([#376](https://github.com/HCDestroyer/argos-isp/issues/376)) ([6576f0e](https://github.com/HCDestroyer/argos-isp/commit/6576f0e0640388311cf8f0ae607adbc636bd8e56))
+* **operacion:** pnpm demo:operacion, una operación grande y realista para pruebas ([#374](https://github.com/HCDestroyer/argos-isp/issues/374)) ([35e1676](https://github.com/HCDestroyer/argos-isp/commit/35e1676b64973822a0b685be0f4325ee7bcb027c))
+
 ## [1.31.0](https://github.com/HCDestroyer/argos-isp/compare/v1.30.0...v1.31.0) (2026-12-03)
 
 
