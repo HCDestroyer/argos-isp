@@ -738,9 +738,21 @@ test.group('Equipos · TR-069 de SmartOLT (2) y tipos de ONU (§10.3, §10.10)',
             tx_dbm: null,
             temperatura_c: null,
             catv_rx_dbm: null,
-            catv_rf_dbmv: null,
             lectura: 'guardada',
             aviso: null,
+        })
+        assert.notProperty(guardada.senal, 'catv_rf_dbmv')
+        assert.deepEqual(guardada.senal.estados, {
+            rx_onu: 'bien',
+            rx_olt: 'bien',
+            tx: null,
+            temperatura: null,
+            catv_rx: null,
+        })
+        assert.deepInclude(guardada.senal.limites, {
+            tecnologia: 'fibra',
+            perfil: 'clase_b_plus',
+            origen: 'global',
         })
         assert.lengthOf(so.de('/api/onu/get_onu_full_status_info/'), 0)
 
@@ -751,8 +763,14 @@ test.group('Equipos · TR-069 de SmartOLT (2) y tipos de ONU (§10.3, §10.10)',
             tx_dbm: 2.12,
             temperatura_c: 47,
             catv_rx_dbm: -6.3,
-            catv_rf_dbmv: null,
             lectura: 'vivo',
+        })
+        assert.deepEqual(vivo.senal.estados, {
+            rx_onu: 'bien',
+            rx_olt: 'bien',
+            tx: 'bien',
+            temperatura: 'bien',
+            catv_rx: 'bien',
         })
         // nunca el texto crudo de la OLT (lleva MAC e IP del cliente)
         assert.notInclude(JSON.stringify(vivo), '0087-C6AA-082A')
@@ -902,6 +920,174 @@ test.group('Equipos · TR-069 de SmartOLT (2) y tipos de ONU (§10.3, §10.10)',
         assert.equal(fila.smartolt_onu_tipo, 'HG8546M')
         // y la ONU vuelve a leerse
         await estado(get(client, `/servicios/${s.servicioId}/equipo/tr069`), 200)
+    })
+
+    // ── Límites de la señal por empresa y tecnología (PM, 4 dic 2026; §10.14) ─────────────────
+
+    const limites = async (client: any, tecnologia: string) => {
+        const r = await cuerpoDe(
+            get(client, `/integraciones/equipos/limites-senal?tecnologia=${tecnologia}`),
+            200,
+        )
+        return r.data[0]
+    }
+
+    test('límites: de fábrica (global), la empresa elige C+ y el servidor evalúa con ellos; versión, permisos y restablecer', async ({
+        client,
+        assert,
+    }) => {
+        await db.from('integraciones.limites_senal').whereNotNull('empresa_id').delete()
+        const todos = await cuerpoDe(get(client, '/integraciones/equipos/limites-senal'), 200)
+        assert.deepEqual(
+            todos.data.map((l: any) => [l.tecnologia, l.perfil, l.origen, l.version]),
+            [
+                ['fibra', 'clase_b_plus', 'global', 0],
+                ['inalambrico', 'estandar', 'global', 0],
+            ],
+        )
+        assert.deepEqual(todos.data[0].valores.rx_onu, { min: -27, max: -8, aviso_margen: 2 })
+        assert.deepEqual(todos.data[1].valores.rssi, { bien: -65, mal: -75 })
+
+        // una ONU con -28.5 en la ONU y -30.1 en la OLT: crítica con B+
+        const s = await servicio()
+        await equipo(s.servicioId, { externo: `argossenalcritica${s.servicioId}`, instanciaId })
+        const ruta = `/servicios/${s.servicioId}/equipo/tr069`
+        const b = await cuerpoDe(get(client, ruta), 200)
+        assert.deepInclude(b.senal.estados, { rx_onu: 'mal', rx_olt: 'mal' })
+        assert.include(
+            b.problemas.map((p: { codigo: string }) => p.codigo),
+            'senal_critica',
+        )
+
+        const ruta2 = '/integraciones/equipos/limites-senal'
+        const tecnico = await usuarioConRoles(['tecnico'])
+        await estado(
+            post(client, ruta2, { tecnologia: 'fibra', version: 0, perfil: 'clase_c_plus' }, tecnico.token),
+            403,
+        )
+        const ajeno = await estado(
+            post(client, ruta2, { tecnologia: 'fibra', version: 0, perfil: 'estandar' }),
+            422,
+        )
+        assert.equal(ajeno.body().errors[0].field, 'perfil')
+        const fijo = await estado(
+            post(client, ruta2, {
+                tecnologia: 'fibra',
+                version: 0,
+                perfil: 'clase_c_plus',
+                valores: { rx_onu: { min: -31, max: -8, aviso_margen: 2 } },
+            }),
+            422,
+        )
+        assert.equal(fijo.body().errors[0].field, 'valores.rx_onu')
+
+        const c = await cuerpoDe(
+            post(client, ruta2, {
+                tecnologia: 'fibra',
+                version: 0,
+                perfil: 'clase_c_plus',
+                valores: { temperatura: { aviso: 55, critico: 65 } },
+            }),
+            200,
+        )
+        assert.deepInclude(c, { tecnologia: 'fibra', perfil: 'clase_c_plus', origen: 'empresa', version: 1 })
+        assert.deepEqual(c.valores.rx_olt, { min: -32, max: -12, aviso_margen: 2 })
+        assert.deepEqual(c.valores.temperatura, { aviso: 55, critico: 65 })
+        // con C+, -28.5 en la ONU (-30 + 2) y -30.1 en la OLT (-32 + 2) quedan en el margen de aviso
+        const cc = await cuerpoDe(get(client, ruta), 200)
+        assert.deepInclude(cc.senal.estados, { rx_onu: 'aviso', rx_olt: 'aviso' })
+        assert.deepInclude(cc.senal.limites, { perfil: 'clase_c_plus', origen: 'empresa' })
+        const codigos = cc.problemas.map((p: { codigo: string }) => p.codigo)
+        assert.include(codigos, 'senal_baja')
+        assert.notInclude(codigos, 'senal_critica')
+
+        const viejo = await estado(
+            post(client, ruta2, { tecnologia: 'fibra', version: 0, perfil: 'clase_b_plus' }),
+            409,
+        )
+        assert.equal(viejo.body().type, 'urn:argosisp:problema:conflicto_version')
+        const malo = await estado(
+            post(client, ruta2, {
+                tecnologia: 'fibra',
+                version: 1,
+                perfil: 'personalizado',
+                valores: { rx_onu: { min: -8, max: -27, aviso_margen: 2 } },
+            }),
+            422,
+        )
+        assert.equal(malo.body().errors[0].field, 'valores.rx_onu.min')
+
+        const eventos = await db
+            .from('audit.outbox')
+            .where('evento', 'equipos.config_cambiada')
+            .whereRaw(`payload->>'sistema' = 'senal'`)
+            .whereRaw(`(payload->>'empresa_id')::bigint = 1`)
+        assert.lengthOf(eventos, 1)
+        assert.include(eventos[0].payload.campos, 'limites_senal')
+        assert.equal(eventos[0].payload.tecnologia, 'fibra')
+        const cambios = await db
+            .from('audit.cambios')
+            .where({ entidad_tipo: 'limites_senal', campo: 'perfil' })
+            .orderBy('id', 'desc')
+            .first()
+        assert.equal(cambios.despues, 'clase_c_plus')
+
+        const r = await cuerpoDe(
+            post(client, `${ruta2}/restablecer`, { tecnologia: 'fibra', version: 1 }),
+            200,
+        )
+        assert.deepInclude(r, { perfil: 'clase_b_plus', origen: 'empresa', version: 2 })
+        assert.deepEqual(r.valores.temperatura, { aviso: 60, critico: 70 })
+        const despues = await limites(client, 'fibra')
+        assert.equal(despues.version, 2)
+
+        // inalámbrico: personalizado propio, sin tocar fibra
+        const i = await cuerpoDe(
+            post(client, ruta2, {
+                tecnologia: 'inalambrico',
+                version: 0,
+                perfil: 'personalizado',
+                valores: { rssi: { bien: -60, mal: -70 } },
+            }),
+            200,
+        )
+        assert.deepEqual(i.valores.rssi, { bien: -60, mal: -70 })
+        assert.deepEqual(i.valores.snr, { bien: 25, mal: 15 })
+        const fueraDeTecnologia = await estado(
+            post(client, ruta2, {
+                tecnologia: 'inalambrico',
+                version: 1,
+                perfil: 'personalizado',
+                valores: { rx_onu: { min: -27, max: -8, aviso_margen: 2 } },
+            }),
+            422,
+        )
+        assert.equal(fueraDeTecnologia.body().errors[0].field, 'valores.rx_onu')
+        await db.from('integraciones.limites_senal').whereNotNull('empresa_id').delete()
+    })
+
+    test('inalámbrico: sin fuente de lectura, niveles en null con su aviso y los límites de la empresa', async ({
+        client,
+        assert,
+    }) => {
+        const s = await servicio()
+        await equipo(s.servicioId, { tipo: 'cpe_wireless' })
+        const d = await cuerpoDe(get(client, `/servicios/${s.servicioId}/equipo/inalambrico`), 200)
+        assert.deepInclude(d.senal, {
+            rssi_dbm: null,
+            snr_db: null,
+            ccq_pct: null,
+            ruido_dbm: null,
+            lectura: null,
+            aviso: 'Sin fuente de lectura para esta antena',
+        })
+        assert.deepEqual(d.senal.estados, { rssi: null, snr: null, ccq: null })
+        assert.deepInclude(d.senal.limites, { tecnologia: 'inalambrico', perfil: 'estandar' })
+        // una ONT no es inalámbrica
+        const f = await servicio()
+        await equipo(f.servicioId, { externo: `argos${f.servicioId}`, instanciaId })
+        const no = await estado(get(client, `/servicios/${f.servicioId}/equipo/inalambrico`), 409)
+        assert.equal(no.body().type, 'urn:argosisp:problema:equipo_sin_gestion')
     })
 
     test('migración: los permisos viejos pasan a reaplicar_equipo y cambiar_clave_onu en roles y tokens', async ({

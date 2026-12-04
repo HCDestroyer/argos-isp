@@ -201,6 +201,12 @@ Iris).
   ya no está) y `POST …/equipo/desaprovisionar` (`servicios.desaprovisionar_equipo`: `delete` con motivo).
   Admin y técnico. El comodato no se mueve: la respuesta dice si coincide. `DiagnosticoTr069.senal`: niveles
   guardados de `get_onu_details` y, con `vivo`, los de `get_onu_full_status_info` (uno por minuto).
+- Límites de la señal por empresa y tecnología (`limites_senal.ts`, contrato §10.14): fibra (G.984.2 B+ de
+  fábrica, C+ o personalizado; temperatura y CATV) e inalámbrico (RSSI, SNR, CCQ de uso común).
+  `GET/POST /integraciones/equipos/limites-senal` y `…/restablecer` (`limites_senal.cambiar`,
+  `limites_senal.restablecer`), con `version`, diff y `equipos.config_cambiada` (`sistema: senal`). El
+  diagnóstico trae `senal.estados` y `senal.limites`; `GET /servicios/:id/equipo/inalambrico` (sin fuente
+  de lectura todavía).
 - `tipos_onu.ts` (§10.10): catálogo de tipos de ONU por cuenta (`get_onu_types`, al probar y a pedido),
   capacidades por modelo (CATV, Wi-Fi, TR-069, PPPoE, genérica) y los rechazos `onu_sin_catv` /
   `onu_sin_capacidad` antes de llamar a SmartOLT; lista `GET /integraciones/smartolt/equipos`.

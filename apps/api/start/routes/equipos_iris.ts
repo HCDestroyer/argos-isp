@@ -66,6 +66,10 @@ import ReaplicarEquipo from '#integraciones/equipos/actions/reaplicar_equipo'
 import CambiarClaveOnu from '#integraciones/equipos/actions/cambiar_clave_onu'
 import ReaprovisionarEquipo from '#integraciones/equipos/actions/reaprovisionar_equipo'
 import DesaprovisionarEquipo from '#integraciones/equipos/actions/desaprovisionar_equipo'
+import CambiarLimitesSenal from '#integraciones/equipos/actions/cambiar_limites_senal'
+import RestablecerLimitesSenal from '#integraciones/equipos/actions/restablecer_limites_senal'
+import { limitesDeEmpresa, TECNOLOGIAS_SENAL } from '#integraciones/equipos/limites_senal'
+import { diagnosticoInalambrico } from '#integraciones/equipos/inalambrico'
 import SincronizarTiposOnuSmartOlt from '#integraciones/equipos/actions/sincronizar_tipos_onu_smartolt'
 import { listarEquiposOnu, tiposDeInstancia } from '#integraciones/equipos/tipos_onu'
 import { exigirBajoLimite, claveLimite } from '#core/limite_ventana'
@@ -468,6 +472,89 @@ const RedWifi = definirEsquema(
     }),
 )
 
+const EstadoNivel = nulable(enumerado(['bien', 'aviso', 'mal', 'saturada']))
+const Recepcion = objeto({ min: numero, max: numero, aviso_margen: numero })
+const Umbral = objeto({ bien: numero, mal: numero })
+
+const ValoresLimitesSenal = definirEsquema('ValoresLimitesSenal', {
+    ...objeto(
+        {
+            rx_onu: {
+                ...Recepcion,
+                description:
+                    'Fibra: recepción en la ONU (dBm). Bajo `min` mal; hasta `min + aviso_margen` aviso; sobre `max` saturada',
+            },
+            rx_olt: { ...Recepcion, description: 'Fibra: recepción en la OLT (dBm)' },
+            tx: {
+                ...objeto({ min: numero, max: numero }),
+                description: 'Fibra: transmisión de la ONU (dBm); fuera de rango, aviso',
+            },
+            temperatura: {
+                ...objeto({ aviso: numero, critico: numero }),
+                description: 'Fibra: temperatura de la ONU (°C)',
+            },
+            catv_rx: { ...Recepcion, description: 'Fibra: potencia óptica de CATV (dBm)' },
+            rssi: {
+                ...Umbral,
+                description:
+                    'Inalámbrico: señal del cliente (dBm). Desde `bien` bien; desde `mal` aviso; bajo `mal` mal',
+            },
+            snr: { ...Umbral, description: 'Inalámbrico: relación señal a ruido (dB)' },
+            ccq: { ...Umbral, description: 'Inalámbrico: calidad del enlace (CCQ o equivalente, %)' },
+        },
+        ['rx_onu', 'rx_olt', 'tx', 'temperatura', 'catv_rx', 'rssi', 'snr', 'ccq'],
+    ),
+    description: 'Fibra trae rx_onu, rx_olt, tx, temperatura y catv_rx; inalámbrico, rssi, snr y ccq',
+})
+
+const LimitesSenalEfectivos = definirEsquema(
+    'LimitesSenal',
+    objeto({
+        tecnologia: enumerado(['fibra', 'inalambrico']),
+        perfil: enumerado(['clase_b_plus', 'clase_c_plus', 'estandar', 'personalizado']),
+        origen: {
+            ...enumerado(['empresa', 'global', 'fabrica']),
+            description: 'De dónde vienen: los de la empresa, los globales o los de fábrica',
+        },
+        version: { ...entero, description: '0 = la empresa no tiene los suyos' },
+        valores: ValoresLimitesSenal,
+        actualizado_en: nulable(instante),
+    }),
+)
+
+const LimitesUsados = {
+    ...objeto({
+        tecnologia: enumerado(['fibra', 'inalambrico']),
+        perfil: enumerado(['clase_b_plus', 'clase_c_plus', 'estandar', 'personalizado']),
+        origen: enumerado(['empresa', 'global', 'fabrica']),
+        valores: ValoresLimitesSenal,
+    }),
+    description: 'Los límites con que el servidor evaluó (perfil y de dónde vienen)',
+}
+
+const DiagnosticoInalambrico = definirEsquema(
+    'DiagnosticoInalambrico',
+    objeto({
+        servicio_id: idEsquema,
+        tecnologia: enumerado(['inalambrico']),
+        senal: objeto({
+            rssi_dbm: { ...nulable(numero), description: 'Señal del cliente (dBm)' },
+            snr_db: { ...nulable(numero), description: 'Relación señal a ruido (dB)' },
+            ccq_pct: { ...nulable(numero), description: 'Calidad del enlace (CCQ o equivalente, %)' },
+            ruido_dbm: { ...nulable(numero), description: 'Piso de ruido (dBm): informativo, sin estado' },
+            estados: objeto({ rssi: EstadoNivel, snr: EstadoNivel, ccq: EstadoNivel }),
+            limites: LimitesUsados,
+            lectura: nulable(enumerado(['guardada', 'vivo'])),
+            leido_en: nulable(instante),
+            aviso: { ...nulable(texto), description: 'Hoy siempre «Sin fuente de lectura para esta antena»' },
+        }),
+        problemas: lista(
+            objeto({ codigo: texto, severidad: enumerado(['critico', 'aviso', 'info']), mensaje: texto }),
+        ),
+        leido_en: instante,
+    }),
+)
+
 const DiagnosticoTr069 = definirEsquema(
     'DiagnosticoTr069',
     objeto({
@@ -534,10 +621,18 @@ const DiagnosticoTr069 = definirEsquema(
                         description:
                             'Potencia óptica de CATV que recibe la ONU (dBm, no RF). Solo en vivo y si la OLT lo informa',
                     },
-                    catv_rf_dbmv: {
-                        type: 'null',
-                        description: 'Nivel de RF de CATV (dBmV): SmartOLT no lo da; siempre null',
+                    estados: {
+                        ...objeto({
+                            rx_onu: EstadoNivel,
+                            rx_olt: EstadoNivel,
+                            tx: EstadoNivel,
+                            temperatura: EstadoNivel,
+                            catv_rx: EstadoNivel,
+                        }),
+                        description:
+                            'Cada nivel evaluado por el servidor con los límites de fibra de la empresa (§10.14): `bien`, `aviso`, `mal`, `saturada` (recepción sobre el máximo) o null sin valor. El panel no lleva límites propios',
                     },
+                    limites: LimitesUsados,
                     lectura: enumerado(['guardada', 'vivo']),
                     leido_en: instante,
                     aviso: {
@@ -550,7 +645,7 @@ const DiagnosticoTr069 = definirEsquema(
             description:
                 'Niveles de la ONU (§10.13). Sin `vivo`, los guardados por SmartOLT en `get_onu_details` (rx en la ONU y en la OLT). ' +
                 'Con `vivo=true`, además `get_onu_full_status_info` desde la OLT (tx, temperatura, CATV óptico), uno por servicio y minuto; nunca en sondeo. ' +
-                'Voltaje y RF de CATV: SmartOLT no los da. Null sin ONU',
+                'Voltaje y RF de CATV: SmartOLT no los da (no van en el contrato). Cada nivel trae su `estado` con los límites de fibra de la empresa. Null sin ONU',
         },
         url_smartolt: {
             ...nulable(texto),
@@ -920,6 +1015,92 @@ const rutas: Ruta[] = [
                 ctx.contextoAccion(),
             )
         },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/servicios/:id/equipo/inalambrico',
+        operacion: 'serviciosDiagnosticoInalambrico',
+        resumen: 'Señal del equipo inalámbrico (antena) del servicio',
+        descripcion:
+            'Contrato equipos-olt-acs §10.14. Hoy sin fuente de lectura (el PM elige las marcas): los niveles van en null con ' +
+            '`aviso` «Sin fuente de lectura para esta antena»; los límites de `inalambrico` de la empresa ya vienen. Un servicio sin ' +
+            'equipo inalámbrico: `409 equipo_sin_gestion`. Solo el panel.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.ver_equipo',
+        respuesta: { status: 200, descripcion: 'Diagnóstico inalámbrico', esquema: DiagnosticoInalambrico },
+        handler: async (ctx, { params }) => {
+            soloPanel(ctx)
+            const id = Number(params.id)
+            const empresaId = await exigirServicioIris(ctx, id, false)
+            return diagnosticoInalambrico(id, empresaId)
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/integraciones/equipos/limites-senal',
+        operacion: 'equiposLimitesSenal',
+        resumen: 'Límites de la señal del equipo en la empresa activa, por tecnología, y de dónde vienen',
+        descripcion:
+            'Contrato equipos-olt-acs §10.14. Uno por tecnología (`fibra`, `inalambrico`): los de la empresa, si no los globales y si no ' +
+            'los de fábrica (`origen`). `version` 0 = la empresa no tiene los suyos.',
+        etiqueta: 'integraciones',
+        permiso: 'servicios.ver_equipo',
+        query: v.listarLimitesSenalValidator,
+        respuesta: {
+            status: 200,
+            descripcion: 'Límites efectivos',
+            esquema: objeto({ data: lista(LimitesSenalEfectivos), nextCursor: nulable(texto) }),
+        },
+        handler: async (ctx, { query }) => {
+            const empresaId = exigirEmpresaActivaDelContexto(ctx.contextoAccion())
+            const tecnologias = query.tecnologia ? [query.tecnologia] : TECNOLOGIAS_SENAL
+            const data = []
+            for (const tecnologia of tecnologias) data.push(await limitesDeEmpresa(empresaId, tecnologia))
+            return { data, nextCursor: null }
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/integraciones/equipos/limites-senal',
+        operacion: 'equiposCambiarLimitesSenal',
+        resumen: 'Cambiar los límites de la señal de una tecnología en la empresa activa',
+        descripcion:
+            'Contrato equipos-olt-acs §10.14. Fibra: `clase_b_plus` (de fábrica), `clase_c_plus` o `personalizado`; inalámbrico: ' +
+            '`estandar` o `personalizado`. Con `version` (409 `conflicto_version`); 422 por nivel ajeno a la tecnología, nivel fijo del ' +
+            'perfil o rangos sin sentido. Diff en `audit.cambios` y `equipos.config_cambiada` (`campos: [limites_senal, …]`). Solo admin.',
+        etiqueta: 'integraciones',
+        permiso: 'limites_senal.cambiar',
+        cuerpo: v.cambiarLimitesSenalValidator,
+        idempotente: true,
+        versionada: true,
+        respuesta: { status: 200, descripcion: 'Límites guardados', esquema: LimitesSenalEfectivos },
+        handler: async (ctx, { cuerpo }) =>
+            new CambiarLimitesSenal().execute(
+                {
+                    tecnologia: cuerpo.tecnologia,
+                    version: cuerpo.version,
+                    perfil: cuerpo.perfil,
+                    valores: cuerpo.valores as Record<string, unknown> | undefined,
+                },
+                ctx.contextoAccion(),
+            ),
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/integraciones/equipos/limites-senal/restablecer',
+        operacion: 'equiposRestablecerLimitesSenal',
+        resumen: 'Volver a los límites de fábrica (el estándar) de una tecnología en la empresa activa',
+        descripcion:
+            'Contrato equipos-olt-acs §10.14. Fibra: clase B+ de ITU-T G.984.2 con temperatura y CATV de fábrica; inalámbrico: los ' +
+            'umbrales de uso común. Con `version` (409). Diff y `equipos.config_cambiada`. Solo admin.',
+        etiqueta: 'integraciones',
+        permiso: 'limites_senal.restablecer',
+        cuerpo: v.restablecerLimitesSenalValidator,
+        idempotente: true,
+        versionada: true,
+        respuesta: { status: 200, descripcion: 'Límites de fábrica', esquema: LimitesSenalEfectivos },
+        handler: async (ctx, { cuerpo }) =>
+            new RestablecerLimitesSenal().execute(cuerpo, ctx.contextoAccion()),
     }),
     definirRuta({
         metodo: 'get',

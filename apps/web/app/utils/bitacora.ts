@@ -483,6 +483,8 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'servicios.cambiar_clave_onu': 'Usuario o clave web de la ONU cambiados',
     'servicios.reaprovisionar_equipo': 'ONU aprovisionada otra vez en SmartOLT',
     'servicios.desaprovisionar_equipo': 'ONU quitada de SmartOLT',
+    'limites_senal.cambiar': 'Límites de la señal del equipo cambiados',
+    'limites_senal.restablecer': 'Límites de la señal del equipo restablecidos al estándar',
     'smartolt.detectar_tr069': 'TR-069 de SmartOLT detectado en la cuenta',
     'smartolt.sincronizar_tipos_onu': 'Tipos de ONU leídos de SmartOLT',
     'servicios.reenviar_bienvenida': 'Bienvenida reenviada',

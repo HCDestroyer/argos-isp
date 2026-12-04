@@ -2047,7 +2047,8 @@ export interface CatalogoEventos {
      * consumidores obligatorios (las capacidades se calculan en cada lectura); no va a Iris.
      */
     'equipos.config_cambiada': {
-        sistema: 'smartolt' | 'acs'
+        /** `senal`: los límites de los niveles ópticos de la empresa (§10.14) */
+        sistema: 'smartolt' | 'acs' | 'senal'
         /** null = instancia compartida */
         empresa_id: number | null
         /** null en `acs` */
@@ -2061,9 +2062,12 @@ export interface CatalogoEventos {
             | 'olts_sincronizadas'
             | 'olt_vinculada'
             | 'tr069_detectada'
+            | 'limites_senal'
         campos: string[]
-        /** operativa (encendida y probada) después del cambio */
+        /** operativa (encendida y probada) después del cambio; en `senal` siempre true */
         operativa: boolean
+        /** solo con `sistema: senal`: la tecnología cuyos límites cambiaron */
+        tecnologia?: 'fibra' | 'inalambrico'
     }
     /**
      * Se hizo una acción sobre el equipo del cliente desde el panel (`contratos/equipos-olt-acs.md` §10.5):
