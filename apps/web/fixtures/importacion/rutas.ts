@@ -107,13 +107,13 @@ function avanzar(corrida: Corrida): void {
             corrida.resultado = resultado(corrida.aceptar_claves_nuevas, Boolean(corrida.saldos_a_favor))
         }
         corrida.terminada_en = ahora()
-        corrida.hechos = null
-        corrida.total = null
+        corrida.fase_hechos = null
+        corrida.fase_total = null
         return
     }
     corrida.fase = siguiente
-    corrida.total = TOTALES[siguiente] ?? null
-    corrida.hechos = corrida.total === null ? null : Math.round(corrida.total / 3)
+    corrida.fase_total = TOTALES[siguiente] ?? null
+    corrida.fase_hechos = corrida.fase_total === null ? null : Math.round(corrida.fase_total / 3)
     corrida.avance_en = ahora()
 }
 
@@ -209,8 +209,8 @@ export const rutasImportacion: RutasFixture = {
             estado: 'en_cola',
             fase: null,
             fase_detalle: null,
-            hechos: null,
-            total: null,
+            fase_hechos: null,
+            fase_total: null,
             avance_en: null,
             error: null,
             creada_por: 1,

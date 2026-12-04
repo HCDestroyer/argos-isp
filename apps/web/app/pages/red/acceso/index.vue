@@ -123,6 +123,10 @@ function reemplazar(punto: PuntoAcceso) {
     const existe = puntos.value.some(p => p.id === punto.id)
     puntos.value = existe ? puntos.value.map(p => (p.id === punto.id ? punto : p)) : [...puntos.value, punto]
     elegidoId.value = punto.id
+    // La clave se anota desde el formulario abierto: su versión sigue a la nueva.
+    if (editando.value?.id === punto.id) {
+        editando.value = punto
+    }
 }
 
 async function alCambiar(punto: PuntoAcceso | null) {

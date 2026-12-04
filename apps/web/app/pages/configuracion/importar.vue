@@ -283,7 +283,7 @@ function seguirImportacionIsla(inicial: CorridaImportacion) {
     seguirProcesoIsla<CorridaImportacion>({
         texto: `${textoIslaImportar(inicial)} ·`,
         leer: () => useImportacion().corrida(inicial.id),
-        avance: c => ({ hechos: c.hechos ?? 0, total: c.total ?? 0, terminado: !enCurso(c) }),
+        avance: c => ({ hechos: c.fase_hechos ?? 0, total: c.fase_total ?? 0, terminado: !enCurso(c) }),
         resultado: c => (c.estado === 'terminada'
             ? `Listo · ${formatearEntero(c.resultado ? serviciosQueEntran(c.resultado) : 0)} servicios importados · ${formatearEntero(c.resultado?.claves_nuevas.length ?? 0)} claves nuevas`
             : `Se detuvo: ${c.error?.mensaje ?? 'no se pudo terminar'} · nada se guardó`),
@@ -811,10 +811,10 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
                         />
                         <template v-else>
                             <p class="text-sm text-muted">
-                                {{ corrida ? `${tituloFase(corrida.fase)}${corrida.total !== null && corrida.hechos !== null ? ` · ${formatearEntero(corrida.hechos)} de ${formatearEntero(corrida.total)}` : ''}${corrida.fase_detalle ? ` · ${corrida.fase_detalle}` : ''}` : 'Empezando la vista previa…' }}
+                                {{ corrida ? `${tituloFase(corrida.fase)}${corrida.fase_total !== null && corrida.fase_hechos !== null ? ` · ${formatearEntero(corrida.fase_hechos)} de ${formatearEntero(corrida.fase_total)}` : ''}${corrida.fase_detalle ? ` · ${corrida.fase_detalle}` : ''}` : 'Empezando la vista previa…' }}
                             </p>
                             <UProgress
-                                :model-value="corrida?.total ? Math.round(((corrida.hechos ?? 0) / corrida.total) * 100) : null"
+                                :model-value="corrida?.fase_total ? Math.round(((corrida.fase_hechos ?? 0) / corrida.fase_total) * 100) : null"
                                 size="sm"
                             />
                         </template>

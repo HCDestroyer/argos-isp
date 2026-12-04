@@ -87,7 +87,17 @@ export function usePuntosAcceso() {
         return resolver(api.POST('/api/v1/puntos-acceso/movimientos/{id}/reintentar', { params: { path: { id } } }))
     }
 
-    return { listar, ver, historial, movimientos, destinos, crearAntena, editarAntena, desactivarAntena, activarAntena, eliminarAntena, moverRouter, movimiento, reintentarMovimiento }
+    /** `POST /puntos-acceso/:id/fijar-clave` (`puntos_acceso.fijar_clave`): la guarda cifrada o la borra (null). */
+    function fijarClave(id: number, version: number, clave: string | null): Promise<Resultado<PuntoAcceso>> {
+        return resolver(api.POST('/api/v1/puntos-acceso/{id}/fijar-clave', { params: { path: { id } }, body: { version, clave } }))
+    }
+
+    /** `POST /puntos-acceso/:id/ver-clave` (`puntos_acceso.ver_clave`): la clave en claro; cada lectura queda auditada. */
+    function verClave(id: number): Promise<Resultado<Schema<'ClavePuntoAcceso'>>> {
+        return resolver(api.POST('/api/v1/puntos-acceso/{id}/ver-clave', { params: { path: { id } } }))
+    }
+
+    return { fijarClave, verClave, listar, ver, historial, movimientos, destinos, crearAntena, editarAntena, desactivarAntena, activarAntena, eliminarAntena, moverRouter, movimiento, reintentarMovimiento }
 }
 
 /**

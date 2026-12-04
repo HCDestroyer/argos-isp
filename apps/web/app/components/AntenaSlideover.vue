@@ -30,6 +30,25 @@ const estado = reactive<EntradaAntena>(estadoAntena(null))
 const base = ref<EntradaAntena | null>(null)
 const enviando = ref(false)
 const problema = ref<Problem | null>(null)
+const claveAbierta = ref(false)
+
+async function leerClave(): Promise<Resultado<string | null>> {
+    if (!props.punto) {
+        return { ok: true, data: null }
+    }
+    const r = await usePuntosAcceso().verClave(props.punto.id)
+    return r.ok ? { ok: true, data: r.data.clave } : r
+}
+async function guardarClave(_usuario: string | null, clave: string) {
+    if (!props.punto) {
+        return { ok: true as const, data: null }
+    }
+    const r = await usePuntosAcceso().fijarClave(props.punto.id, props.punto.version, clave)
+    if (r.ok) {
+        emit('guardado', r.data)
+    }
+    return r
+}
 
 /* Catálogos: routers (para elegir al crear), redes del router y zonas. */
 const routers = shallowRef<RouterNas[]>([])
@@ -322,6 +341,46 @@ async function enviar(evento: FormSubmitEvent<SalidaAntena>) {
                             />
                         </UFormField>
                         <UFormField
+                            label="Puerto de gestión"
+                            name="puerto_gestion"
+                        >
+                            <UInput
+                                v-model="estado.puerto_gestion"
+                                inputmode="numeric"
+                                class="w-full"
+                                data-prueba="antena-puerto-gestion"
+                            />
+                        </UFormField>
+                        <UFormField
+                            label="Usuario de gestión"
+                            name="usuario_gestion"
+                        >
+                            <UInput
+                                v-model="estado.usuario_gestion"
+                                autocomplete="off"
+                                class="w-full"
+                                data-prueba="antena-usuario-gestion"
+                            />
+                        </UFormField>
+                    </div>
+                    <!-- La clave de gestión: el mismo patrón que los equipos del cliente (PM, 4 dic 2026). -->
+                    <div
+                        v-if="punto?.antena"
+                        class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-(--ax-panel) px-3 py-2"
+                        data-prueba="antena-clave"
+                    >
+                        <span class="text-sm text-muted">Clave de gestión</span>
+                        <ClaveGuardada
+                            :tiene-clave="punto.antena.tiene_clave"
+                            :puede-ver="puede('puntos_acceso.ver_clave')"
+                            :puede-cambiar="puede('puntos_acceso.fijar_clave')"
+                            :que="`la antena ${punto.etiqueta}`"
+                            :leer="leerClave"
+                            @cambiar="claveAbierta = true"
+                        />
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <UFormField
                             label="Frecuencia (MHz)"
                             name="frecuencia_mhz"
                         >
@@ -516,4 +575,14 @@ async function enviar(evento: FormSubmitEvent<SalidaAntena>) {
             />
         </template>
     </USlideover>
+    <EquipoClaveModal
+        v-if="punto && puede('puntos_acceso.fijar_clave')"
+        v-model:open="claveAbierta"
+        :titulo="`Cambiar la clave de ${punto.etiqueta}`"
+        :resumen="[{ etiqueta: 'Antena', valor: punto.etiqueta }, { etiqueta: 'Usuario', valor: punto.antena?.usuario_gestion ?? 'sin usuario' }]"
+        :usuario-inicial="punto.antena?.usuario_gestion ?? null"
+        :con-usuario="false"
+        :guardar="guardarClave"
+        @hecho="useToast().add({ title: 'Clave anotada', description: 'Quedó en la bitácora sin el valor.', icon: 'i-lucide-check', color: 'success' })"
+    />
 </template>

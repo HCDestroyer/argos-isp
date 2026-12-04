@@ -63,6 +63,7 @@ import { rutasPortalCorte } from './portalCorte/rutas'
 import { rutasOperacionPm } from './operacionPm/rutas'
 import { rutasEquiposTr069 } from './equiposTr069/rutas'
 import { rutasLimitesSenal } from './limitesSenal/rutas'
+import { rutasEquiposCliente } from './equiposCliente/rutas'
 import { rutasImportacion } from './importacion/rutas'
 import { rutasSmartoltTraer } from './smartoltTraer/rutas'
 import { rutasPromocionesVelocidad } from './promociones/rutas'
@@ -625,6 +626,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasOperacionPm,
     ...rutasEquiposTr069,
     ...rutasLimitesSenal,
+    ...rutasEquiposCliente,
     ...rutasImportacion,
     ...rutasPromocionesVelocidad,
 })

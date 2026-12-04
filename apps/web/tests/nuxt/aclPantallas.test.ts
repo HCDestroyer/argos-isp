@@ -210,6 +210,10 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'EquipoReaprovisionarModal.vue': { permisos: ['servicios.reaprovisionar_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'] },
     'EquipoAprovisionarSlideover.vue': { permisos: ['servicios.aprovisionar'], desde: ['components/ServicioEquipoTarjeta.vue'] },
     'EquipoConectadosSlideover.vue': { permisos: ['servicios.ver_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'], exentos: { 'components/ServicioEquipoTarjeta.vue': ['servicios.ver_equipo'] } },
+    // Equipos en casa del cliente (Pend1203EquiposCliente, §10.15): la tarjeta monta la sección con `equipos_cliente.ver`
+    // y la sección, el panel lateral con el permiso de agregar o de editar.
+    'EquiposClienteSeccion.vue': { permisos: ['equipos_cliente.ver'], desde: ['components/ServicioEquipoTarjeta.vue'] },
+    'EquipoClienteSlideover.vue': { permisos: ['equipos_cliente.agregar', 'equipos_cliente.editar'], desde: ['components/EquiposClienteSeccion.vue'] },
     'ClienteEstadoCuenta.vue': { permisos: ['clientes.estado_cuenta'], desde: ['pages/clientes/[id]/index.vue'] },
     'ClienteResponsablePago.vue': { permisos: ['clientes.ver'], desde: ['pages/clientes/[id]/index.vue'] },
     // Rediseño (decisión 13): la revisión en una sola vista se abre desde la cola y desde la pantalla del comprobante.

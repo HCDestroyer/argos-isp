@@ -29,6 +29,24 @@ const a = computed(() => props.punto.antena)
 const soloLectura = computed(() => props.punto.solo_lectura)
 
 const historialAbierto = ref(false)
+const claveAbierta = ref(false)
+
+async function leerClave(): Promise<Resultado<string | null>> {
+    const r = await usePuntosAcceso().verClave(props.punto.id)
+    return r.ok ? { ok: true, data: r.data.clave } : r
+}
+let actualizado: PuntoAcceso | null = null
+async function guardarClave(_usuario: string | null, clave: string) {
+    const r = await usePuntosAcceso().fijarClave(props.punto.id, props.punto.version, clave)
+    actualizado = r.ok ? r.data : null
+    return r
+}
+function alGuardarClave() {
+    useToast().add({ title: 'Clave anotada', description: 'Quedó en la bitácora sin el valor.', icon: 'i-lucide-check', color: 'success' })
+    if (actualizado) {
+        emit('cambiado', actualizado)
+    }
+}
 const desactivarAbierto = ref(false)
 const eliminarAbierto = ref(false)
 
@@ -215,11 +233,40 @@ const libres = computed(() => props.punto.ocupacion ? `${textoOcupacion(props.pu
                 etiqueta="Marca y modelo"
                 :valor="[a.marca, a.modelo].filter(Boolean).join(' ') || '—'"
             />
+            <DatoPar etiqueta="IP de gestión">
+                <span class="inline-flex items-center gap-1.5">
+                    <b class="font-mono text-[0.8rem]">{{ textoGestion(a.ip_gestion, a.puerto_gestion) }}</b>
+                    <UButton
+                        v-if="urlGestion(a.ip_gestion, a.puerto_gestion)"
+                        label="Abrir"
+                        icon="i-lucide-external-link"
+                        variant="link"
+                        size="xs"
+                        class="px-0"
+                        :to="urlGestion(a.ip_gestion, a.puerto_gestion) ?? undefined"
+                        target="_blank"
+                    />
+                </span>
+            </DatoPar>
             <DatoPar
-                etiqueta="IP de gestión"
-                :valor="a.ip_gestion ?? '—'"
+                etiqueta="Usuario"
+                :valor="a.usuario_gestion ?? '—'"
                 mono
             />
+            <!-- Clave de gestión (PM, 4 dic 2026): el mismo patrón que los equipos del cliente. -->
+            <DatoPar
+                etiqueta="Clave"
+                data-prueba="detalle-clave"
+            >
+                <ClaveGuardada
+                    :tiene-clave="a.tiene_clave"
+                    :puede-ver="puede('puntos_acceso.ver_clave')"
+                    :puede-cambiar="puede('puntos_acceso.fijar_clave') && !soloLectura"
+                    :que="`la antena ${punto.etiqueta}`"
+                    :leer="leerClave"
+                    @cambiar="claveAbierta = true"
+                />
+            </DatoPar>
             <DatoPar
                 etiqueta="Frecuencia"
                 :valor="frecuencia || '—'"
@@ -367,6 +414,16 @@ const libres = computed(() => props.punto.ocupacion ? `${textoOcupacion(props.pu
             </template>
         </USlideover>
 
+        <EquipoClaveModal
+            v-if="esAntena && puede('puntos_acceso.fijar_clave')"
+            v-model:open="claveAbierta"
+            :titulo="`Cambiar la clave de ${punto.etiqueta}`"
+            :resumen="[{ etiqueta: 'Antena', valor: punto.etiqueta }, { etiqueta: 'Usuario', valor: a?.usuario_gestion ?? 'sin usuario (se edita en «Editar»)' }]"
+            :usuario-inicial="a?.usuario_gestion ?? null"
+            :con-usuario="false"
+            :guardar="guardarClave"
+            @hecho="alGuardarClave"
+        />
         <ConfirmacionModal
             v-if="puede('antenas.desactivar') || puede('antenas.activar')"
             v-model:open="desactivarAbierto"

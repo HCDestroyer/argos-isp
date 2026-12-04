@@ -50,7 +50,7 @@ function comunes(id: number, routerId: number | null) {
     }
 }
 
-function vistaAntena(fila: FilaAntena): Punto {
+export function vistaAntena(fila: FilaAntena): Punto {
     return {
         ...fila,
         etiqueta: fila.nombre ?? '',
@@ -148,6 +148,9 @@ function datosAntena(cuerpo: Record<string, unknown>, anterior: FilaAntena['ante
         ssid: texto('ssid', anterior?.ssid ?? null),
         coordenadas: texto('coordenadas', anterior?.coordenadas ?? null),
         azimut_grados: numero('azimut_grados', anterior?.azimut_grados ?? null),
+        puerto_gestion: numero('puerto_gestion', anterior?.puerto_gestion ?? null),
+        usuario_gestion: texto('usuario_gestion', anterior?.usuario_gestion ?? null),
+        tiene_clave: anterior?.tiene_clave ?? false,
         altura_m: numero('altura_m', anterior?.altura_m ?? null),
     }
 }

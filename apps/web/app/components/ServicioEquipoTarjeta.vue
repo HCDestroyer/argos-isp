@@ -87,6 +87,8 @@ const leidoDiagnostico = computed(() => {
 const comodato = computed(() => props.equipos?.find(e => e.estado === 'en_comodato') ?? props.equipos?.find(e => e.estado === 'por_recuperar') ?? null)
 onMounted(() => cargar())
 
+/** Inalámbrico: con antena del cliente o un CPE inalámbrico; si no, fibra. */
+const tecnologiaEquipos = computed<'inalambrico' | 'fibra'>(() => (antena.value || equipo.value?.tipo === 'cpe_wireless' ? 'inalambrico' : 'fibra'))
 const sinGestion = computed(() => problema.value !== null && codigoProblema(problema.value) === 'equipo_sin_gestion')
 const equipo = computed(() => gestion.value?.equipo ?? null)
 const generica = computed(() => diag.value?.onu?.generica === true)
@@ -428,12 +430,20 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
                 -->
                 <div
                     v-if="sinGestion && antena"
-                    class="max-w-xl min-w-0"
+                    class="flex min-w-0 flex-col"
                     data-prueba="equipo-antena"
                 >
+                    <EquiposClienteSeccion
+                        v-if="puede('equipos_cliente.ver')"
+                        :servicio-id="servicioId"
+                        :codigo="codigo"
+                        :cliente="cliente"
+                        tecnologia="inalambrico"
+                        :comodatos="equipos"
+                    />
                     <EquipoSenalSeccion
                         tecnologia="inalambrico"
-                        class="border-b-0"
+                        class="max-w-xl"
                         :data-lectura="antena.senal.lectura ?? 'sin_dato'"
                         :niveles="nivelesAntena(antena.senal)"
                         :leido="antena.senal.lectura && antena.senal.leido_en ? leidoSenal({ lectura: antena.senal.lectura, leido_en: antena.senal.leido_en }) : 'Sin lectura'"
@@ -772,6 +782,16 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
                         </div>
                     </div>
                 </div>
+
+                <!-- Equipos en casa del cliente y sus claves (pendiente de aprobación, 4 dic 2026). -->
+                <EquiposClienteSeccion
+                    v-if="puede('equipos_cliente.ver') && !(sinGestion && antena)"
+                    :servicio-id="servicioId"
+                    :codigo="codigo"
+                    :cliente="cliente"
+                    :tecnologia="tecnologiaEquipos"
+                    :comodatos="equipos"
+                />
             </template>
             <ServicioEquipoConfiguracion
                 v-else

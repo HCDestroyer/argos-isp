@@ -292,3 +292,52 @@ test('Límites de señal: B+ de fábrica, «Personalizado» con 422 en el campo,
     }
     await capturar(page, 'equipo-antena')
 })
+
+test('Equipos del cliente: antena y router con la clave oculta, «Ver» 30 s auditado, cambiar clave y editar; fibra con ONU y router propio; antena de la torre', async ({ page }) => {
+    await page.goto('/servicios/7?pestana=equipo')
+    const seccion = page.locator('[data-prueba="equipos-cliente"]')
+    const antena = seccion.locator('[data-equipo="antena_cliente"]')
+    await expect(antena).toContainText('Antena del cliente', { timeout: 30_000 })
+    await expect(antena).toContainText('Ubiquiti LiteBeam 5AC Gen2')
+    await expect(antena).toContainText('192.168.1.20')
+    await expect(antena).not.toContainText('Lv9#kq2Tz')
+    await expect(seccion.locator('[data-equipo="router_cliente"]')).toContainText('Router del cliente')
+
+    await antena.locator('[data-prueba="clave-ver"]').click()
+    await expect(antena.locator('[data-prueba="clave-valor"]')).toHaveText('Lv9#kq2Tz')
+    await expect(antena).toContainText(/Se oculta en \d+ s/)
+    await expect(page.getByText('Quedó registrado en la bitácora').first()).toBeVisible()
+    await capturar(page, 'equipos-cliente-clave')
+
+    // Cambiar la clave del router: diálogo de 2 campos.
+    const router = seccion.locator('[data-equipo="router_cliente"]')
+    await router.locator('[data-prueba="clave-cambiar"]').click()
+    const form = page.locator('[data-prueba="form-clave-equipo"]')
+    await form.locator('[data-prueba="clave-equipo-clave"]').fill('nueva-clave-2026')
+    await page.locator('[data-prueba="clave-equipo-guardar"]').click()
+    await expect(form).toBeHidden()
+    await expect(page.getByText('Clave anotada', { exact: true }).first()).toBeVisible()
+
+    // Editar en panel lateral.
+    await antena.locator('[data-prueba="equipo-cliente-editar"]').click()
+    const lateral = page.locator('[data-prueba="form-equipo-cliente"]')
+    await lateral.locator('[data-prueba="equipo-cliente-ip"]').fill('192.168.1.21')
+    await page.locator('[data-prueba="equipo-cliente-guardar"]').click()
+    await expect(lateral).toBeHidden()
+    await expect(antena).toContainText('192.168.1.21')
+
+    // Fibra: la ONU en comodato y el router propio sin clave anotada.
+    await navegar(page, '/servicios/1?pestana=equipo')
+    const fibra = page.locator('[data-prueba="equipos-cliente"]')
+    await expect(fibra.locator('[data-equipo="onu"]')).toContainText('ONU')
+    await expect(fibra.locator('[data-equipo="router_cliente"]')).toContainText('Router propio del cliente')
+    await expect(fibra.locator('[data-equipo="router_cliente"]')).toContainText('Sin clave anotada')
+
+    // La antena de la torre: el mismo patrón en su detalle.
+    await navegar(page, '/red/acceso')
+    const lista = page.locator(escritorio() ? '[data-prueba="tabla-puntos"]' : '[data-prueba="lista-puntos-movil"]')
+    await lista.locator('[data-punto="101"]').first().click()
+    const clave = page.locator('[data-prueba="detalle-punto"] [data-prueba="detalle-clave"]')
+    await clave.locator('[data-prueba="clave-ver"]').click()
+    await expect(clave.locator('[data-prueba="clave-valor"]')).toHaveText('Torre#Norte5G')
+})

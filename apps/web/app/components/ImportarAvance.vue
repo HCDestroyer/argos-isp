@@ -12,7 +12,7 @@ const props = defineProps<{
 const emit = defineEmits<{ reintentar: [] }>()
 
 const fallida = computed(() => props.corrida.estado === 'fallida')
-const porcentaje = computed(() => (props.corrida.total ? Math.round(((props.corrida.hechos ?? 0) / props.corrida.total) * 100) : null))
+const porcentaje = computed(() => (props.corrida.fase_total ? Math.round(((props.corrida.fase_hechos ?? 0) / props.corrida.fase_total) * 100) : null))
 </script>
 
 <template>
@@ -72,7 +72,7 @@ const porcentaje = computed(() => (props.corrida.total ? Math.round(((props.corr
                         <span class="font-semibold text-highlighted">{{ f.titulo }}</span>
                         <span class="truncate text-xs text-muted">
                             <template v-if="estadoFase(corrida, f.fase) === 'actual'">
-                                {{ corrida.total !== null && corrida.hechos !== null ? `${formatearEntero(corrida.hechos)} de ${formatearEntero(corrida.total)}` : (corrida.fase_detalle ?? 'En curso') }}{{ corrida.fase_detalle && corrida.total !== null ? ` · ${corrida.fase_detalle}` : '' }}
+                                {{ corrida.fase_total !== null && corrida.fase_hechos !== null ? `${formatearEntero(corrida.fase_hechos)} de ${formatearEntero(corrida.fase_total)}` : (corrida.fase_detalle ?? 'En curso') }}{{ corrida.fase_detalle && corrida.fase_total !== null ? ` · ${corrida.fase_detalle}` : '' }}
                             </template>
                             <template v-else>{{ estadoFase(corrida, f.fase) === 'hecha' ? 'Hecha' : 'En espera' }}</template>
                         </span>
