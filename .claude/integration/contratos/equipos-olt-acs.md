@@ -601,6 +601,51 @@ Respuestas: `ReaprovisionarEquipo { accion, modo, serie, serie_anterior, mensaje
 | `get_onu_signal` | lo mismo, fresco: `onu_signal`, `onu_signal_1490`, `onu_signal_1310`, `onu_signal_value` | no lo usa en el diagnóstico (daría lo mismo que el anterior) |
 | `get_onu_full_status_info` | **texto** de la consola de la OLT (~5 s, en vivo). El único ejemplo (Huawei) trae `Rx optical power(dBm)`, `Tx optical power(dBm)`, `Temperature(C)`, `OLT Rx ONT optical power(dBm)` y `CATV Rx optical power(dBm)` (potencia **óptica** de CATV), además de MAC, IP y WAN | solo con `vivo=true` («Leer ahora»), uno por servicio y minuto; nunca en sondeo |
 
-**No existen** en la API para una ONU: voltaje, corriente de polarización y nivel de RF de CATV (dBmV); el voltaje y la temperatura de la especificación son de la OLT (`get_olt_uptime_and_env_temperature`). Por eso `catv_rf_dbmv` es siempre null. **Sin confirmar:** el texto de otras marcas (ZTE, etc.): Argos lee solo las etiquetas del ejemplo y deja en null lo que no reconoce. Nunca devuelve el texto crudo.
+**No existen** en la API para una ONU: voltaje, corriente de polarización y nivel de RF de CATV (dBmV); el voltaje y la temperatura de la especificación son de la OLT (`get_olt_uptime_and_env_temperature`). Por eso el contrato **no** tiene un campo de RF de CATV (se quitó `catv_rf_dbmv` el 4 dic: el cliente tipado lo perdía y SmartOLT nunca lo da). **Sin confirmar:** el texto de otras marcas (ZTE, etc.): Argos lee solo las etiquetas del ejemplo y deja en null lo que no reconoce. Nunca devuelve el texto crudo.
 
-`senal { calidad, rx_onu_dbm, rx_olt_dbm, tx_dbm, temperatura_c, catv_rx_dbm, catv_rf_dbmv (null), lectura: guardada | vivo, leido_en, aviso }`; null sin ONU en SmartOLT. Los usuarios conectados siguen en `GET /servicios/:id/equipo/hosts`.
+`senal { calidad, rx_onu_dbm, rx_olt_dbm, tx_dbm, temperatura_c, catv_rx_dbm, estados, limites, lectura: guardada | vivo, leido_en, aviso }` (`estados` y `limites`: §10.14); null sin ONU en SmartOLT. Los usuarios conectados siguen en `GET /servicios/:id/equipo/hosts`.
+
+
+### 10.14 Límites de la señal por empresa y tecnología (PM, 4 dic 2026)
+
+PM: «los limites pueden ser configurables, ademas como base es segun el estandar» y «en antenas es otro estándar». Los límites son **por empresa y por tecnología** (CLAUDE.md §14) y los aplica **el servidor**: el diagnóstico, los problemas y cualquier alerta usan el mismo cálculo; el panel no lleva límites propios.
+
+**Tabla** `integraciones.limites_senal`: `empresa_id` (null = los de fábrica globales, sembrados por la migración `1796347600817`), `tecnologia` (`fibra` \| `inalambrico`), `perfil`, `valores` (jsonb), `version`. Efectivos = los de la empresa → los globales → los de fábrica del código (`origen`: `empresa` \| `global` \| `fabrica`).
+
+**Tecnología del servicio:** puerto PON → `fibra`; antena → `inalambrico`. Mientras no esté el catálogo de antenas de A1 (`contratos/antenas.md`), Argos la deduce del equipo: `ont` → fibra, `cpe_wireless` → inalámbrico (`tecnologiaDelServicio`). Cuando llegue, se elige por el punto de acceso.
+
+**Fibra** (perfiles `clase_b_plus` de fábrica, `clase_c_plus`, `personalizado`). Recepción: bajo `min` es `mal`, entre `min` y `min + aviso_margen` es `aviso`, sobre `max` es `saturada`; transmisión fuera de `min`..`max` es `aviso`; temperatura desde `aviso` es `aviso` y desde `critico` es `mal`.
+
+| Nivel | B+ (fábrica) | C+ | Fuente |
+| --- | --- | --- | --- |
+| Recepción en la ONU (1490 nm) | −27 a −8 dBm, aviso 2 dB | −30 a −8 dBm, aviso 2 dB | ITU-T G.984.2 (B+: Enmienda 1; C+: Enmienda 2): sensibilidad mínima y sobrecarga del receptor de la ONU |
+| Recepción en la OLT (1310 nm) | −28 a −8 dBm, aviso 2 dB | −32 a −12 dBm, aviso 2 dB | ídem, receptor de la OLT |
+| Transmisión de la ONU (1310 nm) | +0.5 a +5 dBm | +0.5 a +5 dBm | ídem, potencia media lanzada de la ONU |
+| Temperatura de la ONU | aviso 60, crítico 70 °C | igual | **No** es de G.984.2: tablero aprobado por el PM (rango de operación habitual de las ONU) |
+| CATV óptico (1550 nm) | −10 a +2 dBm, aviso 2 dB (bien desde −8) | igual | **No** es de G.984.2: tablero aprobado por el PM (receptor de un overlay CATV) |
+
+El margen de aviso de 2 dB es de Argos (no del estándar). Con un perfil de clase solo se editan temperatura y CATV; con `personalizado`, todo.
+
+**Inalámbrico** (perfiles `estandar` de fábrica, `personalizado`). Más es mejor: desde `bien` es `bien`, entre `mal` y `bien` es `aviso`, bajo `mal` es `mal`.
+
+| Nivel | Fábrica | Fuente |
+| --- | --- | --- |
+| Señal del cliente (RSSI) | bien ≥ −65 dBm, aviso −65 a −75, mal < −75 | Sin estándar formal para punto a multipunto: umbrales de uso común en las guías de alineación de los fabricantes (Ubiquiti airMAX, MikroTik Wireless) |
+| SNR | bien ≥ 25 dB, aviso 15 a 25, mal < 15 | ídem |
+| Calidad del enlace (CCQ o equivalente) | bien ≥ 80 %, aviso 60 a 80, mal < 60 | ídem |
+| Piso de ruido | informativo, sin estado | — |
+
+**API** (empresa activa):
+
+| Ruta | Permiso | Qué hace |
+| --- | --- | --- |
+| `GET /integraciones/equipos/limites-senal?tecnologia=` | `servicios.ver_equipo` | `{ data: LimitesSenal[] }`, uno por tecnología: `tecnologia`, `perfil`, `origen`, `version` (0 = la empresa no tiene los suyos), `valores`, `actualizado_en` |
+| `POST /integraciones/equipos/limites-senal` | `limites_senal.cambiar` (admin) | `{ tecnologia, version, perfil, valores? }`. 409 `conflicto_version`; 422 por perfil de otra tecnología, nivel ajeno, nivel fijo del perfil o rangos sin sentido |
+| `POST /integraciones/equipos/limites-senal/restablecer` | `limites_senal.restablecer` (admin) | `{ tecnologia, version }`: vuelve a los de fábrica |
+
+Las dos escrituras dejan el diff por campo en `audit.cambios` (`entidad_tipo: limites_senal`) y emiten `equipos.config_cambiada` con `sistema: senal`, `accion: limites_senal`, `instancia_id: null`, `campos: ['limites_senal', …niveles que cambiaron]` y `tecnologia`.
+
+**Diagnóstico:**
+
+- Fibra (`GET /servicios/:id/equipo/tr069`): `senal.estados { rx_onu, rx_olt, tx, temperatura, catv_rx }` (`bien` \| `aviso` \| `mal` \| `saturada` \| null sin valor) y `senal.limites { tecnologia, perfil, origen, valores }`. Problemas: con algún nivel de recepción en dBm, por los límites (`senal_critica`, `senal_baja`, `senal_saturada`, y en vivo `tx_fuera_de_rango`, `temperatura_alta`/`temperatura_critica`, `catv_baja`/`catv_alta`); sin dBm, por la calidad de SmartOLT (`Critical`/`Warning`).
+- Inalámbrico (`GET /servicios/:id/equipo/inalambrico`, `DiagnosticoInalambrico`): **sin fuente de lectura todavía** (el PM elige las marcas). `senal { rssi_dbm, snr_db, ccq_pct, ruido_dbm, estados { rssi, snr, ccq }, limites, lectura, leido_en, aviso }` con los niveles en null y `aviso: «Sin fuente de lectura para esta antena»`. Un servicio sin equipo inalámbrico: `409 equipo_sin_gestion`.

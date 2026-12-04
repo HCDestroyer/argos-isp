@@ -38699,6 +38699,523 @@
         "x-implementado": true
       }
     },
+    "/api/v1/integraciones/equipos/limites-senal": {
+      "get": {
+        "operationId": "equiposLimitesSenal",
+        "summary": "Límites de la señal del equipo en la empresa activa, por tecnología, y de dónde vienen",
+        "description": "Contrato equipos-olt-acs §10.14. Uno por tecnología (`fibra`, `inalambrico`): los de la empresa, si no los globales y si no los de fábrica (`origen`). `version` 0 = la empresa no tiene los suyos.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tecnologia",
+            "in": "query",
+            "required": false,
+            "description": "Solo esta tecnología",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fibra",
+                "inalambrico"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Límites efectivos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LimitesSenal"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.ver_equipo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.ver_equipo",
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "equiposCambiarLimitesSenal",
+        "summary": "Cambiar los límites de la señal de una tecnología en la empresa activa",
+        "description": "Contrato equipos-olt-acs §10.14. Fibra: `clase_b_plus` (de fábrica), `clase_c_plus` o `personalizado`; inalámbrico: `estandar` o `personalizado`. Con `version` (409 `conflicto_version`); 422 por nivel ajeno a la tecnología, nivel fijo del perfil o rangos sin sentido. Diff en `audit.cambios` y `equipos.config_cambiada` (`campos: [limites_senal, …]`). Solo admin.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tecnologia": {
+                    "type": "string",
+                    "enum": [
+                      "fibra",
+                      "inalambrico"
+                    ]
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "La versión leída (0 si la empresa usa los globales o los de fábrica): 409 si cambió"
+                  },
+                  "perfil": {
+                    "type": "string",
+                    "enum": [
+                      "clase_b_plus",
+                      "clase_c_plus",
+                      "estandar",
+                      "personalizado"
+                    ],
+                    "description": "Fibra: clase_b_plus (de fábrica), clase_c_plus o personalizado. Inalámbrico: estandar (de fábrica) o personalizado"
+                  },
+                  "valores": {
+                    "type": "object",
+                    "properties": {
+                      "rx_onu": {
+                        "type": "object",
+                        "properties": {
+                          "min": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                          },
+                          "max": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                          },
+                          "aviso_margen": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 20
+                          }
+                        },
+                        "required": [
+                          "min",
+                          "max",
+                          "aviso_margen"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "rx_olt": {
+                        "type": "object",
+                        "properties": {
+                          "min": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                          },
+                          "max": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                          },
+                          "aviso_margen": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 20
+                          }
+                        },
+                        "required": [
+                          "min",
+                          "max",
+                          "aviso_margen"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "tx": {
+                        "type": "object",
+                        "properties": {
+                          "min": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                          },
+                          "max": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                          }
+                        },
+                        "required": [
+                          "min",
+                          "max"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "temperatura": {
+                        "type": "object",
+                        "properties": {
+                          "aviso": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 150
+                          },
+                          "critico": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 150
+                          }
+                        },
+                        "required": [
+                          "aviso",
+                          "critico"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "catv_rx": {
+                        "type": "object",
+                        "properties": {
+                          "min": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                          },
+                          "max": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                          },
+                          "aviso_margen": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 20
+                          }
+                        },
+                        "required": [
+                          "min",
+                          "max",
+                          "aviso_margen"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "rssi": {
+                        "type": "object",
+                        "properties": {
+                          "bien": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                          },
+                          "mal": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                          }
+                        },
+                        "required": [
+                          "bien",
+                          "mal"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "snr": {
+                        "type": "object",
+                        "properties": {
+                          "bien": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                          },
+                          "mal": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                          }
+                        },
+                        "required": [
+                          "bien",
+                          "mal"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "ccq": {
+                        "type": "object",
+                        "properties": {
+                          "bien": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                          },
+                          "mal": {
+                            "type": "number",
+                            "minimum": -100,
+                            "maximum": 100
+                          }
+                        },
+                        "required": [
+                          "bien",
+                          "mal"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Solo los niveles de la tecnología. Con un perfil del estándar, solo temperatura y catv_rx (fibra); con personalizado, cualquiera. Lo que falta queda como estaba"
+                  }
+                },
+                "required": [
+                  "tecnologia",
+                  "version",
+                  "perfil"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Límites guardados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitesSenal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso limites_senal.cambiar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "limites_senal.cambiar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/equipos/limites-senal/restablecer": {
+      "post": {
+        "operationId": "equiposRestablecerLimitesSenal",
+        "summary": "Volver a los límites de fábrica (el estándar) de una tecnología en la empresa activa",
+        "description": "Contrato equipos-olt-acs §10.14. Fibra: clase B+ de ITU-T G.984.2 con temperatura y CATV de fábrica; inalámbrico: los umbrales de uso común. Con `version` (409). Diff y `equipos.config_cambiada`. Solo admin.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tecnologia": {
+                    "type": "string",
+                    "enum": [
+                      "fibra",
+                      "inalambrico"
+                    ]
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "tecnologia",
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Límites de fábrica",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitesSenal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso limites_senal.restablecer; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "limites_senal.restablecer",
+        "x-implementado": true
+      }
+    },
     "/api/v1/integraciones/horus": {
       "get": {
         "operationId": "horusConectorVer",
@@ -94257,6 +94774,8 @@
                         "libros.emitir",
                         "libros.habilitar",
                         "libros.ver",
+                        "limites_senal.cambiar",
+                        "limites_senal.restablecer",
                         "nodos_portal.administrar",
                         "notificaciones.configurar",
                         "notificaciones.editar",
@@ -94776,6 +95295,8 @@
                         "libros.emitir",
                         "libros.habilitar",
                         "libros.ver",
+                        "limites_senal.cambiar",
+                        "limites_senal.restablecer",
                         "nodos_portal.administrar",
                         "notificaciones.configurar",
                         "notificaciones.editar",
@@ -105540,6 +106061,79 @@
         "x-implementado": true
       }
     },
+    "/api/v1/servicios/{id}/equipo/inalambrico": {
+      "get": {
+        "operationId": "serviciosDiagnosticoInalambrico",
+        "summary": "Señal del equipo inalámbrico (antena) del servicio",
+        "description": "Contrato equipos-olt-acs §10.14. Hoy sin fuente de lectura (el PM elige las marcas): los niveles van en null con `aviso` «Sin fuente de lectura para esta antena»; los límites de `inalambrico` de la empresa ya vienen. Un servicio sin equipo inalámbrico: `409 equipo_sin_gestion`. Solo el panel.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Diagnóstico inalámbrico",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticoInalambrico"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.ver_equipo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.ver_equipo",
+        "x-implementado": true
+      }
+    },
     "/api/v1/servicios/{id}/equipo/reaplicar": {
       "post": {
         "operationId": "serviciosReaplicarEquipo",
@@ -113279,6 +113873,8 @@
                             "libros.emitir",
                             "libros.habilitar",
                             "libros.ver",
+                            "limites_senal.cambiar",
+                            "limites_senal.restablecer",
                             "nodos_portal.administrar",
                             "notificaciones.configurar",
                             "notificaciones.editar",
@@ -133636,6 +134232,212 @@
           }
         }
       },
+      "DiagnosticoInalambrico": {
+        "type": "object",
+        "required": [
+          "servicio_id",
+          "tecnologia",
+          "senal",
+          "problemas",
+          "leido_en"
+        ],
+        "properties": {
+          "servicio_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tecnologia": {
+            "type": "string",
+            "enum": [
+              "inalambrico"
+            ]
+          },
+          "senal": {
+            "type": "object",
+            "required": [
+              "rssi_dbm",
+              "snr_db",
+              "ccq_pct",
+              "ruido_dbm",
+              "estados",
+              "limites",
+              "lectura",
+              "leido_en",
+              "aviso"
+            ],
+            "properties": {
+              "rssi_dbm": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Señal del cliente (dBm)"
+              },
+              "snr_db": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Relación señal a ruido (dB)"
+              },
+              "ccq_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Calidad del enlace (CCQ o equivalente, %)"
+              },
+              "ruido_dbm": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Piso de ruido (dBm): informativo, sin estado"
+              },
+              "estados": {
+                "type": "object",
+                "required": [
+                  "rssi",
+                  "snr",
+                  "ccq"
+                ],
+                "properties": {
+                  "rssi": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "bien",
+                      "aviso",
+                      "mal",
+                      "saturada"
+                    ]
+                  },
+                  "snr": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "bien",
+                      "aviso",
+                      "mal",
+                      "saturada"
+                    ]
+                  },
+                  "ccq": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "bien",
+                      "aviso",
+                      "mal",
+                      "saturada"
+                    ]
+                  }
+                }
+              },
+              "limites": {
+                "type": "object",
+                "required": [
+                  "tecnologia",
+                  "perfil",
+                  "origen",
+                  "valores"
+                ],
+                "properties": {
+                  "tecnologia": {
+                    "type": "string",
+                    "enum": [
+                      "fibra",
+                      "inalambrico"
+                    ]
+                  },
+                  "perfil": {
+                    "type": "string",
+                    "enum": [
+                      "clase_b_plus",
+                      "clase_c_plus",
+                      "estandar",
+                      "personalizado"
+                    ]
+                  },
+                  "origen": {
+                    "type": "string",
+                    "enum": [
+                      "empresa",
+                      "global",
+                      "fabrica"
+                    ]
+                  },
+                  "valores": {
+                    "$ref": "#/components/schemas/ValoresLimitesSenal"
+                  }
+                },
+                "description": "Los límites con que el servidor evaluó (perfil y de dónde vienen)"
+              },
+              "lectura": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "guardada",
+                  "vivo"
+                ]
+              },
+              "leido_en": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "aviso": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Hoy siempre «Sin fuente de lectura para esta antena»"
+              }
+            }
+          },
+          "problemas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "codigo",
+                "severidad",
+                "mensaje"
+              ],
+              "properties": {
+                "codigo": {
+                  "type": "string"
+                },
+                "severidad": {
+                  "type": "string",
+                  "enum": [
+                    "critico",
+                    "aviso",
+                    "info"
+                  ]
+                },
+                "mensaje": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "leido_en": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "DiagnosticoTr069": {
         "type": "object",
         "required": [
@@ -133822,7 +134624,8 @@
               "tx_dbm",
               "temperatura_c",
               "catv_rx_dbm",
-              "catv_rf_dbmv",
+              "estados",
+              "limites",
               "lectura",
               "leido_en",
               "aviso"
@@ -133870,9 +134673,117 @@
                 ],
                 "description": "Potencia óptica de CATV que recibe la ONU (dBm, no RF). Solo en vivo y si la OLT lo informa"
               },
-              "catv_rf_dbmv": {
-                "type": "null",
-                "description": "Nivel de RF de CATV (dBmV): SmartOLT no lo da; siempre null"
+              "estados": {
+                "type": "object",
+                "required": [
+                  "rx_onu",
+                  "rx_olt",
+                  "tx",
+                  "temperatura",
+                  "catv_rx"
+                ],
+                "properties": {
+                  "rx_onu": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "bien",
+                      "aviso",
+                      "mal",
+                      "saturada"
+                    ]
+                  },
+                  "rx_olt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "bien",
+                      "aviso",
+                      "mal",
+                      "saturada"
+                    ]
+                  },
+                  "tx": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "bien",
+                      "aviso",
+                      "mal",
+                      "saturada"
+                    ]
+                  },
+                  "temperatura": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "bien",
+                      "aviso",
+                      "mal",
+                      "saturada"
+                    ]
+                  },
+                  "catv_rx": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "bien",
+                      "aviso",
+                      "mal",
+                      "saturada"
+                    ]
+                  }
+                },
+                "description": "Cada nivel evaluado por el servidor con los límites de fibra de la empresa (§10.14): `bien`, `aviso`, `mal`, `saturada` (recepción sobre el máximo) o null sin valor. El panel no lleva límites propios"
+              },
+              "limites": {
+                "type": "object",
+                "required": [
+                  "tecnologia",
+                  "perfil",
+                  "origen",
+                  "valores"
+                ],
+                "properties": {
+                  "tecnologia": {
+                    "type": "string",
+                    "enum": [
+                      "fibra",
+                      "inalambrico"
+                    ]
+                  },
+                  "perfil": {
+                    "type": "string",
+                    "enum": [
+                      "clase_b_plus",
+                      "clase_c_plus",
+                      "estandar",
+                      "personalizado"
+                    ]
+                  },
+                  "origen": {
+                    "type": "string",
+                    "enum": [
+                      "empresa",
+                      "global",
+                      "fabrica"
+                    ]
+                  },
+                  "valores": {
+                    "$ref": "#/components/schemas/ValoresLimitesSenal"
+                  }
+                },
+                "description": "Los límites con que el servidor evaluó (perfil y de dónde vienen)"
               },
               "lectura": {
                 "type": "string",
@@ -133893,7 +134804,7 @@
                 "description": "Por qué no hay lectura en vivo (una por minuto o SmartOLT no respondió)"
               }
             },
-            "description": "Niveles de la ONU (§10.13). Sin `vivo`, los guardados por SmartOLT en `get_onu_details` (rx en la ONU y en la OLT). Con `vivo=true`, además `get_onu_full_status_info` desde la OLT (tx, temperatura, CATV óptico), uno por servicio y minuto; nunca en sondeo. Voltaje y RF de CATV: SmartOLT no los da. Null sin ONU"
+            "description": "Niveles de la ONU (§10.13). Sin `vivo`, los guardados por SmartOLT en `get_onu_details` (rx en la ONU y en la OLT). Con `vivo=true`, además `get_onu_full_status_info` desde la OLT (tx, temperatura, CATV óptico), uno por servicio y minuto; nunca en sondeo. Voltaje y RF de CATV: SmartOLT no los da (no van en el contrato). Cada nivel trae su `estado` con los límites de fibra de la empresa. Null sin ONU"
           },
           "url_smartolt": {
             "type": [
@@ -144794,6 +145705,58 @@
           }
         }
       },
+      "LimitesSenal": {
+        "type": "object",
+        "required": [
+          "tecnologia",
+          "perfil",
+          "origen",
+          "version",
+          "valores",
+          "actualizado_en"
+        ],
+        "properties": {
+          "tecnologia": {
+            "type": "string",
+            "enum": [
+              "fibra",
+              "inalambrico"
+            ]
+          },
+          "perfil": {
+            "type": "string",
+            "enum": [
+              "clase_b_plus",
+              "clase_c_plus",
+              "estandar",
+              "personalizado"
+            ]
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "empresa",
+              "global",
+              "fabrica"
+            ],
+            "description": "De dónde vienen: los de la empresa, los globales o los de fábrica"
+          },
+          "version": {
+            "type": "integer",
+            "description": "0 = la empresa no tiene los suyos"
+          },
+          "valores": {
+            "$ref": "#/components/schemas/ValoresLimitesSenal"
+          },
+          "actualizado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "LineaCompra": {
         "type": "object",
         "required": [
@@ -147977,6 +148940,8 @@
           "libros.emitir",
           "libros.habilitar",
           "libros.ver",
+          "limites_senal.cambiar",
+          "limites_senal.restablecer",
           "nodos_portal.administrar",
           "notificaciones.configurar",
           "notificaciones.editar",
@@ -148388,6 +149353,8 @@
           "Emitir libros legales con folio sobre un periodo bloqueado",
           "Registrar habilitaciones de folios de libros",
           "Ver los libros legales (vista previa) y sus habilitaciones",
+          "Cambiar los límites de la señal del equipo del cliente (fibra o inalámbrico) en la empresa; solo admin",
+          "Volver a los límites de fábrica (el estándar) de la señal del equipo en la empresa; solo admin",
           "Crear, ver y revocar los tokens de los nodos portal remotos (portal del cliente en otro servidor); solo admin",
           "Configurar los canales de notificación (correo SMTP, bot de Telegram, interruptores); solo admin",
           "Editar plantillas de notificaciones",
@@ -167674,6 +168641,8 @@
               "libros.emitir",
               "libros.habilitar",
               "libros.ver",
+              "limites_senal.cambiar",
+              "limites_senal.restablecer",
               "nodos_portal.administrar",
               "notificaciones.configurar",
               "notificaciones.editar",
@@ -176224,6 +177193,153 @@
             "format": "date-time"
           }
         }
+      },
+      "ValoresLimitesSenal": {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "rx_onu": {
+            "type": "object",
+            "required": [
+              "min",
+              "max",
+              "aviso_margen"
+            ],
+            "properties": {
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "aviso_margen": {
+                "type": "number"
+              }
+            },
+            "description": "Fibra: recepción en la ONU (dBm). Bajo `min` mal; hasta `min + aviso_margen` aviso; sobre `max` saturada"
+          },
+          "rx_olt": {
+            "type": "object",
+            "required": [
+              "min",
+              "max",
+              "aviso_margen"
+            ],
+            "properties": {
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "aviso_margen": {
+                "type": "number"
+              }
+            },
+            "description": "Fibra: recepción en la OLT (dBm)"
+          },
+          "tx": {
+            "type": "object",
+            "required": [
+              "min",
+              "max"
+            ],
+            "properties": {
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              }
+            },
+            "description": "Fibra: transmisión de la ONU (dBm); fuera de rango, aviso"
+          },
+          "temperatura": {
+            "type": "object",
+            "required": [
+              "aviso",
+              "critico"
+            ],
+            "properties": {
+              "aviso": {
+                "type": "number"
+              },
+              "critico": {
+                "type": "number"
+              }
+            },
+            "description": "Fibra: temperatura de la ONU (°C)"
+          },
+          "catv_rx": {
+            "type": "object",
+            "required": [
+              "min",
+              "max",
+              "aviso_margen"
+            ],
+            "properties": {
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "aviso_margen": {
+                "type": "number"
+              }
+            },
+            "description": "Fibra: potencia óptica de CATV (dBm)"
+          },
+          "rssi": {
+            "type": "object",
+            "required": [
+              "bien",
+              "mal"
+            ],
+            "properties": {
+              "bien": {
+                "type": "number"
+              },
+              "mal": {
+                "type": "number"
+              }
+            },
+            "description": "Inalámbrico: señal del cliente (dBm). Desde `bien` bien; desde `mal` aviso; bajo `mal` mal"
+          },
+          "snr": {
+            "type": "object",
+            "required": [
+              "bien",
+              "mal"
+            ],
+            "properties": {
+              "bien": {
+                "type": "number"
+              },
+              "mal": {
+                "type": "number"
+              }
+            },
+            "description": "Inalámbrico: relación señal a ruido (dB)"
+          },
+          "ccq": {
+            "type": "object",
+            "required": [
+              "bien",
+              "mal"
+            ],
+            "properties": {
+              "bien": {
+                "type": "number"
+              },
+              "mal": {
+                "type": "number"
+              }
+            },
+            "description": "Inalámbrico: calidad del enlace (CCQ o equivalente, %)"
+          }
+        },
+        "description": "Fibra trae rx_onu, rx_olt, tx, temperatura y catv_rx; inalámbrico, rssi, snr y ccq"
       },
       "ValorParametroCreado": {
         "type": "object",

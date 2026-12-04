@@ -3,6 +3,15 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { Conflicto, NoEncontrado, Problema } from '#shared/errores'
 import type { Transaccion } from '#shared/domain_action'
 import { LimiteExcedido, claveLimite, contarEnVentana } from '#core/limite_ventana'
+import {
+    evaluarFibra,
+    limitesDeEmpresa,
+    type EstadosFibra,
+    type LimitesEfectivos,
+    type LimitesFibra,
+    type OrigenLimites,
+    type PerfilSenal,
+} from '#integraciones/equipos/limites_senal'
 import { ErrorEquipos } from '#integraciones/equipos/http'
 import { acsDeEmpresa, type AcsEmpresa } from '#integraciones/equipos/acs'
 import {
@@ -318,8 +327,10 @@ export interface VistaSenal {
     temperatura_c: number | null
     /** potencia óptica de CATV que recibe la ONU (solo en vivo y si la OLT lo informa) */
     catv_rx_dbm: number | null
-    /** nivel de RF de CATV: SmartOLT no lo da; siempre null */
-    catv_rf_dbmv: null
+    /** cada nivel evaluado con los límites de fibra de la empresa (§10.14); null sin valor */
+    estados: EstadosFibra
+    /** los límites con que se evaluó: el panel no lleva límites propios */
+    limites: { tecnologia: 'fibra'; perfil: PerfilSenal; origen: OrigenLimites; valores: LimitesFibra }
     lectura: 'guardada' | 'vivo'
     leido_en: string
     /** por qué no hay lectura en vivo (límite de una por minuto o SmartOLT no respondió) */
@@ -335,6 +346,20 @@ async function senalDe(
     inst: InstanciaSmartOlt | null,
     externo: string,
     vivo: boolean,
+    limites: LimitesEfectivos<'fibra'>,
+): Promise<VistaSenal> {
+    const senal = await lecturaSenal(servicioId, detalle, inst, externo, vivo, limites)
+    senal.estados = evaluarFibra(senal, limites.valores)
+    return senal
+}
+
+async function lecturaSenal(
+    servicioId: number,
+    detalle: smartolt.DetalleOnu,
+    inst: InstanciaSmartOlt | null,
+    externo: string,
+    vivo: boolean,
+    limites: LimitesEfectivos<'fibra'>,
 ): Promise<VistaSenal> {
     const senal: VistaSenal = {
         calidad: detalle.signal,
@@ -343,7 +368,13 @@ async function senalDe(
         tx_dbm: null,
         temperatura_c: null,
         catv_rx_dbm: null,
-        catv_rf_dbmv: null,
+        estados: { rx_onu: null, rx_olt: null, tx: null, temperatura: null, catv_rx: null },
+        limites: {
+            tecnologia: 'fibra',
+            perfil: limites.perfil,
+            origen: limites.origen,
+            valores: limites.valores,
+        },
         lectura: 'guardada',
         leido_en: new Date().toISOString(),
         aviso: null,
@@ -374,6 +405,81 @@ async function senalDe(
     return senal
 }
 
+const NOMBRE_RX = { rx_onu: 'en la ONU', rx_olt: 'en la OLT' } as const
+
+/**
+ * Problemas de señal (§10.14): con los niveles en dBm, los límites de fibra de la empresa (la peor
+ * recepción manda); sin ningún nivel de recepción, la calidad que da SmartOLT. Además transmisión,
+ * temperatura y CATV óptico cuando se leyeron en vivo.
+ */
+export function problemasDeSenal(detalle: smartolt.DetalleOnu, senal: VistaSenal | null): ProblemaEquipo[] {
+    const p: ProblemaEquipo[] = []
+    const e = senal?.estados
+    const conDbm = Boolean(senal && (senal.rx_onu_dbm !== null || senal.rx_olt_dbm !== null))
+    if (e && conDbm) {
+        const donde = (ks: Array<'rx_onu' | 'rx_olt'>) => ks.map((k) => NOMBRE_RX[k]).join(' y ')
+        const con = (estado: string) => (['rx_onu', 'rx_olt'] as const).filter((k) => e[k] === estado)
+        const mal = con('mal')
+        const aviso = con('aviso')
+        const saturada = con('saturada')
+        if (mal.length > 0) {
+            p.push({
+                codigo: 'senal_critica',
+                severidad: 'critico',
+                mensaje: `Señal óptica crítica ${donde(mal)}`,
+            })
+        } else if (aviso.length > 0) {
+            p.push({ codigo: 'senal_baja', severidad: 'aviso', mensaje: `Señal óptica baja ${donde(aviso)}` })
+        }
+        if (saturada.length > 0) {
+            p.push({
+                codigo: 'senal_saturada',
+                severidad: 'aviso',
+                mensaje: `Señal óptica demasiado fuerte ${donde(saturada)}: falta atenuación`,
+            })
+        }
+    } else {
+        const calidad = (detalle.signal ?? '').toLowerCase()
+        if (calidad === 'critical') {
+            p.push({ codigo: 'senal_critica', severidad: 'critico', mensaje: 'Señal óptica crítica' })
+        } else if (calidad === 'warning') {
+            p.push({ codigo: 'senal_baja', severidad: 'aviso', mensaje: 'Señal óptica baja' })
+        }
+    }
+    if (e?.tx === 'aviso') {
+        p.push({
+            codigo: 'tx_fuera_de_rango',
+            severidad: 'aviso',
+            mensaje: 'La potencia de transmisión de la ONU está fuera de rango',
+        })
+    }
+    if (e?.temperatura === 'mal') {
+        p.push({
+            codigo: 'temperatura_critica',
+            severidad: 'critico',
+            mensaje: 'La ONU está demasiado caliente',
+        })
+    } else if (e?.temperatura === 'aviso') {
+        p.push({
+            codigo: 'temperatura_alta',
+            severidad: 'aviso',
+            mensaje: 'La temperatura de la ONU está alta',
+        })
+    }
+    if (e?.catv_rx === 'mal') {
+        p.push({ codigo: 'catv_baja', severidad: 'critico', mensaje: 'La señal óptica de CATV es muy baja' })
+    } else if (e?.catv_rx === 'aviso') {
+        p.push({ codigo: 'catv_baja', severidad: 'aviso', mensaje: 'La señal óptica de CATV está baja' })
+    } else if (e?.catv_rx === 'saturada') {
+        p.push({
+            codigo: 'catv_alta',
+            severidad: 'aviso',
+            mensaje: 'La señal óptica de CATV está demasiado alta',
+        })
+    }
+    return p
+}
+
 /** Caídas en 24 h desde las que se avisa. */
 export const CAIDAS_AVISO = 3
 
@@ -387,6 +493,7 @@ export function problemasDe(
     cuentaTr069: boolean,
     wifi: smartolt.AjustesWifi | null,
     historial: smartolt.HistorialEstado | null,
+    senal: VistaSenal | null = null,
 ): ProblemaEquipo[] {
     const p: ProblemaEquipo[] = []
     if (detalle) {
@@ -417,12 +524,7 @@ export function problemasDe(
                 mensaje: 'La ONU está deshabilitada en SmartOLT',
             })
         }
-        const senal = (detalle.signal ?? '').toLowerCase()
-        if (senal === 'critical') {
-            p.push({ codigo: 'senal_critica', severidad: 'critico', mensaje: 'Señal óptica crítica' })
-        } else if (senal === 'warning') {
-            p.push({ codigo: 'senal_baja', severidad: 'aviso', mensaje: 'Señal óptica baja' })
-        }
+        p.push(...problemasDeSenal(detalle, senal))
         if (detalle.resync_fallido) {
             p.push({
                 codigo: 'resync_fallido',
@@ -550,6 +652,17 @@ export async function diagnosticoTr069(
         )
     }
     const modelo = r.detalle?.onu_type_name ?? catalogo.capacidades.modelo
+    const vistaSenal =
+        externo && r.detalle
+            ? await senalDe(
+                  servicioId,
+                  r.detalle,
+                  inst,
+                  externo,
+                  opciones.vivo,
+                  await limitesDeEmpresa(empresaId, 'fibra'),
+              )
+            : null
     return {
         servicio_id: servicioId,
         fuente,
@@ -569,11 +682,10 @@ export async function diagnosticoTr069(
                 : null,
         capacidades: tarjeta,
         url_smartolt: externo && inst?.config ? smartolt.enlaceOnu(inst.config, externo) : null,
-        senal:
-            externo && r.detalle ? await senalDe(servicioId, r.detalle, inst, externo, opciones.vivo) : null,
+        senal: vistaSenal,
         wifi,
         historial,
-        problemas: problemasDe(r.detalle, estado, Boolean(inst?.tr069), wifi, historial),
+        problemas: problemasDe(r.detalle, estado, Boolean(inst?.tr069), wifi, historial, vistaSenal),
         leido_en: new Date().toISOString(),
     }
 }

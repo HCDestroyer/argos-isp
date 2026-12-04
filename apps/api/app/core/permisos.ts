@@ -370,6 +370,11 @@ export const PERMISOS = {
         'Eliminar una instancia de SmartOLT que ningún equipo ni pedido en curso usa',
     'smartolt.vincular_olt': 'Vincular una OLT de SmartOLT con una OLT de la red de acceso de Argos',
     'smartolt.probar_instancia': 'Probar la conexión con una instancia de SmartOLT y sincronizar sus OLT',
+    // límites de la señal del equipo por empresa y tecnología (PM, 4 dic 2026); solo admin
+    'limites_senal.cambiar':
+        'Cambiar los límites de la señal del equipo del cliente (fibra o inalámbrico) en la empresa; solo admin',
+    'limites_senal.restablecer':
+        'Volver a los límites de fábrica (el estándar) de la señal del equipo en la empresa; solo admin',
     'smartolt.sincronizar_tipos_onu':
         'Leer de SmartOLT los tipos de ONU de una cuenta (modelos y lo que puede cada uno)',
     'smartolt.traer_configuracion':

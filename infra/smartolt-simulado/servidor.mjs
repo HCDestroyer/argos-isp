@@ -143,9 +143,16 @@ export function onuSimulada(externo) {
         is_failed_resync_config: externo.includes('resyncfallido') ? 1 : 0,
         status: externo.includes('offline') ? 'Offline' : 'Online',
         last_status_change: '2026-12-01 08:00:00',
-        signal: externo.includes('senalcritica') ? 'Critical' : 'Very good',
-        signal_1310: '-21.40',
-        signal_1490: '-19.80',
+        signal: externo.includes('senalcritica') ? 'Critical' : externo.includes('senalbaja') ? 'Warning' : 'Very good',
+        // «senalcritica»: bajo la sensibilidad de la clase B+; «senalbaja»: en el margen de aviso; «saturada»: sobre -8
+        signal_1310: externo.includes('senalcritica') ? '-30.10' : '-21.40',
+        signal_1490: externo.includes('senalcritica')
+            ? '-28.50'
+            : externo.includes('senalbaja')
+              ? '-26.00'
+              : externo.includes('saturada')
+                ? '-6.50'
+                : '-19.80',
         wifi_ports: [],
     }
 }
@@ -231,10 +238,10 @@ function responderOnu(ruta, consulta, metodo, form, estado) {
             : [
                   'Optical status:',
                   'Module type                            : GPON',
-                  'Rx optical power(dBm)                  : -19.80',
+                  `Rx optical power(dBm)                  : ${onu.signal_1490}`,
                   'Tx optical power(dBm)                  : 2.12',
-                  'Temperature(C)                         : 47',
-                  'OLT Rx ONT optical power(dBm)          : -21.40',
+                  `Temperature(C)                         : ${externo.includes('caliente') ? 72 : 47}`,
+                  `OLT Rx ONT optical power(dBm)          : ${onu.signal_1310}`,
                   `CATV Rx optical power(dBm)             : ${externo.includes('concatv') ? '-6.30' : '-'}`,
                   'Run state               : online',
                   'MAC address                : 0087-C6AA-082A',
@@ -259,9 +266,9 @@ function responderOnu(ruta, consulta, metodo, form, estado) {
             cuerpo: {
                 status: true,
                 onu_signal: onu.signal,
-                onu_signal_value: '-19.80 dBm / -21.40 dBm',
-                onu_signal_1310: '-21.40 dBm',
-                onu_signal_1490: '-19.80 dBm',
+                onu_signal_value: `${onu.signal_1490} dBm / ${onu.signal_1310} dBm`,
+                onu_signal_1310: `${onu.signal_1310} dBm`,
+                onu_signal_1490: `${onu.signal_1490} dBm`,
             },
         }
     }
