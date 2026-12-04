@@ -42,6 +42,57 @@ export const CUENTA = {
         { id: 13, name: '300M', speed: '307200', direction: 'download', type: 'internet' },
         { id: 14, name: '100M-UP', speed: '102400', direction: 'upload', type: 'internet' },
     ],
+    // tipos de ONU (`get_onu_types`): con ruteo y Wi-Fi sin CATV, con CATV, genérica y puente sin Wi-Fi
+    tiposOnu: [
+        {
+            id: '30',
+            name: 'HG8546M',
+            pon_type: 'gpon',
+            capability: 'Bridging/Routing',
+            ethernet_ports: 4,
+            wifi_ports: 4,
+            voip_ports: 1,
+            catv: '0',
+            allow_custom_profiles: '1',
+            wifi_radios: 2,
+        },
+        {
+            id: '31',
+            name: 'HG8247H',
+            pon_type: 'gpon',
+            capability: 'Bridging/Routing',
+            ethernet_ports: 4,
+            wifi_ports: 4,
+            voip_ports: 2,
+            catv: '1',
+            allow_custom_profiles: '1',
+            wifi_radios: 2,
+        },
+        {
+            id: '40',
+            name: 'Generic-GPON',
+            pon_type: 'gpon',
+            capability: 'Bridging/Routing',
+            ethernet_ports: 4,
+            wifi_ports: 4,
+            voip_ports: 0,
+            catv: '0',
+            allow_custom_profiles: '0',
+            wifi_radios: null,
+        },
+        {
+            id: '41',
+            name: 'ZTE-F601',
+            pon_type: 'gpon',
+            capability: 'Bridging',
+            ethernet_ports: 1,
+            wifi_ports: 0,
+            voip_ports: 0,
+            catv: '0',
+            allow_custom_profiles: '0',
+            wifi_radios: null,
+        },
+    ],
     presets: [
         { id: 100, name: 'Residencial 10M', bajada: '10M', subida: '5M' },
         { id: 101, name: 'Residencial 300M', bajada: '300M', subida: '100M-UP' },
@@ -74,7 +125,13 @@ export function onuSimulada(externo) {
         board: '1',
         port: '1',
         onu: '7',
-        onu_type_name: 'HG8546M',
+        onu_type_name: externo.includes('generica')
+            ? 'Generic-GPON'
+            : externo.includes('puente')
+              ? 'ZTE-F601'
+              : externo.includes('concatv')
+                ? 'HG8247H'
+                : 'HG8546M',
         mode: 'Routing',
         wan_mode: 'PPPoE',
         mgmt_ip_mode: 'DHCP',
@@ -129,7 +186,7 @@ const CLAVE_VALIDA = /^[\x20-\x7e]{8,32}$/
 
 /** Rutas de una ONU (`/api/onu/<accion>/<id>`), con el estado de la cuenta. Null si no es de una ONU. */
 function responderOnu(ruta, consulta, metodo, form, estado) {
-    const m = /^\/api\/onu\/([a-z_]+)\/([^/]+)$/.exec(ruta)
+    const m = /^\/api\/onu\/([a-z0-9_]+)\/([^/]+)$/.exec(ruta)
     if (!m) return null
     const [, accion, crudo] = m
     const externo = decodeURIComponent(crudo)
@@ -333,6 +390,24 @@ function responderOnu(ruta, consulta, metodo, form, estado) {
         }
     }
     if (metodo === 'POST' && accion === 'reboot') return ok('Device reboot command sent')
+    if (metodo === 'POST' && accion === 'resync_config') return ok('ONU config resynced')
+    if (metodo === 'POST' && accion === 'enable_tr069') {
+        if (!form.get('tr069_profile'))
+            return error(400, 'specify_field', 'Invalid parameters: tr069_profile')
+        return ok('TR069 profile enabled')
+    }
+    if (metodo === 'POST' && accion === 'set_onu_wan_mode_pppoe') {
+        if (!form.get('username') || !form.get('password'))
+            return error(400, 'specify_field', 'Invalid parameters')
+        if (form.get('configuration_method') === 'TR069' && !integrado) {
+            return error(400, 'tr069_mgmt_ip_required', 'TR069 needs a SmartOLT TR-069 profile and a Mgmt IP')
+        }
+        return ok(`ONU WAN mode updated to PPPoE for ONU with ONU external ID ${externo}`)
+    }
+    if (metodo === 'POST' && accion === 'change_web_user_pass') {
+        if (!integrado) return error(400, 'tr069_not_enabled_on_onu', 'TR069 is not enabled on this ONU')
+        return ok(`Web user pass changed for ONU with ONU external ID ${externo}`)
+    }
     if (metodo === 'POST' && accion === 'restore_factory_defaults') {
         estado?.wifi.delete(externo)
         return ok('Restore ONU factory defaults command sent')
@@ -371,6 +446,7 @@ export function responder(
         return ok(CUENTA.olts.map((o) => ({ ...o, subscription_expired: false })))
     }
     if (ruta === '/api/system/get_zones') return ok(CUENTA.zonas)
+    if (ruta === '/api/system/get_onu_types') return ok(CUENTA.tiposOnu)
     if (ruta === '/api/system/get_speed_profiles') return ok(CUENTA.perfiles)
     let id = olt('/api/system/get_olt_pon_ports_details/')
     if (id !== null) {

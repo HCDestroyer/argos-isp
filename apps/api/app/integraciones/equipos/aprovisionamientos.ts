@@ -33,6 +33,13 @@ export interface EquipoPedido {
      * ACS de respaldo si la ONU no lo tiene activo; `acs`). Sin el campo (pedidos anteriores): `acs`.
      */
     wifi_por?: 'smartolt' | 'acs' | null
+    /**
+     * §10.4 (PM, 3 dic 2026): la empresa no tenía ACS al aceptar; si la cuenta de SmartOLT de la ONT tiene
+     * `pppoe_por_tr069`, el worker pone el PPPoE por su TR-069 (`set_onu_wan_mode_pppoe`, `TR069`).
+     */
+    pppoe_por_smartolt?: boolean
+    /** tipo de la ONU que dijo SmartOLT al autorizarla (`onu_type_name`, §10.10) */
+    onu_tipo?: string | null
 }
 
 export interface FilaAprovisionamiento {

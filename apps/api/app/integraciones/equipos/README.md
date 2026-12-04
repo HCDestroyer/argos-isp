@@ -185,6 +185,13 @@ Iris).
 - Presupuesto por cuenta de SmartOLT en Redis (`SMARTOLT_PRESUPUESTO_HORA`, 900) y freno tras un 429.
 - P4: `GET /integraciones/smartolt/instancias/:id/olts/:olt_id/perfiles` y
   `perfiles[].authorization_preset_nombre` en `PUT …/instancias/:id`.
+- Respuestas a §10.8: la marca `tr069` de la cuenta se detecta sola (`smartolt.detectar_tr069`) y el
+  apagado a mano se queda (`tr069_bloqueado`); `enable_tr069` con el perfil de la cuenta al aprovisionar;
+  PPPoE por TR-069 sin ACS (`pppoe_por_tr069`); `servicios.cambiar_clave_web_equipo` (solo personal);
+  `servicios.resincronizar_equipo`; `smartolt.enlace_onu` en la ficha.
+- `tipos_onu.ts` (§10.10): catálogo de tipos de ONU por cuenta (`get_onu_types`, al probar y a pedido),
+  capacidades por modelo (CATV, Wi-Fi, TR-069, PPPoE, genérica) y los rechazos `onu_sin_catv` /
+  `onu_sin_capacidad` antes de llamar a SmartOLT; lista `GET /integraciones/smartolt/equipos`.
 
 ## De dónde sale cada llamada (sin inventar endpoints)
 

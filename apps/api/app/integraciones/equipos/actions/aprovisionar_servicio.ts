@@ -9,7 +9,9 @@ import AsignarComodato from '#inventario/actions/asignar_comodato'
 import { gestionDe } from '#integraciones/equipos/configuracion'
 import { acsDeEmpresa } from '#integraciones/equipos/acs'
 import { instanciaParaServicio } from '#integraciones/equipos/smartolt_instancias'
-import { smartoltTr069DeEmpresa } from '#integraciones/equipos/tr069'
+import { smartoltTr069DeEmpresa, usaTr069 } from '#integraciones/equipos/tr069'
+import { capacidadesDeModelo, exigirCapacidadOnu } from '#integraciones/equipos/tipos_onu'
+import { capacidadesDe, type ComponenteServicio, type TipoServicio } from '#core/tipos_servicio'
 import { wifiValidoSmartOlt } from '#integraciones/equipos/smartolt'
 import {
     AprovisionamientoEnCurso,
@@ -327,8 +329,25 @@ export default class AprovisionarServicio extends DomainAction<EntradaAprovision
                 )
             }
             wifiPorSmartolt = eleccion.instancia
-                ? eleccion.instancia.tr069
+                ? usaTr069(eleccion.instancia)
                 : await smartoltTr069DeEmpresa(empresaId, t.trx)
+            // §10.10: con el modelo de la ONU en el catálogo de su cuenta, lo que no puede se rechaza al aceptar
+            if (equipo.modelo) {
+                const caps = await capacidadesDeModelo(eleccion.instancia?.id ?? null, equipo.modelo, t.trx)
+                const plan = (await t.trx
+                    .from('core.servicios as s')
+                    .leftJoin('network.planes as p', 'p.id', 's.plan_id')
+                    .where('s.id', input.servicio_id)
+                    .select('s.tipo_servicio', 'p.componentes')
+                    .first()) as { tipo_servicio: TipoServicio; componentes: ComponenteServicio[] | null }
+                if (capacidadesDe(plan.tipo_servicio, plan.componentes).corteSmartolt) {
+                    exigirCapacidadOnu(caps, 'catv')
+                }
+                // una ONU sin Wi-Fi (o genérica) no tiene Wi-Fi que poner, ni por SmartOLT ni por el ACS
+                if (input.wifi && caps.wifi === false) {
+                    throw reglas0143 ? new CapacidadNoDisponible() : new WifiNoDisponible()
+                }
+            }
         }
         if (input.wifi && !gestion.tr069 && !wifiPorSmartolt) {
             throw reglas0143 ? new CapacidadNoDisponible() : new WifiNoDisponible()
@@ -447,6 +466,8 @@ export default class AprovisionarServicio extends DomainAction<EntradaAprovision
                     gestionado,
                     pppoe_por_acs: pppoePorAcs,
                     wifi_por: wifiPor,
+                    // §10.4: sin ACS, el PPPoE de una ONT puede ir por el TR-069 de SmartOLT si la cuenta lo pide
+                    pppoe_por_smartolt: equipo.tipo === 'ont' && !acs.operativo,
                 }),
                 planta: input.planta ? JSON.stringify(input.planta) : null,
                 wireless: input.wireless ? JSON.stringify(input.wireless) : null,

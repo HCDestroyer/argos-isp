@@ -39,7 +39,12 @@ import EditarInstanciaSmartOlt from '#integraciones/equipos/actions/editar_insta
 import EliminarInstanciaSmartOlt from '#integraciones/equipos/actions/eliminar_instancia_smartolt'
 import ProbarInstanciaSmartOlt from '#integraciones/equipos/actions/probar_instancia_smartolt'
 import VincularOltSmartOlt from '#integraciones/equipos/actions/vincular_olt_smartolt'
-import { listarInstancias, verInstancia } from '#integraciones/equipos/smartolt_instancias'
+import {
+    instanciaVisible,
+    leerFilaInstancia,
+    listarInstancias,
+    verInstancia,
+} from '#integraciones/equipos/smartolt_instancias'
 import {
     iniciadoPor,
     leerAprovisionamiento,
@@ -55,6 +60,10 @@ import { presetsDeOlt } from '#integraciones/equipos/smartolt_configuracion'
 import CambiarWifiEquipo from '#integraciones/equipos/actions/cambiar_wifi_equipo'
 import ReiniciarEquipo from '#integraciones/equipos/actions/reiniciar_equipo'
 import RestaurarEquipo from '#integraciones/equipos/actions/restaurar_equipo'
+import ResincronizarEquipo from '#integraciones/equipos/actions/resincronizar_equipo'
+import CambiarClaveWebEquipo from '#integraciones/equipos/actions/cambiar_clave_web_equipo'
+import SincronizarTiposOnuSmartOlt from '#integraciones/equipos/actions/sincronizar_tipos_onu_smartolt'
+import { listarEquiposOnu, tiposDeInstancia } from '#integraciones/equipos/tipos_onu'
 import { exigirBajoLimite, claveLimite } from '#core/limite_ventana'
 
 /** Respaldo del corte de cable avisado a Iris (lote T3a, contrato Iris 0.15.0 §13.2). */
@@ -264,12 +273,33 @@ const InstanciaSmartOlt = definirEsquema(
             tr069: {
                 ...booleano,
                 description:
-                    'La cuenta usa el TR-069 integrado de SmartOLT (Wi-Fi y diagnóstico de sus ONU por SmartOLT)',
+                    'La cuenta usa el TR-069 integrado de SmartOLT (Wi-Fi y diagnóstico de sus ONU por SmartOLT). Se ' +
+                    'enciende sola cuando una ONU de la cuenta responde por él, salvo `tr069_bloqueado`',
+            },
+            tr069_bloqueado: {
+                ...booleano,
+                description: '`tr069` se apagó a mano: la detección automática no la vuelve a encender',
+            },
+            tr069_perfil: {
+                ...nulable(texto),
+                description: 'Perfil TR-069 de la cuenta para `enable_tr069`',
+            },
+            tr069_interfaz: nulable(enumerado(['wan', 'mgmt', 'dhcp'])),
+            pppoe_por_tr069: {
+                ...booleano,
+                description: 'PPPoE de la ONU por el TR-069 de SmartOLT al aprovisionar (empresas sin ACS)',
             },
             version: { type: 'integer' },
             olts: lista(OltSmartOlt),
         },
-        ['token_restringido', 'tr069'],
+        [
+            'token_restringido',
+            'tr069',
+            'tr069_bloqueado',
+            'tr069_perfil',
+            'tr069_interfaz',
+            'pppoe_por_tr069',
+        ],
     ),
 )
 
@@ -284,37 +314,102 @@ const PruebaInstanciaSmartOlt = definirEsquema(
     }),
 )
 
+const CapacidadesOnu = definirEsquema(
+    'CapacidadesOnu',
+    objeto({
+        conocido: { ...booleano, description: 'El modelo está en el catálogo de su cuenta de SmartOLT' },
+        modelo: { ...nulable(texto), description: 'Tipo de ONU en SmartOLT (`onu_type_name`)' },
+        generica: {
+            ...nulable(booleano),
+            description: 'Tipo genérico (deducido del nombre: la API de SmartOLT no lo marca)',
+        },
+        catv: nulable(booleano),
+        wifi: { ...nulable(booleano), description: 'Tiene SSID y no es genérica' },
+        tr069: { ...nulable(booleano), description: 'Deducido: modelo con ruteo y no genérico' },
+        pppoe: { ...nulable(booleano), description: 'WAN PPPoE en la ONU; deducido como `tr069`' },
+        voip: nulable(booleano),
+        puertos_ethernet: nulable(entero),
+        ssids_wifi: nulable(entero),
+        puertos_voip: nulable(entero),
+        capacidad: { ...nulable(texto), description: '`Bridging` o `Bridging/Routing`' },
+    }),
+)
+
+const TipoOnu = definirEsquema(
+    'TipoOnuSmartOlt',
+    objeto({
+        smartolt_id: texto,
+        nombre: texto,
+        pon_type: nulable(texto),
+        presente: booleano,
+        perfiles_propios: booleano,
+        conocido: booleano,
+        modelo: nulable(texto),
+        generica: nulable(booleano),
+        catv: nulable(booleano),
+        wifi: nulable(booleano),
+        tr069: nulable(booleano),
+        pppoe: nulable(booleano),
+        voip: nulable(booleano),
+        puertos_ethernet: nulable(entero),
+        ssids_wifi: nulable(entero),
+        puertos_voip: nulable(entero),
+        capacidad: nulable(texto),
+    }),
+)
+
+const EquipoOnu = definirEsquema(
+    'EquipoOnu',
+    objeto({
+        servicio_id: idEsquema,
+        cliente_id: idEsquema,
+        estado: texto,
+        onu_external_id: texto,
+        serie: nulable(texto),
+        instancia: nulable(objeto({ id: idEsquema, nombre: texto })),
+        capacidades: CapacidadesOnu,
+    }),
+)
+
 const GestionEquipo = definirEsquema(
     'GestionEquipo',
     objeto(
         {
             servicio_id: idEsquema,
             empresa_id: idEsquema,
-            smartolt: objeto({
-                disponible: booleano,
-                origen: enumerado(['guardada', 'olt', 'unica', 'sin_buscar', 'ninguna']),
-                instancia: nulable(
-                    objeto({
-                        id: idEsquema,
-                        nombre: texto,
-                        url: texto,
-                        operativa: booleano,
-                        compartida: booleano,
-                    }),
-                ),
-                cuentas: lista(objeto({ id: idEsquema, nombre: texto })),
-                olt_argos: nulable(objeto({ id: idEsquema, nombre: texto })),
-                olt_smartolt: nulable(
-                    objeto({ id: idEsquema, smartolt_olt_id: texto, nombre: nulable(texto) }),
-                ),
-                puerto_pon: nulable(texto),
-                perfil: nulable(
-                    objeto({
-                        authorization_preset_id: { type: 'integer' },
-                        pon_type: enumerado(['gpon', 'epon']),
-                    }),
-                ),
-            }),
+            smartolt: objeto(
+                {
+                    disponible: booleano,
+                    origen: enumerado(['guardada', 'olt', 'unica', 'sin_buscar', 'ninguna']),
+                    instancia: nulable(
+                        objeto({
+                            id: idEsquema,
+                            nombre: texto,
+                            url: texto,
+                            operativa: booleano,
+                            compartida: booleano,
+                        }),
+                    ),
+                    cuentas: lista(objeto({ id: idEsquema, nombre: texto })),
+                    olt_argos: nulable(objeto({ id: idEsquema, nombre: texto })),
+                    olt_smartolt: nulable(
+                        objeto({ id: idEsquema, smartolt_olt_id: texto, nombre: nulable(texto) }),
+                    ),
+                    puerto_pon: nulable(texto),
+                    enlace_onu: {
+                        ...nulable(texto),
+                        description:
+                            'Enlace a la ONU en la web de su cuenta de SmartOLT (`…/onu/details/<id externo>`); nunca el token',
+                    },
+                    perfil: nulable(
+                        objeto({
+                            authorization_preset_id: { type: 'integer' },
+                            pon_type: enumerado(['gpon', 'epon']),
+                        }),
+                    ),
+                },
+                ['enlace_onu'],
+            ),
             acs: objeto({
                 configurado: booleano,
                 activo: booleano,
@@ -322,14 +417,18 @@ const GestionEquipo = definirEsquema(
                 pppoe_por_acs: booleano,
             }),
             equipo: nulable(
-                objeto({
-                    tipo: enumerado(['ont', 'cpe_wireless', 'router_tr069']),
-                    serie: nulable(texto),
-                    mac: nulable(texto),
-                    modelo: nulable(texto),
-                    onu_external_id: nulable(texto),
-                    en_acs: booleano,
-                }),
+                objeto(
+                    {
+                        tipo: enumerado(['ont', 'cpe_wireless', 'router_tr069']),
+                        serie: nulable(texto),
+                        mac: nulable(texto),
+                        modelo: nulable(texto),
+                        onu_external_id: nulable(texto),
+                        en_acs: booleano,
+                        capacidades: CapacidadesOnu,
+                    },
+                    ['capacidades'],
+                ),
             ),
             fuente: {
                 ...nulable(enumerado(['smartolt_tr069', 'acs', 'smartolt_omci'])),
@@ -446,7 +545,7 @@ const WifiEquipoCambiado = definirEsquema(
 const AccionEquipo = definirEsquema(
     'AccionEquipo',
     objeto({
-        accion: enumerado(['reiniciar', 'restaurar']),
+        accion: enumerado(['reiniciar', 'restaurar', 'resincronizar']),
         encolada: booleano,
         mensaje: nulable(texto),
     }),
@@ -608,6 +707,52 @@ const rutas: Ruta[] = [
         },
     }),
     definirRuta({
+        metodo: 'post',
+        ruta: '/servicios/:id/equipo/resincronizar',
+        operacion: 'serviciosResincronizarEquipo',
+        resumen: 'Volver a aplicar la configuración de SmartOLT en la ONU del servicio (resync)',
+        descripcion:
+            '`POST /api/onu/resync_config` de SmartOLT (por la OLT). El panel lo ofrece cuando el diagnóstico trae ' +
+            '`resync_fallido`. Solo ONU de una instancia operativa (`409 equipo_sin_gestion`). Emite ' +
+            '`equipo.accion_realizada`. Solo el panel.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.resincronizar_equipo',
+        idempotente: true,
+        respuesta: { status: 200, descripcion: 'Resincronización enviada', esquema: AccionEquipo },
+        handler: async (ctx, { params }) => {
+            soloPanel(ctx)
+            const id = Number(params.id)
+            await exigirServicio(ctx, id)
+            return new ResincronizarEquipo().execute({ servicio_id: id }, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/servicios/:id/equipo/clave-web',
+        operacion: 'serviciosClaveWebEquipo',
+        resumen: 'Cambiar el usuario y la clave de la página web de la ONU (solo personal)',
+        descripcion:
+            '`change_web_user_pass` de SmartOLT por su TR-069 (la ONU con TR-069 activo: si no, `409 equipo_sin_gestion` ' +
+            'o `409 equipo_fuera_de_linea`). Usuario de 5 a 16 y clave de 8 a 16, solo letras y dígitos (`422`). Solo ' +
+            'personal (admin y técnico); nunca el portal ni Iris (`403 solo_panel`). La clave nunca vuelve, no se guarda y ' +
+            'se audita como `***`. Emite `equipo.accion_realizada`.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.cambiar_clave_web_equipo',
+        cuerpo: v.claveWebEquipoValidator,
+        idempotente: true,
+        respuesta: {
+            status: 200,
+            descripcion: 'Clave web cambiada',
+            esquema: objeto({ cambiado: booleano }),
+        },
+        handler: async (ctx, { params, cuerpo }) => {
+            soloPanel(ctx)
+            const id = Number(params.id)
+            await exigirServicio(ctx, id)
+            return new CambiarClaveWebEquipo().execute({ ...cuerpo, servicio_id: id }, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
         metodo: 'get',
         ruta: '/servicios/:id/equipo/gestion',
         operacion: 'serviciosGestionEquipo',
@@ -734,6 +879,63 @@ const rutas: Ruta[] = [
         respuesta: { status: 200, descripcion: 'Perfiles de la OLT', esquema: PresetsOlt },
         handler: async (ctx, { params }) =>
             presetsDeOlt(ctx.contextoAccion(), Number(params.id), Number(params.olt_id)),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/integraciones/smartolt/instancias/:id/tipos-onu',
+        operacion: 'smartoltTiposOnu',
+        resumen: 'Tipos de ONU (modelos) de una cuenta de SmartOLT y lo que puede cada uno',
+        descripcion:
+            'Lo guardado de `get_onu_types` (al probar la cuenta o con `…/tipos-onu/sincronizar`); no llama a SmartOLT. ' +
+            '`generica`, `tr069` y `pppoe` los deduce Argos (contrato equipos-olt-acs §10.10).',
+        etiqueta: 'integraciones',
+        permiso: 'smartolt.ver',
+        respuesta: { status: 200, descripcion: 'Tipos de ONU', esquema: objeto({ data: lista(TipoOnu) }) },
+        handler: async (ctx, { params }) => {
+            const empresaId = exigirEmpresaActivaDelContexto(ctx.contextoAccion())
+            const id = Number(params.id)
+            const fila = await leerFilaInstancia(id)
+            if (!fila || !instanciaVisible(fila, empresaId)) {
+                throw new NoEncontrado(`La instancia ${id} de SmartOLT no existe`)
+            }
+            return { data: await tiposDeInstancia(id) }
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/integraciones/smartolt/instancias/:id/tipos-onu/sincronizar',
+        operacion: 'smartoltTiposOnuSincronizar',
+        resumen: 'Leer de SmartOLT los tipos de ONU de la cuenta (`get_onu_types`, una llamada)',
+        descripcion:
+            'A pedido, en el presupuesto de la cuenta; nunca por sondeo. Lo mismo se hace al probar la cuenta. Errores de ' +
+            'SmartOLT: `429 smartolt_limite`, `403 smartolt_acceso_negado`, `502 smartolt_no_responde`.',
+        etiqueta: 'integraciones',
+        permiso: 'smartolt.sincronizar_tipos_onu',
+        respuesta: {
+            status: 200,
+            descripcion: 'Tipos leídos',
+            esquema: objeto({ tipos: entero, data: lista(TipoOnu) }),
+        },
+        handler: async (ctx, { params }) =>
+            new SincronizarTiposOnuSmartOlt().execute({ id: Number(params.id) }, ctx.contextoAccion()),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/integraciones/smartolt/equipos',
+        operacion: 'smartoltEquipos',
+        resumen:
+            'ONU gestionadas de la empresa con su modelo y lo que puede cada una (filtros: modelo, genérica, sin CATV)',
+        descripcion:
+            'Solo lee Argos. `capacidades` sale del catálogo de tipos de su cuenta (§10.10); un modelo desconocido trae ' +
+            '`conocido: false` y todo null. Paginación por cursor (`servicio_id` descendente).',
+        etiqueta: 'integraciones',
+        permiso: 'servicios.ver_equipo',
+        query: v.listarEquiposOnuValidator,
+        respuesta: { status: 200, descripcion: 'Página de equipos', esquema: pagina(EquipoOnu) },
+        handler: async (ctx, { query }) => {
+            soloPanel(ctx)
+            return listarEquiposOnu(exigirEmpresaActivaDelContexto(ctx.contextoAccion()), query)
+        },
     }),
     definirRuta({
         metodo: 'post',

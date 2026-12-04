@@ -88,6 +88,7 @@ export default class ActivarAprovisionamiento extends DomainAction<{ id: number 
                 smartolt_external_id: fila.smartolt_external_id,
                 smartolt_instancia_id: fila.smartolt_external_id ? fila.smartolt_instancia_id : null,
                 acs_device_id: fila.acs_device_id,
+                ...(fila.equipo.onu_tipo ? { smartolt_onu_tipo: fila.equipo.onu_tipo } : {}),
                 aprovisionamiento_id: fila.id,
             })
         }
