@@ -530,3 +530,38 @@ Texto del PM: «aprobado». Las 11 preguntas quedan como se recomendaron y los t
 ### Pregunta para el PM
 
 1. **¿La sección Señal con esos umbrales, sin el RF de CATV y con «Equipos conectados» junto a ella?** Recomendación: sí.
+
+### Respuesta del PM sobre la sección «Señal» (4 dic 2026)
+
+Texto del PM: «los limites pueden ser configurables, ademas como base es segun el estandar». Queda así:
+
+- **Sección «Señal» aprobada** (tableros de `Pend1203EquipoGestion` con señal guardada, en vivo y sin lectura en vivo).
+- **Los límites son configurables por empresa** (CLAUDE.md §14: nada global implícito). Los valores de fábrica son los del estándar GPON ITU-T G.984.2, clase B+: la ONU recibe bien entre −8 y −27 dBm y la OLT entre −8 y −28 dBm, y la ONU transmite entre +0.5 y +5 dBm. Se puede elegir también clase C+ o «Personalizado». Temperatura y CATV óptico llevan sus valores de fábrica, también editables.
+- Los límites los aplica el servidor (A6). Las pantallas, los problemas de la tarjeta y cualquier alerta usan el mismo cálculo; el panel no lleva límites propios.
+- **Límites por tecnología (4 dic 2026).** Texto del PM: «pero en antenas es otros estandar» y «por ahora dejalo sin lectura, pero preparado». Los límites se guardan por empresa y por tecnología:
+    - `fibra`: GPON B+ de fábrica, C+ o personalizado, más temperatura y CATV.
+    - `inalambrico`: señal del cliente (RSSI), SNR y calidad del enlace (CCQ), con valores de fábrica de uso común y editables.
+  El servidor elige la tecnología por el punto de acceso del servicio (puerto PON o antena). La señal de las antenas todavía no se lee: modelo y pantallas preparados, todo en null con el aviso «Sin fuente de lectura para esta antena». La fuente se decide cuando el PM diga qué marcas usa.
+
+### Pantalla «Límites de señal» (pendiente de aprobación, 4 dic 2026)
+
+Tableros `Pend1203LimitesSenal` y `Pend1203LimitesSenalMovil` (claro y oscuro). Ruta: Ajustes › Integraciones › SmartOLT › Límites de señal. Capturas `capturas/pendientes-1203/limites-*`.
+
+- Pestañas **Fibra** y **Antenas**, y arriba a la derecha el **origen**: «De fábrica», «Global» o «De la empresa · versión N».
+- **Fibra:** perfil «Estándar B+ (de fábrica)», «Estándar C+» o «Personalizado». Cada nivel muestra mal bajo, saturada sobre, margen de aviso y su **fuente** (ITU-T G.984.2 o «De Argos (aprobado por el PM)» en temperatura y CATV). Con B+ o C+ los valores del estándar se ven con candado; temperatura y CATV siguen editables (contrato §10.14). Con «Personalizado» se edita todo y la fuente dice «Personalizado (base: …)».
+- **Antenas:** aviso «Las antenas todavía no tienen lectura», perfil «Estándar (guías de fabricantes)» o «Personalizado»; RSSI, SNR y CCQ con bien desde / mal bajo y la fuente (guías de Ubiquiti airMAX y MikroTik Wireless).
+- Los cambios se guardan con la isla («2 cambios sin guardar»). **Restablecer al estándar** pide confirmación de nivel 1. Un 409 por versión muestra «No se guardó: otro usuario cambió los límites» con «Recargar»; un 422 marca el campo con su mensaje.
+- Cambiar y restablecer: solo admin (`limites_senal.cambiar`, `limites_senal.restablecer`). Ver: `servicios.ver_equipo`.
+- En la tarjeta Equipo, el «?» de Señal termina con «Límites: Estándar B+ (de fábrica) · Cambiar» (el enlace solo con permiso). En un servicio inalámbrico la sección Señal lista RSSI, SNR, CCQ y piso de ruido en «—» con el aviso «Sin fuente de lectura para esta antena».
+
+### Pregunta para el PM
+
+1. **¿La pantalla «Límites de señal» así?** Recomendación: sí.
+
+### Claves de los equipos del cliente (aprobado por el PM el 4 dic 2026)
+
+Texto del PM: «la clave se puede guardar, ejemplo el tecnico le deja una contraseña diferente y en la instalacion, ademas no tomas en cuenta que el servicio del cliente lleva 2 cosas 1 antena y la otra 1 router»; a las preguntas: «1. en base a permisos» y «2. si las puede anotar».
+
+- Un servicio inalámbrico tiene dos equipos en casa del cliente: **antena del cliente (CPE)** y **router del cliente**. Un servicio de fibra tiene la ONU (la maneja SmartOLT) y, si lo hay, un router propio. Cada equipo guarda marca, modelo, serie, MAC, IP de gestión, usuario y **contraseña cifrada**, ligado a su unidad de comodato cuando la hay. La antena de la torre (punto de acceso) también puede guardar la suya.
+- **Ver y copiar la clave depende de permisos**, no de un rol fijo. De fábrica la tienen admin y técnico; a cualquier otro rol (soporte, IT) se le puede dar. Cada vez que alguien la ve o la copia queda en la auditoría (quién, cuándo, de qué equipo), nunca la clave. La clave nunca sale en listas, bitácora, eventos, avisos ni en el portal del cliente.
+- **El técnico puede anotarlas desde Iris** al cerrar la instalación o una visita. Iris solo escribe; nunca las lee de vuelta. También se anotan o cambian desde el panel.

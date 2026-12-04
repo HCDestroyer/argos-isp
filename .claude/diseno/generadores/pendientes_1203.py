@@ -658,14 +658,23 @@ SENAL = {
              ('Transmisión de la ONU', '', '+2.3 dBm', ('ok', 'check', 'Normal')), ('Temperatura', '', '48 °C', ('ok', 'check', 'Normal')), ('CATV óptico', 'recepción', '−0.8 dBm', ('ok', 'check', 'Bueno'))],
 }
 SENAL['aviso'] = SENAL['guardada']
+# Servicio inalámbrico (antena): sin fuente de lectura todavía; los niveles de antena en «—», sin números.
+SENAL['antena'] = [('Señal del cliente', 'RSSI', '—', ('ne', 'menos', 'Sin lectura')), ('Relación señal a ruido', 'SNR', '—', ('ne', 'menos', 'Sin lectura')),
+                   ('Calidad del enlace', 'CCQ', '—', ('ne', 'menos', 'Sin lectura')), ('Piso de ruido', '', '—', ('ne', 'info', 'Informativo'))]
 LEIDO_SENAL = {'guardada': 'Guardada por SmartOLT · hace 12 min', 'vivo': 'En vivo · hace 10 s', 'aviso': 'Guardada por SmartOLT · hace 12 min'}
+LIMITES_TXT = {'antena': 'Estándar de antenas (de fábrica)'}
+LEIDO_SENAL['antena'] = 'Sin lectura'
 
 
 def senal_sec(k_):
     filas_ = ''.join(T('<div class="kv2" style="align-items:center"><span><<a>><<b>></span><span style="display:flex;gap:8px;align-items:center"><b class="mono" style="font-size:12.5px"><<v>></b><<c>></span></div>', a=a, b=(T(' <span class="m2" style="font-size:11.5px">· <<x>></span>', x=b) if b else ''), v=v, c=chip(*c_)) for a, b, v, c_ in SENAL[k_])
-    av = alerta('wa', 'reloj', 'No se leyó en vivo.', 'SmartOLT permite una lectura por minuto en esta ONU: se muestra la guardada.') if k_ == 'aviso' else ''
-    cab_ = T('<span class="m2" style="font-size:12px"><<l>></span><button class="ib" title="Niveles: recepción en la ONU y en la OLT, transmisión, temperatura y CATV óptico. «Leer ahora» trae los que solo llegan en vivo (una vez por minuto). El nivel de RF de CATV (dBmV) no se lee por la API de SmartOLT." aria-label="Ayuda: señal" style="width:26px;height:26px"><i:ayuda:14></button>', l=LEIDO_SENAL[k_])
-    con = ('<div class="pr" style="align-items:center"><span class="ai ico ne" style="width:30px;height:30px;border-radius:9px"><i:personas:15></span><div style="flex:1"><b>Equipos conectados</b> <span class="m2">· 4 · leído hace 3 min</span></div><button class="btn o sm">Ver</button></div>')
+    av = (alerta('wa', 'reloj', 'No se leyó en vivo.', 'SmartOLT permite una lectura por minuto en esta ONU: se muestra la guardada.') if k_ == 'aviso' else
+          alerta('ne', 'info', 'Sin fuente de lectura para esta antena.', 'Los límites de antenas ya están listos: se aplican en cuanto haya lectura.') if k_ == 'antena' else '')
+    lim = LIMITES_TXT.get(k_, 'Estándar B+ (de fábrica)')
+    pop = T('''<div class="mnu" style="display:{{ays.si.v}};right:0;top:30px;width:300px;padding:12px 14px;gap:8px"><div style="font-size:12.5px;line-height:1.5"><<t>></div><div style="font-size:12.5px;display:flex;gap:6px;align-items:center;border-top:1px solid #F1F5F9;padding-top:8px"><span class="m2">Límites:</span><b><<l>></b><span style="flex:1"></span><button class="lnk">Cambiar</button></div></div>''',
+            t=('Niveles de la antena: señal del cliente (RSSI), relación señal a ruido, calidad del enlace y piso de ruido.' if k_ == 'antena' else 'Recepción en la ONU (1490 nm) y en la OLT (1310 nm), transmisión, temperatura y CATV óptico. «Leer ahora» trae los que solo llegan en vivo (una vez por minuto). El nivel de RF de CATV no se lee por la API de SmartOLT.'), l=lim)
+    cab_ = T('<span class="m2" style="font-size:12px"><<l>></span><span style="position:relative"><button class="ib" onClick="{{ays.si.ir}}" aria-label="Ayuda: señal" style="width:26px;height:26px"><i:ayuda:14></button><<p>></span>', l=LEIDO_SENAL[k_], p=pop)
+    con = ('' if k_ == 'antena' else '<div class="pr" style="align-items:center"><span class="ai ico ne" style="width:30px;height:30px;border-radius:9px"><i:personas:15></span><div style="flex:1"><b>Equipos conectados</b> <span class="m2">· 4 · leído hace 3 min</span></div><button class="btn o sm">Ver</button></div>')
     return sec('Señal', cab_, av + filas_ + con)
 
 
@@ -813,7 +822,7 @@ cuerpo_cfg = T('''<div style="display:{{pe.config.v}};min-height:0">
                 s3=sec('Al aprovisionar una ONU nueva', '', apr))
 # El «Estado» es la tarjeta aprobada (Pend1203Equipo) sin la tira, que ahora es común a las dos pestañas.
 # Un solo valor de ejemplo para la recepción en la ONU en toda la tarjeta (tira, Señal y Problemas): −25.6 dBm.
-cuerpo_est = ''.join(T('<div style="display:{{sn.<<k>>.v}};flex-direction:column"><<c>></div>', k=k_, c=cuerpo_equipo('tr069', con_tira=False, senal=k_).replace('{{f.tr069.v}}', '{{pe.estado.v}}').replace('−26.8 dBm', '−25.6 dBm')) for k_ in ('guardada', 'vivo', 'aviso'))
+cuerpo_est = ''.join(T('<div style="display:{{sn.<<k>>.v}};flex-direction:column"><<c>></div>', k=k_, c=cuerpo_equipo('tr069', con_tira=False, senal=k_).replace('{{f.tr069.v}}', '{{pe.estado.v}}').replace('−26.8 dBm', '−25.6 dBm')) for k_ in ('guardada', 'vivo', 'aviso', 'antena'))
 
 
 def menu_gestion():
@@ -863,11 +872,11 @@ tablero('Pend1203EquipoGestion.dc.html', 'Equipo · gestión integrada a la tarj
         ficha_serv(cuerpo_g, V_G + p_apr + m_reap2 + m_desap + ISLA_APR +
                    nota('Pestaña y configuración', 'pe', [('estado', 'Estado'), ('config', 'Configuración')], 'left:124px;bottom:24px;top:auto;width:300px').replace('</div></div>', T(
                        '<button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{cf.sinolt.ir}}">OLT sin ligar</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{cf.ninguna.ir}}">Sin cuenta</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{cf.sinacs.ir}}">Sin ACS</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{cf.ok.ir}}">Todo bien</button></div></div>'), 1) +
-                   nota('Señal', 'sn', [('guardada', 'Guardada'), ('vivo', 'En vivo'), ('aviso', 'Sin lectura en vivo')], 'left:450px;bottom:24px;top:auto;width:220px') +
+                   nota('Señal', 'sn', [('guardada', 'Guardada'), ('vivo', 'En vivo'), ('aviso', 'Sin lectura en vivo'), ('antena', 'Antena')], 'left:450px;bottom:24px;top:auto;width:240px').replace('</div></div>', T('<button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{ays.si.ir}}">«?» con límites</button></div></div>'), 1) +
                    nota('Comodato, menú y acciones', 'cm', [('comodato', 'En comodato'), ('recuperar', 'Por recuperar'), ('ninguno', 'Sin comodato')], 'left:auto;right:40px;bottom:24px;top:auto;width:320px').replace('</div></div>', T(
                        '<button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{mn.si.ir}}">Más acciones</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.aprov.ir}}">Aprovisionar (panel)</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.reap.ir}}">Volver a aprovisionar</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.desap.ir}}">Desaprovisionar (nivel 2)</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.curso.ir}}">Aprovisionando (isla)</button></div></div>'), 1)),
         tlogic({'pe': (['estado', 'config'], 'estado'), 'cf': (['ok', 'sinolt', 'ninguna', 'sinacs'], 'ok'), 'cm': (['comodato', 'recuperar', 'ninguno'], 'comodato'), 'mn': (['no', 'si'], 'no'),
-                'm': (['no', 'aprov', 'reap', 'desap', 'curso'], 'no'), 'f': (['tr069'], 'tr069'), 'rol': (['admin'], 'admin'), 'sn': (['guardada', 'vivo', 'aviso'], 'guardada')}, None, LOG_G), CSS_G)
+                'm': (['no', 'aprov', 'reap', 'desap', 'curso'], 'no'), 'f': (['tr069'], 'tr069'), 'rol': (['admin'], 'admin'), 'sn': (['guardada', 'vivo', 'aviso', 'antena'], 'guardada'), 'ays': (['no', 'si'], 'no')}, None, LOG_G), CSS_G)
 
 # teléfono: la misma tarjeta con las pestañas Estado y Configuración y todas las acciones en la hoja inferior
 mg_tira = T('''<div class="mcd"><div class="ml"><div style="display:flex;gap:10px;align-items:center"><span class="ico ne" style="width:40px;height:40px"><i:onu:19></span><div style="flex:1;min-width:0"><b style="font-size:15px">Huawei EG8145V5</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><<f>><<e>></div></div></div>
@@ -896,6 +905,105 @@ mg_hoja = T('''<div style="display:{{mh.si.v}};position:absolute;inset:0;backgro
 </div>''', p='')
 tablero('Pend1203EquipoGestionMovil.dc.html', 'Equipo · gestión integrada en el teléfono (pendiente de aprobación): pestañas Estado y Configuración, comodato en la tira y todas las acciones en la hoja inferior (estado {"pe":"config","mh":"si"})',
         mfr(me_top, me_seg + mg_tira + mg_seg + mg_est + mg_cfg, me_acc, 'cli', mg_hoja), tlogic({'pe': (['estado', 'config'], 'estado'), 'mh': (['no', 'si'], 'no'), 'm': (['no'], 'no'), 'sn': (['guardada', 'vivo', 'aviso'], 'guardada')}), '.osc .mnu2{background:#121828!important}', movil=True)
+
+# ------------------------------------------------------------------ límites de la señal (PM, 4 dic 2026: configurables, el estándar como base, por tecnología)
+# Configuración › Integraciones › SmartOLT › «Límites de señal». Pendiente de aprobación. Los aplica el servidor
+# (contratos/equipos-olt-acs.md §10.14); aquí se eligen el perfil y, en «Personalizado», los valores.
+FUENTE_G984 = 'ITU-T G.984.2'
+FIBRA = {
+    'bplus': [('Recepción en la ONU', '1490 nm', '−27 dBm', '−8 dBm', '2 dB', FUENTE_G984 + ' Enm. 1: sensibilidad y sobrecarga de la ONU', True),
+              ('Recepción en la OLT', '1310 nm', '−28 dBm', '−8 dBm', '2 dB', FUENTE_G984 + ' Enm. 1: receptor de la OLT', True),
+              ('Transmisión de la ONU', '1310 nm', '+0.5 dBm', '+5 dBm', '—', FUENTE_G984 + ': potencia media lanzada', True),
+              ('Temperatura de la ONU', '', 'aviso 60 °C', 'crítico 70 °C', '—', 'De Argos (aprobado por el PM): rango habitual de operación', False),
+              ('CATV óptico', '1550 nm', '−10 dBm', '+2 dBm', '2 dB', 'De Argos (aprobado por el PM): receptor de un overlay CATV', False)],
+}
+FIBRA['cplus'] = [(a, b, ('−30 dBm' if i == 0 else '−32 dBm' if i == 1 else c), ('−12 dBm' if i == 1 else d), e, f.replace('Enm. 1', 'Enm. 2'), g) for i, (a, b, c, d, e, f, g) in enumerate(FIBRA['bplus'])]
+FIBRA['perso'] = [(a, b, ('−25 dBm' if i == 0 else c), d, e, 'Personalizado (base: ' + f.split(':')[0] + ')', False) for i, (a, b, c, d, e, f, g) in enumerate(FIBRA['bplus'])]
+ANTENA = [('Señal del cliente', 'RSSI', 'bien desde −65 dBm', 'mal bajo −75 dBm'), ('Relación señal a ruido', 'SNR', 'bien desde 25 dB', 'mal bajo 15 dB'),
+          ('Calidad del enlace', 'CCQ o equivalente', 'bien desde 80 %', 'mal bajo 60 %')]
+CL = 'minmax(0,1.3fr) 120px 120px 90px minmax(0,1.6fr)'
+
+
+def celda(v, editable, err=False):
+    if v == '—':
+        return '<span class="m2">—</span>'
+    if editable:
+        return T('<span class="in <<e>>" style="padding:6px 10px;font-size:13px;min-height:0"><<v>></span>', v=v, e='err' if err else '')
+    return T('<span style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><i:candado:12:#94A3B8><b class="mono" style="font-size:12.5px"><<v>></b></span>', v=v)
+
+
+def filas_fibra(k):
+    out = ''
+    for i, (a, b, mn, mx, av, f, fijo) in enumerate(FIBRA[k]):
+        editable = (k == 'perso') or not fijo
+        err = k == 'perso' and i == 0
+        out += T('<div class="tr" style="grid-template-columns:<<c>>;align-items:start"><div style="min-width:0"><b><<a>></b><<b>></div><div><<mn>><<em>></div><div><<mx>></div><div><<av>></div><span class="m2" style="font-size:12px;line-height:1.4"><<f>></span></div>',
+                 c=CL, a=a, b=(T('<div class="m2" style="font-size:12px"><<x>></div>', x=b) if b else ''), mn=(T('<span style="display:{{er.e422.n}}"><<x>></span><span style="display:{{er.e422.v}}"><<y>></span>', x=celda(mn, editable), y=celda('−5 dBm', True, True)) if err else celda(mn, editable)),
+                 em=(T('<div class="erm" style="display:{{er.e422.v}}"><i:alerta:12>Debe ser menor que «Saturada sobre» (−8 dBm).</div>') if err else ''), mx=celda(mx, editable), av=celda(av, editable), f=f)
+    return out
+
+
+PERFILES_F = [('bplus', 'Estándar B+', 'De fábrica. La clase más común de las redes GPON.', 'Recomendado'), ('cplus', 'Estándar C+', 'Para OLT con óptica C+ (enlaces más largos).', ''),
+              ('perso', 'Personalizado', 'Tus propios valores; el estándar queda como referencia.', '')]
+perf_f = '<div style="display:flex;gap:10px">' + ''.join(T('<div class="orig {{pf.<<k>>.cls}}" onClick="{{pf.<<k>>.ir}}" style="padding:10px 12px"><span class="rd"></span><div><b style="font-size:13.5px"><<t>><<r>></b><small><<d>></small></div></div>', k=k, t=t_, d=d, r=(T(' <span class="b ok" style="margin-left:4px"><<x>></span>', x=r) if r else '')) for k, t_, d, r in PERFILES_F) + '</div>'
+tab_fibra = T('''<div style="display:{{t.fibra.v}};flex-direction:column;flex:1;min-height:0">
+ <div style="padding:14px 18px 0;display:flex;flex-direction:column;gap:12px">
+  <div style="display:{{er.e409.v}}"><<a409>></div>
+  <div class="lb" style="margin:0">Perfil</div><<perf>>
+ </div>
+ <div class="lh" style="grid-template-columns:<<c>>;padding:9px 18px;margin-top:14px"><span>Nivel</span><span>Mal bajo</span><span>Saturada sobre</span><span>Aviso</span><span>Fuente</span></div>
+ <div class="sc" style="flex:1">
+  <div style="display:{{pf.bplus.v}};flex-direction:column"><<b>></div><div style="display:{{pf.cplus.v}};flex-direction:column"><<cc>></div><div style="display:{{pf.perso.v}};flex-direction:column"><<p>></div>
+  <div class="m2" style="font-size:12.5px;padding:12px 18px;display:flex;gap:6px;line-height:1.5"><i:info:14><span>Recepción: bajo el mínimo es <b>mal</b>; entre el mínimo y el mínimo más el margen, <b>aviso</b>; sobre el máximo, <b>saturada</b>. Transmisión fuera de rango, aviso. El margen de aviso de 2 dB es de Argos, no del estándar. Con un perfil estándar solo se editan la temperatura y el CATV.</span></div>
+ </div>
+</div>''', c=CL, a409=alerta('er', 'alerta', 'No se guardó: otro usuario cambió los límites (409).', 'Vuelve a cargarlos y repite el cambio.', '<button class="btn o sm" style="flex:0 0 auto"><i:refresh:13>Recargar</button>'),
+               perf=perf_f, b=filas_fibra('bplus'), cc=filas_fibra('cplus'), p=filas_fibra('perso'))
+filas_ant = ''.join(T('<div class="tr" style="grid-template-columns:minmax(0,1.3fr) 150px 150px minmax(0,1.6fr);align-items:start"><div><b><<a>></b><div class="m2" style="font-size:12px"><<b>></div></div><div><<x>></div><div><<y>></div><span class="m2" style="font-size:12px;line-height:1.4">Guías de alineación de Ubiquiti airMAX y MikroTik Wireless (no hay estándar formal)</span></div>',
+                      a=a, b=b, x=T('<span style="display:{{pa.est.v}}"><<v>></span><span style="display:{{pa.perso.v}}"><<w>></span>', v=celda(x, False), w=celda(x, True)),
+                      y=T('<span style="display:{{pa.est.v}}"><<v>></span><span style="display:{{pa.perso.v}}"><<w>></span>', v=celda(y, False), w=celda(y, True))) for a, b, x, y in ANTENA)
+tab_ant = T('''<div style="display:{{t.antenas.v}};flex-direction:column;flex:1;min-height:0">
+ <div style="padding:14px 18px 0;display:flex;flex-direction:column;gap:12px">
+  <<al>>
+  <div class="lb" style="margin:0">Perfil</div>
+  <div style="display:flex;gap:10px"><div class="orig {{pa.est.cls}}" onClick="{{pa.est.ir}}" style="padding:10px 12px"><span class="rd"></span><div><b style="font-size:13.5px">Estándar <span class="b ok" style="margin-left:4px">Recomendado</span></b><small>De fábrica: las guías de los fabricantes.</small></div></div><div class="orig {{pa.perso.cls}}" onClick="{{pa.perso.ir}}" style="padding:10px 12px"><span class="rd"></span><div><b style="font-size:13.5px">Personalizado</b><small>Tus propios valores.</small></div></div></div>
+ </div>
+ <div class="lh" style="grid-template-columns:minmax(0,1.3fr) 150px 150px minmax(0,1.6fr);padding:9px 18px;margin-top:14px"><span>Nivel</span><span>Bien</span><span>Mal</span><span>Fuente</span></div>
+ <div class="sc" style="flex:1"><<f>><div class="m2" style="font-size:12.5px;padding:12px 18px;display:flex;gap:6px"><i:info:14>Más es mejor: desde «bien» está bien; entre «mal» y «bien», aviso; bajo «mal», mal. El piso de ruido es informativo, sin estado.</div></div>
+</div>''', al=alerta('cy', 'info', 'Las antenas todavía no tienen lectura.', 'Estos límites quedan listos y se aplican en cuanto haya una fuente de lectura.'), f=filas_ant)
+ORIGEN_L = T('<span style="display:{{pf.bplus.v}}"><<a>></span><span style="display:{{pf.cplus.v}}"><<b>></span><span style="display:{{pf.perso.v}}"><<b>></span>', a=chip('ne', 'edif', 'De fábrica'), b=chip('cy', 'edif', 'De la empresa · versión 3'))
+cont_lim = T('''<section class="isla pan" style="flex:1;min-width:0">
+ <div style="padding:14px 18px 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+  <div class="segb" style="display:inline-flex"><button class="ts {{t.fibra.cls}}" onClick="{{t.fibra.ir}}"><i:pon:14>Fibra</button><button class="ts {{t.antenas.cls}}" onClick="{{t.antenas.ir}}"><i:antena:14>Antenas</button></div>
+  <span style="flex:1"></span><span class="m2" style="font-size:12.5px">Origen:</span><<o>>
+ </div>
+ <<f>><<a>>
+ <div class="pf"><button class="btn o" onClick="{{m.rest.ir}}"><i:refresh:14>Restablecer al estándar</button><span style="flex:1"></span><span class="m2" style="font-size:12.5px">Los evalúa el servidor: diagnóstico, problemas y alertas usan estos mismos.</span></div>
+</section>''', o=ORIGEN_L, f=tab_fibra, a=tab_ant)
+ISLA_LIM = T('<div style="display:{{pf.perso.v}}"><<i>></div>', i=idn(T('<span class="dt"></span><span>2 cambios sin guardar</span><span class="bt o">Descartar</span><span class="bt p">Guardar</span>')))
+m_rest = modal('m', 'rest', 'nf', 'refresh', '¿Restablecer los límites de fibra al estándar?', res2([('Tecnología', 'Fibra'), ('Perfil', 'Personalizado → Estándar B+'), ('Empresa', EMPRESA)]) +
+               '<div class="m2">Vuelven los valores de fábrica (ITU-T G.984.2 clase B+, con temperatura y CATV de Argos). El diagnóstico y las alertas los usan desde ya.</div>',
+               '<button class="btn g">Volver</button><span style="flex:1"></span><button class="btn p"><i:refresh:15>Restablecer</button>')
+V_L, L_L = velo('m', ['rest'])
+tablero('Pend1203LimitesSenal.dc.html', 'Límites de señal (pendiente de aprobación): Fibra (Estándar B+ de fábrica, C+ o Personalizado, con la fuente de cada valor, temperatura y CATV) y Antenas (estándar de los fabricantes o personalizado), origen, restablecer (nivel 1), 409 y 422',
+        shell2('aj', ['Ajustes', 'Integraciones', 'SmartOLT', 'Límites de señal'], head('Límites de señal', 'Cuándo un nivel de la señal está bien, en aviso o mal, por tecnología. El estándar es la base; los cambios son de ' + EMPRESA + '.', TEMA_HINT, 'Ayuda: límites de señal') + cont_lim,
+               V_L + m_rest + ISLA_LIM + nota('Límites', 't', [('fibra', 'Fibra'), ('antenas', 'Antenas')], 'left:124px;bottom:24px;top:auto;width:300px').replace('</div></div>', T(
+                   '<button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{pf.bplus.ir}}">B+</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{pf.cplus.ir}}">C+</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{pf.perso.ir}}">Personalizado</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{er.e422.ir}}">422 en el campo</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{er.e409.ir}}">409 versión</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.rest.ir}}">Restablecer (nivel 1)</button></div></div>'), 1)),
+        tlogic({'t': (['fibra', 'antenas'], 'fibra'), 'pf': (['bplus', 'cplus', 'perso'], 'bplus'), 'pa': (['est', 'perso'], 'est'), 'er': (['no', 'e409', 'e422'], 'no'), 'm': (['no', 'rest'], 'no')}, None, L_L))
+
+# teléfono
+ml_top = mtop('Límites de señal', 'Ajustes · SmartOLT', LUNA)
+ml_rows = ''.join(T('<div class="ml"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1"><<a>></b><<x>></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;font-size:12px"><div><span class="m2">Mal bajo</span><div><<mn>></div></div><div><span class="m2">Saturada sobre</span><div><<mx>></div></div><div><span class="m2">Aviso</span><div><<av>></div></div></div><span class="m2" style="font-size:11.5px"><<f>></span></div>',
+                    a=a, x='', mn=T('<span style="display:{{pf.perso.n}}"><<v>></span><span style="display:{{pf.perso.v}}"><<w>></span>', v=celda(mn, not fijo), w=celda(mnp, True)), mx=T('<span style="display:{{pf.perso.n}}"><<v>></span><span style="display:{{pf.perso.v}}"><<w>></span>', v=celda(mx, not fijo), w=celda(mx, True)),
+                    av=T('<span style="display:{{pf.perso.n}}"><<v>></span><span style="display:{{pf.perso.v}}"><<w>></span>', v=celda(av, not fijo), w=celda(av, True)), f=f) for (a, b, mn, mx, av, f, fijo), (_a, _b, mnp, _c, _d, _e, _f) in zip(FIBRA['bplus'], FIBRA['perso']))
+ml_body = T('''<div class="segb" style="display:flex"><button class="ts on" style="flex:1;justify-content:center"><i:pon:14>Fibra</button><button class="ts" style="flex:1;justify-content:center"><i:antena:14>Antenas</button></div>
+<div style="display:flex;align-items:center;gap:8px;padding:0 4px"><span class="m2" style="font-size:12.5px">Origen:</span><span style="display:{{pf.perso.n}}"><<o1>></span><span style="display:{{pf.perso.v}}"><<o2>></span></div>
+<div class="orig {{pf.bplus.cls}}" style="padding:10px 12px"><span class="rd"></span><div><b style="font-size:13.5px">Estándar B+ <span class="b ok" style="margin-left:4px">De fábrica</span></b></div></div>
+<div class="orig {{pf.cplus.cls}}" style="padding:10px 12px"><span class="rd"></span><div><b style="font-size:13.5px">Estándar C+</b></div></div>
+<div class="orig {{pf.perso.cls}}" style="padding:10px 12px"><span class="rd"></span><div><b style="font-size:13.5px">Personalizado</b><small>Tus propios valores.</small></div></div>
+<div class="mcd"><<r>></div>''', o1=chip('ne', 'edif', 'De fábrica'), o2=chip('cy', 'edif', 'De la empresa'), r=ml_rows)
+ml_acc = T('<div class="cacc"><button class="btn o">Restablecer</button><button class="btn p" style="display:{{pf.perso.v}}">Guardar 2 cambios</button></div>')
+tablero('Pend1203LimitesSenalMovil.dc.html', 'Límites de señal · teléfono (pendiente de aprobación): perfil y valores por nivel; en Personalizado se editan (estado {"pf":"bplus|cplus|perso"})',
+        mfr(ml_top, ml_body, ml_acc, 'mas'), tlogic({'pf': (['bplus', 'cplus', 'perso'], 'bplus')}, None, "out.pf.perso.n = st.pf === 'perso' ? 'none' : 'inline-flex';"), movil=True)
 
 
 # =====================================================================================
@@ -1146,7 +1254,7 @@ def registrar_canvas():
         if fn not in d['order']:
             d['order'].append(fn)
     # cada teléfono junto al primer tablero de su pantalla
-    junto = {'Pend1203ImportarMovil.dc.html': 'Pend1203ImportarConexion.dc.html', 'Pend1203EquipoMovil.dc.html': 'Pend1203Equipo.dc.html', 'Pend1203EquipoGestionMovil.dc.html': 'Pend1203EquipoGestion.dc.html', 'Pend1203AntenasMovil.dc.html': 'Pend1203PuntosAcceso.dc.html'}
+    junto = {'Pend1203ImportarMovil.dc.html': 'Pend1203ImportarConexion.dc.html', 'Pend1203EquipoMovil.dc.html': 'Pend1203Equipo.dc.html', 'Pend1203EquipoGestionMovil.dc.html': 'Pend1203EquipoGestion.dc.html', 'Pend1203LimitesSenalMovil.dc.html': 'Pend1203LimitesSenal.dc.html', 'Pend1203AntenasMovil.dc.html': 'Pend1203PuntosAcceso.dc.html'}
     for fn, titulo, m in BOARDS:
         if m:
             d['boards'][fn] = {'expand': 'fill', 'h': 844, 'is_interactive': True, 'page': 'pendientes_1203', 'title': titulo, 'w': 390, 'x': 1360, 'y': fila_y.get(junto.get(fn), 0)}
