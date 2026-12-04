@@ -38025,6 +38025,104 @@
         "x-implementado": true
       }
     },
+    "/api/v1/importacion/archivos": {
+      "post": {
+        "operationId": "importacionSubirArchivo",
+        "summary": "Subir el volcado SQL o el CSV de saldos a favor para importar",
+        "description": "Se escribe en el almacenamiento compartido mientras llega (nunca en la base) y sirve para la vista previa y para la importación real. Volcado hasta IMPORTACION_VOLCADO_MAX_MB (2048 por defecto), CSV hasta 5 MB (413 archivo_muy_grande). El CSV se revisa: sin las columnas cliente_id (o id_servicio) y saldo_a_favor (o saldo), o sin filas, 422 en archivo. Solo admin.",
+        "tags": [
+          "importacion"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": true,
+            "description": "`volcado` (.sql de Mikrowisp o SmartISP) o `saldos_a_favor` (CSV de WispHub)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "volcado",
+                "saldos_a_favor"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "archivo": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "El volcado .sql (Mikrowisp, SmartISP) o el CSV de saldos a favor (WispHub)"
+                  }
+                },
+                "required": [
+                  "archivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Archivo guardado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchivoImportacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso importacion.subir_archivo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "importacion.subir_archivo",
+        "x-implementado": true
+      }
+    },
     "/api/v1/importacion/conexiones": {
       "get": {
         "operationId": "importacionListarConexiones",
@@ -38277,6 +38375,328 @@
           }
         },
         "x-permiso": "importacion.probar_conexion",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/importacion/corridas": {
+      "get": {
+        "operationId": "importacionListarCorridas",
+        "summary": "Importaciones corridas desde el panel en la empresa activa",
+        "description": "La más nueva primero, con su avance y lo que pinta el panel del reporte (sin el reporte completo).",
+        "tags": [
+          "importacion"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "en_cola",
+                "corriendo",
+                "terminada",
+                "fallida"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de corridas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaCorridasImportacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso importacion.ver_corridas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "importacion.ver_corridas",
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "importacionCorrer",
+        "summary": "Correr una importación desde otro sistema (vista previa o real)",
+        "description": "Queda en_cola y la corre importacion-worker (BullMQ, con lock); se sigue con GET /importacion/corridas/:id (estado, fase, hechos, total). Mikrowisp y SmartISP piden volcado_id; WispHub la conexión guardada (409 wisphub_sin_conexion) y admite desde, inferir_redes y saldos_a_favor_id. Una sola corrida activa por empresa (409 importacion_en_curso). Una real con routers que dejarían servicios sin clave PPPoE termina fallida (claves_pendientes, nada se guarda) salvo aceptar_claves_nuevas. Nunca cambia el modo del router. Solo admin.",
+        "tags": [
+          "importacion"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "origen": {
+                    "type": "string",
+                    "enum": [
+                      "mikrowisp",
+                      "smartisp",
+                      "wisphub"
+                    ]
+                  },
+                  "en_seco": {
+                    "description": "true = vista previa (no guarda nada)",
+                    "type": "boolean"
+                  },
+                  "desde": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                    "format": "date",
+                    "description": "WispHub: primer día de facturas; por defecto la instalación más antigua"
+                  },
+                  "inferir_redes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 16,
+                    "maximum": 30,
+                    "description": "WispHub: inferir las redes con este prefijo (p. ej. 24); null = las de ArgosIsp (recomendado)"
+                  },
+                  "aceptar_claves_nuevas": {
+                    "description": "Importar igual aunque haya routers que dejarían servicios sin clave PPPoE (ArgosIsp genera claves nuevas). Desmarcada por defecto",
+                    "type": "boolean"
+                  },
+                  "volcado_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "description": "Mikrowisp y SmartISP: el volcado subido"
+                  },
+                  "saldos_a_favor_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "description": "WispHub: el CSV de saldos a favor subido (opcional)"
+                  }
+                },
+                "required": [
+                  "origen",
+                  "en_seco"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Corrida en cola",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorridaEncolada"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso importacion.correr; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "importacion.correr",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/importacion/corridas/{id}": {
+      "get": {
+        "operationId": "importacionVerCorrida",
+        "summary": "Una importación: estado, fase en curso con hechos y total, resultado y reporte",
+        "description": "Para la isla del panel: fase, hechos y total de la fase en curso (total null = barra indeterminada). resultado trae claves_routers, claves_nuevas, mismo_documento (mismo DPI o NIT) y errores_csv; reporte, el JSON completo. 404 si es de otra empresa.",
+        "tags": [
+          "importacion"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Corrida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorridaImportacionDetalle"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso importacion.ver_corridas",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "importacion.ver_corridas",
         "x-implementado": true
       }
     },
@@ -95811,9 +96231,12 @@
                         "horus.probar",
                         "horus.revocar_token",
                         "horus.ver",
+                        "importacion.correr",
                         "importacion.guardar_conexion",
                         "importacion.probar_conexion",
+                        "importacion.subir_archivo",
                         "importacion.ver_conexiones",
+                        "importacion.ver_corridas",
                         "incidentes_red.abrir",
                         "incidentes_red.cerrar",
                         "incidentes_red.leer",
@@ -96334,9 +96757,12 @@
                         "horus.probar",
                         "horus.revocar_token",
                         "horus.ver",
+                        "importacion.correr",
                         "importacion.guardar_conexion",
                         "importacion.probar_conexion",
+                        "importacion.subir_archivo",
                         "importacion.ver_conexiones",
+                        "importacion.ver_corridas",
                         "incidentes_red.abrir",
                         "incidentes_red.cerrar",
                         "incidentes_red.leer",
@@ -114613,9 +115039,12 @@
                             "horus.probar",
                             "horus.revocar_token",
                             "horus.ver",
+                            "importacion.correr",
                             "importacion.guardar_conexion",
                             "importacion.probar_conexion",
+                            "importacion.subir_archivo",
                             "importacion.ver_conexiones",
+                            "importacion.ver_corridas",
                             "incidentes_red.abrir",
                             "incidentes_red.cerrar",
                             "incidentes_red.leer",
@@ -119144,6 +119573,45 @@
           "etag": {
             "type": "string",
             "description": "sha256 del contenido"
+          }
+        }
+      },
+      "ArchivoImportacion": {
+        "type": "object",
+        "required": [
+          "id",
+          "tipo",
+          "nombre",
+          "tamano",
+          "sha256",
+          "subido_en"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "volcado",
+              "saldos_a_favor"
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre con que se subió"
+          },
+          "tamano": {
+            "type": "integer",
+            "description": "Bytes"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "subido_en": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -131799,6 +132267,25 @@
           }
         }
       },
+      "CorridaEncolada": {
+        "type": "object",
+        "required": [
+          "id",
+          "estado"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "en_cola"
+            ]
+          }
+        }
+      },
       "CorridaEnvioReporte": {
         "type": "object",
         "required": [
@@ -131899,6 +132386,441 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "CorridaImportacion": {
+        "type": "object",
+        "required": [
+          "id",
+          "empresa_id",
+          "origen",
+          "en_seco",
+          "desde",
+          "inferir_redes",
+          "aceptar_claves_nuevas",
+          "volcado",
+          "saldos_a_favor",
+          "estado",
+          "fase",
+          "fase_detalle",
+          "fase_hechos",
+          "fase_total",
+          "avance_en",
+          "error",
+          "creada_por",
+          "creada_en",
+          "iniciada_en",
+          "terminada_en",
+          "resultado",
+          "wisphub"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "mikrowisp",
+              "smartisp",
+              "wisphub"
+            ]
+          },
+          "en_seco": {
+            "type": "boolean",
+            "description": "Vista previa: no guardó nada"
+          },
+          "desde": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "inferir_redes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "aceptar_claves_nuevas": {
+            "type": "boolean"
+          },
+          "volcado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saldos_a_favor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "en_cola",
+              "corriendo",
+              "terminada",
+              "fallida"
+            ]
+          },
+          "fase": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "leyendo",
+              "routers",
+              "redes",
+              "planes",
+              "zonas",
+              "clientes",
+              "servicios",
+              "facturas",
+              "pagos",
+              "saldos",
+              "promesas",
+              "cuadre"
+            ],
+            "description": "Fase en curso (la última al terminar). Para la isla del panel junto con fase_hechos y fase_total"
+          },
+          "fase_detalle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Detalle de la lectura del origen (p. ej. qué mes de facturas de WispHub va)"
+          },
+          "fase_hechos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Hechos de la fase en curso"
+          },
+          "fase_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Cuántos trae la fase en curso; null = no se sabe (barra indeterminada)"
+          },
+          "avance_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "codigo",
+              "mensaje"
+            ],
+            "properties": {
+              "codigo": {
+                "type": "string"
+              },
+              "mensaje": {
+                "type": "string"
+              }
+            },
+            "description": "Solo en fallida: `claves_pendientes`, `interrumpida`, `archivo_no_disponible`, `wisphub_*` o `error`. Nada se guardó"
+          },
+          "creada_por": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "creada_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "iniciada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "terminada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "resultado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResultadoImportacion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lo que pinta el panel del reporte; null hasta que termina"
+          },
+          "wisphub": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "clave_guardada"
+            ],
+            "properties": {
+              "clave_guardada": {
+                "type": "boolean"
+              }
+            },
+            "description": "Solo WispHub: si la empresa tiene la clave de API guardada (nunca la clave; también `tiene_clave` en GET /importacion/conexiones). null en otros orígenes"
+          }
+        }
+      },
+      "CorridaImportacionDetalle": {
+        "type": "object",
+        "required": [
+          "id",
+          "empresa_id",
+          "origen",
+          "en_seco",
+          "desde",
+          "inferir_redes",
+          "aceptar_claves_nuevas",
+          "volcado",
+          "saldos_a_favor",
+          "estado",
+          "fase",
+          "fase_detalle",
+          "fase_hechos",
+          "fase_total",
+          "avance_en",
+          "error",
+          "creada_por",
+          "creada_en",
+          "iniciada_en",
+          "terminada_en",
+          "resultado",
+          "wisphub",
+          "reporte"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "mikrowisp",
+              "smartisp",
+              "wisphub"
+            ]
+          },
+          "en_seco": {
+            "type": "boolean",
+            "description": "Vista previa: no guardó nada"
+          },
+          "desde": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "inferir_redes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "aceptar_claves_nuevas": {
+            "type": "boolean"
+          },
+          "volcado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "saldos_a_favor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "en_cola",
+              "corriendo",
+              "terminada",
+              "fallida"
+            ]
+          },
+          "fase": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "leyendo",
+              "routers",
+              "redes",
+              "planes",
+              "zonas",
+              "clientes",
+              "servicios",
+              "facturas",
+              "pagos",
+              "saldos",
+              "promesas",
+              "cuadre"
+            ],
+            "description": "Fase en curso (la última al terminar). Para la isla del panel junto con fase_hechos y fase_total"
+          },
+          "fase_detalle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Detalle de la lectura del origen (p. ej. qué mes de facturas de WispHub va)"
+          },
+          "fase_hechos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Hechos de la fase en curso"
+          },
+          "fase_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Cuántos trae la fase en curso; null = no se sabe (barra indeterminada)"
+          },
+          "avance_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "error": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "codigo",
+              "mensaje"
+            ],
+            "properties": {
+              "codigo": {
+                "type": "string"
+              },
+              "mensaje": {
+                "type": "string"
+              }
+            },
+            "description": "Solo en fallida: `claves_pendientes`, `interrumpida`, `archivo_no_disponible`, `wisphub_*` o `error`. Nada se guardó"
+          },
+          "creada_por": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "creada_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "iniciada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "terminada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "resultado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResultadoImportacion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lo que pinta el panel del reporte; null hasta que termina"
+          },
+          "wisphub": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "clave_guardada"
+            ],
+            "properties": {
+              "clave_guardada": {
+                "type": "boolean"
+              }
+            },
+            "description": "Solo WispHub: si la empresa tiene la clave de API guardada (nunca la clave; también `tiene_clave` en GET /importacion/conexiones). null en otros orígenes"
+          },
+          "reporte": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "Reporte completo del importador (mismo JSON que `pnpm importar --reporte`)"
           }
         }
       },
@@ -149403,9 +150325,12 @@
           "horus.probar",
           "horus.revocar_token",
           "horus.ver",
+          "importacion.correr",
           "importacion.guardar_conexion",
           "importacion.probar_conexion",
+          "importacion.subir_archivo",
           "importacion.ver_conexiones",
+          "importacion.ver_corridas",
           "incidentes_red.abrir",
           "incidentes_red.cerrar",
           "incidentes_red.leer",
@@ -149818,9 +150743,12 @@
           "Probar la conexión con Horus Flow con la configuración guardada",
           "Revocar el token de una integración",
           "Ver el conector con Horus Flow, sus tokens (sin el valor) y sus datos (consumo, salud y seguridad de los servicios)",
+          "Correr la importación desde otro sistema (vista previa en seco o real), también con claves PPPoE nuevas; solo admin",
           "Guardar la URL y la clave de API de otro sistema (WispHub) para importar; solo admin",
           "Probar la conexión guardada con la API de otro sistema; solo admin",
+          "Subir el volcado SQL (Mikrowisp, SmartISP) o el CSV de saldos a favor (WispHub) para importar; solo admin",
           "Ver las conexiones a la API de otro sistema para importar (WispHub), sin la clave; solo admin",
+          "Ver las importaciones corridas desde el panel, su avance y su reporte; solo admin",
           "Abrir a mano un incidente de falla general (con motivo)",
           "Cerrar un incidente de falla general",
           "Ver las fallas generales de red (incidentes) y los servicios afectados",
@@ -151451,6 +152379,27 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ConexionOrigen"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PaginaCorridasImportacion": {
+        "type": "object",
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CorridaImportacion"
             }
           },
           "nextCursor": {
@@ -166927,6 +167876,651 @@
           }
         }
       },
+      "ResultadoImportacion": {
+        "type": "object",
+        "required": [
+          "resumen",
+          "saldos",
+          "dinero",
+          "claves_routers",
+          "claves_nuevas",
+          "claves_fijadas",
+          "claves_por_fijar",
+          "sin_clave",
+          "mismo_documento",
+          "errores_csv",
+          "errores"
+        ],
+        "properties": {
+          "resumen": {
+            "type": "object",
+            "required": [
+              "routers",
+              "redes",
+              "planes",
+              "zonas",
+              "clientes",
+              "implementaciones",
+              "servicios",
+              "facturas",
+              "saldos",
+              "pagos",
+              "promesas"
+            ],
+            "properties": {
+              "routers": {
+                "type": "object",
+                "required": [
+                  "origen",
+                  "creados",
+                  "existentes",
+                  "omitidos"
+                ],
+                "properties": {
+                  "origen": {
+                    "type": "integer"
+                  },
+                  "creados": {
+                    "type": "integer"
+                  },
+                  "existentes": {
+                    "type": "integer"
+                  },
+                  "omitidos": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "redes": {
+                "type": "object",
+                "required": [
+                  "origen",
+                  "creados",
+                  "existentes",
+                  "omitidos"
+                ],
+                "properties": {
+                  "origen": {
+                    "type": "integer"
+                  },
+                  "creados": {
+                    "type": "integer"
+                  },
+                  "existentes": {
+                    "type": "integer"
+                  },
+                  "omitidos": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "planes": {
+                "type": "object",
+                "required": [
+                  "origen",
+                  "creados",
+                  "existentes",
+                  "omitidos"
+                ],
+                "properties": {
+                  "origen": {
+                    "type": "integer"
+                  },
+                  "creados": {
+                    "type": "integer"
+                  },
+                  "existentes": {
+                    "type": "integer"
+                  },
+                  "omitidos": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "zonas": {
+                "type": "object",
+                "required": [
+                  "origen",
+                  "creados",
+                  "existentes",
+                  "omitidos"
+                ],
+                "properties": {
+                  "origen": {
+                    "type": "integer"
+                  },
+                  "creados": {
+                    "type": "integer"
+                  },
+                  "existentes": {
+                    "type": "integer"
+                  },
+                  "omitidos": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "clientes": {
+                "type": "object",
+                "required": [
+                  "origen",
+                  "creados",
+                  "existentes",
+                  "omitidos"
+                ],
+                "properties": {
+                  "origen": {
+                    "type": "integer"
+                  },
+                  "creados": {
+                    "type": "integer"
+                  },
+                  "existentes": {
+                    "type": "integer"
+                  },
+                  "omitidos": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "implementaciones": {
+                "type": "object",
+                "required": [
+                  "origen",
+                  "creados",
+                  "existentes",
+                  "omitidos"
+                ],
+                "properties": {
+                  "origen": {
+                    "type": "integer"
+                  },
+                  "creados": {
+                    "type": "integer"
+                  },
+                  "existentes": {
+                    "type": "integer"
+                  },
+                  "omitidos": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "servicios": {
+                "type": "object",
+                "required": [
+                  "origen",
+                  "creados",
+                  "existentes",
+                  "omitidos"
+                ],
+                "properties": {
+                  "origen": {
+                    "type": "integer"
+                  },
+                  "creados": {
+                    "type": "integer"
+                  },
+                  "existentes": {
+                    "type": "integer"
+                  },
+                  "omitidos": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "facturas": {
+                "type": "object",
+                "required": [
+                  "origen",
+                  "creados",
+                  "existentes",
+                  "omitidos"
+                ],
+                "properties": {
+                  "origen": {
+                    "type": "integer"
+                  },
+                  "creados": {
+                    "type": "integer"
+                  },
+                  "existentes": {
+                    "type": "integer"
+                  },
+                  "omitidos": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "saldos": {
+                "type": "object",
+                "required": [
+                  "origen",
+                  "creados",
+                  "existentes",
+                  "omitidos"
+                ],
+                "properties": {
+                  "origen": {
+                    "type": "integer"
+                  },
+                  "creados": {
+                    "type": "integer"
+                  },
+                  "existentes": {
+                    "type": "integer"
+                  },
+                  "omitidos": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "pagos": {
+                "type": "object",
+                "required": [
+                  "origen",
+                  "creados",
+                  "existentes",
+                  "omitidos"
+                ],
+                "properties": {
+                  "origen": {
+                    "type": "integer"
+                  },
+                  "creados": {
+                    "type": "integer"
+                  },
+                  "existentes": {
+                    "type": "integer"
+                  },
+                  "omitidos": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "promesas": {
+                "type": "object",
+                "required": [
+                  "origen",
+                  "creados",
+                  "existentes",
+                  "omitidos"
+                ],
+                "properties": {
+                  "origen": {
+                    "type": "integer"
+                  },
+                  "creados": {
+                    "type": "integer"
+                  },
+                  "existentes": {
+                    "type": "integer"
+                  },
+                  "omitidos": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          },
+          "saldos": {
+            "type": "object",
+            "required": [
+              "clientes",
+              "suma_origen",
+              "suma_importada",
+              "diferencia",
+              "cuadra"
+            ],
+            "properties": {
+              "clientes": {
+                "type": "integer"
+              },
+              "suma_origen": {
+                "type": "string",
+                "description": "Monto con 2 decimales y signo"
+              },
+              "suma_importada": {
+                "type": "string",
+                "description": "Monto con 2 decimales y signo"
+              },
+              "diferencia": {
+                "type": "string",
+                "description": "Monto con 2 decimales y signo"
+              },
+              "cuadra": {
+                "type": "boolean"
+              }
+            }
+          },
+          "dinero": {
+            "type": "object",
+            "required": [
+              "origen",
+              "argosisp",
+              "diferencia",
+              "explicacion"
+            ],
+            "properties": {
+              "origen": {
+                "type": "object",
+                "required": [
+                  "facturado",
+                  "cobrado",
+                  "pendiente",
+                  "pagos"
+                ],
+                "properties": {
+                  "facturado": {
+                    "type": "string",
+                    "description": "Monto con 2 decimales y signo"
+                  },
+                  "cobrado": {
+                    "type": "string",
+                    "description": "Monto con 2 decimales y signo"
+                  },
+                  "pendiente": {
+                    "type": "string",
+                    "description": "Monto con 2 decimales y signo"
+                  },
+                  "pagos": {
+                    "type": "string",
+                    "description": "Monto con 2 decimales y signo"
+                  }
+                }
+              },
+              "argosisp": {
+                "type": "object",
+                "required": [
+                  "facturado",
+                  "cobrado",
+                  "pendiente",
+                  "pagos",
+                  "saldos_iniciales"
+                ],
+                "properties": {
+                  "facturado": {
+                    "type": "string",
+                    "description": "Monto con 2 decimales y signo"
+                  },
+                  "cobrado": {
+                    "type": "string",
+                    "description": "Monto con 2 decimales y signo"
+                  },
+                  "pendiente": {
+                    "type": "string",
+                    "description": "Monto con 2 decimales y signo"
+                  },
+                  "pagos": {
+                    "type": "string",
+                    "description": "Monto con 2 decimales y signo"
+                  },
+                  "saldos_iniciales": {
+                    "type": "string",
+                    "description": "Monto con 2 decimales y signo"
+                  }
+                }
+              },
+              "diferencia": {
+                "type": "object",
+                "required": [
+                  "facturado",
+                  "cobrado",
+                  "pendiente",
+                  "pagos"
+                ],
+                "properties": {
+                  "facturado": {
+                    "type": "string",
+                    "description": "Monto con 2 decimales y signo"
+                  },
+                  "cobrado": {
+                    "type": "string",
+                    "description": "Monto con 2 decimales y signo"
+                  },
+                  "pendiente": {
+                    "type": "string",
+                    "description": "Monto con 2 decimales y signo"
+                  },
+                  "pagos": {
+                    "type": "string",
+                    "description": "Monto con 2 decimales y signo"
+                  }
+                }
+              },
+              "explicacion": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "claves_routers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "router_origen",
+                "router_id",
+                "nombre",
+                "estado",
+                "motivo",
+                "servicios",
+                "del_router",
+                "sin_clave"
+              ],
+              "properties": {
+                "router_origen": {
+                  "type": "string"
+                },
+                "router_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "estado": {
+                  "type": "string",
+                  "enum": [
+                    "listo",
+                    "no_agregado",
+                    "sin_credenciales",
+                    "inalcanzable",
+                    "sin_permiso"
+                  ]
+                },
+                "motivo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "servicios": {
+                  "type": "integer"
+                },
+                "del_router": {
+                  "type": "integer"
+                },
+                "sin_clave": {
+                  "type": "integer"
+                }
+              }
+            },
+            "description": "Un renglón por router con claves PPPoE que el origen no dio en claro (§5). La importación nunca cambia el modo del router"
+          },
+          "claves_nuevas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "servicio_origen",
+                "servicio_id",
+                "router_origen",
+                "user_ppp",
+                "entrega",
+                "motivo"
+              ],
+              "properties": {
+                "servicio_origen": {
+                  "type": "string"
+                },
+                "servicio_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "description": "El servicio en ArgosIsp («Ver servicio»); null en seco (la corrida se revierte)"
+                },
+                "router_origen": {
+                  "type": "string"
+                },
+                "user_ppp": {
+                  "type": "string"
+                },
+                "entrega": {
+                  "type": "string",
+                  "enum": [
+                    "acs",
+                    "visita"
+                  ],
+                  "description": "Cómo llega la clave al equipo: `acs` si la empresa tiene el ACS operativo con PPPoE por ACS; si no, `visita`"
+                },
+                "motivo": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Servicios con clave PPPoE nueva: llevarla al equipo por el ACS o en visita"
+          },
+          "claves_fijadas": {
+            "type": "integer",
+            "description": "Servicios ya importados cuya clave se tomó del router"
+          },
+          "claves_por_fijar": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "servicio_origen",
+                "servicio_id",
+                "router_origen",
+                "motivo"
+              ],
+              "properties": {
+                "servicio_origen": {
+                  "type": "string"
+                },
+                "servicio_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "router_origen": {
+                  "type": "string"
+                },
+                "motivo": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "sin_clave": {
+            "type": "integer",
+            "description": "Servicios que quedarían (o quedaron) con clave nueva por routers que no están listos"
+          },
+          "mismo_documento": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "tipo",
+                "documento",
+                "clientes_origen"
+              ],
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "dpi",
+                    "nit"
+                  ]
+                },
+                "documento": {
+                  "type": "string"
+                },
+                "clientes_origen": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "description": "Clientes del origen con el mismo DPI o NIT: entran aparte y se unen a mano (Posibles duplicados)"
+          },
+          "errores_csv": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "linea",
+                "cliente_origen",
+                "mensaje",
+                "aviso"
+              ],
+              "properties": {
+                "linea": {
+                  "type": "integer"
+                },
+                "cliente_origen": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mensaje": {
+                  "type": "string"
+                },
+                "aviso": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "Filas del CSV de saldos a favor con problema (aviso = se usó con aviso; si no, no se usó)"
+          },
+          "errores": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "entidad",
+                "id_origen",
+                "accion",
+                "mensaje"
+              ],
+              "properties": {
+                "entidad": {
+                  "type": "string"
+                },
+                "id_origen": {
+                  "type": "string"
+                },
+                "accion": {
+                  "type": "string"
+                },
+                "mensaje": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
       "ResultadoInstalacionFiscal": {
         "type": "object",
         "required": [
@@ -169274,9 +170868,12 @@
               "horus.probar",
               "horus.revocar_token",
               "horus.ver",
+              "importacion.correr",
               "importacion.guardar_conexion",
               "importacion.probar_conexion",
+              "importacion.subir_archivo",
               "importacion.ver_conexiones",
+              "importacion.ver_corridas",
               "incidentes_red.abrir",
               "incidentes_red.cerrar",
               "incidentes_red.leer",
