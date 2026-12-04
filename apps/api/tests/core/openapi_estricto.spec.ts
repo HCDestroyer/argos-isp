@@ -51,6 +51,11 @@ const OPCIONALES: Record<string, string[]> = {
         'tipo_servicio',
         'componentes',
         'puntos',
+        // `punto_acceso_id`, `punto_acceso` e `ip_publica_pendiente_desde` (3 dic, contratos/antenas.md):
+        // igual, hasta las fixtures (fila en `a1.md`)
+        'punto_acceso_id',
+        'punto_acceso',
+        'ip_publica_pendiente_desde',
     ],
     // `coincide_en` solo con el filtro `telefono` (Iris 0.6.0 §7.6)
     Cliente: ['referencia', 'coincide_en'],

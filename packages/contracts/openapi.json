@@ -2111,6 +2111,977 @@
         "x-implementado": true
       }
     },
+    "/api/v1/antenas": {
+      "get": {
+        "operationId": "antenasListar",
+        "summary": "Listar antenas (puntos de acceso inalámbricos) con su rango y su ocupación",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "router_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "zona_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "activo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "empresas",
+            "in": "query",
+            "required": false,
+            "description": "todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de antenas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PuntoAcceso"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso red_acceso.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "red_acceso.ver",
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "antenasCrear",
+        "summary": "Registrar una antena (AP o sector) con su rango opcional",
+        "description": "409 `punto_duplicado` (nombre en el router), `red_de_otro_punto` o `externo_duplicado`; 422 si una red del rango no es del router. Nunca se guardan credenciales del equipo.",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "router_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "nombre": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "tipo_antena": {
+                    "type": "string",
+                    "enum": [
+                      "sectorial",
+                      "ptmp",
+                      "ptp",
+                      "omni"
+                    ]
+                  },
+                  "empresa_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Empresa dueña; null = compartida entre empresas"
+                  },
+                  "activo": {
+                    "type": "boolean"
+                  },
+                  "zona_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Área geográfica (sin rango)"
+                  },
+                  "descripcion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  },
+                  "origen": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_:-]{1,40}$",
+                    "description": "argos (por defecto) o el sistema dueño del dato"
+                  },
+                  "id_externo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "redes_ipv4_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "maxItems": 50,
+                    "description": "Rango del punto: reemplazo completo (redes IPv4 de su router, libres de otro punto)"
+                  },
+                  "marca": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "modelo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "ip_gestion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "ipv4"
+                  },
+                  "frecuencia_mhz": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 100000
+                  },
+                  "ancho_canal_mhz": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "ssid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "coordenadas": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^-?(?:90(?:\\.0+)?|[1-8]?\\d(?:\\.\\d{1,15})?), ?-?(?:180(?:\\.0+)?|(?:1[0-7]\\d|[1-9]?\\d)(?:\\.\\d{1,15})?)$",
+                    "description": "Latitud y longitud en grados decimales: \"14.6349,-90.5069\" (latitud −90…90, longitud −180…180)"
+                  },
+                  "azimut_grados": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 359
+                  },
+                  "altura_m": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 1000,
+                    "description": "Metros"
+                  }
+                },
+                "required": [
+                  "router_id",
+                  "nombre",
+                  "tipo_antena"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Antena creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PuntoAcceso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso antenas.crear; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "antenas.crear",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/antenas/{id}": {
+      "get": {
+        "operationId": "antenasVer",
+        "summary": "Ver una antena",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Antena",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PuntoAcceso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso red_acceso.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "red_acceso.ver",
+        "x-implementado": true
+      },
+      "put": {
+        "operationId": "antenasEditar",
+        "summary": "Editar una antena y su rango (el router se cambia con mover-router)",
+        "description": "409 `conflicto_version` o `punto_de_sistema_externo` (el dueño del dato es otro sistema).",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  },
+                  "nombre": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "tipo_antena": {
+                    "type": "string",
+                    "enum": [
+                      "sectorial",
+                      "ptmp",
+                      "ptp",
+                      "omni"
+                    ]
+                  },
+                  "empresa_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Empresa dueña; null = compartida entre empresas"
+                  },
+                  "zona_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Área geográfica (sin rango)"
+                  },
+                  "descripcion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  },
+                  "origen": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_:-]{1,40}$",
+                    "description": "argos (por defecto) o el sistema dueño del dato"
+                  },
+                  "id_externo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "redes_ipv4_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "maxItems": 50,
+                    "description": "Rango del punto: reemplazo completo (redes IPv4 de su router, libres de otro punto)"
+                  },
+                  "marca": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "modelo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "ip_gestion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "ipv4"
+                  },
+                  "frecuencia_mhz": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 100000
+                  },
+                  "ancho_canal_mhz": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "ssid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "coordenadas": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^-?(?:90(?:\\.0+)?|[1-8]?\\d(?:\\.\\d{1,15})?), ?-?(?:180(?:\\.0+)?|(?:1[0-7]\\d|[1-9]?\\d)(?:\\.\\d{1,15})?)$",
+                    "description": "Latitud y longitud en grados decimales: \"14.6349,-90.5069\" (latitud −90…90, longitud −180…180)"
+                  },
+                  "azimut_grados": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 359
+                  },
+                  "altura_m": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 1000,
+                    "description": "Metros"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Antena",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PuntoAcceso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso antenas.editar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "antenas.editar",
+        "x-implementado": true
+      },
+      "delete": {
+        "operationId": "antenasEliminar",
+        "summary": "Eliminar una antena que nunca tuvo servicios",
+        "description": "422 `punto_con_historial` (servicios, también retirados, o movimientos); 409 `punto_con_vlans`.",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Antena eliminada"
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso antenas.eliminar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "antenas.eliminar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/antenas/{id}/activar": {
+      "post": {
+        "operationId": "antenasActivar",
+        "summary": "Volver a activar una antena",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Antena",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PuntoAcceso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso antenas.activar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "antenas.activar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/antenas/{id}/desactivar": {
+      "post": {
+        "operationId": "antenasDesactivar",
+        "summary": "Desactivar una antena (los servicios que ya cuelgan de ella la conservan)",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Antena",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PuntoAcceso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso antenas.desactivar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "antenas.desactivar",
+        "x-implementado": true
+      }
+    },
     "/api/v1/anuncios": {
       "get": {
         "operationId": "anunciosListar",
@@ -87770,12 +88741,50 @@
                     "pattern": "^[0-9]{1,3}(\\/[0-9]{1,3}){1,3}$",
                     "description": "marco/slot/puerto como lo escribe la OLT, p. ej. 0/1/3"
                   },
+                  "router_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Router del puerto (solo si aún no tiene; cambiarlo es mover-router). Necesario para el rango"
+                  },
+                  "activo": {
+                    "type": "boolean"
+                  },
+                  "zona_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Área geográfica (sin rango)"
+                  },
                   "descripcion": {
                     "type": [
                       "string",
                       "null"
                     ],
                     "maxLength": 500
+                  },
+                  "origen": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_:-]{1,40}$",
+                    "description": "argos (por defecto) o el sistema dueño del dato"
+                  },
+                  "id_externo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "redes_ipv4_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "maxItems": 50,
+                    "description": "Rango del punto: reemplazo completo (redes IPv4 de su router, libres de otro punto)"
                   }
                 },
                 "required": [
@@ -87912,6 +88921,618 @@
           }
         },
         "x-permiso": "olts.editar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/puntos-acceso": {
+      "get": {
+        "operationId": "puntosAccesoListar",
+        "summary": "Listar puntos de acceso: puertos PON y antenas, con su rango y su ocupación",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pon",
+                "antena"
+              ]
+            }
+          },
+          {
+            "name": "router_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "olt_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "zona_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "activo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "empresas",
+            "in": "query",
+            "required": false,
+            "description": "todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de puntos de acceso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PuntoAcceso"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso red_acceso.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "red_acceso.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/puntos-acceso/{id}": {
+      "get": {
+        "operationId": "puntosAccesoVer",
+        "summary": "Ver un punto de acceso (puerto PON o antena)",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Punto de acceso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PuntoAcceso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso red_acceso.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "red_acceso.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/puntos-acceso/{id}/historial": {
+      "get": {
+        "operationId": "puntosAccesoHistorial",
+        "summary": "Historial de routers del punto de acceso (cada tramo con su movimiento)",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tramos, el más reciente primero",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TramoRouterPunto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso red_acceso.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "red_acceso.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/puntos-acceso/{id}/mover-router": {
+      "post": {
+        "operationId": "puntosAccesoMoverRouter",
+        "summary": "Mover un puerto PON o una antena a otro router con todos sus clientes",
+        "description": "Responde 202 con el movimiento; un job pasa cada servicio al router nuevo (`servicios.editar`, con su diff y `servicio.config_cambiada` con `router` e `ips`). Nada lo limita: el router anterior puede estar caído (`routeros` lo limpia al volver). 422 `rango_insuficiente` con los números si los servicios no caben (no cambia nada); 422 `red_en_uso` con `rango: mover_red` si otra cosa usa el rango; 409 `movimiento_en_curso`. Una IP pública sin lugar en el router nuevo nunca lo detiene.",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  },
+                  "router_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "rango": {
+                    "type": "string",
+                    "enum": [
+                      "automatico",
+                      "red",
+                      "mover_red"
+                    ],
+                    "description": "Rango en el router nuevo (solo si el punto tiene rango): automatico (por defecto, la primera red libre que alcance), red (la de red_id) o mover_red (las redes del rango pasan al router nuevo)"
+                  },
+                  "red_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Con rango = red: red del router nuevo"
+                  },
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "version",
+                  "router_id",
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Movimiento aceptado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovimientoPuntoAcceso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso puntos_acceso.mover_router; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "puntos_acceso.mover_router",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/puntos-acceso/movimientos/{id}": {
+      "get": {
+        "operationId": "puntosAccesoMovimientoVer",
+        "summary": "Progreso y resumen de un movimiento de punto de acceso (isla dinámica)",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Movimiento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovimientoPuntoAcceso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso red_acceso.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "red_acceso.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/puntos-acceso/movimientos/{id}/reintentar": {
+      "post": {
+        "operationId": "puntosAccesoMovimientoReintentar",
+        "summary": "Reintentar los servicios que fallaron en un movimiento",
+        "tags": [
+          "red_acceso"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Movimiento otra vez en curso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovimientoPuntoAcceso"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso puntos_acceso.mover_router; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "puntos_acceso.mover_router",
         "x-implementado": true
       }
     },
@@ -94040,6 +95661,11 @@
                         "ajustes_cobro.ver",
                         "ajustes_operacion.editar",
                         "ajustes_operacion.ver",
+                        "antenas.activar",
+                        "antenas.crear",
+                        "antenas.desactivar",
+                        "antenas.editar",
+                        "antenas.eliminar",
                         "anuncios.administrar",
                         "anuncios.ver",
                         "apariencia.editar",
@@ -94306,6 +95932,7 @@
                         "prospectos.registrar",
                         "proveedores.editar",
                         "proveedores.ver",
+                        "puntos_acceso.mover_router",
                         "qos.gestionar",
                         "qos.ver",
                         "recordatorios.asignar",
@@ -94557,6 +96184,11 @@
                         "ajustes_cobro.ver",
                         "ajustes_operacion.editar",
                         "ajustes_operacion.ver",
+                        "antenas.activar",
+                        "antenas.crear",
+                        "antenas.desactivar",
+                        "antenas.editar",
+                        "antenas.eliminar",
                         "anuncios.administrar",
                         "anuncios.ver",
                         "apariencia.editar",
@@ -94823,6 +96455,7 @@
                         "prospectos.registrar",
                         "proveedores.editar",
                         "proveedores.ver",
+                        "puntos_acceso.mover_router",
                         "qos.gestionar",
                         "qos.ver",
                         "recordatorios.asignar",
@@ -100359,6 +101992,16 @@
             }
           },
           {
+            "name": "punto_acceso_id",
+            "in": "query",
+            "required": false,
+            "description": "VLAN de ese puerto PON o antena",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
             "name": "empresas",
             "in": "query",
             "required": false,
@@ -100483,6 +102126,14 @@
                     ],
                     "minimum": 1,
                     "description": "Máximo 2 VLAN por puerto PON"
+                  },
+                  "punto_acceso_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Punto de acceso del que cuelga: puerto PON (máximo 2 VLAN) o antena del mismo router"
                   },
                   "mtu": {
                     "type": [
@@ -100833,6 +102484,16 @@
             }
           },
           {
+            "name": "punto_acceso_id",
+            "in": "query",
+            "required": false,
+            "description": "Servicios de ese puerto PON o antena",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
             "name": "estado",
             "in": "query",
             "required": false,
@@ -101173,6 +102834,14 @@
                     ],
                     "minimum": 1,
                     "description": "Servidor PPPoE del router (solo pppoe). Sin él se deriva de la red; con varios candidatos 422 servidor_pppoe_requerido"
+                  },
+                  "punto_acceso_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Punto de acceso (puerto PON o antena) del router del servicio. Si tiene rango, la IPv4 privada sale de ahí (409 punto_sin_ipv4 si está lleno); 422 punto_de_otro_router, punto_de_otra_empresa o punto_inactivo"
                   },
                   "red_ipv4_id": {
                     "type": "integer",
@@ -101664,6 +103333,14 @@
                     ],
                     "minimum": 1,
                     "description": "Servidor PPPoE del router (solo pppoe). Sin él se deriva de la red; con varios candidatos 422 servidor_pppoe_requerido"
+                  },
+                  "punto_acceso_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Punto de acceso (puerto PON o antena) del router del servicio. Si tiene rango, la IPv4 privada sale de ahí (409 punto_sin_ipv4 si está lleno); 422 punto_de_otro_router, punto_de_otra_empresa o punto_inactivo"
                   },
                   "ipv4": {
                     "type": [
@@ -112786,6 +114463,11 @@
                             "ajustes_cobro.ver",
                             "ajustes_operacion.editar",
                             "ajustes_operacion.ver",
+                            "antenas.activar",
+                            "antenas.crear",
+                            "antenas.desactivar",
+                            "antenas.editar",
+                            "antenas.eliminar",
                             "anuncios.administrar",
                             "anuncios.ver",
                             "apariencia.editar",
@@ -113052,6 +114734,7 @@
                             "prospectos.registrar",
                             "proveedores.editar",
                             "proveedores.ver",
+                            "puntos_acceso.mover_router",
                             "qos.gestionar",
                             "qos.ver",
                             "recordatorios.asignar",
@@ -114198,6 +115881,14 @@
                     ],
                     "minimum": 1,
                     "description": "Máximo 2 VLAN por puerto PON"
+                  },
+                  "punto_acceso_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Punto de acceso del que cuelga: puerto PON (máximo 2 VLAN) o antena del mismo router"
                   },
                   "mtu": {
                     "type": [
@@ -115946,7 +117637,9 @@
             "enum": [
               "plan_dedicado_asimetrico",
               "plan_dedicado_compartido",
-              "servicio_cliente_cf"
+              "servicio_cliente_cf",
+              "punto_rango_no_usado",
+              "ip_publica_pendiente"
             ]
           },
           "mensaje": {
@@ -131191,6 +132884,89 @@
                 }
               }
             }
+          }
+        }
+      },
+      "DatosAntena": {
+        "type": "object",
+        "required": [
+          "tipo_antena",
+          "marca",
+          "modelo",
+          "ip_gestion",
+          "frecuencia_mhz",
+          "ancho_canal_mhz",
+          "ssid",
+          "coordenadas",
+          "azimut_grados",
+          "altura_m"
+        ],
+        "properties": {
+          "tipo_antena": {
+            "type": "string",
+            "enum": [
+              "sectorial",
+              "ptmp",
+              "ptp",
+              "omni"
+            ]
+          },
+          "marca": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modelo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ip_gestion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IP de gestión (sin credenciales: nunca se guardan)"
+          },
+          "frecuencia_mhz": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ancho_canal_mhz": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ssid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coordenadas": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "\"lat,lng\""
+          },
+          "azimut_grados": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "altura_m": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Altura en metros (entera)"
           }
         }
       },
@@ -146966,6 +148742,149 @@
           }
         }
       },
+      "MovimientoPuntoAcceso": {
+        "type": "object",
+        "required": [
+          "id",
+          "punto_acceso_id",
+          "de_router_id",
+          "a_router_id",
+          "rango",
+          "motivo",
+          "estado",
+          "total",
+          "movidos",
+          "fallidos",
+          "pendientes",
+          "ip_publica_pendiente",
+          "limpieza_pendiente",
+          "servicios",
+          "iniciado_por",
+          "created_at",
+          "terminado_en"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "punto_acceso_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "de_router_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "a_router_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "rango": {
+            "type": "object",
+            "description": "Rango en el router nuevo: modo red, automatico, mover_red o sin_rango; con red, las redes en red_ids[]"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "en_curso",
+              "terminado",
+              "con_fallos"
+            ]
+          },
+          "total": {
+            "type": "integer"
+          },
+          "movidos": {
+            "type": "integer"
+          },
+          "fallidos": {
+            "type": "integer"
+          },
+          "pendientes": {
+            "type": "integer"
+          },
+          "ip_publica_pendiente": {
+            "type": "integer",
+            "description": "Servicios que quedaron con la IP pública pendiente"
+          },
+          "limpieza_pendiente": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Routers anteriores que no respondieron: routeros los limpia al volver"
+          },
+          "servicios": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "servicio_id",
+                "de_router_id",
+                "resultado",
+                "motivo",
+                "ip_publica_pendiente"
+              ],
+              "properties": {
+                "servicio_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "de_router_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "resultado": {
+                  "type": "string",
+                  "enum": [
+                    "pendiente",
+                    "movido",
+                    "fallido"
+                  ]
+                },
+                "motivo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ip_publica_pendiente": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "iniciado_por": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "terminado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "MovimientoPuntos": {
         "type": "object",
         "required": [
@@ -147334,6 +149253,11 @@
           "ajustes_cobro.ver",
           "ajustes_operacion.editar",
           "ajustes_operacion.ver",
+          "antenas.activar",
+          "antenas.crear",
+          "antenas.desactivar",
+          "antenas.editar",
+          "antenas.eliminar",
           "anuncios.administrar",
           "anuncios.ver",
           "apariencia.editar",
@@ -147600,6 +149524,7 @@
           "prospectos.registrar",
           "proveedores.editar",
           "proveedores.ver",
+          "puntos_acceso.mover_router",
           "qos.gestionar",
           "qos.ver",
           "recordatorios.asignar",
@@ -147743,6 +149668,11 @@
           "Ver los ajustes de cobro y libro de la empresa",
           "Cambiar los ajustes de operación, globales o por empresa",
           "Ver los ajustes de operación (retiro, código de corte, caídas, falla general…)",
+          "Volver a activar una antena desactivada",
+          "Registrar antenas (AP o sectores) con su rango de IP opcional",
+          "Desactivar una antena (deja de ofrecerse a servicios nuevos)",
+          "Editar antenas y su rango de IP",
+          "Eliminar una antena que nunca tuvo servicios",
           "Crear, editar, publicar y archivar los anuncios del portal y la página de corte; solo admin",
           "Ver los anuncios del portal y sus métricas (vistas y clics)",
           "Cambiar el tema, el modo predeterminado, el nombre de la marca y el eslogan",
@@ -148009,6 +149939,7 @@
           "Registrar en Iris a alguien interesado en un servicio y ver los prospectos registrados desde Argos (contrato Iris 0.10.0 §3.6)",
           "Crear y editar proveedores",
           "Ver proveedores",
+          "Mover una antena o puerto PON a otro router con todos sus clientes (job con historial)",
           "Crear perfiles de QoS, crear, editar, activar y desactivar sus clases y elegir el perfil de un router",
           "Ver los perfiles y clases de QoS (prioridad por protocolo en el árbol)",
           "Asignar una plantilla de recordatorio a servicios o suscripciones (también en lote)",
@@ -158074,6 +160005,237 @@
           }
         }
       },
+      "PuntoAcceso": {
+        "type": "object",
+        "required": [
+          "id",
+          "tipo",
+          "etiqueta",
+          "nombre",
+          "olt_id",
+          "olt_nombre",
+          "identificador",
+          "router_id",
+          "router_nombre",
+          "empresa_id",
+          "zona_id",
+          "zona_nombre",
+          "activo",
+          "descripcion",
+          "origen",
+          "id_externo",
+          "solo_lectura",
+          "antena",
+          "redes_ipv4",
+          "ocupacion",
+          "vlans",
+          "servicios",
+          "movimiento_en_curso_id",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "pon",
+              "antena"
+            ],
+            "description": "pon: puerto de una OLT; antena: AP o sector"
+          },
+          "etiqueta": {
+            "type": "string",
+            "description": "Para mostrar: el nombre de la antena u «OLT · 0/1/3»"
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "olt_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "olt_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "identificador": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "router_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Obligatorio en antena; en PON, opcional (necesario para tener rango)"
+          },
+          "router_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "empresa_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Empresa dueña; null = compartida"
+          },
+          "zona_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Solo un área geográfica: nunca lleva rango"
+          },
+          "zona_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "activo": {
+            "type": "boolean"
+          },
+          "descripcion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "origen": {
+            "type": "string",
+            "description": "argos o el sistema dueño del dato"
+          },
+          "id_externo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "solo_lectura": {
+            "type": "boolean",
+            "description": "El dueño es otro sistema: en Argos no se edita (contratos/antenas.md §5)"
+          },
+          "antena": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatosAntena"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "redes_ipv4": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "cidr",
+                "ocupacion"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "cidr": {
+                  "type": "string"
+                },
+                "ocupacion": {
+                  "$ref": "#/components/schemas/OcupacionPool"
+                }
+              }
+            },
+            "description": "Rango del punto: redes IPv4 reservadas para él (vacío = sin rango, bridge)"
+          },
+          "ocupacion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OcupacionPool"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ocupación sumada del rango; null sin rango"
+          },
+          "vlans": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "router_id",
+                "nombre",
+                "vlan_id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "router_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "vlan_id": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "servicios": {
+            "type": "integer",
+            "description": "Servicios no retirados que cuelgan del punto"
+          },
+          "movimiento_en_curso_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Movimiento a otro router en curso"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Control optimista: envíala al editar"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PuntosCanjeables": {
         "type": "object",
         "required": [
@@ -158903,6 +161065,13 @@
                 }
               }
             }
+          },
+          "antenas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PuntoAcceso"
+            },
+            "description": "Antenas del router (puntos de acceso inalámbricos)"
           },
           "servicios_sin_servidor": {
             "type": "integer",
@@ -166955,6 +169124,11 @@
               "ajustes_cobro.ver",
               "ajustes_operacion.editar",
               "ajustes_operacion.ver",
+              "antenas.activar",
+              "antenas.crear",
+              "antenas.desactivar",
+              "antenas.editar",
+              "antenas.eliminar",
               "anuncios.administrar",
               "anuncios.ver",
               "apariencia.editar",
@@ -167221,6 +169395,7 @@
               "prospectos.registrar",
               "proveedores.editar",
               "proveedores.ver",
+              "puntos_acceso.mover_router",
               "qos.gestionar",
               "qos.ver",
               "recordatorios.asignar",
@@ -167487,6 +169662,11 @@
             "descripcion": "Red: routers, IPAM, planes por router, sesiones e instalaciones",
             "permisos": [
               "adicionales.ver",
+              "antenas.activar",
+              "antenas.crear",
+              "antenas.desactivar",
+              "antenas.editar",
+              "antenas.eliminar",
               "clientes.registrar_identidad",
               "clientes.ver",
               "incidentes_red.abrir",
@@ -167514,6 +169694,7 @@
               "olts.eliminar",
               "planes.sincronizar",
               "planes.ver",
+              "puntos_acceso.mover_router",
               "qos.gestionar",
               "qos.ver",
               "red.ver",
@@ -168621,6 +170802,50 @@
             ],
             "minimum": 1,
             "description": "Servidor PPPoE del router (contratos/red-acceso.md §3); null fuera de PPPoE o en routers sin servidores"
+          },
+          "punto_acceso_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Punto de acceso (puerto PON o antena, contratos/antenas.md); null sin punto"
+          },
+          "punto_acceso": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "tipo",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "tipo": {
+                "type": "string",
+                "enum": [
+                  "pon",
+                  "antena"
+                ]
+              },
+              "nombre": {
+                "type": "string",
+                "description": "Nombre de la antena u «OLT · 0/1/3»"
+              }
+            }
+          },
+          "ip_publica_pendiente_desde": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Cambió de router y el nuevo no tenía IP pública libre: conserva la anterior hasta que alguien decida (decisión del PM, 3 dic 2026)"
           },
           "local_address": {
             "type": [
@@ -174096,6 +176321,69 @@
           }
         }
       },
+      "TramoRouterPunto": {
+        "type": "object",
+        "required": [
+          "id",
+          "router_id",
+          "router_nombre",
+          "desde",
+          "hasta",
+          "movido_por",
+          "motivo",
+          "movimiento_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "router_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "router_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "desde": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "movido_por": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "movimiento_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          }
+        }
+      },
       "Traslado": {
         "type": "object",
         "required": [
@@ -178198,6 +180486,41 @@
                 "minimum": 1
               },
               "olt_nombre": {
+                "type": "string"
+              }
+            }
+          },
+          "punto_acceso_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Punto de acceso del que cuelga: puerto PON o antena"
+          },
+          "punto_acceso": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "tipo",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "tipo": {
+                "type": "string",
+                "enum": [
+                  "pon",
+                  "antena"
+                ]
+              },
+              "nombre": {
                 "type": "string"
               }
             }

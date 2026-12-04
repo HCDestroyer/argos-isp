@@ -11,6 +11,7 @@
 //
 // Crea:
 // - 2 empresas (la principal y «Cable Norte»), 4 zonas, 2 routers con redes IPv4 e IPv6;
+// - 2 antenas en «RB-Centro»: una sectorial con su rango propio (100.64.11.0/26) y una PtMP en bridge;
 // - 4 planes con su tipo (2 residenciales, 1 empresarial y 1 dedicado simétrico 1:1), implementados
 //   en ambos routers; el «Hogar 50 Mb» trae Netflix incluido;
 // - un catálogo de adicionales por empresa (Netflix, IPTV, Disney+) y un motivo de cortesía propio
@@ -165,6 +166,48 @@ for (const [r, cidr, gateway] of [
         await api('POST', `/routers/${r.id}/redes-ipv4`, { cidr, gateway, tipo: 'estatico' })
     }
 }
+// Antenas (puntos de acceso inalámbricos, `contratos/antenas.md`): una sectorial con su propio rango y
+// una PtMP en bridge (sin rango: sus clientes toman IP de las redes del router)
+const redesCentro = await api('GET', `/routers/${router.id}/redes-ipv4`)
+let rangoSector = redesCentro.find((r) => r.cidr === '100.64.11.0/26')
+if (!rangoSector) {
+    contar('redes_ipv4')
+    rangoSector = await api('POST', `/routers/${router.id}/redes-ipv4`, { cidr: '100.64.11.0/26', tipo: 'estatico' })
+}
+const antenasExistentes = await todas(`/antenas?router_id=${router.id}`)
+for (const antena of [
+    {
+        nombre: 'Cerro Centro S1',
+        tipo_antena: 'sectorial',
+        marca: 'Ubiquiti',
+        modelo: 'Rocket 5AC Prism',
+        frecuencia_mhz: 5805,
+        ancho_canal_mhz: 40,
+        ssid: 'ARGOS-CENTRO-S1',
+        azimut_grados: 120,
+        altura_m: 24,
+        coordenadas: '14.6349,-90.5069',
+        zona_id: zonas['Centro'],
+        redes_ipv4_ids: [rangoSector.id],
+    },
+    {
+        nombre: 'PtMP Zona 10',
+        tipo_antena: 'ptmp',
+        marca: 'MikroTik',
+        modelo: 'mANTBox 52 15s',
+        frecuencia_mhz: 5180,
+        ancho_canal_mhz: 20,
+        azimut_grados: 45,
+        zona_id: zonas['Zona 10'],
+    },
+]) {
+    await obtenerOCrear(
+        'antenas',
+        async () => antenasExistentes.find((a) => a.nombre === antena.nombre),
+        () => api('POST', '/antenas', { router_id: router.id, ...antena }),
+    )
+}
+
 const bloques = await api('GET', `/routers/${router.id}/ipv6-bloques`)
 const bloque = await obtenerOCrear(
     'ipv6_bloques',

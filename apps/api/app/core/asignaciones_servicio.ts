@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { ReglaNegocio, ValidacionFallida } from '#shared/errores'
-import { asignarIpv4, liberarIpv4 } from '#network/ipam_v4'
+import { asignarIpv4, liberarIpv4, rangoDelPuntoAplica, type PuntoIpam } from '#network/ipam_v4'
 import { asignarPrefijoEstatico, liberarPrefijos, prefijoVigente, reservarPrefijo } from '#network/ipam_v6'
 import type { PlanEfectivo } from '#network/actions/obtener_implementacion_plan'
 import type { ModoIpv6, TipoConexion } from '#core/consultas/servicios'
@@ -15,6 +15,8 @@ export interface Asignaciones {
     ipv4: string | null
     prefijo_enlace_v6: string | null
     prefijo_delegado_v6: string | null
+    /** solo de `reconciliarAsignaciones`: requiere IP pública y el router no tenía libres (`publicaSinBloquear`) */
+    ip_publica_pendiente?: boolean
 }
 
 export async function asignacionesVigentes(
@@ -187,11 +189,28 @@ export async function reconciliarAsignaciones(
          * vigente; si no, conserva la que tenga.
          */
         ipPublica?: boolean
+        /** punto de acceso del servicio (`contratos/antenas.md` §2): su rango gobierna la IPv4 privada */
+        punto?: PuntoIpam | null
+        /** cambio de router: sin IP pública libre no se bloquea (decisión del PM, 3 dic) */
+        publicaSinBloquear?: boolean
     },
 ): Promise<Asignaciones> {
     const { servicioId, routerId, plan, modo } = entrada
     const publica =
         entrada.ipPublica ?? ((await requiereIpPublica(trx, servicioId, plan.id)) ? true : undefined)
+    const punto = entrada.punto ?? null
+    const rango = Boolean(punto?.con_rango) && rangoDelPuntoAplica(publica === true)
+    let pendientePublica = false
+    const asignar = async (extra: { ip?: string | null; redId?: number | null; publica?: boolean }) => {
+        const r = await asignarIpv4(trx, {
+            servicioId,
+            routerId,
+            punto,
+            publicaSinBloquear: entrada.publicaSinBloquear,
+            ...extra,
+        })
+        if (r.ip_publica_pendiente) pendientePublica = true
+    }
     const redesPrivadas = () =>
         trx
             .from('network.redes_ipv4')
@@ -210,21 +229,18 @@ export async function reconciliarAsignaciones(
                 'sin_ipv4',
             )
         }
-        await asignarIpv4(trx, {
-            servicioId,
-            routerId,
-            ip: entrada.ipv4,
-            redId: entrada.redIpv4Id,
-            publica,
-        })
+        await asignar({ ip: entrada.ipv4, redId: entrada.redIpv4Id, publica })
     } else if (entrada.sinIpv4 && !entrada.ipv4 && !entrada.redIpv4Id) {
         await liberarIpv4(trx, servicioId)
     } else if (entrada.ipv4 || entrada.redIpv4Id) {
-        await asignarIpv4(trx, { servicioId, routerId, ip: entrada.ipv4, redId: entrada.redIpv4Id })
+        await asignar({ ip: entrada.ipv4, redId: entrada.redIpv4Id })
+    } else if (rango) {
+        // PPPoE con punto con rango: la IPv4 sale del rango (nunca del pool del router)
+        await asignar({})
     } else {
         const tieneRedes = await redesPrivadas()
         if (tieneRedes || publica === true) {
-            await asignarIpv4(trx, { servicioId, routerId, publica })
+            await asignar({ publica })
         } else if (plan.pool_ipv4) {
             // sin redes registradas: el router asigna desde su pool (Framed-Pool)
             await liberarIpv4(trx, servicioId)
@@ -285,7 +301,8 @@ export async function reconciliarAsignaciones(
             await liberarPrefijos(trx, servicioId)
             break
     }
-    return asignacionesVigentes(trx, servicioId)
+    const vigentes = await asignacionesVigentes(trx, servicioId)
+    return pendientePublica ? { ...vigentes, ip_publica_pendiente: true } : vigentes
 }
 
 /**

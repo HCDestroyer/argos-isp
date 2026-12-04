@@ -93,10 +93,17 @@ export default class EliminarRouter extends DomainAction<EntradaEliminarRouter, 
         // red de acceso (`contratos/red-acceso.md`): servidores PPPoE y VLAN del router (sin servicios vigentes)
         foto.servidores_pppoe = await t.trx.from('network.servidores_pppoe').where('router_id', id)
         foto.vlans = await t.trx.from('network.vlans').where('router_id', id)
+        // puntos de acceso del router (`contratos/antenas.md`): sin servicios, porque el router no tiene ninguno
+        foto.puntos_acceso = await t.trx.from('network.puntos_acceso').where('router_id', id)
         t.anotarAuditoria({ foto: enmascarar(foto) as Record<string, unknown> })
 
         await t.trx.from('network.servidores_pppoe').where('router_id', id).delete()
         await t.trx.from('network.vlans').where('router_id', id).delete()
+        await t.trx.from('network.redes_ipv4').where('router_id', id).update({ punto_acceso_id: null })
+        // las antenas del router se van con él; un PON queda sin router (su OLT sigue)
+        await t.trx.from('network.puntos_acceso').where('router_id', id).where('tipo', 'antena').delete()
+        await t.trx.from('network.puntos_acceso').where('router_id', id).update({ router_id: null })
+        await t.trx.from('network.puntos_acceso_routers').where('router_id', id).delete()
 
         if (bloqueIds.length) await t.trx.from('network.ipv6_pools').whereIn('bloque_id', bloqueIds).delete()
         await t.trx.from('network.ipv6_bloques').where('router_id', id).delete()

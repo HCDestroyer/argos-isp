@@ -88,6 +88,28 @@ Pedido del PM (5 nov): un servidor PPPoE por VLAN, una o dos VLAN por puerto PON
 - **Unir routers** (`red_acceso/unir.ts`): VLAN y servidores pasan al que queda; los duplicados (misma VLAN o interfaz) se resuelven a los del que queda. **Eliminar router** borra sus VLAN y servidores.
 - Rutas en `start/routes/red_acceso.ts`; permisos `red_acceso.ver|descubrir|adoptar`, `olts.*`, `vlans.*`, `servidores_pppoe.*` (`admin` y `tecnico`; `red_acceso.ver` también `soporte` y `lectura`).
 
+## Puntos de acceso: puertos PON y antenas (`red_acceso/puntos_acceso*.ts`, `contratos/antenas.md`)
+
+Decisiones del PM y del líder (3 dic 2026): la antena es el gemelo inalámbrico del puerto PON, con **un solo mecanismo** para los dos.
+
+- **Tablas:** `network.puntos_acceso` (la de los puertos PON renombrada, con `tipo` `pon` | `antena`, `router_id`, `nombre`, `empresa_id`, `zona_id`, `activo`, `origen`, `id_externo`) y `network.puntos_acceso_antena` (1:1: tipo, marca, modelo, IP de gestión, frecuencia, canal, SSID, coordenadas, azimut, altura; nunca credenciales). `network.olt_puertos_pon` queda como **vista actualizable** (solo `tipo = 'pon'`), así el código de SmartOLT sigue igual.
+- **Comunes a los dos tipos:**
+  - `vlans.puerto_pon_id` (la VLAN cuelga de un PON o de una antena; en la API, `punto_acceso_id`);
+  - `redes_ipv4.punto_acceso_id` (el **rango**: la red queda reservada para el punto);
+  - `servicios.punto_acceso_id`;
+  - historial de router (`puntos_acceso_routers`) y movimientos (`puntos_acceso_movimientos*`).
+- **IPAM** (`ipam_v4.ts`, `PuntoIpam`): un punto con rango entrega la IPv4 privada solo de sus redes (409 `punto_sin_ipv4` si está lleno). Sin rango (bridge) o sin punto, la IPv4 sale de las redes del router que no son de ningún punto. La IP pública manda sobre el rango (`rangoDelPuntoAplica`, aviso `punto_rango_no_usado`). Un cambio de router sin IP pública libre nunca bloquea: conserva la anterior y marca `ip_publica_pendiente_desde` (`servicio.ip_publica_pendiente`, aviso `ip_publica_pendiente`).
+- **Acciones:**
+  - antenas: `antenas.crear|editar|desactivar|activar|eliminar`;
+  - puertos PON: `olts.editar`, que ahora edita también lo común;
+  - mover: `puntos_acceso.mover_router` (acepta y valida el rango, todo o nada) y, en el job (cron del núcleo `puntos_acceso_movimientos`, lock por punto), `puntos_acceso.mover_servicio` (uno por servicio, con `servicios.editar` anidada) y `puntos_acceso.cerrar_movimiento`; `puntos_acceso.reintentar_movimiento`.
+  - Lo común vive en `puntos_acceso_edicion.ts` (`crearAntena`, `editarPunto`, `eliminarPunto`) y `puntos_acceso.ts` (`fijarRangoPunto`, `emitirPuntoAcceso`, `exigirPuntoServicio`).
+- **Eventos:**
+  - emite `red_acceso.cambiada` (`entidad` `puerto_pon` | `antena`, `accion` también `movida`), `servicio.config_cambiada` con `punto_acceso` (sin Disconnect salvo que venga `ips`), `punto_acceso.movido` y `servicio.ip_publica_pendiente`;
+  - no consume eventos.
+- **Dueño del dato:** con `origen` en `ORIGENES_DUENOS` (hoy vacía), el punto es de solo lectura en Argos (409 `punto_de_sistema_externo`). Lo escribe solo su sincronización.
+- Rutas en `start/routes/puntos_acceso.ts`. Para ver: `red_acceso.ver`.
+
 ## Modo de velocidad único por router (`contratos/control-velocidad.md` §11)
 
 Decisión del PM (5 nov): no hay excepciones de estrategia por plan nuevas (`POST /planes/:id/routers/:routerId/estrategia-velocidad` y `planes[]` de la vista previa solo aceptan `null`; un objeto → 422 `estrategia_por_router`). Las que existen siguen aplicándose hasta `routers.unificar_control_velocidad` (`POST /routers/:id/unificar-control-velocidad`, solo admin), con la vista previa `GET /routers/:id/vista-previa-unificar-velocidad` (`consultas/unificar_velocidad.ts`): qué planes, qué capas cambian y cuántas sesiones reconectan. Emite un `router.estrategia_cambiada` por plan con `motivo: 'unificar'`.

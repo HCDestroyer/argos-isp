@@ -582,6 +582,22 @@ export const Servicio = definirEsquema(
                 description:
                     'Servidor PPPoE del router (contratos/red-acceso.md §3); null fuera de PPPoE o en routers sin servidores',
             },
+            punto_acceso_id: {
+                ...nulable(id),
+                description: 'Punto de acceso (puerto PON o antena, contratos/antenas.md); null sin punto',
+            },
+            punto_acceso: nulable(
+                objeto({
+                    id,
+                    tipo: enumerado(['pon', 'antena']),
+                    nombre: { ...texto, description: 'Nombre de la antena u «OLT · 0/1/3»' },
+                }),
+            ),
+            ip_publica_pendiente_desde: {
+                ...nulable(instante),
+                description:
+                    'Cambió de router y el nuevo no tenía IP pública libre: conserva la anterior hasta que alguien decida (decisión del PM, 3 dic 2026)',
+            },
             local_address: {
                 ...nulable(texto),
                 description:
@@ -654,6 +670,9 @@ export const Servicio = definirEsquema(
             'servidor_pppoe_id',
             'local_address',
             'local_address_derivado',
+            'punto_acceso_id',
+            'punto_acceso',
+            'ip_publica_pendiente_desde',
         ],
     ),
 )
