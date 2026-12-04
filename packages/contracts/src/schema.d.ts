@@ -23808,7 +23808,7 @@ export interface components {
             punto_acceso_id: number;
             de_router_id: number | null;
             a_router_id: number;
-            /** @description { modo: red | automatico | mover_red | sin_rango, red_ids[] } */
+            /** @description Rango en el router nuevo: modo red, automatico, mover_red o sin_rango; con red, las redes en red_ids[] */
             rango: Record<string, never>;
             motivo: string;
             /** @enum {string} */
