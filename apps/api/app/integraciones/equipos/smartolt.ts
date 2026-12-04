@@ -412,6 +412,10 @@ export interface DetalleOnu {
     administrative_status: string | null
     /** la última resincronización de configuración falló (`is_failed_resync_config`) */
     resync_fallido: boolean
+    /** lo que recibe la ONU (`signal_1490`, dBm), lo guardado por SmartOLT */
+    senal_1490_dbm: number | null
+    /** lo que la OLT recibe de la ONU (`signal_1310`, dBm), lo guardado por SmartOLT */
+    senal_1310_dbm: number | null
 }
 
 function detalleDe(o: Record<string, unknown>): DetalleOnu {
@@ -434,6 +438,8 @@ function detalleDe(o: Record<string, unknown>): DetalleOnu {
         mgmt_ip_mode: textoONulo(o.mgmt_ip_mode),
         administrative_status: textoONulo(o.administrative_status),
         resync_fallido: o.is_failed_resync_config === 1 || o.is_failed_resync_config === true,
+        senal_1490_dbm: dbm(o.signal_1490),
+        senal_1310_dbm: dbm(o.signal_1310),
     }
 }
 
@@ -956,4 +962,111 @@ export async function tiposOnu(config: ConfigSmartOlt): Promise<TipoOnuSmartOlt[
             perfiles_propios: si(t.allow_custom_profiles),
             wifi_radios: numeroONulo(t.wifi_radios),
         }))
+}
+
+// ── Niveles ópticos de la ONU (PM, 4 dic 2026: «el tx, rx, niveles de catv?») ─────────────────
+
+/** `-23.37` / `-23.37 dBm` / `-` → número o null. */
+function numeroDe(texto: string | undefined): number | null {
+    if (!texto) return null
+    const m = /(-?\d+(?:\.\d+)?)/.exec(texto)
+    return m ? Number(m[1]) : null
+}
+
+export interface NivelesFullStatus {
+    /** `Rx optical power(dBm)`: lo que recibe la ONU */
+    rx_onu_dbm: number | null
+    /** `Tx optical power(dBm)`: lo que transmite la ONU */
+    tx_dbm: number | null
+    /** `Temperature(C)` de la ONU */
+    temperatura_c: number | null
+    /** `OLT Rx ONT optical power(dBm)`: lo que la OLT recibe de la ONU */
+    rx_olt_dbm: number | null
+    /** `CATV Rx optical power(dBm)`: potencia **óptica** de CATV que recibe la ONU (no el nivel de RF) */
+    catv_rx_dbm: number | null
+}
+
+/**
+ * Lee los niveles del texto de `get_onu_full_status_info`. La especificación oficial solo trae un
+ * ejemplo (OLT Huawei), y `full_status_info` es el texto de la consola de la OLT tal cual: se leen solo
+ * las etiquetas de ese ejemplo; con otra marca (otro texto) lo que no se reconozca queda en null, nunca
+ * se adivina. Sin voltaje ni nivel de RF de CATV: la especificación no los da para una ONU.
+ */
+export function nivelesDeFullStatus(texto: string): NivelesFullStatus {
+    const valor = (etiqueta: RegExp) => {
+        for (const linea of texto.split(/\r?\n/)) {
+            const [clave, ...resto] = linea.split(':')
+            if (clave && etiqueta.test(clave.trim()) && resto.length > 0) return numeroDe(resto.join(':'))
+        }
+        return null
+    }
+    return {
+        rx_onu_dbm: valor(/^Rx optical power\(dBm\)$/i),
+        tx_dbm: valor(/^Tx optical power\(dBm\)$/i),
+        temperatura_c: valor(/^Temperature\(C\)$/i),
+        rx_olt_dbm: valor(/^OLT Rx ONT optical power\(dBm\)$/i),
+        catv_rx_dbm: valor(/^CATV Rx optical power\(dBm\)$/i),
+    }
+}
+
+/**
+ * `GET /api/onu/get_onu_full_status_info/{id}`: lectura en vivo desde la OLT (~5 s). SmartOLT pide
+ * usarla solo para diagnosticar una ONU a pedido, nunca en sondeo. Devuelve los niveles reconocidos
+ * (nunca el texto crudo: trae MAC e IP del cliente).
+ */
+export async function nivelesEnVivo(
+    config: ConfigSmartOlt,
+    externo: string,
+    servicioId: number,
+): Promise<NivelesFullStatus> {
+    const d = await pedir(config, 'GET', `/api/onu/get_onu_full_status_info/${encodeURIComponent(externo)}`, {
+        servicioId,
+        reintentos: 0,
+        timeoutMs: 30_000,
+    })
+    const texto = typeof d.full_status_info === 'string' ? d.full_status_info : ''
+    return nivelesDeFullStatus(texto)
+}
+
+/** ¿El error de SmartOLT dice que la ONU no existe (`No ONU was found…`)? */
+export function esOnuInexistente(error: unknown): boolean {
+    return (
+        error instanceof ErrorSmartOlt &&
+        error.status === 400 &&
+        (error.codigo === 'specify_valid_field' || /No ONU was found/i.test(error.message))
+    )
+}
+
+/** `POST /api/onu/delete/{id}`: quita la ONU de SmartOLT (y de la OLT). El cliente se queda sin servicio. */
+export async function borrarOnu(config: ConfigSmartOlt, externo: string, servicioId: number) {
+    const d = await pedir(config, 'POST', `/api/onu/delete/${encodeURIComponent(externo)}`, {
+        servicioId,
+        reintentos: 0,
+        timeoutMs: TIMEOUT_AUTORIZAR_MS,
+    })
+    return { mensaje: typeof d.response === 'string' ? d.response : null }
+}
+
+/** SmartOLT: «The SN field must contain 12 uppercase alphanumeric characters» (o una MAC en EPON). */
+export function serieValidaSmartOlt(serie: string): boolean {
+    return /^[A-Z0-9]{12}$/.test(serie) || /^([0-9A-F]{2}[:-]?){5}[0-9A-F]{2}$/.test(serie)
+}
+
+/**
+ * `POST /api/onu/update_sn/{id}` (`new_sn`): la ONU autorizada pasa a otra serie (o MAC) con la misma
+ * configuración. 400 si la serie ya es de otra ONU, tiene otro formato o la OLT no lo procesa.
+ */
+export async function cambiarSerie(
+    config: ConfigSmartOlt,
+    externo: string,
+    serie: string,
+    servicioId: number,
+) {
+    const d = await pedir(config, 'POST', `/api/onu/update_sn/${encodeURIComponent(externo)}`, {
+        form: { new_sn: serie },
+        servicioId,
+        reintentos: 0,
+        timeoutMs: TIMEOUT_AUTORIZAR_MS,
+    })
+    return { mensaje: typeof d.response === 'string' ? d.response : null }
 }

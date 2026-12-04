@@ -87,7 +87,17 @@ export const PERMISOS_IRIS_CONTRATO = [
     'servicios.ver_equipo',
     'servicios.cambiar_wifi',
     'servicios.reenviar_bienvenida',
+    // claves de los equipos del cliente (contrato 0.16.0 §14): anota y nunca lee (`ver_clave` no está)
+    'equipos_cliente.fijar_clave',
 ] as const
+
+/**
+ * Permiso que el contrato 0.16.0 sumó al usuario técnico Iris (§14; migración de los tokens vigentes
+ * `1796349773998_permisos_iris_0160`). `equipos_cliente.ver_clave` nunca está en sus alcances.
+ */
+export const PERMISOS_IRIS_0160 = ['equipos_cliente.fijar_clave'] as const satisfies ReadonlyArray<
+    (typeof PERMISOS_IRIS_CONTRATO)[number]
+>
 
 /** Permiso que el contrato 0.13.0 suma al usuario técnico Iris (migración de los tokens vigentes). */
 export const PERMISOS_IRIS_0130 = ['gestiones_cobro.registrar'] as const satisfies ReadonlyArray<

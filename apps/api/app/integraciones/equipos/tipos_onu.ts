@@ -53,6 +53,7 @@ interface FilaTipo {
     puertos_voip: number
     catv: boolean
     generica: boolean
+    wifi_radios?: number | null
 }
 
 export function capacidadesDeTipo(fila: FilaTipo | null, modelo: string | null): CapacidadesOnu {
@@ -89,13 +90,12 @@ export function capacidadesDeTipo(fila: FilaTipo | null, modelo: string | null):
     }
 }
 
-/** Lo que puede el modelo `nombre` en la cuenta `instanciaId` (desconocido: todo en null). */
-export async function capacidadesDeModelo(
+/** La fila del catálogo del modelo `nombre` en la cuenta `instanciaId` (null si no se sabe). */
+async function filaDeModelo(
     instanciaId: number | null,
-    nombre: string | null,
-    cliente: QueryClientContract = db.connection(),
-): Promise<CapacidadesOnu> {
-    if (!nombre) return capacidadesDeTipo(null, null)
+    nombre: string,
+    cliente: QueryClientContract,
+): Promise<FilaTipo | null> {
     const q = cliente.from(TABLA_TIPOS_ONU).whereRaw('lower(nombre) = lower(?)', [nombre.trim()])
     if (instanciaId !== null) q.where('instancia_id', instanciaId)
     const filas = (await q.orderBy('presente', 'desc').select('*')) as FilaTipo[]
@@ -104,7 +104,78 @@ export async function capacidadesDeModelo(
         (f) =>
             JSON.stringify(capacidadesDeTipo(f, null)) === JSON.stringify(capacidadesDeTipo(filas[0]!, null)),
     )
-    return capacidadesDeTipo(filas.length > 0 && iguales ? filas[0]! : null, nombre.trim())
+    return filas.length > 0 && iguales ? filas[0]! : null
+}
+
+/** Lo que puede el modelo `nombre` en la cuenta `instanciaId` (desconocido: todo en null). */
+export async function capacidadesDeModelo(
+    instanciaId: number | null,
+    nombre: string | null,
+    cliente: QueryClientContract = db.connection(),
+): Promise<CapacidadesOnu> {
+    if (!nombre) return capacidadesDeTipo(null, null)
+    return capacidadesDeTipo(await filaDeModelo(instanciaId, nombre, cliente), nombre.trim())
+}
+
+/**
+ * Capacidades de la tira de la tarjeta «Equipo» (tableros `Pend1203Equipo`, PM 3 dic 2026, Q7). `null`
+ * = no se sabe (modelo desconocido o genérico: nunca un Wi-Fi inventado); `bandas` vacía = no se sabe
+ * o sin Wi-Fi.
+ */
+export interface CapacidadesTarjeta {
+    wifi: boolean | null
+    bandas: Array<'2.4' | '5'>
+    puertos_lan: number | null
+    catv: boolean | null
+    telefono: boolean | null
+}
+
+export interface EquipoDelCatalogo {
+    capacidades: CapacidadesOnu
+    tarjeta: CapacidadesTarjeta
+}
+
+/** Bandas de un tipo por su distribución en SmartOLT (`wifi_radios`: 1 = 2.4 GHz, 2 = doble banda). */
+export function bandasDeRadios(radios: number | null | undefined): Array<'2.4' | '5'> {
+    if (radios === null || radios === undefined || radios < 1) return []
+    return radios >= 2 ? ['2.4', '5'] : ['2.4']
+}
+
+/**
+ * Lo que la tarjeta «Equipo» dice del modelo de la ONU del servicio: del catálogo de su cuenta
+ * (`get_onu_types`). Una genérica o un modelo que la cuenta no conoce: todo `null` (Q7).
+ */
+export async function equipoDelCatalogo(
+    servicioId: number,
+    cliente: QueryClientContract = db.connection(),
+): Promise<EquipoDelCatalogo> {
+    const capacidades = await capacidadesDelServicio(servicioId, cliente)
+    const nada: CapacidadesTarjeta = { wifi: null, bandas: [], puertos_lan: null, catv: null, telefono: null }
+    if (!capacidades.conocido || capacidades.generica !== false || !capacidades.modelo) {
+        return { capacidades, tarjeta: nada }
+    }
+    const fila = (await cliente
+        .from('integraciones.equipos_servicio')
+        .where('servicio_id', servicioId)
+        .select('smartolt_instancia_id')
+        .first()) as { smartolt_instancia_id: number | null } | null
+    const tipo = await filaDeModelo(
+        fila?.smartolt_instancia_id === null || fila?.smartolt_instancia_id === undefined
+            ? null
+            : Number(fila.smartolt_instancia_id),
+        capacidades.modelo,
+        cliente,
+    )
+    return {
+        capacidades,
+        tarjeta: {
+            wifi: capacidades.wifi,
+            bandas: capacidades.wifi ? bandasDeRadios(tipo?.wifi_radios) : [],
+            puertos_lan: capacidades.puertos_ethernet,
+            catv: capacidades.catv,
+            telefono: capacidades.voip,
+        },
+    }
 }
 
 /** El modelo de la ONU de un servicio: lo que dijo SmartOLT o, si no, el modelo guardado. */
