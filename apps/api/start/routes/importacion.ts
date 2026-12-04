@@ -4,6 +4,7 @@
 |--------------------------------------------------------------------------
 |
 | La URL y la clave de API de WispHub de la empresa activa, cifrada; el comando `importar` la usa.
+| Importar desde el panel (§7): archivos subidos al almacenamiento compartido y corridas en BullMQ.
 |
 */
 import { definirRuta, type Ruta } from '#shared/rutas'
@@ -17,6 +18,30 @@ import {
 } from '#importacion/esquemas_conexiones'
 import GuardarConexion from '#importacion/actions/guardar_conexion'
 import ProbarConexion from '#importacion/actions/probar_conexion'
+import SubirArchivo from '#importacion/actions/subir_archivo'
+import CorrerImportacion from '#importacion/actions/correr_importacion'
+import { Problema } from '#shared/errores'
+import { encolarCorrida } from '#importacion/cola_corridas'
+import {
+    borrarDelAlmacenamiento,
+    guardarEnAlmacenamiento,
+    listarCorridas,
+    tamanoMaximo,
+    verCorrida,
+    type ArchivoGuardado,
+} from '#importacion/corridas'
+import {
+    correrImportacionValidator,
+    listarCorridasValidator,
+    subirArchivoCuerpoValidator,
+    subirArchivoQueryValidator,
+} from '#importacion/validators_corridas'
+import {
+    ArchivoImportacion,
+    CorridaEncolada,
+    CorridaImportacionDetalle,
+    PaginaCorridasImportacion,
+} from '#importacion/esquemas_corridas'
 
 const sistema = { type: 'string', enum: [...SISTEMAS_CONEXION] } as const
 
@@ -76,6 +101,107 @@ const rutas: Ruta[] = [
                 { sistema: String(params.sistema) as (typeof SISTEMAS_CONEXION)[number] },
                 ctx.contextoAccion(),
             ),
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/importacion/archivos',
+        operacion: 'importacionSubirArchivo',
+        resumen: 'Subir el volcado SQL o el CSV de saldos a favor para importar',
+        etiqueta: 'importacion',
+        permiso: 'importacion.subir_archivo',
+        query: subirArchivoQueryValidator,
+        cuerpo: subirArchivoCuerpoValidator,
+        multipart: {
+            archivos: {
+                archivo: 'El volcado .sql (Mikrowisp, SmartISP) o el CSV de saldos a favor (WispHub)',
+            },
+        },
+        descripcion:
+            'Se escribe en el almacenamiento compartido mientras llega (nunca en la base) y sirve para la vista previa y para la importación real. ' +
+            'Volcado hasta IMPORTACION_VOLCADO_MAX_MB (2048 por defecto), CSV hasta 5 MB (413 archivo_muy_grande). El CSV se revisa: sin las columnas ' +
+            'cliente_id (o id_servicio) y saldo_a_favor (o saldo), o sin filas, 422 en archivo. Solo admin.',
+        respuesta: { status: 201, descripcion: 'Archivo guardado', esquema: ArchivoImportacion },
+        handler: async (ctx, { query }) => {
+            const empresaId = exigirEmpresaActivaDelContexto(ctx.contextoAccion())
+            let guardado: (ArchivoGuardado & { nombre: string }) | null = null
+            let fallo: unknown = null
+            ctx.request.multipart.onFile('archivo', {}, async (parte) => {
+                try {
+                    const g = await guardarEnAlmacenamiento(parte, empresaId, query.tipo)
+                    guardado = { ...g, nombre: parte.filename ?? `${query.tipo}` }
+                } catch (error) {
+                    fallo = error
+                    parte.resume()
+                }
+                return {}
+            })
+            await ctx.request.multipart.process({ limit: tamanoMaximo(query.tipo) + 1024 * 1024 })
+            if (fallo) throw fallo
+            const archivo = guardado as (ArchivoGuardado & { nombre: string }) | null
+            if (!archivo) {
+                throw new Problema(422, 'validacion', 'Datos inválidos', 'Falta el archivo', [
+                    { field: 'archivo', rule: 'required', message: 'Adjunta el archivo en el campo archivo' },
+                ])
+            }
+            try {
+                return await new SubirArchivo().execute(
+                    { tipo: query.tipo, ...archivo },
+                    ctx.contextoAccion(),
+                )
+            } catch (error) {
+                await borrarDelAlmacenamiento(archivo.ruta)
+                throw error
+            }
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/importacion/corridas',
+        operacion: 'importacionCorrer',
+        resumen: 'Correr una importación desde otro sistema (vista previa o real)',
+        etiqueta: 'importacion',
+        permiso: 'importacion.correr',
+        cuerpo: correrImportacionValidator,
+        idempotente: true,
+        descripcion:
+            'Queda en_cola y la corre importacion-worker (BullMQ, con lock); se sigue con GET /importacion/corridas/:id (estado, fase, hechos, total). ' +
+            'Mikrowisp y SmartISP piden volcado_id; WispHub la conexión guardada (409 wisphub_sin_conexion) y admite desde, inferir_redes y saldos_a_favor_id. ' +
+            'Una sola corrida activa por empresa (409 importacion_en_curso). Una real con routers que dejarían servicios sin clave PPPoE termina fallida ' +
+            '(claves_pendientes, nada se guarda) salvo aceptar_claves_nuevas. Nunca cambia el modo del router. Solo admin.',
+        respuesta: { status: 202, descripcion: 'Corrida en cola', esquema: CorridaEncolada },
+        handler: async (ctx, { cuerpo }) => {
+            const r = await new CorrerImportacion().execute(cuerpo, ctx.contextoAccion())
+            await encolarCorrida(r.id)
+            return r
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/importacion/corridas',
+        operacion: 'importacionListarCorridas',
+        resumen: 'Importaciones corridas desde el panel en la empresa activa',
+        etiqueta: 'importacion',
+        permiso: 'importacion.ver_corridas',
+        query: listarCorridasValidator,
+        descripcion:
+            'La más nueva primero, con su avance y lo que pinta el panel del reporte (sin el reporte completo).',
+        respuesta: { status: 200, descripcion: 'Página de corridas', esquema: PaginaCorridasImportacion },
+        handler: async (ctx, { query }) =>
+            listarCorridas(exigirEmpresaActivaDelContexto(ctx.contextoAccion()), query),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/importacion/corridas/:id',
+        operacion: 'importacionVerCorrida',
+        resumen: 'Una importación: estado, fase en curso con hechos y total, resultado y reporte',
+        etiqueta: 'importacion',
+        permiso: 'importacion.ver_corridas',
+        descripcion:
+            'Para la isla del panel: fase, hechos y total de la fase en curso (total null = barra indeterminada). resultado trae claves_routers, ' +
+            'claves_nuevas, mismo_documento (mismo DPI o NIT) y errores_csv; reporte, el JSON completo. 404 si es de otra empresa.',
+        respuesta: { status: 200, descripcion: 'Corrida', esquema: CorridaImportacionDetalle },
+        handler: async (ctx, { params }) =>
+            verCorrida(Number(params.id), exigirEmpresaActivaDelContexto(ctx.contextoAccion())),
     }),
 ]
 

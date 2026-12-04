@@ -163,7 +163,8 @@ x-api-env: &api-env
   RECURRENTE_API_URL: ${RECURRENTE_API_URL:-https://app.recurrente.com/api}
   RECURRENTE_EXPIRA_HORAS: ${RECURRENTE_EXPIRA_HORAS:-24}
   # Comprobantes de depósito (A3, billing/comprobantes_archivos.ts): fuera de Postgres, en el volumen
-  # `comprobantes` (o COMPROBANTES_HOST_DIR) montado solo en api, que los guarda y los sirve
+  # `comprobantes` (o COMPROBANTES_HOST_DIR) montado en api (los guarda y los sirve) e importacion-worker
+  # (lee los volcados de importacion/)
   # (el portal los sube y los pide a través de la API). El servicio backup los respalda.
   COMPROBANTES_DIR: /comprobantes
 
@@ -541,6 +542,27 @@ services:
     healthcheck:
       <<: *proceso-vivo
       test: [CMD-SHELL, "tr '\\0' ' ' < /proc/1/cmdline | grep -q 'ace.js equipos:worker'"]
+
+  # Importar desde otro sistema por el panel (A6, contratos/importar-otros.md §7): cola `importacion`,
+  # una corrida a la vez por instancia (lock por corrida y una activa por empresa). Lee el volcado y el
+  # CSV de saldos del almacenamiento compartido: monta el mismo volumen que api (CLAUDE.md §14).
+  importacion-worker:
+    <<: *proceso-fondo
+    command: [node, ace.js, importacion:worker]
+    volumes:
+      - ${COMPROBANTES_HOST_DIR:-comprobantes}:/comprobantes
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      comprobantes-permisos:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      <<: *proceso-vivo
+      test: [CMD-SHELL, "tr '\\0' ' ' < /proc/1/cmdline | grep -q 'ace.js importacion:worker'"]
 
   # GenieACS de laboratorio (perfil lab): ACS TR-069 propio. Los equipos apuntan a
   # http://<servidor>:7547 (cwmp); Argos usa el NBI en http://genieacs:7557 (red interna, sin

@@ -220,6 +220,8 @@ export interface FuenteCanonica {
      * `facturas` (solo si el origen lo sabe): para reconocer pagos a facturas de otro cliente.
      */
     duenosFacturas?: Map<string, string>
+    /** clientes que comparten DPI o NIT (el adaptador los agrupa; nunca se unen solos) */
+    documentos_compartidos?: Array<{ tipo: 'dpi' | 'nit'; documento: string; clientes_origen: string[] }>
 }
 
 export const ENTIDADES = [

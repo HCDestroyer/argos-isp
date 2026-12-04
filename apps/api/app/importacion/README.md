@@ -231,6 +231,18 @@ Tras las facturas, para cada servicio **creado** por la corrida con plantilla, `
 - Todas las acciones de una corrida comparten el `request_id` `importacion-<sistema>-<uuid>` (aparece en el reporte), con actor `sistema` y canal `consola`: `audit.acciones` y `audit.outbox` se filtran por él.
 - `DomainAction` escribe la auditoría de un error en una transacción aparte, así que un error de una acción queda en `audit.acciones` aunque la corrida sea en seco.
 
+## Importar desde el panel (`corridas.ts`, `cola_corridas.ts`)
+
+Contrato `importar-otros.md` §7; tableros `Pend1203Importar*` (PM, 3 dic 2026). Todo solo admin.
+
+- **Subir** (`POST /importacion/archivos?tipo=volcado|saldos_a_favor`, `importacion.subir_archivo`): el multipart se procesa a mano (`config/bodyparser.ts`, `processManually`) y se escribe mientras llega en el **almacenamiento compartido** (`COMPROBANTES_DIR/importacion/<empresa>/…`, el mismo volumen de comprobantes, montado en `api` e `importacion-worker`), con su sha256 y tope (`IMPORTACION_VOLCADO_MAX_MB`, 2048; CSV 5 MB → 413). El CSV de saldos se revisa al subir (422 en `archivo`). Fila en `importacion.archivos`; un archivo sirve para la vista previa y para la real.
+- **Correr** (`POST /importacion/corridas`, `importacion.correr`, con `Idempotency-Key`): `origen`, `en_seco`, `desde`, `inferir_redes`, `aceptar_claves_nuevas`, `volcado_id` o `saldos_a_favor_id`. Deja la corrida `en_cola` en `importacion.corridas` (una activa por empresa: `409 importacion_en_curso`; WispHub sin conexión: `409 wisphub_sin_conexion`) y la encola en BullMQ (`importacion`). **No hay opción de modo del router: la importación nunca lo cambia.**
+- **Worker** (`node ace importacion:worker`, contenedor `importacion-worker`): `procesarCorrida` toma un advisory lock por corrida, `importacion.iniciar_corrida` → importador (con la persona que la pidió como actor y canal `worker`) → `importacion.terminar_corrida` (`terminada` con el reporte, o `fallida` con `claves_pendientes`, `interrumpida`, `archivo_no_disponible`, `wisphub_*` o `error`; la real es una sola transacción: fallida = nada se guardó). Cada 30 s el job `importacion.pendientes` corre lo que Redis perdió y cierra como `interrumpida` lo que quedó `corriendo` sin dueño del lock.
+- **Avance** (`AvanceCorrida`, telemetría sin auditoría): `fase` (`leyendo`, `routers`, `redes`, `planes`, `zonas`, `clientes`, `servicios`, `facturas`, `pagos`, `saldos`, `promesas`, `cuadre`), `fase_detalle` (lo que va leyendo de WispHub), `fase_hechos` y `fase_total` de la fase en curso (`fase_total` null = barra indeterminada; columnas renombradas en `1796348900069` porque la invariante 10 del auditor toma `total` por dinero), como mucho una escritura por segundo. El importador lo informa con `alAvanzar` (por entidad marcada).
+- **Leer** (`GET /importacion/corridas`, `GET /importacion/corridas/:id`, `importacion.ver_corridas`): `resultado` con `resumen`, `saldos`, `dinero`, `claves_routers[]`, `claves_nuevas[]`, `claves_por_fijar[]`, `sin_clave`, `mismo_documento[]` (grupos con el mismo DPI o NIT: los del adaptador, `diferencias.documentos_compartidos`, y los NIT repetidos del núcleo) y `errores_csv[]` (filas del CSV de saldos); el detalle trae además el `reporte` completo.
+- Sin eventos nuevos: la corrida no la consume nadie; lo importado emite lo de siempre por las acciones que llama.
+- Pruebas: `tests/importacion/corridas.spec.ts` (volcado sintético de SmartISP, `RouterOSFalso` y el simulado de WispHub).
+
 ## Pendiente
 
 - Aplicar el estado suspendido del origen: con las facturas, por `evaluarEstadoServicio` en la siguiente evaluación.
@@ -255,6 +267,14 @@ No consume. Emite, por las acciones que llama, `servicio.creado` y `asignacion.c
 | `conexiones.ts`                            | Conexiones por empresa a la API de otro sistema (clave cifrada)                                                |
 | `actions/guardar_conexion.ts`              | `GuardarConexion` (`importacion.guardar_conexion`)                                                             |
 | `actions/probar_conexion.ts`               | `ProbarConexion` (`importacion.probar_conexion`)                                                               |
+| `corridas.ts`                              | Importar desde el panel: archivos en el almacenamiento compartido, corridas, vista y avance                     |
+| `cola_corridas.ts`                         | Cola BullMQ `importacion`: `procesarCorrida` con lock y barrido de pendientes                                  |
+| `actions/subir_archivo.ts`                 | `SubirArchivo` (`importacion.subir_archivo`)                                                                   |
+| `actions/correr_importacion.ts`            | `CorrerImportacion` (`importacion.correr`)                                                                     |
+| `actions/iniciar_corrida.ts`               | `IniciarCorrida` (`importacion.iniciar_corrida`, sistema)                                                      |
+| `actions/terminar_corrida.ts`              | `TerminarCorrida` (`importacion.terminar_corrida`, sistema)                                                    |
+| `commands/importacion_worker.ts`           | `node ace importacion:worker`                                                                                  |
+| `tests/importacion/corridas.spec.ts`       | Subir, correr en seco y real, avance por fases, claves por router, CSV de saldos y barrido                      |
 | `tests/importacion/wisphub.spec.ts`        | WispHub contra el simulado: lectura, errores, traducción, en seco, real dos veces y la conexión del panel      |
 | `origenes/esquema_sql.ts`                  | Comprobación del esquema de un volcado (`EsquemaIncompleto`), ids, montos, problemas del origen                |
 | `montos.ts`                                | Lectura de montos sin ambigüedad (`leerMonto`) y `--decimal` (`parsearFormatoDecimal`)                         |
