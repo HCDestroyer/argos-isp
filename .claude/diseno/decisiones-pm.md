@@ -579,3 +579,7 @@ Tableros `Pend1203EquiposCliente` y `Pend1203EquiposClienteMovil` (claro y oscur
 ### Pregunta para el PM
 
 1. **¿Los equipos del cliente y sus claves así, dentro de la tarjeta Equipo?** Recomendación: sí.
+
+### Límites de señal y equipos del cliente: tableros aprobados (4 dic 2026)
+
+Texto del PM: «Ok, aprobado». Se aprueban tal como están los tableros `Pend1203LimitesSenal` y `Pend1203EquiposCliente`, en escritorio y teléfono, con la temperatura y el CATV editables también en los perfiles estándar (contrato `equipos-olt-acs.md` §10.14).
