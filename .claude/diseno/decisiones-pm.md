@@ -538,3 +538,7 @@ Texto del PM: «los limites pueden ser configurables, ademas como base es segun 
 - **Sección «Señal» aprobada** (tableros de `Pend1203EquipoGestion` con señal guardada, en vivo y sin lectura en vivo).
 - **Los límites son configurables por empresa** (CLAUDE.md §14: nada global implícito). Los valores de fábrica son los del estándar GPON ITU-T G.984.2, clase B+: la ONU recibe bien entre −8 y −27 dBm y la OLT entre −8 y −28 dBm, y la ONU transmite entre +0.5 y +5 dBm. Se puede elegir también clase C+ o «Personalizado». Temperatura y CATV óptico llevan sus valores de fábrica, también editables.
 - Los límites los aplica el servidor (A6). Las pantallas, los problemas de la tarjeta y cualquier alerta usan el mismo cálculo; el panel no lleva límites propios.
+- **Límites por tecnología (4 dic 2026).** Texto del PM: «pero en antenas es otros estandar» y «por ahora dejalo sin lectura, pero preparado». Los límites se guardan por empresa y por tecnología:
+    - `fibra`: GPON B+ de fábrica, C+ o personalizado, más temperatura y CATV.
+    - `inalambrico`: señal del cliente (RSSI), SNR y calidad del enlace (CCQ), con valores de fábrica de uso común y editables.
+  El servidor elige la tecnología por el punto de acceso del servicio (puerto PON o antena). La señal de las antenas todavía no se lee: modelo y pantallas preparados, todo en null con el aviso «Sin fuente de lectura para esta antena». La fuente se decide cuando el PM diga qué marcas usa.
