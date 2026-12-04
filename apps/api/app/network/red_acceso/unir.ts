@@ -6,6 +6,8 @@ import {
     vlanParaAuditoria,
 } from '#network/red_acceso/consultas'
 import { emitirRedAcceso } from '#network/red_acceso/reglas'
+import { emitirPuntoAcceso, puntoParaAuditoria, verPuntoAcceso } from '#network/red_acceso/puntos_acceso'
+import { abrirTramoRouter, entidadPunto } from '#network/red_acceso/puntos_acceso_edicion'
 
 /**
  * `routers.unir` (`contratos/routers.md`): las VLAN y servidores PPPoE del router absorbido pasan al
@@ -169,5 +171,62 @@ export async function moverRedAcceso(
             estado: antes.estado,
             campos: [],
         })
+    }
+    await moverPuntosAcceso(t, absorbidoId, quedaId, avisos)
+}
+
+/**
+ * Las antenas (y los PON con router) del absorbido pasan al que queda: es el mismo MikroTik, así que su
+ * rango (que ya se movió con las redes) y sus servicios siguen igual. Un nombre repetido de antena se
+ * desambigua con el del router absorbido. Diff por punto, tramo de historial (`union_routers`) y
+ * `red_acceso.cambiada`.
+ */
+async function moverPuntosAcceso(t: Transaccion, absorbidoId: number, quedaId: number, avisos: string[]) {
+    const puntos = (await t.trx
+        .from('network.puntos_acceso')
+        .where('router_id', absorbidoId)
+        .orderBy('id')
+        .select('id')) as Array<{ id: number }>
+    const absorbido = (await t.trx
+        .from('network.routers')
+        .where('id', absorbidoId)
+        .select('nombre')
+        .first()) as {
+        nombre: string
+    }
+    for (const { id } of puntos) {
+        const antes = await verPuntoAcceso(Number(id), t.trx)
+        let nombre = antes.nombre
+        if (antes.tipo === 'antena') {
+            const repetido = await t.trx
+                .from('network.puntos_acceso')
+                .where('router_id', quedaId)
+                .where('tipo', 'antena')
+                .whereRaw('lower(nombre) = lower(?)', [antes.nombre!])
+                .first()
+            if (repetido) {
+                nombre = `${antes.nombre} (${absorbido.nombre})`.slice(0, 100)
+                avisos.push(
+                    `La antena «${antes.nombre}» se renombró «${nombre}»: el router que queda ya tenía una igual`,
+                )
+            }
+        }
+        await t.trx
+            .from('network.puntos_acceso')
+            .where('id', antes.id)
+            .update({
+                router_id: quedaId,
+                nombre,
+                version: t.trx.knexRawQuery('version + 1'),
+                updated_at: t.trx.knexRawQuery('now()'),
+            } as Record<string, unknown>)
+        await abrirTramoRouter(t, antes.id, quedaId, { motivo: 'union_routers' })
+        const despues = await verPuntoAcceso(antes.id, t.trx)
+        const campos = await t.registrarCambios(
+            { tipo: entidadPunto(antes.tipo), id: antes.id },
+            puntoParaAuditoria(antes),
+            puntoParaAuditoria(despues),
+        )
+        await emitirPuntoAcceso(t, despues, 'editada', campos)
     }
 }

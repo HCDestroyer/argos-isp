@@ -136,3 +136,7 @@ Mismo conector que el resto de §2.3 (`integraciones.iris_envios`, `node ace iri
 - `servicio.eliminado` y `router.eliminado` no avisan al cliente ni al equipo.
 - Un `servicio.*` atrasado de un servicio que ya no existe (`servicio.estado_cambiado`, también la bienvenida de instalación) no se avisa al cliente: ni error ni envío (`app/notify/eliminados.ts`).
 - Las alertas internas de la limpieza (`routeros.fallido`, `coa.fallido`) salen igual, con el servicio y el router por su id (`#812`).
+
+### Antena o puerto PON (`contratos/antenas.md` §7)
+
+`DELETE /antenas/:id` (`antenas.eliminar`) y `DELETE /puertos-pon/:id` (`olts.editar`): 422 `punto_con_historial` con `errors[]` `servicios` (también retirados) o `movimientos` (mover de router); 409 `punto_con_vlans` / `puerto_con_vlans`. Con historial se desactiva (`POST /antenas/:id/desactivar`). Eliminar un router borra sus antenas (no pueden tener servicios: el router no tendría ninguno) y deja sin router sus puertos PON. Una zona con puntos de acceso no se elimina (motivo `puntos_acceso`).

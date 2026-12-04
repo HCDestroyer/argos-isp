@@ -118,6 +118,8 @@ export function paraAuditoriaServicio<T extends { excepciones?: Record<string, u
     // calculado de la red (`contratos/red-acceso.md` §2): no es un dato del servicio
     delete plano.local_address
     delete plano.local_address_derivado
+    // calculado del punto de acceso: el diff ya trae punto_acceso_id
+    delete plano.punto_acceso
     // calculados del plan y del costo_override (contrato Iris 0.8.0): el diff ya trae plan_id y costo_override
     delete plano.precio_mensual
     delete plano.moneda

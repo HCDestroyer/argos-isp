@@ -426,6 +426,20 @@ export const CATALOGO_CRONS: readonly CronCatalogo[] = [
         contadores: [c('identidad borrada', 'identidades borradas', 'clientes')],
     },
     {
+        clave: 'core.puntos_acceso_movimientos',
+        nombre: 'Mover puntos de acceso de router',
+        modulo: 'red',
+        descripcion:
+            'Pasa al router nuevo los clientes de una antena o puerto PON que se movió de router, uno por uno.',
+        horario: cada(MIN / 2),
+        ...core('puntos_acceso_movimientos'),
+        manual: true,
+        permisos: [EJECUTAR],
+        accion: 'puntos_acceso.mover_servicio',
+        contadores: [c('servicio movido', 'servicios movidos', 'movidos')],
+        errores: ['fallidos'],
+    },
+    {
         clave: 'core.iris_canjes_sin_uso',
         nombre: 'Canje del conector Iris',
         modulo: 'integraciones',

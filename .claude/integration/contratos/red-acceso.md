@@ -11,6 +11,8 @@ OLT ─┬─ puerto PON (0/1/3) ─┬─ VLAN 101 ─── servidor PPPoE «f
 Router ─┴─ interfaz padre (sfp1) ── VLAN … ── servidor PPPoE ── servicios PPPoE (servidor_pppoe_id)
 ```
 
+**Desde el 3 dic 2026 el puerto PON es un punto de acceso** (`contratos/antenas.md`): la tabla es `network.puntos_acceso` (`tipo = 'pon'`; las antenas son `tipo = 'antena'`), `network.olt_puertos_pon` queda como vista actualizable con las mismas columnas, y el rango, el router, la zona, el `origen` y mover de router son comunes a los dos tipos.
+
 OLT y puertos PON son **datos** para ordenar y filtrar (SmartOLT queda para después): Argos nunca habla con la OLT.
 
 ## §1 Entidades (schema `network`)

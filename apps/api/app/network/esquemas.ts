@@ -562,7 +562,13 @@ const velocidadPlan = {
 export const Advertencia = definirEsquema(
     'Advertencia',
     objeto({
-        codigo: enumerado(['plan_dedicado_asimetrico', 'plan_dedicado_compartido', 'servicio_cliente_cf']),
+        codigo: enumerado([
+            'plan_dedicado_asimetrico',
+            'plan_dedicado_compartido',
+            'servicio_cliente_cf',
+            'punto_rango_no_usado',
+            'ip_publica_pendiente',
+        ]),
         mensaje: texto,
     }),
 )

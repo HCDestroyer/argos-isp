@@ -8,7 +8,12 @@ import {
     exigirEmpresa,
     exigirVisible,
 } from '#network/red_acceso/reglas'
-import { exigirCupoPuerto, exigirVlanUnica } from '#network/actions/crear_vlan'
+import {
+    exigirCupoPuerto,
+    exigirPuntoDeVlan,
+    exigirVlanUnica,
+    puntoPedidoVlan,
+} from '#network/actions/crear_vlan'
 
 export interface EntradaEditarVlan {
     id: number
@@ -17,13 +22,15 @@ export interface EntradaEditarVlan {
     vlan_id?: number
     nombre?: string
     puerto_pon_id?: number | null
+    /** puerto PON o antena (`contratos/antenas.md`); gana sobre `puerto_pon_id` */
+    punto_acceso_id?: number | null
     mtu?: number | null
     empresa_id?: number | null
     descripcion?: string | null
 }
 
 /** Campos de Argos que se editan también en una VLAN adoptada. */
-export const CAMPOS_ARGOS_VLAN = ['puerto_pon_id', 'empresa_id', 'descripcion'] as const
+export const CAMPOS_ARGOS_VLAN = ['puerto_pon_id', 'punto_acceso_id', 'empresa_id', 'descripcion'] as const
 
 /**
  * Edita una VLAN (409 por `version`). Si es `adoptada`, solo los campos de Argos (422
@@ -48,10 +55,16 @@ export default class EditarVlan extends DomainAction<EntradaEditarVlan, VlanVist
             nombre: cambios.nombre ?? antes.nombre,
         }
         await exigirVlanUnica(t.trx, datos, id)
-        if (cambios.puerto_pon_id && cambios.puerto_pon_id !== antes.puerto_pon_id) {
+        const puntoPedido = puntoPedidoVlan(cambios)
+        if (cambios.punto_acceso_id && cambios.punto_acceso_id !== antes.punto_acceso_id) {
+            await exigirPuntoDeVlan(t.trx, cambios.punto_acceso_id, antes.router_id, id)
+        } else if (cambios.puerto_pon_id && cambios.puerto_pon_id !== antes.punto_acceso_id) {
             await exigirCupoPuerto(t.trx, cambios.puerto_pon_id, id)
         }
-        const columnas = Object.fromEntries(Object.entries(cambios).filter(([, v]) => v !== undefined))
+        const columnas: Record<string, unknown> = Object.fromEntries(
+            Object.entries(cambios).filter(([c, v]) => v !== undefined && c !== 'punto_acceso_id'),
+        )
+        if (puntoPedido !== undefined) columnas.puerto_pon_id = puntoPedido
         await actualizarConVersion(t.trx, 'network.vlans', id, version, columnas)
         const servidor = (await t.trx
             .from('network.servidores_pppoe')
