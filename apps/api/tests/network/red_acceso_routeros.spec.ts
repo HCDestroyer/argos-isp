@@ -82,6 +82,16 @@ test.group('red de acceso · RouterOS (puro)', () => {
             perfiles: [obj({ name: 'default', 'local-address': '10.10.0.1' })],
             pools_ipv4: [obj({ name: 'pool1', ranges: '10.0.0.2-10.0.0.254' })],
             pools_ipv6: [obj({ name: 'pd', prefix: '2001:db8::/40', 'prefix-length': '56' })],
+            direcciones_ipv4: [
+                obj({ address: '10.20.0.1/24', network: '10.20.0.0', interface: 'vlan101' }),
+                obj({
+                    address: '10.20.0.1/32',
+                    network: '10.20.0.9',
+                    interface: '<pppoe-x>',
+                    dynamic: 'true',
+                }),
+                obj({ address: '192.0.2.1/30', network: '192.0.2.0', interface: 'ether1', disabled: 'true' }),
+            ],
         })
         assert.lengthOf(inv.interfaces, 1)
         assert.equal(inv.vlans[0]!.vlan_id, 101)
@@ -93,6 +103,16 @@ test.group('red de acceso · RouterOS (puro)', () => {
         assert.isNull(inv.servidores_pppoe[0]!.comment)
         assert.equal(inv.perfiles[0]!.local_address, '10.10.0.1')
         assert.equal(inv.pools_ipv6[0]!.tamano_prefijo, 56)
+        // /ip/address: sin las dinámicas de las sesiones; las deshabilitadas van marcadas
+        assert.lengthOf(inv.direcciones_ipv4, 2)
+        assert.deepInclude(inv.direcciones_ipv4[0]!, {
+            direccion: '10.20.0.1/24',
+            red: '10.20.0.0',
+            interfaz: 'vlan101',
+            deshabilitada: false,
+            comment: null,
+        })
+        assert.isTrue(inv.direcciones_ipv4[1]!.deshabilitada)
     })
 
     test('estado deseado: solo lo administrado; perfil del servidor con el gateway y sin direcciones de default', ({
@@ -433,7 +453,7 @@ test.group('red de acceso · RouterOS (integración)', (group) => {
         assert.isFalse(falso.escrituras.slice(antes).some((e) => e.ruta.includes('/interface/vlan')))
     })
 
-    test('descubrir: lee los seis menús (GET en audit.red), sin escribir; router caído → 502', async ({
+    test('descubrir: lee los siete menús (GET en audit.red), sin escribir; router caído → 502', async ({
         client,
         assert,
     }) => {
@@ -453,7 +473,12 @@ test.group('red de acceso · RouterOS (integración)', (group) => {
             .where('router_id', routerId)
             .whereRaw(`comando->>'operacion' = 'inventario_acceso'`)
             .whereRaw(`comando->>'request_id' = ?`, [req])
-        assert.lengthOf(gets, 6)
+        assert.lengthOf(gets, 7)
+        assert.includeMembers(
+            gets.map((g) => g.comando.ruta),
+            ['/interface/vlan', '/interface/pppoe-server/server', '/ip/address'],
+        )
+        assert.isTrue(gets.every((g) => g.comando.metodo === 'GET' && g.servicio_id === null))
 
         // por la API de A1 (import dinámico del lector)
         const visto = await estado(
@@ -471,6 +496,110 @@ test.group('red de acceso · RouterOS (integración)', (group) => {
             .bearerToken(tecnico)
         caido.assertStatus(502)
         assert.equal(caido.body().type.split(':').pop(), 'router_no_responde')
+    })
+
+    test('adoptar lo que ya existe: VLAN, servidor PPPoE y la red por la IPv4 de la VLAN, sin escribir en el router', async ({
+        client,
+        assert,
+    }) => {
+        // Como en un router de producción: la VLAN de la OLT con su IPv4 (gateway de la red de Argos)
+        // y el servidor PPPoE en ella con un perfil sin local-address.
+        falso
+            .tabla('/interface/vlan')
+            .push({ '.id': '*V30', name: 'vlan-olt', 'vlan-id': '300', interface: 'sfp1', mtu: '1500' })
+        falso.tabla('/ppp/profile').push({ '.id': '*P30', name: 'perfil-olt' })
+        falso.tabla('/interface/pppoe-server/server').push({
+            '.id': '*S30',
+            'service-name': 'olt-norte',
+            interface: 'vlan-olt',
+            'default-profile': 'perfil-olt',
+            'max-mtu': '1492',
+            'max-mru': '1492',
+            authentication: 'pap,chap',
+        })
+        falso.lectura('/ip/address').push(
+            {
+                '.id': '*A30',
+                address: `${base}.1/24`,
+                network: `${base}.0`,
+                interface: 'vlan-olt',
+            } as ObjetoRouterOS,
+            {
+                '.id': '*A31',
+                address: `${base}.1/32`,
+                network: `${base}.77`,
+                interface: '<pppoe-cliente>',
+                dynamic: 'true',
+            } as ObjetoRouterOS,
+        )
+        const antes = falso.escrituras.length
+        const url = `/api/v1/routers/${routerId}/red-acceso`
+
+        const req = unico('req')
+        const rVisto = await estado(
+            client.get(`${url}/descubrir`).bearerToken(tecnico).header('X-Request-Id', req),
+            200,
+        )
+        const visto = rVisto.body()
+        const vlan = visto.vlans.find((v: { ros_id: string }) => v.ros_id === '*V30')
+        assert.deepEqual(vlan.direcciones_ipv4, [`${base}.1/24`])
+        assert.equal(vlan.argos.estado, 'nuevo')
+        const srv = visto.servidores_pppoe.find((s: { ros_id: string }) => s.ros_id === '*S30')
+        assert.equal(srv.argos.estado, 'nuevo')
+        assert.equal(srv.red_ipv4_sugerida_id, redId)
+        assert.equal(srv.red_ipv4_sugerida_origen, 'interfaz')
+        assert.equal(srv.direccion_interfaz, `${base}.1/24`)
+        // la dirección de la sesión PPPoE (dinámica) no se lista
+        assert.isUndefined(
+            visto.direcciones_ipv4.find((d: { interfaz: string }) => d.interfaz === '<pppoe-cliente>'),
+        )
+        const gets = await db
+            .from('audit.red')
+            .where('router_id', routerId)
+            .whereRaw(`comando->>'request_id' = ?`, [req])
+        assert.lengthOf(gets, 7)
+
+        const rAdoptado = await estado(
+            client
+                .post(`${url}/adoptar`)
+                .bearerToken(tecnico)
+                .json({ servidores_pppoe: [{ ros_id: '*S30', red_ipv4_id: srv.red_ipv4_sugerida_id }] }),
+            200,
+        )
+        const adoptado = rAdoptado.body()
+        // la VLAN se adopta con su servidor; los dos quedan `adoptado` con su `.id` de RouterOS
+        assert.lengthOf(adoptado.vlans, 1)
+        assert.deepInclude(adoptado.vlans[0], {
+            estado: 'adoptado',
+            ros_id: '*V30',
+            vlan_id: 300,
+            comment: null,
+        })
+        const s = adoptado.servidores_pppoe[0]
+        assert.deepInclude(s, {
+            estado: 'adoptado',
+            ros_id: '*S30',
+            vlan_id: adoptado.vlans[0].id,
+            red_ipv4_id: redId,
+            service_name: 'olt-norte',
+            max_mtu: 1492,
+        })
+        assert.equal(s.local_address, `${base}.1`)
+        // ni descubrir ni adoptar escriben en el router
+        assert.equal(falso.escrituras.length, antes)
+
+        // releer: ya aparecen adoptados y el router sigue sin escrituras
+        const rDespues = await estado(client.get(`${url}/descubrir`).bearerToken(tecnico), 200)
+        const despues = rDespues.body()
+        assert.equal(
+            despues.vlans.find((v: { ros_id: string }) => v.ros_id === '*V30').argos.estado,
+            'adoptado',
+        )
+        assert.equal(
+            despues.servidores_pppoe.find((x: { ros_id: string }) => x.ros_id === '*S30').argos.estado,
+            'adoptado',
+        )
+        assert.equal(falso.escrituras.length, antes)
     })
 
     test('unset: quita una propiedad del objeto (POST /rest/<menú>/unset) y queda en audit.red', async ({
