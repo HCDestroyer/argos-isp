@@ -147,8 +147,12 @@ export interface ReporteImportacion {
         /** servicios con clave nueva generada: llevarla al equipo por el ACS o en visita */
         claves_nuevas: Array<{
             servicio_origen: string
+            /** el servicio en ArgosIsp (null en seco: la corrida se revierte) */
+            servicio_id: number | null
             router_origen: string
             user_ppp: string
+            /** cómo llega la clave al equipo: el ACS de la empresa (con PPPoE por ACS) o una visita */
+            entrega: 'acs' | 'visita'
             motivo: string
         }>
         /**
@@ -170,6 +174,11 @@ export interface ReporteImportacion {
         routers_sin_credenciales: Array<{ router_origen: string; nombre: string; faltan: string[] }>
         /** mismo NIT en varios clientes del origen: se importan todos */
         clientes_nit_duplicado: Array<{ nit: string; clientes_origen: string[] }>
+        /**
+         * clientes del origen que comparten DPI o NIT según el adaptador (WispHub: respuesta 3 del PM,
+         * un cliente por servicio): se importan aparte y se unen a mano («Posibles duplicados»)
+         */
+        documentos_compartidos: Array<{ tipo: 'dpi' | 'nit'; documento: string; clientes_origen: string[] }>
         /** servicio sin plan en el origen: no se importa (sus facturas van al saldo inicial) */
         servicios_sin_plan: Array<{ servicio_origen: string; cliente_origen: string; etiqueta: string }>
         /** pago de un cliente a la factura de otro (informativo: el pago histórico la salda igual) */

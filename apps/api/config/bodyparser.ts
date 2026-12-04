@@ -21,7 +21,9 @@ export default defineConfig({
     multipart: {
         autoProcess: true,
         convertEmptyStringsToNull: true,
-        processManually: [],
+        // volcados de importación (A6): se escriben al almacenamiento compartido mientras llegan, con su
+        // propio tope (`IMPORTACION_VOLCADO_MAX_MB`), sin pasar por el tope de 20 MB
+        processManually: ['/api/v1/importacion/archivos'],
         limit: '20mb',
         types: ['multipart/form-data'],
     },

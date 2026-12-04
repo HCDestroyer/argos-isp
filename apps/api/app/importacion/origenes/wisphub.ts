@@ -216,16 +216,15 @@ function mes(v: unknown): string | null {
 }
 
 export function fuenteDesdeWisphub(datos: DatosWisphub, opciones: OpcionesWisphub = {}): FuenteCanonica {
-    const { filas, duenosFacturas, problemas, archivo, notas, clavesPendientes } = filasDesdeWisphub(
-        datos,
-        opciones,
-    )
+    const { filas, duenosFacturas, problemas, archivo, notas, clavesPendientes, documentosCompartidos } =
+        filasDesdeWisphub(datos, opciones)
     const fuente = normalizarFuente(filas)
     for (const s of fuente.servicios) if (clavesPendientes.has(s.id)) s.clave_pendiente = true
     fuente.problemas.push(...problemas)
     fuente.duenosFacturas = duenosFacturas
     fuente.archivo = archivo
     fuente.notas = [...(fuente.notas ?? []), ...notas]
+    fuente.documentos_compartidos = documentosCompartidos
     return fuente
 }
 
@@ -241,6 +240,8 @@ export function filasDesdeWisphub(
     notas: string[]
     /** servicios PPPoE cuya clave se completa desde el router */
     clavesPendientes: Set<string>
+    /** clientes que comparten DPI o NIT (respuesta 3 del PM) */
+    documentosCompartidos: NonNullable<FuenteCanonica['documentos_compartidos']>
 } {
     const nombre = opciones.nombre ?? 'wisphub-api'
     const problemas = new ProblemasOrigen(nombre)
@@ -572,6 +573,7 @@ export function filasDesdeWisphub(
     }
 
     // ── Clientes que comparten DPI o NIT (respuesta 3 del PM: se unen a mano) ──
+    const documentosCompartidos: NonNullable<FuenteCanonica['documentos_compartidos']> = []
     for (const campo of ['cedula', 'rfc'] as const) {
         const grupos = new Map<string, Array<{ id: string; linea: number }>>()
         datos.clientes.forEach((c, i) => {
@@ -582,8 +584,13 @@ export function filasDesdeWisphub(
             grupos.set(doc, lista)
         })
         const etiqueta = campo === 'cedula' ? 'DPI' : 'NIT'
-        for (const grupo of grupos.values()) {
+        for (const [documento, grupo] of grupos) {
             if (grupo.length < 2) continue
+            documentosCompartidos.push({
+                tipo: campo === 'cedula' ? 'dpi' : 'nit',
+                documento,
+                clientes_origen: grupo.map((x) => x.id),
+            })
             for (const x of grupo) {
                 const otros = grupo.filter((y) => y.id !== x.id).map((y) => y.id)
                 problemas.avisar(
@@ -700,6 +707,7 @@ export function filasDesdeWisphub(
         archivo: archivoDe(datos, traza),
         notas,
         clavesPendientes,
+        documentosCompartidos,
     }
 }
 

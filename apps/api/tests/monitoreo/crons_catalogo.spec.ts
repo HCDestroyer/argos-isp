@@ -37,6 +37,7 @@ const AGENDAN: Record<string, string> = {
     'commands/iris_worker.ts': 'iris.pendientes e iris.conciliar_avisos',
     'commands/horus_worker.ts': 'horus.pendientes',
     'app/integraciones/equipos/cola.ts': 'equipos.pendientes (equipos:worker)',
+    'app/importacion/cola_corridas.ts': 'importacion.pendientes (importacion:worker)',
 }
 
 async function archivosTs(dir: string): Promise<string[]> {
