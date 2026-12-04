@@ -57,6 +57,10 @@ export interface Config {
         timeoutMs: number
         reintentos: number
         esperaMs: number
+        /** tope de cada espera del backoff */
+        esperaMaxMs: number
+        /** ventana sin enviar a un router que agotó los reintentos (0 = siempre se intenta) */
+        nasCaidoMs: number
         origen: string | undefined
     }
     suspendido: PerfilSuspendido
@@ -131,6 +135,8 @@ export function leerConfig(env: NodeJS.ProcessEnv = process.env): Config {
             timeoutMs: numero(env.COA_TIMEOUT_MS, 2000),
             reintentos: numero(env.COA_REINTENTOS, 3),
             esperaMs: numero(env.COA_ESPERA_MS, 500),
+            esperaMaxMs: numero(env.COA_ESPERA_MAX_MS, 4000),
+            nasCaidoMs: numero(env.COA_NAS_CAIDO_MS, 300_000),
             origen: env.COA_ORIGEN_IP || undefined,
         },
         suspendido: {

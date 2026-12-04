@@ -479,6 +479,10 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'servicios.cambiar_wifi_equipo': 'Wi-Fi del equipo cambiado desde el panel',
     'servicios.reiniciar_equipo': 'ONU reiniciada por SmartOLT',
     'servicios.restaurar_equipo': 'ONU restaurada de fábrica por SmartOLT',
+    'servicios.resincronizar_equipo': 'Configuración de SmartOLT aplicada de nuevo en la ONU',
+    'servicios.cambiar_clave_web_equipo': 'Usuario o clave web de la ONU cambiados',
+    'smartolt.detectar_tr069': 'TR-069 de SmartOLT detectado en la cuenta',
+    'smartolt.sincronizar_tipos_onu': 'Tipos de ONU leídos de SmartOLT',
     'servicios.reenviar_bienvenida': 'Bienvenida reenviada',
     'servicios.registrar_intento_recuperacion': 'Intento de recuperar equipo registrado',
     'prospectos.registrar': 'Prospecto registrado en Iris',
@@ -525,6 +529,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'sesiones.completar_prefijo': 'Prefijo IPv6 de la sesión completado',
     'sesiones.desconectar': 'Desconexión de sesión solicitada',
     'sesiones.desconectar_eliminado': 'Sesión del servicio eliminado desconectada',
+    'sesiones.reintentar_coa': 'Desconexión pedida tras volver el router (CoA sin respuesta)',
     // Inventario (A3)
     'bodegas.crear': 'Bodega creada',
     'bodegas.editar': 'Bodega editada',

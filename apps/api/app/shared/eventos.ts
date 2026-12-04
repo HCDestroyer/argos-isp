@@ -2052,7 +2052,15 @@ export interface CatalogoEventos {
         empresa_id: number | null
         /** null en `acs` */
         instancia_id: number | null
-        accion: 'creada' | 'editada' | 'eliminada' | 'probada' | 'olts_sincronizadas' | 'olt_vinculada'
+        /** `tr069_detectada`: la marca `tr069` se encendió sola (§10.3) */
+        accion:
+            | 'creada'
+            | 'editada'
+            | 'eliminada'
+            | 'probada'
+            | 'olts_sincronizadas'
+            | 'olt_vinculada'
+            | 'tr069_detectada'
         campos: string[]
         /** operativa (encendida y probada) después del cambio */
         operativa: boolean
@@ -2066,7 +2074,7 @@ export interface CatalogoEventos {
         servicio_id: number
         empresa_id: number
         cliente_id: number
-        accion: 'cambiar_wifi' | 'reiniciar' | 'restaurar'
+        accion: 'cambiar_wifi' | 'reiniciar' | 'restaurar' | 'resincronizar' | 'cambiar_clave_web'
         fuente: 'smartolt_tr069' | 'acs' | 'smartolt_omci'
         /** SmartOLT la puso en cola detrás de otras acciones de la ONU (`queued`) */
         encolada: boolean

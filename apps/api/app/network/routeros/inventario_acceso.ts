@@ -24,8 +24,8 @@ import { Problema } from '#shared/errores'
 
 /**
  * Descubrir la red de acceso de un router (`contratos/red-acceso.md` §4 y §6.2): lee una vez
- * `/interface`, `/interface/vlan`, `/interface/pppoe-server/server`, `/ppp/profile`, `/ip/pool` y
- * `/ipv6/pool` y arma el inventario con la marca de Argos de cada objeto (comment `argosisp:`). Solo
+ * `/interface`, `/interface/vlan`, `/interface/pppoe-server/server`, `/ppp/profile`, `/ip/pool`,
+ * `/ipv6/pool` y `/ip/address` (la IPv4 de cada VLAN, para sugerir la red de un servidor) y arma el inventario con la marca de Argos de cada objeto (comment `argosisp:`). Solo
  * lectura: no escribe nada en el router. Cada GET queda en `audit.red` (`metodo = GET`, sin servicio).
  *
  * A1 la carga por import dinámico desde `GET /routers/:id/red-acceso/descubrir`; empareja con sus
@@ -50,6 +50,7 @@ export const MENUS_INVENTARIO = [
     '/ppp/profile',
     '/ip/pool',
     '/ipv6/pool',
+    '/ip/address',
 ] as const
 
 async function leer(
@@ -103,6 +104,7 @@ export async function leerInventarioAcceso(
             'perfiles',
             'pools_ipv4',
             'pools_ipv6',
+            'direcciones_ipv4',
         ]
         for (const [i, ruta] of MENUS_INVENTARIO.entries()) {
             l[claves[i]!] = await leer(cliente, ruta, routerId, requestId)

@@ -64,7 +64,7 @@ export interface RespuestaEquipos<T = unknown> {
     datos: T
 }
 
-const CLAVES_SECRETAS = /(password|passphrase|presharedkey|secret|token|clave|psk|key_?passphrase)/i
+const CLAVES_SECRETAS = /(password|passphrase|presharedkey|secret|token|clave|psk|key_?passphrase|web_pass)/i
 const MAX_RESPUESTA = 6000
 
 /** Reemplaza por `***` el valor de toda clave que parezca secreta, en cualquier profundidad. */

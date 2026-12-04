@@ -54,8 +54,14 @@ export interface EntradaEditarInstancia {
     nota?: string | null
     /** el token de SmartOLT tiene restricciones de zona o VLAN (SmartOLT esconde lo de afuera) */
     token_restringido?: boolean
-    /** la cuenta usa el TR-069 integrado de SmartOLT (§10) */
+    /**
+     * la cuenta usa el TR-069 integrado de SmartOLT (§10). Apagarla a mano la deja bloqueada: la detección
+     * automática no la vuelve a encender; encenderla a mano quita el bloqueo
+     */
     tr069?: boolean
+    tr069_perfil?: string | null
+    tr069_interfaz?: 'wan' | 'mgmt' | 'dhcp' | null
+    pppoe_por_tr069?: boolean
     /** pasar a compartida o devolverla a una empresa (solo con alcance global) */
     compartida?: boolean
     /** la empresa dueña (sin `compartida`); con acceso a ella. Por defecto se conserva (o la activa) */
@@ -111,7 +117,21 @@ export default class EditarInstanciaSmartOlt extends DomainAction<EntradaEditarI
         if (input.token_restringido !== undefined && input.token_restringido !== antes.token_restringido) {
             cambios.token_restringido = input.token_restringido
         }
-        if (input.tr069 !== undefined && input.tr069 !== Boolean(antes.tr069)) cambios.tr069 = input.tr069
+        if (input.tr069 !== undefined) {
+            if (input.tr069 !== Boolean(antes.tr069)) cambios.tr069 = input.tr069
+            // decisión del PM (3 dic 2026): el apagado a mano se queda; encender a mano lo suelta
+            if (!input.tr069 !== Boolean(antes.tr069_bloqueado)) cambios.tr069_bloqueado = !input.tr069
+        }
+        if (input.tr069_perfil !== undefined) {
+            const perfil = input.tr069_perfil?.trim() || null
+            if (perfil !== (antes.tr069_perfil ?? null)) cambios.tr069_perfil = perfil
+        }
+        if (input.tr069_interfaz !== undefined && input.tr069_interfaz !== (antes.tr069_interfaz ?? null)) {
+            cambios.tr069_interfaz = input.tr069_interfaz
+        }
+        if (input.pppoe_por_tr069 !== undefined && input.pppoe_por_tr069 !== Boolean(antes.pppoe_por_tr069)) {
+            cambios.pppoe_por_tr069 = input.pppoe_por_tr069
+        }
         if (input.nota !== undefined) {
             const nota = input.nota?.trim() || null
             if (nota !== (antes.nota ?? null)) cambios.nota = nota

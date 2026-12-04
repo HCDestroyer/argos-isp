@@ -25,6 +25,10 @@ import { redis } from '#shared/redis'
  * | Equipos conectados a la ONU (en vivo, uno a la vez) | `GET /api/onu/get_onu_router_hosts/{onu_external_id}` |
  * | Historial de estado (24 h, de la base de SmartOLT) | `GET /api/onu/get_onu_status_history/{onu_external_id}` |
  * | Reiniciar / restaurar de fábrica (por la OLT) | `POST /api/onu/reboot/{id}` / `POST /api/onu/restore_factory_defaults/{id}` |
+ * | Volver a aplicar la configuración | `POST /api/onu/resync_config/{id}` |
+ * | Activar TR-069 con el perfil de la cuenta | `POST /api/onu/enable_tr069/{id}` |
+ * | PPPoE por TR-069 | `POST /api/onu/set_onu_wan_mode_pppoe/{id}` con `configuration_method=TR069` |
+ * | Usuario y clave web de la ONU | `POST /api/onu/change_web_user_pass/{id}` |
  *
  * SmartOLT pide no usar las lecturas de una ONU en sondeos: Argos solo lee a pedido (A33, con la
  * lectura de menos de 60 s guardada) y al aprovisionar. Límite documentado: 1000 llamadas por hora y
@@ -818,4 +822,138 @@ export function reiniciar(config: ConfigSmartOlt, externo: string, servicioId: n
 /** `POST /api/onu/restore_factory_defaults/{id}` (por la OLT). La ONU pierde lo configurado en ella. */
 export function restaurarFabrica(config: ConfigSmartOlt, externo: string, servicioId: number) {
     return accionOnu(config, '/api/onu/restore_factory_defaults', externo, servicioId)
+}
+
+/** `POST /api/onu/resync_config/{id}`: vuelve a aplicar la configuración de SmartOLT en la ONU (por la OLT). */
+export function resincronizar(config: ConfigSmartOlt, externo: string, servicioId: number) {
+    return accionOnu(config, '/api/onu/resync_config', externo, servicioId)
+}
+
+/**
+ * `POST /api/onu/enable_tr069/{id}` con el perfil TR-069 de la cuenta (nombre en SmartOLT) y, si se
+ * da, la interfaz (`wan`, `mgmt`, `dhcp`). Si la ONU ya tiene ese perfil, SmartOLT solo cambia la
+ * interfaz. Puede quedar en cola (`queued`). Sin reintentos.
+ */
+export async function activarTr069(
+    config: ConfigSmartOlt,
+    externo: string,
+    perfil: string,
+    interfaz: 'wan' | 'mgmt' | 'dhcp' | null,
+    servicioId: number,
+): Promise<ResultadoAccionOnu> {
+    const form: Record<string, string> = { tr069_profile: perfil }
+    if (interfaz) form.tr069_interface = interfaz
+    const d = await pedir(config, 'POST', `/api/onu/enable_tr069/${encodeURIComponent(externo)}`, {
+        form,
+        servicioId,
+        reintentos: 0,
+        timeoutMs: 60_000,
+    })
+    return { encolada: d.queued === true, mensaje: typeof d.response === 'string' ? d.response : null }
+}
+
+/** Usuario y clave PPPoE que acepta SmartOLT: solo letras y dígitos, hasta 64. */
+export function pppoeValidoSmartOlt(usuario: string, clave: string): boolean {
+    return /^[A-Za-z0-9]{1,64}$/.test(usuario) && /^[A-Za-z0-9]{1,64}$/.test(clave)
+}
+
+/**
+ * `POST /api/onu/set_onu_wan_mode_pppoe/{id}` con `configuration_method=TR069`: la ONU recibe el WAN
+ * PPPoE por el TR-069 de SmartOLT (pide el perfil TR-069 de SmartOLT e IP de gestión u opción 43:
+ * `tr069_mgmt_ip_required`). La clave va como `***` en `audit.red`. Sin reintentos.
+ */
+export async function pppoePorTr069(
+    config: ConfigSmartOlt,
+    externo: string,
+    usuario: string,
+    clave: string,
+    servicioId: number,
+): Promise<ResultadoAccionOnu> {
+    const d = await pedir(config, 'POST', `/api/onu/set_onu_wan_mode_pppoe/${encodeURIComponent(externo)}`, {
+        form: { username: usuario, password: clave, configuration_method: 'TR069' },
+        servicioId,
+        reintentos: 0,
+        timeoutMs: 60_000,
+    })
+    return { encolada: d.queued === true, mensaje: typeof d.response === 'string' ? d.response : null }
+}
+
+/** Reglas de SmartOLT para el usuario (5 a 16) y la clave (8 a 16) web: solo letras y dígitos. */
+export function claveWebValida(usuario: string | null | undefined, clave: string | null | undefined) {
+    return {
+        usuario: !usuario || /^[A-Za-z0-9]{5,16}$/.test(usuario),
+        clave: !clave || /^[A-Za-z0-9]{8,16}$/.test(clave),
+    }
+}
+
+/**
+ * `POST /api/onu/change_web_user_pass/{id}` (`web_user`, `web_pass`): usuario y clave de la página web
+ * de la ONU. Pide el TR-069 de SmartOLT (`tr069_not_enabled_on_onu`). `web_pass` va como `***` en
+ * `audit.red`. Sin reintentos.
+ */
+export async function cambiarClaveWeb(
+    config: ConfigSmartOlt,
+    externo: string,
+    datos: { usuario?: string | null; clave?: string | null },
+    servicioId: number,
+): Promise<void> {
+    const form: Record<string, string> = {}
+    if (datos.usuario) form.web_user = datos.usuario
+    if (datos.clave) form.web_pass = datos.clave
+    await pedir(config, 'POST', `/api/onu/change_web_user_pass/${encodeURIComponent(externo)}`, {
+        form,
+        servicioId,
+        reintentos: 0,
+        timeoutMs: 30_000,
+    })
+}
+
+/** Enlace a la ONU en la web de la cuenta (`/onu/details/<id externo>`); nunca lleva el token. */
+export function enlaceOnu(config: { url: string }, externo: string): string {
+    return `${config.url}/onu/details/${encodeURIComponent(externo)}`
+}
+
+// ── Tipos de ONU (`GET /api/system/get_onu_types`; PM, 3 dic 2026) ──────────────────────────────
+
+export interface TipoOnuSmartOlt {
+    id: string
+    nombre: string
+    pon_type: string | null
+    /** `Bridging` o `Bridging/Routing` */
+    capacidad: string | null
+    puertos_ethernet: number
+    /** número de SSID (`wifi_ports`) */
+    ssids_wifi: number
+    puertos_voip: number
+    catv: boolean
+    /** admite perfiles propios (`allow_custom_profiles`) */
+    perfiles_propios: boolean
+    /** `1` una banda, `2` doble banda, null sin distribución puesta */
+    wifi_radios: number | null
+}
+
+/**
+ * Catálogo de tipos de ONU de la cuenta. La especificación da `id`, `name`, `pon_type`, `capability`,
+ * `ethernet_ports`, `wifi_ports`, `voip_ports`, `catv` (`"0"`/`"1"`), `allow_custom_profiles` y la
+ * distribución de bandas (`wifi_radios`…). **No** dice si un tipo es «genérico» ni si admite TR-069
+ * (sin confirmar): Argos lo deduce (`tipos_onu.ts`). Una llamada, sin reintentos.
+ */
+export async function tiposOnu(config: ConfigSmartOlt): Promise<TipoOnuSmartOlt[]> {
+    const d = await pedir(config, 'GET', '/api/system/get_onu_types', { reintentos: 0 })
+    const entero = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
+    const si = (v: unknown) => v === true || v === 1 || v === '1'
+    return listaDe(d.response)
+        .filter((t) => t.id !== undefined && t.name)
+        .map((t) => ({
+            id: String(t.id),
+            nombre: String(t.name).trim(),
+            pon_type: textoONulo(t.pon_type),
+            capacidad: textoONulo(t.capability),
+            puertos_ethernet: entero(t.ethernet_ports),
+            ssids_wifi: entero(t.wifi_ports),
+            puertos_voip: entero(t.voip_ports),
+            catv: si(t.catv),
+            perfiles_propios: si(t.allow_custom_profiles),
+            wifi_radios: numeroONulo(t.wifi_radios),
+        }))
 }
