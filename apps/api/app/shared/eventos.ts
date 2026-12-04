@@ -2035,6 +2035,24 @@ export interface CatalogoEventos {
      * usuario y la clave web de la ONU. Nunca el SSID ni la clave. Sin consumidores
      * obligatorios; no va a Iris (su contrato no lo conoce).
      */
+    /**
+     * Cambió un equipo en casa del cliente (antena, router u ONU) o su clave (`contratos/equipos-olt-acs.md`
+     * §10.15; PM, 4 dic 2026). **Nunca** la clave ni el usuario: solo los nombres de los campos y si cambió
+     * la clave. Sin consumidores obligatorios; no va a Iris.
+     */
+    'servicio.equipos_cliente_cambiado': {
+        servicio_id: number
+        empresa_id: number
+        cliente_id: number
+        equipo_id: number
+        rol: 'antena_cliente' | 'router_cliente' | 'onu'
+        accion: 'agregado' | 'editado' | 'clave'
+        /** nombres de los campos que cambiaron (`clave` si cambió la clave) */
+        campos: string[]
+        clave_cambiada: boolean
+        /** `iris` si lo anotó el técnico desde Iris; null desde el panel */
+        origen: 'iris' | null
+    }
     'equipo.accion_realizada': {
         servicio_id: number
         empresa_id: number
@@ -2535,6 +2553,7 @@ export const EVENTOS = [
     'horus.config_cambiada',
     'equipos.config_cambiada',
     'equipo.accion_realizada',
+    'servicio.equipos_cliente_cambiado',
     'smartolt.configuracion_traida',
     'smartolt.traida_deshecha',
     'horus.hallazgo_abierto',
