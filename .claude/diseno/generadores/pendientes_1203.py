@@ -652,7 +652,7 @@ def hist(k):
 #   temperatura: normal hasta 60 °C, alta de 60 a 70, crítica sobre 70;
 #   CATV óptico: bueno de −8 a +2 dBm, bajo de −10 a −8 o alto sobre +2 (ámbar), crítico bajo −10.
 SENAL = {
-    'guardada': [('Recepción en la ONU', '1490 nm', '−21.4 dBm', ('ok', 'check', 'Buena')), ('Recepción en la OLT', '1310 nm', '−24.8 dBm', ('ok', 'check', 'Buena')),
+    'guardada': [('Recepción en la ONU', '1490 nm', '−25.6 dBm', ('wa', 'alerta', 'Débil')), ('Recepción en la OLT', '1310 nm', '−24.8 dBm', ('ok', 'check', 'Buena')),
                  ('Transmisión de la ONU', '', '—', ('ne', 'reloj', 'Solo en vivo')), ('Temperatura', '', '—', ('ne', 'reloj', 'Solo en vivo')), ('CATV óptico', 'recepción', '—', ('ne', 'reloj', 'Solo en vivo'))],
     'vivo': [('Recepción en la ONU', '1490 nm', '−25.6 dBm', ('wa', 'alerta', 'Débil')), ('Recepción en la OLT', '1310 nm', '−26.1 dBm', ('ok', 'check', 'Buena')),
              ('Transmisión de la ONU', '', '+2.3 dBm', ('ok', 'check', 'Normal')), ('Temperatura', '', '48 °C', ('ok', 'check', 'Normal')), ('CATV óptico', 'recepción', '−0.8 dBm', ('ok', 'check', 'Bueno'))],
@@ -783,7 +783,7 @@ def tira_gestion():
   <<com>>
  </div>
  <div style="display:flex;gap:8px;align-items:center;position:relative"><button class="btn o sm"><i:refresh:13>Leer ahora</button><button class="btn o sm"><i:externo:13>Abrir en SmartOLT</button><button class="btn o sm" onClick="{{mn.si.ir}}">Más acciones<i:ab:12></button></div>
-</div>''', fu=chip(*FUENTE['tr069']), es=chip(*ESTADO_ONU['tr069']), caps=caps, com=com)
+</div>''', fu=chip(*FUENTE['tr069']), es=chip('ok', 'check', 'En línea · −25.6 dBm'), caps=caps, com=com)
 
 
 SEG_EQ = T('''<div style="padding:12px 18px 0;display:flex;align-items:center;gap:10px"><div class="segb" style="display:inline-flex"><button class="ts {{pe.estado.cls}}" onClick="{{pe.estado.ir}}"><i:onu:14>Estado</button><button class="ts {{pe.config.cls}}" onClick="{{pe.config.ir}}"><i:aj:14>Configuración</button></div>
@@ -812,7 +812,8 @@ cuerpo_cfg = T('''<div style="display:{{pe.config.v}};min-height:0">
                 s2=sec('ACS (TR-069)', '', T('<div style="display:{{cf.sinacs.n}};flex-direction:column;gap:10px"><<a>></div><div style="display:{{cf.sinacs.v}};flex-direction:column;gap:10px"><<b>></div>', a=acs_ok, b=acs_no)),
                 s3=sec('Al aprovisionar una ONU nueva', '', apr))
 # El «Estado» es la tarjeta aprobada (Pend1203Equipo) sin la tira, que ahora es común a las dos pestañas.
-cuerpo_est = ''.join(T('<div style="display:{{sn.<<k>>.v}};flex-direction:column"><<c>></div>', k=k_, c=cuerpo_equipo('tr069', con_tira=False, senal=k_).replace('{{f.tr069.v}}', '{{pe.estado.v}}')) for k_ in ('guardada', 'vivo', 'aviso'))
+# Un solo valor de ejemplo para la recepción en la ONU en toda la tarjeta (tira, Señal y Problemas): −25.6 dBm.
+cuerpo_est = ''.join(T('<div style="display:{{sn.<<k>>.v}};flex-direction:column"><<c>></div>', k=k_, c=cuerpo_equipo('tr069', con_tira=False, senal=k_).replace('{{f.tr069.v}}', '{{pe.estado.v}}').replace('−26.8 dBm', '−25.6 dBm')) for k_ in ('guardada', 'vivo', 'aviso'))
 
 
 def menu_gestion():
@@ -871,7 +872,7 @@ tablero('Pend1203EquipoGestion.dc.html', 'Equipo · gestión integrada a la tarj
 # teléfono: la misma tarjeta con las pestañas Estado y Configuración y todas las acciones en la hoja inferior
 mg_tira = T('''<div class="mcd"><div class="ml"><div style="display:flex;gap:10px;align-items:center"><span class="ico ne" style="width:40px;height:40px"><i:onu:19></span><div style="flex:1;min-width:0"><b style="font-size:15px">Huawei EG8145V5</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><<f>><<e>></div></div></div>
  <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="cap"><i:wifi:13>2.4 y 5 GHz</span><span class="cap"><i:lan:13>4 LAN</span><span class="cap"><i:tv:13>CATV</span></div>
- <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><<c>><span class="m2" style="font-size:12px">serie HWTC8A1B2C3D · desde 14 mar 2026</span></div></div></div>''', f=chip(*FUENTE['tr069']), e=chip(*ESTADO_ONU['tr069']), c=chip('ok', 'caja', 'En comodato'))
+ <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><<c>><span class="m2" style="font-size:12px">serie HWTC8A1B2C3D · desde 14 mar 2026</span></div></div></div>''', f=chip(*FUENTE['tr069']), e=chip('ok', 'check', 'En línea · −25.6 dBm'), c=chip('ok', 'caja', 'En comodato'))
 mg_seg = '<div class="segb" style="display:flex"><button class="ts {{pe.estado.cls}}" style="flex:1;justify-content:center" onClick="{{pe.estado.ir}}">Estado</button><button class="ts {{pe.config.cls}}" style="flex:1;justify-content:center" onClick="{{pe.config.ir}}">Configuración</button></div>'
 def senal_movil(k_):
     filas_ = ''.join(T('<div class="kv2" style="align-items:center"><span><<a>></span><span style="display:flex;gap:6px;align-items:center"><b class="mono" style="font-size:12px"><<v>></b><<c>></span></div>', a=a, v=v, c=chip(*c_)) for a, b, v, c_ in SENAL[k_])
@@ -880,7 +881,7 @@ def senal_movil(k_):
  <div class="mcd"><div class="ml"><<av>><<f>></div><div class="ml" style="flex-direction:row;align-items:center;gap:10px"><i:personas:16><div style="flex:1"><b>Equipos conectados</b> <span class="m2">· 4</span></div><button class="btn o sm">Ver</button></div></div></div>''', k=k_, l=LEIDO_SENAL[k_], av=av, f=filas_)
 
 
-mg_est = T('<div style="display:{{pe.estado.v}};flex-direction:column;gap:10px"><<s>><div class="mcd"><div class="ml"><b style="font-size:13px">Problemas</b><<p>></div></div><<w>></div>', s=''.join(senal_movil(k_) for k_ in ('guardada', 'vivo', 'aviso')), p=probs('tr069'), w=me_wifi)
+mg_est = T('<div style="display:{{pe.estado.v}};flex-direction:column;gap:10px"><<s>><div class="mcd"><div class="ml"><b style="font-size:13px">Problemas</b><<p>></div></div><<w>></div>', s=''.join(senal_movil(k_) for k_ in ('guardada', 'vivo', 'aviso')), p=probs('tr069').replace('−26.8 dBm', '−25.6 dBm'), w=me_wifi)
 mg_cfg = T('''<div style="display:{{pe.config.v}};flex-direction:column;gap:10px">
  <div class="gt" style="padding:4px 4px 0">SmartOLT</div><div class="mcd"><div class="ml"><<a>></div></div>
  <div class="gt" style="padding:4px 4px 0">ACS (TR-069)</div><div class="mcd"><div class="ml"><<b>></div></div>
