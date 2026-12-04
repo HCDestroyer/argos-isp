@@ -14,6 +14,7 @@ import {
     onuSinConfigurar,
     type Peticion,
     type Respuesta,
+    limpiarLimitesEquipo,
 } from '#tests/integraciones/equipos_simulado'
 
 import { cifrar } from '#shared/cifrado'
@@ -73,12 +74,19 @@ async function equipo(
     })
 }
 
+/** El cuerpo de una respuesta con el status esperado. */
+async function cuerpoDe(peticion: PromiseLike<any>, status: number) {
+    const r = await estado(peticion, status)
+    return r.body()
+}
+
 const serieUnica = () => `ZTEG${unico('s').replace(/\W/g, '').slice(-8).toUpperCase()}`
 
 test.group('Equipos · TR-069 de SmartOLT (2) y tipos de ONU (§10.3, §10.10)', (group) => {
     const so = new Simulado()
     let responder: Responder
     let crearEstado: () => unknown
+    let onuSerie: (externo: string) => string
     let cuenta: unknown
     let instanciaId: number
     let panel: string
@@ -128,6 +136,7 @@ test.group('Equipos · TR-069 de SmartOLT (2) y tipos de ONU (§10.3, §10.10)',
                 }
             })
             .responder('POST /api/onu/authorize_onu', (p) => {
+                ;(cuenta as { borradas?: Set<string> }).borradas?.delete(p.form.get('onu_external_id')!)
                 sinAutorizar.delete(p.form.get('sn')!)
                 autorizadas.set(p.form.get('sn')!, p.form.get('onu_external_id')!)
                 return { status: 200, cuerpo: { status: true, response: 'ONU configuration saved' } }
@@ -142,7 +151,12 @@ test.group('Equipos · TR-069 de SmartOLT (2) y tipos de ONU (§10.3, §10.10)',
         process.env.EQUIPOS_SIN_COLA = 'true'
         fijarEsperaReintentos(0)
         const ruta = new URL('../../../../infra/smartolt-simulado/servidor.mjs', import.meta.url).href
-        const modulo = (await import(ruta)) as { responder: Responder; crearEstado: () => unknown }
+        const modulo = (await import(ruta)) as {
+            responder: Responder
+            crearEstado: () => unknown
+            onuSimulada: (externo: string) => { sn: string }
+        }
+        onuSerie = (externo) => modulo.onuSimulada(externo).sn
         responder = modulo.responder
         crearEstado = modulo.crearEstado
         await so.iniciar()
@@ -156,6 +170,7 @@ test.group('Equipos · TR-069 de SmartOLT (2) y tipos de ONU (§10.3, §10.10)',
         }
     })
     group.each.setup(async () => {
+        await limpiarLimitesEquipo()
         so.limpiar()
         cuenta = crearEstado()
         sinAutorizar.clear()
@@ -703,6 +718,190 @@ test.group('Equipos · TR-069 de SmartOLT (2) y tipos de ONU (§10.3, §10.10)',
             422,
         )
         assert.equal(r.body().type, 'urn:argosisp:problema:onu_sin_capacidad')
+    })
+
+    // ── Gestión del equipo integrada y niveles (PM, 4 dic 2026; §10.13) ───────────────────────
+
+    test('niveles: guardados sin vivo; en vivo tx, temperatura y CATV óptico, uno por minuto; otra marca en null', async ({
+        client,
+        assert,
+    }) => {
+        await instancia({ tr069: true })
+        const s = await servicio()
+        await equipo(s.servicioId, { externo: `argosconcatv${s.servicioId}`, instanciaId })
+        const ruta = `/servicios/${s.servicioId}/equipo/tr069`
+        const guardada = await cuerpoDe(get(client, ruta), 200)
+        assert.deepInclude(guardada.senal, {
+            calidad: 'Very good',
+            rx_onu_dbm: -19.8,
+            rx_olt_dbm: -21.4,
+            tx_dbm: null,
+            temperatura_c: null,
+            catv_rx_dbm: null,
+            catv_rf_dbmv: null,
+            lectura: 'guardada',
+            aviso: null,
+        })
+        assert.lengthOf(so.de('/api/onu/get_onu_full_status_info/'), 0)
+
+        const vivo = await cuerpoDe(get(client, `${ruta}?vivo=true`), 200)
+        assert.deepInclude(vivo.senal, {
+            rx_onu_dbm: -19.8,
+            rx_olt_dbm: -21.4,
+            tx_dbm: 2.12,
+            temperatura_c: 47,
+            catv_rx_dbm: -6.3,
+            catv_rf_dbmv: null,
+            lectura: 'vivo',
+        })
+        // nunca el texto crudo de la OLT (lleva MAC e IP del cliente)
+        assert.notInclude(JSON.stringify(vivo), '0087-C6AA-082A')
+        const otra = await cuerpoDe(get(client, `${ruta}?vivo=true`), 200)
+        assert.equal(otra.senal.lectura, 'guardada')
+        assert.match(otra.senal.aviso, /una vez por minuto/)
+        assert.lengthOf(so.de('/api/onu/get_onu_full_status_info/'), 1)
+
+        // otra marca de OLT: lo que no se reconoce queda en null (no se adivina)
+        const z = await servicio()
+        await equipo(z.servicioId, { externo: `argoszte${z.servicioId}`, instanciaId })
+        const zte = await cuerpoDe(get(client, `/servicios/${z.servicioId}/equipo/tr069?vivo=true`), 200)
+        assert.deepInclude(zte.senal, {
+            lectura: 'vivo',
+            tx_dbm: null,
+            temperatura_c: null,
+            rx_onu_dbm: -19.8,
+        })
+    })
+
+    test('volver a aprovisionar: cambiar la ONU con update_sn; misma serie 409; reglas, permisos e idempotencia', async ({
+        client,
+        assert,
+    }) => {
+        const s = await servicio()
+        const externo = `argos${s.servicioId}`
+        await db.table('integraciones.equipos_servicio').insert({
+            servicio_id: s.servicioId,
+            empresa_id: 1,
+            tipo: 'ont',
+            serie: 'HWTC00000001',
+            smartolt_external_id: externo,
+            smartolt_instancia_id: instanciaId,
+        })
+        const ruta = `/servicios/${s.servicioId}/equipo/reaprovisionar`
+        const soporte = await usuarioConRoles(['soporte'])
+        await estado(post(client, ruta, { serie: 'ZTEG12345678' }, soporte.token), 403)
+        const mala = await estado(post(client, ruta, { serie: 'corta' }), 422)
+        assert.equal(mala.body().errors[0].field, 'serie')
+        // la ONU sigue autorizada con esa serie en SmartOLT: eso es «Volver a aplicar», no aprovisionar
+        const ya = await estado(post(client, ruta, { serie: onuSerie(externo) }), 409)
+        assert.equal(ya.body().type, 'urn:argosisp:problema:equipo_ya_autorizado')
+
+        const tecnico = await usuarioConRoles(['tecnico'])
+        const clave = unico('reaprov')
+        const pedir = () =>
+            post(client, ruta, { serie: 'zteg12345678', motivo: 'ONU dañada' }, tecnico.token).header(
+                'Idempotency-Key',
+                clave,
+            )
+        const r = await cuerpoDe(pedir(), 200)
+        await cuerpoDe(pedir(), 200)
+        assert.deepInclude(r, {
+            accion: 'reaprovisionar',
+            modo: 'cambiar_onu',
+            serie: 'ZTEG12345678',
+            serie_anterior: 'HWTC00000001',
+            comodato: null,
+        })
+        const cambios = so.de(`/api/onu/update_sn/${externo}`)
+        assert.lengthOf(cambios, 1)
+        assert.equal(cambios[0]!.form.get('new_sn'), 'ZTEG12345678')
+        const fila = await db
+            .from('integraciones.equipos_servicio')
+            .where('servicio_id', s.servicioId)
+            .firstOrFail()
+        assert.equal(fila.serie, 'ZTEG12345678')
+        assert.equal(fila.smartolt_external_id, externo)
+        assert.lengthOf(await outbox(s.servicioId, 'reaprovisionar'), 1)
+        const accion = await db
+            .from('audit.acciones')
+            .where({ accion: 'servicios.reaprovisionar_equipo', entidad_id: s.servicioId, resultado: 'ok' })
+            .firstOrFail()
+        assert.equal(accion.entrada.motivo, 'ONU dañada')
+    })
+
+    test('desaprovisionar con motivo y volver a autorizar la misma ONU con el perfil de su OLT', async ({
+        client,
+        assert,
+    }) => {
+        const s = await servicio()
+        const externo = `argos${s.servicioId}`
+        const serie = `ZTEG${String(s.servicioId).padStart(8, '0').slice(-8)}`
+        await db.table('integraciones.equipos_servicio').insert({
+            servicio_id: s.servicioId,
+            empresa_id: 1,
+            tipo: 'ont',
+            serie,
+            smartolt_external_id: externo,
+            smartolt_instancia_id: instanciaId,
+        })
+        const ruta = `/servicios/${s.servicioId}/equipo/desaprovisionar`
+        const sinMotivo = await estado(post(client, ruta, { confirmar: true }), 422)
+        assert.include(
+            sinMotivo.body().errors.map((e: { field: string }) => e.field),
+            'motivo',
+        )
+        const soporte = await usuarioConRoles(['soporte'])
+        await estado(post(client, ruta, { confirmar: true, motivo: 'Baja temporal' }, soporte.token), 403)
+        const sinConfirmar = await estado(
+            post(client, ruta, { confirmar: false, motivo: 'Baja temporal' }),
+            422,
+        )
+        assert.equal(sinConfirmar.body().type, 'urn:argosisp:problema:confirmacion_requerida')
+
+        const tecnico = await usuarioConRoles(['tecnico'])
+        const d = await cuerpoDe(
+            post(client, ruta, { confirmar: true, motivo: 'Cliente pidió baja temporal' }, tecnico.token),
+            200,
+        )
+        assert.deepInclude(d, { accion: 'desaprovisionar', ya_no_estaba: false })
+        assert.lengthOf(so.de(`/api/onu/delete/${externo}`), 1)
+        let fila = await db
+            .from('integraciones.equipos_servicio')
+            .where('servicio_id', s.servicioId)
+            .firstOrFail()
+        assert.isNull(fila.smartolt_external_id)
+        assert.equal(fila.serie, serie)
+        assert.equal(Number(fila.smartolt_instancia_id), instanciaId)
+        assert.lengthOf(await outbox(s.servicioId, 'desaprovisionar'), 1)
+        const accion = await db
+            .from('audit.acciones')
+            .where({ accion: 'servicios.desaprovisionar_equipo', entidad_id: s.servicioId, resultado: 'ok' })
+            .firstOrFail()
+        assert.equal(accion.entrada.motivo, 'Cliente pidió baja temporal')
+        // sin ONU en SmartOLT ya no se desaprovisiona otra vez
+        const otra = await estado(post(client, ruta, { confirmar: true, motivo: 'Otra vez' }), 409)
+        assert.equal(otra.body().type, 'urn:argosisp:problema:equipo_sin_gestion')
+
+        // volver a aprovisionar: la ONU aparece sin autorizar y se autoriza con el mismo id externo
+        const reaprovisionar = `/servicios/${s.servicioId}/equipo/reaprovisionar`
+        const noEsta = await estado(post(client, reaprovisionar, {}), 409)
+        assert.equal(noEsta.body().type, 'urn:argosisp:problema:equipo_no_encontrado')
+        sinAutorizar.add(serie)
+        tipoPorSerie.set(serie, 'HG8546M')
+        const r = await cuerpoDe(post(client, reaprovisionar, {}), 200)
+        assert.deepInclude(r, { modo: 'autorizar', serie, serie_anterior: serie })
+        const autorizar = so.de('/api/onu/authorize_onu')
+        assert.lengthOf(autorizar, 1)
+        assert.equal(autorizar[0]!.form.get('onu_external_id'), externo)
+        assert.equal(autorizar[0]!.form.get('authorization_preset_id'), '31')
+        fila = await db
+            .from('integraciones.equipos_servicio')
+            .where('servicio_id', s.servicioId)
+            .firstOrFail()
+        assert.equal(fila.smartolt_external_id, externo)
+        assert.equal(fila.smartolt_onu_tipo, 'HG8546M')
+        // y la ONU vuelve a leerse
+        await estado(get(client, `/servicios/${s.servicioId}/equipo/tr069`), 200)
     })
 
     test('migración: los permisos viejos pasan a reaplicar_equipo y cambiar_clave_onu en roles y tokens', async ({

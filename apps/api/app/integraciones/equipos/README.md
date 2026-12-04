@@ -196,6 +196,11 @@ Iris).
   `POST …/equipo/clave-web` (`change_web_user_pass`, `servicios.cambiar_clave_onu`, la clave como `***`
   y nunca guardada) y `POST …/equipo/restaurar` con `motivo` (admin y técnico). La migración
   `1796337052218` renombra los permisos viejos en roles y tokens.
+- Gestión integrada (PM, 4 dic 2026; contrato §10.13, `gestion_onu.ts`): `POST …/equipo/reaprovisionar`
+  (`servicios.reaprovisionar_equipo`: `update_sn` si la ONU sigue autorizada, o `authorize_onu` otra vez si
+  ya no está) y `POST …/equipo/desaprovisionar` (`servicios.desaprovisionar_equipo`: `delete` con motivo).
+  Admin y técnico. El comodato no se mueve: la respuesta dice si coincide. `DiagnosticoTr069.senal`: niveles
+  guardados de `get_onu_details` y, con `vivo`, los de `get_onu_full_status_info` (uno por minuto).
 - `tipos_onu.ts` (§10.10): catálogo de tipos de ONU por cuenta (`get_onu_types`, al probar y a pedido),
   capacidades por modelo (CATV, Wi-Fi, TR-069, PPPoE, genérica) y los rechazos `onu_sin_catv` /
   `onu_sin_capacidad` antes de llamar a SmartOLT; lista `GET /integraciones/smartolt/equipos`.

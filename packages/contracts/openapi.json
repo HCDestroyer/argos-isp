@@ -96649,6 +96649,7 @@
                         "servicios.cancelar_plan_temporal",
                         "servicios.completar_datos",
                         "servicios.crear",
+                        "servicios.desaprovisionar_equipo",
                         "servicios.desconectar",
                         "servicios.editar",
                         "servicios.editar_adicional",
@@ -96662,6 +96663,7 @@
                         "servicios.quitar_limite",
                         "servicios.reactivar",
                         "servicios.reaplicar_equipo",
+                        "servicios.reaprovisionar_equipo",
                         "servicios.rechazar_titular_empresa",
                         "servicios.reenviar_bienvenida",
                         "servicios.reiniciar_equipo",
@@ -97175,6 +97177,7 @@
                         "servicios.cancelar_plan_temporal",
                         "servicios.completar_datos",
                         "servicios.crear",
+                        "servicios.desaprovisionar_equipo",
                         "servicios.desconectar",
                         "servicios.editar",
                         "servicios.editar_adicional",
@@ -97188,6 +97191,7 @@
                         "servicios.quitar_limite",
                         "servicios.reactivar",
                         "servicios.reaplicar_equipo",
+                        "servicios.reaprovisionar_equipo",
                         "servicios.rechazar_titular_empresa",
                         "servicios.reenviar_bienvenida",
                         "servicios.reiniciar_equipo",
@@ -107599,6 +107603,137 @@
         "x-implementado": true
       }
     },
+    "/api/v1/servicios/{id}/equipo/desaprovisionar": {
+      "post": {
+        "operationId": "serviciosDesaprovisionarEquipo",
+        "summary": "Desaprovisionar: quitar la ONU del servicio de SmartOLT (el cliente se queda sin internet)",
+        "description": "Contrato equipos-olt-acs §10.13. `POST /api/onu/delete` de SmartOLT. Exige `confirmar: true` (422 `confirmacion_requerida`) y `motivo` (en la auditoría). Argos guarda la serie y la cuenta para volver a aprovisionar; no toca el estado del servicio ni el comodato. Sin ONU en SmartOLT: 409 `equipo_sin_gestion`. Admin y técnico. Emite `equipo.accion_realizada`. Solo el panel.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirmar": {
+                    "description": "`true`: el cliente se queda sin internet",
+                    "type": "boolean"
+                  },
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500,
+                    "description": "Por qué se quita la ONU de SmartOLT (obligatorio; queda en la auditoría)"
+                  }
+                },
+                "required": [
+                  "confirmar",
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ONU quitada de SmartOLT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesaprovisionarEquipo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.desaprovisionar_equipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.desaprovisionar_equipo",
+        "x-implementado": true
+      }
+    },
     "/api/v1/servicios/{id}/equipo/gestion": {
       "get": {
         "operationId": "serviciosGestionEquipo",
@@ -107857,6 +107992,140 @@
           }
         },
         "x-permiso": "servicios.reaplicar_equipo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/{id}/equipo/reaprovisionar": {
+      "post": {
+        "operationId": "serviciosReaprovisionarEquipo",
+        "summary": "Volver a aprovisionar la ONU de un servicio instalado: cambiar la ONU o repetir la autorización",
+        "description": "Contrato equipos-olt-acs §10.13. ONU aún autorizada y otra `serie` → `update_sn` de SmartOLT (`modo: cambiar_onu`, misma configuración). ONU que ya no está en SmartOLT → la busca entre las no configuradas y la autoriza con el perfil de su OLT y el plan (`modo: autorizar`). 409 `equipo_ya_autorizado` (misma serie y autorizada: usa reaplicar), `equipo_no_encontrado`, `equipo_en_uso`, `perfil_sin_mapear`, `equipo_sin_gestion`; 422 `serie` o `onu_sin_capacidad` (cable sin CATV). No mueve el comodato: `comodato.coincide` dice si falta «Cambiar el equipo en comodato». Admin y técnico. Emite `equipo.accion_realizada`. Solo el panel.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "serie": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40,
+                    "description": "Serie (o MAC en EPON) de la ONU nueva para cambiar la ONU; sin ella, la misma de antes (repetir la autorización)"
+                  },
+                  "motivo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500,
+                    "description": "Por qué se vuelve a aprovisionar (opcional; queda en la auditoría)"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ONU aprovisionada otra vez",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaprovisionarEquipo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.reaprovisionar_equipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.reaprovisionar_equipo",
         "x-implementado": true
       }
     },
@@ -108125,7 +108394,7 @@
             "name": "vivo",
             "in": "query",
             "required": false,
-            "description": "Leer el Wi-Fi de la ONU ahora (`live=1` en SmartOLT: una por ONU cada 60 s); sin él, lo que SmartOLT guardó (lo lee cada hora)",
+            "description": "Leer ahora: el Wi-Fi de la ONU en vivo (`live=1` en SmartOLT: una por ONU cada 60 s) y sus niveles ópticos desde la OLT (`get_onu_full_status_info`, uno por servicio y minuto); sin él, lo que SmartOLT guardó",
             "schema": {
               "type": "boolean"
             }
@@ -115558,6 +115827,7 @@
                             "servicios.cancelar_plan_temporal",
                             "servicios.completar_datos",
                             "servicios.crear",
+                            "servicios.desaprovisionar_equipo",
                             "servicios.desconectar",
                             "servicios.editar",
                             "servicios.editar_adicional",
@@ -115571,6 +115841,7 @@
                             "servicios.quitar_limite",
                             "servicios.reactivar",
                             "servicios.reaplicar_equipo",
+                            "servicios.reaprovisionar_equipo",
                             "servicios.rechazar_titular_empresa",
                             "servicios.reenviar_bienvenida",
                             "servicios.reiniciar_equipo",
@@ -135457,6 +135728,64 @@
           }
         }
       },
+      "DesaprovisionarEquipo": {
+        "type": "object",
+        "required": [
+          "accion",
+          "ya_no_estaba",
+          "mensaje",
+          "comodato"
+        ],
+        "properties": {
+          "accion": {
+            "type": "string",
+            "enum": [
+              "desaprovisionar"
+            ]
+          },
+          "ya_no_estaba": {
+            "type": "boolean",
+            "description": "SmartOLT ya no tenía la ONU: Argos solo dejó de apuntarla"
+          },
+          "mensaje": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comodato": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "unidad_id",
+              "serie",
+              "estado",
+              "coincide"
+            ],
+            "properties": {
+              "unidad_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "serie": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "estado": {
+                "type": "string"
+              },
+              "coincide": {
+                "type": "boolean",
+                "description": "La unidad en comodato es la ONU que quedó en SmartOLT; si no, falta «Cambiar el equipo en comodato»"
+              }
+            }
+          }
+        }
+      },
       "DescubrimientoRedAcceso": {
         "type": "object",
         "required": [
@@ -136504,6 +136833,7 @@
           "instancia",
           "onu",
           "capacidades",
+          "senal",
           "url_smartolt",
           "wifi",
           "historial",
@@ -136668,6 +136998,91 @@
               }
             },
             "description": "Lo que puede el modelo según el catálogo de tipos de su cuenta (`get_onu_types`). `null` = no se sabe: modelo genérico o que la cuenta no conoce (Q7: nunca un Wi-Fi inventado). `bandas` vacía = sin Wi-Fi o no se sabe; lo leído del Wi-Fi de la ONU manda sobre el catálogo. `telefono` = puertos VoIP"
+          },
+          "senal": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "calidad",
+              "rx_onu_dbm",
+              "rx_olt_dbm",
+              "tx_dbm",
+              "temperatura_c",
+              "catv_rx_dbm",
+              "catv_rf_dbmv",
+              "lectura",
+              "leido_en",
+              "aviso"
+            ],
+            "properties": {
+              "calidad": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "`Very good`, `Warning` o `Critical` (SmartOLT)"
+              },
+              "rx_onu_dbm": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Recepción en la ONU (1490 nm, dBm)"
+              },
+              "rx_olt_dbm": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Recepción en la OLT de lo que manda la ONU (1310 nm, dBm)"
+              },
+              "tx_dbm": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Transmisión de la ONU (dBm). Solo en vivo y si la OLT lo informa"
+              },
+              "temperatura_c": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Temperatura de la ONU (°C). Solo en vivo y si la OLT lo informa"
+              },
+              "catv_rx_dbm": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Potencia óptica de CATV que recibe la ONU (dBm, no RF). Solo en vivo y si la OLT lo informa"
+              },
+              "catv_rf_dbmv": {
+                "type": "null",
+                "description": "Nivel de RF de CATV (dBmV): SmartOLT no lo da; siempre null"
+              },
+              "lectura": {
+                "type": "string",
+                "enum": [
+                  "guardada",
+                  "vivo"
+                ]
+              },
+              "leido_en": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "aviso": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Por qué no hay lectura en vivo (una por minuto o SmartOLT no respondió)"
+              }
+            },
+            "description": "Niveles de la ONU (§10.13). Sin `vivo`, los guardados por SmartOLT en `get_onu_details` (rx en la ONU y en la OLT). Con `vivo=true`, además `get_onu_full_status_info` desde la OLT (tx, temperatura, CATV óptico), uno por servicio y minuto; nunca en sondeo. Voltaje y RF de CATV: SmartOLT no los da. Null sin ONU"
           },
           "url_smartolt": {
             "type": [
@@ -151144,6 +151559,7 @@
           "servicios.cancelar_plan_temporal",
           "servicios.completar_datos",
           "servicios.crear",
+          "servicios.desaprovisionar_equipo",
           "servicios.desconectar",
           "servicios.editar",
           "servicios.editar_adicional",
@@ -151157,6 +151573,7 @@
           "servicios.quitar_limite",
           "servicios.reactivar",
           "servicios.reaplicar_equipo",
+          "servicios.reaprovisionar_equipo",
           "servicios.rechazar_titular_empresa",
           "servicios.reenviar_bienvenida",
           "servicios.reiniciar_equipo",
@@ -151562,6 +151979,7 @@
           "Cancelar un plan temporal programado o activo (el servicio vuelve a su plan base)",
           "Completar antes de activar los datos que faltan del titular (solo los vacíos) y corregir el lugar del servicio",
           "Crear servicios",
+          "Quitar la ONU del servicio de SmartOLT con motivo (el cliente se queda sin internet)",
           "Desconectar la sesión PPPoE de un servicio",
           "Editar servicios (plan, router, IPs, datos)",
           "Editar un adicional de un servicio (modalidad, identificador, credencial, precio)",
@@ -151575,6 +151993,7 @@
           "Quitar el límite de velocidad",
           "Reactivar servicios manualmente",
           "Volver a aplicar la configuración de SmartOLT en la ONU del cliente (resync)",
+          "Volver a aprovisionar la ONU de un servicio instalado en SmartOLT: cambiar la ONU (otra serie) o repetir la autorización",
           "Rechazar un cambio de titular a una empresa que quedó en revisión; exige además clientes.ver_identidad",
           "Reenviar la bienvenida de un servicio activo por sus canales",
           "Reiniciar la ONU del cliente por SmartOLT",
@@ -162084,6 +162503,78 @@
           }
         }
       },
+      "ReaprovisionarEquipo": {
+        "type": "object",
+        "required": [
+          "accion",
+          "modo",
+          "serie",
+          "serie_anterior",
+          "mensaje",
+          "comodato"
+        ],
+        "properties": {
+          "accion": {
+            "type": "string",
+            "enum": [
+              "reaprovisionar"
+            ]
+          },
+          "modo": {
+            "type": "string",
+            "enum": [
+              "cambiar_onu",
+              "autorizar"
+            ]
+          },
+          "serie": {
+            "type": "string"
+          },
+          "serie_anterior": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mensaje": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comodato": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "unidad_id",
+              "serie",
+              "estado",
+              "coincide"
+            ],
+            "properties": {
+              "unidad_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "serie": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "estado": {
+                "type": "string"
+              },
+              "coincide": {
+                "type": "boolean",
+                "description": "La unidad en comodato es la ONU que quedó en SmartOLT; si no, falta «Cambiar el equipo en comodato»"
+              }
+            }
+          }
+        }
+      },
       "ReceptoresEntrega": {
         "type": "object",
         "required": [
@@ -171737,6 +172228,7 @@
               "servicios.cancelar_plan_temporal",
               "servicios.completar_datos",
               "servicios.crear",
+              "servicios.desaprovisionar_equipo",
               "servicios.desconectar",
               "servicios.editar",
               "servicios.editar_adicional",
@@ -171750,6 +172242,7 @@
               "servicios.quitar_limite",
               "servicios.reactivar",
               "servicios.reaplicar_equipo",
+              "servicios.reaprovisionar_equipo",
               "servicios.rechazar_titular_empresa",
               "servicios.reenviar_bienvenida",
               "servicios.reiniciar_equipo",
@@ -172012,11 +172505,13 @@
               "servicios.cambiar_wifi_equipo",
               "servicios.completar_datos",
               "servicios.crear",
+              "servicios.desaprovisionar_equipo",
               "servicios.desconectar",
               "servicios.editar",
               "servicios.editar_adicional",
               "servicios.quitar_adicional",
               "servicios.reaplicar_equipo",
+              "servicios.reaprovisionar_equipo",
               "servicios.reiniciar_equipo",
               "servicios.reservar_ip",
               "servicios.restaurar_equipo",

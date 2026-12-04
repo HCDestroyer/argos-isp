@@ -491,6 +491,11 @@ export const PERMISOS = {
         'Cambiar el usuario y la clave de la página web de la ONU del cliente por SmartOLT (solo admin y técnico; Argos no la guarda)',
     'servicios.reaplicar_equipo':
         'Volver a aplicar la configuración de SmartOLT en la ONU del cliente (resync)',
+    // tarjeta «Equipo» integrada (PM, 4 dic 2026): servicio ya instalado; admin y técnico
+    'servicios.reaprovisionar_equipo':
+        'Volver a aprovisionar la ONU de un servicio instalado en SmartOLT: cambiar la ONU (otra serie) o repetir la autorización',
+    'servicios.desaprovisionar_equipo':
+        'Quitar la ONU del servicio de SmartOLT con motivo (el cliente se queda sin internet)',
     'servicios.reenviar_bienvenida': 'Reenviar la bienvenida de un servicio activo por sus canales',
     'inventario.ver_unidad':
         'Ver una unidad (serie, MAC, modelo, estado e historial) sin costos ni proveedor',
@@ -831,6 +836,8 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'servicios.restaurar_equipo',
             'servicios.reaplicar_equipo',
             'servicios.cambiar_clave_onu',
+            'servicios.reaprovisionar_equipo',
+            'servicios.desaprovisionar_equipo',
             'servicios.desconectar',
             'servicios.sincronizar_router',
             'servicios.ver_credenciales',
