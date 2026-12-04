@@ -35,6 +35,7 @@ import { capacidadesDe, type TipoServicio } from '#core/tipos_servicio'
 import { exigirServicioConRouter } from '#core/tipo_servicio_servicio'
 import { telefonoParaGuardar } from '#core/telefonos'
 import { leerServidorServicio, resolverServidorServicio } from '#network/red_acceso/servicio'
+import { exigirPuntoServicio, puntoIpam } from '#network/red_acceso/puntos_acceso'
 import { exigirTipoDelRouter, tipoConexionRouter } from '#network/tipo_conexion_router'
 
 export interface EntradaEditarServicio {
@@ -84,6 +85,12 @@ export interface EntradaEditarServicio {
      * pasar a PPPoE, donde se deriva de la red (varios candidatos → 422 `servidor_pppoe_requerido`).
      */
     servidor_pppoe_id?: number | null
+    /**
+     * Punto de acceso (puerto PON o antena, `contratos/antenas.md` §3); `null` lo quita. Ausente: se
+     * conserva, salvo al cambiar de router a uno que no es el del punto (se quita solo). Cambiarlo emite
+     * `servicio.config_cambiada` con `punto_acceso`, y con `ips` si la IP tuvo que pasar al rango nuevo.
+     */
+    punto_acceso_id?: number | null
     ipv6_modo?: ModoIpv6
     ipv6_duid?: string | null
     prefijo_delegado_v6?: string
@@ -141,6 +148,41 @@ async function tipoEfectivo(
 }
 
 /**
+ * IP pública pendiente (decisión del PM, 3 dic 2026): si el cambio de router dejó al servicio sin IP
+ * pública en el router nuevo, marca `ip_publica_pendiente_desde` (devuelve true si es nuevo: hay que
+ * avisar). Si ya tiene una IP pública de una red de su router, la marca se quita. Lo audita el diff.
+ */
+async function marcarIpPublicaPendiente(
+    t: Transaccion,
+    id: number,
+    antes: ServicioVista,
+    routerId: number,
+    asignaciones: { ipv4: string | null; ip_publica_pendiente?: boolean },
+): Promise<boolean> {
+    if (asignaciones.ip_publica_pendiente) {
+        if (antes.ip_publica_pendiente_desde !== null) return false
+        await t.trx
+            .from('core.servicios')
+            .where('id', id)
+            .update({ ip_publica_pendiente_desde: t.trx.knexRawQuery('now()') } as Record<string, unknown>)
+        return true
+    }
+    if (antes.ip_publica_pendiente_desde === null || asignaciones.ipv4 === null) return false
+    const publicaDelRouter = await t.trx
+        .from('network.ipv4_asignaciones as a')
+        .join('network.redes_ipv4 as r', 'r.id', 'a.red_id')
+        .where('a.servicio_id', id)
+        .whereNull('a.fin')
+        .where('r.publica', true)
+        .where('r.router_id', routerId)
+        .first()
+    if (publicaDelRouter) {
+        await t.trx.from('core.servicios').where('id', id).update({ ip_publica_pendiente_desde: null })
+    }
+    return false
+}
+
+/**
  * Edita un servicio (control optimista por `version`: la segunda sesión con la misma versión
  * recibe 409). Cambiar router, plan, IP o modo IPv6 reconcilia las asignaciones y emite
  * `servicio.config_cambiada` (con los campos afectados) y, si cambiaron IPs o prefijos,
@@ -190,6 +232,7 @@ export default class EditarServicio extends DomainAction<EntradaEditarServicio, 
             mismo_equipo: mismoEquipo,
             origen,
             servidor_pppoe_id: servidorEntrada,
+            punto_acceso_id: puntoEntrada,
             tipo_servicio: tipoPedido,
             ...datos
         } = input
@@ -328,10 +371,35 @@ export default class EditarServicio extends DomainAction<EntradaEditarServicio, 
                 : await leerServidorServicio(t.trx, antes.servidor_pppoe_id)
         const cambiaServidor = (servidor?.id ?? null) !== antes.servidor_pppoe_id
 
+        // Punto de acceso (`contratos/antenas.md` §3): el pedido, o el que tenía si sigue siendo del router
+        const cambiaRouter = routerId !== antes.router_id && !mismoEquipo
+        let puntoId = puntoEntrada !== undefined ? puntoEntrada : antes.punto_acceso_id
+        if (puntoEntrada === undefined && puntoId !== null && cambiaRouter) {
+            const delPunto = (await t.trx
+                .from('network.puntos_acceso')
+                .where('id', puntoId)
+                .select('router_id')
+                .first()) as { router_id: number | null } | null
+            const delRouter = delPunto?.router_id ?? null
+            if (delRouter !== null && Number(delRouter) !== routerId) puntoId = null
+        }
+        const cambiaPunto = puntoId !== antes.punto_acceso_id
+        if (puntoId !== null && (cambiaPunto || cambiaRouter)) {
+            await exigirPuntoServicio(t.trx, {
+                puntoId,
+                routerId,
+                empresaId: antes.empresa_id,
+                actualId: antes.punto_acceso_id,
+            })
+        }
+        // la IP vigente debe cumplir el rango solo si cambió el punto o el router (estable al editar lo demás)
+        const punto = await puntoIpam(t.trx, puntoId, cambiaPunto || cambiaRouter)
+
         const columnas: Record<string, unknown> = Object.fromEntries(
             Object.entries(datos).filter(([, valor]) => valor !== undefined),
         )
         if (cambiaServidor) columnas.servidor_pppoe_id = servidor?.id ?? null
+        if (cambiaPunto) columnas.punto_acceso_id = puntoId
         // el teléfono de contacto se valida solo si cambia (un valor viejo reenviado pasa; `#core/telefonos`)
         delete columnas.contacto_telefono
         const contactoTelefono = telefonoParaGuardar(
@@ -377,7 +445,9 @@ export default class EditarServicio extends DomainAction<EntradaEditarServicio, 
                     !cambiaTipo &&
                     routerId === antes.router_id &&
                     asignacionesAntes.ipv4 === null &&
-                    plan.dual_stack !== 'v6'))
+                    plan.dual_stack !== 'v6' &&
+                    // pasar a un punto con rango le da una IPv4 del rango
+                    !(cambiaPunto && punto?.con_rango)))
         // A38 (Iris 0.10.0): un pendiente sin IP sigue sin IP al editarse (la asigna la activación);
         // con una reserva o una IP pedida a mano, se reconcilia como siempre
         const pendienteSinIp =
@@ -400,7 +470,14 @@ export default class EditarServicio extends DomainAction<EntradaEditarServicio, 
                       ipv4: ipv4 ?? undefined,
                       sinIpv4,
                       // otro servidor con su red: la IPv4 pasa a esa red (si no se pidió una IP)
-                      redIpv4Id: cambiaServidor && !ipv4 && !sinIpv4 ? servidor?.red_ipv4_id : undefined,
+                      redIpv4Id:
+                          cambiaServidor && !ipv4 && !sinIpv4 && !punto?.con_rango
+                              ? servidor?.red_ipv4_id
+                              : undefined,
+                      punto,
+                      // cambio de router: sin IP pública libre no se detiene (decisión del PM, 3 dic)
+                      // ni mientras siga pendiente (editar otro dato no debe fallar por eso)
+                      publicaSinBloquear: cambiaRouter || antes.ip_publica_pendiente_desde !== null,
                       prefijoEstatico,
                       poolsV6: servidor
                           ? {
@@ -423,6 +500,7 @@ export default class EditarServicio extends DomainAction<EntradaEditarServicio, 
         // FEL obligatoria: `nunca` no existe, ni por la plantilla ni por la excepción (fel-establecimientos R2)
         await exigirSinNuncaObligatoria(t.trx, { servicioId: id })
 
+        const pendientePublica = await marcarIpPublicaPendiente(t, id, antes, routerId, asignaciones)
         const despues = await verServicio(id, t.trx)
         const claveNueva = columnas.pass_ppp !== undefined
         await t.registrarCambios(
@@ -446,6 +524,7 @@ export default class EditarServicio extends DomainAction<EntradaEditarServicio, 
         // usuario o contraseña PPPoE nuevos (sin valores): A2 desconecta la sesión RADIUS o reescribe el secret
         if (cambianCredenciales) campos.push('credenciales')
         if (despues.servidor_pppoe_id !== antes.servidor_pppoe_id) campos.push('servidor_pppoe')
+        if (despues.punto_acceso_id !== antes.punto_acceso_id) campos.push('punto_acceso')
         if (asignaciones.ipv4 !== asignacionesAntes.ipv4) campos.push('ips')
         if (
             asignaciones.prefijo_enlace_v6 !== asignacionesAntes.prefijo_enlace_v6 ||
@@ -466,7 +545,8 @@ export default class EditarServicio extends DomainAction<EntradaEditarServicio, 
         }
         if (campos.length > 0) {
             // el precio no es parte de la asignación (router, plan, IPs): no abre un tramo por sí solo
-            const camposTramo = campos.filter((c) => c !== 'precio')
+            // tampoco el punto de acceso solo: es inventario (si movió la IP, `ips` abre el tramo)
+            const camposTramo = campos.filter((c) => c !== 'precio' && c !== 'punto_acceso')
             if (camposTramo.length > 0) await registrarTramo(t.trx, id, `edicion: ${camposTramo.join(', ')}`)
             await t.emit('servicio.config_cambiada', {
                 servicio_id: id,
@@ -485,6 +565,17 @@ export default class EditarServicio extends DomainAction<EntradaEditarServicio, 
                 prefijo_delegado_v6: asignaciones.prefijo_delegado_v6,
                 inicio: new Date().toISOString(),
                 fin: null,
+            })
+        }
+        if (pendientePublica) {
+            await t.emit('servicio.ip_publica_pendiente', {
+                servicio_id: id,
+                empresa_id: despues.empresa_id,
+                cliente_id: despues.cliente_id,
+                router_id: routerId,
+                de_router_id: antes.router_id,
+                ipv4: asignaciones.ipv4,
+                motivo: 'sin_ip_publica_libre',
             })
         }
         // Dirección, coordenadas, referencia y contacto: evento propio, nunca `servicio.config_cambiada`

@@ -59,6 +59,8 @@ const EVENTOS: Record<string, { origen: Origen; nivel: Nivel }> = {
     'inventario.verificacion_sin_acceso': { origen: 'api', nivel: 'error' },
     'inventario.alerta_tecnico': { origen: 'api', nivel: 'advertencia' },
     'iris.contrato_regresivo': { origen: 'api', nivel: 'advertencia' },
+    // decisión del PM (3 dic 2026, `contratos/antenas.md` §8.4): cambió de router sin IP pública libre
+    'servicio.ip_publica_pendiente': { origen: 'red', nivel: 'advertencia' },
 }
 
 /*
@@ -337,6 +339,18 @@ function describirEvento(
                 titulo: 'Iris informó un contrato menor que el aceptado (rechazado)',
                 detalle: `Aceptado ${comoTexto(p.aceptado) ?? '?'} · informado ${comoTexto(p.informado) ?? '?'}`,
                 entidad: null,
+            }
+        case 'servicio.ip_publica_pendiente':
+            return {
+                titulo: 'Un servicio con IP pública cambió de router y el nuevo no tiene IP pública libre',
+                detalle: [
+                    p.ipv4 ? `Conserva ${comoTexto(p.ipv4)}` : 'Sin IP pública',
+                    p.router_id ? `router ${comoTexto(p.router_id)}` : null,
+                    'falta decidir',
+                ]
+                    .filter(Boolean)
+                    .join(' · '),
+                entidad: servicio,
             }
         default:
             return { titulo: evento, detalle: null, entidad: null }
