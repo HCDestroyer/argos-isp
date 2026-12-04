@@ -1102,7 +1102,7 @@ Decisiones del PM en §10.9.
 
 Semver. Esta versión 0.14.3 es un parche aditivo sobre la 0.14.2, que es un parche sobre la 0.14.1, que es un parche aditivo sobre la 0.14.0, que es una minor sobre la 0.13.0, no aditiva (transición en §4.5); la 0.13.0 es una minor aditiva sobre la 0.12.1, que es un parche aditivo sobre la 0.12.0, que es una minor aditiva sobre la 0.11.0, que es una minor aditiva sobre la 0.10.1, que es aditiva sobre la 0.10.0, y esta sobre la 0.9.0 (ver «Gobierno»); todas están acordadas con Argos y decididas por el PM, y pendientes de implementar en los dos lados. La 0.8.1 está espejada (`iris#222` y `argos-isp#258`) y salió en Argos 1.21.0. Desde 1.0.0, solo cambios compatibles en versiones menores.
 
-- **0.16.0** (4 dic 2026; **propuesta de Argos, pendiente de Iris**, minor aditiva; §14): claves de los equipos del cliente. Iris anota el usuario y la clave de la antena y el router del cliente (u ONU) con `POST /servicios/:id/equipos-cliente/clave` (`equipos_cliente.fijar_clave`), por `rol` y `serie` o `mac`, con `Idempotency-Key` obligatoria; nunca las lee (`ver-clave` responde `403 solo_panel` al token de Iris).
+- **0.16.0** (4 dic 2026; **propuesta de Argos con los 5 cambios de Iris, pendiente de marcar acordada**, minor aditiva; §14): claves de los equipos del cliente. Iris anota el usuario y la clave de la antena y el router del cliente (u ONU) con `POST /servicios/:id/equipos-cliente/clave` (`equipos_cliente.fijar_clave`), por `rol` y exactamente uno de `serie` o `mac`, con `reemplaza` para sustituir el aparato, códigos de validación propios e `Idempotency-Key` obligatoria; Argos sigue el comodato antes de la clave; Iris nunca la lee (`ver-clave` responde `403 solo_panel`).
 - **0.15.1** (26 nov 2026; propuesta de Iris por pedido del PM, con el diseño de Argos (§10.15), parche aditivo, acordado; espejo: iris#296 = argos-isp#347; §13.4): cambiar el tipo de servicio (A56 / B36). `cambiar-plan` en `pendiente_instalacion` acepta un plan de otro tipo (con `router_id` si agrega internet o IPTV). Ruta nueva `POST /servicios/:id/cambiar-tipo` (`servicios.cambiar_tipo`) para servicios activos, con prorrateo de Argos. `422 tipo_sin_router` queda solo para las rutas de red. Errores `router_requerido` y `servicio_no_activo`. Bloque C: webhook `aviso.bloqueado` (un aviso `auto` cuyo canal deja de servir antes del primer envío; Argos lo reenvía por sus canales) y motivo `baja` en `aviso.fallido` (§6.6, §13.3). Contactos registrados (A57): `contactos_registrados` en `GET /clientes/:id` y en `cliente.actualizado`, y el código de confirmación de un dato nuevo de A43 lo manda Argos (§3.4.6, §7.5).
 - **0.15.0** (26 nov 2026; propuesta de Argos, aceptada por Iris con ajustes (§10.14), minor aditiva, acordada; espejo: iris#293 = argos-isp#333; §13): **Bloque A (A53 / B33):** `tipo_servicio` y `componentes[]` en `GET /servicios/:id`, en la lista del cliente y en los webhooks `servicio.creado` y `servicio.config_cambiada` (y `catalogo.cambiado` de plan); `router_id` puede ser null en un servicio de cable. **Bloque B (A54 / B34):** webhooks `servicio.corte_manual_solicitado` y `servicio.corte_manual_cancelado` (Argos → Iris) y `corte_manual.estado_cambiado` (Iris → Argos), con `version` por solicitud, orden de trabajo nueva `corte_catv` / `reconexion_catv` y estado `no_realizada`. **Bloque C (A55 / B35):** `POST /mensajeria/avisos` acepta `canal_preferido: "auto"` y `canales_permitidos[]`; códigos nuevos `corte_proximo`, `promesa_por_vencer`, `debito_fallido`, `debito_desactivado`, `suscripcion_suspendida`, `suscripcion_reactivada`; variable opcional `concepto` en `factura_por_vencer` y `factura_vencida`; `suscripcion_id` y `recordatorio` opcionales en el cuerpo; `aviso.entregado` con el `canal` real; `contacto.baja` también con `correo` y `telegram`; `capacidades.mensajeria[]` por empresa (`entrega_auto`, `canales: [{ canal, codigos[] }]`) y marcas `tipo_servicio` y `corte_manual`, todas dentro de las `capacidades` de §4.3, que Argos lee solo de `GET …/capacidades`. Deroga, solo para los avisos con `auto`, la frase de §6.1 «Argos solo pide avisos con `canal_preferido: "whatsapp"`». Sin datos personales nuevos. Compatibilidad en §4.6.
 - **0.14.3** (22 nov 2026; parche aditivo, acordado con Argos, §10.13; espejo: PR enlazada en `argos-isp`): §4.3 `capacidades.equipos[]` con `{ empresa_id, estado_equipo, wifi, bienvenida, cobro_equipo }` por empresa (con contrato de Iris < 0.9.0, todas `false`; sin el campo, Iris actúa como en la 0.14.2), y una llamada sin su capacidad responde `422 capacidad_no_disponible` (solo a conectores ≥ 0.14.3, después de comprobar el alcance del token; `cobro_equipo` solo controla el cobro de la instalación); §12.2 con la orden cerrada, `tecnico` = el `tecnico_id` de `orden.cerrada` si tiene vínculo I1 en la empresa del servicio, si no va sin `tecnico` y la unidad tiene que estar ya asignada al servicio (Argos la busca también por `serie` o `mac`); el `409 aprovisionamiento_en_curso` suma `extensions.iniciado_por` (`argos` \| `iris`) e Iris no sigue un aprovisionamiento ajeno, lo consulta con `GET /aprovisionamientos/:id` (limitado a las empresas del token; `origen_tipo: argos_panel` si lo inició Argos) solo para mostrar `estado`, `causa`, `iniciado_por` y `actualizado_en` (Argos recorta la respuesta de un aprovisionamiento ajeno), sin webhooks del ajeno, y la orden activada fuera se cierra sin supervisor ni comodato doble; §12.5 la bienvenida sin `origen` se relaciona solo con una única orden de instalación del servicio y del titular actual en los 7 días anteriores a recibir el aviso en Iris, sin contar para `cierre_exige_bienvenida`, o queda sin relacionar. Un 409 de un intento de Iris de la misma orden no es ajeno; `orden.cerrada.activacion.estado: activado_fuera`; una empresa sin fila cuenta como todo en `false`; `cobro_equipo` por el concepto de sistema `instalacion` (`codigo_sistema` en `GET /conceptos-cargo`), también en el cargo al cierre de §3; `bienvenida: false` no rechaza nada en Iris. Un cargo con `422 capacidad_no_disponible` queda terminal y las demás líneas salen como un cobro nuevo con otro `cargo_id`; Iris reintenta primero su intento sin respuesta antes de tratar un 409 como ajeno. Un replay de una clave guardada va antes de la capacidad (§3.1); tras un envío sin respuesta, «cobro por confirmar» antes del cobro de reemplazo. `GET /api/v1/facturas/origen-iris` (permiso `facturas.leer_origen_iris`) para validar el número de factura al conciliar.
@@ -2760,29 +2760,70 @@ Argos decide **qué y cuándo** (sus plantillas de recordatorio: vencimiento, co
 - **Qué hace Iris (B36):** «Cambiar tipo de servicio» en la ficha abre una orden `cambio_tipo` con el plan destino. Cuando se agrega internet o cable, la orden lleva visita: el técnico configura el equipo y, con internet, elige el router. Al cerrarla, Iris llama a `cambiar-tipo` (o a `cambiar-plan` si el servicio está pendiente) desde su cola de pendientes. Un `422` se muestra al supervisor y no se reintenta.
 - **Permiso:** `servicios.cambiar_tipo` es nuevo; Argos migra los tokens que ya existen.
 
-## 14. Claves de los equipos del cliente (0.16.0, propuesta de Argos, **pendiente de Iris**)
+## 14. Claves de los equipos del cliente (0.16.0, propuesta de Argos con los cambios pedidos por Iris)
 
-**Estado: propuesta de Argos, pendiente de Iris** (decisión del PM del 4 dic 2026, «Claves de los equipos del cliente»: «el tecnico le deja una contraseña diferente y en la instalacion … el servicio del cliente lleva 2 cosas 1 antena y la otra 1 router»; «2. si las puede anotar»). Minor aditiva sobre la 0.15.1. El líder de Argos la coordina con Iris; hasta que Iris informe un contrato ≥ 0.16.0, Argos no suma el permiso a los tokens de Iris y nada cambia para Iris.
+**Estado: propuesta de Argos, aceptada por Iris en lo esencial; con los 5 cambios que pidió Iris (4 dic 2026) incorporados, pendiente de marcar «acordada».** Decisión del PM del 4 dic 2026 («Claves de los equipos del cliente»): «el tecnico le deja una contraseña diferente y en la instalacion … el servicio del cliente lleva 2 cosas 1 antena y la otra 1 router»; «2. si las puede anotar». Minor aditiva sobre la 0.15.1. Hasta que Iris informe un contrato ≥ 0.16.0, Argos no suma el permiso a los tokens de Iris y nada cambia para Iris.
 
-**Qué hace Iris.** Al cerrar una instalación o una visita, el técnico anota en la app de campo el usuario y la clave que dejó en cada equipo del cliente: la **antena del cliente** (CPE) y el **router del cliente** en un servicio inalámbrico; el **router propio** (y, si aplica, la ONU) en uno de fibra. Iris **solo escribe**: nunca lee una clave de vuelta.
+### 14.1 Qué hace Iris
 
-**Endpoint:** `POST /api/v1/servicios/:id/equipos-cliente/clave` (`equipos_cliente.fijar_clave`), el mismo que usa el panel de Argos.
+Al cerrar una instalación o una visita, el técnico anota en la app de campo el usuario y la clave que dejó en cada equipo del cliente: la **antena del cliente** (CPE) y el **router del cliente** en un servicio inalámbrico; el **router propio** (y, si aplica, la ONU) en uno de fibra. Iris **solo escribe**: nunca lee una clave de vuelta.
 
-| Campo | Qué es |
-| --- | --- |
-| `rol` | `antena_cliente` \| `router_cliente` \| `onu` (obligatorio para Iris) |
-| `serie` o `mac` | El equipo (al menos uno). Argos guarda la serie en mayúsculas y la MAC como `AA:BB:CC:DD:EE:FF` |
-| `usuario` | Opcional |
-| `clave` | Obligatoria (1 a 128 caracteres) |
+**Orden:** Iris manda la clave **después** de que Argos aplicó los equipos de `orden.cerrada` (§3.10 y §3.9), de modo que el equipo de ese rol ya tiene la serie y la MAC del aparato que quedó instalado (§14.4).
 
-- **Cabeceras:** el token de integración y `Idempotency-Key` **obligatoria** (`400 idempotency_key_requerida` sin ella), propuesta: `iris:clave-equipo:<orden_id>:<operacion_id>`. Repetir la clave devuelve la misma respuesta sin volver a cambiar nada. `X-Iris-Actor` se acepta como en el resto de §3 (queda en la auditoría).
-- **Iris no manda `equipo_id` ni `version`** (`422` si manda `equipo_id`). Argos busca el equipo del servicio con ese `rol`:
-    - si no hay, lo **crea** con esa serie o MAC y le pone la clave;
-    - si hay y coincide la serie o la MAC (o el equipo aún no tiene ninguna), le pone la clave y completa la serie o MAC que falte;
-    - si hay con **otra** serie o MAC: `409 equipo_cliente_distinto` (nunca se pisa la clave de otro equipo; lo resuelve una persona en Argos o el cambio de equipo de §3.10).
+### 14.2 Endpoint
+
+`POST /api/v1/servicios/:id/equipos-cliente/clave` (`equipos_cliente.fijar_clave`), el mismo que usa el panel de Argos.
+
+| Campo | Regla | Error |
+| --- | --- | --- |
+| `rol` | `antena_cliente` \| `router_cliente` \| `onu`; obligatorio para Iris | `422 rol_requerido` |
+| `serie` / `mac` | **Exactamente uno** de los dos. Argos guarda la serie en mayúsculas y la MAC normalizada como `AA:BB:CC:DD:EE:FF` (acepta `-`, `:` o sin separador) | ninguno: `422 identificador_requerido`; los dos: `422 identificador_doble`; MAC ilegible: `422 mac_invalida` |
+| `reemplaza` | Opcional: `{ serie }` o `{ mac }` (exactamente uno) del aparato que Argos tiene hoy en ese rol | Ver §14.3 |
+| `usuario` | Opcional; de 1 a 64 caracteres, sin caracteres de control | `422 usuario_invalido` |
+| `clave` | Obligatoria; de 1 a 128 caracteres UTF-8, sin caracteres de control | `422 clave_invalida` |
+
+- **Cabeceras:** el token de integración y `Idempotency-Key` **obligatoria** (`400 idempotency_key_requerida` sin ella), con el formato `iris:clave-equipo:<orden_id>:<operacion_id>`. `X-Iris-Actor` se acepta como en el resto de §3 y queda en la auditoría.
+- **Iris no manda `equipo_id` ni `version`** (`422` en `equipo_id` si lo manda). El panel de Argos usa `equipo_id` + `version`; la regla de «exactamente uno» de serie o MAC aplica a toda petición por rol, sea de Iris o del panel.
 - **Respuesta `200`:** el equipo **sin la clave**: `{ id, servicio_id, rol, marca, modelo, serie, mac, ip_gestion, puerto, usuario, tiene_clave: true, clave_cambiada_en, unidad_id, version, actualizado_en }`.
-- **Errores:** `400 idempotency_key_requerida`, `403` sin el permiso, `404` servicio que no existe o de otra empresa, `409 equipo_cliente_distinto`, `422` en `rol`, `serie`/`mac` o `clave`.
-- **Iris nunca ve la clave:** `POST /servicios/:id/equipos-cliente/:equipo_id/ver-clave` responde `403 solo_panel` al token de Iris aunque tenga el permiso. La clave tampoco sale en eventos, listas, bitácora, avisos ni en el portal.
-- **Permiso:** `equipos_cliente.fijar_clave` se suma a `PERMISOS_IRIS` con esta versión (Argos migra los tokens vigentes al aceptarse). `equipos_cliente.ver_clave` **nunca** está en los alcances de Iris.
-- **Webhook:** ninguno nuevo para Iris. Argos emite internamente `servicio.equipos_cliente_cambiado` (`clave_cambiada: true`, `origen: iris`, nunca la clave) y no lo reenvía a Iris.
-- **Compatibilidad:** con Iris < 0.16.0, el técnico no anota claves desde Iris y se hacen en el panel de Argos.
+- **Otros errores:** `403` sin el permiso; `404` servicio que no existe o de otra empresa.
+- **Idempotencia (§3.1):** la misma `Idempotency-Key` con el mismo cuerpo devuelve la respuesta original (`Idempotent-Replayed: true`) sin volver a cambiar nada. Con **otro** cuerpo: `422 idempotency_key_reutilizada`, el mismo código de todo el contrato (Iris propuso `idempotencia_reutilizada`; Argos mantiene el ya publicado en §3.1 para no tener dos). `core.idempotency_keys` guarda la **huella como hash** (sha256 de método, ruta y cuerpo), nunca el cuerpo, y la respuesta sin la clave; un `4xx` o `5xx` no guarda la clave de idempotencia.
+
+### 14.3 Equipo distinto y reemplazo
+
+Argos busca el equipo del servicio con ese `rol`:
+
+- **No hay:** lo crea con esa serie o MAC y le pone la clave (`accion: agregado`).
+- **Hay y es el mismo aparato** (coincide la serie o la MAC), **o aún no tiene ninguna:** le pone la clave y completa la serie o MAC que falte (`accion: clave`).
+- **Hay con otro aparato:**
+    - sin `reemplaza`, o con un `reemplaza` que **no** coincide con el actual: `409 equipo_cliente_distinto` con `extensions.actual { rol, serie, mac }` (nunca la clave). Nada cambia.
+    - con `reemplaza` igual al actual (su serie o su MAC): Argos **sustituye** el equipo: serie y MAC nuevas (las que manda Iris; la otra queda vacía), `unidad_id` vacío hasta el siguiente evento de comodato, la clave nueva, el usuario mandado (o vacío) y el cambio queda en `audit.cambios` (`accion: reemplazado`).
+
+### 14.4 Equipos al día con el comodato (antes de la clave)
+
+Argos consume `inventario.equipo_cambiado` y `inventario.comodato_asignado` (§3.10; grupo `equipos_cliente` de su outbox), de forma idempotente (un evento repetido no cambia nada):
+
+- **`inventario.equipo_cambiado`:** el equipo del cliente que era la unidad que sale (por `unidad_id`, serie o MAC) pasa a la unidad que entra: serie, MAC y `unidad_id` nuevos, y **se borra la clave anterior** (`tiene_clave: false`), porque es otro aparato. Emite `servicio.equipos_cliente_cambiado` con `accion: reemplazado`, `origen: inventario`.
+- **`inventario.comodato_asignado`:** si un equipo del cliente tiene la serie o la MAC de la unidad prestada, queda ligado a ella (sin tocar la clave).
+- Argos no sabe el rol de una unidad del inventario: el equipo de una **instalación nueva** lo crea la propia clave que anota Iris (por `rol` y serie o MAC, §14.3).
+
+### 14.5 Redacción de la clave
+
+**Argos:**
+- No escribe la clave en logs ni en respuestas, tampoco en las de error: un `422` dice el campo y el código, nunca el valor.
+- En su auditoría queda como `***` (`audit.acciones` y `audit.cambios`).
+- En reposo va cifrada (`cifrar()`, AES-256-GCM), como las credenciales de routers y de SmartOLT.
+- No la manda en eventos, listas, bitácora, avisos ni en el portal del cliente.
+- Ver la clave (`POST /servicios/:id/equipos-cliente/:equipo_id/ver-clave`, `equipos_cliente.ver_clave`) es solo del panel, con permiso, y siempre queda auditado. El token de Iris recibe `403 solo_panel` aunque tenga el permiso.
+
+**Iris:**
+- La clave va cifrada en la cola del teléfono.
+- Va cifrada en `integracion.pendientes` y se borra del payload al recibir el `200` de Argos.
+- En su auditoría queda como `***`.
+- No se escribe en logs, ni en `integracion.entrantes`, ni en respuestas de error.
+- `orden.cerrada` solo lleva `clave_registrada: true|false` por equipo, nunca la clave.
+
+### 14.6 Permiso, webhook y compatibilidad
+
+- **Permiso:** `equipos_cliente.fijar_clave` se suma a `PERMISOS_IRIS` con esta versión; Argos migra los tokens vigentes al acordarse. `equipos_cliente.ver_clave` **nunca** está en los alcances de Iris.
+- **Webhook:** ninguno nuevo para Iris. Argos emite internamente `servicio.equipos_cliente_cambiado` (`clave_cambiada`, `origen: iris | inventario | null`, nunca la clave) y no lo reenvía a Iris.
+- **Compatibilidad:** con Iris < 0.16.0, el técnico no anota claves desde Iris; se anotan en el panel de Argos.

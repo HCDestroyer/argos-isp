@@ -1,10 +1,12 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
-import { descifrar } from '#shared/cifrado'
+import { cifrar, descifrar } from '#shared/cifrado'
 import { contextoPrueba, estado, unico, usuarioConRoles } from '#tests/ayudas'
 import { crearClienteFila, crearServicioFila } from '#tests/core/fabricas'
 import GenerarTokenIris from '#core/actions/generar_token_iris'
 import { ROL_IRIS, usuarioIris } from '#core/integraciones_iris'
+import { productoEn } from '#tests/inventario/ayudas_inventario'
+import { ConsumidorEquiposCliente } from '#integraciones/equipos/consumidor_equipos_cliente'
 
 /**
  * Equipos en casa del cliente y sus claves (PM, 4 dic 2026; contrato `equipos-olt-acs.md` §10.15): la
@@ -262,9 +264,49 @@ test.group('Equipos del cliente y sus claves (§10.15)', (group) => {
             .firstOrFail()
         assert.deepInclude(evento.payload, { accion: 'agregado', clave_cambiada: true, origen: 'iris' })
 
-        // otra serie con el mismo rol: no pisa la clave de otro equipo
+        // otra serie con el mismo rol: no pisa la clave de otro equipo; dice cuál es el actual (sin la clave)
         const otro = await estado(deIris({ rol: 'antena_cliente', serie: 'UBNT9999', clave: 'x' }), 409)
         assert.equal(otro.body().type, 'urn:argosisp:problema:equipo_cliente_distinto')
+        assert.deepEqual(otro.body().extensions, {
+            actual: { rol: 'antena_cliente', serie: 'UBNT0001', mac: null },
+        })
+        assert.notInclude(JSON.stringify(otro.body()), CLAVE)
+        // reemplazo explícito que no coincide con el actual: 409 otra vez
+        await estado(
+            deIris({
+                rol: 'antena_cliente',
+                serie: 'UBNT9999',
+                reemplaza: { serie: 'UBNT5555' },
+                clave: 'x',
+            }),
+            409,
+        )
+        // reemplazo explícito del actual: el equipo pasa al aparato nuevo con su clave
+        const nueva = 'Otra-Clave-2027'
+        const reemplazo = await cuerpoDe(
+            deIris({
+                rol: 'antena_cliente',
+                mac: 'f0-9f-c2-00-00-01',
+                reemplaza: { serie: 'ubnt0001' },
+                clave: nueva,
+            }),
+            200,
+        )
+        assert.deepInclude(reemplazo, {
+            serie: null,
+            mac: 'F0:9F:C2:00:00:01',
+            tiene_clave: true,
+            usuario: null,
+        })
+        const tras = await db.from('integraciones.equipos_cliente').where('id', r.id).firstOrFail()
+        assert.equal(descifrar(tras.clave_cifrada), nueva)
+        const reemplazado = await db
+            .from('audit.outbox')
+            .where('evento', 'servicio.equipos_cliente_cambiado')
+            .whereRaw(`(payload->>'equipo_id')::bigint = ?`, [r.id])
+            .whereRaw(`payload->>'accion' = 'reemplazado'`)
+        assert.lengthOf(reemplazado, 1)
+        assert.includeMembers(reemplazado[0].payload.campos, ['serie', 'mac', 'clave'])
         const conId = await estado(deIris({ equipo_id: r.id, version: r.version, clave: 'x' }), 422)
         assert.equal(conId.body().errors[0].field, 'equipo_id')
 
@@ -281,5 +323,147 @@ test.group('Equipos del cliente y sus claves (§10.15)', (group) => {
         // y en la lista del panel no está la clave
         const lista = await cuerpoDe(get(client, `/servicios/${s}/equipos-cliente`), 200)
         assert.notInclude(JSON.stringify(lista), CLAVE)
+    })
+
+    test('validación con códigos (§14), nunca con la clave en el error; idempotencia con otro cuerpo', async ({
+        client,
+        assert,
+    }) => {
+        const s = await servicio()
+        const ruta = `/servicios/${s}/equipos-cliente/clave`
+        const intento = async (cuerpo: object, codigo: string, campo: string) => {
+            const r = await estado(post(client, ruta, cuerpo), 422)
+            assert.equal(r.body().type, `urn:argosisp:problema:${codigo}`, JSON.stringify(cuerpo))
+            assert.equal(r.body().errors[0].field, campo)
+            assert.notInclude(JSON.stringify(r.body()), CLAVE)
+            assert.notInclude(JSON.stringify(r.body()), 'Clave\nRota')
+        }
+        await intento({ rol: 'router_cliente', serie: 'R1', clave: '' }, 'clave_invalida', 'clave')
+        await intento(
+            { rol: 'router_cliente', serie: 'R1', clave: 'x'.repeat(129) },
+            'clave_invalida',
+            'clave',
+        )
+        await intento({ rol: 'router_cliente', serie: 'R1', clave: 'Clave\nRota' }, 'clave_invalida', 'clave')
+        await intento(
+            { rol: 'router_cliente', serie: 'R1', usuario: 'u'.repeat(65), clave: CLAVE },
+            'usuario_invalido',
+            'usuario',
+        )
+        await intento({ rol: 'router_cliente', clave: CLAVE }, 'identificador_requerido', 'serie')
+        await intento(
+            { rol: 'router_cliente', serie: 'R1', mac: 'AA:BB:CC:DD:EE:02', clave: CLAVE },
+            'identificador_doble',
+            'mac',
+        )
+        // 128 caracteres (con acentos) sí
+        const larga = 'ñ'.repeat(128)
+        const ok = await cuerpoDe(
+            post(client, ruta, { rol: 'router_cliente', mac: 'aa-bb-cc-dd-ee-02', clave: larga }),
+            200,
+        )
+        assert.equal(ok.mac, 'AA:BB:CC:DD:EE:02')
+        assert.lengthOf(await db.from('audit.acciones').whereRaw('entrada::text LIKE ?', [`%${larga}%`]), 0)
+
+        // misma Idempotency-Key con otro cuerpo: 422; la huella es un hash, nunca el cuerpo
+        const clave = unico('idem')
+        const pedir = (c: string) =>
+            post(client, ruta, { rol: 'router_cliente', mac: 'AA:BB:CC:DD:EE:02', clave: c }).header(
+                'Idempotency-Key',
+                clave,
+            )
+        await cuerpoDe(pedir(CLAVE), 200)
+        const otra = await estado(pedir('Distinta-123'), 422)
+        assert.equal(otra.body().type, 'urn:argosisp:problema:idempotency_key_reutilizada')
+        const fila = await db.from('core.idempotency_keys').where('clave', clave).firstOrFail()
+        assert.match(fila.huella, /^[0-9a-f]{64}$/)
+        assert.notInclude(JSON.stringify(fila), CLAVE)
+        assert.notInclude(JSON.stringify(fila), 'Distinta-123')
+    })
+
+    test('comodato: un cambio de equipo pasa el rol a la unidad nueva y borra la clave; la asignación liga la unidad', async ({
+        assert,
+    }) => {
+        const s = await servicio()
+        const producto = await productoEn(1, contextoPrueba(), {
+            nombre: 'Router del cliente',
+            unidad: 'unidad',
+            tipo: 'equipo',
+            seguimiento: 'serie',
+        })
+        const unidad = async (serie: string, mac: string) => {
+            const [u] = await db
+                .table('inventario.unidades')
+                .insert({
+                    empresa_id: 1,
+                    producto_id: producto.id,
+                    serie,
+                    mac,
+                    estado: 'vendida',
+                    costo: '0.00',
+                })
+                .returning('id')
+            return Number(u.id)
+        }
+        const viejo = await unidad(unico('RV').toUpperCase(), 'AA:00:00:00:00:01')
+        const nuevo = await unidad(unico('RN').toUpperCase(), 'AA:00:00:00:00:02')
+        const vieja = await db.from('inventario.unidades').where('id', viejo).firstOrFail()
+        const [equipo] = await db
+            .table('integraciones.equipos_cliente')
+            .insert({
+                servicio_id: s,
+                empresa_id: 1,
+                rol: 'router_cliente',
+                serie: vieja.serie,
+                usuario: 'admin',
+                clave_cifrada: cifrar(CLAVE),
+                clave_cambiada_en: new Date(),
+            })
+            .returning('id')
+        const consumidor = new ConsumidorEquiposCliente()
+        // la asignación de la unidad vieja la liga por su serie, sin tocar la clave
+        await consumidor.procesar({
+            id: '1-0',
+            evento: 'inventario.comodato_asignado',
+            requestId: unico('req'),
+            payload: { servicio_id: s, unidad_id: viejo, serie: vieja.serie },
+        } as any)
+        let fila = await db.from('integraciones.equipos_cliente').where('id', equipo.id).firstOrFail()
+        assert.equal(Number(fila.unidad_id), viejo)
+        assert.isNotNull(fila.clave_cifrada)
+        // el cambio de equipo: otro aparato, sin clave
+        const cambio = {
+            id: '2-0',
+            evento: 'inventario.equipo_cambiado',
+            requestId: unico('req'),
+            payload: {
+                servicio_id: s,
+                sale: { unidad_id: viejo, estado: 'revision' },
+                entra: { unidad_id: nuevo, estado: 'en_comodato' },
+            },
+        } as any
+        await consumidor.procesar(cambio)
+        await consumidor.procesar(cambio)
+        fila = await db.from('integraciones.equipos_cliente').where('id', equipo.id).firstOrFail()
+        const nueva = await db.from('inventario.unidades').where('id', nuevo).firstOrFail()
+        assert.equal(Number(fila.unidad_id), nuevo)
+        assert.equal(fila.serie, nueva.serie)
+        assert.equal(fila.mac, 'AA:00:00:00:00:02')
+        assert.isNull(fila.clave_cifrada)
+        const eventos = await db
+            .from('audit.outbox')
+            .where('evento', 'servicio.equipos_cliente_cambiado')
+            .whereRaw(`(payload->>'equipo_id')::bigint = ?`, [equipo.id])
+            .orderBy('id')
+        assert.deepEqual(
+            eventos.map((e) => [e.payload.accion, e.payload.clave_cambiada, e.payload.origen]),
+            [
+                ['editado', false, 'inventario'],
+                ['reemplazado', true, 'inventario'],
+            ],
+        )
+        // la clave que Iris manda después del cierre encuentra la serie nueva
+        const delServicio = await db.from('integraciones.equipos_cliente').where('servicio_id', s)
+        assert.lengthOf(delServicio, 1)
     })
 })

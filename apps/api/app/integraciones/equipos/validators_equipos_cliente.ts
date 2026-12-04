@@ -44,6 +44,11 @@ export const editarEquipoClienteValidator = vine.compile(
     }),
 )
 
+/**
+ * `POST /servicios/:id/equipos-cliente/clave`. Los largos y formatos de `clave`, `usuario`, `serie` y `mac`
+ * los revisa la acción con los códigos de `iris.md` §14 (`clave_invalida`, `usuario_invalido`,
+ * `identificador_requerido`, `identificador_doble`); aquí solo los tipos y un tope de tamaño.
+ */
 export const fijarClaveEquipoClienteValidator = vine.compile(
     vine.object({
         equipo_id: vine.number().withoutDecimals().positive().nullable().optional().meta({
@@ -51,13 +56,29 @@ export const fijarClaveEquipoClienteValidator = vine.compile(
         }),
         version: vine.number().withoutDecimals().min(1).nullable().optional(),
         rol: vine.enum(ROLES_EQUIPO).nullable().optional().meta({
-            description: 'Sin `equipo_id` (Iris): el rol del equipo, con su serie o MAC',
+            description: 'Sin `equipo_id` (Iris): el rol del equipo, con exactamente uno de serie o MAC',
         }),
-        serie: vine.string().trim().maxLength(64).nullable().optional(),
-        mac: vine.string().trim().maxLength(32).nullable().optional(),
-        usuario: vine.string().trim().maxLength(80).nullable().optional(),
-        clave: vine.string().minLength(1).maxLength(128).meta({
-            description: 'Se guarda cifrada; nunca vuelve ni se audita',
+        serie: vine.string().trim().maxLength(256).nullable().optional(),
+        mac: vine.string().trim().maxLength(256).nullable().optional(),
+        reemplaza: vine
+            .object({
+                serie: vine.string().trim().maxLength(256).nullable().optional(),
+                mac: vine.string().trim().maxLength(256).nullable().optional(),
+            })
+            .nullable()
+            .optional()
+            .meta({
+                description:
+                    'Sin `equipo_id`: el aparato que Argos tiene en ese rol (serie o MAC). Si coincide, el equipo pasa al aparato nuevo',
+            }),
+        usuario: vine.string().maxLength(1024).nullable().optional().meta({
+            description: 'De 1 a 64 caracteres (`422 usuario_invalido`)',
+        }),
+        // `any`: un texto vacío o demasiado largo lo rechaza la acción con `clave_invalida` (no el 422 genérico)
+        clave: vine.any().optional().meta({
+            type: 'string',
+            description:
+                'De 1 a 128 caracteres UTF-8, sin caracteres de control (`422 clave_invalida`). Se guarda cifrada; nunca vuelve ni se audita',
         }),
     }),
 )

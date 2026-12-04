@@ -2046,12 +2046,13 @@ export interface CatalogoEventos {
         cliente_id: number
         equipo_id: number
         rol: 'antena_cliente' | 'router_cliente' | 'onu'
-        accion: 'agregado' | 'editado' | 'clave'
+        /** `reemplazado`: otro aparato en el mismo rol (por `reemplaza` o por un cambio de comodato) */
+        accion: 'agregado' | 'editado' | 'clave' | 'reemplazado'
         /** nombres de los campos que cambiaron (`clave` si cambió la clave) */
         campos: string[]
         clave_cambiada: boolean
-        /** `iris` si lo anotó el técnico desde Iris; null desde el panel */
-        origen: 'iris' | null
+        /** `iris` si lo anotó el técnico desde Iris; `inventario` si siguió un cambio de comodato; null desde el panel */
+        origen: 'iris' | 'inventario' | null
     }
     'equipo.accion_realizada': {
         servicio_id: number
