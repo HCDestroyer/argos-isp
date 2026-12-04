@@ -506,3 +506,8 @@ Texto del PM: «aprobado». Las 11 preguntas quedan como se recomendaron y los t
 ### Pregunta para el PM
 
 1. **¿Las dos pestañas «Estado» y «Configuración» dentro de la tarjeta, el comodato en la tira y aprovisionar, volver a aprovisionar, desaprovisionar y cambiar el equipo en «Más acciones»?** Recomendación: sí. Nada de lo que hay hoy se pierde (tabla de arriba) y la pestaña Equipo queda en una sola tarjeta.
+
+### Respuesta del PM sobre la tarjeta Equipo integrada (4 dic 2026)
+
+- Texto del PM: «no es perderlo, es integrarlo de una buena manera!» y, al ver `Pend1203EquipoGestion` sin los controles de diseño: «hazlo!». **Aprobado:** pestañas Estado y Configuración en la misma tarjeta, comodato en la tira y aprovisionar, volver a aprovisionar, desaprovisionar y cambiar el equipo en «Más acciones». A6 construye volver a aprovisionar y desaprovisionar para un servicio instalado.
+- Pregunta nueva del PM: «el tx, rx, niveles de catv? usuarios conectados etc? es por servicio?». Sí, todo es por servicio (su ONU). Se pide a A6 la lectura de niveles ópticos (recepción en la ONU y en la OLT, transmisión, temperatura) y el nivel de CATV si SmartOLT lo da, y a A4 dibujar la sección «Señal» en la pestaña Estado. Los usuarios conectados ya están en «Ver equipos conectados».
