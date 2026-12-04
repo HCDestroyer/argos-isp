@@ -565,3 +565,17 @@ Texto del PM: «la clave se puede guardar, ejemplo el tecnico le deja una contra
 - Un servicio inalámbrico tiene dos equipos en casa del cliente: **antena del cliente (CPE)** y **router del cliente**. Un servicio de fibra tiene la ONU (la maneja SmartOLT) y, si lo hay, un router propio. Cada equipo guarda marca, modelo, serie, MAC, IP de gestión, usuario y **contraseña cifrada**, ligado a su unidad de comodato cuando la hay. La antena de la torre (punto de acceso) también puede guardar la suya.
 - **Ver y copiar la clave depende de permisos**, no de un rol fijo. De fábrica la tienen admin y técnico; a cualquier otro rol (soporte, IT) se le puede dar. Cada vez que alguien la ve o la copia queda en la auditoría (quién, cuándo, de qué equipo), nunca la clave. La clave nunca sale en listas, bitácora, eventos, avisos ni en el portal del cliente.
 - **El técnico puede anotarlas desde Iris** al cerrar la instalación o una visita. Iris solo escribe; nunca las lee de vuelta. También se anotan o cambian desde el panel.
+
+### Equipos en casa del cliente y sus claves en la tarjeta Equipo (pendiente de aprobación, 4 dic 2026)
+
+Tableros `Pend1203EquiposCliente` y `Pend1203EquiposClienteMovil` (claro y oscuro). Capturas `capturas/pendientes-1203/equipos-cliente-*`. Contrato `equipos-olt-acs.md` §10.15.
+
+- En la pestaña Estado de la tarjeta Equipo, la sección **«Equipos en casa del cliente»** con «Agregar equipo». Servicio inalámbrico: **antena del cliente** y **router del cliente**; fibra: la **ONU** de SmartOLT y el **router propio** si existe.
+- Cada equipo: marca y modelo, la línea de su comodato («En comodato · desde…» o «Del cliente · sin comodato»), serie, MAC, IP de gestión con «Abrir», usuario y **clave `••••••`** con «Ver», «Copiar» y «Cambiar clave», y debajo quién y cuándo la cambió.
+- **«Ver»** muestra la clave con «Se oculta en 30 s» y un aviso dice que quedó registrado en la bitácora; «Copiar» también queda registrado. Sin `equipos_cliente.ver_clave`, «Ver» y «Copiar» quedan deshabilitados con el motivo.
+- «Cambiar clave» en un diálogo de 2 campos (usuario y clave nueva): Argos solo la anota, no la cambia en el equipo. Agregar o editar el equipo en panel lateral (sin la clave).
+- La antena de la torre usa el mismo patrón en su detalle y su formulario (`puntos_acceso.ver_clave` y `puntos_acceso.fijar_clave`).
+
+### Pregunta para el PM
+
+1. **¿Los equipos del cliente y sus claves así, dentro de la tarjeta Equipo?** Recomendación: sí.

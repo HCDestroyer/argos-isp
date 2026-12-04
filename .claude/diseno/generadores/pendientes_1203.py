@@ -906,6 +906,107 @@ mg_hoja = T('''<div style="display:{{mh.si.v}};position:absolute;inset:0;backgro
 tablero('Pend1203EquipoGestionMovil.dc.html', 'Equipo · gestión integrada en el teléfono (pendiente de aprobación): pestañas Estado y Configuración, comodato en la tira y todas las acciones en la hoja inferior (estado {"pe":"config","mh":"si"})',
         mfr(me_top, me_seg + mg_tira + mg_seg + mg_est + mg_cfg, me_acc, 'cli', mg_hoja), tlogic({'pe': (['estado', 'config'], 'estado'), 'mh': (['no', 'si'], 'no'), 'm': (['no'], 'no'), 'sn': (['guardada', 'vivo', 'aviso'], 'guardada')}), '.osc .mnu2{background:#121828!important}', movil=True)
 
+# ------------------------------------------------------------------ equipos en casa del cliente y sus claves (PM, 4 dic 2026)
+# Dentro de la tarjeta Equipo (contratos/equipos-olt-acs.md §10.15). Pendiente de aprobación. Inalámbrico: antena y router
+# del cliente; fibra: la ONU de SmartOLT y el router propio si lo hay. La clave se ve con `equipos_cliente.ver_clave`:
+# se oculta sola a los 30 s y queda en la bitácora; nunca sale en listas.
+CLAVE_EJ = 'Lv9#kq2Tz'
+EQC = {
+    'inal': [
+        ('antena', 'antena', 'Antena del cliente', 'Ubiquiti LiteBeam 5AC Gen2', 'U8K2C4F1A7', 'F4:92:BF:7A:10:2C', '192.168.1.20', 'ubnt', 'cambiada el 2 dic 2026 por Carlos Pérez (técnico)', ('ok', 'caja', 'En comodato · desde 14 mar 2026')),
+        ('router', 'router', 'Router del cliente', 'TP-Link Archer C6', '22130B4400917', '50:91:E3:2A:8C:41', '192.168.0.1', 'admin', 'cambiada el 14 mar 2026 al instalar (Iris)', ('ne', 'caja', 'Del cliente · sin comodato')),
+    ],
+    'fibra': [
+        ('onu', 'onu', 'ONU', 'Huawei EG8145V5', 'HWTC8A1B2C3D', '48:57:02:8A:1B:2C', '192.168.100.1', 'telecomadmin', 'la maneja SmartOLT; anotada al instalar', ('ok', 'caja', 'En comodato · desde 14 mar 2026')),
+        ('router', 'router', 'Router propio del cliente', 'Mercusys MR70X', 'MR70X2309A1', '9C:A2:F4:11:20:7E', '192.168.1.1', 'admin', 'anotada el 20 nov 2026 por Ana López (soporte)', ('ne', 'caja', 'Del cliente · sin comodato')),
+    ],
+}
+
+
+def clave_fila(k):
+    """Usuario y clave: ••••••, «Ver» y «Copiar» con permiso; visible 30 s; sin permiso, deshabilitado con el motivo."""
+    return T('''<div class="kv2" style="align-items:center"><span>Clave</span><span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+ <b class="mono" style="font-size:13px;display:{{cv.oculta.v}};letter-spacing:2px">••••••</b>
+ <span style="display:{{cv.visible.v}};gap:6px;align-items:center"><b class="mono" style="font-size:13px"><<c>></b><span class="b wa" style="font-size:11px"><i:reloj:11>Se oculta en 28 s</span></span>
+ <span style="display:{{pm.si.v}};gap:4px"><button class="btn g sm" onClick="{{cv.visible.ir}}" style="display:{{cv.oculta.v}}"><i:ojo:13>Ver</button><button class="btn g sm" onClick="{{cv.oculta.ir}}" style="display:{{cv.visible.v}}"><i:ojo:13>Ocultar</button><button class="btn g sm"><i:copiar:13>Copiar</button></span>
+ <span style="display:{{pm.no.v}};gap:4px"><button class="btn g sm" disabled style="opacity:.45;cursor:not-allowed" title="Necesitas el permiso «Ver claves de los equipos del cliente»"><i:ojo:13>Ver</button><button class="btn g sm" disabled style="opacity:.45;cursor:not-allowed"><i:copiar:13>Copiar</button></span>
+ <button class="lnk" onClick="{{m.clave.ir}}">Cambiar clave</button>
+</span></div>''', c=CLAVE_EJ if k == 'antena' else '••••••')
+
+
+def equipo_card(k, ico, rol, modelo, serie, mac, ip, usuario, cambio, com, primero):
+    clave = clave_fila(k) if primero else T('<div class="kv2" style="align-items:center"><span>Clave</span><span style="display:flex;gap:6px;align-items:center"><b class="mono" style="font-size:13px;letter-spacing:2px">••••••</b><span style="display:{{pm.si.v}};gap:4px"><button class="btn g sm"><i:ojo:13>Ver</button><button class="btn g sm"><i:copiar:13>Copiar</button></span><span style="display:{{pm.no.v}}"><button class="btn g sm" disabled style="opacity:.45;cursor:not-allowed"><i:ojo:13>Ver</button></span><button class="lnk">Cambiar clave</button></span></div>')
+    return T('''<div class="pn" style="gap:10px;flex:1;min-width:0">
+ <div style="display:flex;gap:10px;align-items:flex-start"><span class="ico ne" style="width:38px;height:38px;border-radius:11px"><i:<<i>>:18></span>
+  <div style="flex:1;min-width:0"><b style="font-size:14px"><<r>></b><div class="m2" style="font-size:12.5px"><<m>></div></div>
+  <button class="ib" aria-label="Editar <<r>>" onClick="{{m.editar.ir}}" style="width:30px;height:30px"><i:editar:14></button></div>
+ <div><<com>></div>
+ <div style="display:flex;flex-direction:column">
+  <<kv1>><<kv2>>
+  <div class="kv2" style="align-items:center"><span>IP de gestión</span><span style="display:flex;gap:6px;align-items:center"><b class="mono" style="font-size:12.5px"><<ip>></b><button class="lnk"><i:externo:12> Abrir</button></span></div>
+  <<kv3>>
+  <<cl>>
+ </div>
+ <div class="m2" style="font-size:12px;display:flex;gap:5px;align-items:center"><i:candado:12>Clave <<cb>></div>
+</div>''', i=ico, r=rol, m=modelo, com=chip(*com), ip=ip, cb=cambio, cl=clave,
+             kv1=kv('Serie', T('<span class="mono" style="font-size:12.5px"><<s>></span>', s=serie)), kv2=kv('MAC', T('<span class="mono" style="font-size:12.5px"><<s>></span>', s=mac)), kv3=kv('Usuario', T('<span class="mono" style="font-size:12.5px"><<s>></span>', s=usuario)))
+
+
+def equipos_sec(t):
+    cards = ''.join(equipo_card(k, ico, rol, mod, se, mac, ip, us, cb, com, i == 0) for i, (k, ico, rol, mod, se, mac, ip, us, cb, com) in enumerate(EQC[t]))
+    sub = 'Antena y router en casa del cliente.' if t == 'inal' else 'La ONU de SmartOLT y el router propio del cliente.'
+    return T('''<div style="display:{{tp.<<t>>.v}};flex-direction:column"><<s>></div>''', t=t, s=sec('Equipos en casa del cliente', T('<span class="m2" style="font-size:12px;text-transform:none"><<x>></span><button class="btn o sm" onClick="{{m.agregar.ir}}"><i:mas1:13>Agregar equipo</button>', x=sub),
+             T('<div style="display:flex;gap:12px"><<c>></div><div class="m2" style="font-size:12px;display:flex;gap:6px;align-items:center"><i:info:13>Ver o copiar una clave queda en la bitácora (quién, cuándo y de qué equipo, nunca la clave). Nunca sale en listas, avisos ni en el portal.</div>', c=cards)))
+
+
+AVISO_CLAVE = T('<div style="display:{{cv.visible.v}}"><<i>></div>', i=idn('<span><i:candado:14> Viste la clave de la antena de Rosa Méndez: <b>quedó registrado en la bitácora</b>. Se oculta en 30 s.</span>'))
+m_clave = modal('m', 'clave', 'nf', 'llave', 'Cambiar la clave de la antena del cliente', res2([('Servicio', 'S-000412 · Casa'), ('Equipo', 'Ubiquiti LiteBeam 5AC Gen2 · U8K2C4F1A7')]) +
+                T('<div class="g2"><<a>><<b>></div>', a=campo('Usuario', 'ubnt'), b=campo('Clave nueva', '~Escríbela', True, '', 'Se guarda cifrada; nadie la ve sin permiso.', 'candado')) +
+                '<div class="m2">Argos solo la anota: no la cambia en el equipo. Cámbiala primero en la antena.</div>',
+                '<button class="btn g">Cancelar</button><span style="flex:1"></span><button class="btn p"><i:check:15>Guardar clave</button>')
+form_eqc = T('''<div><div class="lb">Equipo<span class=req>*</span></div><span class="sgm"><span class="on">Antena del cliente</span><span>Router del cliente</span><span>ONU</span></span></div>
+ <div class="g2"><<ma>><<mo>></div>
+ <div class="g2"><<se>><<mac>></div>
+ <div class="g2"><<ip>><<pu>></div>
+ <div class="g2"><<us>><<un>></div>
+ <div class="m2" style="font-size:12.5px;line-height:1.5;display:flex;gap:6px"><i:info:14>La clave se anota aparte, con «Cambiar clave». El técnico también las anota desde Iris al cerrar la instalación.</div>''',
+             ma=campo('Marca', 'Ubiquiti'), mo=campo('Modelo', 'LiteBeam 5AC Gen2'), se=campo('Serie', 'U8K2C4F1A7'), mac=campo('MAC', 'F4:92:BF:7A:10:2C'),
+             ip=campo('IP de gestión', '192.168.1.20', False, '', 'IP o nombre con que se entra.'), pu=campo('Puerto', '443'), us=campo('Usuario', 'ubnt'),
+             un=campo('Equipo en comodato', 'LiteBeam 5AC · U8K2C4F1A7', False, 'sel', 'Del inventario del servicio.'))
+p_eqc = lado('m', 'editar', 'antena', 'nf', 'Editar la antena del cliente', 'S-000412 · Casa · versión 2', form_eqc,
+             '<span class="m2" style="flex:1;font-size:12.5px">Los cambios quedan en la bitácora.</span><button class="btn g">Cancelar</button><button class="btn p"><i:check:15>Guardar</button>', 520)
+p_eqc_n = lado('m', 'agregar', 'mas1', 'nf', 'Agregar un equipo del cliente', 'S-000412 · Casa', form_eqc.replace('class="on">Antena del cliente</span><span>Router del cliente', '>Antena del cliente</span><span class="on">Router del cliente').replace('Ubiquiti', '~Marca').replace('LiteBeam 5AC Gen2', '~Modelo').replace('U8K2C4F1A7', '~Serie').replace('F4:92:BF:7A:10:2C', '~MAC').replace('192.168.1.20', '~192.168.0.1').replace('ubnt', '~Usuario'),
+               '<button class="btn g">Cancelar</button><span style="flex:1"></span><button class="btn p"><i:check:15>Agregar</button>', 520)
+V_E, L_E = velo('m', ['clave', 'editar', 'agregar'])
+senal_ant = senal_sec('antena').replace('{{ays.si.v}}', 'none')
+cuerpo_eqc = T('''<div style="display:flex;flex-direction:column">
+ <div style="padding:12px 18px 0;display:flex;align-items:center;gap:10px"><div class="segb" style="display:inline-flex"><button class="ts on"><i:onu:14>Estado</button><button class="ts"><i:aj:14>Configuración</button></div><span class="m2" style="font-size:12.5px">Leído de SmartOLT hace 12 min</span></div>
+ <<e1>><<e2>>
+ <div style="display:{{tp.inal.v}}"><div style="flex:1;min-width:0;max-width:560px"><<s>></div></div>
+</div>''', s=senal_ant, e1=equipos_sec('inal'), e2=equipos_sec('fibra'))
+tablero('Pend1203EquiposCliente.dc.html', 'Equipos en casa del cliente (pendiente de aprobación): inalámbrico (antena y router del cliente) o fibra (ONU y router propio), cada uno con marca, modelo, serie, MAC, IP de gestión con «Abrir», usuario y clave ••••••; «Ver» y «Copiar» con permiso (se oculta a los 30 s y queda en la bitácora), sin permiso deshabilitado con el motivo; «Cambiar clave» en diálogo y agregar o editar en panel lateral',
+        ficha_serv(cuerpo_eqc, V_E + m_clave + p_eqc + p_eqc_n + AVISO_CLAVE +
+                   nota('Servicio y clave', 'tp', [('inal', 'Inalámbrico'), ('fibra', 'Fibra')], 'left:124px;bottom:24px;top:auto;width:330px').replace('</div></div>', T(
+                       '<button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{cv.visible.ir}}">Clave visible</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{cv.oculta.ir}}">Oculta</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{pm.no.ir}}">Sin permiso</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.clave.ir}}">Cambiar clave</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.editar.ir}}">Editar (lateral)</button><button class="fc" style="padding:5px 10px;font-size:12px;background:transparent;color:#E2E8F0;border-color:#334155" onClick="{{m.agregar.ir}}">Agregar</button></div></div>'), 1)),
+        tlogic({'tp': (['inal', 'fibra'], 'inal'), 'cv': (['oculta', 'visible'], 'oculta'), 'pm': (['si', 'no'], 'si'), 'm': (['no', 'clave', 'editar', 'agregar'], 'no'), 'ays': (['no', 'si'], 'no')}, None, L_E), CSS_G)
+
+# teléfono
+def equipo_movil(k, ico, rol, modelo, serie, mac, ip, usuario, cambio, com, primero):
+    clave = (T('''<div class="kv2" style="align-items:center"><span>Clave</span><span style="display:flex;gap:6px;align-items:center"><b class="mono" style="font-size:13px;display:{{cv.oculta.v}};letter-spacing:2px">••••••</b><b class="mono" style="font-size:13px;display:{{cv.visible.v}}"><<c>></b></span></div>
+ <div style="display:flex;gap:6px"><button class="btn o sm" style="flex:1;display:{{cv.oculta.v}};justify-content:center"><i:ojo:13>Ver</button><button class="btn o sm" style="flex:1;display:{{cv.visible.v}};justify-content:center"><i:ojo:13>Ocultar · 28 s</button><button class="btn o sm" style="flex:1;justify-content:center"><i:copiar:13>Copiar</button><button class="btn o sm" style="flex:1;justify-content:center"><i:llave:13>Cambiar</button></div>''', c=CLAVE_EJ)
+             if primero else '<div class="kv2"><span>Clave</span><b class="mono" style="letter-spacing:2px">••••••</b></div><div style="display:flex;gap:6px"><button class="btn o sm" style="flex:1;justify-content:center"><i:ojo:13>Ver</button><button class="btn o sm" style="flex:1;justify-content:center"><i:copiar:13>Copiar</button><button class="btn o sm" style="flex:1;justify-content:center"><i:llave:13>Cambiar</button></div>')
+    return T('''<div class="mcd"><div class="ml" style="gap:8px"><div style="display:flex;gap:10px;align-items:center"><span class="ico ne" style="width:36px;height:36px;border-radius:11px"><i:<<i>>:17></span><div style="flex:1;min-width:0"><b><<r>></b><div class="m2" style="font-size:12px"><<m>></div></div><button class="ib" style="width:30px;height:30px"><i:editar:14></button></div>
+ <div><<com>></div><<kv1>><<kv2>><div class="kv2"><span>IP de gestión</span><span><b class="mono" style="font-size:12px"><<ip>></b> <button class="lnk">Abrir</button></span></div><<kv3>><<cl>>
+ <div class="m2" style="font-size:11.5px"><i:candado:11> Clave <<cb>></div></div></div>''', i=ico, r=rol, m=modelo, com=chip(*com), ip=ip, cb=cambio, cl=clave,
+             kv1=kv('Serie', T('<span class="mono" style="font-size:12px"><<s>></span>', s=serie)), kv2=kv('MAC', T('<span class="mono" style="font-size:12px"><<s>></span>', s=mac)), kv3=kv('Usuario', T('<span class="mono" style="font-size:12px"><<s>></span>', s=usuario)))
+
+
+mq_body = T('''<div class="gt" style="padding:4px 4px 0;display:flex;align-items:center"><span style="flex:1">Equipos en casa del cliente</span><button class="lnk" style="text-transform:none;letter-spacing:0">+ Agregar</button></div><<c>>
+<div style="display:{{cv.visible.v}}"><<av>></div>''', c=''.join(equipo_movil(k, ico, rol, mod, se, mac, ip, us, cb, com, i == 0) for i, (k, ico, rol, mod, se, mac, ip, us, cb, com) in enumerate(EQC['inal'])),
+            av=alerta('ne', 'candado', 'Quedó registrado en la bitácora.', 'Viste la clave de la antena. Se oculta en 30 s.'))
+tablero('Pend1203EquiposClienteMovil.dc.html', 'Equipos en casa del cliente · teléfono (pendiente de aprobación): antena y router del cliente con la clave ••••••, «Ver» (30 s, queda en la bitácora), «Copiar» y «Cambiar» (estado {"cv":"visible"})',
+        mfr(me_top, me_seg + mq_body, '', 'cli'), tlogic({'cv': (['oculta', 'visible'], 'oculta'), 'pm': (['si', 'no'], 'si')}), '', movil=True)
+
 # ------------------------------------------------------------------ límites de la señal (PM, 4 dic 2026: configurables, el estándar como base, por tecnología)
 # Configuración › Integraciones › SmartOLT › «Límites de señal». Pendiente de aprobación. Los aplica el servidor
 # (contratos/equipos-olt-acs.md §10.14); aquí se eligen el perfil y, en «Personalizado», los valores.
@@ -1254,7 +1355,7 @@ def registrar_canvas():
         if fn not in d['order']:
             d['order'].append(fn)
     # cada teléfono junto al primer tablero de su pantalla
-    junto = {'Pend1203ImportarMovil.dc.html': 'Pend1203ImportarConexion.dc.html', 'Pend1203EquipoMovil.dc.html': 'Pend1203Equipo.dc.html', 'Pend1203EquipoGestionMovil.dc.html': 'Pend1203EquipoGestion.dc.html', 'Pend1203LimitesSenalMovil.dc.html': 'Pend1203LimitesSenal.dc.html', 'Pend1203AntenasMovil.dc.html': 'Pend1203PuntosAcceso.dc.html'}
+    junto = {'Pend1203ImportarMovil.dc.html': 'Pend1203ImportarConexion.dc.html', 'Pend1203EquipoMovil.dc.html': 'Pend1203Equipo.dc.html', 'Pend1203EquipoGestionMovil.dc.html': 'Pend1203EquipoGestion.dc.html', 'Pend1203LimitesSenalMovil.dc.html': 'Pend1203LimitesSenal.dc.html', 'Pend1203EquiposClienteMovil.dc.html': 'Pend1203EquiposCliente.dc.html', 'Pend1203AntenasMovil.dc.html': 'Pend1203PuntosAcceso.dc.html'}
     for fn, titulo, m in BOARDS:
         if m:
             d['boards'][fn] = {'expand': 'fill', 'h': 844, 'is_interactive': True, 'page': 'pendientes_1203', 'title': titulo, 'w': 390, 'x': 1360, 'y': fila_y.get(junto.get(fn), 0)}
