@@ -54,8 +54,9 @@ function senalFixture(e: EscenarioEquipo, vivo: boolean): Schema<'DiagnosticoTr0
     }
     const enVivo = vivo && e !== 'omci' && e !== 'offline'
     return {
-        calidad: e === 'offline' ? null : 'Very good',
-        rx_onu_dbm: e === 'offline' ? null : (enVivo ? -25.6 : -21.4),
+        // Un solo valor de ejemplo en toda la tarjeta (tira, Señal y Problemas): −25.6 dBm, débil.
+        calidad: e === 'offline' ? null : 'Warning',
+        rx_onu_dbm: e === 'offline' ? null : -25.6,
         rx_olt_dbm: e === 'offline' ? null : -24.8,
         tx_dbm: enVivo ? 2.3 : null,
         temperatura_c: enVivo ? 48 : null,
@@ -99,7 +100,7 @@ function diagnostico(servicioId: number, vivo: boolean): Schema<'DiagnosticoTr06
                 modelo: capacidadesFixture(e)?.modelo ?? null,
                 generica: e === 'generica',
                 estado: e === 'offline' ? 'LOS' : 'Online',
-                senal: e === 'offline' ? null : 'Very good',
+                senal: e === 'offline' ? null : 'Warning',
                 tr069: e === 'omci' ? 'apagado' as const : 'activo' as const,
                 perfil_tr069: e === 'omci' ? null : 'argos-tr069',
                 wan: 'PPPoE',
@@ -121,7 +122,7 @@ function diagnostico(servicioId: number, vivo: boolean): Schema<'DiagnosticoTr06
                         ],
             }
     const problemas: Schema<'DiagnosticoTr069'>['problemas'] = {
-        tr069: [{ codigo: 'senal_baja', severidad: 'aviso' as const, mensaje: 'Señal baja: −26.8 dBm en la última lectura (aviso de SmartOLT).' }],
+        tr069: [{ codigo: 'senal_baja', severidad: 'aviso' as const, mensaje: 'Señal baja: −25.6 dBm en la última lectura (aviso de SmartOLT).' }],
         offline: [{ codigo: 'los', severidad: 'critico' as const, mensaje: 'Sin señal (LOS): la fibra no llega a la ONU. Cable cortado o desconectado.' }, { codigo: 'caidas', severidad: 'aviso' as const, mensaje: '3 caídas en 24 h: más de las que marcan un problema.' }],
         generica: [{ codigo: 'generica', severidad: 'aviso' as const, mensaje: 'ONU genérica: SmartOLT no reconoce el modelo y sus capacidades no se saben.' }],
         omci: [{ codigo: 'tr069_apagado', severidad: 'aviso' as const, mensaje: 'TR-069 apagado en esta ONU: actívalo en SmartOLT para ver y cambiar el Wi-Fi desde Argos.' }],

@@ -11,6 +11,7 @@ describe('tarjeta Equipo · textos y reglas', () => {
         expect(estadoOnu({ onu: { onu_external_id: 'x', modelo: null, generica: false, estado: 'Online', senal: 'Very good', tr069: 'activo', perfil_tr069: null, wan: null } })).toMatchObject({ label: 'En línea · señal muy buena', color: 'success' })
         expect(estadoOnu({ onu: { onu_external_id: 'x', modelo: null, generica: false, estado: 'LOS', senal: null, tr069: 'activo', perfil_tr069: null, wan: null } })).toMatchObject({ label: 'Fuera de línea · sin señal (LOS)', color: 'error' })
         expect(estadoOnu({ onu: null })).toBeNull()
+        expect(estadoOnu({ onu: { onu_external_id: 'x', modelo: null, generica: false, estado: 'Online', senal: 'Warning', tr069: 'activo', perfil_tr069: null, wan: null }, senal: { rx_onu_dbm: -25.6 } })).toMatchObject({ label: 'En línea · −25.6 dBm', color: 'warning' })
     })
 
     it('capacidades: las del diagnóstico, y «no se sabe» tachado cuando vienen en null (genérica)', () => {

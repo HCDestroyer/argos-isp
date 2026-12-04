@@ -45,13 +45,20 @@ export function onuEnLinea(diagnostico: Pick<Diagnostico, 'onu'>): boolean | nul
 }
 
 /** «En línea · señal muy buena» en verde, «Fuera de línea · LOS» en rojo. */
-export function estadoOnu(diagnostico: Pick<Diagnostico, 'onu'>): Chip | null {
+/**
+ * La tira dice el último valor leído de la recepción en la ONU («En línea · −25.6 dBm», el mismo de la
+ * sección Señal); sin él, la calidad de SmartOLT en palabras.
+ */
+export function estadoOnu(diagnostico: { onu: Diagnostico['onu'], senal?: { rx_onu_dbm: number | null } | null }): Chip | null {
     const onu = diagnostico.onu
     if (!onu?.estado) {
         return null
     }
     if (onuEnLinea(diagnostico)) {
-        const senal = onu.senal ? SENALES[onu.senal.toLowerCase()] ?? `señal ${onu.senal}` : null
+        const rx = diagnostico.senal?.rx_onu_dbm ?? null
+        const senal = rx !== null
+            ? `${rx.toLocaleString('es-GT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).replace('-', '−')} dBm`
+            : (onu.senal ? SENALES[onu.senal.toLowerCase()] ?? `señal ${onu.senal}` : null)
         return { label: ['En línea', senal].filter(Boolean).join(' · '), color: onu.senal && /warning|critical/i.test(onu.senal) ? 'warning' : 'success', icon: 'i-lucide-check' }
     }
     const causa = /los/i.test(onu.estado) ? 'sin señal (LOS)' : /power/i.test(onu.estado) ? 'sin energía' : null
