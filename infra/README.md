@@ -16,6 +16,25 @@ cp infra/.env.example infra/.env        # completa los secretos
 docker compose -f infra/docker-compose.yml up -d
 ```
 
+## Operación de demostración (dev y laboratorio)
+
+`pnpm demo:datos` carga 8 clientes por la API; `pnpm demo:operacion` arma una operación grande (2 500 clientes, ~2 800 servicios, 12 routers, 6 meses de facturación, cobros, cajas y cortes) por las acciones de dominio, en proceso (`node ace`). Detalle, fases y excepciones en `apps/api/app/operacion/README.md`.
+
+La imagen de la API corre con `NODE_ENV=production` y el comando se niega ahí: se carga **desde el checkout** contra el Postgres del compose, que escucha en `127.0.0.1:${DB_PORT_HOST:-5432}`.
+
+```sh
+docker compose -f infra/docker-compose.yml up -d postgres redis mailpit migrate   # base migrada y con seed
+docker compose -f infra/docker-compose.yml stop relay billing-worker worker       # sin workers mientras carga
+# apps/api/.env: DB_HOST=127.0.0.1, DB_USER/DB_PASSWORD del dueño (DB_OWNER_USER) o el superusuario, DB_DATABASE=argosisp
+pnpm demo:operacion --resumen /tmp/demo-resumen.json                             # ~15 min en una máquina de desarrollo
+docker compose -f infra/docker-compose.yml up -d                                 # todo arriba
+```
+
+- Base vacía (recién migrada): con clientes se niega salvo `--forzar`. Si se corta, `pnpm demo:operacion --reanudar` sigue desde el último día terminado.
+- Más chico para probar pantallas: `--clientes 300`; multiempresa: `--empresas 2`.
+- El outbox queda con los eventos de los 6 meses sin publicar: al levantar el relay, notify manda un correo a mailpit por cada factura y pago, y coa y routeros intentan llegar a los routers de la demo (`10.255.x.1`, inexistentes) y registran el fallo. En el laboratorio, revisa que ningún router real use esas direcciones.
+- Usuarios creados: cajeros `<nombre>@demo.ejemplo.gt` y tesorería `tesoreria.principal@demo.ejemplo.gt`, contraseña `demo-operacion-2026` (solo para demostración; cámbiala o desactívalos si la base sale de tu máquina).
+
 ## Postgres: usuarios
 
 | Usuario                                                | Lo usa                                                               | Permisos                                                                                                                                                                                                                                                                            |
