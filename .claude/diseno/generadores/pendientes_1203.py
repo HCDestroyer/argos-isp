@@ -644,14 +644,14 @@ def hist(k):
     return T('''<div style="display:flex;gap:10px"><div class="kpi2"><span>En línea</span><b><<p>></b></div><div class="kpi2"><span>Caídas</span><b><<n>></b></div></div><<b>><div><<f>></div>''', p=pct, n=n, b=barra_, f=filas)
 
 
-def cuerpo_equipo(k):
+def cuerpo_equipo(k, con_tira=True):
     hosts_btn = ('<button class="btn o" onClick="{{m.hosts.ir}}" style="align-self:flex-start"><i:personas:15>Ver equipos conectados</button><div class="m2" style="font-size:12px">Se lee a pedido, una vez por minuto. Solo con TR-069 de SmartOLT.</div>'
                  if k in ('tr069',) else T('<button class="btn o" disabled style="align-self:flex-start;opacity:.45;cursor:not-allowed"><i:personas:15>Ver equipos conectados</button><div class="m2" style="font-size:12px"><<r>></div>',
                                           r={'generica': 'SmartOLT no puede leer los equipos de una ONU genérica.', 'omci': 'Necesita el TR-069 de SmartOLT en la ONU.', 'acs': 'Solo con TR-069 de SmartOLT.', 'offline': 'La ONU está fuera de línea.'}[k]))
     izq = sec('Wi-Fi', ('<button class="btn g sm"><i:refresh:13>Leer en vivo</button>' if k in ('tr069', 'acs') else ''), wifi_v[k]) + sec('Problemas', '', probs(k))
     der = sec('Últimas 24 h', '', hist(k)) + sec('Equipos conectados', '', hosts_btn)
     return T('<div style="display:{{f.<<k>>.v}};flex-direction:column"><<t>><div style="display:flex;min-height:0"><div style="flex:1.35;min-width:0"><<i>></div><div style="flex:1;min-width:0;border-left:1px solid #F1F5F9" class="sxl"><<d>></div></div></div>',
-             k=k, t=tira(k), i=izq, d=der)
+             k=k, t=(tira(k) if con_tira else ''), i=izq, d=der)
 
 
 ERR_EQ = T('''<div style="display:{{f.error.v}};flex:1;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:60px 40px;text-align:center">
@@ -787,11 +787,11 @@ cuerpo_cfg = T('''<div style="display:{{pe.config.v}};min-height:0">
                 s2=sec('ACS (TR-069)', '', T('<div style="display:{{cf.sinacs.n}};flex-direction:column;gap:10px"><<a>></div><div style="display:{{cf.sinacs.v}};flex-direction:column;gap:10px"><<b>></div>', a=acs_ok, b=acs_no)),
                 s3=sec('Al aprovisionar una ONU nueva', '', apr))
 # El «Estado» es la tarjeta aprobada (Pend1203Equipo) sin la tira, que ahora es común a las dos pestañas.
-cuerpo_est = cuerpo_equipo('tr069').replace('{{f.tr069.v}}', '{{pe.estado.v}}').replace(tira('tr069').replace('{{f.tr069.v}}', 'flex'), '')
+cuerpo_est = cuerpo_equipo('tr069', con_tira=False).replace('{{f.tr069.v}}', '{{pe.estado.v}}')
 
 
 def menu_gestion():
-    return T('''<div class="mnu" style="display:{{mn.si.v}};right:34px;top:206px;width:340px">
+    return T('''<div class="mnu" style="display:{{mn.si.v}};right:18px;top:72px;width:340px">
  <div class="mi"><i:refresh:16><div>Volver a aplicar configuración<small>SmartOLT reenvía a la ONU su configuración (VLAN, perfil).</small></div></div>
  <div class="mi"><i:reinicio:16><div>Reiniciar<small>Por la OLT. El cliente queda sin internet 1 a 2 min.</small></div></div>
  <hr>
