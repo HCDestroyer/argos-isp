@@ -6,7 +6,7 @@ import type { Schema } from '@argosisp/contracts'
  * guarda junto al punto (router y rango del PON, servicios que cuelgan de él, tramos de historial y
  * movimientos).
  */
-export type FilaAntena = Omit<Schema<'PuntoAcceso'>, 'etiqueta' | 'olt_nombre' | 'router_nombre' | 'zona_nombre' | 'ocupacion' | 'redes_ipv4' | 'vlans' | 'servicios' | 'movimiento_en_curso_id' | 'solo_lectura'>
+export type FilaAntena = Omit<Schema<'PuntoAcceso'>, 'etiqueta' | 'olt_nombre' | 'router_nombre' | 'zona_nombre' | 'ocupacion' | 'redes_ipv4' | 'vlans' | 'servicios' | 'movimiento_en_curso_id' | 'solo_lectura' | 'servicios_ip_publica'>
 
 export interface PuntosAccesoFixtures {
     antenas: FilaAntena[]
@@ -80,9 +80,9 @@ export function puntosAccesoInicial(): PuntosAccesoFixtures {
         rangos: { 101: [1], 103: [2] },
         servicios: { 101: [1, 3, 4, 6], 102: [], 103: [], 1: [7, 8] },
         tramos: [
-            { id: 1, punto_acceso_id: 101, router_id: 1, router_nombre: 'RB-Centro', desde: creado, hasta: null, movido_por: 1, motivo: 'Alta de la antena', movimiento_id: null },
-            { id: 2, punto_acceso_id: 102, router_id: 2, router_nombre: 'CCR-Mixco', desde: creado, hasta: null, movido_por: 1, motivo: 'Alta de la antena', movimiento_id: null },
-            { id: 3, punto_acceso_id: 103, router_id: 1, router_nombre: 'RB-Centro', desde: creado, hasta: null, movido_por: 1, motivo: 'Alta de la antena', movimiento_id: null },
+            { id: 1, punto_acceso_id: 101, router_id: 1, router_nombre: 'RB-Centro', desde: creado, hasta: null, movido_por: 1, movido_por_nombre: 'Administrador', motivo: 'Alta de la antena', movimiento_id: null },
+            { id: 2, punto_acceso_id: 102, router_id: 2, router_nombre: 'CCR-Mixco', desde: creado, hasta: null, movido_por: 1, movido_por_nombre: 'Administrador', motivo: 'Alta de la antena', movimiento_id: null },
+            { id: 3, punto_acceso_id: 103, router_id: 1, router_nombre: 'RB-Centro', desde: creado, hasta: null, movido_por: 1, movido_por_nombre: 'Administrador', motivo: 'Alta de la antena', movimiento_id: null },
         ],
         movimientos: [],
         fallaran: { 4: 'CCR-Mixco tiene 2 servidores PPPoE: hay que elegir uno en el servicio.' },

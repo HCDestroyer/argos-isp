@@ -197,10 +197,13 @@ export const esquemaClaveWeb = z.object({
 })
 export type EntradaClaveWeb = z.input<typeof esquemaClaveWeb>
 
-/** El 429 de SmartOLT («5 cambios por hora»): la hora en que se puede otra vez, del `Retry-After` o el detalle. */
+/**
+ * El 429 `demasiados_cambios_wifi` de SmartOLT: «sin cupo» como aviso, solo después del 429. SmartOLT no
+ * da el cupo ni la hora: nunca un contador ni una hora inventados.
+ */
 export function limiteWifi(problema: Problem): string | null {
     if (problema.status !== 429) {
         return null
     }
-    return problema.detail ?? 'Ya se hicieron 5 cambios en la última hora. Es el límite de SmartOLT por ONU.'
+    return 'SmartOLT no acepta más cambios de Wi-Fi en esta ONU por ahora. Intenta más tarde.'
 }

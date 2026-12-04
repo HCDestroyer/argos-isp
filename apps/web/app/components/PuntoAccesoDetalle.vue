@@ -284,7 +284,7 @@ const libres = computed(() => props.punto.ocupacion ? `${textoOcupacion(props.pu
                     data-prueba="ver-servicios-punto"
                 />
             </div>
-            <div class="grid grid-cols-2 gap-2">
+            <div class="grid grid-cols-3 gap-2">
                 <div class="flex flex-col rounded-xl bg-(--ax-panel) px-3 py-2">
                     <span class="text-xs text-muted">Servicios</span>
                     <span class="text-lg font-bold text-highlighted tabular-nums">{{ formatearEntero(punto.servicios) }}</span>
@@ -295,6 +295,13 @@ const libres = computed(() => props.punto.ocupacion ? `${textoOcupacion(props.pu
                 >
                     <span class="text-xs text-muted">Activos</span>
                     <span class="text-lg font-bold text-highlighted tabular-nums">{{ formatearEntero(activos) }}</span>
+                </div>
+                <div class="flex flex-col rounded-xl bg-(--ax-panel) px-3 py-2">
+                    <span class="text-xs text-muted">Con IP pública</span>
+                    <span
+                        class="text-lg font-bold text-highlighted tabular-nums"
+                        data-prueba="detalle-ip-publica"
+                    >{{ formatearEntero(punto.servicios_ip_publica) }}</span>
                 </div>
             </div>
             <p

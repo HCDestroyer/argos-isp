@@ -122,7 +122,7 @@ export const ENTIDADES_RESUMEN: { clave: keyof Resultado['resumen'], titulo: str
 
 /** CSV de las claves PPPoE nuevas (respuesta 3: la lista con su CSV; el envío en lote por el ACS, después). */
 export function filasClavesNuevas(resultado: Pick<Resultado, 'claves_nuevas'>): string[][] {
-    return [['Servicio en el origen', 'Usuario PPPoE', 'Router', 'Por qué'], ...resultado.claves_nuevas.map(c => [c.servicio_origen, c.user_ppp, c.router_origen, c.motivo])]
+    return [['Servicio en el origen', 'Usuario PPPoE', 'Router', 'Por qué', 'Cómo llega al equipo'], ...resultado.claves_nuevas.map(c => [c.servicio_origen, c.user_ppp, c.router_origen, c.motivo, c.entrega === 'acs' ? 'Por el ACS' : 'Visita'])]
 }
 
 /** CSV de los grupos con el mismo DPI o NIT. */

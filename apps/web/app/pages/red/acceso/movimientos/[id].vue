@@ -19,7 +19,6 @@ const movimiento = shallowRef<MovimientoPuntoAcceso | null>(null)
 const punto = shallowRef<PuntoAcceso | null>(null)
 const tramos = shallowRef<TramoRouterPunto[]>([])
 const resumen = shallowRef<MovimientoPuntoAccesoResumen | null>(null)
-const servicios = shallowRef<Map<number, Servicio>>(new Map())
 const problema = ref<Problem | null>(null)
 const cargando = ref(false)
 let temporizador: ReturnType<typeof setTimeout> | null = null
@@ -45,16 +44,14 @@ async function cargar() {
     const ok = await leerMovimiento()
     if (ok && movimiento.value) {
         const puntoId = movimiento.value.punto_acceso_id
-        const [p, h, s, m] = await Promise.all([
+        const [p, h, m] = await Promise.all([
             usePuntosAcceso().ver(puntoId),
             usePuntosAcceso().historial(puntoId),
-            puede('servicios.ver') ? leerTodas(cursor => useServicios().listar({ punto_acceso_id: puntoId, limit: 200 }, cursor)) : null,
             leerTodas(cursor => usePuntosAcceso().movimientos(puntoId, undefined, cursor), 4),
         ])
         resumen.value = m.ok ? m.data.filas.find(x => x.id === id.value) ?? null : null
         punto.value = p.ok ? p.data : null
         tramos.value = h.ok ? h.data : []
-        servicios.value = s?.ok ? new Map(s.data.filas.map(x => [x.id, x])) : new Map()
     }
     cargando.value = false
     programar()
@@ -97,17 +94,20 @@ const ipPendientes = computed(() => movimiento.value?.servicios.filter(s => s.ip
 const fallidos = computed(() => movimiento.value?.servicios.filter(s => s.resultado === 'fallido') ?? [])
 
 function codigo(fila: FilaServicio): string {
-    return servicios.value.get(fila.servicio_id)?.codigo ?? `#${fila.servicio_id}`
+    return fila.codigo ?? `#${fila.servicio_id}`
 }
 function cliente(fila: FilaServicio): string {
-    return servicios.value.get(fila.servicio_id)?.cliente_nombre ?? '—'
+    return fila.cliente_nombre || '—'
 }
+/** «10.30.8.14 → 10.40.4.14», «190.110.2.9 (conserva)»; en movimientos viejos la anterior puede faltar. */
 function ipv4(fila: FilaServicio): string {
-    const ip = servicios.value.get(fila.servicio_id)?.ipv4
-    if (!ip) {
-        return '—'
+    if (fila.ip_publica_pendiente) {
+        return `${fila.ipv4_nueva ?? fila.ipv4_anterior ?? '—'} (conserva)`
     }
-    return fila.ip_publica_pendiente ? `${ip} (conserva)` : ip
+    if (fila.ipv4_nueva && fila.ipv4_nueva !== fila.ipv4_anterior) {
+        return `${fila.ipv4_anterior ?? '—'} → ${fila.ipv4_nueva}`
+    }
+    return fila.ipv4_anterior ?? fila.ipv4_nueva ?? '—'
 }
 
 const columnasServicios: TableColumn<FilaServicio>[] = [
@@ -127,7 +127,7 @@ const columnasIp: TableColumn<FilaServicio>[] = [
 function descargarPendientes() {
     descargarCsv(`ip-publica-pendiente-movimiento-${id.value}.csv`, [
         ['Servicio', 'Cliente', 'IP que conserva', 'Por qué'],
-        ...ipPendientes.value.map(f => [codigo(f), cliente(f), servicios.value.get(f.servicio_id)?.ipv4 ?? '', f.motivo ?? `${routerA.value} no tenía IP pública libre`]),
+        ...ipPendientes.value.map(f => [codigo(f), cliente(f), f.ipv4_nueva ?? f.ipv4_anterior ?? '', f.motivo ?? `${routerA.value} no tenía IP pública libre`]),
     ])
 }
 
@@ -271,7 +271,7 @@ async function reintentar() {
                                 {{ cliente(row.original) }}
                             </template>
                             <template #ipv4-cell="{ row }">
-                                <span class="font-mono text-sm">{{ servicios.get(row.original.servicio_id)?.ipv4 ?? '—' }}</span>
+                                <span class="font-mono text-sm">{{ row.original.ipv4_nueva ?? row.original.ipv4_anterior ?? '—' }}</span>
                             </template>
                             <template #motivo-cell="{ row }">
                                 <span class="text-sm text-muted">{{ row.original.motivo ?? `${routerA} no tenía IP pública libre` }}</span>

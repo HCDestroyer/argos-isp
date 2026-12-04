@@ -63,8 +63,8 @@ function resultado(aceptadas: boolean, conSaldos: boolean): Schema<'ResultadoImp
         ],
         claves_nuevas: aceptadas
             ? [
-                    { servicio_origen: '1840', router_origen: 'MK Sur', user_ppp: 'carlos.aju1840', motivo: 'Router no agregado' },
-                    { servicio_origen: '655', router_origen: 'CCR-Mixco', user_ppp: 'pedro.xol655', motivo: 'No estaba en el /ppp secret' },
+                    { servicio_origen: '1840', servicio_id: 1, router_origen: 'MK Sur', user_ppp: 'carlos.aju1840', entrega: 'acs', motivo: 'Router no agregado' },
+                    { servicio_origen: '655', servicio_id: 2, router_origen: 'CCR-Mixco', user_ppp: 'pedro.xol655', entrega: 'visita', motivo: 'No estaba en el /ppp secret' },
                 ]
             : [],
         claves_fijadas: 810,
@@ -201,7 +201,7 @@ export const rutasImportacion: RutasFixture = {
             empresa_id: empresaActivaDe(solicitud) ?? 1,
             origen,
             en_seco: cuerpo.en_seco !== false,
-            desde: null,
+            desde: typeof cuerpo.desde === 'string' ? cuerpo.desde : null,
             inferir_redes: typeof cuerpo.inferir_redes === 'number' ? cuerpo.inferir_redes : null,
             aceptar_claves_nuevas: cuerpo.aceptar_claves_nuevas === true,
             volcado,
@@ -218,6 +218,7 @@ export const rutasImportacion: RutasFixture = {
             iniciada_en: null,
             terminada_en: null,
             resultado: null,
+            wisphub: origen === 'wisphub' ? { clave_guardada: Boolean(im().conexion?.tiene_clave) } : null,
         }
         im().corridas.push(corrida)
         registrarAccion(solicitud, 'importacion.correr', { tipo: 'corrida_importacion', id: corrida.id }, { origen, en_seco: corrida.en_seco })

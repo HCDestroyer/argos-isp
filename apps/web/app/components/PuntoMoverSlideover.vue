@@ -44,23 +44,20 @@ let clave = nuevaClaveIdempotencia()
 const conRango = computed(() => props.punto.redes_ipv4.length > 0)
 const nombre = computed(() => props.punto.etiqueta)
 
-/* Routers, redes de los dos routers y servicios del punto (para contar los de IP pública). */
-const routers = shallowRef<RouterNas[]>([])
-const redesOrigen = shallowRef<RedIpv4[]>([])
+/* Routers posibles (`GET /puntos-acceso/:id/destinos`): contacto, IP libres y si caben. */
+const destinos = shallowRef<DestinosPuntoAcceso | null>(null)
+const problemaDestinos = ref<Problem | null>(null)
+const cargandoDestinos = ref(false)
 const redesDestino = shallowRef<RedIpv4[] | null>(null)
 const problemaDestino = ref<Problem | null>(null)
 const cargandoDestino = ref(false)
-const servicios = shallowRef<Servicio[] | null>(null)
 
 async function cargar() {
-    const [r, origen, s] = await Promise.all([
-        puede('routers.ver') ? leerTodas(cursor => useRouters().listar({ limit: 200 }, cursor)) : null,
-        puede('routers.ver') && props.punto.router_id ? useRouters().direccionamiento(props.punto.router_id) : null,
-        puede('servicios.ver') && props.punto.servicios ? leerTodas(cursor => useServicios().listar({ punto_acceso_id: props.punto.id, excluir_retirados: true, limit: 200 }, cursor)) : null,
-    ])
-    routers.value = r?.ok ? r.data.filas.filter(x => x.id !== props.punto.router_id) : []
-    redesOrigen.value = origen?.ok ? origen.data.redes_ipv4 : []
-    servicios.value = s?.ok && s.data.completa ? s.data.filas : null
+    cargandoDestinos.value = true
+    const r = await usePuntosAcceso().destinos(props.punto.id)
+    cargandoDestinos.value = false
+    destinos.value = r.ok ? r.data : null
+    problemaDestinos.value = r.ok ? null : r.problema
 }
 
 async function cargarDestino() {
@@ -97,23 +94,23 @@ watch(() => [estado.rango, estado.red_id], () => {
     }
 })
 
-const routerNuevo = computed(() => routers.value.find(r => r.id === estado.router_id) ?? null)
-const itemsRouter = computed(() => routers.value.map(r => ({ label: r.nombre, value: r.id })))
+const routerNuevo = computed(() => destinos.value?.routers.find(r => r.router_id === estado.router_id) ?? null)
+/** «MK Sur · en línea · 380 IP libres»; si no caben, deshabilitado con su motivo. */
+const itemsRouter = computed(() => (destinos.value?.routers ?? []).map(r => ({
+    label: `${r.nombre} · ${r.en_linea === true ? 'en línea' : r.en_linea === false ? 'sin respuesta' : 'sin dato'} · ${formatearEntero(r.ipv4_libres)} IP libres`,
+    value: r.router_id,
+    disabled: !r.cabe,
+    description: r.cabe ? undefined : `No caben: ${formatearEntero(destinos.value?.necesitan ?? 0)} clientes y ${formatearEntero(conRango.value ? r.ipv4_libres_mejor_red : r.ipv4_libres)} libres`,
+})))
 const routerElegido = computed<number | undefined>({
     get: () => estado.router_id || undefined,
     set: (v) => { estado.router_id = v ?? 0 },
 })
 
-/** Servicios con IP pública: los que tienen su IPv4 en una red pública del router actual. */
-const publicas = computed(() => {
-    if (!servicios.value) {
-        return null
-    }
-    const redes = redesOrigen.value.filter(r => r.publica)
-    return servicios.value.filter(s => s.ipv4 && redes.some(r => ipEnCidr(s.ipv4!, r.cidr))).length
-})
-const privadas = computed(() => (publicas.value === null ? props.punto.servicios : props.punto.servicios - publicas.value))
-const publicasLibresDestino = computed(() => (redesDestino.value ?? []).filter(r => r.publica).reduce((t, r) => t + r.ocupacion.libres, 0))
+/** Servicios con IP privada (necesitan lugar) y con IP pública (siguen la regla de §4, nunca detienen nada). */
+const privadas = computed(() => destinos.value?.necesitan ?? props.punto.servicios)
+const publicas = computed<number | null>(() => props.punto.servicios_ip_publica)
+const publicasLibresDestino = computed(() => routerNuevo.value?.ipv4_publicas_libres ?? 0)
 
 const automatica = computed(() => (redesDestino.value ? redAutomatica(redesDestino.value, props.puntos, props.punto.id, privadas.value) : null))
 const itemsRed = computed(() => (redesDestino.value ?? [])
@@ -126,7 +123,7 @@ const redElegida = computed<number | undefined>({
 
 const textoIpPublica = computed(() => {
     const n = publicas.value
-    if (!n || !routerNuevo.value || !redesDestino.value) {
+    if (!n || !routerNuevo.value) {
         return null
     }
     const libres = publicasLibresDestino.value
@@ -226,13 +223,20 @@ async function enviar(evento: FormSubmitEvent<Salida>) {
                     name="router_id"
                     required
                 >
+                    <ProblemaAlerta
+                        v-if="problemaDestinos"
+                        :problema="problemaDestinos"
+                        :reintentar="cargar"
+                        :reintentando="cargandoDestinos"
+                        class="mb-2"
+                    />
                     <USelectMenu
                         v-model="routerElegido"
                         :items="itemsRouter"
                         value-key="value"
                         icon="i-lucide-server"
                         placeholder="Elige el router"
-                        :disabled="!puede('routers.ver')"
+                        :loading="cargandoDestinos"
                         class="w-full"
                         data-prueba="mover-router"
                     />

@@ -43,6 +43,8 @@ function comunes(id: number, routerId: number | null) {
         ocupacion: sumarOcupacion(redesV.map(r => r.ocupacion)),
         vlans: bd.redAcceso.vlans.filter(v => v.puerto_pon_id === id).map(v => ({ id: v.id, router_id: v.router_id, nombre: v.nombre, vlan_id: v.vlan_id })),
         servicios: serviciosVivos(id).length,
+        // Con IP pública: en los fixtures, los que el router nuevo no podrá reasignar (§4).
+        servicios_ip_publica: serviciosVivos(id).filter(s => pa().sinPublicaLibre.includes(s)).length,
         movimiento_en_curso_id: pa().movimientos.find(m => m.punto_acceso_id === id && m.estado === 'en_curso')?.id ?? null,
         solo_lectura: false,
     }
@@ -154,6 +156,10 @@ function usuarioDe(solicitud: SolicitudFixture): number | null {
     return solicitud.token ? usuariosPorToken[solicitud.token]?.id ?? null : null
 }
 
+function nombreUsuario(solicitud: SolicitudFixture): string | null {
+    return solicitud.token ? usuariosPorToken[solicitud.token]?.nombre ?? null : null
+}
+
 /* ---------------------------------------------------------------- job de movimiento */
 
 /** IPv4 nueva en la red del rango: la siguiente libre del /24 (como la IPAM, sin repetir). */
@@ -197,6 +203,7 @@ function avanzar(movimiento: Movimiento): void {
             fila.resultado = 'movido'
             fila.motivo = `${destino?.nombre ?? 'El router nuevo'} no tenía IP pública libre`
             fila.ip_publica_pendiente = true
+            fila.ipv4_nueva = servicio.ipv4
             continue
         }
         if (servicio) {
@@ -206,6 +213,7 @@ function avanzar(movimiento: Movimiento): void {
                 servicio.ipv4 = siguienteIp(rango.red_ids?.[0] ?? null) ?? servicio.ipv4
             }
             servicio.version++
+            fila.ipv4_nueva = servicio.ipv4
         }
         fila.resultado = 'movido'
         fila.motivo = null
@@ -314,6 +322,35 @@ export const rutasPuntosAcceso: RutasFixture = {
         return { status: 200, cuerpo: paginar(filas, solicitud, 50) }
     }),
 
+    /** Routers a los que se puede mover el punto, con su contacto y sus IP libres (selector de «Mover»). */
+    'GET /api/v1/puntos-acceso/:id/destinos': conPermiso('red_acceso.ver', (solicitud) => {
+        const punto = buscarPunto(idDe(solicitud) ?? 0)
+        if (!punto) {
+            return noEncontrado('el punto de acceso')
+        }
+        const necesitan = serviciosVivos(punto.id).filter(s => !pa().sinPublicaLibre.includes(s)).length
+        const reservadas = new Set(Object.entries(pa().rangos).filter(([id]) => Number(id) !== punto.id).flatMap(([, l]) => l))
+        const destinos: Schema<'DestinosPuntoAcceso'> = {
+            necesitan,
+            routers: bd.routers.filter(r => r.id !== punto.router_id).map((r) => {
+                const redes = bd.redesIpv4.filter(x => x.router_id === r.id && !reservadas.has(x.id))
+                const privadas = redes.filter(x => !x.publica).map(x => ocupacionRed(x).libres)
+                const mejor = Math.max(0, ...privadas)
+                return {
+                    router_id: r.id,
+                    nombre: r.nombre,
+                    en_linea: bd.routersSinRespuesta.includes(r.id) ? false : true,
+                    ultimo_contacto: ahora(),
+                    ipv4_libres: privadas.reduce((t, n) => t + n, 0),
+                    ipv4_libres_mejor_red: mejor,
+                    ipv4_publicas_libres: redes.filter(x => x.publica).reduce((t, x) => t + ocupacionRed(x).libres, 0),
+                    cabe: punto.redes_ipv4.length ? mejor >= necesitan : privadas.reduce((t, n) => t + n, 0) >= necesitan,
+                }
+            }),
+        }
+        return { status: 200, cuerpo: destinos }
+    }),
+
     'GET /api/v1/puntos-acceso/:id/historial': conPermiso('red_acceso.ver', (solicitud) => {
         const id = idDe(solicitud) ?? 0
         if (!buscarPunto(id)) {
@@ -398,7 +435,10 @@ export const rutasPuntosAcceso: RutasFixture = {
             pendientes: servicios.length,
             ip_publica_pendiente: 0,
             limpieza_pendiente: bd.routersSinRespuesta.includes(anterior ?? 0) ? [anterior ?? 0] : [],
-            servicios: servicios.map(s => ({ servicio_id: s, de_router_id: anterior, resultado: 'pendiente', motivo: null, ip_publica_pendiente: false })),
+            servicios: servicios.map((s) => {
+                const fila = bd.servicios.find(x => x.id === s)
+                return { servicio_id: s, codigo: fila?.codigo ?? null, cliente_id: fila?.cliente_id ?? 0, cliente_nombre: fila?.cliente_nombre ?? '', de_router_id: anterior, resultado: 'pendiente', motivo: null, ipv4_anterior: fila?.ipv4 ?? null, ipv4_nueva: null, ip_publica_pendiente: false }
+            }),
             iniciado_por: usuario,
             created_at: ahora(),
             terminado_en: servicios.length ? null : ahora(),
@@ -407,7 +447,7 @@ export const rutasPuntosAcceso: RutasFixture = {
         for (const tramo of pa().tramos.filter(t => t.punto_acceso_id === punto.id && t.hasta === null)) {
             tramo.hasta = movimiento.created_at
         }
-        pa().tramos.push({ id: siguienteId(pa().tramos), punto_acceso_id: punto.id, router_id: destino.id, router_nombre: destino.nombre, desde: movimiento.created_at, hasta: null, movido_por: usuario, motivo: movimiento.motivo, movimiento_id: movimiento.id })
+        pa().tramos.push({ id: siguienteId(pa().tramos), punto_acceso_id: punto.id, router_id: destino.id, router_nombre: destino.nombre, desde: movimiento.created_at, hasta: null, movido_por: usuario, movido_por_nombre: nombreUsuario(solicitud), motivo: movimiento.motivo, movimiento_id: movimiento.id })
         registrarAccion(solicitud, 'puntos_acceso.mover_router', { tipo: 'punto_acceso', id: punto.id }, { router_id: destino.id, rango: modo, motivo: movimiento.motivo })
         return { status: 202, cuerpo: structuredClone(movimiento) }
     })),
@@ -452,7 +492,7 @@ export const rutasPuntosAcceso: RutasFixture = {
         pa().antenas.push(fila)
         pa().rangos[id] = Array.isArray(cuerpo.redes_ipv4_ids) ? cuerpo.redes_ipv4_ids.filter((r): r is number => typeof r === 'number') : []
         pa().servicios[id] = []
-        pa().tramos.push({ id: siguienteId(pa().tramos), punto_acceso_id: id, router_id: routerId, router_nombre: bd.routers.find(r => r.id === routerId)?.nombre ?? null, desde: fila.created_at, hasta: null, movido_por: usuarioDe(solicitud), motivo: 'Alta de la antena', movimiento_id: null })
+        pa().tramos.push({ id: siguienteId(pa().tramos), punto_acceso_id: id, router_id: routerId, router_nombre: bd.routers.find(r => r.id === routerId)?.nombre ?? null, desde: fila.created_at, hasta: null, movido_por: usuarioDe(solicitud), movido_por_nombre: nombreUsuario(solicitud), motivo: 'Alta de la antena', movimiento_id: null })
         registrarAccion(solicitud, 'antenas.crear', { tipo: 'punto_acceso', id }, { ...cuerpo })
         return { status: 201, cuerpo: vistaAntena(fila) }
     }),

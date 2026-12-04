@@ -153,6 +153,7 @@ const textoPrueba = computed(() => {
 })
 
 /* Qué traer. */
+const desde = ref('')
 const redes = ref<'argos' | 'inferir'>('argos')
 const archivoVolcado = ref<File | null>(null)
 const archivoSaldos = ref<File | null>(null)
@@ -208,6 +209,7 @@ function pedido(enSeco: boolean): PedidoCorrida {
     return {
         origen: origen.value,
         en_seco: enSeco,
+        desde: origen.value === 'wisphub' && desde.value ? desde.value : null,
         inferir_redes: origen.value === 'wisphub' && redes.value === 'inferir' ? 24 : null,
         aceptar_claves_nuevas: !enSeco && aceptarClaves.value,
         volcado_id: origen.value === 'wisphub' ? null : volcado.value?.id ?? null,
@@ -621,12 +623,12 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
                             <div class="grid gap-4 border-t border-(--ax-borde) pt-4 sm:grid-cols-2">
                                 <UFormField
                                     label="Traer facturas desde"
-                                    help="De fábrica: la instalación más antigua. Se leen por meses. Elegir otra fecha llega cuando la API la acepte."
+                                    help="De fábrica (vacío): la instalación más antigua. Se leen por meses."
                                 >
                                     <UInput
-                                        model-value="La instalación más antigua"
+                                        v-model="desde"
+                                        type="date"
                                         icon="i-lucide-calendar"
-                                        disabled
                                         class="w-full"
                                         data-prueba="wisphub-desde"
                                     />

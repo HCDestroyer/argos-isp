@@ -164,7 +164,7 @@ async function enviar(evento: FormSubmitEvent<EntradaWifiEquipo>) {
                     color="warning"
                     variant="subtle"
                     icon="i-lucide-clock"
-                    title="Ya se hicieron 5 cambios en la última hora."
+                    title="Sin cupo de cambios de Wi-Fi."
                     :description="limite"
                     data-prueba="wifi-429"
                 />

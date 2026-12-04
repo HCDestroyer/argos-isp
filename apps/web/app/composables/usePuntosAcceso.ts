@@ -10,6 +10,7 @@ export type DatosAntena = Schema<'DatosAntena'>
 export type TipoAntena = DatosAntena['tipo_antena']
 export type MovimientoPuntoAcceso = Schema<'MovimientoPuntoAcceso'>
 export type TramoRouterPunto = Schema<'TramoRouterPunto'>
+export type DestinosPuntoAcceso = Schema<'DestinosPuntoAcceso'>
 export type MovimientoPuntoAccesoResumen = Schema<'MovimientoPuntoAccesoResumen'>
 export type EstadoMovimientoPunto = MovimientoPuntoAccesoResumen['estado']
 export type FiltrosPuntosAcceso = Omit<NonNullable<paths['/api/v1/puntos-acceso']['get']['parameters']['query']>, 'cursor'>
@@ -37,6 +38,11 @@ export function usePuntosAcceso() {
     /** `GET /puntos-acceso/:id/movimientos` (`red_acceso.ver`): los movimientos del punto, el más reciente primero. */
     function movimientos(id: number, estado?: EstadoMovimientoPunto, cursor?: string): Promise<Resultado<Pagina<MovimientoPuntoAccesoResumen>>> {
         return resolver(api.GET('/api/v1/puntos-acceso/{id}/movimientos', { params: { path: { id }, query: { limit: 50, ...(estado ? { estado } : {}), ...(cursor ? { cursor } : {}) } } }))
+    }
+
+    /** `GET /puntos-acceso/:id/destinos` (`red_acceso.ver`): routers posibles con su contacto y sus IP libres. */
+    function destinos(id: number): Promise<Resultado<DestinosPuntoAcceso>> {
+        return resolver(api.GET('/api/v1/puntos-acceso/{id}/destinos', { params: { path: { id } } }))
     }
 
     /** `POST /antenas` (`antenas.crear`): 409 `punto_duplicado` en el nombre, `red_de_otro_punto` en el rango. */
@@ -81,7 +87,7 @@ export function usePuntosAcceso() {
         return resolver(api.POST('/api/v1/puntos-acceso/movimientos/{id}/reintentar', { params: { path: { id } } }))
     }
 
-    return { listar, ver, historial, movimientos, crearAntena, editarAntena, desactivarAntena, activarAntena, eliminarAntena, moverRouter, movimiento, reintentarMovimiento }
+    return { listar, ver, historial, movimientos, destinos, crearAntena, editarAntena, desactivarAntena, activarAntena, eliminarAntena, moverRouter, movimiento, reintentarMovimiento }
 }
 
 /**

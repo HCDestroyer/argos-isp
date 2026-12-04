@@ -256,8 +256,7 @@ export const rutasEquiposTr069: RutasFixture = {
         const hora = Date.now() - 3_600_000
         const recientes = (cambiosWifi[servicio.id] ?? []).filter(t => t > hora)
         if (recientes.length >= 5) {
-            const otra = new Date((recientes[0] ?? Date.now()) + 3_600_000)
-            return problemaTipado(429, 'demasiados_cambios_wifi', 'Demasiados cambios', `Es el límite de SmartOLT por ONU. Se puede otra vez a las ${otra.toLocaleTimeString('es-GT', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Guatemala' })}.`)
+            return problemaTipado(429, 'demasiados_cambios_wifi', 'Demasiados cambios', 'SmartOLT no acepta más cambios de Wi-Fi en esta ONU por ahora')
         }
         cambiosWifi[servicio.id] = [...recientes, Date.now()]
         registrarAccion(solicitud, 'servicios.cambiar_wifi_equipo', { tipo: 'servicio', id: servicio.id }, { banda: cuerpo.banda, ssid, clave: '***' })

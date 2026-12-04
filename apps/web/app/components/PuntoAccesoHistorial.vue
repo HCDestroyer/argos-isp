@@ -77,7 +77,7 @@ function periodo(tramo: TramoRouterPunto): string {
                     </div>
                     <span class="text-sm">{{ periodo(tramo) }}</span>
                     <span class="text-xs text-muted">
-                        {{ tramo.motivo ? `«${tramo.motivo}»` : 'Sin motivo' }}
+                        {{ [tramo.movido_por_nombre, tramo.motivo ? `«${tramo.motivo}»` : 'Sin motivo'].filter(Boolean).join(' · ') }}
                         <template v-if="tramo.movimiento_id && puede('red_acceso.ver')"> · <ULink
                             :to="`/red/acceso/movimientos/${tramo.movimiento_id}`"
                             class="text-primary"

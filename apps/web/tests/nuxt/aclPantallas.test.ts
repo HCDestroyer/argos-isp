@@ -199,7 +199,7 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'CajaNuevaSlideover.vue': { permisos: ['cajas.crear'], desde: ['pages/caja/efectivo.vue'] },
     // Antenas y puntos de acceso (tableros Pend1203*, PM 3 dic 2026): la lista monta cada panel solo con el permiso de su acción.
     'AntenaSlideover.vue': { permisos: ['antenas.crear', 'antenas.editar'], desde: ['pages/red/acceso/index.vue'] },
-    'PuntoMoverSlideover.vue': { permisos: ['puntos_acceso.mover_router'], desde: ['pages/red/acceso/index.vue'] },
+    'PuntoMoverSlideover.vue': { permisos: ['puntos_acceso.mover_router', 'red_acceso.ver'], desde: ['pages/red/acceso/index.vue'] },
     // Tarjeta «Equipo» (tableros Pend1203Equipo*): la pestaña Equipo solo con `servicios.ver_equipo`; cada ventana con el
     // permiso de su acción. Los equipos conectados leen con el mismo `servicios.ver_equipo` de la tarjeta.
     'ServicioEquipoTarjeta.vue': { permisos: ['servicios.ver_equipo'], desde: ['pages/servicios/[id]/index.vue'] },

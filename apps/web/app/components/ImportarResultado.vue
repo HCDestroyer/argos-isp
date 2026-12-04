@@ -35,6 +35,7 @@ const columnas: TableColumn<FilaNueva>[] = [
     { accessorKey: 'user_ppp', header: 'Usuario PPPoE', meta: { class: { td: 'font-mono text-sm' } } },
     { accessorKey: 'router_origen', header: 'Router' },
     { accessorKey: 'motivo', header: 'Por qué', meta: { class: { td: 'text-sm text-muted whitespace-normal' } } },
+    { id: 'entrega', header: 'Cómo llega al equipo' },
     { id: 'ver', header: '' },
 ]
 </script>
@@ -124,14 +125,22 @@ const columnas: TableColumn<FilaNueva>[] = [
                     :ui="{ th: 'px-4 py-2', td: 'px-4 py-2.5' }"
                     data-prueba="claves-nuevas"
                 >
+                    <template #entrega-cell="{ row }">
+                        <UBadge
+                            :label="row.original.entrega === 'acs' ? 'Por el ACS' : 'Visita'"
+                            :icon="row.original.entrega === 'acs' ? 'i-lucide-server' : 'i-lucide-user'"
+                            :color="row.original.entrega === 'acs' ? 'info' : 'warning'"
+                            variant="soft"
+                        />
+                    </template>
                     <template #ver-cell="{ row }">
                         <UButton
-                            v-if="puede('servicios.ver')"
+                            v-if="row.original.servicio_id && puede('servicios.ver')"
                             label="Ver servicio"
                             variant="link"
                             size="sm"
                             class="p-0"
-                            :to="`/servicios?q=${encodeURIComponent(row.original.user_ppp)}`"
+                            :to="`/servicios/${row.original.servicio_id}`"
                         />
                     </template>
                     <template #empty>

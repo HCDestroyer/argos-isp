@@ -13,11 +13,8 @@ export type SistemaConexion = ConexionOrigen['sistema']
 export type CorridaImportacion = Schema<'CorridaImportacion'>
 export type ResultadoImportacion = Schema<'ResultadoImportacion'>
 export type ArchivoImportacion = Schema<'ArchivoImportacion'>
-/**
- * El pedido de una corrida, sin `desde`: el contrato lo publica como `null` (sin fecha); hasta que A6
- * lo tipe como fecha, la importación trae las facturas desde la instalación más antigua.
- */
-export type PedidoCorrida = Omit<paths['/api/v1/importacion/corridas']['post']['requestBody']['content']['application/json'], 'desde'>
+/** El pedido de una corrida; `desde` (AAAA-MM-DD, WispHub) en null = desde la instalación más antigua. */
+export type PedidoCorrida = paths['/api/v1/importacion/corridas']['post']['requestBody']['content']['application/json']
 export type CorridaEncolada = Schema<'CorridaEncolada'>
 
 export function useImportacion() {
