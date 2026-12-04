@@ -207,8 +207,8 @@ export interface FilaCorrida {
     estado: EstadoCorrida
     fase: string | null
     fase_detalle: string | null
-    hechos: number | null
-    total: number | null
+    fase_hechos: number | null
+    fase_total: number | null
     avance_en: Date | string | null
     reporte: ReporteImportacion | null
     error_codigo: string | null
@@ -226,6 +226,11 @@ export async function leerCorrida(
     cliente: QueryClientContract = db.connection(),
 ): Promise<FilaCorrida | null> {
     return ((await cliente.from(TABLA_CORRIDAS).where('id', id).first()) ?? null) as FilaCorrida | null
+}
+
+/** Entero de una columna `bigint`/`integer` (Postgres los devuelve como texto) o null. */
+export function aEntero(v: number | string | null | undefined): number | null {
+    return v === null || v === undefined ? null : Number.parseInt(String(v), 10)
 }
 
 const iso = (v: Date | string | null) => (v === null ? null : new Date(v).toISOString())
@@ -312,8 +317,10 @@ export interface VistaCorrida {
     estado: EstadoCorrida
     fase: string | null
     fase_detalle: string | null
-    hechos: number | null
-    total: number | null
+    /** hechos de la fase en curso */
+    fase_hechos: number | null
+    /** cuántos trae la fase en curso; null = no se sabe (barra indeterminada) */
+    fase_total: number | null
     avance_en: string | null
     error: { codigo: string; mensaje: string } | null
     creada_por: number | null
@@ -356,14 +363,14 @@ export function vistaCorrida(
         desde: fecha(f.desde),
         inferir_redes: f.inferir_redes === null ? null : Number(f.inferir_redes),
         aceptar_claves_nuevas: f.aceptar_claves_nuevas,
-        volcado: f.volcado_id === null ? null : (archivos.get(Number(f.volcado_id)) ?? null),
+        volcado: f.volcado_id === null ? null : (archivos.get(aEntero(f.volcado_id)!) ?? null),
         saldos_a_favor:
-            f.saldos_a_favor_id === null ? null : (archivos.get(Number(f.saldos_a_favor_id)) ?? null),
+            f.saldos_a_favor_id === null ? null : (archivos.get(aEntero(f.saldos_a_favor_id)!) ?? null),
         estado: f.estado,
         fase: f.fase,
         fase_detalle: f.fase_detalle,
-        hechos: f.hechos === null ? null : Number(f.hechos),
-        total: f.total === null ? null : Number(f.total),
+        fase_hechos: aEntero(f.fase_hechos),
+        fase_total: aEntero(f.fase_total),
         avance_en: iso(f.avance_en),
         error:
             f.estado === 'fallida'
@@ -414,14 +421,18 @@ export async function listarCorridas(
 
 /**
  * Avance de una corrida (telemetría para la isla del panel, no una acción de nadie; CLAUDE.md §9):
- * escribe `fase`, `fase_detalle`, `hechos` y `total` como mucho una vez por `cadaMs` o al cambiar de
+ * escribe `fase`, `fase_detalle`, `fase_hechos` y `fase_total` como mucho una vez por `cadaMs` o al cambiar de
  * fase, fuera de la transacción de la importación (que no se ve hasta terminar).
  */
 export class AvanceCorrida {
     #ultimo = 0
     #fase: string | null = null
-    #pendiente: { fase: string; detalle: string | null; hechos: number | null; total: number | null } | null =
-        null
+    #pendiente: {
+        fase: string
+        detalle: string | null
+        hechos: number | null
+        cuantos: number | null
+    } | null = null
     #cadena: Promise<void> = Promise.resolve()
 
     constructor(
@@ -429,9 +440,9 @@ export class AvanceCorrida {
         readonly cadaMs = 1000,
     ) {}
 
-    avanzar(fase: string, hechos: number | null, total: number | null, detalle: string | null = null) {
-        this.#pendiente = { fase, detalle, hechos, total }
-        observadorAvance?.({ id: this.id, fase, hechos, total, detalle })
+    avanzar(fase: string, hechos: number | null, cuantos: number | null, detalle: string | null = null) {
+        this.#pendiente = { fase, detalle, hechos, cuantos }
+        observadorAvance?.({ id: this.id, fase, hechos, cuantos, detalle })
         const ahora = Date.now()
         if (fase === this.#fase && ahora - this.#ultimo < this.cadaMs) return
         this.#fase = fase
@@ -448,8 +459,8 @@ export class AvanceCorrida {
                 await db.from(TABLA_CORRIDAS).where('id', this.id).where('estado', 'corriendo').update({
                     fase: p.fase,
                     fase_detalle: p.detalle,
-                    hechos: p.hechos,
-                    total: p.total,
+                    fase_hechos: p.hechos,
+                    fase_total: p.cuantos,
                     avance_en: new Date(),
                 })
             })
@@ -468,7 +479,7 @@ let observadorAvance:
           id: number
           fase: string
           hechos: number | null
-          total: number | null
+          cuantos: number | null
           detalle: string | null
       }) => void)
     | null = null

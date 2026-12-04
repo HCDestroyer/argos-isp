@@ -17,7 +17,7 @@ import { estado, usuarioConRoles } from '#tests/ayudas'
 /**
  * Importar desde el panel (`contratos/importar-otros.md` §7; tableros `Pend1203Importar*`, PM 3 dic
  * 2026): subir el volcado o el CSV al almacenamiento compartido, pedir la corrida (en seco o real),
- * seguir su fase con hechos y total, y leer el resultado (claves por router, claves nuevas, mismo DPI o
+ * seguir su fase con `fase_hechos` y `fase_total`, y leer el resultado (claves por router, claves nuevas, mismo DPI o
  * NIT y errores del CSV). La corrida la corre el job (aquí `procesarCorrida`, como el worker).
  */
 
@@ -117,7 +117,7 @@ test.group('importacion · corridas desde el panel', (group) => {
         const enCola = await estado(ver(client, id), 200)
         assert.deepInclude(enCola.body(), { estado: 'en_cola', fase: null, resultado: null, reporte: null })
 
-        const avances: Array<{ fase: string; hechos: number | null; total: number | null }> = []
+        const avances: Array<{ fase: string; hechos: number | null; cuantos: number | null }> = []
         observarAvance((a) => {
             if (a.id === id) avances.push(a)
         })
@@ -132,8 +132,8 @@ test.group('importacion · corridas desde el panel', (group) => {
         assert.isBelow(fases.indexOf('leyendo'), fases.indexOf('servicios'))
         const servicios = avances.filter((a) => a.fase === 'servicios')
         assert.equal(servicios[0]!.hechos, 0)
-        assert.equal(servicios.at(-1)!.hechos, servicios.at(-1)!.total)
-        assert.isAbove(servicios.at(-1)!.total!, 0)
+        assert.equal(servicios.at(-1)!.hechos, servicios.at(-1)!.cuantos)
+        assert.isAbove(servicios.at(-1)!.cuantos!, 0)
 
         const v = await cuerpoDe(ver(client, id), 200)
         assert.equal(v.estado, 'terminada')

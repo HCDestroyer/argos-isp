@@ -11,6 +11,7 @@ import { leerSaldosAFavor } from '#importacion/origenes/wisphub'
 import { ErrorWisphub } from '#importacion/origenes/wisphub_api'
 import { clienteDeConexion, leerConexion } from '#importacion/conexiones'
 import {
+    aEntero,
     AvanceCorrida,
     existeEnAlmacenamiento,
     leerArchivo,
@@ -138,7 +139,7 @@ async function leerFuenteCorrida(c: FilaCorrida, avance: AvanceCorrida) {
     }
     let saldosAFavor
     if (c.saldos_a_favor_id !== null) {
-        const archivo = await leerArchivo(Number(c.saldos_a_favor_id))
+        const archivo = await leerArchivo(aEntero(c.saldos_a_favor_id)!)
         if (!archivo) throw Object.assign(new Error('El CSV de saldos ya no existe'), { code: 'ENOENT' })
         saldosAFavor = leerSaldosAFavor(await leerDelAlmacenamiento(archivo.ruta))
     }
@@ -198,7 +199,7 @@ export async function procesarCorrida(
                 fuente: nombre,
                 aceptarClavesNuevas: c.aceptar_claves_nuevas,
                 empresa: Number(c.empresa_id),
-                alAvanzar: (fase, hechos, total) => avance.avanzar(fase, hechos, total),
+                alAvanzar: (fase, hechos, cuantos) => avance.avanzar(fase, hechos, cuantos),
                 contexto: contextoCorrida(c, 'importar'),
                 trx: opciones.trx,
             })
@@ -263,7 +264,7 @@ export async function iniciarWorkerImportacion(opciones: { cadaMs?: number } = {
     const q = colaImportacion()
     await q.upsertJobScheduler(
         'pendientes',
-        { every: opciones.cadaMs ?? Number(process.env.IMPORTACION_PENDIENTES_CADA_MS ?? 30_000) },
+        { every: opciones.cadaMs ?? env.get('IMPORTACION_PENDIENTES_CADA_MS') ?? 30_000 },
         {
             name: 'pendientes',
             data: {},

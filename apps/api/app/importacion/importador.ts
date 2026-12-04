@@ -124,7 +124,7 @@ export interface OpcionesImportacion {
      * `pagos`, `saldos`, `promesas`, `cuadre`) con lo hecho y el total del origen (null si no se sabe).
      * Solo informa: nunca cambia lo que se importa.
      */
-    alAvanzar?: (fase: string, hechos: number | null, total: number | null) => void
+    alAvanzar?: (fase: string, hechos: number | null, cuantos: number | null) => void
     /** quién corre la importación (el panel: la persona y canal `worker`); por defecto el sistema por consola */
     contexto?: Pick<ContextoAccion, 'actor' | 'canal'>
 }
@@ -566,11 +566,11 @@ class Importador {
     }
 
     /** Fase en curso para `alAvanzar` y lo ya hecho de ella (ids del origen, sin repetir). */
-    #faseActual: { nombre: string; total: number | null; hechos: Set<string> } | null = null
+    #faseActual: { nombre: string; cuantos: number | null; hechos: Set<string> } | null = null
 
-    #fase(nombre: string, total: number | null) {
-        this.#faseActual = { nombre, total, hechos: new Set() }
-        this.opciones.alAvanzar?.(nombre, total === null ? null : 0, total)
+    #fase(nombre: string, cuantos: number | null) {
+        this.#faseActual = { nombre, cuantos, hechos: new Set() }
+        this.opciones.alAvanzar?.(nombre, cuantos === null ? null : 0, cuantos)
     }
 
     /** Anota el resultado de una entidad canónica (para el archivo del origen y el cuadre por tabla). */
@@ -579,8 +579,8 @@ class Importador {
         const fase = this.#faseActual
         if (fase && fase.nombre === entidad && this.opciones.alAvanzar && !fase.hechos.has(id)) {
             fase.hechos.add(id)
-            const hechos = fase.total === null ? fase.hechos.size : Math.min(fase.hechos.size, fase.total)
-            this.opciones.alAvanzar(fase.nombre, hechos, fase.total)
+            const hechos = fase.cuantos === null ? fase.hechos.size : Math.min(fase.hechos.size, fase.cuantos)
+            this.opciones.alAvanzar(fase.nombre, hechos, fase.cuantos)
         }
     }
 
