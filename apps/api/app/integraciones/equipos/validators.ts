@@ -180,6 +180,19 @@ export const crearInstanciaSmartOltValidator = vine.compile(
             .meta({ description: 'Empresa dueña (sin `compartida`); por defecto la activa' }),
         activo: vine.boolean().optional(),
         nota: vine.string().trim().maxLength(1000).nullable().optional(),
+        tr069_perfil: vine.string().trim().maxLength(100).nullable().optional().meta({
+            description:
+                'Perfil TR-069 de la cuenta (nombre en SmartOLT, ligado a la OLT): Argos llama a `enable_tr069` con él al aprovisionar una ONT',
+        }),
+        tr069_interfaz: vine
+            .enum(['wan', 'mgmt', 'dhcp'] as const)
+            .nullable()
+            .optional()
+            .meta({ description: 'Interfaz de la sesión TR-069 (`enable_tr069`); null = la de la OLT' }),
+        pppoe_por_tr069: vine.boolean().optional().meta({
+            description:
+                'Poner usuario y clave PPPoE en la ONU por el TR-069 de SmartOLT al aprovisionar (empresas sin ACS)',
+        }),
         tr069: vine.boolean().optional().meta({
             description:
                 'La cuenta usa el servidor TR-069 integrado de SmartOLT: Argos lee el Wi-Fi y el diagnóstico de sus ONU por SmartOLT (contrato equipos-olt-acs §10)',
@@ -200,6 +213,19 @@ export const editarInstanciaSmartOltValidator = vine.compile(
             .meta({ description: 'Omitido: se conserva. Nunca vuelve' }),
         activo: vine.boolean().optional(),
         nota: vine.string().trim().maxLength(1000).nullable().optional(),
+        tr069_perfil: vine.string().trim().maxLength(100).nullable().optional().meta({
+            description:
+                'Perfil TR-069 de la cuenta (nombre en SmartOLT, ligado a la OLT): Argos llama a `enable_tr069` con él al aprovisionar una ONT',
+        }),
+        tr069_interfaz: vine
+            .enum(['wan', 'mgmt', 'dhcp'] as const)
+            .nullable()
+            .optional()
+            .meta({ description: 'Interfaz de la sesión TR-069 (`enable_tr069`); null = la de la OLT' }),
+        pppoe_por_tr069: vine.boolean().optional().meta({
+            description:
+                'Poner usuario y clave PPPoE en la ONU por el TR-069 de SmartOLT al aprovisionar (empresas sin ACS)',
+        }),
         tr069: vine.boolean().optional().meta({
             description:
                 'La cuenta usa el servidor TR-069 integrado de SmartOLT: Argos lee el Wi-Fi y el diagnóstico de sus ONU por SmartOLT (contrato equipos-olt-acs §10)',
@@ -354,5 +380,36 @@ export const restaurarEquipoValidator = vine.compile(
         confirmar: vine
             .boolean()
             .meta({ description: '`true`: restaurar de fábrica borra la configuración de la ONU' }),
+    }),
+)
+
+/** `POST /servicios/:id/equipo/clave-web` (solo personal; la clave nunca vuelve ni se audita). */
+export const claveWebEquipoValidator = vine.compile(
+    vine.object({
+        usuario: vine.string().trim().maxLength(50).nullable().optional().meta({
+            description: 'Usuario de la página web de la ONU: 5 a 16 letras o dígitos (regla de SmartOLT)',
+        }),
+        clave: vine.string().maxLength(50).nullable().optional().meta({
+            description:
+                'Clave de la página web de la ONU: 8 a 16 letras o dígitos. Nunca vuelve ni se audita',
+        }),
+    }),
+)
+
+/** `GET /integraciones/smartolt/equipos` (§10.10). */
+export const listarEquiposOnuValidator = vine.compile(
+    vine.object({
+        ...reglasPaginacion,
+        modelo: vine
+            .string()
+            .trim()
+            .maxLength(100)
+            .optional()
+            .meta({ description: 'Modelo (tipo de ONU), contiene' }),
+        generica: vine
+            .boolean()
+            .optional()
+            .meta({ description: 'Solo genéricas (`true`) o solo no genéricas (`false`)' }),
+        sin_catv: vine.boolean().optional().meta({ description: 'Solo ONU de un modelo conocido sin CATV' }),
     }),
 )

@@ -22,6 +22,7 @@ import {
 } from '#integraciones/equipos/capacidades'
 import { leerFilaIris } from '#integraciones/iris/configuracion'
 import { resolverFuente, type FuenteEquipo } from '#integraciones/equipos/tr069'
+import { capacidadesDelServicio, type CapacidadesOnu } from '#integraciones/equipos/tipos_onu'
 
 /**
  * Equipos del cliente (contrato Iris 0.9.0 §12, bloque E: A32, A33 y A35) con SmartOLT (ONU de
@@ -256,6 +257,8 @@ export interface EquipoGestionado {
     /** instancia de SmartOLT donde está la ONU (§4.2); null en registros anteriores al lote 3 */
     smartolt_instancia_id: number | null
     acs_device_id: string | null
+    /** tipo de la ONU según SmartOLT (`onu_type_name`, §10.10); omitido = se conserva */
+    smartolt_onu_tipo?: string | null
 }
 
 /**
@@ -375,6 +378,7 @@ export async function descubrirEquipo(
             smartolt_external_id: externo,
             smartolt_instancia_id: instanciaId,
             acs_device_id: acs?.id ?? null,
+            ...(externo && modelo ? { smartolt_onu_tipo: modelo } : {}),
         }
         await guardarEquipoGestionado(cliente, equipo)
         return equipo
@@ -550,6 +554,11 @@ export interface VistaGestionEquipo {
         olt_smartolt: { id: number; smartolt_olt_id: string; nombre: string | null } | null
         /** identificador del puerto PON del servicio en la red de acceso de Argos */
         puerto_pon: string | null
+        /**
+         * enlace a la ONU en la web de su cuenta de SmartOLT (`<subdominio>/onu/details/<id externo>`; PM,
+         * 3 dic 2026): para lo que solo está en la web (firmware, prueba de velocidad). Nunca el token
+         */
+        enlace_onu: string | null
         perfil: { authorization_preset_id: number; pon_type: 'gpon' | 'epon' } | null
     }
     acs: { configurado: boolean; activo: boolean; operativo: boolean; pppoe_por_acs: boolean }
@@ -560,6 +569,12 @@ export interface VistaGestionEquipo {
         modelo: string | null
         onu_external_id: string | null
         en_acs: boolean
+        /**
+         * Lo que puede el modelo de la ONU según el catálogo de su cuenta de SmartOLT (§10.10): `generica`,
+         * `catv`, `wifi`, `tr069`, `pppoe`, `voip` y puertos. `conocido: false` y todo null si el tipo no
+         * está en el catálogo (Argos no bloquea nada)
+         */
+        capacidades: CapacidadesOnu
     } | null
     /**
      * De qué fuente sale el Wi-Fi y el diagnóstico de este equipo (§10.2): `smartolt_tr069` (ONU con el
@@ -632,6 +647,10 @@ export async function gestionEquipoServicio(servicioId: number): Promise<VistaGe
     const acs = await acsDeEmpresa(empresaId)
     const equipo = await equipoGestionado(servicioId, empresaId)
     const resolucion = await resolverFuente(servicioId, empresaId, { leer: false })
+    const filaDelEquipo =
+        equipo?.smartolt_external_id && resolucion.instancia
+            ? await leerFilaInstancia(resolucion.instancia.id)
+            : null
     const lectura = (await db
         .from('integraciones.equipos_servicio')
         .where('servicio_id', servicioId)
@@ -663,6 +682,10 @@ export async function gestionEquipoServicio(servicioId: number): Promise<VistaGe
                   }
                 : null,
             puerto_pon: puerto?.identificador ?? null,
+            enlace_onu:
+                filaDelEquipo && equipo?.smartolt_external_id
+                    ? smartolt.enlaceOnu(filaDelEquipo, equipo.smartolt_external_id)
+                    : null,
             perfil: perfil
                 ? { authorization_preset_id: perfil.authorization_preset_id, pon_type: perfil.pon_type }
                 : null,
@@ -681,6 +704,7 @@ export async function gestionEquipoServicio(servicioId: number): Promise<VistaGe
                   modelo: equipo.modelo,
                   onu_external_id: equipo.smartolt_external_id,
                   en_acs: equipo.acs_device_id !== null,
+                  capacidades: await capacidadesDelServicio(servicioId),
               }
             : null,
         fuente: resolucion.fuente,

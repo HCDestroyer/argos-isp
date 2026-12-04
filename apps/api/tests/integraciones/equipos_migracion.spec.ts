@@ -8,6 +8,8 @@ import { prepararEmpresas } from '#tests/contabilidad/ayudas_contabilidad'
 import { limpiarEquipos } from '#tests/integraciones/equipos_simulado'
 import MigracionSeparar from '#database/migrations/1795636688259_separar_smartolt_acs'
 import MigracionTraer from '#database/migrations/1796084957552_create_smartolt_traer_configuracions_table'
+import MigracionTr069 from '#database/migrations/1796276864115_alter_smartolt_tr069'
+import MigracionTr069Auto from '#database/migrations/1796313756809_alter_smartolt_tr069_auto'
 
 /**
  * Migración `separar_smartolt_acs` (`contratos/equipos-olt-acs.md` §3.7, lote 1, casos 1 a 7): se
@@ -18,6 +20,9 @@ import MigracionTraer from '#database/migrations/1796084957552_create_smartolt_t
 const NOMBRE = '1795636688259_separar_smartolt_acs'
 /** posterior y con llaves a `smartolt_instancias`: se baja antes y se sube después */
 const NOMBRE_TRAER = '1796084957552_create_smartolt_traer_configuracions_table'
+/** posteriores y con columnas o llaves en `smartolt_instancias` (TR-069 y tipos de ONU, §10) */
+const NOMBRE_TR069 = '1796276864115_alter_smartolt_tr069'
+const NOMBRE_TR069_AUTO = '1796313756809_alter_smartolt_tr069_auto'
 const TOKEN = 'token-smartolt-migracion-1'
 const CLAVE = 'clave-acs-migracion-1'
 
@@ -27,11 +32,15 @@ async function enMigracionRevertida(
 ) {
     const trx = await db.transaction()
     try {
+        await new MigracionTr069Auto(trx, NOMBRE_TR069_AUTO, false).execDown()
+        await new MigracionTr069(trx, NOMBRE_TR069, false).execDown()
         await new MigracionTraer(trx, NOMBRE_TRAER, false).execDown()
         await new MigracionSeparar(trx, NOMBRE, false).execDown()
         await preparar(trx)
         await new MigracionSeparar(trx, NOMBRE, false).execUp()
         await new MigracionTraer(trx, NOMBRE_TRAER, false).execUp()
+        await new MigracionTr069(trx, NOMBRE_TR069, false).execUp()
+        await new MigracionTr069Auto(trx, NOMBRE_TR069_AUTO, false).execUp()
         await revisar(trx)
     } finally {
         await trx.rollback()

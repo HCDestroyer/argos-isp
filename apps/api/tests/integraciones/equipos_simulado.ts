@@ -35,6 +35,23 @@ export class Simulado {
     #servidor: Server | null = null
     url = ''
 
+    constructor() {
+        this.#porDefecto()
+    }
+
+    /**
+     * Rutas que SmartOLT siempre tiene y que Argos llama de paso: `get_onu_types` al probar una cuenta
+     * (§10.10) responde un catálogo vacío. Sin esto cada «Probar» de las pruebas dejaba un 404 en
+     * `audit.red` (`ok = false`), que el registro del sistema lista como error y alarga su paginación.
+     * Una prueba que la necesite distinta la registra encima.
+     */
+    #porDefecto() {
+        this.rutas.set('GET /api/system/get_onu_types', () => ({
+            status: 200,
+            cuerpo: { status: true, response: [] },
+        }))
+    }
+
     /** Con `tls` escucha por HTTPS (como el proxy del NBI de GenieACS en su servidor). */
     async iniciar(opciones: { tls?: { key: string; cert: string } } = {}): Promise<this> {
         const atender = (req: IncomingMessage, res: ServerResponse) => void this.#atender(req, res)
@@ -57,6 +74,7 @@ export class Simulado {
     limpiar() {
         this.peticiones.length = 0
         this.rutas.clear()
+        this.#porDefecto()
     }
 
     async detener() {
