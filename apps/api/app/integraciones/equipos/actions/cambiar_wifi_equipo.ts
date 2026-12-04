@@ -16,6 +16,7 @@ import {
     type FuenteEquipo,
 } from '#integraciones/equipos/tr069'
 import { ReglaNegocio } from '#shared/errores'
+import { capacidadesDelServicio, exigirCapacidadOnu } from '#integraciones/equipos/tipos_onu'
 
 export interface EntradaCambiarWifiEquipo {
     servicio_id: number
@@ -72,6 +73,8 @@ export default class CambiarWifiEquipo extends DomainAction<
                 if (r.estado_tr069 !== 'activo') {
                     throw new EquipoFueraDeLinea('La ONU todavía no se conectó al TR-069 de SmartOLT')
                 }
+                // §10.10: el modelo de la ONU dice si tiene Wi-Fi (genérica o sin SSID: 422, sin llamar)
+                exigirCapacidadOnu(await capacidadesDelServicio(input.servicio_id, t.trx), 'wifi')
                 const v = smartolt.wifiValidoSmartOlt({ ssid: input.ssid, clave: input.clave })
                 if (!v.ssid || !v.clave) {
                     throw new WifiInvalido([

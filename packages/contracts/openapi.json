@@ -42453,6 +42453,137 @@
         "x-implementado": true
       }
     },
+    "/api/v1/integraciones/smartolt/equipos": {
+      "get": {
+        "operationId": "smartoltEquipos",
+        "summary": "ONU gestionadas de la empresa con su modelo y lo que puede cada una (filtros: modelo, genérica, sin CATV)",
+        "description": "Solo lee Argos. `capacidades` sale del catálogo de tipos de su cuenta (§10.10); un modelo desconocido trae `conocido: false` y todo null. Paginación por cursor (`servicio_id` descendente).",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "modelo",
+            "in": "query",
+            "required": false,
+            "description": "Modelo (tipo de ONU), contiene",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "generica",
+            "in": "query",
+            "required": false,
+            "description": "Solo genéricas (`true`) o solo no genéricas (`false`)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sin_catv",
+            "in": "query",
+            "required": false,
+            "description": "Solo ONU de un modelo conocido sin CATV",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de equipos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EquipoOnu"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.ver_equipo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.ver_equipo",
+        "x-implementado": true
+      }
+    },
     "/api/v1/integraciones/smartolt/instancias": {
       "get": {
         "operationId": "smartoltInstanciasListar",
@@ -42613,6 +42744,34 @@
                       "null"
                     ],
                     "maxLength": 1000
+                  },
+                  "tr069_perfil": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100,
+                    "description": "Perfil TR-069 de la cuenta (nombre en SmartOLT, ligado a la OLT): Argos llama a `enable_tr069` con él al aprovisionar una ONT"
+                  },
+                  "tr069_interfaz": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "wan",
+                          "mgmt",
+                          "dhcp"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Interfaz de la sesión TR-069 (`enable_tr069`); null = la de la OLT"
+                  },
+                  "pppoe_por_tr069": {
+                    "description": "Poner usuario y clave PPPoE en la ONU por el TR-069 de SmartOLT al aprovisionar (empresas sin ACS)",
+                    "type": "boolean"
                   },
                   "tr069": {
                     "description": "La cuenta usa el servidor TR-069 integrado de SmartOLT: Argos lee el Wi-Fi y el diagnóstico de sus ONU por SmartOLT (contrato equipos-olt-acs §10)",
@@ -42806,6 +42965,34 @@
                       "null"
                     ],
                     "maxLength": 1000
+                  },
+                  "tr069_perfil": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100,
+                    "description": "Perfil TR-069 de la cuenta (nombre en SmartOLT, ligado a la OLT): Argos llama a `enable_tr069` con él al aprovisionar una ONT"
+                  },
+                  "tr069_interfaz": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "wan",
+                          "mgmt",
+                          "dhcp"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Interfaz de la sesión TR-069 (`enable_tr069`); null = la de la OLT"
+                  },
+                  "pppoe_por_tr069": {
+                    "description": "Poner usuario y clave PPPoE en la ONU por el TR-069 de SmartOLT al aprovisionar (empresas sin ACS)",
+                    "type": "boolean"
                   },
                   "tr069": {
                     "description": "La cuenta usa el servidor TR-069 integrado de SmartOLT: Argos lee el Wi-Fi y el diagnóstico de sus ONU por SmartOLT (contrato equipos-olt-acs §10)",
@@ -43951,6 +44138,178 @@
           }
         },
         "x-permiso": "smartolt.probar_instancia",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/smartolt/instancias/{id}/tipos-onu": {
+      "get": {
+        "operationId": "smartoltTiposOnu",
+        "summary": "Tipos de ONU (modelos) de una cuenta de SmartOLT y lo que puede cada uno",
+        "description": "Lo guardado de `get_onu_types` (al probar la cuenta o con `…/tipos-onu/sincronizar`); no llama a SmartOLT. `generica`, `tr069` y `pppoe` los deduce Argos (contrato equipos-olt-acs §10.10).",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tipos de ONU",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TipoOnuSmartOlt"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/smartolt/instancias/{id}/tipos-onu/sincronizar": {
+      "post": {
+        "operationId": "smartoltTiposOnuSincronizar",
+        "summary": "Leer de SmartOLT los tipos de ONU de la cuenta (`get_onu_types`, una llamada)",
+        "description": "A pedido, en el presupuesto de la cuenta; nunca por sondeo. Lo mismo se hace al probar la cuenta. Errores de SmartOLT: `429 smartolt_limite`, `403 smartolt_acceso_negado`, `502 smartolt_no_responde`.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tipos leídos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "tipos",
+                    "data"
+                  ],
+                  "properties": {
+                    "tipos": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TipoOnuSmartOlt"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso smartolt.sincronizar_tipos_onu; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "smartolt.sincronizar_tipos_onu",
         "x-implementado": true
       }
     },
@@ -93991,6 +94350,7 @@
                         "servicios.agregar_adicional",
                         "servicios.aprobar_titular_empresa",
                         "servicios.aprovisionar",
+                        "servicios.cambiar_clave_web_equipo",
                         "servicios.cambiar_empresa",
                         "servicios.cambiar_equipo",
                         "servicios.cambiar_plan_pendiente",
@@ -94016,6 +94376,7 @@
                         "servicios.reenviar_bienvenida",
                         "servicios.reiniciar_equipo",
                         "servicios.reservar_ip",
+                        "servicios.resincronizar_equipo",
                         "servicios.restaurar_equipo",
                         "servicios.retirar",
                         "servicios.sincronizar_router",
@@ -94041,6 +94402,7 @@
                         "smartolt.editar_instancia",
                         "smartolt.eliminar_instancia",
                         "smartolt.probar_instancia",
+                        "smartolt.sincronizar_tipos_onu",
                         "smartolt.traer_configuracion",
                         "smartolt.ver",
                         "smartolt.vincular_olt",
@@ -94505,6 +94867,7 @@
                         "servicios.agregar_adicional",
                         "servicios.aprobar_titular_empresa",
                         "servicios.aprovisionar",
+                        "servicios.cambiar_clave_web_equipo",
                         "servicios.cambiar_empresa",
                         "servicios.cambiar_equipo",
                         "servicios.cambiar_plan_pendiente",
@@ -94530,6 +94893,7 @@
                         "servicios.reenviar_bienvenida",
                         "servicios.reiniciar_equipo",
                         "servicios.reservar_ip",
+                        "servicios.resincronizar_equipo",
                         "servicios.restaurar_equipo",
                         "servicios.retirar",
                         "servicios.sincronizar_router",
@@ -94555,6 +94919,7 @@
                         "smartolt.editar_instancia",
                         "smartolt.eliminar_instancia",
                         "smartolt.probar_instancia",
+                        "smartolt.sincronizar_tipos_onu",
                         "smartolt.traer_configuracion",
                         "smartolt.ver",
                         "smartolt.vincular_olt",
@@ -104741,6 +105106,148 @@
         "x-implementado": true
       }
     },
+    "/api/v1/servicios/{id}/equipo/clave-web": {
+      "post": {
+        "operationId": "serviciosClaveWebEquipo",
+        "summary": "Cambiar el usuario y la clave de la página web de la ONU (solo personal)",
+        "description": "`change_web_user_pass` de SmartOLT por su TR-069 (la ONU con TR-069 activo: si no, `409 equipo_sin_gestion` o `409 equipo_fuera_de_linea`). Usuario de 5 a 16 y clave de 8 a 16, solo letras y dígitos (`422`). Solo personal (admin y técnico); nunca el portal ni Iris (`403 solo_panel`). La clave nunca vuelve, no se guarda y se audita como `***`. Emite `equipo.accion_realizada`.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "usuario": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 50,
+                    "description": "Usuario de la página web de la ONU: 5 a 16 letras o dígitos (regla de SmartOLT)"
+                  },
+                  "clave": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 50,
+                    "description": "Clave de la página web de la ONU: 8 a 16 letras o dígitos. Nunca vuelve ni se audita"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Clave web cambiada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "cambiado"
+                  ],
+                  "properties": {
+                    "cambiado": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.cambiar_clave_web_equipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.cambiar_clave_web_equipo",
+        "x-implementado": true
+      }
+    },
     "/api/v1/servicios/{id}/equipo/gestion": {
       "get": {
         "operationId": "serviciosGestionEquipo",
@@ -104999,6 +105506,110 @@
           }
         },
         "x-permiso": "servicios.reiniciar_equipo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/{id}/equipo/resincronizar": {
+      "post": {
+        "operationId": "serviciosResincronizarEquipo",
+        "summary": "Volver a aplicar la configuración de SmartOLT en la ONU del servicio (resync)",
+        "description": "`POST /api/onu/resync_config` de SmartOLT (por la OLT). El panel lo ofrece cuando el diagnóstico trae `resync_fallido`. Solo ONU de una instancia operativa (`409 equipo_sin_gestion`). Emite `equipo.accion_realizada`. Solo el panel.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resincronización enviada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccionEquipo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.resincronizar_equipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.resincronizar_equipo",
         "x-implementado": true
       }
     },
@@ -112485,6 +113096,7 @@
                             "servicios.agregar_adicional",
                             "servicios.aprobar_titular_empresa",
                             "servicios.aprovisionar",
+                            "servicios.cambiar_clave_web_equipo",
                             "servicios.cambiar_empresa",
                             "servicios.cambiar_equipo",
                             "servicios.cambiar_plan_pendiente",
@@ -112510,6 +113122,7 @@
                             "servicios.reenviar_bienvenida",
                             "servicios.reiniciar_equipo",
                             "servicios.reservar_ip",
+                            "servicios.resincronizar_equipo",
                             "servicios.restaurar_equipo",
                             "servicios.retirar",
                             "servicios.sincronizar_router",
@@ -112535,6 +113148,7 @@
                             "smartolt.editar_instancia",
                             "smartolt.eliminar_instancia",
                             "smartolt.probar_instancia",
+                            "smartolt.sincronizar_tipos_onu",
                             "smartolt.traer_configuracion",
                             "smartolt.ver",
                             "smartolt.vincular_olt",
@@ -114744,7 +115358,8 @@
             "type": "string",
             "enum": [
               "reiniciar",
-              "restaurar"
+              "restaurar",
+              "resincronizar"
             ]
           },
           "encolada": {
@@ -122683,6 +123298,101 @@
               }
             },
             "description": "Solo con `resultado: vinculacion_requerida`"
+          }
+        }
+      },
+      "CapacidadesOnu": {
+        "type": "object",
+        "required": [
+          "conocido",
+          "modelo",
+          "generica",
+          "catv",
+          "wifi",
+          "tr069",
+          "pppoe",
+          "voip",
+          "puertos_ethernet",
+          "ssids_wifi",
+          "puertos_voip",
+          "capacidad"
+        ],
+        "properties": {
+          "conocido": {
+            "type": "boolean",
+            "description": "El modelo está en el catálogo de su cuenta de SmartOLT"
+          },
+          "modelo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tipo de ONU en SmartOLT (`onu_type_name`)"
+          },
+          "generica": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Tipo genérico (deducido del nombre: la API de SmartOLT no lo marca)"
+          },
+          "catv": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "wifi": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Tiene SSID y no es genérica"
+          },
+          "tr069": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Deducido: modelo con ruteo y no genérico"
+          },
+          "pppoe": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "WAN PPPoE en la ONU; deducido como `tr069`"
+          },
+          "voip": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "puertos_ethernet": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ssids_wifi": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "puertos_voip": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "capacidad": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`Bridging` o `Bridging/Routing`"
           }
         }
       },
@@ -136027,6 +136737,62 @@
           }
         }
       },
+      "EquipoOnu": {
+        "type": "object",
+        "required": [
+          "servicio_id",
+          "cliente_id",
+          "estado",
+          "onu_external_id",
+          "serie",
+          "instancia",
+          "capacidades"
+        ],
+        "properties": {
+          "servicio_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cliente_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "estado": {
+            "type": "string"
+          },
+          "onu_external_id": {
+            "type": "string"
+          },
+          "serie": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instancia": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": "string"
+              }
+            }
+          },
+          "capacidades": {
+            "$ref": "#/components/schemas/CapacidadesOnu"
+          }
+        }
+      },
       "EquipoServicio": {
         "type": "object",
         "required": [
@@ -140609,6 +141375,13 @@
                   "null"
                 ]
               },
+              "enlace_onu": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Enlace a la ONU en la web de su cuenta de SmartOLT (`…/onu/details/<id externo>`); nunca el token"
+              },
               "perfil": {
                 "type": [
                   "object",
@@ -140704,6 +141477,9 @@
               },
               "en_acs": {
                 "type": "boolean"
+              },
+              "capacidades": {
+                "$ref": "#/components/schemas/CapacidadesOnu"
               }
             }
           },
@@ -142648,7 +143424,33 @@
           },
           "tr069": {
             "type": "boolean",
-            "description": "La cuenta usa el TR-069 integrado de SmartOLT (Wi-Fi y diagnóstico de sus ONU por SmartOLT)"
+            "description": "La cuenta usa el TR-069 integrado de SmartOLT (Wi-Fi y diagnóstico de sus ONU por SmartOLT). Se enciende sola cuando una ONU de la cuenta responde por él, salvo `tr069_bloqueado`"
+          },
+          "tr069_bloqueado": {
+            "type": "boolean",
+            "description": "`tr069` se apagó a mano: la detección automática no la vuelve a encender"
+          },
+          "tr069_perfil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Perfil TR-069 de la cuenta para `enable_tr069`"
+          },
+          "tr069_interfaz": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "wan",
+              "mgmt",
+              "dhcp"
+            ]
+          },
+          "pppoe_por_tr069": {
+            "type": "boolean",
+            "description": "PPPoE de la ONU por el TR-069 de SmartOLT al aprovisionar (empresas sin ACS)"
           },
           "version": {
             "type": "integer"
@@ -146842,6 +147644,7 @@
           "servicios.agregar_adicional",
           "servicios.aprobar_titular_empresa",
           "servicios.aprovisionar",
+          "servicios.cambiar_clave_web_equipo",
           "servicios.cambiar_empresa",
           "servicios.cambiar_equipo",
           "servicios.cambiar_plan_pendiente",
@@ -146867,6 +147670,7 @@
           "servicios.reenviar_bienvenida",
           "servicios.reiniciar_equipo",
           "servicios.reservar_ip",
+          "servicios.resincronizar_equipo",
           "servicios.restaurar_equipo",
           "servicios.retirar",
           "servicios.sincronizar_router",
@@ -146892,6 +147696,7 @@
           "smartolt.editar_instancia",
           "smartolt.eliminar_instancia",
           "smartolt.probar_instancia",
+          "smartolt.sincronizar_tipos_onu",
           "smartolt.traer_configuracion",
           "smartolt.ver",
           "smartolt.vincular_olt",
@@ -147248,6 +148053,7 @@
           "Agregar un servicio adicional (streaming, IPTV…) a un servicio: incluido o cobrado",
           "Aprobar un cambio de titular a una empresa que quedó en revisión (representante nuevo o varios candidatos); exige además clientes.ver_identidad",
           "Aprovisionar y activar un servicio pendiente con su equipo (ONT por SmartOLT, router o CPE por el ACS TR-069)",
+          "Cambiar el usuario y la clave de la página web de la ONU del cliente por SmartOLT (solo personal)",
           "Pasar un servicio sin saldo pendiente a otra empresa (NIT)",
           "Cambiar el equipo en comodato de un servicio (sale y entra en una sola operación) y registrar intentos de recuperación",
           "Cambiar el plan de un servicio pendiente de instalación a otro plan aplicable (sin factura ni prorrateo)",
@@ -147273,6 +148079,7 @@
           "Reenviar la bienvenida de un servicio activo por sus canales",
           "Reiniciar la ONU del cliente por SmartOLT",
           "Reservar en sitio la IP de un servicio pendiente de instalación (IP fija o amarre; vence a los 30 días)",
+          "Volver a aplicar la configuración de SmartOLT en la ONU del cliente (resync)",
           "Restaurar la ONU del cliente a valores de fábrica por SmartOLT (borra su configuración)",
           "Retirar servicios",
           "Sincronizar ya un servicio con su MikroTik (cola, address-list, lease y ARP) y ver qué se corrigió",
@@ -147298,6 +148105,7 @@
           "Editar una instancia de SmartOLT (nombre, URL, token, encendido y perfiles por OLT y plan)",
           "Eliminar una instancia de SmartOLT que ningún equipo ni pedido en curso usa",
           "Probar la conexión con una instancia de SmartOLT y sincronizar sus OLT",
+          "Leer de SmartOLT los tipos de ONU de una cuenta (modelos y lo que puede cada uno)",
           "Leer y comparar la configuración de una cuenta de SmartOLT con Argos y traerla (OLT, puertos, VLAN, zonas y planes), con borrador y omitidos",
           "Ver las instancias de SmartOLT (sin token), sus OLT, a qué OLT de Argos están vinculadas y sus perfiles",
           "Vincular una OLT de SmartOLT con una OLT de la red de acceso de Argos",
@@ -166457,6 +167265,7 @@
               "servicios.agregar_adicional",
               "servicios.aprobar_titular_empresa",
               "servicios.aprovisionar",
+              "servicios.cambiar_clave_web_equipo",
               "servicios.cambiar_empresa",
               "servicios.cambiar_equipo",
               "servicios.cambiar_plan_pendiente",
@@ -166482,6 +167291,7 @@
               "servicios.reenviar_bienvenida",
               "servicios.reiniciar_equipo",
               "servicios.reservar_ip",
+              "servicios.resincronizar_equipo",
               "servicios.restaurar_equipo",
               "servicios.retirar",
               "servicios.sincronizar_router",
@@ -166507,6 +167317,7 @@
               "smartolt.editar_instancia",
               "smartolt.eliminar_instancia",
               "smartolt.probar_instancia",
+              "smartolt.sincronizar_tipos_onu",
               "smartolt.traer_configuracion",
               "smartolt.ver",
               "smartolt.vincular_olt",
@@ -166657,6 +167468,7 @@
               "servicios.reenviar_bienvenida",
               "servicios.reiniciar_equipo",
               "servicios.reservar_ip",
+              "servicios.resincronizar_equipo",
               "servicios.sincronizar_router",
               "servicios.suspender",
               "servicios.terminar_pausa",
@@ -166724,6 +167536,7 @@
               "servicios.activar_instalacion",
               "servicios.agregar_adicional",
               "servicios.aprovisionar",
+              "servicios.cambiar_clave_web_equipo",
               "servicios.cambiar_equipo",
               "servicios.cambiar_plan_pendiente",
               "servicios.cambiar_titular",
@@ -166737,6 +167550,7 @@
               "servicios.quitar_adicional",
               "servicios.reiniciar_equipo",
               "servicios.reservar_ip",
+              "servicios.resincronizar_equipo",
               "servicios.restaurar_equipo",
               "servicios.sincronizar_router",
               "servicios.ver",
@@ -171762,6 +172576,117 @@
           "expira_en": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "TipoOnuSmartOlt": {
+        "type": "object",
+        "required": [
+          "smartolt_id",
+          "nombre",
+          "pon_type",
+          "presente",
+          "perfiles_propios",
+          "conocido",
+          "modelo",
+          "generica",
+          "catv",
+          "wifi",
+          "tr069",
+          "pppoe",
+          "voip",
+          "puertos_ethernet",
+          "ssids_wifi",
+          "puertos_voip",
+          "capacidad"
+        ],
+        "properties": {
+          "smartolt_id": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "pon_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "presente": {
+            "type": "boolean"
+          },
+          "perfiles_propios": {
+            "type": "boolean"
+          },
+          "conocido": {
+            "type": "boolean"
+          },
+          "modelo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "generica": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "catv": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "wifi": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "tr069": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "pppoe": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "voip": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "puertos_ethernet": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ssids_wifi": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "puertos_voip": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "capacidad": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

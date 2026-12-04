@@ -1,0 +1,508 @@
+import { test } from '@japa/runner'
+import db from '@adonisjs/lucid/services/db'
+import { contextoPrueba, estado, unico, usuarioConRoles } from '#tests/ayudas'
+import { crearClienteFila, crearServicioFila } from '#tests/core/fabricas'
+import GenerarTokenIris from '#core/actions/generar_token_iris'
+import { usuarioIris } from '#core/integraciones_iris'
+import { procesarAprovisionamiento } from '#integraciones/equipos/cola'
+import { fijarEsperaReintentos } from '#integraciones/equipos/http'
+import { limpiarPresupuestos } from '#integraciones/equipos/smartolt'
+import {
+    Simulado,
+    configurarEquipos,
+    limpiarEquipos,
+    onuSinConfigurar,
+    type Peticion,
+    type Respuesta,
+} from '#tests/integraciones/equipos_simulado'
+
+import { cifrar } from '#shared/cifrado'
+import { crearPlanFila } from '#tests/core/fabricas'
+import ProbarInstanciaSmartOlt from '#integraciones/equipos/actions/probar_instancia_smartolt'
+import SincronizarTiposOnuSmartOlt from '#integraciones/equipos/actions/sincronizar_tipos_onu_smartolt'
+/**
+ * Segunda tanda del TR-069 de SmartOLT (respuestas del PM a §10.8) y tipos de ONU (§10.10). Antes:
+ * TR-069 de SmartOLT junto al ACS (`contratos/equipos-olt-acs.md` §10; PM, 3 dic 2026: P3 cambia y
+ * «pueden coexistir ambos»). SmartOLT responde con el simulador de `infra/smartolt-simulado` (sus rutas
+ * TR-069 con estado por cuenta) y, para autorizar, con respuestas de la documentación.
+ */
+
+type Responder = (
+    ruta: string,
+    consulta: URLSearchParams,
+    token: string,
+    metodo: string,
+    form: URLSearchParams,
+    estado: unknown,
+) => Respuesta | null
+
+async function tokenIris() {
+    const { token } = await new GenerarTokenIris().execute({ nombre: unico('Iris') }, contextoPrueba())
+    const id = (await usuarioIris())!
+    await db.from('core.usuarios').where('id', id).update({ activo: true, alcance_global: true })
+    await db.from('core.usuarios_empresas').where('usuario_id', id).delete()
+    return token
+}
+
+async function servicio(estadoServicio: 'activo' | 'pendiente_instalacion' = 'activo') {
+    const clienteId = await crearClienteFila()
+    const servicioId = await crearServicioFila({ cliente_id: clienteId, empresa_id: 1 })
+    if (estadoServicio === 'pendiente_instalacion') {
+        await db
+            .from('core.servicios')
+            .where('id', servicioId)
+            .update({ estado: 'pendiente_instalacion', instalado_en: null })
+    }
+    return { clienteId, servicioId }
+}
+
+/** Equipo gestionado ya guardado (como lo deja el aprovisionamiento o el descubrimiento). */
+async function equipo(
+    servicioId: number,
+    datos: { externo?: string | null; instanciaId?: number | null; acs?: string | null; tipo?: string },
+) {
+    await db.table('integraciones.equipos_servicio').insert({
+        servicio_id: servicioId,
+        empresa_id: 1,
+        tipo: datos.tipo ?? 'ont',
+        serie: unico('S').replace(/\W/g, '').slice(-12),
+        smartolt_external_id: datos.externo ?? null,
+        smartolt_instancia_id: datos.instanciaId ?? null,
+        acs_device_id: datos.acs ?? null,
+    })
+}
+
+const serieUnica = () => `ZTEG${unico('s').replace(/\W/g, '').slice(-8).toUpperCase()}`
+
+test.group('Equipos · TR-069 de SmartOLT (2) y tipos de ONU (§10.3, §10.10)', (group) => {
+    const so = new Simulado()
+    let responder: Responder
+    let crearEstado: () => unknown
+    let cuenta: unknown
+    let instanciaId: number
+    let panel: string
+    /** series sin autorizar (ONT nueva en la OLT 1) y autorizadas (serie → id externo) */
+    const sinAutorizar = new Set<string>()
+    const autorizadas = new Map<string, string>()
+    /** tipo de ONU (`onu_type_name`) de cada serie sin autorizar */
+    const tipoPorSerie = new Map<string, string>()
+
+    const delegar = (metodo: 'GET' | 'POST') => (p: Peticion) =>
+        responder(p.ruta, p.consulta, String(p.cabeceras['x-token'] ?? ''), metodo, p.form, cuenta) ?? {
+            status: 404,
+            cuerpo: { status: false, error: 'Not found' },
+        }
+
+    function rutasSmartOlt() {
+        so.responder('GET /api/onu/*', delegar('GET'))
+            .responder('POST /api/onu/*', delegar('POST'))
+            .responder('GET /api/system/get_olts', delegar('GET'))
+            .responder('GET /api/system/get_onu_types', delegar('GET'))
+            .responder('GET /api/onu/get_onus_details_by_sn/*', (p) => {
+                const sn = decodeURIComponent(p.ruta.split('/').at(-1)!)
+                const ext = autorizadas.get(sn)
+                return {
+                    status: 200,
+                    cuerpo: {
+                        status: true,
+                        onus: ext ? [{ unique_external_id: ext, sn, onu_type_name: 'HG8546M' }] : [],
+                    },
+                }
+            })
+            .responder('GET /api/onu/unconfigured_onus', (p) => {
+                const sn = p.consulta.get('sn') ?? ''
+                return {
+                    status: 200,
+                    cuerpo: {
+                        status: true,
+                        response: sinAutorizar.has(sn)
+                            ? [
+                                  {
+                                      ...onuSinConfigurar(sn, '1'),
+                                      onu_type_name: tipoPorSerie.get(sn) ?? 'ZTE-F660V6.0',
+                                  },
+                              ]
+                            : [],
+                    },
+                }
+            })
+            .responder('POST /api/onu/authorize_onu', (p) => {
+                sinAutorizar.delete(p.form.get('sn')!)
+                autorizadas.set(p.form.get('sn')!, p.form.get('onu_external_id')!)
+                return { status: 200, cuerpo: { status: true, response: 'ONU configuration saved' } }
+            })
+    }
+
+    const red = (servicioId: number, tipo: 'smartolt' | 'genieacs') =>
+        db.from('audit.red').where({ tipo, servicio_id: servicioId }).orderBy('id')
+
+    group.setup(async () => {
+        process.env.EQUIPOS_PERMITIR_HTTP = 'true'
+        process.env.EQUIPOS_SIN_COLA = 'true'
+        fijarEsperaReintentos(0)
+        const ruta = new URL('../../../../infra/smartolt-simulado/servidor.mjs', import.meta.url).href
+        const modulo = (await import(ruta)) as { responder: Responder; crearEstado: () => unknown }
+        responder = modulo.responder
+        crearEstado = modulo.crearEstado
+        await so.iniciar()
+        const admin = await usuarioConRoles(['admin'])
+        panel = admin.token
+        return async () => {
+            await so.detener()
+            delete process.env.EQUIPOS_PERMITIR_HTTP
+            delete process.env.EQUIPOS_SIN_COLA
+            delete process.env.SMARTOLT_PRESUPUESTO_HORA
+        }
+    })
+    group.each.setup(async () => {
+        so.limpiar()
+        cuenta = crearEstado()
+        sinAutorizar.clear()
+        autorizadas.clear()
+        rutasSmartOlt()
+        await db.from('integraciones.equipos_servicio').delete()
+        await limpiarEquipos()
+        const r = await configurarEquipos({
+            smartolt: {
+                url: so.url,
+                perfiles: [{ smartolt_olt_id: '1', plan_id: null, authorization_preset_id: 31 }],
+            },
+        })
+        instanciaId = r.instanciaId!
+        tipoPorSerie.clear()
+        // presupuesto y freno de la cuenta en Redis: limpios en cada prueba
+        await limpiarPresupuestos()
+    })
+    group.each.teardown(async () => {
+        await db.from('integraciones.equipos_servicio').delete()
+        await limpiarEquipos()
+        delete process.env.SMARTOLT_PRESUPUESTO_HORA
+    })
+
+    const instancia = (datos: Record<string, unknown>) =>
+        db.from('integraciones.smartolt_instancias').where('id', instanciaId).update(datos)
+    const get = (client: any, ruta: string, token = panel) =>
+        client.get(`/api/v1${ruta}`).bearerToken(token).header('X-Empresa-Id', '1')
+    const post = (client: any, ruta: string, cuerpo: object = {}, token = panel) =>
+        client.post(`/api/v1${ruta}`).bearerToken(token).header('X-Empresa-Id', '1').json(cuerpo)
+
+    async function tiposLeidos() {
+        await new SincronizarTiposOnuSmartOlt().execute(
+            { id: instanciaId },
+            { ...contextoPrueba(), empresaId: 1, empresasPermitidas: null },
+        )
+    }
+
+    test('Q1: la marca TR-069 se enciende sola al responder una ONU; apagada a mano no vuelve', async ({
+        client,
+        assert,
+    }) => {
+        const s = await servicio()
+        await equipo(s.servicioId, { externo: `argos${s.servicioId}`, instanciaId })
+        const d = await estado(get(client, `/servicios/${s.servicioId}/equipo/tr069`), 200)
+        assert.equal(d.body().fuente, 'smartolt_tr069')
+        let fila = await db.from('integraciones.smartolt_instancias').where('id', instanciaId).firstOrFail()
+        assert.isTrue(fila.tr069)
+        const detectada = await db
+            .from('audit.acciones')
+            .where({ accion: 'smartolt.detectar_tr069', entidad_id: instanciaId })
+        assert.lengthOf(detectada, 1)
+        assert.equal(detectada[0].entrada.evidencia, 'get_wifi_settings')
+        const evento = await db
+            .from('audit.outbox')
+            .where('evento', 'equipos.config_cambiada')
+            .whereRaw(`(payload->>'instancia_id')::bigint = ?`, [instanciaId])
+            .whereRaw(`payload->>'accion' = 'tr069_detectada'`)
+        assert.lengthOf(evento, 1)
+
+        // apagada a mano: queda bloqueada y la detección no la vuelve a encender
+        await estado(
+            client
+                .put(`/api/v1/integraciones/smartolt/instancias/${instanciaId}`)
+                .bearerToken(panel)
+                .header('X-Empresa-Id', '1')
+                .json({ version: fila.version, tr069: false }),
+            200,
+        )
+        fila = await db.from('integraciones.smartolt_instancias').where('id', instanciaId).firstOrFail()
+        assert.isFalse(fila.tr069)
+        assert.isTrue(fila.tr069_bloqueado)
+        const d2 = await estado(get(client, `/servicios/${s.servicioId}/equipo/tr069`), 200)
+        assert.equal(d2.body().fuente, 'smartolt_omci')
+        fila = await db.from('integraciones.smartolt_instancias').where('id', instanciaId).firstOrFail()
+        assert.isFalse(fila.tr069)
+        assert.lengthOf(
+            await db
+                .from('audit.acciones')
+                .where({ accion: 'smartolt.detectar_tr069', entidad_id: instanciaId }),
+            1,
+        )
+        const cambio = await db
+            .from('audit.cambios')
+            .where({ entidad_tipo: 'instancia_smartolt', entidad_id: instanciaId, campo: 'tr069_bloqueado' })
+            .first()
+        assert.isNotNull(cambio)
+    })
+
+    test('Q2 y Q3: al aprovisionar una ONT se activa TR-069 con el perfil de la cuenta y, sin ACS, el PPPoE por TR-069', async ({
+        client,
+        assert,
+    }) => {
+        await instancia({ tr069_perfil: 'SmartOLT-ACS', tr069_interfaz: 'mgmt', pppoe_por_tr069: true })
+        const s = await servicio('pendiente_instalacion')
+        await db
+            .from('core.servicios')
+            .where('id', s.servicioId)
+            .update({ user_ppp: 'cliente123', pass_ppp: cifrar('ClavePpp9') })
+        const serie = serieUnica()
+        sinAutorizar.add(serie)
+        tipoPorSerie.set(serie, 'HG8546M')
+        await tiposLeidos()
+        const iris = await tokenIris()
+        const r = await estado(
+            client
+                .post(`/api/v1/servicios/${s.servicioId}/aprovisionar`)
+                .bearerToken(iris)
+                .header('X-Iris-Actor', 'usuario:57')
+                .header('Idempotency-Key', `iris:aprovisionar:5:${unico('i')}`)
+                .json({ equipo: { tipo: 'ont', serie }, origen_tipo: 'iris_orden', origen_id: '5' }),
+            202,
+        )
+        assert.equal(await procesarAprovisionamiento(r.body().aprovisionamiento_id), 'listo')
+        const activar = so.de('/api/onu/enable_tr069/')
+        assert.lengthOf(activar, 1)
+        assert.equal(activar[0]!.form.get('tr069_profile'), 'SmartOLT-ACS')
+        assert.equal(activar[0]!.form.get('tr069_interface'), 'mgmt')
+        const pppoe = so.de('/api/onu/set_onu_wan_mode_pppoe/')
+        assert.lengthOf(pppoe, 1)
+        assert.equal(pppoe[0]!.form.get('configuration_method'), 'TR069')
+        assert.equal(pppoe[0]!.form.get('username'), 'cliente123')
+        const filasRed = await red(s.servicioId, 'smartolt')
+        const filaRed = filasRed.find((f) =>
+            String(f.comando.ruta).startsWith('/api/onu/set_onu_wan_mode_pppoe/'),
+        )
+        assert.equal(filaRed.comando.cuerpo.password, '***')
+        assert.notInclude(JSON.stringify(filaRed), 'ClavePpp9')
+        const equipoFila = await db
+            .from('integraciones.equipos_servicio')
+            .where('servicio_id', s.servicioId)
+            .firstOrFail()
+        assert.equal(equipoFila.smartolt_onu_tipo, 'HG8546M')
+
+        // una cuenta sin perfil no activa nada
+        await instancia({ tr069_perfil: null, pppoe_por_tr069: false })
+        const s2 = await servicio('pendiente_instalacion')
+        const serie2 = serieUnica()
+        sinAutorizar.add(serie2)
+        const r2 = await estado(
+            client
+                .post(`/api/v1/servicios/${s2.servicioId}/aprovisionar`)
+                .bearerToken(iris)
+                .header('X-Iris-Actor', 'usuario:57')
+                .header('Idempotency-Key', `iris:aprovisionar:6:${unico('i')}`)
+                .json({ equipo: { tipo: 'ont', serie: serie2 }, origen_tipo: 'iris_orden', origen_id: '6' }),
+            202,
+        )
+        assert.equal(await procesarAprovisionamiento(r2.body().aprovisionamiento_id), 'listo')
+        assert.lengthOf(so.de('/api/onu/enable_tr069/'), 1)
+    })
+
+    test('Q4: clave web de la ONU solo para personal (admin y técnico), nunca guardada ni registrada', async ({
+        client,
+        assert,
+    }) => {
+        await instancia({ tr069: true })
+        const s = await servicio()
+        await equipo(s.servicioId, { externo: `argos${s.servicioId}`, instanciaId })
+        const ruta = `/servicios/${s.servicioId}/equipo/clave-web`
+        const r = await estado(post(client, ruta, { usuario: 'admin01', clave: 'ClaveWeb99' }), 200)
+        assert.deepEqual(r.body(), { cambiado: true })
+        assert.lengthOf(so.de('/api/onu/change_web_user_pass/'), 1)
+        const filas = JSON.stringify(await red(s.servicioId, 'smartolt'))
+        assert.notInclude(filas, 'ClaveWeb99')
+        const accion = await db
+            .from('audit.acciones')
+            .where({ accion: 'servicios.cambiar_clave_web_equipo', entidad_id: s.servicioId })
+            .firstOrFail()
+        assert.equal(accion.entrada.clave, '***')
+        assert.notInclude(JSON.stringify(accion), 'ClaveWeb99')
+
+        const tecnico = await usuarioConRoles(['tecnico'])
+        await estado(post(client, ruta, { clave: 'OtraClave1' }, tecnico.token), 200)
+        const soporte = await usuarioConRoles(['soporte'])
+        await estado(post(client, ruta, { clave: 'OtraClave1' }, soporte.token), 403)
+        const iris = await tokenIris()
+        await estado(
+            client
+                .post(`/api/v1${ruta}`)
+                .bearerToken(iris)
+                .header('X-Iris-Actor', 'usuario:5')
+                .json({ clave: 'OtraClave1' }),
+            403,
+        )
+        const mala = await estado(post(client, ruta, { clave: 'con espacio' }), 422)
+        assert.equal(mala.body().errors[0].field, 'clave')
+    })
+
+    test('Q5 y Q7: resincronizar (soporte puede) y el enlace a la ONU en la ficha, sin token', async ({
+        client,
+        assert,
+    }) => {
+        const s = await servicio()
+        await equipo(s.servicioId, { externo: `argos${s.servicioId}`, instanciaId })
+        const soporte = await usuarioConRoles(['soporte'])
+        const r = await estado(
+            post(client, `/servicios/${s.servicioId}/equipo/resincronizar`, {}, soporte.token),
+            200,
+        )
+        assert.deepInclude(r.body(), { accion: 'resincronizar', encolada: false })
+        assert.lengthOf(so.de('/api/onu/resync_config/'), 1)
+
+        const g = await estado(get(client, `/servicios/${s.servicioId}/equipo/gestion`), 200)
+        assert.equal(g.body().smartolt.enlace_onu, `${so.url}/onu/details/argos${s.servicioId}`)
+        assert.notInclude(JSON.stringify(g.body()), 'token-smartolt-secreto')
+    })
+
+    test('tipos de ONU: se leen al probar y a pedido; genérica, CATV y Wi-Fi por modelo; lista filtrable', async ({
+        client,
+        assert,
+    }) => {
+        const probar = await new ProbarInstanciaSmartOlt().execute(
+            { id: instanciaId },
+            { ...contextoPrueba(), empresaId: 1, empresasPermitidas: null },
+        )
+        assert.isTrue(probar.ok)
+        const lista = await estado(
+            get(client, `/integraciones/smartolt/instancias/${instanciaId}/tipos-onu`),
+            200,
+        )
+        const porNombre = Object.fromEntries(
+            lista.body().data.map((t: Record<string, unknown>) => [t.nombre, t]),
+        )
+        assert.deepInclude(porNombre['HG8546M'], { catv: false, wifi: true, tr069: true, generica: false })
+        assert.deepInclude(porNombre['HG8247H'], { catv: true })
+        assert.deepInclude(porNombre['Generic-GPON'], { generica: true, wifi: false, tr069: false })
+        assert.deepInclude(porNombre['ZTE-F601'], { wifi: false, tr069: false, pppoe: false })
+        await estado(
+            post(client, `/integraciones/smartolt/instancias/${instanciaId}/tipos-onu/sincronizar`),
+            200,
+        )
+        assert.lengthOf(so.de('/api/system/get_onu_types'), 2)
+
+        await instancia({ tr069: true })
+        const conCatv = await servicio()
+        await equipo(conCatv.servicioId, { externo: `argosconcatv${conCatv.servicioId}`, instanciaId })
+        const generica = await servicio()
+        await equipo(generica.servicioId, { externo: `argosgenerica${generica.servicioId}`, instanciaId })
+        // el tipo de cada ONU sale de SmartOLT al leerla
+        await estado(get(client, `/servicios/${conCatv.servicioId}/equipo/tr069`), 200)
+        await estado(get(client, `/servicios/${generica.servicioId}/equipo/tr069`), 200)
+        const g = await estado(get(client, `/servicios/${generica.servicioId}/equipo/gestion`), 200)
+        assert.deepInclude(g.body().equipo.capacidades, {
+            conocido: true,
+            modelo: 'Generic-GPON',
+            generica: true,
+            wifi: false,
+            catv: false,
+        })
+
+        // una genérica no cambia Wi-Fi: 422 sin llamar a set_wifi_settings
+        const wifi = await estado(
+            post(client, `/servicios/${generica.servicioId}/equipo/wifi`, { banda: '2.4', ssid: 'Casa' }),
+            422,
+        )
+        assert.equal(wifi.body().type, 'urn:argosisp:problema:onu_sin_capacidad')
+        assert.deepInclude(wifi.body().extensions, { capacidad: 'wifi', generica: true })
+        assert.lengthOf(so.de('/api/onu/set_wifi_settings/'), 0)
+
+        const sinCatv = await estado(get(client, '/integraciones/smartolt/equipos?sin_catv=true'), 200)
+        const ids = sinCatv.body().data.map((e: { servicio_id: number }) => e.servicio_id)
+        assert.include(ids, generica.servicioId)
+        assert.notInclude(ids, conCatv.servicioId)
+        const genericas = await estado(get(client, '/integraciones/smartolt/equipos?generica=true'), 200)
+        assert.deepEqual(
+            genericas.body().data.map((e: { servicio_id: number }) => e.servicio_id),
+            [generica.servicioId],
+        )
+        const porModelo = await estado(get(client, '/integraciones/smartolt/equipos?modelo=8247'), 200)
+        assert.deepEqual(
+            porModelo.body().data.map((e: { servicio_id: number }) => e.servicio_id),
+            [conCatv.servicioId],
+        )
+    })
+
+    test('CATV: un servicio con cable y una ONU sin CATV → 422 onu_sin_catv al aceptar, o falla antes de autorizar', async ({
+        client,
+        assert,
+    }) => {
+        await tiposLeidos()
+        const planId = await crearPlanFila({
+            tipo_servicio: 'mixto',
+            componentes: ['internet', 'cable'],
+            precio: '200.00',
+            precio_cable: '50.00',
+        })
+        const clienteId = await crearClienteFila()
+        const servicioId = await crearServicioFila({
+            cliente_id: clienteId,
+            empresa_id: 1,
+            plan_id: planId,
+            tipo_servicio: 'mixto',
+        })
+        await db
+            .from('core.servicios')
+            .where('id', servicioId)
+            .update({ estado: 'pendiente_instalacion', instalado_en: null })
+        const iris = await tokenIris()
+        const pedir = (cuerpo: object) =>
+            client
+                .post(`/api/v1/servicios/${servicioId}/aprovisionar`)
+                .bearerToken(iris)
+                .header('X-Iris-Actor', 'usuario:57')
+                .header('Idempotency-Key', `iris:aprovisionar:7:${unico('i')}`)
+                .json({ origen_tipo: 'iris_orden', origen_id: '7', ...cuerpo })
+
+        // con el modelo en el pedido: 422 en el acto
+        const serie = serieUnica()
+        const r = await estado(pedir({ equipo: { tipo: 'ont', serie, modelo: 'HG8546M' } }), 422)
+        assert.equal(r.body().type, 'urn:argosisp:problema:onu_sin_catv')
+        assert.deepInclude(r.body().extensions, { capacidad: 'catv', modelo: 'HG8546M' })
+
+        // sin modelo: lo dice SmartOLT al encontrar la ONU; falla antes de autorizarla
+        sinAutorizar.add(serie)
+        tipoPorSerie.set(serie, 'HG8546M')
+        const r2 = await estado(pedir({ equipo: { tipo: 'ont', serie } }), 202)
+        assert.equal(await procesarAprovisionamiento(r2.body().aprovisionamiento_id), 'fallido')
+        const fila = await db
+            .from('integraciones.aprovisionamientos')
+            .where('id', r2.body().aprovisionamiento_id)
+            .firstOrFail()
+        assert.include(fila.detalle, 'CATV')
+        assert.lengthOf(so.de('/api/onu/authorize_onu'), 0)
+
+        // con CATV, sigue
+        const otra = serieUnica()
+        sinAutorizar.add(otra)
+        tipoPorSerie.set(otra, 'HG8247H')
+        const r3 = await estado(pedir({ equipo: { tipo: 'ont', serie: otra, modelo: 'HG8247H' } }), 202)
+        assert.equal(await procesarAprovisionamiento(r3.body().aprovisionamiento_id), 'listo')
+
+        // el Wi-Fi en una ONU de un modelo sin Wi-Fi: wifi_no_disponible (código de siempre para Iris)
+        const s4 = await servicio('pendiente_instalacion')
+        const w = await estado(
+            client
+                .post(`/api/v1/servicios/${s4.servicioId}/aprovisionar`)
+                .bearerToken(iris)
+                .header('X-Iris-Actor', 'usuario:57')
+                .header('Idempotency-Key', `iris:aprovisionar:8:${unico('i')}`)
+                .json({
+                    equipo: { tipo: 'ont', serie: serieUnica(), modelo: 'ZTE-F601' },
+                    wifi: { ssid: 'Casa', clave: 'ClaveWifi12345' },
+                    origen_tipo: 'iris_orden',
+                    origen_id: '8',
+                }),
+            422,
+        )
+        assert.equal(w.body().type, 'urn:argosisp:problema:wifi_no_disponible')
+    })
+})
