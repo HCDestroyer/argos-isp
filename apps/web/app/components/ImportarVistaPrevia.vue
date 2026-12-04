@@ -278,7 +278,7 @@ function descargarReporte() {
                     variant="subtle"
                     icon="i-lucide-users"
                     :title="`${formatearEntero(resultado.mismo_documento.length)} grupos de clientes comparten DPI o NIT.`"
-                    :description="`Entran por separado, como en ${origen} (decisión del PM). Después de importar quedan en Clientes › «Posibles duplicados» para unirlos a mano.`"
+                    :description="`Entran por separado, como en ${origen}. Después de importar quedan en Clientes › «Posibles duplicados» para unirlos a mano.`"
                     :actions="resultado.mismo_documento.length ? [{ label: 'Descargar la lista (CSV)', color: 'info', variant: 'outline', onClick: () => descargarCsv(`mismo-documento-${corrida.id}.csv`, filasMismoDocumento(resultado)) }] : undefined"
                 />
                 <div

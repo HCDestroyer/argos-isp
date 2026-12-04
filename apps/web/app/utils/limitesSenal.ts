@@ -49,8 +49,8 @@ export const NIVELES_FIBRA: NivelFibraInfo[] = [
     { clave: 'rx_onu', nombre: 'Recepción en la ONU', onda: '1490 nm', tipo: 'rango', unidad: 'dBm', fuente: 'ITU-T G.984.2 Enm. 1: sensibilidad y sobrecarga de la ONU', fuenteCplus: 'ITU-T G.984.2 Enm. 2: sensibilidad y sobrecarga de la ONU' },
     { clave: 'rx_olt', nombre: 'Recepción en la OLT', onda: '1310 nm', tipo: 'rango', unidad: 'dBm', fuente: 'ITU-T G.984.2 Enm. 1: receptor de la OLT', fuenteCplus: 'ITU-T G.984.2 Enm. 2: receptor de la OLT' },
     { clave: 'tx', nombre: 'Transmisión de la ONU', onda: '1310 nm', tipo: 'tx', unidad: 'dBm', fuente: 'ITU-T G.984.2: potencia media lanzada' },
-    { clave: 'temperatura', nombre: 'Temperatura de la ONU', onda: null, tipo: 'temperatura', unidad: '°C', fuente: 'De Argos (aprobado por el PM): rango habitual de operación' },
-    { clave: 'catv_rx', nombre: 'CATV óptico', onda: '1550 nm', tipo: 'rango', unidad: 'dBm', fuente: 'De Argos (aprobado por el PM): receptor de un overlay CATV' },
+    { clave: 'temperatura', nombre: 'Temperatura de la ONU', onda: null, tipo: 'temperatura', unidad: '°C', fuente: 'De Argos: rango habitual de operación de las ONU' },
+    { clave: 'catv_rx', nombre: 'CATV óptico', onda: '1550 nm', tipo: 'rango', unidad: 'dBm', fuente: 'De Argos: receptor de un overlay CATV' },
 ]
 
 export interface NivelAntenaInfo {

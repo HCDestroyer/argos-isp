@@ -169,6 +169,7 @@ const estandarTexto = computed(() => (tecnologia.value === 'fibra' ? 'Estándar 
         titulo="Límites de señal"
         :descripcion="`Cuándo un nivel de la señal está bien, en aviso o mal, por tecnología. El estándar es la base; los cambios son de ${empresa?.nombre_comercial ?? 'la empresa'}.`"
         volver="/configuracion/integraciones?ver=smartolt"
+        :migas-intermedias="[{ label: 'SmartOLT', to: puede('smartolt.ver') ? '/configuracion/integraciones?ver=smartolt' : undefined }]"
     >
         <USkeleton
             v-if="cargando && !lista"

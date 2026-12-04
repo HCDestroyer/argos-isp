@@ -240,6 +240,9 @@ test('Límites de señal: B+ de fábrica, «Personalizado» con 422 en el campo,
     await page.goto('/configuracion/integraciones/smartolt/limites-senal')
     const limites = page.locator('[data-prueba="limites-senal"]')
     await expect(limites).toHaveAttribute('data-perfil', 'clase_b_plus')
+    if (escritorio()) {
+        await expect(page.getByRole('navigation', { name: /breadcrumb|migas/i }).first()).toContainText('SmartOLT')
+    }
     await expect(limites.locator('[data-prueba="limites-origen"]')).toHaveText('De fábrica')
     // Con B+ los valores del estándar se ven con su fuente y no se editan; temperatura y CATV sí.
     const rxOnu = limites.locator('[data-nivel="rx_onu"]')

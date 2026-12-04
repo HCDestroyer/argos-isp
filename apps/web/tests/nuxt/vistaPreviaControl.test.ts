@@ -51,9 +51,9 @@ describe('semana 3 · vista previa del cambio de modo del router', () => {
         expect(vista.data.menus.map(m => m.ruta)).toEqual([...vista.data.menus.map(m => m.ruta)].sort((x, y) => x.localeCompare(y, 'en')))
         const totales = totalesVistaPrevia(vista.data.menus)
         expect(totales).toEqual({ crear: vista.data.crear.length, actualizar: vista.data.actualizar.length, borrar: vista.data.borrar.length })
-        // 3 planes en RB-Centro: 4 tipos PCQ y 4 mangle IPv4 por plan, como la API real.
-        expect(vista.data.menus.find(m => m.ruta === '/queue/type')?.crear).toBe(12)
-        expect(vista.data.menus.find(m => m.ruta === '/ip/firewall/mangle')?.crear).toBe(12)
+        // 4 planes en RB-Centro (con el inalámbrico del servicio 7): 4 tipos PCQ y 4 mangle IPv4 por plan, como la API real.
+        expect(vista.data.menus.find(m => m.ruta === '/queue/type')?.crear).toBe(16)
+        expect(vista.data.menus.find(m => m.ruta === '/ip/firewall/mangle')?.crear).toBe(16)
         expect(vista.data.crear).toContainEqual({ ruta: '/queue/tree', clave: 'argosisp:global:bajada', nombre: 'argosisp-global-bajada' })
         expect(vista.data.sesiones_a_desconectar).toBeGreaterThan(0)
 

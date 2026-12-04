@@ -82,7 +82,7 @@ describe('pools editables y migrables', () => {
         // Un servicio con un plan que el destino no tiene no puede pasar: no cambia nada.
         const sinPlan = await useRedesIpv4().migrar(1, { version: 1, router_id: 2, mover_servicios: true, simular: true })
         expect(!sinPlan.ok && codigoProblema(sinPlan.problema)).toBe('servicio_no_migrable')
-        bd.planesPorRouter[2] = [...(bd.planesPorRouter[2] ?? []), 3]
+        bd.planesPorRouter[2] = [...(bd.planesPorRouter[2] ?? []), 3, 5]
 
         const simulada = await useRedesIpv4().migrar(1, { version: 1, router_id: 2, mover_servicios: true, simular: true })
         expect(simulada.ok && simulada.data.simulado).toBe(true)
