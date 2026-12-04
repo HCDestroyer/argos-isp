@@ -20,6 +20,14 @@ async function capturar(page: Page, nombre: string): Promise<void> {
     await page.emulateMedia({ colorScheme: 'light' })
 }
 
+/** Navega dentro de la app (sin recargar, los fixtures conservan lo guardado). */
+async function navegar(page: Page, ruta: string): Promise<void> {
+    await page.evaluate(async (destino) => {
+        const raiz = document.querySelector('#__nuxt') as (Element & { __vue_app__?: { config: { globalProperties: { $router: { push: (r: string) => Promise<unknown> } } } } }) | null
+        await raiz?.__vue_app__?.config.globalProperties.$router.push(destino)
+    }, ruta)
+}
+
 function escritorio(): boolean {
     return test.info().project.name === 'escritorio'
 }
@@ -226,4 +234,61 @@ test('Importar: WispHub probado, vista previa en seco con routers sin clave e «
     await capturar(page, 'importar-vista-previa')
     await page.locator('[data-prueba="importar-igual"]').click()
     await expect(importar).toBeEnabled()
+})
+
+test('Límites de señal: B+ de fábrica, «Personalizado» con 422 en el campo, guardar con la isla y restablecer; la tarjeta los usa y la antena sin lectura', async ({ page }) => {
+    await page.goto('/configuracion/integraciones/smartolt/limites-senal')
+    const limites = page.locator('[data-prueba="limites-senal"]')
+    await expect(limites).toHaveAttribute('data-perfil', 'clase_b_plus')
+    await expect(limites.locator('[data-prueba="limites-origen"]')).toHaveText('De fábrica')
+    // Con B+ los valores del estándar se ven con su fuente y no se editan; temperatura y CATV sí.
+    const rxOnu = limites.locator('[data-nivel="rx_onu"]')
+    await expect(rxOnu).toContainText('−27 dBm')
+    await expect(rxOnu).toContainText('ITU-T G.984.2')
+    await expect(rxOnu.getByRole('spinbutton')).toHaveCount(0)
+    await expect(limites.locator('[data-nivel="temperatura"]').getByRole('spinbutton')).toHaveCount(2)
+    await capturar(page, 'limites-fibra')
+
+    await limites.getByText('Personalizado', { exact: true }).click()
+    await expect(limites).toHaveAttribute('data-perfil', 'personalizado')
+    const minimo = rxOnu.getByRole('spinbutton').first()
+    await minimo.fill('-5')
+    await minimo.blur()
+    await expect(rxOnu).toContainText('Debe ser menor que «Saturada sobre»')
+    await minimo.fill('-25')
+    await minimo.blur()
+    await expect(rxOnu).not.toContainText('Debe ser menor')
+    await page.locator('[data-prueba="isla-guardar"]').click()
+    await expect(limites.locator('[data-prueba="limites-origen"]')).toHaveText('De la empresa · versión 1')
+    await capturar(page, 'limites-personalizado')
+
+    // La tarjeta Equipo evalúa con los límites guardados: −25.6 dBm queda «Crítica» con mínimo −25.
+    // Sin recargar: los fixtures viven en la página.
+    await navegar(page, '/servicios/1?pestana=equipo')
+    const senal = page.locator('[data-prueba="equipo-senal"]')
+    await expect(senal.locator('[data-nivel="rx_onu"]')).toContainText('Crítica')
+    await senal.locator('[data-prueba="equipo-senal-ayuda"]').click()
+    await expect(page.locator('[data-prueba="equipo-senal-limites"]')).toContainText('Personalizado (de la empresa)')
+    await page.locator('[data-prueba="equipo-senal-cambiar-limites"]').click()
+    await expect(page).toHaveURL(/limites-senal\?tecnologia=fibra/)
+
+    await page.locator('[data-prueba="limites-restablecer"]').click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Restablecer' }).click()
+    await expect(limites).toHaveAttribute('data-perfil', 'clase_b_plus')
+    await expect(rxOnu).toContainText('−27 dBm')
+
+    await limites.locator('[data-prueba="limites-pestanas"]').getByRole('tab', { name: 'Antenas' }).click()
+    await expect(limites).toHaveAttribute('data-tecnologia', 'inalambrico')
+    await expect(limites).toContainText('Las antenas todavía no tienen lectura.')
+    await expect(limites.locator('[data-nivel="rssi"]')).toContainText('bien desde −65 dBm')
+
+    // Servicio inalámbrico: niveles de la antena en «—» con el aviso, sin números.
+    await page.goto('/servicios/7?pestana=equipo')
+    const antena = page.locator('[data-prueba="equipo-antena"] [data-prueba="equipo-senal"]')
+    await expect(antena).toHaveAttribute('data-tecnologia', 'inalambrico')
+    await expect(antena.locator('[data-prueba="equipo-senal-aviso"]')).toContainText('Sin fuente de lectura para esta antena')
+    for (const nivel of ['rssi', 'snr', 'ccq', 'ruido']) {
+        await expect(antena.locator(`[data-nivel="${nivel}"]`)).toContainText('—')
+    }
+    await capturar(page, 'equipo-antena')
 })

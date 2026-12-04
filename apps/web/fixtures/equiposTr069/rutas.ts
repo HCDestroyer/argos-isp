@@ -1,6 +1,7 @@
 import type { Schema } from '@argosisp/contracts'
 import type { RutasFixture, SolicitudFixture } from '~/utils/fetchFixtures'
 import { bd } from '../bd'
+import { evaluarFibra, limitesDe } from '../limitesSenal/rutas'
 import { conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, idDe, noEncontrado, problemaTipado, registrarAccion } from '../comun'
 
 /**
@@ -8,11 +9,12 @@ import { conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, idDe, noEnco
  * diagnóstico, equipos conectados y las acciones (Wi-Fi con 422 y 429, reiniciar, volver a aplicar,
  * restaurar y clave web). Un escenario por servicio para ver cada estado de los tableros
  * `Pend1203Equipo*`: el 1 con TR-069, el 2 fuera de línea, el 3 genérica, el 4 SmartOLT básico, el 5
- * por el ACS y el 6 con SmartOLT sin responder. Los demás, con TR-069.
+ * por el ACS, el 6 con SmartOLT sin responder y el 7 inalámbrico (antena sin fuente de lectura). Los
+ * demás, con TR-069. Los estados de la señal salen de los límites de la empresa (`limitesSenal`).
  */
-export type EscenarioEquipo = 'tr069' | 'offline' | 'generica' | 'omci' | 'acs' | 'error'
+export type EscenarioEquipo = 'tr069' | 'offline' | 'generica' | 'omci' | 'acs' | 'error' | 'antena'
 
-const ESCENARIOS: Record<number, EscenarioEquipo> = { 1: 'tr069', 2: 'offline', 3: 'generica', 4: 'omci', 5: 'acs', 6: 'error' }
+const ESCENARIOS: Record<number, EscenarioEquipo> = { 1: 'tr069', 2: 'offline', 3: 'generica', 4: 'omci', 5: 'acs', 6: 'error', 7: 'antena' }
 
 export function escenarioEquipo(servicioId: number): EscenarioEquipo {
     return ESCENARIOS[servicioId] ?? 'tr069'
@@ -49,26 +51,50 @@ export function capacidadesFixture(escenario: EscenarioEquipo): Schema<'Capacida
  * minuto). El RF de CATV nunca viene.
  */
 function senalFixture(e: EscenarioEquipo, vivo: boolean): Schema<'DiagnosticoTr069'>['senal'] {
-    if (e === 'acs') {
+    if (e === 'acs' || e === 'antena') {
         return null
     }
     const enVivo = vivo && e !== 'omci' && e !== 'offline'
-    return {
-        // Un solo valor de ejemplo en toda la tarjeta (tira, Señal y Problemas): −25.6 dBm, débil.
-        calidad: e === 'offline' ? null : 'Warning',
+    const niveles = {
+        // Un solo valor de ejemplo en toda la tarjeta (tira, Señal y Problemas): −25.6 dBm, en aviso con B+.
         rx_onu_dbm: e === 'offline' ? null : -25.6,
         rx_olt_dbm: e === 'offline' ? null : -24.8,
         tx_dbm: enVivo ? 2.3 : null,
         temperatura_c: enVivo ? 48 : null,
         catv_rx_dbm: enVivo && e === 'tr069' ? -0.8 : null,
-        catv_rf_dbmv: null,
+    }
+    return {
+        calidad: e === 'offline' ? null : 'Warning',
+        ...niveles,
+        ...evaluarFibra(niveles),
         lectura: enVivo ? 'vivo' : 'guardada',
         leido_en: new Date(Date.now() - (enVivo ? 10_000 : 12 * 60_000)).toISOString(),
         aviso: vivo && !enVivo ? (e === 'offline' ? 'La ONU está fuera de línea.' : 'SmartOLT permite una lectura por minuto en esta ONU: se muestra la guardada.') : null,
     }
 }
 
-/** Capacidades del diagnóstico: `null` = no se sabe (genérica); bandas de lo que reporta la ONU. */
+/** La antena del cliente: hoy sin fuente de lectura, todo en null con el aviso (A6, §10.14). */
+function diagnosticoAntena(servicioId: number): Schema<'DiagnosticoInalambrico'> {
+    const l = limitesDe('inalambrico')
+    return {
+        servicio_id: servicioId,
+        tecnologia: 'inalambrico',
+        senal: {
+            rssi_dbm: null,
+            snr_db: null,
+            ccq_pct: null,
+            ruido_dbm: null,
+            estados: { rssi: null, snr: null, ccq: null },
+            limites: { tecnologia: l.tecnologia, perfil: l.perfil, origen: l.origen, valores: structuredClone(l.valores) },
+            lectura: null,
+            leido_en: null,
+            aviso: 'Sin fuente de lectura para esta antena',
+        },
+        problemas: [],
+        leido_en: new Date().toISOString(),
+    }
+}
+
 function capacidadesDiagnostico(e: EscenarioEquipo): Schema<'DiagnosticoTr069'>['capacidades'] {
     if (e === 'generica') {
         return { wifi: null, bandas: [], puertos_lan: null, catv: null, telefono: null }
@@ -128,6 +154,7 @@ function diagnostico(servicioId: number, vivo: boolean): Schema<'DiagnosticoTr06
         omci: [{ codigo: 'tr069_apagado', severidad: 'aviso' as const, mensaje: 'TR-069 apagado en esta ONU: actívalo en SmartOLT para ver y cambiar el Wi-Fi desde Argos.' }],
         acs: [],
         error: [],
+        antena: [],
     }[e]
     return {
         servicio_id: servicioId,
@@ -243,7 +270,22 @@ export const rutasEquiposTr069: RutasFixture = {
         if (escenarioEquipo(servicio.id) === 'error') {
             return noResponde()
         }
+        if (escenarioEquipo(servicio.id) === 'antena') {
+            return problemaTipado(409, 'equipo_sin_gestion', 'Sin equipo gestionado', 'Ni SmartOLT ni el ACS conocen el equipo de este servicio')
+        }
         return { status: 200, cuerpo: diagnostico(servicio.id, solicitud.query.get('vivo') === 'true') }
+    }),
+
+    /** Como A6: solo el servicio con antena; los demás, 409 `equipo_sin_gestion`. */
+    'GET /api/v1/servicios/:id/equipo/inalambrico': conPermiso('servicios.ver_equipo', (solicitud) => {
+        const servicio = servicioDe(solicitud)
+        if (!servicio) {
+            return noEncontrado('ese servicio')
+        }
+        if (escenarioEquipo(servicio.id) !== 'antena') {
+            return problemaTipado(409, 'equipo_sin_gestion', 'Sin antena', 'Este servicio no tiene un equipo inalámbrico')
+        }
+        return { status: 200, cuerpo: diagnosticoAntena(servicio.id) }
     }),
 
     'GET /api/v1/servicios/:id/equipo/hosts': conPermiso('servicios.ver_equipo', (solicitud) => {

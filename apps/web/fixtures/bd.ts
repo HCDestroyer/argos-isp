@@ -11,6 +11,7 @@ import { versionFixture } from './version/rutas'
 import { sistemaInicial, type SistemaFixtures } from './sistema/datos'
 import type { LineaGuardada, MovimientoBancoFixture } from './cobros/datos'
 import { asientosFase4, conciliaciones, cuentasFase4, depositos, extractos, lineasExtracto, liquidaciones, movimientosBanco, pagosProveedor, proveedoresCobro, provisiones, reglasConciliacion, traslados } from './cobros/datos'
+import { limitesSenalIniciales } from './limitesSenal/datos'
 import { lotesPuntos, movimientosPuntos, programasLealtad, referidosLealtad, reglasLealtad } from './lealtad/datos'
 import { premiosLealtad, sorteos, sorteosPrivados, type SorteoPrivado } from './sorteos/datos'
 import { compras } from './compras/datos'
@@ -357,6 +358,8 @@ export interface BaseFixtures {
     bloqueosAdicionales: Schema<'BloqueoAdicional'>[]
     reglasLealtad: Schema<'ReglaLealtad'>[]
     movimientosPuntos: Schema<'MovimientoPuntos'>[]
+    /** Límites de la señal del equipo por tecnología (A6, §10.14). */
+    limitesSenal: Schema<'LimitesSenal'>[]
     lotesPuntos: (Schema<'LotePuntos'> & { cliente_id: number, empresa_id: number })[]
     referidosLealtad: Schema<'ReferidoLealtad'>[]
     /* Lealtad, fases 2 y 3: catálogo de premios y sorteos (A3, `contratos/lealtad.md` §7 y §15.3). */
@@ -532,6 +535,7 @@ function inicial(): BaseFixtures {
         bloqueosAdicionales,
         reglasLealtad,
         movimientosPuntos,
+        limitesSenal: limitesSenalIniciales(),
         lotesPuntos,
         referidosLealtad,
         pasivoLibroLealtad: {},

@@ -2,11 +2,8 @@ import type { Schema, paths } from '@argosisp/contracts'
 
 export type GestionEquipo = Schema<'GestionEquipo'>
 export type EstadoEquipoVivo = Schema<'EstadoEquipo'>
-/**
- * El diagnóstico como lo entrega el cliente tipado: openapi-fetch descarta `senal.catv_rf_dbmv`, que el
- * contrato publica con tipo `null` (SmartOLT no da el RF de CATV y el panel no lo muestra).
- */
-export type DiagnosticoEquipo = Omit<Schema<'DiagnosticoTr069'>, 'senal'> & { senal: Omit<NonNullable<Schema<'DiagnosticoTr069'>['senal']>, 'catv_rf_dbmv'> | null }
+export type DiagnosticoEquipo = Schema<'DiagnosticoTr069'>
+export type DiagnosticoAntena = Schema<'DiagnosticoInalambrico'>
 export type RedWifiEquipo = Schema<'RedWifi'>
 export type HostEquipo = Schema<'HostEquipo'>
 export type AccionEquipoTr069 = Schema<'AccionEquipo'>
@@ -44,6 +41,14 @@ export function useEquipoGestionado() {
      */
     function diagnostico(servicioId: number, vivo = false): Promise<Resultado<DiagnosticoEquipo>> {
         return resolver(api.GET('/api/v1/servicios/{id}/equipo/tr069', { params: { path: { id: servicioId }, query: vivo ? { vivo: true } : {} } }))
+    }
+
+    /**
+     * Señal de la antena del cliente (`GET …/equipo/inalambrico`, `servicios.ver_equipo`, §10.14). Hoy
+     * sin fuente de lectura: niveles en null con el aviso. Sin equipo inalámbrico, 409 `equipo_sin_gestion`.
+     */
+    function inalambrico(servicioId: number): Promise<Resultado<DiagnosticoAntena>> {
+        return resolver(api.GET('/api/v1/servicios/{id}/equipo/inalambrico', { params: { path: { id: servicioId } } }))
     }
 
     /** `GET …/equipo/hosts` (`servicios.ver_equipo`): equipos conectados, a pedido. */
@@ -104,5 +109,5 @@ export function useEquipoGestionado() {
         return resolver(api.POST('/api/v1/servicios/{id}/equipo/desaprovisionar', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } }, body: { confirmar: true, motivo } }))
     }
 
-    return { aprovisionar, aprovisionamiento, reaprovisionar, desaprovisionar, gestion, estado, diagnostico, hosts, cambiarWifi, reiniciar, reaplicar, restaurar, cambiarClaveWeb }
+    return { aprovisionar, aprovisionamiento, reaprovisionar, desaprovisionar, gestion, estado, diagnostico, inalambrico, hosts, cambiarWifi, reiniciar, reaplicar, restaurar, cambiarClaveWeb }
 }

@@ -38,6 +38,8 @@ const gestion = shallowRef<GestionEquipo | null>(null)
 const problemaGestion = ref<Problem | null>(null)
 const estadoVivo = shallowRef<EstadoEquipoVivo | null>(null)
 const diag = shallowRef<DiagnosticoEquipo | null>(null)
+/** La antena del cliente (servicio inalámbrico): sin ONU, la señal se lee de `…/equipo/inalambrico`. */
+const antena = shallowRef<DiagnosticoAntena | null>(null)
 const problema = ref<Problem | null>(null)
 const cargando = ref(false)
 const leyendoVivo = ref(false)
@@ -58,6 +60,11 @@ async function cargar(vivo = false) {
     }
     diag.value = d.ok ? d.data : null
     problema.value = d.ok ? null : d.problema
+    // Sin ONU ni ACS puede ser un servicio inalámbrico: su antena tiene su propia sección Señal.
+    if (!d.ok && codigoProblema(d.problema) === 'equipo_sin_gestion') {
+        const a = await useEquipoGestionado().inalambrico(props.servicioId)
+        antena.value = a.ok ? a.data : null
+    }
     // Firmware y último contacto del ACS (Configuración › ACS): el estado en vivo del equipo.
     if (g?.ok && g.data.acs.operativo) {
         const v = await useEquipoGestionado().estado(props.servicioId)
@@ -415,8 +422,28 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
 
             <template v-if="pestana === 'estado'">
                 <!-- Sin equipo gestionado: nada que leer. -->
+                <!--
+                    Antena del cliente (servicio inalámbrico, 4 dic 2026): sus niveles con los límites de
+                    antenas de la empresa. Hoy no hay fuente de lectura: todo en «—» con el aviso.
+                -->
                 <div
-                    v-if="sinGestion"
+                    v-if="sinGestion && antena"
+                    class="max-w-xl min-w-0"
+                    data-prueba="equipo-antena"
+                >
+                    <EquipoSenalSeccion
+                        tecnologia="inalambrico"
+                        class="border-b-0"
+                        :data-lectura="antena.senal.lectura ?? 'sin_dato'"
+                        :niveles="nivelesAntena(antena.senal)"
+                        :leido="antena.senal.lectura && antena.senal.leido_en ? leidoSenal({ lectura: antena.senal.lectura, leido_en: antena.senal.leido_en }) : 'Sin lectura'"
+                        :aviso="antena.senal.aviso ? { titulo: antena.senal.aviso.replace(/\.?$/, '.'), texto: 'Los límites de antenas ya están listos: se aplican en cuanto haya lectura.', icono: 'i-lucide-info', color: 'neutral' } : null"
+                        :limites="antena.senal.limites"
+                        ayuda="Señal del cliente (RSSI), relación señal a ruido (SNR), calidad del enlace (CCQ) y piso de ruido de la antena del cliente."
+                    />
+                </div>
+                <div
+                    v-else-if="sinGestion"
                     class="flex flex-col items-center gap-2 px-6 py-10 text-center"
                     data-prueba="equipo-sin-gestion"
                 >
@@ -614,7 +641,7 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
                                         :class="{ critico: 'tono-error', aviso: 'tono-aviso', info: 'tono-marca' }[p.severidad]"
                                     >
                                         <UIcon
-                                            :name="problemaEquipo(p.severidad).icon"
+                                            :name="iconoProblema(p.codigo, p.severidad)"
                                             class="size-3.5"
                                         />
                                     </span>
@@ -645,75 +672,20 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
 
                         <div class="flex min-w-0 flex-col border-(--ax-borde) lg:border-s">
                             <!--
-                                Señal (pendiente de aprobación, 4 dic 2026): recepción en la ONU y en la OLT; con
+                                Señal (aprobada por el PM, 4 dic 2026): recepción en la ONU y en la OLT; con
                                 «Leer ahora» también transmisión, temperatura y CATV óptico. Junto a ella, los
                                 equipos conectados con su cuenta.
                             -->
-                            <section
-                                class="flex flex-col gap-1 border-b border-(--ax-borde) p-4"
-                                data-prueba="equipo-senal"
+                            <EquipoSenalSeccion
+                                tecnologia="fibra"
                                 :data-lectura="diag.senal?.lectura ?? 'sin_dato'"
+                                :niveles="diag.senal ? nivelesSenal(diag.senal) : []"
+                                :leido="diag.senal ? leidoSenal(diag.senal) : null"
+                                :aviso="diag.senal?.aviso ? { titulo: 'No se leyó en vivo.', texto: diag.senal.aviso, icono: 'i-lucide-clock', color: 'warning' } : null"
+                                :limites="diag.senal?.limites ?? null"
+                                ayuda="Recepción en la ONU (1490 nm) y en la OLT (1310 nm), transmisión, temperatura y CATV óptico. «Leer ahora» trae los que solo llegan en vivo, una vez por minuto. El nivel de RF de CATV no se lee por la API de SmartOLT."
+                                :vacio="esAcs ? 'Este equipo lo gestiona el ACS: la señal óptica la da SmartOLT.' : 'SmartOLT no dio la señal de esta ONU.'"
                             >
-                                <div class="mb-1 flex items-center gap-2">
-                                    <h3 class="flex-1 text-xs font-semibold tracking-[0.06em] text-muted uppercase">
-                                        Señal
-                                    </h3>
-                                    <span
-                                        v-if="diag.senal"
-                                        class="text-xs text-muted"
-                                        data-prueba="equipo-senal-leido"
-                                    >{{ leidoSenal(diag.senal) }}</span>
-                                    <UPopover :content="{ align: 'end' }">
-                                        <UButton
-                                            icon="i-lucide-circle-help"
-                                            color="neutral"
-                                            variant="ghost"
-                                            size="xs"
-                                            class="rounded-full"
-                                            aria-label="Ayuda: señal"
-                                        />
-                                        <template #content>
-                                            <p class="max-w-72 p-3 text-xs">
-                                                Recepción en la ONU (1490 nm) y en la OLT (1310 nm), transmisión, temperatura y CATV óptico. «Leer ahora» trae los que solo llegan en vivo, una vez por minuto. El nivel de RF de CATV (dBmV) no se lee por la API de SmartOLT.
-                                            </p>
-                                        </template>
-                                    </UPopover>
-                                </div>
-                                <UAlert
-                                    v-if="diag.senal?.aviso"
-                                    color="warning"
-                                    variant="subtle"
-                                    icon="i-lucide-clock"
-                                    title="No se leyó en vivo."
-                                    :description="diag.senal.aviso"
-                                    class="mb-1"
-                                    data-prueba="equipo-senal-aviso"
-                                />
-                                <template v-if="diag.senal">
-                                    <DatoPar
-                                        v-for="n in nivelesSenal(diag.senal)"
-                                        :key="n.clave"
-                                        :etiqueta="n.detalle ? `${n.etiqueta} · ${n.detalle}` : n.etiqueta"
-                                        :data-nivel="n.clave"
-                                    >
-                                        <span class="inline-flex items-center gap-2">
-                                            <b class="font-mono text-[0.8rem]">{{ n.valor }}</b>
-                                            <UBadge
-                                                :label="n.estado.label"
-                                                :icon="n.estado.icon"
-                                                :color="n.estado.color"
-                                                variant="soft"
-                                                size="sm"
-                                            />
-                                        </span>
-                                    </DatoPar>
-                                </template>
-                                <p
-                                    v-else
-                                    class="text-sm text-muted"
-                                >
-                                    {{ esAcs ? 'Este equipo lo gestiona el ACS: la señal óptica la da SmartOLT.' : 'SmartOLT no dio la señal de esta ONU.' }}
-                                </p>
                                 <div class="mt-1 flex items-center gap-3 border-t border-(--ax-borde) pt-3">
                                     <span class="pastilla-icono size-8 shrink-0 rounded-lg bg-(--ax-panel) text-muted">
                                         <UIcon
@@ -738,7 +710,7 @@ const resumenAccion = computed<ResumenConfirmacion[]>(() => [
                                         @click="conectadosAbierto = true"
                                     />
                                 </div>
-                            </section>
+                            </EquipoSenalSeccion>
 
                             <!-- Últimas 24 h. -->
                             <section
