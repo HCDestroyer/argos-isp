@@ -489,6 +489,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'equipos_cliente.editar': 'Equipo del cliente editado',
     'equipos_cliente.fijar_clave': 'Clave de un equipo del cliente anotada',
     'equipos_cliente.ver_clave': 'Clave de un equipo del cliente vista',
+    'equipos_cliente.seguir_comodato': 'Equipo del cliente al día con el comodato',
     'smartolt.detectar_tr069': 'TR-069 de SmartOLT detectado en la cuenta',
     'smartolt.sincronizar_tipos_onu': 'Tipos de ONU leídos de SmartOLT',
     'servicios.reenviar_bienvenida': 'Bienvenida reenviada',
