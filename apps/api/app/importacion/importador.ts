@@ -1,3 +1,4 @@
+import { acsDeEmpresa } from '#integraciones/equipos/acs'
 import { randomUUID } from 'node:crypto'
 import { D, type Dec } from '#ledger/dinero'
 import db from '@adonisjs/lucid/services/db'
@@ -117,6 +118,15 @@ export interface OpcionesImportacion {
      * falla antes de crear nada (`ClavesPendientes`); en seco solo avisa.
      */
     aceptarClavesNuevas?: boolean
+    /**
+     * Avance de la corrida para el panel (`importacion.correr`, `contratos/importar-otros.md` §7):
+     * la fase en curso (`routers`, `redes`, `planes`, `zonas`, `clientes`, `servicios`, `facturas`,
+     * `pagos`, `saldos`, `promesas`, `cuadre`) con lo hecho y el total del origen (null si no se sabe).
+     * Solo informa: nunca cambia lo que se importa.
+     */
+    alAvanzar?: (fase: string, hechos: number | null, cuantos: number | null) => void
+    /** quién corre la importación (el panel: la persona y canal `worker`); por defecto el sistema por consola */
+    contexto?: Pick<ContextoAccion, 'actor' | 'canal'>
 }
 
 /**
@@ -169,8 +179,8 @@ export async function importar(
         // La empresa de la corrida es la "empresa activa": la auditoría la registra y las acciones
         // que no dependen de un servicio (A3) la toman de aquí.
         const ctx: ContextoAccion = {
-            actor: { tipo: 'sistema', id: null },
-            canal: 'consola',
+            actor: opciones.contexto?.actor ?? { tipo: 'sistema', id: null },
+            canal: opciones.contexto?.canal ?? 'consola',
             requestId,
             empresaId: empresa.id,
         }
@@ -463,6 +473,7 @@ class Importador {
                 claves_por_fijar: [],
                 routers_sin_credenciales: [],
                 clientes_nit_duplicado: [],
+                documentos_compartidos: fuente.documentos_compartidos ?? [],
                 servicios_sin_plan: [],
                 pagos_cruzados: [],
                 pagos_sin_factura: [],
@@ -506,31 +517,71 @@ class Importador {
     }
 
     async ejecutar() {
+        const f = this.fuente
+        this.#fase('routers', f.routers.length)
         await this.routers()
         await this.clavesDeRouters()
+        this.#fase('redes', f.redes.length)
         await this.redes()
+        this.#fase('planes', f.planes.length)
         await this.planes()
+        this.#fase('zonas', null)
         await this.zonas()
+        this.#fase('clientes', f.clientes.length)
         await this.clientes()
         await this.#resolverPlantilla()
+        this.#fase('servicios', f.servicios.length)
         await this.servicios()
         // Orden del contrato: facturas → pagos → saldo inicial (el del modo B depende de los
         // pagos) → promesas (su avance ignora los pagos anteriores a su creación).
+        this.#fase('facturas', f.facturas.length)
         await this.facturas()
         // después de las facturas: el primer periodo queda tras el último importado
         await this.facturarDesde()
+        this.#fase('pagos', f.pagos.length)
         await this.pagos()
+        this.#fase('saldos', null)
         await this.saldos()
+        this.#fase('promesas', f.promesas.length)
         await this.promesas()
+        this.#fase('cuadre', null)
         await this.compararSaldos()
         await this.verificarEmpresas()
         await this.cuadrarDinero()
         await this.archivar()
     }
 
+    #entrega: 'acs' | 'visita' | null = null
+
+    /**
+     * Cómo llega una clave PPPoE nueva al equipo (respuesta 2 del PM: router, luego ACS, luego visita):
+     * `acs` si la empresa tiene el ACS operativo con «PPPoE por ACS»; si no, `visita`.
+     */
+    async #entregaClave(): Promise<'acs' | 'visita'> {
+        if (this.#entrega === null) {
+            const acs = await acsDeEmpresa(this.empresa.id, this.trx)
+            this.#entrega = acs.operativo && acs.pppoePorAcs ? 'acs' : 'visita'
+        }
+        return this.#entrega
+    }
+
+    /** Fase en curso para `alAvanzar` y lo ya hecho de ella (ids del origen, sin repetir). */
+    #faseActual: { nombre: string; cuantos: number | null; hechos: Set<string> } | null = null
+
+    #fase(nombre: string, cuantos: number | null) {
+        this.#faseActual = { nombre, cuantos, hechos: new Set() }
+        this.opciones.alAvanzar?.(nombre, cuantos === null ? null : 0, cuantos)
+    }
+
     /** Anota el resultado de una entidad canónica (para el archivo del origen y el cuadre por tabla). */
     #marcar(entidad: Entidad, id: string, resultado: ResultadoEntidad) {
         this.#resultados.set(claveResultado(entidad, id), resultado)
+        const fase = this.#faseActual
+        if (fase && fase.nombre === entidad && this.opciones.alAvanzar && !fase.hechos.has(id)) {
+            fase.hechos.add(id)
+            const hechos = fase.cuantos === null ? fase.hechos.size : Math.min(fase.hechos.size, fase.cuantos)
+            this.opciones.alAvanzar(fase.nombre, hechos, fase.cuantos)
+        }
     }
 
     /**
@@ -1114,6 +1165,8 @@ class Importador {
                             servicio_origen: s.id,
                             router_origen: s.router_id,
                             user_ppp: s.user_ppp!,
+                            servicio_id: null,
+                            entrega: await this.#entregaClave(),
                             motivo:
                                 router?.estado === 'listo'
                                     ? 'el router no tiene su /ppp secret: ArgosIsp genera una clave nueva'
@@ -1141,7 +1194,10 @@ class Importador {
                 entidad_tipo: 'servicio',
                 entidad_id: creado.id,
             })
-            if (claveNueva) d.claves_nuevas.push(claveNueva)
+            // en seco la transacción se revierte: el id de ArgosIsp no existirá
+            if (claveNueva) {
+                d.claves_nuevas.push({ ...claveNueva, servicio_id: this.opciones.dryRun ? null : creado.id })
+            }
             this.#servicios.set(s.id, creado.id)
             this.#empresaServicio.set(creado.id, this.empresa.id)
             if (this.#plantilla !== null) this.#creadosConPlantilla.set(creado.id, s.id)
