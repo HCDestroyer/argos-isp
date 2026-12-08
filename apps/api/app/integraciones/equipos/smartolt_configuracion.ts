@@ -499,13 +499,17 @@ interface Par {
 /** Pares bajada · subida de los presets (con sus perfiles de velocidad), por clave `bajadaId:subidaId`. */
 export function paresDePerfiles(datos: DatosSmartOlt): Par[] {
     const porNombre = new Map<string, smartolt.PerfilVelocidadSmartOlt>()
-    for (const p of datos.perfiles) porNombre.set(`${p.direccion}:${p.nombre}`, p)
+    const norm = (n: string) => n.trim().toLowerCase()
+    for (const p of datos.perfiles) porNombre.set(`${p.direccion}:${norm(p.nombre)}`, p)
+    // Si SmartOLT no distingue la dirección del perfil, se acepta por nombre en cualquiera de las dos.
+    const buscar = (dir: 'download' | 'upload', nombre: string) =>
+        porNombre.get(`${dir}:${norm(nombre)}`) ?? datos.perfiles.find((p) => norm(p.nombre) === norm(nombre))
     const nombresOlt = new Map(datos.olts.map((o) => [o.id, o.name]))
     const pares = new Map<string, Par>()
     for (const preset of datos.presets) {
         if (!preset.bajada || !preset.subida) continue
-        const bajada = porNombre.get(`download:${preset.bajada}`)
-        const subida = porNombre.get(`upload:${preset.subida}`)
+        const bajada = buscar('download', preset.bajada)
+        const subida = buscar('upload', preset.subida)
         if (!bajada || !subida) continue
         const clave = `${bajada.id}:${subida.id}`
         const par = pares.get(clave) ?? { clave, bajada, subida, presets: [] }
