@@ -2,7 +2,16 @@ import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { Conflicto, NoEncontrado, Problema } from '#shared/errores'
 import type { Transaccion } from '#shared/domain_action'
-import { LimiteExcedido } from '#core/limite_ventana'
+import { LimiteExcedido, claveLimite, contarEnVentana } from '#core/limite_ventana'
+import {
+    evaluarFibra,
+    limitesDeEmpresa,
+    type EstadosFibra,
+    type LimitesEfectivos,
+    type LimitesFibra,
+    type OrigenLimites,
+    type PerfilSenal,
+} from '#integraciones/equipos/limites_senal'
 import { ErrorEquipos } from '#integraciones/equipos/http'
 import { acsDeEmpresa, type AcsEmpresa } from '#integraciones/equipos/acs'
 import {
@@ -14,7 +23,7 @@ import {
 import * as smartolt from '#integraciones/equipos/smartolt'
 import { contextoSistema } from '#shared/contexto'
 import DetectarTr069SmartOlt from '#integraciones/equipos/actions/detectar_tr069_smartolt'
-import { capacidadesDelServicio, guardarTipoOnu } from '#integraciones/equipos/tipos_onu'
+import { equipoDelCatalogo, guardarTipoOnu, type CapacidadesTarjeta } from '#integraciones/equipos/tipos_onu'
 import {
     EquipoSinGestion,
     EquipoSinRespuesta,
@@ -277,16 +286,198 @@ export interface VistaTr069 {
     instancia: { id: number; nombre: string; tr069: boolean } | null
     onu: {
         onu_external_id: string
+        /** tipo de ONU según SmartOLT (`onu_type_name`) */
+        modelo: string | null
+        /** SmartOLT no reconoce el modelo (tipo genérico); null si no se sabe */
+        generica: boolean | null
         estado: string | null
         senal: string | null
         tr069: smartolt.EstadoTr069 | null
         perfil_tr069: string | null
         wan: string | null
     } | null
+    /** lo que puede el modelo (catálogo `get_onu_types`); null = no se sabe (Q7) */
+    capacidades: CapacidadesTarjeta
+    /** la ONU en la web de su cuenta de SmartOLT (Q7); nunca lleva el token */
+    url_smartolt: string | null
+    /** niveles ópticos de la ONU (PM, 4 dic 2026); null sin ONU en SmartOLT */
+    senal: VistaSenal | null
     wifi: smartolt.AjustesWifi | null
     historial: smartolt.HistorialEstado | null
     problemas: ProblemaEquipo[]
     leido_en: string
+}
+
+/**
+ * Niveles de la ONU por servicio. `guardada`: lo que SmartOLT guardó en `get_onu_details` (recepción
+ * en la ONU y en la OLT; sin llamada extra). `vivo` («Leer ahora», `vivo=true`): además
+ * `get_onu_full_status_info` desde la OLT (transmisión, temperatura y potencia óptica de CATV), una vez
+ * por servicio y minuto; SmartOLT lo pide solo a pedido, nunca en sondeo. Lo que SmartOLT no da va en
+ * null: el voltaje y el nivel de RF de CATV no existen en su API para una ONU.
+ */
+export interface VistaSenal {
+    /** `Very good`, `Warning`, `Critical` (SmartOLT) */
+    calidad: string | null
+    /** recepción en la ONU (1490 nm) */
+    rx_onu_dbm: number | null
+    /** recepción en la OLT de lo que manda la ONU (1310 nm) */
+    rx_olt_dbm: number | null
+    /** transmisión de la ONU (solo en vivo y si la OLT lo informa) */
+    tx_dbm: number | null
+    temperatura_c: number | null
+    /** potencia óptica de CATV que recibe la ONU (solo en vivo y si la OLT lo informa) */
+    catv_rx_dbm: number | null
+    /** cada nivel evaluado con los límites de fibra de la empresa (§10.14); null sin valor */
+    estados: EstadosFibra
+    /** los límites con que se evaluó: el panel no lleva límites propios */
+    limites: { tecnologia: 'fibra'; perfil: PerfilSenal; origen: OrigenLimites; valores: LimitesFibra }
+    lectura: 'guardada' | 'vivo'
+    leido_en: string
+    /** por qué no hay lectura en vivo (límite de una por minuto o SmartOLT no respondió) */
+    aviso: string | null
+}
+
+/** Segundos entre dos lecturas de niveles en vivo de un servicio. */
+export const NIVELES_CADA_S = 60
+
+async function senalDe(
+    servicioId: number,
+    detalle: smartolt.DetalleOnu,
+    inst: InstanciaSmartOlt | null,
+    externo: string,
+    vivo: boolean,
+    limites: LimitesEfectivos<'fibra'>,
+): Promise<VistaSenal> {
+    const senal = await lecturaSenal(servicioId, detalle, inst, externo, vivo, limites)
+    senal.estados = evaluarFibra(senal, limites.valores)
+    return senal
+}
+
+async function lecturaSenal(
+    servicioId: number,
+    detalle: smartolt.DetalleOnu,
+    inst: InstanciaSmartOlt | null,
+    externo: string,
+    vivo: boolean,
+    limites: LimitesEfectivos<'fibra'>,
+): Promise<VistaSenal> {
+    const senal: VistaSenal = {
+        calidad: detalle.signal,
+        rx_onu_dbm: detalle.senal_1490_dbm,
+        rx_olt_dbm: detalle.senal_1310_dbm,
+        tx_dbm: null,
+        temperatura_c: null,
+        catv_rx_dbm: null,
+        estados: { rx_onu: null, rx_olt: null, tx: null, temperatura: null, catv_rx: null },
+        limites: {
+            tecnologia: 'fibra',
+            perfil: limites.perfil,
+            origen: limites.origen,
+            valores: limites.valores,
+        },
+        lectura: 'guardada',
+        leido_en: new Date().toISOString(),
+        aviso: null,
+    }
+    if (!vivo || !inst?.operativa || !inst.config) return senal
+    try {
+        const limite = await contarEnVentana(claveLimite('equipo_niveles', servicioId), NIVELES_CADA_S)
+        if (limite.cuenta > 1) {
+            senal.aviso = `Los niveles en vivo se leen una vez por minuto: otra vez en ${limite.reiniciaEnS} s`
+            return senal
+        }
+    } catch {
+        // sin Redis se lee igual (SmartOLT tiene su propio límite)
+    }
+    try {
+        const n = await smartolt.nivelesEnVivo(inst.config, externo, servicioId)
+        senal.rx_onu_dbm = n.rx_onu_dbm ?? senal.rx_onu_dbm
+        senal.rx_olt_dbm = n.rx_olt_dbm ?? senal.rx_olt_dbm
+        senal.tx_dbm = n.tx_dbm
+        senal.temperatura_c = n.temperatura_c
+        senal.catv_rx_dbm = n.catv_rx_dbm
+        senal.lectura = 'vivo'
+        senal.leido_en = new Date().toISOString()
+    } catch (error) {
+        if (!(error instanceof smartolt.ErrorSmartOlt || error instanceof ErrorEquipos)) throw error
+        senal.aviso = `SmartOLT no dio los niveles en vivo: ${error.message}`
+    }
+    return senal
+}
+
+const NOMBRE_RX = { rx_onu: 'en la ONU', rx_olt: 'en la OLT' } as const
+
+/**
+ * Problemas de señal (§10.14): con los niveles en dBm, los límites de fibra de la empresa (la peor
+ * recepción manda); sin ningún nivel de recepción, la calidad que da SmartOLT. Además transmisión,
+ * temperatura y CATV óptico cuando se leyeron en vivo.
+ */
+export function problemasDeSenal(detalle: smartolt.DetalleOnu, senal: VistaSenal | null): ProblemaEquipo[] {
+    const p: ProblemaEquipo[] = []
+    const e = senal?.estados
+    const conDbm = Boolean(senal && (senal.rx_onu_dbm !== null || senal.rx_olt_dbm !== null))
+    if (e && conDbm) {
+        const donde = (ks: Array<'rx_onu' | 'rx_olt'>) => ks.map((k) => NOMBRE_RX[k]).join(' y ')
+        const con = (estado: string) => (['rx_onu', 'rx_olt'] as const).filter((k) => e[k] === estado)
+        const mal = con('mal')
+        const aviso = con('aviso')
+        const saturada = con('saturada')
+        if (mal.length > 0) {
+            p.push({
+                codigo: 'senal_critica',
+                severidad: 'critico',
+                mensaje: `Señal óptica crítica ${donde(mal)}`,
+            })
+        } else if (aviso.length > 0) {
+            p.push({ codigo: 'senal_baja', severidad: 'aviso', mensaje: `Señal óptica baja ${donde(aviso)}` })
+        }
+        if (saturada.length > 0) {
+            p.push({
+                codigo: 'senal_saturada',
+                severidad: 'aviso',
+                mensaje: `Señal óptica demasiado fuerte ${donde(saturada)}: falta atenuación`,
+            })
+        }
+    } else {
+        const calidad = (detalle.signal ?? '').toLowerCase()
+        if (calidad === 'critical') {
+            p.push({ codigo: 'senal_critica', severidad: 'critico', mensaje: 'Señal óptica crítica' })
+        } else if (calidad === 'warning') {
+            p.push({ codigo: 'senal_baja', severidad: 'aviso', mensaje: 'Señal óptica baja' })
+        }
+    }
+    if (e?.tx === 'aviso') {
+        p.push({
+            codigo: 'tx_fuera_de_rango',
+            severidad: 'aviso',
+            mensaje: 'La potencia de transmisión de la ONU está fuera de rango',
+        })
+    }
+    if (e?.temperatura === 'mal') {
+        p.push({
+            codigo: 'temperatura_critica',
+            severidad: 'critico',
+            mensaje: 'La ONU está demasiado caliente',
+        })
+    } else if (e?.temperatura === 'aviso') {
+        p.push({
+            codigo: 'temperatura_alta',
+            severidad: 'aviso',
+            mensaje: 'La temperatura de la ONU está alta',
+        })
+    }
+    if (e?.catv_rx === 'mal') {
+        p.push({ codigo: 'catv_baja', severidad: 'critico', mensaje: 'La señal óptica de CATV es muy baja' })
+    } else if (e?.catv_rx === 'aviso') {
+        p.push({ codigo: 'catv_baja', severidad: 'aviso', mensaje: 'La señal óptica de CATV está baja' })
+    } else if (e?.catv_rx === 'saturada') {
+        p.push({
+            codigo: 'catv_alta',
+            severidad: 'aviso',
+            mensaje: 'La señal óptica de CATV está demasiado alta',
+        })
+    }
+    return p
 }
 
 /** Caídas en 24 h desde las que se avisa. */
@@ -302,6 +493,7 @@ export function problemasDe(
     cuentaTr069: boolean,
     wifi: smartolt.AjustesWifi | null,
     historial: smartolt.HistorialEstado | null,
+    senal: VistaSenal | null = null,
 ): ProblemaEquipo[] {
     const p: ProblemaEquipo[] = []
     if (detalle) {
@@ -332,12 +524,7 @@ export function problemasDe(
                 mensaje: 'La ONU está deshabilitada en SmartOLT',
             })
         }
-        const senal = (detalle.signal ?? '').toLowerCase()
-        if (senal === 'critical') {
-            p.push({ codigo: 'senal_critica', severidad: 'critico', mensaje: 'Señal óptica crítica' })
-        } else if (senal === 'warning') {
-            p.push({ codigo: 'senal_baja', severidad: 'aviso', mensaje: 'Señal óptica baja' })
-        }
+        p.push(...problemasDeSenal(detalle, senal))
         if (detalle.resync_fallido) {
             p.push({
                 codigo: 'resync_fallido',
@@ -429,8 +616,9 @@ export async function diagnosticoTr069(
     let historial: smartolt.HistorialEstado | null = null
     let estado = r.estado_tr069
     const externo = r.equipo.smartolt_external_id
+    const catalogo = await equipoDelCatalogo(servicioId)
     if (externo && inst?.operativa && inst.config) {
-        const caps = await capacidadesDelServicio(servicioId)
+        const caps = catalogo.capacidades
         if (inst.tr069 && estado === 'activo' && caps.wifi !== false) {
             try {
                 wifi = await smartolt.ajustesWifi(inst.config, externo, servicioId, opciones.vivo)
@@ -454,6 +642,27 @@ export async function diagnosticoTr069(
                 ? 'acs'
                 : 'smartolt_omci'
             : r.fuente
+    const tarjeta = { ...catalogo.tarjeta, bandas: [...catalogo.tarjeta.bandas] }
+    // lo leído de la ONU manda sobre el catálogo (nunca en una genérica: no se lee su Wi-Fi)
+    const leidas = [...new Set((wifi?.redes ?? []).filter((x) => x.principal).map((x) => x.banda))]
+    if (leidas.length > 0 && catalogo.capacidades.generica !== true) {
+        tarjeta.wifi = true
+        tarjeta.bandas = (['2.4', '5'] as const).filter(
+            (b) => leidas.includes(b) || tarjeta.bandas.includes(b),
+        )
+    }
+    const modelo = r.detalle?.onu_type_name ?? catalogo.capacidades.modelo
+    const vistaSenal =
+        externo && r.detalle
+            ? await senalDe(
+                  servicioId,
+                  r.detalle,
+                  inst,
+                  externo,
+                  opciones.vivo,
+                  await limitesDeEmpresa(empresaId, 'fibra'),
+              )
+            : null
     return {
         servicio_id: servicioId,
         fuente,
@@ -462,6 +671,8 @@ export async function diagnosticoTr069(
             externo && r.detalle
                 ? {
                       onu_external_id: externo,
+                      modelo,
+                      generica: catalogo.capacidades.generica,
                       estado: r.detalle.status,
                       senal: r.detalle.signal,
                       tr069: estado,
@@ -469,9 +680,12 @@ export async function diagnosticoTr069(
                       wan: r.detalle.wan_mode,
                   }
                 : null,
+        capacidades: tarjeta,
+        url_smartolt: externo && inst?.config ? smartolt.enlaceOnu(inst.config, externo) : null,
+        senal: vistaSenal,
         wifi,
         historial,
-        problemas: problemasDe(r.detalle, estado, Boolean(inst?.tr069), wifi, historial),
+        problemas: problemasDe(r.detalle, estado, Boolean(inst?.tr069), wifi, historial, vistaSenal),
         leido_en: new Date().toISOString(),
     }
 }
@@ -518,17 +732,17 @@ export async function servicioDelEquipo(
 }
 
 export interface SalidaAccionEquipo {
-    accion: 'reiniciar' | 'restaurar' | 'resincronizar'
+    accion: 'reiniciar' | 'restaurar' | 'reaplicar'
     /** SmartOLT la puso en cola detrás de otras acciones de la ONU: aún no está hecha */
     encolada: boolean
     mensaje: string | null
 }
 
-/** Reiniciar o restaurar la ONU del servicio por SmartOLT (por la OLT; no pide TR-069). */
+/** Reiniciar, restaurar o volver a aplicar la configuración de la ONU por SmartOLT (por la OLT; no pide TR-069). */
 export async function accionOnuDelServicio(
     t: Transaccion,
     servicioId: number,
-    accion: 'reiniciar' | 'restaurar' | 'resincronizar',
+    accion: 'reiniciar' | 'restaurar' | 'reaplicar',
 ): Promise<SalidaAccionEquipo> {
     const servicio = await servicioDelEquipo(t, servicioId)
     let r: smartolt.ResultadoAccionOnu
@@ -542,13 +756,13 @@ export async function accionOnuDelServicio(
         if (!externo || !res.instancia?.operativa || !res.instancia.config) {
             throw new EquipoSinGestion(
                 null,
-                'Solo se reinicia, restaura o resincroniza una ONU de una instancia de SmartOLT encendida y probada',
+                'Solo se reinicia, restaura o vuelve a aplicar la configuración de una ONU de una instancia de SmartOLT encendida y probada',
             )
         }
         const hacer = {
             reiniciar: smartolt.reiniciar,
             restaurar: smartolt.restaurarFabrica,
-            resincronizar: smartolt.resincronizar,
+            reaplicar: smartolt.resincronizar,
         }[accion]
         r = await hacer(res.instancia.config, externo, servicioId)
     } catch (error) {

@@ -1,3 +1,5 @@
+import { redis } from '#shared/redis'
+import { claveLimite } from '#core/limite_ventana'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createServer as crearHttps } from 'node:https'
 import type { AddressInfo, Server } from 'node:net'
@@ -287,4 +289,15 @@ export async function apagarEquipos(empresaId: number) {
 export async function borrarEquiposDe(empresaId: number) {
     await db.from('integraciones.smartolt_instancias').where('empresa_id', empresaId).delete()
     await db.from('integraciones.acs_config').where('empresa_id', empresaId).delete()
+}
+
+/**
+ * Borra los límites de lectura por servicio (equipos conectados y niveles en vivo, uno por minuto): los
+ * ids de servicio se repiten entre corridas con la base recién migrada y el límite vive en Redis.
+ */
+export async function limpiarLimitesEquipo(): Promise<void> {
+    for (const tipo of ['equipo_hosts', 'equipo_niveles']) {
+        const claves = await redis().keys(`${claveLimite(tipo)}:*`)
+        if (claves.length > 0) await redis().del(...claves)
+    }
 }

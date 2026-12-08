@@ -2047,7 +2047,8 @@ export interface CatalogoEventos {
      * consumidores obligatorios (las capacidades se calculan en cada lectura); no va a Iris.
      */
     'equipos.config_cambiada': {
-        sistema: 'smartolt' | 'acs'
+        /** `senal`: los límites de los niveles ópticos de la empresa (§10.14) */
+        sistema: 'smartolt' | 'acs' | 'senal'
         /** null = instancia compartida */
         empresa_id: number | null
         /** null en `acs` */
@@ -2061,20 +2062,50 @@ export interface CatalogoEventos {
             | 'olts_sincronizadas'
             | 'olt_vinculada'
             | 'tr069_detectada'
+            | 'limites_senal'
         campos: string[]
-        /** operativa (encendida y probada) después del cambio */
+        /** operativa (encendida y probada) después del cambio; en `senal` siempre true */
         operativa: boolean
+        /** solo con `sistema: senal`: la tecnología cuyos límites cambiaron */
+        tecnologia?: 'fibra' | 'inalambrico'
     }
     /**
      * Se hizo una acción sobre el equipo del cliente desde el panel (`contratos/equipos-olt-acs.md` §10.5):
-     * cambiar el Wi-Fi, reiniciar o restaurar de fábrica. Nunca el SSID ni la clave. Sin consumidores
+     * cambiar el Wi-Fi, reiniciar, restaurar de fábrica, volver a aplicar la configuración o cambiar el
+     * usuario y la clave web de la ONU. Nunca el SSID ni la clave. Sin consumidores
      * obligatorios; no va a Iris (su contrato no lo conoce).
      */
+    /**
+     * Cambió un equipo en casa del cliente (antena, router u ONU) o su clave (`contratos/equipos-olt-acs.md`
+     * §10.15; PM, 4 dic 2026). **Nunca** la clave ni el usuario: solo los nombres de los campos y si cambió
+     * la clave. Sin consumidores obligatorios; no va a Iris.
+     */
+    'servicio.equipos_cliente_cambiado': {
+        servicio_id: number
+        empresa_id: number
+        cliente_id: number
+        equipo_id: number
+        rol: 'antena_cliente' | 'router_cliente' | 'onu'
+        /** `reemplazado`: otro aparato en el mismo rol (por `reemplaza` o por un cambio de comodato) */
+        accion: 'agregado' | 'editado' | 'clave' | 'reemplazado'
+        /** nombres de los campos que cambiaron (`clave` si cambió la clave) */
+        campos: string[]
+        clave_cambiada: boolean
+        /** `iris` si lo anotó el técnico desde Iris; `inventario` si siguió un cambio de comodato; null desde el panel */
+        origen: 'iris' | 'inventario' | null
+    }
     'equipo.accion_realizada': {
         servicio_id: number
         empresa_id: number
         cliente_id: number
-        accion: 'cambiar_wifi' | 'reiniciar' | 'restaurar' | 'resincronizar' | 'cambiar_clave_web'
+        accion:
+            | 'cambiar_wifi'
+            | 'reiniciar'
+            | 'restaurar'
+            | 'reaplicar'
+            | 'cambiar_clave_onu'
+            | 'reaprovisionar'
+            | 'desaprovisionar'
         fuente: 'smartolt_tr069' | 'acs' | 'smartolt_omci'
         /** SmartOLT la puso en cola detrás de otras acciones de la ONU (`queued`) */
         encolada: boolean
@@ -2565,6 +2596,7 @@ export const EVENTOS = [
     'horus.config_cambiada',
     'equipos.config_cambiada',
     'equipo.accion_realizada',
+    'servicio.equipos_cliente_cambiado',
     'smartolt.configuracion_traida',
     'smartolt.traida_deshecha',
     'horus.hallazgo_abierto',
