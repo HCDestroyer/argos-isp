@@ -52,7 +52,7 @@ SELECT id, olt_id, identificador, descripcion, version, created_at, updated_at
 - Una antena nunca aparece en la vista.
 - La vista se quita cuando A4 y A6 lean la tabla nueva.
 
-**`network.puntos_acceso_antena` (1:1, solo antenas).** Columnas: `tipo_antena` (`sectorial` \| `ptmp` \| `ptp` \| `omni`), `marca`, `modelo`, `ip_gestion` (inet), `frecuencia_mhz`, `ancho_canal_mhz`, `ssid`, `coordenadas` ("lat,lng"), `azimut_grados` (0–359) y `altura_m` (metros enteros). **Nunca credenciales del equipo**: si algún día hacen falta, será otra decisión.
+**`network.puntos_acceso_antena` (1:1, solo antenas).** Columnas: `tipo_antena` (`sectorial` \| `ptmp` \| `ptp` \| `omni`), `marca`, `modelo`, `ip_gestion` (inet), `frecuencia_mhz`, `ancho_canal_mhz`, `ssid`, `coordenadas` ("lat,lng"), `azimut_grados` (0–359) y `altura_m` (metros enteros). Gestión (decisión del PM, 4 dic 2026): `puerto_gestion`, `usuario_gestion` y `contrasena_gestion` (cifrada `v1` en reposo, como `routers.api_password`). La vista solo dice `tiene_clave`; la clave se fija con `puntos_acceso.fijar_clave` y se lee con `puntos_acceso.ver_clave` (cada lectura auditada, nunca la clave; de fábrica admin y técnico; Iris 403).
 
 **Columnas comunes en otras tablas.** Las mismas para los dos tipos:
 
@@ -103,6 +103,7 @@ Se aplica a cualquier cambio de router: editar el router del servicio, cambiar a
   - sale `servicio.ip_publica_pendiente { servicio_id, empresa_id, cliente_id, router_id, de_router_id, ipv4, motivo: 'sin_ip_publica_libre' }`, una vez por marca;
   - aparece en «Registro de fallos» como **advertencia** (origen `red`);
   - `warnings[]` lleva `ip_publica_pendiente` mientras siga marcado, y el resumen del movimiento lo cuenta en `ip_publica_pendiente`;
+  - el panel los cuenta en `GET /servicios/ip-publica-pendiente/resumen` (`total`, `desde`, `por_router[]`) y los lista con `GET /servicios?ip_publica_pendiente=true` (Red › Direcciones IP, respuesta 11 del PM);
   - mientras siga marcado, editar el servicio tampoco falla por la IP pública;
   - la marca se quita sola cuando el servicio recibe una IP pública de una red de su router (por ejemplo, al editar después de agregar una red pública).
 
@@ -150,10 +151,10 @@ POST /api/v1/puntos-acceso/:id/mover-router      (permiso puntos_acceso.mover_ro
 5. **Progreso.** `GET /puntos-acceso/movimientos/:id` devuelve:
    - `estado`, `total`, `movidos`, `fallidos`, `pendientes`, `ip_publica_pendiente`;
    - `limpieza_pendiente[]`: routers anteriores que `routeros` tiene pendientes;
-   - `servicios[]` con su resultado, motivo e `ip_publica_pendiente`.
+   - `servicios[]` con su resultado, motivo, `ip_publica_pendiente`, `codigo`, `cliente_id`, `cliente_nombre`, `ipv4_anterior` e `ipv4_nueva`.
    - Es lo que lee la isla dinámica («Moviendo 37 de 120 clientes»).
 6. **Historial.**
-   - `network.puntos_acceso_routers`: `desde`, `hasta`, `router_id`, `movido_por`, `motivo`, `movimiento_id`. El alta abre el primer tramo. Se lee con `GET /puntos-acceso/:id/historial`.
+   - `network.puntos_acceso_routers`: `desde`, `hasta`, `router_id`, `movido_por`, `motivo`, `movimiento_id`. El alta abre el primer tramo. Se lee con `GET /puntos-acceso/:id/historial`, que suma `movido_por_nombre`.
    - El movimiento con cada servicio y su resultado.
    - Por servicio, su diff y su tramo de `asignaciones_historial`.
 7. **Consumidores (revisado en `main` 1.30.0; no hace falta trabajo de A2):**
@@ -170,6 +171,10 @@ POST /api/v1/puntos-acceso/:id/mover-router      (permiso puntos_acceso.mover_ro
 | `GET /puntos-acceso/:id` | `red_acceso.ver` | `PuntoAcceso` |
 | `GET /puntos-acceso/:id/historial` | `red_acceso.ver` | `TramoRouterPunto[]`, el más reciente primero |
 | `POST /puntos-acceso/:id/mover-router` | `puntos_acceso.mover_router` | §6. Acepta `Idempotency-Key` |
+| `POST /puntos-acceso/:id/fijar-clave` | `puntos_acceso.fijar_clave` | `{ version, clave \| null }` → `PuntoAcceso`. Cifrada en reposo; diff `***`. 422 `punto_sin_gestion` (PON); Iris 403 |
+| `POST /puntos-acceso/:id/ver-clave` | `puntos_acceso.ver_clave` | `ClavePuntoAcceso` (con la clave). Cada lectura auditada, nunca la clave; Iris 403 |
+| `GET /puntos-acceso/:id/destinos` | `red_acceso.ver` | `DestinosPuntoAcceso`: `necesitan` y por router `en_linea`, `ultimo_contacto`, `ipv4_libres`, `ipv4_libres_mejor_red`, `ipv4_publicas_libres`, `cabe` (selector de «Mover»; solo orienta) |
+| `GET /puntos-acceso/:id/movimientos` | `red_acceso.ver` | Página de `MovimientoPuntoAccesoResumen` (cursor, `?estado=`): cuentas y nombres, sin `servicios[]` |
 | `GET /puntos-acceso/movimientos/:id` | `red_acceso.ver` | `MovimientoPuntoAcceso` |
 | `POST /puntos-acceso/movimientos/:id/reintentar` | `puntos_acceso.mover_router` | |
 | `GET /antenas`, `GET /antenas/:id` | `red_acceso.ver` | Lo mismo con `tipo = antena` |
@@ -188,7 +193,7 @@ POST /api/v1/puntos-acceso/:id/mover-router      (permiso puntos_acceso.mover_ro
   - dueño del dato: `origen`, `id_externo`, `solo_lectura`;
   - `antena` (o null);
   - rango: `redes_ipv4[] { id, cidr, ocupacion }` y `ocupacion` sumada (`OcupacionPool`: total, asignadas, libres, reservadas, porcentaje; null sin rango);
-  - `vlans[]`, `servicios` (no retirados), `movimiento_en_curso_id`, `version`.
+  - `vlans[]`, `servicios` (no retirados), `servicios_ip_publica` (de ellos, con IPv4 pública), `movimiento_en_curso_id`, `version`.
 - Las acciones del puerto PON y de la antena comparten `editarPunto`, `eliminarPunto`, `fijarRangoPunto`, `emitirPuntoAcceso`, la IPAM y el mover. Cada tipo solo valida lo suyo (identificador del PON, datos de la antena).
 - Eliminar un router borra sus antenas (no pueden tener servicios) y deja sin router sus PON. Eliminar una zona con puntos responde 422 (`puntos_acceso`). `routers.unir` pasa los puntos del absorbido al que queda: es el mismo equipo y su rango ya se movió con las redes.
 

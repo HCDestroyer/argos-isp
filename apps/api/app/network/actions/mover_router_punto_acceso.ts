@@ -98,10 +98,13 @@ export default class MoverRouterPuntoAcceso extends DomainAction<
             .select(
                 's.id',
                 's.router_id',
+                t.trx.raw(
+                    `(SELECT a.ip FROM network.ipv4_asignaciones a WHERE a.servicio_id = s.id AND a.fin IS NULL LIMIT 1) AS ipv4`,
+                ),
                 t.trx
                     .raw(`EXISTS (SELECT 1 FROM network.ipv4_asignaciones a JOIN network.redes_ipv4 r ON r.id = a.red_id
                                     WHERE a.servicio_id = s.id AND a.fin IS NULL AND NOT r.publica) AS ipv4_privada`),
-            )) as Array<{ id: number; router_id: number | null; ipv4_privada: boolean }>
+            )) as Array<{ id: number; router_id: number | null; ipv4: string | null; ipv4_privada: boolean }>
         // los que tendrán que tomar una IPv4 privada en el router nuevo (los de IP pública siguen otra regla)
         const necesitan = servicios.filter((s) => s.ipv4_privada).length
 
@@ -173,6 +176,7 @@ export default class MoverRouterPuntoAcceso extends DomainAction<
                         movimiento_id: movimientoId,
                         servicio_id: s.id,
                         de_router_id: s.router_id,
+                        ipv4_anterior: s.ipv4,
                     })),
                 )
         }

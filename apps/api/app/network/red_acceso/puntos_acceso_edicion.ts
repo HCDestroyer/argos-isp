@@ -34,7 +34,7 @@ export interface CambiosComunesPunto {
     redes_ipv4_ids?: number[]
 }
 
-export type CambiosAntena = Partial<DatosAntena>
+export type CambiosAntena = Partial<Omit<DatosAntena, 'tiene_clave'>>
 
 export const entidadPunto = (tipo: 'pon' | 'antena') => (tipo === 'pon' ? 'puerto_pon' : 'antena')
 
