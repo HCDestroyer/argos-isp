@@ -305,7 +305,7 @@ export function kbpsDeVelocidad(valor: unknown): number {
     if (typeof valor === 'number') return valor
     const m = /^\s*(\d+(?:[.,]\d+)?)\s*([kmg])?(?:bps|b\/s|bit\/s)?\s*$/i.exec(String(valor ?? ''))
     if (!m) return Number.NaN
-    const n = Number(m[1].replace(',', '.'))
+    const n = Number((m[1] ?? '').replace(',', '.'))
     const factor = { k: 1, m: 1000, g: 1_000_000 }[(m[2] ?? '').toLowerCase() as 'k' | 'm' | 'g'] ?? 1
     return Math.round(n * factor)
 }
