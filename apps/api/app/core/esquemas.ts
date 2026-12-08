@@ -398,6 +398,15 @@ export const Cliente = definirEsquema(
                 description:
                     'Id en el sistema del que se importó (`core.ids_externos`); null si se creó en Argos',
             },
+            duplicado: {
+                ...objeto({
+                    grupo_id: { ...id, description: 'El id menor del grupo: lo identifica sin el documento' },
+                    clientes: { ...lista(id), description: 'Todos los clientes del grupo, este incluido' },
+                }),
+                description:
+                    'Solo con `posibles_duplicados=true` de `GET /clientes`: el grupo de clientes con el mismo ' +
+                    'DPI o NIT (respuesta 4 del PM, 3 dic 2026)',
+            },
             coincide_en: {
                 ...lista(enumerado([...COINCIDENCIAS_TELEFONO])),
                 description:
@@ -409,7 +418,7 @@ export const Cliente = definirEsquema(
         },
         // `referencia` (Iris 0.5.0): la API siempre la envía; opcional en el esquema hasta que las
         // fixtures del panel la traigan (pedido a A4 en `a1.md`). `coincide_en` solo sale con `telefono`.
-        ['referencia', 'coincide_en'],
+        ['referencia', 'coincide_en', 'duplicado'],
     ),
 )
 
@@ -1281,5 +1290,14 @@ export const Eliminable = definirEsquema(
                 'true: nunca se usó y el panel ofrece «Eliminar»; false: solo «Retirar» (o desactivar)',
         },
         motivos: lista(MotivoEliminacion),
+    }),
+)
+
+export const ResumenIpPublicaPendiente = definirEsquema(
+    'ResumenIpPublicaPendiente',
+    objeto({
+        total: { ...entero, description: 'Servicios no retirados con la IP pública pendiente' },
+        desde: { ...nulable(instante), description: 'La marca más antigua; null si no hay ninguno' },
+        por_router: lista(objeto({ router_id: id, router_nombre: texto, total: entero })),
     }),
 )

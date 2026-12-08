@@ -101,6 +101,16 @@ const camposAntena = {
         .nullable()
         .optional()
         .meta({ description: 'Metros' }),
+    puerto_gestion: vine
+        .number()
+        .withoutDecimals()
+        .range([1, 65535])
+        .nullable()
+        .optional()
+        .meta({ description: 'Puerto de gestión del equipo (web, SSH o API)' }),
+    usuario_gestion: texto(100).nullable().optional().meta({
+        description: 'Usuario de gestión; la contraseña se fija con POST /puntos-acceso/:id/fijar-clave',
+    }),
 }
 
 export const listarPuntosAccesoValidator = vine.compile(
@@ -113,6 +123,30 @@ export const listarPuntosAccesoValidator = vine.compile(
         activo: vine.boolean().optional(),
         q: vine.string().trim().minLength(1).maxLength(100).optional(),
         empresas: empresasConsulta(),
+    }),
+)
+
+/** `GET /puntos-acceso/:id/movimientos`: el más reciente primero. */
+export const listarMovimientosPuntoValidator = vine.compile(
+    vine.object({
+        ...reglasPaginacion,
+        estado: vine.enum(['en_curso', 'terminado', 'con_fallos'] as const).optional(),
+    }),
+)
+
+/** `GET /puntos-acceso/:id/destinos`. */
+export const destinosPuntoValidator = vine.compile(vine.object({ empresas: empresasConsulta() }))
+
+/** `POST /puntos-acceso/:id/fijar-clave` (decisión del PM, 4 dic 2026). */
+export const fijarClavePuntoValidator = vine.compile(
+    vine.object({
+        version: versionEsperada(),
+        clave: vine
+            .string()
+            .minLength(1)
+            .maxLength(200)
+            .nullable()
+            .meta({ description: 'Contraseña de gestión del equipo; null la borra. Se guarda cifrada' }),
     }),
 )
 

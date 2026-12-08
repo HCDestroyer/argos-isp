@@ -267,6 +267,11 @@ export interface FiltrosServicios extends OpcionesPaginacion {
     /** sin los servicios `retirado` (contrato Iris 0.8.0) */
     excluir_retirados?: boolean
     /**
+     * true: no retirados con `ip_publica_pendiente_desde` (cambio de router sin IP pública libre,
+     * `contratos/antenas.md` §4); false: sin la marca
+     */
+    ip_publica_pendiente?: boolean
+    /**
      * false: `q` busca solo por el nombre del cliente, sin IPv4, prefijo IPv6 ni user_ppp. Por
      * defecto true (contrato Iris 0.8.1).
      */
@@ -289,6 +294,11 @@ export async function listarServicios(
     if (filtros.punto_acceso_id) consulta.where('s.punto_acceso_id', filtros.punto_acceso_id)
     if (filtros.estado) consulta.where('s.estado', filtros.estado)
     if (filtros.excluir_retirados) consulta.whereNot('s.estado', 'retirado')
+    if (filtros.ip_publica_pendiente === true) {
+        consulta.whereNotNull('s.ip_publica_pendiente_desde').whereNot('s.estado', 'retirado')
+    } else if (filtros.ip_publica_pendiente === false) {
+        consulta.whereNull('s.ip_publica_pendiente_desde')
+    }
     if (filtros.tipo_conexion) consulta.where('s.tipo_conexion', filtros.tipo_conexion)
     if (filtros.tipo_servicio) consulta.where('s.tipo_servicio', filtros.tipo_servicio)
     if (filtros.tipo) {
@@ -353,6 +363,59 @@ export async function listarServicios(
     filtrarPorAlcance(consulta, alcance, dimensionesServicio)
     filtrarPorEmpresa(consulta, empresas, servicioEnEmpresas)
     return paginar<ServicioVista>(consulta, filtros, { columna: 's.id' })
+}
+
+/** `GET /servicios/ip-publica-pendiente/resumen`: el contador de Red › Direcciones IP. */
+export interface ResumenIpPublicaPendiente {
+    /** servicios no retirados con la IP pública pendiente */
+    total: number
+    /** el más antiguo: desde cuándo hay alguno pendiente */
+    desde: string | null
+    por_router: Array<{ router_id: number; router_nombre: string; total: number }>
+}
+
+/**
+ * Servicios no retirados con `ip_publica_pendiente_desde` (decisión del PM, 3 dic 2026, respuesta 11), por
+ * router. Mismo alcance y empresa que `listarServicios`; la lista es `GET /servicios?ip_publica_pendiente=true`.
+ */
+export async function resumenIpPublicaPendiente(
+    filtros: { router_id?: number },
+    alcance?: Alcance,
+    empresas: number[] | null = null,
+): Promise<ResumenIpPublicaPendiente> {
+    const consulta = db
+        .from('core.servicios as s')
+        .join('network.routers as r', 'r.id', 's.router_id')
+        .whereNotNull('s.ip_publica_pendiente_desde')
+        .whereNot('s.estado', 'retirado')
+        .groupBy('s.router_id', 'r.nombre')
+        .orderBy('r.nombre')
+        .orderBy('s.router_id')
+        .select(
+            's.router_id',
+            'r.nombre as router_nombre',
+            db.raw('count(*)::int AS total'),
+            db.raw('min(s.ip_publica_pendiente_desde) AS desde'),
+        )
+    if (filtros.router_id) consulta.where('s.router_id', filtros.router_id)
+    filtrarPorAlcance(consulta, alcance, dimensionesServicio)
+    filtrarPorEmpresa(consulta, empresas, servicioEnEmpresas)
+    const filas = (await consulta) as Array<{
+        router_id: number
+        router_nombre: string
+        total: number
+        desde: Date | string
+    }>
+    const fechas = filas.map((f) => new Date(f.desde).getTime())
+    return {
+        total: filas.reduce((suma, f) => suma + Number(f.total), 0),
+        desde: fechas.length ? new Date(Math.min(...fechas)).toISOString() : null,
+        por_router: filas.map((f) => ({
+            router_id: Number(f.router_id),
+            router_nombre: f.router_nombre,
+            total: Number(f.total),
+        })),
+    }
 }
 
 /** Dimensiones de alcance de un servicio: su router y la zona de su cliente. */
