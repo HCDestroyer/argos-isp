@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.33.0](https://github.com/HCDestroyer/argos-isp/compare/v1.32.0...v1.33.0) (2026-12-08)
+
+
+### Funcionalidades
+
+* **integraciones:** tarjeta Equipo — acciones, señal con límites configurables y claves de los equipos del cliente (Iris 0.16.0) ([#386](https://github.com/HCDestroyer/argos-isp/issues/386)) ([941e51d](https://github.com/HCDestroyer/argos-isp/commit/941e51db3743b070f3a22dd4a36a58bfe1f8d2ba))
+* **network:** historial de movimientos, IP pública pendiente, posibles duplicados y clave de la antena de la torre (A1) ([#387](https://github.com/HCDestroyer/argos-isp/issues/387)) ([3a5631d](https://github.com/HCDestroyer/argos-isp/commit/3a5631d5aeff5810d74639379fe4a24fe21f1127))
+
+
+### Correcciones
+
+* **equipos:** workers de equipos e importación en producción y velocidades de SmartOLT ([#389](https://github.com/HCDestroyer/argos-isp/issues/389)) ([70e95e1](https://github.com/HCDestroyer/argos-isp/commit/70e95e1eefe9bf8c1ac67c836cfa48c2d46c3851))
+
 ## [1.32.0](https://github.com/HCDestroyer/argos-isp/compare/v1.31.0...v1.32.0) (2026-12-04)
 
 
