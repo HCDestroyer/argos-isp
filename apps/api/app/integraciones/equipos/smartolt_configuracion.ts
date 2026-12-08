@@ -522,6 +522,17 @@ export function paresDePerfiles(datos: DatosSmartOlt): Par[] {
         })
         pares.set(clave, par)
     }
+    // Perfiles de internet que ningún preset empareja (o cuentas sin presets): SmartOLT no los empareja,
+    // así que se juntan por velocidad (misma bajada y subida en kbps); con varios, el de igual nombre.
+    const usados = new Set([...pares.values()].flatMap((par) => [par.bajada.id, par.subida.id]))
+    const sueltos = datos.perfiles.filter((p) => p.tipo !== 'iptv' && !usados.has(p.id))
+    for (const bajada of sueltos.filter((p) => p.direccion === 'download')) {
+        const subidas = sueltos.filter((p) => p.direccion === 'upload' && p.kbps === bajada.kbps)
+        const subida = subidas.find((p) => norm(p.nombre) === norm(bajada.nombre)) ?? subidas[0]
+        if (!subida) continue
+        const clave = `${bajada.id}:${subida.id}`
+        if (!pares.has(clave)) pares.set(clave, { clave, bajada, subida, presets: [] })
+    }
     return [...pares.values()].sort((a, b) => a.bajada.kbps - b.bajada.kbps || a.clave.localeCompare(b.clave))
 }
 

@@ -203,7 +203,7 @@ const resumen = computed(() => {
                 v-if="!filas.length"
                 class="px-5 py-10 text-center text-sm text-muted"
             >
-                SmartOLT no tiene perfiles de velocidad de internet en sus presets.
+                SmartOLT no tiene perfiles de velocidad de internet que se puedan emparejar (bajada y subida de la misma velocidad).
             </p>
             <template
                 v-for="e in filas"
