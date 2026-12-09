@@ -121,9 +121,28 @@ Cada fase cumple la Definición de Terminado de `CLAUDE.md` §11 (pruebas, OpenA
 | Fuga de datos personales hacia el modelo | El agente solo ve lo que su token ve; campos sensibles ya enmascarados; el código puede reducir antes de devolver |
 | Que el ahorro de tokens sea menor al esperado | Se mide en M0 antes de construir M1 |
 
-## 9. Decisiones que necesito del PM
+## 9. Fallas previstas (robusto, pero práctico)
 
-1. ¿Escrituras **siempre por propuesta aprobada** al inicio (recomendado), o algunas directas desde el primer día?
-2. ¿Entorno aislado QuickJS (recomendado) o aislados de V8, aceptando el módulo nativo?
-3. ¿Quién aprueba las propuestas: un rol existente (`admin`, `soporte`) o uno nuevo?
-4. ¿Un MCP clásico delgado de respaldo en M3, o solo modo código?
+Regla general: **ante una falla, el agente recibe un error claro y no se hace nada a medias.** Nunca hay reintentos silenciosos ni escrituras «por si acaso».
+
+| Falla | Qué pasa | Cómo se evita el daño |
+| --- | --- | --- |
+| `services/mcp` caído o reiniciado | El agente recibe error de conexión | No guarda estado: se levanta otra copia. Las propuestas viven en Postgres, no en memoria |
+| El código tarda, usa mucha memoria o entra en un bucle | Se corta en 30 s o 64 MB con `tiempo_agotado` o `memoria_agotada` | Los topes se aplican dentro del entorno aislado, no confiando en el código |
+| La API responde 5xx o tarda | `argos.llamar` falla con el estado y el `request_id`; el código puede atrapar el error | **Sin reintentos automáticos en escrituras**; en lecturas, un solo reintento |
+| La API se actualizó entre `buscar` y `ejecutar` y la operación cambió | `operacion_desconocida` o error de validación con el motivo | El agente vuelve a buscar |
+| El token se revoca o pierde un permiso a media ejecución | La siguiente llamada da 401 o 403 y el código se detiene | El ACL se evalúa en cada llamada, no al empezar |
+| Una propuesta se aprueba tarde y el dato ya cambió | La acción responde 409 (conflicto de `version`) y la propuesta pasa a `obsoleta` | Las propuestas **caducan a las 24 h** y llevan la `version` que vio el agente; nunca se aplican sobre datos cambiados |
+| Varias propuestas en un lote y una falla | Cada una se resuelve por separado; el reporte dice cuáles se aplicaron | No se promete atomicidad entre propuestas; está dicho en la pantalla |
+| Dos personas aprueban la misma propuesta a la vez | Una sola se ejecuta | Bloqueo de la propuesta y `Idempotency-Key` (regla 6) |
+| El agente se descontrola (muchas ejecuciones, propuestas) | Se agota el tope del token | **Interruptor de pausa** por token y uno global (`mcp.pausar`): corta ejecuciones nuevas al instante |
+| Un resultado enorme | Se corta a 100 KB con `truncado: true` | El agente reduce en el código antes de devolver |
+
+Lo que **no** se hace por practicidad: motor de reintentos propio, cola de ejecuciones diferidas, ni transacciones entre varias propuestas. Si se necesitan, se piden con un caso real.
+
+## 10. Decisiones (PM, 2026-12-09: «según las recomendaciones»)
+
+1. Escrituras **siempre por propuesta aprobada** al inicio. Auto-aprobación solo en M3 y nunca para dinero ni libro.
+2. Entorno aislado **QuickJS en WebAssembly**; si M0 lo muestra muy lento, `isolated-vm`.
+3. Aprueba un rol existente con el permiso `mcp.aprobar`; por defecto `admin` y `soporte`.
+4. Primero solo modo código; el MCP clásico delgado queda como opción de M3 si algún cliente lo necesita.

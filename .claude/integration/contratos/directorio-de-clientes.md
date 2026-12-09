@@ -1,0 +1,107 @@
+# Directorio de clientes entre varias instalaciones de Argos (análisis)
+
+Estado: **análisis para decisión del PM**. Nada construido.
+
+Pedido del PM (2026-12-09): con 3 servidores corriendo Argos, un solo buscador de clientes para todos. Se busca al cliente y, al elegirlo, se ofrece: ir a su gestión, información básica, sus servicios, o información detallada.
+
+Marcas: **decisión propuesta** = la recomiendo; **por verificar** = hay que comprobarlo en el código antes de prometerlo.
+
+## 1. Qué hay que resolver y qué no
+
+Cada instalación de Argos es independiente: su base, sus usuarios, su ACL y su libro (regla 14: crecer agregando servidores). El directorio **no cambia eso**. Solo agrega una vista de búsqueda por encima. Por lo mismo:
+
+- **No se mezclan bases ni se replica el libro.** El directorio no escribe nada en ninguna instalación.
+- **El ACL de cada instalación sigue mandando.** Que alguien encuentre a un cliente no le da derecho a ver sus facturas; eso lo decide el servidor dueño del cliente con los permisos de esa persona allí.
+- **Un cliente que existe en dos servidores no se fusiona.** Se muestra como «posible mismo cliente»; unirlos sería una decisión humana, y no está en alcance.
+
+## 2. Cómo se podría construir
+
+| | A. Consulta repartida (la búsqueda va a cada servidor) | B. Índice central (cada servidor envía un resumen) |
+| --- | --- | --- |
+| Idea | El directorio pregunta en paralelo a cada servidor y junta las respuestas | Cada servidor publica por eventos un resumen mínimo de sus clientes a un índice central; se busca ahí |
+| Datos personales | **No se copian**; viven solo en su servidor | Se copia un resumen (nombre, teléfono, documento) |
+| Frescura | Siempre al día | Al día por eventos (regla 5), más una reconciliación nocturna |
+| Si un servidor está caído | Sus resultados faltan, y **se dice cuáles** | Se sigue encontrando a sus clientes (el detalle no) |
+| Velocidad | La del servidor más lento (con tope de tiempo) | Inmediata |
+| Complejidad | Baja: un endpoint de búsqueda y un cliente que lo llama | Alta: sincronización, huecos, reconciliación, borrados |
+| Búsqueda por apellido «parecido» | Cada servidor la resuelve a su manera | Una sola, uniforme |
+
+**Decisión propuesta: empezar con A.** Con 3 servidores (hasta unos 5), preguntar en paralelo con un tope de 2 s es rápido, no duplica datos personales y no puede quedar desactualizado. El índice central (B) solo se justifica si hay más servidores, si alguno es lento o está caído a menudo, o si se necesita buscar por similitud en todo el conjunto. La API del directorio se diseña de modo que se pueda pasar de A a B sin cambiar la pantalla.
+
+## 3. Cómo funciona con A
+
+```
+Usuario ─▶ buscador (directorio)
+              │  1. consulta en paralelo, con tope de 2 s
+              ├──▶ servidor 1  GET /api/v1/directorio/buscar?q=…
+              ├──▶ servidor 2
+              └──▶ servidor 3
+              │  2. une, ordena y marca cuáles no respondieron
+              ▼
+          lista de resultados (nombre, servidor, empresa, estado)
+              │  3. al elegir uno: se pide el nivel de detalle al servidor dueño
+              ▼
+          ficha del cliente  →  «Abrir en su servidor» (autologin)
+```
+
+### 3.1 Qué hace cada nivel
+
+| Nivel | Qué muestra | De dónde sale | Permiso que se exige en el servidor dueño |
+| --- | --- | --- | --- |
+| **Resultado** | Nombre, servidor, empresa, estado general (activo, suspendido, retirado), teléfono parcial (últimos 4), código del cliente | La búsqueda | `directorio.buscar` |
+| **Información básica** | Nombre completo, teléfonos, correo, dirección, zona | `GET /directorio/clientes/:id` en vivo | `clientes.ver` |
+| **Servicios** | Lista de servicios: plan, estado, router, dirección de instalación | `GET /directorio/clientes/:id/servicios` en vivo | `servicios.ver` |
+| **Información detallada** | Documentos (NIT, CUI), saldo, facturas vencidas, promesas | En vivo | Los permisos de facturación de ese servidor (`facturas.ver`, etc.) |
+| **Ir a su gestión** | Abre la ficha del cliente en el panel de ese servidor | Enlace con autologin | La persona entra con su usuario de **ese** servidor |
+
+Cada nivel se pide **en vivo y con la identidad de la persona** (no con un token del directorio todopoderoso). Así, si alguien tiene permiso de ver clientes en el servidor 1 pero no en el 2, el directorio le muestra lo que su ACL permite en cada uno.
+
+### 3.2 Cómo se conectan los servidores
+
+- **Conexión por pares:** el servidor que hace de directorio guarda, por cada servidor, su URL y una credencial de solo lectura (`directorio.buscar`), con el mismo mecanismo de códigos de conexión que ya existe entre Argos, Horus e Iris. La configuración es **por servidor**, nunca un único valor global implícito (regla 14).
+- **Autologin a la gestión:** reutilizar el patrón ya probado de autologin por ticket (ticket de 60 s y un solo uso, con **vinculación** de usuarios, sin crear usuarios nunca; se usa entre Iris y Argos). La persona debe existir en el servidor destino; si no, ve «no tienes acceso a este servidor» con el motivo.
+- **Cualquier servidor puede ser el directorio** (es un rol, no una instalación aparte). **Por verificar:** Iris ya conecta con varios Argos (guarda un `conector_id` por conexión y las empresas de su alcance) y tiene una instantánea de lectura de clientes; antes de construir nada, evaluar si Iris sirve como directorio. Ahorraría el buscador y el autologin, que ya existen allí.
+
+## 4. Datos personales y seguridad
+
+| Tema | Regla |
+| --- | --- |
+| Qué sale en una búsqueda | Lo mínimo del nivel «Resultado»; el teléfono y el documento **siempre enmascarados** (últimos 4) |
+| Buscar por documento | Solo por coincidencia **exacta** (NIT o CUI completos), que el servidor dueño resuelve; la lista nunca devuelve el documento completo |
+| Quién puede buscar | Permiso nuevo `directorio.buscar`. Un servidor puede **no exponerse** si su dueño no lo activa (`directorio.exponer`) |
+| Alcance | La búsqueda respeta el alcance del usuario por empresa (multiempresa): un usuario acotado a la empresa X nunca ve clientes de la Y, ni en otro servidor |
+| Tránsito | Siempre por HTTPS con credencial por servidor, revocable; sin datos en URLs (la consulta va por `POST` si lleva documento) |
+| Auditoría | Cada búsqueda y cada apertura de ficha deja fila en **los dos lados**: en el directorio (quién buscó) y en el servidor dueño (quién preguntó por quién), con canal `directorio` |
+| Límites | Máximo de resultados por servidor (20) y límite de peticiones por usuario, para que no sirva como extractor de la cartera |
+| Retención | El directorio **no guarda** resultados (con A); solo la auditoría |
+
+## 5. Fallas previstas
+
+| Falla | Qué pasa | Cómo se evita el daño |
+| --- | --- | --- |
+| Un servidor no responde o tarda | Los demás resultados salen igual, con un aviso claro: «Servidor 2 no respondió. Reintentar» | Tope de 2 s por servidor, en paralelo; **nunca** se muestra una lista como completa si faltó alguno |
+| Un servidor responde con error de permisos | Se muestra como «sin acceso a este servidor» y no se reintenta | El motivo viene del ACL de ese servidor |
+| Credencial revocada o rotada | Ese servidor sale como «desconectado» en la pantalla de conexiones | Prueba de conexión con estado visible (como la de SmartOLT) |
+| Servidores en versiones distintas | El contrato del directorio lleva su versión; si no coincide, ese servidor sale como «versión incompatible» | Se actualiza el servidor, no se adivina |
+| El mismo cliente en dos servidores | Se agrupan visualmente («posible mismo cliente») por documento coincidente; no se fusionan | Fusionar es siempre manual |
+| Un nombre muy común | Muchos resultados | Tope por servidor y filtros (servidor, empresa, estado) |
+| El directorio se usa para extraer datos | Límites de peticiones y de resultados; auditoría de cada búsqueda | Revisión de actividad por usuario |
+
+## 6. Fases
+
+| Fase | Entrega | Criterio de «hecho» |
+| --- | --- | --- |
+| **D0** | Decidir dónde vive el buscador: un Argos con rol de directorio, o Iris (si ya cubre lo necesario) | Una frase del PM tras revisar lo existente |
+| **D1** | Endpoint `GET /directorio/buscar` en cada Argos (nivel «Resultado»), conexiones por pares, pantalla del buscador con estado por servidor | Con un servidor caído, el resto responde y se avisa; respeta el alcance por empresa |
+| **D2** | Niveles «básica», «servicios» y «detallada» en vivo, con los permisos de la persona en cada servidor | Sin permiso, el nivel no se muestra |
+| **D3** | «Ir a su gestión» con autologin | La persona llega a la ficha en el servidor correcto, o ve el motivo si no tiene acceso |
+| **D4** (si hace falta) | Índice central por eventos para más servidores | Misma pantalla, con reconciliación nocturna sin diferencias |
+
+Cada fase cumple la Definición de Terminado de `CLAUDE.md` §11. Permisos nuevos (con `pnpm verificar:permisos`): `directorio.buscar`, `directorio.exponer`, `directorio.conexiones`. Eventos nuevos: `directorio.conexion_cambiada` (nunca credenciales), `directorio.busqueda_realizada` (usuario, servidores consultados, cuántos resultados; nunca el texto buscado).
+
+## 7. Preguntas para el PM
+
+1. ¿Los 3 servidores son de **la misma empresa/operador** o de organizaciones distintas? (Cambia mucho el modelo de confianza: con la misma empresa basta con lo de arriba; con organizaciones distintas habría que pedir consentimiento por cliente.)
+2. ¿Las personas que buscan tienen **usuario en los tres servidores**? Si no, «Ir a su gestión» solo funciona donde lo tengan, y la información detallada solo se ve donde haya permiso.
+3. ¿Empezamos con la consulta repartida (A), que es la recomendada, y dejamos el índice central para cuando haya más servidores?
+4. ¿Se evalúa primero si **Iris** puede hacer de directorio?

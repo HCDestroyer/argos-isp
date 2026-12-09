@@ -114,9 +114,27 @@ Orden recomendado: **R primero** (es lo que protege contra perder el negocio y h
 | Restaurar encima de datos vivos | Solo a base nueva o con `--reemplazar` y R5 hace antes un respaldo |
 | Que lo exportado no vuelva a importar igual | Prueba de ida y vuelta en CI |
 
-## 9. Decisiones que necesito del PM
+## 9. Fallas previstas (robusto, pero práctico)
 
-1. ¿Orden **R → E → X** como arriba?
-2. ¿Quién puede bajar respaldos: solo `admin`?
-3. ¿Hace falta traer **una empresa** a otra instalación con su historial completo (paquete con auditoría), o basta la exportación portable (§4.3)?
-4. ¿Qué otros sistemas de ISP hay que poder importar además de Mikrowisp, SmartISP y WispHub?
+| Falla | Qué pasa | Cómo se evita el daño |
+| --- | --- | --- |
+| El respaldo falla (disco lleno, base ocupada, red) | `respaldo.fallido`, el componente `respaldos` de salud pasa a rojo y avisa por los canales de notify | Antes de empezar se comprueba el espacio libre; un respaldo incompleto se marca `.parcial` y **no cuenta** como respaldo ni se sube |
+| Dos respaldos a la vez (programado y manual) | El segundo espera o se rechaza con «ya hay uno en curso» | Bloqueo de un solo respaldo; los programados no pisan a los manuales |
+| La retención borra el respaldo bueno | No ocurre | **Nunca se borran los 3 últimos respaldos verificados**, aunque pasen de 14 días |
+| El respaldo existe pero no se puede restaurar (se descubre en el desastre) | — | **Ensayo semanal automático** en producción: restaura el último en una base temporal, compara conteos y comprueba las claves; si falla, salud en rojo |
+| La subida al destino remoto falla | Queda el respaldo local y se reintenta en la siguiente corrida | El estado «solo local» se ve en la lista (E2) |
+| Descarga interrumpida | Se reanuda por rango | Cada archivo trae su `.sha256`; el panel lo muestra para verificar |
+| Restauración a medias | La base viva no se toca | Siempre se restaura a una base **nueva**; solo se cambia a ella tras verificar. `--reemplazar` es la excepción y exige el respaldo previo de R5; si ese falla, aborta |
+| Clave distinta o ausente | R1 se niega y lo explica | No se abre el sistema con contraseñas ilegibles |
+| Respaldo de una versión más nueva | R2 lo rechaza | Mensaje con la versión necesaria |
+| Exportación enorme | Se genera en flujo, sin cargarla toda en memoria | Un archivo incompleto se marca `.parcial` y no se entrega |
+| El operador lanza varias exportaciones | Una a la vez por empresa | Tope y mensaje claro |
+
+Por practicidad **no** se construye: restauración parcial por tablas, restauración en caliente sobre la base viva, ni sincronización continua entre servidores (eso es otro tema, el de alta disponibilidad).
+
+## 10. Decisiones (PM, 2026-12-09: «según las recomendaciones»)
+
+1. Orden **R → E → X**.
+2. Solo `admin` baja respaldos.
+3. Traer una empresa a otra instalación: **exportación portable** (§4.3), sin paquete con auditoría completa por ahora.
+4. Adaptadores nuevos solo cuando haya un cliente real con datos; el PM los pedirá.
