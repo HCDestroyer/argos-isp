@@ -61,6 +61,17 @@ Por ejemplo, la base quedó dañada. Todo lo registrado después de la hora del 
 
 Para deshacer una actualización reciente, no hace falta esto: `sudo argosisp revertir` restaura el respaldo previo a la actualización ([Actualizar y revertir](./actualizacion.md)).
 
+### Con el asistente (`argosisp restaurar`)
+
+Hace todo lo de las dos secciones siguientes en un solo comando y es el camino recomendado:
+
+```sh
+sudo argosisp restaurar                              # lista los respaldos y pregunta cuál
+sudo argosisp restaurar argosisp-<marca>.dump.age    # uno concreto de /opt/argosisp/respaldos
+```
+
+Pasos que hace, y por qué se detiene si alguno falla: (1) comprueba que el respaldo existe, que `AAA_PPP_KEY` está en el `.env` y, si es `.age`, que está `age.key`; (2) pide confirmar, escribiendo `restaurar`; (3) detiene la aplicación; (4) `restaurar.sh` lee el `.meta` y **se niega** si el respaldo es de una versión más nueva que la instalada o si la huella de `AAA_PPP_KEY` no coincide; **respalda la base actual** en `respaldos/previos/` antes de borrarla; restaura y verifica sha256, filas y comprobantes; (5) corre las migraciones; (6) corre `contabilidad:verificar` (Debe = Haber, auxiliar de clientes, cartera, cadena de sellos): el informe queda en `/opt/argosisp/registros/restauracion-contabilidad-<marca>.md` y, si algo no cuadra, **el sistema no se abre**; (7) levanta, repuebla la caché de RADIUS y regenera los clientes de FreeRADIUS. Con una versión instalada más nueva que la del respaldo corre las migraciones; con una más vieja se niega (instala antes la versión del respaldo).
+
 ### Servidor nuevo (el anterior se perdió)
 
 1. Instala **la misma versión** que tenía el servidor perdido (o una más nueva, nunca más vieja): `instalar.sh --version X.Y.Z` ([Instalar](./instalacion.md)).

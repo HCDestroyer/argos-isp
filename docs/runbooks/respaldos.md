@@ -33,12 +33,13 @@ Después de cambiar cualquiera: `sudo argosisp levantar`.
 
 Cada respaldo deja, con la misma marca de fecha y hora (UTC):
 
-| Archivo                                                                             | Qué es                                                                |
-| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `argosisp-<AAAAMMDDTHHMMSSZ>.dump[.age]`                                            | La base completa (`pg_dump`)                                          |
-| `….dump.sha256`                                                                     | Suma para detectar un archivo dañado                                  |
-| `….dump.conteos`                                                                    | Filas por tabla según el propio respaldo; la restauración las compara |
-| `argosisp-<marca>.comprobantes.tar.gz[.age]`, su `.sha256` y `.comprobantes.conteo` | Los archivos de los comprobantes de depósito y cuántos son            |
+| Archivo                                                                             | Qué es                                                                                                                |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `argosisp-<AAAAMMDDTHHMMSSZ>.dump[.age]`                                            | La base completa (`pg_dump`)                                                                                          |
+| `….dump.sha256`                                                                     | Suma para detectar un archivo dañado                                                                                  |
+| `….dump.conteos`                                                                    | Filas por tabla según el propio respaldo; la restauración las compara                                                 |
+| `….dump.meta`                                                                       | Versión de ArgosIsp, última migración, fecha, filas por schema y huella de `AAA_PPP_KEY` (nunca la clave); sin cifrar |
+| `argosisp-<marca>.comprobantes.tar.gz[.age]`, su `.sha256` y `.comprobantes.conteo` | Los archivos de los comprobantes de depósito y cuántos son                                                            |
 
 ## Recomendado
 

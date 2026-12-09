@@ -79,7 +79,7 @@ Resumen reconstruido de `CHANGELOG.md`, `git log`, `PLAN.md` y los contratos de 
 - **Seguridad y operación:** sin escalada de privilegios en tokens, usuarios y roles; `pnpm demo:operacion`; workers de equipos e importación en producción (1.33.0).
 
 ### En curso o pendiente
-- Respaldos: `restaurar.sh` ahora comprueba `AAA_PPP_KEY` (R1, PR de esta fecha). Faltan R2 (versión y huella de clave en `.meta`), R3 a R5, el respaldo bajo demanda desde el panel (E1 a E4) y la exportación portable (X): `contratos/respaldos-y-migracion.md`, orden R → E → X (decisión del PM, 9 dic).
+- Respaldos: R1 (comprobación de `AAA_PPP_KEY`) y R2 a R5 hechos (9 dic): `.meta` con versión y huella de clave, `argosisp restaurar`, `pnpm contabilidad:verificar` y respaldo previo al reemplazar. Faltan el respaldo bajo demanda desde el panel (E1 a E4) y la exportación portable (X): `contratos/respaldos-y-migracion.md`, orden R → E → X (decisión del PM, 9 dic).
 - Contabilidad: lo que quede de los bloques B y de las auditorías AU (ver contrato `plan-contabilidad.md`).
 - Tableros aprobados del 3 dic (importar, tarjeta Equipo, antenas): su implementación sigue las PRs de A4 y A6.
 

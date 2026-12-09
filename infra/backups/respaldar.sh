@@ -10,6 +10,9 @@
 #   <base>-<AAAAMMDDTHHMMSSZ>.dump[.age]   pg_dump formato custom (comprimido), cifrado si hay destinatarios
 #   ...dump[.age].sha256                   suma para verificar la copia
 #   ...dump.conteos                        filas por tabla según el propio dump (restaurar.sh las compara)
+#   ...dump.meta                           JSON (meta.mjs, R2): versión de ArgosIsp, última migración, fecha,
+#                                          filas por schema y huella de AAA_PPP_KEY (nunca la clave). Sin
+#                                          cifrar a propósito: restaurar.sh lo lee antes de descifrar
 #   <base>-<marca>.comprobantes.tar.gz[.age]  archivos de COMPROBANTES_DIR (tar comprimido, cifrado igual
 #                                          que el dump), con su .sha256
 #   ...comprobantes.conteo                 cantidad de archivos dentro del tar (restaurar.sh la compara)
@@ -22,6 +25,8 @@
 #   BACKUP_AGE_RECIPIENTS  claves públicas de age separadas por espacio (vacío = sin cifrar)
 #   BACKUP_RCLONE_DESTINO  destino de rclone (p. ej. s3:argosisp-respaldos/prod); vacío = solo local.
 #                          La configuración del remoto va en RCLONE_CONFIG_* o rclone.conf montado.
+#   ARGOSISP_VERSION       versión instalada (la trae la imagen `backup`); va al .meta
+#   AAA_PPP_KEY            solo para calcular la huella del .meta; sin ella la huella queda en null
 #   COMPROBANTES_DIR       carpeta de los comprobantes de depósito (los archivos no están en Postgres).
 #                          Vacía = no se respaldan archivos; con valor, la carpeta debe existir.
 #                          El tar se hace DESPUÉS del dump: todo comprobante del dump tiene su archivo.
@@ -68,6 +73,18 @@ pg_restore --list "$parcial" > /dev/null
 # Filas por tabla tal como quedaron en el dump (los COPY de cada tabla, una fila por línea).
 "$(dirname "$0")/conteos_dump.sh" "$parcial" > "$DIR/$nombre.conteos"
 
+# Metadatos (R2): versión, última migración, filas por schema y huella de la clave. Un fallo aquí avisa
+# pero no tumba el respaldo: sin .meta restaurar.sh solo se salta la comprobación de versión.
+if command -v node > /dev/null; then
+    migracion="$(psql -X --no-password -At -d "$BASE" \
+        -c 'SELECT name FROM adonis_schema ORDER BY id DESC LIMIT 1' 2> /dev/null || true)"
+    node "$(dirname "$0")/meta.mjs" escribir --base "$BASE" --version "${ARGOSISP_VERSION:-desarrollo}" \
+        --migracion "$migracion" --conteos "$DIR/$nombre.conteos" --salida "$DIR/$nombre.meta" ||
+        log "aviso: no se pudo escribir $nombre.meta"
+else
+    log "aviso: sin node no se escribe $nombre.meta"
+fi
+
 final="$DIR/$nombre"
 if [ -n "$RECIPIENTES" ]; then
     final="$final.age"
@@ -106,6 +123,7 @@ if [ -n "$REMOTO" ]; then
     rclone copy "$final" "$REMOTO"
     rclone copy "$final.sha256" "$REMOTO"
     rclone copy "$DIR/$nombre.conteos" "$REMOTO"
+    [ ! -f "$DIR/$nombre.meta" ] || rclone copy "$DIR/$nombre.meta" "$REMOTO"
     if [ -n "$tarfinal" ]; then
         rclone copy "$tarfinal" "$REMOTO"
         rclone copy "$tarfinal.sha256" "$REMOTO"
