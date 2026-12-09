@@ -4,12 +4,12 @@ FROM postgres:16.15-alpine
 # Usuario sin privilegios con el uid de `node` en las imágenes de Node: lee y restaura los
 # comprobantes (dueño 1000, sin acceso para otros) y escribe en /backups (dueño 1000; el servicio
 # `permisos` del compose de producción lo deja así). El compose de desarrollo lo corre como root.
-RUN apk add --no-cache age rclone \
+RUN apk add --no-cache age rclone nodejs \
     && addgroup -g 1000 respaldo \
     && adduser -D -H -u 1000 -G respaldo -h /home/respaldo respaldo \
     && mkdir -p /home/respaldo /backups \
     && chown respaldo:respaldo /home/respaldo /backups
-COPY --chmod=0755 infra/backups/respaldar.sh infra/backups/restaurar.sh infra/backups/conteos_dump.sh infra/backups/programar.sh /usr/local/bin/
+COPY --chmod=0755 infra/backups/respaldar.sh infra/backups/restaurar.sh infra/backups/conteos_dump.sh infra/backups/programar.sh infra/backups/verificar_clave.mjs /usr/local/bin/
 ENV BACKUP_DIR=/backups \
     HOME=/home/respaldo
 VOLUME ["/backups"]

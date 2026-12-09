@@ -15,18 +15,23 @@
 #                         <base>-<marca>.comprobantes.tar.gz[.age]). Siempre se verifica si existe.
 #   --comprobantes-dir D  además deja los archivos en D (en el compose: /comprobantes). D debe estar
 #                         vacía, o con --reemplazar se vacía antes
+#   --sin-verificar-clave  no exige AAA_PPP_KEY ni la prueba de descifrado (solo para consultar un
+#                         respaldo; las contraseñas PPPoE y secretos de routers quedarán ilegibles)
 #
 # Variables: PGHOST, PGPORT, PGUSER, PGPASSWORD (superusuario: crea la base y asigna dueños),
 #   DB_OWNER_USER (dueño de la base nueva, argosisp_owner), BACKUP_AGE_IDENTITY (archivo con la clave
-#   privada de age, solo para .age).
+#   privada de age, solo para .age), AAA_PPP_KEY (la del .env del servidor de origen: el respaldo NO la
+#   trae; sin ella la base restaura pero no se descifran las contraseñas PPPoE ni los secretos).
 #
 # Verificación: las filas de cada tabla en la base restaurada deben ser exactamente las del dump
 # (conteos_dump.sh). Comprobantes: la cantidad de archivos del tar debe ser la de su .conteo (y la de D
 # después de copiarlos) y cada billing.comprobantes.archivo de la base restaurada debe estar en el tar.
-# Cualquier diferencia termina con código 1.
+# Claves: AAA_PPP_KEY debe estar definida (32 bytes en base64) y descifrar los secretos reales de la
+# base restaurada (core.servicios.pass_ppp, network.routers.radius_secret y api_password); si no, termina
+# con código 1 y lo explica. Cualquier diferencia termina con código 1.
 set -eu
 
-uso() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+uso() { sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 log() { printf '%s restaurar: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 
 [ $# -ge 1 ] || uso
@@ -37,6 +42,7 @@ MIGRAR=""
 COMPARAR=""
 TAR=""
 TAR_DESTINO=""
+SIN_CLAVE=false
 while [ $# -gt 0 ]; do
     case "$1" in
         --base) BASE="$2"; shift 2 ;;
@@ -45,6 +51,7 @@ while [ $# -gt 0 ]; do
         --comparar-con) COMPARAR="$2"; shift 2 ;;
         --comprobantes) TAR="$2"; shift 2 ;;
         --comprobantes-dir) TAR_DESTINO="$2"; shift 2 ;;
+        --sin-verificar-clave) SIN_CLAVE=true; shift ;;
         -h | --help) uso ;;
         *) echo "opción desconocida: $1" >&2; uso ;;
     esac
@@ -68,6 +75,16 @@ fi
 if [ -n "$TAR_DESTINO" ] && [ -d "$TAR_DESTINO" ] && [ -n "$(ls -A "$TAR_DESTINO")" ] && ! $REEMPLAZAR; then
     log "$TAR_DESTINO no está vacía (usa --reemplazar)"
     exit 1
+fi
+
+# Antes de tocar la base: la clave que cifra los secretos debe estar (el respaldo no la incluye)
+if ! $SIN_CLAVE; then
+    command -v node > /dev/null || { log "falta node para comprobar AAA_PPP_KEY (o usa --sin-verificar-clave)"; exit 2; }
+    if ! node "$AQUI/verificar_clave.mjs" --solo-formato; then
+        log "AAA_PPP_KEY falta o es inválida. El respaldo no trae el .env: usa la AAA_PPP_KEY del servidor de origen"
+        log "(la copia guardada fuera del servidor). Sin ella no se pueden descifrar las contraseñas PPPoE ni los secretos."
+        exit 1
+    fi
 fi
 
 TMP="$(mktemp -d)"
@@ -141,6 +158,27 @@ psql_admin -d "$BASE" -c "REVOKE CREATE ON SCHEMA public FROM PUBLIC" > /dev/nul
 # 4. Restauración (dueños y permisos del dump; los roles ya existen)
 log "pg_restore en $BASE"
 pg_restore --exit-on-error --no-password --dbname="$BASE" "$DUMP"
+
+# 4b. La AAA_PPP_KEY de este servidor descifra los secretos reales de la base restaurada
+if ! $SIN_CLAVE; then
+    {
+        psql_admin -d "$BASE" -c "SELECT pass_ppp FROM core.servicios WHERE pass_ppp LIKE 'v1.%' ORDER BY id LIMIT 20" 2> /dev/null || true
+        psql_admin -d "$BASE" -c "SELECT radius_secret FROM network.routers WHERE radius_secret LIKE 'v1.%' ORDER BY id LIMIT 10" 2> /dev/null || true
+        psql_admin -d "$BASE" -c "SELECT api_password FROM network.routers WHERE api_password LIKE 'v1.%' ORDER BY id LIMIT 10" 2> /dev/null || true
+    } > "$TMP/secretos"
+    codigo=0
+    resultado="$(node "$AQUI/verificar_clave.mjs" < "$TMP/secretos" 2> /dev/null)" || codigo=$?
+    case "$codigo" in
+        0) log "AAA_PPP_KEY descifra los secretos de la base ($resultado probados)" ;;
+        4) log "aviso: la base no tiene secretos cifrados para probar AAA_PPP_KEY (¿base vacía?)" ;;
+        *)
+            log "AAA_PPP_KEY NO coincide con la que cifró este respaldo ($resultado descifraron)."
+            log "La base $BASE quedó restaurada pero las contraseñas PPPoE y los secretos de routers son ilegibles:"
+            log "no abras el sistema. Pon la AAA_PPP_KEY del .env del servidor de origen y repite (o --sin-verificar-clave)."
+            exit 1
+            ;;
+    esac
+fi
 
 # 5. Conteo de filas de cada tabla
 conteos_base() {
