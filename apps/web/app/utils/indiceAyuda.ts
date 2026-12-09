@@ -609,6 +609,7 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
         temas: [
             'Quién la usa',
             'Qué ves',
+            'Límites de señal',
             'Relacionado',
         ],
     },
@@ -648,6 +649,7 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
         temas: [
             'Quién la usa',
             'Qué ves',
+            'Límites de señal',
             'Relacionado',
         ],
     },
@@ -659,6 +661,7 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
         temas: [
             'Quién la usa',
             'Qué ves',
+            'Límites de señal',
             'Relacionado',
         ],
     },
@@ -670,8 +673,16 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
         temas: [
             'Quién la usa',
             'Qué ves',
+            'Límites de señal',
             'Relacionado',
         ],
+    },
+    '/configuracion/integraciones/smartolt/limites-senal': {
+        titulo: 'Integraciones · Límites de señal',
+        resumen: 'Dicen cuándo un nivel de la ONU o de la antena está bien, en aviso o mal. Por tecnología:',
+        pagina: 'integraciones/integraciones',
+        ancla: 'limites-de-senal',
+        temas: [],
     },
     '/configuracion/integraciones/smartolt/nueva': {
         titulo: 'Integraciones',
@@ -681,6 +692,7 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
         temas: [
             'Quién la usa',
             'Qué ves',
+            'Límites de señal',
             'Relacionado',
         ],
     },
@@ -1596,8 +1608,24 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
         temas: [
             'Quién la usa',
             'Qué ves',
+            'OLT, puertos y VLAN',
+            'Movimiento de un punto de acceso',
             'Relacionado',
         ],
+    },
+    '/red/acceso/movimientos/[id]': {
+        titulo: 'Red de acceso · Movimiento de un punto de acceso',
+        resumen: 'Cuando un punto de acceso (antena) se mueve a otro router, su movimiento tiene su propia pantalla: qué servicios se movieron, cuáles no (con Reintentar los fallidos), los que quedaron con IP pública pendiente, la limpieza pendiente del router anterior y el historial del punto. Mientras el movimiento corre, la pantalla se actualiza sola. Descargar (CSV) baja la lista de servicios con su resultado.',
+        pagina: 'red/red-de-acceso',
+        ancla: 'movimiento-de-un-punto-de-acceso',
+        temas: [],
+    },
+    '/red/acceso/olts': {
+        titulo: 'Red de acceso · OLT, puertos y VLAN',
+        resumen: 'La pantalla OLT y VLAN lista las OLT con su marca y modelo, sus puertos PON y las VLAN de cada puerto, con el servidor PPPoE y la red por la que salen. Desde aquí puedes Agregar OLT a mano, Traer de SmartOLT o Detectar en un router lo que ya está configurado. Si no se pudo leer un router, lo dice arriba y sus VLAN no aparecen.',
+        pagina: 'red/red-de-acceso',
+        ancla: 'olt-puertos-y-vlan',
+        temas: [],
     },
     '/red/conectados': {
         titulo: 'Conectados ahora',
