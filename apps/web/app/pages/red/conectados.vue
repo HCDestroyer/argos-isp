@@ -142,7 +142,8 @@ const elegida = shallowRef<Sesion | null>(null)
 const detalleAbierto = ref(false)
 function elegir(_evento: Event, fila: { original: Sesion }) {
     elegida.value = fila.original
-    detalleAbierto.value = true
+    // En pantalla ancha el detalle ya está al lado; abrir el panel móvil dejaría su fondo encendido.
+    detalleAbierto.value = !esPantallaAncha()
 }
 watch(sesiones, (lista) => {
     if (!elegida.value || !lista.some(s => s.id === elegida.value?.id)) {

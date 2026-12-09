@@ -1,5 +1,44 @@
 # Changelog
 
+## [1.33.2](https://github.com/HCDestroyer/argos-isp/compare/v1.33.1...v1.33.2) (2026-12-09)
+
+
+### Correcciones
+
+* **web,equipos:** fondo colgado del panel lateral y cuentas de SmartOLT sin presets ([#392](https://github.com/HCDestroyer/argos-isp/issues/392)) ([c7bef28](https://github.com/HCDestroyer/argos-isp/commit/c7bef28d269db5a542c58c6237c5a9a64bd108f3))
+
+## [1.33.1](https://github.com/HCDestroyer/argos-isp/compare/v1.33.0...v1.33.1) (2026-12-09)
+
+
+### Correcciones
+
+* **equipos:** planes de SmartOLT desde los perfiles de velocidad ([#390](https://github.com/HCDestroyer/argos-isp/issues/390)) ([60ae6e5](https://github.com/HCDestroyer/argos-isp/commit/60ae6e5a68b6c7554834bd491546adf6d5a32210))
+
+## [1.33.0](https://github.com/HCDestroyer/argos-isp/compare/v1.32.0...v1.33.0) (2026-12-08)
+
+
+### Funcionalidades
+
+* **integraciones:** tarjeta Equipo — acciones, señal con límites configurables y claves de los equipos del cliente (Iris 0.16.0) ([#386](https://github.com/HCDestroyer/argos-isp/issues/386)) ([941e51d](https://github.com/HCDestroyer/argos-isp/commit/941e51db3743b070f3a22dd4a36a58bfe1f8d2ba))
+* **network:** historial de movimientos, IP pública pendiente, posibles duplicados y clave de la antena de la torre (A1) ([#387](https://github.com/HCDestroyer/argos-isp/issues/387)) ([3a5631d](https://github.com/HCDestroyer/argos-isp/commit/3a5631d5aeff5810d74639379fe4a24fe21f1127))
+
+
+### Correcciones
+
+* **equipos:** workers de equipos e importación en producción y velocidades de SmartOLT ([#389](https://github.com/HCDestroyer/argos-isp/issues/389)) ([70e95e1](https://github.com/HCDestroyer/argos-isp/commit/70e95e1eefe9bf8c1ac67c836cfa48c2d46c3851))
+
+## [1.32.0](https://github.com/HCDestroyer/argos-isp/compare/v1.31.0...v1.32.0) (2026-12-04)
+
+
+### Funcionalidades
+
+* **core:** fijar la clave PPPoE importada desde el router ([#380](https://github.com/HCDestroyer/argos-isp/issues/380)) ([2b4e06a](https://github.com/HCDestroyer/argos-isp/commit/2b4e06a932e27cf8472d817337f90505bbf46bf6))
+* **importacion:** importar desde el panel — subir archivos, corridas con avance por fase (A6) ([#385](https://github.com/HCDestroyer/argos-isp/issues/385)) ([7984a15](https://github.com/HCDestroyer/argos-isp/commit/7984a1568def0ac03d14dc4d9efe55f4e03f2969))
+* **integraciones:** TR-069 de SmartOLT parte 2 y capacidades por tipo de ONU ([#382](https://github.com/HCDestroyer/argos-isp/issues/382)) ([9f85777](https://github.com/HCDestroyer/argos-isp/commit/9f857775f46c05e38bda0b28d7a1e8a3be5ddc4e))
+* **network:** adoptar la red de acceso con /ip/address y coa sin insistir contra un router caído ([#381](https://github.com/HCDestroyer/argos-isp/issues/381)) ([5fd4a8a](https://github.com/HCDestroyer/argos-isp/commit/5fd4a8a7dfde9752ba9379538349ddb08b7c5659))
+* **network:** puntos de acceso (puertos PON y antenas) con rango propio y mover de router ([#376](https://github.com/HCDestroyer/argos-isp/issues/376)) ([6576f0e](https://github.com/HCDestroyer/argos-isp/commit/6576f0e0640388311cf8f0ae607adbc636bd8e56))
+* **operacion:** pnpm demo:operacion, una operación grande y realista para pruebas ([#374](https://github.com/HCDestroyer/argos-isp/issues/374)) ([35e1676](https://github.com/HCDestroyer/argos-isp/commit/35e1676b64973822a0b685be0f4325ee7bcb027c))
+
 ## [1.31.0](https://github.com/HCDestroyer/argos-isp/compare/v1.30.0...v1.31.0) (2026-12-03)
 
 

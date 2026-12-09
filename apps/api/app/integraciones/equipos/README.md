@@ -211,7 +211,9 @@ Iris).
   por servicio con la clave cifrada; `GET/POST /servicios/:id/equipos-cliente`, `PUT …/:equipo_id`,
   `POST …/clave` (`equipos_cliente.fijar_clave`, también Iris por rol y serie o MAC) y `POST …/:equipo_id/
   ver-clave` (`equipos_cliente.ver_clave`, siempre auditado, nunca el token de Iris). Emite
-  `servicio.equipos_cliente_cambiado` sin la clave.
+  `servicio.equipos_cliente_cambiado` sin la clave. Consume `inventario.equipo_cambiado` e
+  `inventario.comodato_asignado` (grupo `equipos_cliente` en `equipos:worker`) para dejar la serie y la MAC
+  del rol al día antes de que Iris anote la clave (`iris.md` §14.4).
 - `tipos_onu.ts` (§10.10): catálogo de tipos de ONU por cuenta (`get_onu_types`, al probar y a pedido),
   capacidades por modelo (CATV, Wi-Fi, TR-069, PPPoE, genérica) y los rechazos `onu_sin_catv` /
   `onu_sin_capacidad` antes de llamar a SmartOLT; lista `GET /integraciones/smartolt/equipos`.

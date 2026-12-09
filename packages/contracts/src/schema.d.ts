@@ -24623,7 +24623,7 @@ export interface components {
             punto_acceso_id: number;
             de_router_id: number | null;
             a_router_id: number;
-            /** @description { modo: red | automatico | mover_red | sin_rango, red_ids[] } */
+            /** @description Rango en el router nuevo: modo red, automatico, mover_red o sin_rango; con red, las redes en red_ids[] */
             rango: Record<string, never>;
             motivo: string;
             /** @enum {string} */
@@ -91581,13 +91581,19 @@ export interface operations {
                     /** @description Panel: el equipo (con `version`). Iris no lo manda */
                     equipo_id?: number | null;
                     version?: number | null;
-                    /** @description Sin `equipo_id` (Iris): el rol del equipo, con su serie o MAC */
+                    /** @description Sin `equipo_id` (Iris): el rol del equipo, con exactamente uno de serie o MAC */
                     rol?: ("antena_cliente" | "router_cliente" | "onu") | null;
                     serie?: string | null;
                     mac?: string | null;
+                    /** @description Sin `equipo_id`: el aparato que Argos tiene en ese rol (serie o MAC). Si coincide, el equipo pasa al aparato nuevo */
+                    reemplaza?: {
+                        serie?: string | null;
+                        mac?: string | null;
+                    } | null;
+                    /** @description De 1 a 64 caracteres (`422 usuario_invalido`) */
                     usuario?: string | null;
-                    /** @description Se guarda cifrada; nunca vuelve ni se audita */
-                    clave: string;
+                    /** @description De 1 a 128 caracteres UTF-8, sin caracteres de control (`422 clave_invalida`). Se guarda cifrada; nunca vuelve ni se audita */
+                    clave?: string | number | boolean | unknown[] | Record<string, never>;
                 };
             };
         };

@@ -497,15 +497,22 @@ interface Par {
 }
 
 /** Pares bajada · subida de los presets (con sus perfiles de velocidad), por clave `bajadaId:subidaId`. */
-export function paresDePerfiles(datos: DatosSmartOlt): Par[] {
+export function paresDePerfiles(
+    datos: DatosSmartOlt,
+    planes: Array<{ bajada_kbps: number; subida_kbps: number }> = [],
+): Par[] {
     const porNombre = new Map<string, smartolt.PerfilVelocidadSmartOlt>()
-    for (const p of datos.perfiles) porNombre.set(`${p.direccion}:${p.nombre}`, p)
+    const norm = (n: string) => n.trim().toLowerCase()
+    for (const p of datos.perfiles) porNombre.set(`${p.direccion}:${norm(p.nombre)}`, p)
+    // Si SmartOLT no distingue la dirección del perfil, se acepta por nombre en cualquiera de las dos.
+    const buscar = (dir: 'download' | 'upload', nombre: string) =>
+        porNombre.get(`${dir}:${norm(nombre)}`) ?? datos.perfiles.find((p) => norm(p.nombre) === norm(nombre))
     const nombresOlt = new Map(datos.olts.map((o) => [o.id, o.name]))
     const pares = new Map<string, Par>()
     for (const preset of datos.presets) {
         if (!preset.bajada || !preset.subida) continue
-        const bajada = porNombre.get(`download:${preset.bajada}`)
-        const subida = porNombre.get(`upload:${preset.subida}`)
+        const bajada = buscar('download', preset.bajada)
+        const subida = buscar('upload', preset.subida)
         if (!bajada || !subida) continue
         const clave = `${bajada.id}:${subida.id}`
         const par = pares.get(clave) ?? { clave, bajada, subida, presets: [] }
@@ -517,6 +524,35 @@ export function paresDePerfiles(datos: DatosSmartOlt): Par[] {
             pon_type: preset.pon_type,
         })
         pares.set(clave, par)
+    }
+    // Perfiles de internet que ningún preset empareja (o cuentas sin presets): SmartOLT no los empareja,
+    // así que se juntan por velocidad (misma bajada y subida en kbps); con varios, el de igual nombre.
+    const usados = new Set([...pares.values()].flatMap((par) => [par.bajada.id, par.subida.id]))
+    const sueltos = datos.perfiles.filter((p) => p.tipo !== 'iptv' && !usados.has(p.id))
+    for (const bajada of sueltos.filter((p) => p.direccion === 'download')) {
+        const subidas = sueltos.filter((p) => p.direccion === 'upload' && p.kbps === bajada.kbps)
+        const subida = subidas.find((p) => norm(p.nombre) === norm(bajada.nombre)) ?? subidas[0]
+        if (!subida) continue
+        const clave = `${bajada.id}:${subida.id}`
+        if (!pares.has(clave)) pares.set(clave, { clave, bajada, subida, presets: [] })
+    }
+    // Planes asimétricos (por ejemplo 100M de bajada y 50M de subida): ningún preset ni la misma velocidad
+    // los junta. Se buscan los perfiles que más se parecen (hasta 5 %) a la bajada y a la subida de cada
+    // plan de Argos, que es quien sabe qué pareja quiere.
+    const internet = datos.perfiles.filter((p) => p.tipo !== 'iptv')
+    const parecido = (dir: 'download' | 'upload', kbps: number) =>
+        internet
+            .filter((p) => p.direccion === dir && kbps > 0 && Math.abs(p.kbps - kbps) / kbps <= 0.05)
+            .sort(
+                (a, b) =>
+                    Math.abs(a.kbps - kbps) - Math.abs(b.kbps - kbps) || a.nombre.localeCompare(b.nombre),
+            )[0]
+    for (const plan of planes) {
+        const bajada = parecido('download', plan.bajada_kbps)
+        const subida = parecido('upload', plan.subida_kbps)
+        if (!bajada || !subida) continue
+        const clave = `${bajada.id}:${subida.id}`
+        if (!pares.has(clave)) pares.set(clave, { clave, bajada, subida, presets: [] })
     }
     return [...pares.values()].sort((a, b) => a.bajada.kbps - b.bajada.kbps || a.clave.localeCompare(b.clave))
 }
@@ -845,7 +881,7 @@ export function compararConArgos(datos: DatosSmartOlt, argos: EstadoArgosCargado
     }
 
     // Planes (pares de perfiles de los presets)
-    const pares = paresDePerfiles(datos)
+    const pares = paresDePerfiles(datos, argos.planes)
     const planesUsados = new Set<number>()
     const ligadosAPar = new Map<string, number[]>()
     for (const [planId, clave] of argos.planesPerfiles) {
@@ -1209,20 +1245,24 @@ export interface ConfiguracionSmartOltVista {
 
 /**
  * Pedido 11: el token restringido. SmartOLT no lo dice: vale lo marcado en la cuenta y, si no, se
- * sospecha cuando una OLT con VLAN de internet no devuelve ningún preset (SmartOLT los filtra por
- * zona y VLAN del token).
+ * sospecha cuando una OLT con VLAN de internet no devuelve ningún preset y otra de la misma cuenta sí
+ * (SmartOLT los filtra por zona y VLAN del token). Sin ningún preset en toda la cuenta no se sospecha.
  */
 function tokenRestringido(
     fila: FilaInstancia,
     datos: DatosSmartOlt,
 ): { valor: boolean; origen: 'cuenta' | 'deteccion' | null } {
     if (fila.token_restringido) return { valor: true, origen: 'cuenta' }
-    const sospecha = datos.olts.some(
-        (o) =>
-            !datos.presets_no_habilitados.includes(o.id) &&
-            datos.vlans.some((v) => v.olt_id === o.id && (v.scope === null || v.scope === 'internet')) &&
-            !datos.presets.some((p) => p.olt_id === o.id),
-    )
+    // Una cuenta sin ningún preset (no los usa) no es una cuenta restringida: solo se sospecha si otra
+    // OLT sí devuelve presets y esta ninguno.
+    const sospecha =
+        datos.presets.length > 0 &&
+        datos.olts.some(
+            (o) =>
+                !datos.presets_no_habilitados.includes(o.id) &&
+                datos.vlans.some((v) => v.olt_id === o.id && (v.scope === null || v.scope === 'internet')) &&
+                !datos.presets.some((p) => p.olt_id === o.id),
+        )
     return sospecha ? { valor: true, origen: 'deteccion' } : { valor: false, origen: null }
 }
 

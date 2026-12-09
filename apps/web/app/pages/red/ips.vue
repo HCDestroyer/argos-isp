@@ -192,7 +192,8 @@ watch(redes, (lista) => {
 const detalleAbierto = ref(false)
 function elegir(_evento: Event, fila: { original: RedIpv4 }) {
     elegida.value = fila.original
-    detalleAbierto.value = true
+    // En pantalla ancha el detalle ya está al lado; abrir el panel móvil dejaría su fondo encendido.
+    detalleAbierto.value = !esPantallaAncha()
 }
 
 /* Agregar o editar una red (`RedIpv4Modal`, `redes.crear` / `redes.editar`). */

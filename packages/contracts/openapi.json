@@ -110350,39 +110350,78 @@
                         "type": "null"
                       }
                     ],
-                    "description": "Sin `equipo_id` (Iris): el rol del equipo, con su serie o MAC"
+                    "description": "Sin `equipo_id` (Iris): el rol del equipo, con exactamente uno de serie o MAC"
                   },
                   "serie": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "maxLength": 64
+                    "maxLength": 256
                   },
                   "mac": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "maxLength": 32
+                    "maxLength": 256
+                  },
+                  "reemplaza": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "serie": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 256
+                      },
+                      "mac": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 256
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Sin `equipo_id`: el aparato que Argos tiene en ese rol (serie o MAC). Si coincide, el equipo pasa al aparato nuevo"
                   },
                   "usuario": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "maxLength": 80
+                    "maxLength": 1024,
+                    "description": "De 1 a 64 caracteres (`422 usuario_invalido`)"
                   },
                   "clave": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "array"
+                      },
+                      {
+                        "type": "object"
+                      }
+                    ],
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 128,
-                    "description": "Se guarda cifrada; nunca vuelve ni se audita"
+                    "description": "De 1 a 128 caracteres UTF-8, sin caracteres de control (`422 clave_invalida`). Se guarda cifrada; nunca vuelve ni se audita"
                   }
                 },
-                "required": [
-                  "clave"
-                ],
+                "required": [],
                 "additionalProperties": false
               }
             }
@@ -152773,7 +152812,7 @@
           },
           "rango": {
             "type": "object",
-            "description": "{ modo: red | automatico | mover_red | sin_rango, red_ids[] }"
+            "description": "Rango en el router nuevo: modo red, automatico, mover_red o sin_rango; con red, las redes en red_ids[]"
           },
           "motivo": {
             "type": "string"

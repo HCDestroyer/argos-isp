@@ -393,6 +393,36 @@ services:
       <<: *proceso-vivo
       test: [CMD-SHELL, "tr '\\0' ' ' < /proc/1/cmdline | grep -q 'ace.js iris:worker'"]
 
+  # Equipos del cliente (SmartOLT y GenieACS): cola `equipos`. Ejecuta «Traer de SmartOLT», el
+  # aprovisionamiento de ONT y los cambios de Wi-Fi, y el barrido de reintentos. Sin este servicio
+  # lo que se guarda en el panel se queda «trabajando» para siempre.
+  equipos-worker:
+    <<: *proceso-fondo
+    command: [node, ace.js, equipos:worker]
+    healthcheck:
+      <<: *proceso-vivo
+      test: [CMD-SHELL, "tr '\\0' ' ' < /proc/1/cmdline | grep -q 'ace.js equipos:worker'"]
+
+  # Importar desde otro sistema por el panel: cola `importacion`. Lee el volcado y el CSV de saldos
+  # del almacenamiento compartido, el mismo volumen que `api` (CLAUDE.md §14).
+  importacion-worker:
+    <<: *proceso-fondo
+    command: [node, ace.js, importacion:worker]
+    volumes:
+      - comprobantes:/comprobantes
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      permisos:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      <<: *proceso-vivo
+      test: [CMD-SHELL, "tr '\\0' ' ' < /proc/1/cmdline | grep -q 'ace.js importacion:worker'"]
+
   web:
     image: ${ARGOSISP_REGISTRO:-ghcr.io/hcdestroyer}/argosisp-web:${ARGOSISP_VERSION}
     restart: unless-stopped

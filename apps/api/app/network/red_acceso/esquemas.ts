@@ -222,7 +222,8 @@ export const MovimientoPuntoAcceso = definirEsquema(
         a_router_id: id,
         rango: {
             type: 'object',
-            description: '{ modo: red | automatico | mover_red | sin_rango, red_ids[] }',
+            description:
+                'Rango en el router nuevo: modo red, automatico, mover_red o sin_rango; con red, las redes en red_ids[]',
         },
         motivo: texto,
         estado: enumerado(['en_curso', 'terminado', 'con_fallos']),

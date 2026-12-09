@@ -296,14 +296,29 @@ export interface PerfilVelocidadSmartOlt {
     tipo: string | null
 }
 
+/**
+ * Velocidad de un perfil de SmartOLT en kbps. Acepta el número solo (kbps, como lo documenta
+ * SmartOLT: `"10240"`) y también texto con unidad (`"100M"`, `"1 Gbps"`, `"512K"`), para que un perfil
+ * con otro formato no desaparezca en silencio de la lista.
+ */
+export function kbpsDeVelocidad(valor: unknown): number {
+    if (typeof valor === 'number') return valor
+    const m = /^\s*(\d+(?:[.,]\d+)?)\s*([kmg])?(?:bps|b\/s|bit\/s)?\s*$/i.exec(String(valor ?? ''))
+    if (!m) return Number.NaN
+    const n = Number((m[1] ?? '').replace(',', '.'))
+    const factor = { k: 1, m: 1000, g: 1_000_000 }[(m[2] ?? '').toLowerCase() as 'k' | 'm' | 'g'] ?? 1
+    return Math.round(n * factor)
+}
+
 export async function perfilesVelocidad(config: ConfigSmartOlt): Promise<PerfilVelocidadSmartOlt[]> {
     const d = await pedir(config, 'GET', '/api/system/get_speed_profiles', { reintentos: 0 })
     return listaDe(d.response)
         .map((p) => ({
             id: String(p.id),
             nombre: String(p.name ?? ''),
-            kbps: Number(p.speed),
-            direccion: (p.direction === 'upload' ? 'upload' : 'download') as 'download' | 'upload',
+            kbps: kbpsDeVelocidad(p.speed),
+            direccion: (/up/i.test(String(p.direction ?? '')) ? 'upload' : 'download') as
+                'download' | 'upload',
             tipo: textoONulo(p.type),
         }))
         .filter((p) => Number.isFinite(p.kbps) && p.kbps > 0)
