@@ -18,6 +18,8 @@
 #   ENSAYO_API_PORT                puerto local de la API del ensayo (3399)
 #   IMAGE_TAG                      imágenes a usar (por defecto `ensayo`: si faltan, se construyen del
 #                                  código actual; en el servidor, IMAGE_TAG de producción)
+#   ENSAYO_SIN_CLAVE=1             restaura con --sin-verificar-clave (respaldo de otro servidor sin su
+#                                  AAA_PPP_KEY; el ensayo normal exige la clave que cifró el respaldo)
 #   BACKUP_CONFIG_DIR              carpeta con age.key si el respaldo está cifrado (infra/backups/config)
 #
 # Toma infra/.env si existe (mismas claves que producción); si no, infra/.env.example con claves
@@ -35,7 +37,7 @@ while [ $# -gt 0 ]; do
         --demo) DEMO=true ;;
         --conservar) CONSERVAR=true ;;
         --construir) CONSTRUIR=true ;;
-        -h | --help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) RESPALDO="$1" ;;
     esac
     shift
@@ -145,10 +147,25 @@ extra=()
 if ls "$ENSAYO_BACKUP_DIR/$prefijo".comprobantes.tar.gz* >/dev/null 2>&1; then
     extra=(--comprobantes-dir /comprobantes --reemplazar)
 fi
+[ -z "${ENSAYO_SIN_CLAVE:-}" ] || extra+=(--sin-verificar-clave)
 dc run --rm --no-deps backup restaurar.sh "/backups/$NOMBRE" --base argosisp --reemplazar "${extra[@]}" \
     > "$TMP/restaurar.log" 2>&1 || { cat "$TMP/restaurar.log" >&2; fallar "restaurar.sh terminó con error"; }
 grep -E 'tablas|comprobantes' "$TMP/restaurar.log" | sed 's/^/    /'
+grep -E 'AAA_PPP_KEY' "$TMP/restaurar.log" | sed 's/^/    /'
 marcar "restaurar.sh (verificado)" $(($(ahora) - t))
+
+# 3b. Con otra AAA_PPP_KEY, restaurar.sh debe negarse (el respaldo no trae el .env)
+if [ -z "${ENSAYO_SIN_CLAVE:-}" ]; then
+    t=$(ahora)
+    otra="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
+    if dc run --rm --no-deps -e AAA_PPP_KEY="$otra" backup restaurar.sh "/backups/$NOMBRE" \
+        --base argosisp_clave_mala --reemplazar > "$TMP/clave_mala.log" 2>&1; then
+        fallar "restaurar.sh aceptó una AAA_PPP_KEY distinta a la del respaldo"
+    fi
+    grep -q 'NO coincide' "$TMP/clave_mala.log" || { cat "$TMP/clave_mala.log" >&2; fallar "restaurar.sh falló por otra causa con la clave distinta"; }
+    dc run --rm --no-deps backup psql -X --no-password -d postgres -c 'DROP DATABASE IF EXISTS argosisp_clave_mala' > /dev/null
+    marcar "clave distinta rechazada" $(($(ahora) - t))
+fi
 
 # 4. Levantar la API (migrate pone las migraciones al día)
 t=$(ahora)
