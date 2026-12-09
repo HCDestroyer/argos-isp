@@ -154,7 +154,7 @@ No todas las personas tienen usuario en los tres servidores, pero **tienen que t
 
 | Ajuste (por usuario o rol) | Efecto |
 | --- | --- |
-| **Servidores visibles** | Lista de servidores en los que esa persona puede buscar. Los que no estén ahí no se consultan ni se mencionan |
+| **Servidores y empresas visibles** | Lista de servidores, y dentro de cada uno las empresas, en los que esa persona puede buscar (§8.1). Los que no estén ahí no se consultan ni se mencionan |
 | **Excluir el propio** | Marca «solo otros servidores»: la búsqueda omite el servidor donde la persona trabaja (el que ya ve en su panel) |
 | **Hasta qué nivel** | Para cada servidor visible: `resultado`, `basica`, `servicios` o `detalle`. Por defecto `resultado` |
 | **Puede abrir su gestión** | Solo si tiene usuario vinculado en ese servidor |
@@ -168,6 +168,19 @@ Reglas:
 5. **Auditoría:** cambiar el alcance de una persona (`directorio.alcance_cambiado`, solo nombres) queda registrado, y cada búsqueda guarda qué servidores se consultaron.
 
 Permisos nuevos: `directorio.alcance` (administrar quién ve qué). Se suma a `directorio.buscar`, `directorio.exponer`, `directorio.conexiones` y `directorio.vincular`.
+
+### 8.1 Varias empresas por servidor (pregunta del PM, 2026-12-09)
+
+Cada servidor puede tener **varias empresas** (multiempresa, `contratos/multiempresa.md`): un cliente es uno solo en el servidor y sus servicios y su dinero van por empresa (`empresas[]` en el cliente, `empresa_id` en cada servicio). El directorio lo respeta así:
+
+- **La unidad de alcance pasa a ser (servidor, empresa)**, no solo el servidor. El administrador marca, por usuario o rol, en qué empresas de cada servidor puede buscar. Un usuario acotado a la empresa B del servidor Sur no ve nada de la empresa C del mismo servidor.
+- **La ficha sigue siendo una por servidor** (hay un solo cliente), pero **lista sus empresas**, y los servicios aparecen agrupados por empresa. Solo se muestran las empresas del alcance de la persona; las demás ni se mencionan, ni cuentan en los totales.
+- **Cada servidor aplica su propio filtro de empresa** (`ctx.empresaId` y el alcance del usuario del directorio en ese servidor): la credencial del directorio lleva la lista de empresas permitidas y el servidor nunca devuelve otras.
+- **Mismo cliente en dos empresas del mismo servidor:** ya es un solo cliente allí, sin trabajo del directorio. El agrupamiento por huella solo une **entre servidores**.
+- **Estado general:** el peor estado entre las empresas visibles. Un cliente suspendido en la empresa B y activo en la A se ve como «suspendido en B».
+- **Sin alcance global no hay consolidado:** igual que en Argos (regla 13), ver todas las empresas de un servidor exige tener alcance global allí.
+
+Ejemplo de resultado: `Juan Pérez · 3 servidores · 5 empresas` → Norte (A, B), Sur (C), Este (D, E), con los servicios de cada empresa debajo.
 
 ## 9. Decisiones y preguntas
 
