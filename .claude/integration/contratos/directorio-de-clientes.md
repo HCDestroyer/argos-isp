@@ -60,7 +60,24 @@ Cada nivel se pide **en vivo y con la identidad de la persona** (no con un token
 
 - **Conexión por pares:** el servidor que hace de directorio guarda, por cada servidor, su URL y una credencial de solo lectura (`directorio.buscar`), con el mismo mecanismo de códigos de conexión que ya existe entre Argos, Horus e Iris. La configuración es **por servidor**, nunca un único valor global implícito (regla 14).
 - **Autologin a la gestión:** reutilizar el patrón ya probado de autologin por ticket (ticket de 60 s y un solo uso, con **vinculación** de usuarios, sin crear usuarios nunca; se usa entre Iris y Argos). La persona debe existir en el servidor destino; si no, ve «no tienes acceso a este servidor» con el motivo.
-- **Cualquier servidor puede ser el directorio** (es un rol, no una instalación aparte). **Por verificar:** Iris ya conecta con varios Argos (guarda un `conector_id` por conexión y las empresas de su alcance) y tiene una instantánea de lectura de clientes; antes de construir nada, evaluar si Iris sirve como directorio. Ahorraría el buscador y el autologin, que ya existen allí.
+- **Cualquier servidor puede tener el rol de directorio** (es un rol, no una instalación aparte). Dónde conviene que viva: §3.3.
+
+### 3.3 ¿Argos o Iris? (revisado en los contratos de los dos)
+
+**Recomendación: Argos.** Un servidor Argos con el rol de directorio. Iris lo consume después, no lo aloja.
+
+| Criterio | Argos | Iris |
+| --- | --- | --- |
+| Dueño de los clientes | **Sí**: los datos y su ACL viven allí | No: guarda solo una instantánea de lectura con lista blanca de campos |
+| Agrupar por NIT o CUI | Puede: el dato es suyo | **Por diseño no se le da**: el contrato excluye el NIT/CUI de la búsqueda `q` del token de Iris |
+| Alcance de servidores y auditoría | Encaja con su ACL y su auditoría (reglas 8 y 9) | Tendría que duplicar el ACL de otro sistema |
+| Depende del otro sistema | No | Sí: Iris solo ve los clientes que Argos le manda por conector |
+| Sigue funcionando sin el otro | Sí | Iris está pensado para funcionar completo sin Argos, y un directorio que depende de Argos contradice eso |
+| Usuarios | Los del operador | Usuarios propios, vinculados a mano con los de Argos |
+
+Lo que sí le da a Iris: cuando alguien atiende un ticket, Iris puede preguntarle al directorio de Argos «¿este cliente tiene otras fichas?» y mostrarlo en la ficha. Es una mejora posterior (D5) que no cambia el diseño.
+
+**Qué servidor Argos:** uno designado como directorio. Si cae, la búsqueda deja de funcionar, pero **ningún servidor pierde su operación**; otro Argos puede tomar el rol con la misma configuración (conexiones por pares y alcances), que se exporta e importa. No se monta alta disponibilidad para esto: no hace falta todavía.
 
 ## 4. Datos personales y seguridad
 
@@ -152,9 +169,14 @@ Reglas:
 
 Permisos nuevos: `directorio.alcance` (administrar quién ve qué). Se suma a `directorio.buscar`, `directorio.exponer`, `directorio.conexiones` y `directorio.vincular`.
 
-## 9. Preguntas pendientes para el PM
+## 9. Decisiones y preguntas
 
-1. ¿Empezamos con la consulta repartida (A), recomendada?
-2. ¿Se evalúa primero si **Iris** puede hacer de directorio (ya conecta con varios Argos y tiene entrada automática)?
+Decidido por el PM (2026-12-09):
+- El alcance de servidores se administra **por usuario y por rol**, ambos (el rol da el valor por defecto y el usuario lo ajusta).
+
+Recomendado, a confirmar por el PM:
+1. **Argos aloja el directorio** (§3.3), e Iris lo consulta más adelante.
+2. Empezar con la consulta repartida (A).
+
+Abierto:
 3. ¿Todos los clientes tienen NIT o CUI? Los que no, solo se agrupan a mano.
-4. ¿El alcance se administra **por usuario** o **por rol** (por ejemplo «cajeros de Norte ven Sur y Este»)? Propongo ambos: el rol da el valor por defecto y el usuario lo ajusta.
