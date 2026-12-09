@@ -118,15 +118,7 @@ export async function mapaRedIpv4(
          ${donde.length ? `WHERE ${donde.join(' AND ')}` : ''}
          ORDER BY x.off
          LIMIT ?`,
-        [
-            redId,
-            empresas,
-            empresas,
-            tras,
-            filtros.desde ?? null,
-            ...vals,
-            limite + 1,
-        ] as never,
+        [redId, empresas, empresas, tras, filtros.desde ?? null, ...vals, limite + 1] as never,
     )) as { rows: Array<Record<string, unknown>> }
     if (rows.length === 0 && tras === null && !filtros.desde) {
         const existe = await db.from('network.redes_ipv4').where('id', redId).first()

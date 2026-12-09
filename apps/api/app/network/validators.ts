@@ -1175,7 +1175,9 @@ export const mapaRedIpv4Validator = vine.compile(
             .range([1, 1024])
             .optional()
             .meta({ description: 'Direcciones por página (por defecto 256, máximo 1024)' }),
-        desde: ipv4().optional().meta({ description: 'Primera dirección a mostrar; el cursor manda sobre ella' }),
+        desde: ipv4()
+            .optional()
+            .meta({ description: 'Primera dirección a mostrar; el cursor manda sobre ella' }),
         estado: vine
             .enum(['libre', 'asignada', 'reservada', 'gateway', 'suspendido'] as const)
             .optional()

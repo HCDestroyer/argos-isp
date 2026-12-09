@@ -16,7 +16,11 @@ import {
  * `GET /ipv6-pools/:id/mapa`): paginación estable, cuentas iguales a `ocupacion`, alcance.
  */
 
-async function redConAsignaciones(opciones: { rango?: [number, number]; asignar: number[]; empresaId?: number }) {
+async function redConAsignaciones(opciones: {
+    rango?: [number, number]
+    asignar: number[]
+    empresaId?: number
+}) {
     const routerId = await crearRouterFila()
     const cidr = redUnica()
     const base = cidr.replace('.0/24', '')
@@ -73,7 +77,8 @@ test.group('Red · mapa de IPs IPv4', () => {
     }) => {
         const { token } = await usuarioConRoles(['admin'])
         const { redId, base } = await redConAsignaciones({ rango: [10, 200], asignar: [10, 11, 50, 250] })
-        const red = (await estado(client.get(`/api/v1/redes-ipv4/${redId}`).bearerToken(token), 200)).body()
+        const respuestaRed = await estado(client.get(`/api/v1/redes-ipv4/${redId}`).bearerToken(token), 200)
+        const red = respuestaRed.body()
         const { filas, paginas } = await todas(client, token, redId)
         assert.isAbove(paginas, 1)
         // .1 a .254: las utilizables de un /24
@@ -138,7 +143,8 @@ test.group('Red · mapa de IPs IPv4', () => {
             gw.filas.map((f) => f.ip),
             [`${base}.1`],
         )
-        const ppp = (await db.from('core.servicios').where('id', servicios[22]!).first()).user_ppp as string
+        const filaPpp = await db.from('core.servicios').where('id', servicios[22]!).first()
+        const ppp = filaPpp.user_ppp as string
         const q = await todas(client, token, redId, `&q=${encodeURIComponent(ppp)}`)
         assert.deepEqual(
             q.filas.map((f) => f.ip),
@@ -196,7 +202,8 @@ test.group('Red · mapa de IPs IPv4', () => {
         assert.isNull(fila.servicio_id)
         assert.isNull(fila.user_ppp)
         // el filtro por texto tampoco la encuentra por el nombre del cliente ajeno
-        const nombre = (await db.from('core.clientes').orderBy('id', 'desc').first()).nombre as string
+        const filaCliente = await db.from('core.clientes').orderBy('id', 'desc').first()
+        const nombre = filaCliente.nombre as string
         const buscada = await estado(
             client
                 .get(`/api/v1/redes-ipv4/${redId}/mapa?q=${encodeURIComponent(nombre)}`)
@@ -226,7 +233,10 @@ test.group('Red · mapa de prefijos IPv6 de un pool', () => {
             .insert({ bloque_id: bloque!.id, prefijo: `${raiz}00::/48`, tipo: 'enlace', tamano_entrega: 64 })
             .returning('id')) as Array<{ id: number }>
         for (let i = 0; i < 3; i++) {
-            const servicioId = await crearServicioFila({ cliente_id: await crearClienteFila(), router_id: routerId })
+            const servicioId = await crearServicioFila({
+                cliente_id: await crearClienteFila(),
+                router_id: routerId,
+            })
             await db.table('network.ipv6_asignaciones').insert({
                 servicio_id: servicioId,
                 pool_id: pool!.id,
@@ -234,11 +244,16 @@ test.group('Red · mapa de prefijos IPv6 de un pool', () => {
                 tipo: 'enlace',
             })
         }
-        const pagina1 = await estado(client.get(`/api/v1/ipv6-pools/${pool!.id}/mapa?limit=2`).bearerToken(token), 200)
+        const pagina1 = await estado(
+            client.get(`/api/v1/ipv6-pools/${pool!.id}/mapa?limit=2`).bearerToken(token),
+            200,
+        )
         assert.lengthOf(pagina1.body().data, 2)
         assert.isNotNull(pagina1.body().nextCursor)
         const pagina2 = await estado(
-            client.get(`/api/v1/ipv6-pools/${pool!.id}/mapa?limit=2&cursor=${pagina1.body().nextCursor}`).bearerToken(token),
+            client
+                .get(`/api/v1/ipv6-pools/${pool!.id}/mapa?limit=2&cursor=${pagina1.body().nextCursor}`)
+                .bearerToken(token),
             200,
         )
         assert.lengthOf(pagina2.body().data, 1)
@@ -246,7 +261,11 @@ test.group('Red · mapa de prefijos IPv6 de un pool', () => {
         assert.isString(pagina1.body().data[0].cliente_nombre)
         const pool404 = await client.get('/api/v1/ipv6-pools/999999999/mapa').bearerToken(token)
         assert.equal(pool404.status(), 404)
-        const total = (await db.from('network.ipv6_asignaciones').where('pool_id', pool!.id).count('* as n').first()).n
-        assert.equal(Number(total), 3)
+        const filaTotal = await db
+            .from('network.ipv6_asignaciones')
+            .where('pool_id', pool!.id)
+            .count('* as n')
+            .first()
+        assert.equal(Number(filaTotal.n), 3)
     })
 })
