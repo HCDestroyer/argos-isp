@@ -218,17 +218,20 @@ test.group('SmartOLT e2e con el simulador', (group) => {
         assert,
     }) => {
         const simetrico = await planArgos('Fibra 20/20', 20480, 20480)
-        // este no empareja: SmartOLT sin presets no dice qué bajada va con qué subida
-        const otro = await planArgos('Fibra 10/5 sin pareja', 10240, 5120)
+        // asimétrico: sin presets, la pareja 10M ↓ · 5M ↑ sale del plan de Argos (#394)
+        const otro = await planArgos('Fibra 10/5', 10240, 5120)
         await soloPlanes([simetrico, otro])
         const id = await instancia(SIN_PRESETS)
         const l = await leer(client, id)
         assert.isFalse(l.token_restringido, 'una cuenta sin ningún preset no es un token restringido')
         assert.deepEqual(
             l.planes.map((p: any) => p.smartolt_id),
-            ['21:22'],
+            ['11:12', '21:22'],
         )
-        const p = l.planes[0]
+        const asim = l.planes.find((x: any) => x.smartolt_id === '11:12')
+        assert.equal(asim.recomendado.accion, 'ligar')
+        assert.equal(asim.recomendado.destino_id, otro)
+        const p = l.planes.find((x: any) => x.smartolt_id === '21:22')
         assert.deepEqual([p.smartolt.olts_con_preset, p.smartolt.olts_total], [0, 2])
         assert.lengthOf(p.smartolt.presets, 0)
         assert.equal(p.recomendado.accion, 'ligar')
