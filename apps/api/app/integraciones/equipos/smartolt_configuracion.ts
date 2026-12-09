@@ -1224,20 +1224,24 @@ export interface ConfiguracionSmartOltVista {
 
 /**
  * Pedido 11: el token restringido. SmartOLT no lo dice: vale lo marcado en la cuenta y, si no, se
- * sospecha cuando una OLT con VLAN de internet no devuelve ningún preset (SmartOLT los filtra por
- * zona y VLAN del token).
+ * sospecha cuando una OLT con VLAN de internet no devuelve ningún preset y otra de la misma cuenta sí
+ * (SmartOLT los filtra por zona y VLAN del token). Sin ningún preset en toda la cuenta no se sospecha.
  */
 function tokenRestringido(
     fila: FilaInstancia,
     datos: DatosSmartOlt,
 ): { valor: boolean; origen: 'cuenta' | 'deteccion' | null } {
     if (fila.token_restringido) return { valor: true, origen: 'cuenta' }
-    const sospecha = datos.olts.some(
-        (o) =>
-            !datos.presets_no_habilitados.includes(o.id) &&
-            datos.vlans.some((v) => v.olt_id === o.id && (v.scope === null || v.scope === 'internet')) &&
-            !datos.presets.some((p) => p.olt_id === o.id),
-    )
+    // Una cuenta sin ningún preset (no los usa) no es una cuenta restringida: solo se sospecha si otra
+    // OLT sí devuelve presets y esta ninguno.
+    const sospecha =
+        datos.presets.length > 0 &&
+        datos.olts.some(
+            (o) =>
+                !datos.presets_no_habilitados.includes(o.id) &&
+                datos.vlans.some((v) => v.olt_id === o.id && (v.scope === null || v.scope === 'internet')) &&
+                !datos.presets.some((p) => p.olt_id === o.id),
+        )
     return sospecha ? { valor: true, origen: 'deteccion' } : { valor: false, origen: null }
 }
 

@@ -21,6 +21,14 @@ export function esEscritorio(): boolean {
     return import.meta.client && window.matchMedia('(min-width: 1024px)').matches
 }
 
+/**
+ * Pantalla ancha (xl, 1280 px): donde el detalle de una lista va fijo a la derecha. Abajo de ese ancho
+ * va en un panel lateral (`USlideover` con `xl:hidden`); abrirlo en pantalla ancha deja solo su fondo.
+ */
+export function esPantallaAncha(): boolean {
+    return import.meta.client && window.matchMedia('(min-width: 1280px)').matches
+}
+
 /** Por dónde llegó un comprobante, corto y con su tono (pastilla de la cola). */
 export const CANAL_COMPROBANTE_CORTO: Record<Schema<'Comprobante'>['canal'], { etiqueta: string, tono: string }> = {
     iris: { etiqueta: 'Iris', tono: 'tono-2' },
