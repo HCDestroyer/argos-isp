@@ -66,7 +66,7 @@ Para deshacer una actualización reciente, no hace falta esto: `sudo argosisp re
 1. Instala **la misma versión** que tenía el servidor perdido (o una más nueva, nunca más vieja): `instalar.sh --version X.Y.Z` ([Instalar](./instalacion.md)).
 2. Copia el respaldo (dump, tar de comprobantes y sus `.sha256`, `.conteos` y `.comprobantes.conteo`) a `/opt/argosisp/respaldos/` y, si está cifrado, la clave a `/opt/argosisp/respaldos-config/age.key`.
 3. Detén la aplicación y restaura con los pasos 2 y 3 de arriba.
-4. En `/opt/argosisp/.env` del servidor nuevo, pon `APP_KEY` y `AAA_PPP_KEY` **del `.env` del servidor perdido** (la copia que guardaste fuera): con ellas se cifraron las contraseñas PPPoE, los secretos RADIUS y las credenciales guardadas. Deja las contraseñas de Postgres del servidor nuevo.
+4. En `/opt/argosisp/.env` del servidor nuevo, pon `APP_KEY` y `AAA_PPP_KEY` **del `.env` del servidor perdido** (la copia que guardaste fuera): con ellas se cifraron las contraseñas PPPoE, los secretos RADIUS y las credenciales guardadas. Deja las contraseñas de Postgres del servidor nuevo. `restaurar.sh` se niega a seguir si `AAA_PPP_KEY` falta o no descifra los secretos del respaldo; el respaldo no trae el `.env`, así que esa copia es imprescindible.
 5. Sigue con los pasos 4 y 5 de arriba y corre `sudo argosisp radius-clientes`. Si los routers se conectaban por WireGuard: la clave del túnel del servidor nuevo es otra (se genera al instalar), así que cada router necesita un script de conexión nuevo desde su ficha ([MikroTik](./mikrotik.md#conectar-un-router)). Revisa con `sudo argosisp estado` y la ficha de cada router que vuelvan a quedar conectados.
 
 ::: warning

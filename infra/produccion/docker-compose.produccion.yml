@@ -225,6 +225,8 @@ services:
       PGUSER: argosisp
       PGPASSWORD: ${DB_PASSWORD}
       DB_OWNER_USER: ${DB_OWNER_USER:-argosisp_owner}
+      # Solo para restaurar: restaurar.sh comprueba que descifra los secretos del respaldo (el respaldo no trae el .env)
+      AAA_PPP_KEY: ${AAA_PPP_KEY:-}
       BACKUP_BASE: argosisp
       BACKUP_HORA: ${BACKUP_HORA:-03:13}
       BACKUP_RETENCION_DIAS: ${BACKUP_RETENCION_DIAS:-14}
