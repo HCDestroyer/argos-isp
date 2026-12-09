@@ -56,4 +56,26 @@ test.group('SmartOLT · planes desde perfiles sin presets', () => {
         )
         assert.lengthOf(pares[0]!.presets, 0)
     })
+
+    test('un plan asimétrico de Argos junta la bajada y la subida que se le parecen', ({ assert }) => {
+        const datos = {
+            olts: [],
+            perfiles: [
+                perfil('1', '100M', 102400, 'download'),
+                perfil('2', '50M', 51200, 'upload'),
+                perfil('3', '300M', 307200, 'download'),
+            ],
+            presets: [],
+        } as unknown as Parameters<typeof paresDePerfiles>[0]
+        const sinPlanes = paresDePerfiles(datos)
+        assert.lengthOf(sinPlanes, 0)
+        const conPlanes = paresDePerfiles(datos, [
+            { bajada_kbps: 102400, subida_kbps: 51200 },
+            { bajada_kbps: 307200, subida_kbps: 153600 },
+        ])
+        assert.deepEqual(
+            conPlanes.map((p) => p.clave),
+            ['1:2'],
+        )
+    })
 })
