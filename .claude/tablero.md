@@ -28,7 +28,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | SmartOLT y equipos | 90 % | e2e con simulador (#396) |
 | Respaldos y migración (R → E → X) | 25 % | R2–R5 (#398), E1–E4, X |
 | Mapa de IPs (fase 2, punto 2) | 80 % | Corregir CI de #397 |
-| Regla del tablero en CLAUDE.md §12 | 95 % | #400, CI corriendo |
+| Regla del tablero en CLAUDE.md §12 | 100 % | #400 en main |
 | Versión 1.34.0 | — | Esperando las PRs de arriba |
 
 ## En curso
@@ -67,5 +67,5 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | 1.32.0 (4 dic) | Antenas y puertos PON, importar desde el panel, perfiles y modelos de ONU, datos de demostración, adoptar VLAN, clave PPPoE importada |
 | 1.33.0 (8 dic) | Tarjeta Equipo (acciones, señal y límites por empresa y tecnología, claves de equipos del cliente, Iris 0.16.0), historial de movimientos, IP pública pendiente, posibles duplicados, clave de la antena de la torre, workers en producción |
 | 1.33.1–1.33.2 (9 dic) | Planes de SmartOLT desde perfiles de velocidad, panel lateral colgado, cuentas sin presets |
-| main, para 1.34.0 (9 dic) | Prueba del menú del panel (#402); archivo de estado y revisión de `AAA_PPP_KEY` al restaurar (#395) |
+| main, para 1.34.0 (9 dic) | Prueba del menú del panel (#402); archivo de estado y revisión de `AAA_PPP_KEY` al restaurar (#395); regla del tablero en CLAUDE.md (#400) |
 | main (9 dic) | Emparejar perfiles de SmartOLT con planes asimétricos (#394) |
