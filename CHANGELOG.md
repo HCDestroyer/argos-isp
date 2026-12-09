@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.2](https://github.com/HCDestroyer/argos-isp/compare/v1.33.1...v1.33.2) (2026-12-09)
+
+
+### Correcciones
+
+* **web,equipos:** fondo colgado del panel lateral y cuentas de SmartOLT sin presets ([#392](https://github.com/HCDestroyer/argos-isp/issues/392)) ([c7bef28](https://github.com/HCDestroyer/argos-isp/commit/c7bef28d269db5a542c58c6237c5a9a64bd108f3))
+
 ## [1.33.1](https://github.com/HCDestroyer/argos-isp/compare/v1.33.0...v1.33.1) (2026-12-09)
 
 
