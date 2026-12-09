@@ -118,6 +118,7 @@ jobs:
           BACKUP_DIR: ${{ runner.temp }}/respaldos
           DB_OWNER_USER: argosisp
           COMPROBANTES_DIR: apps/api/storage/comprobantes
+          AAA_PPP_KEY: Y2xhdmUtZGUtcHJ1ZWJhcy1hYWEtcHBwLTMyYnl0ZXM=
         run: |
           pg_dump --version
           mkdir -p "$COMPROBANTES_DIR"
@@ -127,6 +128,9 @@ jobs:
             --comprobantes-dir "$RUNNER_TEMP/comprobantes-restaurados" \
             --migrar 'cd apps/api && node ace migration:run --force'
           diff -r "$COMPROBANTES_DIR" "$RUNNER_TEMP/comprobantes-restaurados"
+
+      - name: Comprobación de AAA_PPP_KEY al restaurar
+        run: node --test infra/backups/verificar_clave.test.mjs
 
       - name: Build
         run: pnpm build
