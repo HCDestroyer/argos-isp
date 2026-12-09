@@ -35,8 +35,8 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
-| Estado (STATUS) y `restaurar.sh` verifica `AAA_PPP_KEY` (R1) | Sesión de mejoras | #395 | Una prueba del menú del panel falló (no la toca esta PR; main en verde): se repite una vez | 95 % | Mezclar al quedar en verde |
-| e2e de SmartOLT con el simulador | Sesión de mejoras | #396 | CI corriendo contra main 2f19c454 | 95 % | Mezclar al quedar en verde |
+| Estado (STATUS) y `restaurar.sh` verifica `AAA_PPP_KEY` (R1) | Sesión de mejoras | #395 | La prueba del menú ya se corrigió (#402, en main); CI corriendo con main 10b67677 | 95 % | Mezclar al quedar en verde |
+| e2e de SmartOLT con el simulador | Sesión de mejoras | #396 | Su prueba «cuenta sin presets» esperaba lo de antes de #394; el líder la ajustó (3994e773), CI corriendo | 95 % | Mezclar al quedar en verde |
 | Mapa IP por IP de una red | Sesión de mejoras | #397 | CI rojo | 80 % | Agregar `/api/v1/redes-ipv4/{id}/mapa` e `/api/v1/ipv6-pools/{id}/mapa` a `LISTAS_CONSOLIDABLES` (`apps/web/app/composables/useEmpresaActiva.ts`) si aceptan `?empresas=todas` |
 | Respaldos R2–R5 | Sesión de mejoras | #398 | CI rojo; depende de #395 | 70 % | La revisión del auditor (`tests/contabilidad/libro.spec.ts`, inv. 10) marca 2 líneas con nombres de dinero y `number`; y falló «Instalar, actualizar y revertir» |
 | Pantallas del panel de los tableros del 3 y 4 dic (Antenas, Importar, tarjeta Equipo con Señal y claves, Límites de señal) | Líder Argos (A4) | #401 | Al día con main 2f19c454; CI corriendo | 95 % | Mezclar al quedar en verde. Huecos menores de API anotados en `integration/a4.md` |
