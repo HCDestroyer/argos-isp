@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.1](https://github.com/HCDestroyer/argos-isp/compare/v1.33.0...v1.33.1) (2026-12-09)
+
+
+### Correcciones
+
+* **equipos:** planes de SmartOLT desde los perfiles de velocidad ([#390](https://github.com/HCDestroyer/argos-isp/issues/390)) ([60ae6e5](https://github.com/HCDestroyer/argos-isp/commit/60ae6e5a68b6c7554834bd491546adf6d5a32210))
+
 ## [1.33.0](https://github.com/HCDestroyer/argos-isp/compare/v1.32.0...v1.33.0) (2026-12-08)
 
 
