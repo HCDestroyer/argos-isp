@@ -62,3 +62,28 @@ Cada líder, al final del día, tres líneas por agente.
 - Hecho: versión 1.0.0 publicada (7 imágenes amd64 y arm64, paquete, canal estable; las imágenes se descargan sin credenciales). Contabilidad completa: fases 1 a 8 auditadas. Revisión de todas las anotaciones abiertas del repositorio.
 - En curso: inventario interno (A3, contrato `contratos/inventario.md`); pantallas que faltan en el panel (A4); consumidores y recordatorios de notify (A6); facturas castigadas en el portal (A5); cierre de apertura 2.9.01 y huecos de la API (A3); contratos requeridos (A1); guía de laboratorio físico (A2).
 - Bloqueado (externo): sandbox de INFILE (lo tramita el PM); cuenta de Recurrente; pruebas en el MikroTik físico y de carga en hardware real (guía para el PM); importación con datos reales.
+
+## 2026-12-09 · Estado hasta la versión 1.33.1
+
+Resumen reconstruido de `CHANGELOG.md`, `git log`, `PLAN.md` y los contratos de `.claude/integration/contratos/`. Ya no se lleva por día; el detalle de cada versión vive en el CHANGELOG.
+
+### Hecho desde 1.0.0 (24 oct) hasta 1.33.1 (9 dic)
+- **Red y RouterOS (1.2 a 1.22):** Argos detrás de Nginx Proxy Manager, script de conexión WireGuard, routers duplicados (impedir, detectar, unir), eliminar servicios y routers sin historial, routers sin RADIUS (modo api, PPPoE con secrets locales), control de velocidad por capas, QoS por protocolo, tipo de conexión por router, portal de corte configurable e identificación del cliente cortado por código del router o por el túnel, bypass de velocidad del suspendido.
+- **Iris (contratos 0.3 a 0.16):** conector con un botón, webhooks Argos → Iris, comprobantes y reconexión temporal, cuentas bancarias, precio del servicio, tipo de servicio y corte manual, tarjeta Equipo (1.33.0). Pendiente de instalación como estado.
+- **Inventario:** completo (productos, bodegas, kardex, comodato, ventas, conteos), fase D y equipos A47/A48.
+- **Contabilidad y cobro:** cierre de saldos de apertura, pasarela Recurrente (D0: cuentas por empresa), disputas, cajas de cobro con custodia (B1), conciliación con tope (B3), caja chica y caja sin factura (B9, B11), perfil fiscal del cliente (B4), acciones de la factura y reasignar pagos, FEL por empresa, agente retenedor de IVA.
+- **Notify y portal:** recordatorios por empresa (R1), avisos a contactos, portal del cliente rediseñado, tickets y solicitudes con Iris.
+- **Equipos:** SmartOLT (varias instancias, traer configuración, TR-069) y GenieACS en servidor aparte, puntos de acceso (PON y antenas).
+- **Importación:** Mikrowisp, SmartISP, WispHub (por API) y CSV; importar desde el panel con corridas y avance por fase (1.32.0).
+- **Panel:** rediseño completo aprobado (menú isla, listas, fichas, contabilidad, red, configuración, inventario) y salud, tareas programadas y accesos rápidos del sistema.
+- **Seguridad y operación:** sin escalada de privilegios en tokens, usuarios y roles; `pnpm demo:operacion`; workers de equipos e importación en producción (1.33.0).
+
+### En curso o pendiente
+- Respaldos: `restaurar.sh` ahora comprueba `AAA_PPP_KEY` (R1, PR de esta fecha). Faltan R2 (versión y huella de clave en `.meta`), R3 a R5, el respaldo bajo demanda desde el panel (E1 a E4) y la exportación portable (X): `contratos/respaldos-y-migracion.md`, orden R → E → X (decisión del PM, 9 dic).
+- Contabilidad: lo que quede de los bloques B y de las auditorías AU (ver contrato `plan-contabilidad.md`).
+- Tableros aprobados del 3 dic (importar, tarjeta Equipo, antenas): su implementación sigue las PRs de A4 y A6.
+
+### Bloqueado (externo, sin cambios en el repositorio; confirmar con el PM)
+- Sandbox de INFILE (lo tramita el PM) y primera factura real certificada.
+- Pruebas en el MikroTik físico y de carga en hardware real.
+- Importación en real con los datos de la base de producción de origen y migración de routers por grupos.

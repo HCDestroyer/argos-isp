@@ -27,7 +27,7 @@ Consecuencias para este diseño:
 
 1. **Exportar un respaldo no debe traer las claves dentro.** Queda así por diseño: quien tiene el respaldo no tiene las contraseñas de los clientes.
 2. **Al restaurar** (B) la herramienta debe **comprobar** que la `AAA_PPP_KEY` del servidor nuevo descifra una fila de prueba y avisar claramente si no, en vez de dejar un sistema que parece sano pero no autentica.
-3. Hoy esa comprobación no existe en `restaurar.sh` (solo la menciona el runbook). **Decisión propuesta:** agregarla (§4, R1).
+3. **Hecho (R1, 2026-12-09):** `restaurar.sh` ya hace la comprobación (ver §4.2, R1).
 
 ## 3. A. Importar desde otros sistemas: qué falta
 
@@ -52,11 +52,20 @@ Lo hecho cubre los tres sistemas que pidió el PM y cualquiera que exporte a hoj
 
 | Id | Cambio | Criterio |
 | --- | --- | --- |
-| R1 | `restaurar.sh` comprueba que `AAA_PPP_KEY` descifra una fila real (`core.servicios.pass_ppp` o `network.routers.radius_secret`) y termina con error claro si no | Con la clave equivocada falla; con la correcta pasa. Prueba en `ensayo.sh` |
+| R1 (**hecho**) | `restaurar.sh` comprueba que `AAA_PPP_KEY` descifra una fila real (`core.servicios.pass_ppp` o `network.routers.radius_secret`) y termina con error claro si no | Con la clave equivocada falla; con la correcta pasa. Prueba en `ensayo.sh` |
 | R2 | `respaldar.sh` escribe un archivo `.meta` junto al dump: versión de ArgosIsp, última migración, fecha, base, conteo de filas por schema, huella de la clave (hash, nunca la clave) | `restaurar.sh` lo lee y **rechaza** un respaldo de una versión más nueva que el código instalado (restaurar hacia atrás no está soportado); con una más vieja corre las migraciones |
 | R3 | Comando nuevo `argosisp restaurar` (hoy el comando solo tiene `actualizar`; la restauración es el script `restaurar.sh` a mano) con asistente: elige respaldo, descifra, verifica, restaura, migra, comprueba claves y salud | Cubre el runbook entero sin pasos manuales |
 | R4 | Después de restaurar: reglas de consistencia del libro (`apps/api/tests/contabilidad/` como comando `pnpm contabilidad:verificar`): Debe = Haber, saldo del cliente = auxiliar, sello de integridad | El reporte queda guardado; si algo no cuadra, avisa antes de abrir el sistema |
 | R5 | Antes de **reemplazar** una base viva se hace un respaldo automático de la actual | No se pierde nada por un error del operador |
+
+**Cómo funciona R1** (`infra/backups/restaurar.sh` y `verificar_clave.mjs`):
+
+- El respaldo no trae el `.env`; la `AAA_PPP_KEY` (y `APP_KEY`) deben venir de la copia del `.env` del servidor de origen. El servicio `backup` del compose la recibe como variable de entorno (`AAA_PPP_KEY`, del `.env`), y la imagen `backup` ahora incluye `nodejs` solo para esta comprobación.
+- **Antes de tocar la base:** si `AAA_PPP_KEY` falta o no es de 32 bytes en base64, aborta con código 1 y un mensaje que dice que el respaldo no trae el `.env`.
+- **Después de restaurar:** toma hasta 20 `core.servicios.pass_ppp` y 10 `network.routers.radius_secret` y `api_password` en formato `v1.` y los descifra con la clave. Si alguno falla, aborta con código 1 («AAA_PPP_KEY NO coincide…, no abras el sistema»). Si la base no tiene secretos para probar, solo avisa.
+- `--sin-verificar-clave` salta ambas comprobaciones (solo para consultar un respaldo); en `ensayo.sh` el equivalente es `ENSAYO_SIN_CLAVE=1`.
+- Pruebas: `node --test infra/backups/verificar_clave.test.mjs` (clave correcta, distinta, ausente, sin valores) y, en `ensayo.sh`, un segundo intento con una clave al azar que debe ser rechazado. El paso «Respaldo y restauración» de CI pasa la `AAA_PPP_KEY` de `apps/api/.env.test`.
+- Pendiente (no hecho): la huella de la clave en `.meta` (R2) y la versión; el respaldo seguiría sin traer la clave.
 
 Importante: **restaurar no pasa por las acciones.** Es la base completa tal cual, con su libro y su auditoría; por eso nunca se mezcla con una base que ya tiene datos. Solo a una base nueva o reemplazada.
 
