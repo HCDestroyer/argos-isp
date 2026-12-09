@@ -182,6 +182,35 @@ Cada servidor puede tener **varias empresas** (multiempresa, `contratos/multiemp
 
 Ejemplo de resultado: `Juan Pérez · 3 servidores · 5 empresas` → Norte (A, B), Sur (C), Este (D, E), con los servicios de cada empresa debajo.
 
+## 8.2 Mejoras a la propuesta (v2: lógica y aplicación)
+
+### Lógica
+
+| # | Mejora | Por qué |
+| --- | --- | --- |
+| L1 | **Resultados por goteo:** la pantalla muestra cada servidor apenas responde, con su estado («buscando», «listo», «no respondió»); no espera al más lento | La búsqueda se siente rápida y un servidor lento no la traba |
+| L2 | **Interruptor de circuito por servidor:** tras 3 fallos seguidos, ese servidor se salta durante 30 s y figura «en pausa» con su causa y botón «Reintentar ahora» | Un servidor caído no agrega 2 s a cada búsqueda. Es disponibilidad, no consistencia de datos, así que no rompe la regla de no usar TTL |
+| L3 | **Búsqueda exacta y aproximada separadas:** documento, teléfono y código van por coincidencia exacta; el nombre pide al menos 3 caracteres y se normaliza (sin tildes ni mayúsculas) | Evita respuestas enormes y que se use para extraer la cartera |
+| L4 | **Identidad en tres niveles:** `mismo` (huella del documento coincide), `posible` (nombre o teléfono parecidos) y `separado` (una persona confirmó que **no** es el mismo). Los vínculos y separaciones se guardan en `directorio.vinculos`, nunca en los servidores | Un falso «mismo» o un falso «distinto» se corrigen una vez y no vuelven |
+| L5 | **Huella con clave del operador:** HMAC del documento normalizado (NIT sin guion ni dígito, CUI de 13 dígitos) con una clave compartida por los servidores del operador; rotable | Los servidores no se pasan documentos completos y no se puede deducir el documento de la huella sin la clave |
+| L6 | **Alcance efectivo = intersección:** lo que el directorio le permite a la persona ∩ lo que el servidor permite a la credencial del directorio. Por defecto, denegado | Dos candados independientes |
+| L7 | **Motivo de consulta** para los niveles `servicios` y `detalle` (lista corta: «atención al cliente», «cobranza», «soporte», «otro»), guardado en la auditoría | Disuade el uso curioso y da evidencia si alguien pregunta |
+| L8 | **Versión del contrato:** `GET /directorio/version` y negociación por semver; un servidor con otra versión mayor figura «versión incompatible» | Actualizar los servidores no tiene que ser simultáneo |
+| L9 | **Credencial por servidor:** con las empresas permitidas, rotación y revocación; con lista de IP permitidas opcional | La fuga de una credencial no abre todo |
+
+### Aplicación (panel)
+
+| # | Pantalla | Qué tiene |
+| --- | --- | --- |
+| P1 | **Buscador** (`/directorio`) | Un campo, filtros por servidor, empresa y estado; resultados por persona con sus fichas; vista rápida lateral al elegir (no saca de la lista); en teléfono, pantalla completa con la acción principal abajo |
+| P2 | **Atajo global** | En la búsqueda general del panel (Ctrl K), una opción «Buscar en otros servidores» cuando el usuario tiene el permiso. Así no hace falta recordar otra pantalla |
+| P3 | **Conexiones** (`/configuracion/directorio/servidores`) | Lista de servidores con estado, versión, última respuesta y «Probar»; alta con código de conexión |
+| P4 | **Alcances** (`/configuracion/directorio/alcances`) | Matriz por rol y por usuario: servidor × empresa × nivel, con «Excluir el propio». Muestra de dónde viene cada valor (rol o ajuste del usuario) |
+| P5 | **Vínculos** (`/configuracion/directorio/vinculos`) | Posibles duplicados por confirmar, vinculados y separados, con quién y cuándo |
+| P6 | **Bitácora** | Búsquedas y aperturas de ficha, filtrables por persona y por servidor |
+
+Reglas de pantalla (`CLAUDE.md` §10): solo componentes de Nuxt UI, tipos del OpenAPI, claro y oscuro, 390 y 1280 px, error visible con «Reintentar» y nunca un total calculado sobre datos que faltan. El diseño de las seis pantallas va a `.claude/diseno/` y el PM lo aprueba antes de programar.
+
 ## 9. Decisiones y preguntas
 
 Decidido por el PM (2026-12-09):
