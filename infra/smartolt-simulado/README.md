@@ -21,11 +21,30 @@ docker compose -f infra/docker-compose.yml --profile pruebas up -d smartolt-simu
 | `SMARTOLT_SIM_PUERTO`  | `4610`      | Primer puerto                                               |
 | `SMARTOLT_SIM_CUENTAS` | `8`         | Cuántas cuentas (puertos seguidos)                          |
 | `SMARTOLT_SIM_HOST`    | `127.0.0.1` | Dirección donde escucha (`0.0.0.0` dentro de un contenedor) |
+| `SMARTOLT_SIM_ESCENARIOS` | (todas `normal`) | Escenario de cada cuenta, separados por coma: `normal,sin_presets,asimetrica` |
 
 Salud: `GET /__salud` → `{ ok: true }`.
 
 La API tiene que aceptar `http://`: **`EQUIPOS_PERMITIR_HTTP=true`** en `apps/api` (solo laboratorio y
 pruebas).
+
+## Escenarios de cuenta
+
+`iniciarSimulador({ escenarios: [...] })` o `SMARTOLT_SIM_ESCENARIOS` dan a cada cuenta (puerto) su escenario:
+
+| Escenario     | Qué cambia                                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `normal`      | Los datos de la tabla de abajo                                                                                                  |
+| `sin_presets` | `get_authorization_presets` vacío en cada OLT; suma los perfiles `21` 20M ↓ y `22` 20M ↑ (se emparejan por velocidad igual)     |
+| `asimetrica`  | Suma los perfiles `15` 50M ↓ 51200 y `16` 10M-UP ↑ 10240 y el preset `102` «Residencial 50M» (50M · 10M-UP)                     |
+
+## Alta de una ONU
+
+`GET /api/onu/unconfigured_onus?sn=` devuelve toda serie sin autorizar en la OLT 1, puerto 1/1 (salvo las que
+contienen `NOHAY`, que la OLT no ve); `POST /api/onu/authorize_onu` valida el preset (400
+`authorization_preset_not_found`), rechaza lo que el preset ya fija (`authorization_preset_conflicting_parameter`)
+y las series ya autorizadas (`onu_already_authorized`); `GET /api/onu/get_onus_details_by_sn/{sn}` la devuelve
+con el id externo con que se autorizó. Lo usa `apps/api/tests/integraciones/smartolt_e2e_simulador.spec.ts`.
 
 ## Cuentas y tokens
 
@@ -56,7 +75,8 @@ lectura compara las zonas con todas las de Argos, así que una «Parramos» exis
 choque: contra la API real, el choque de nombre se provoca eligiendo «Crear» con el nombre de una zona que ya
 existe. El precio sugerido del par 300M sale de los planes de Argos (`pnpm demo:datos`), no siempre Q 450.00.
 
-Pruebas del simulador contra la API: `apps/api/tests/integraciones/smartolt_huecos.spec.ts`.
+Pruebas del simulador contra la API: `smartolt_huecos.spec.ts` y el punta a punta `smartolt_e2e_simulador.spec.ts`
+(traer con y sin presets, plan asimétrico y autorización de la ONU) en `apps/api/tests/integraciones/`.
 
 ## TR-069 de una ONU (`/api/onu/<accion>/<id externo>`)
 
