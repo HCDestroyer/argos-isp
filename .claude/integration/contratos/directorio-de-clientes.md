@@ -129,9 +129,32 @@ Con este caso la fase D1 pasa a incluir el agrupamiento por huella de documento,
 
 Permiso nuevo: `directorio.vincular`. Evento: `directorio.vinculo_cambiado` (nunca documentos ni nombres).
 
-## 8. Preguntas pendientes para el PM
+## 8. Quién ve qué: alcance de servidores (respuesta del PM, 2026-12-09)
 
-1. ¿Las personas que buscan tienen **usuario en los tres servidores**? Si no, «Ir a su gestión» solo funciona donde lo tengan, y el detalle solo se ve donde haya permiso.
-2. ¿Empezamos con la consulta repartida (A), recomendada?
-3. ¿Se evalúa primero si **Iris** puede hacer de directorio (ya conecta con varios Argos y tiene entrada automática)?
-4. ¿Todos los clientes tienen NIT o CUI? Los que no, solo se agrupan a mano.
+No todas las personas tienen usuario en los tres servidores, pero **tienen que tener el permiso**, y hay que poder decidir **qué servidores le aparecen a cada persona**, incluido el caso «solo los de otros servidores» (no el suyo).
+
+**Decisión propuesta:** el directorio tiene su **propio alcance de servidores**, que decide el administrador por usuario o por rol, aparte del ACL de cada servidor.
+
+| Ajuste (por usuario o rol) | Efecto |
+| --- | --- |
+| **Servidores visibles** | Lista de servidores en los que esa persona puede buscar. Los que no estén ahí no se consultan ni se mencionan |
+| **Excluir el propio** | Marca «solo otros servidores»: la búsqueda omite el servidor donde la persona trabaja (el que ya ve en su panel) |
+| **Hasta qué nivel** | Para cada servidor visible: `resultado`, `basica`, `servicios` o `detalle`. Por defecto `resultado` |
+| **Puede abrir su gestión** | Solo si tiene usuario vinculado en ese servidor |
+
+Reglas:
+
+1. **Se aplica en el directorio y otra vez en el servidor dueño.** El directorio no consulta lo que la persona no puede ver; y el servidor dueño comprueba que la credencial del directorio solo lea hasta el nivel que ese servidor permitió. Si el directorio tuviera un fallo, el servidor dueño sigue limitando.
+2. **Sin usuario en el servidor** (el caso general): la persona ve **hasta donde le llegue su alcance**. Los niveles `resultado`, `basica` y `servicios` salen por los endpoints `/directorio/*` del servidor dueño, que devuelven **solo los campos del directorio** (nombre, contacto, estado, servicios con plan y estado). **Nunca** facturas, saldos, documentos completos ni credenciales. Esos datos y «Ir a su gestión» exigen usuario propio en ese servidor y el permiso allí.
+3. **Con usuario en el servidor:** la información detallada y la gestión se piden con **la identidad de la persona** (autologin por ticket) y mandan los permisos de ese servidor.
+4. **Sin permiso no hay directorio:** quien no tiene `directorio.buscar` no ve ni el buscador. Sin alcance de servidores configurado, no ve ninguno (denegado por defecto).
+5. **Auditoría:** cambiar el alcance de una persona (`directorio.alcance_cambiado`, solo nombres) queda registrado, y cada búsqueda guarda qué servidores se consultaron.
+
+Permisos nuevos: `directorio.alcance` (administrar quién ve qué). Se suma a `directorio.buscar`, `directorio.exponer`, `directorio.conexiones` y `directorio.vincular`.
+
+## 9. Preguntas pendientes para el PM
+
+1. ¿Empezamos con la consulta repartida (A), recomendada?
+2. ¿Se evalúa primero si **Iris** puede hacer de directorio (ya conecta con varios Argos y tiene entrada automática)?
+3. ¿Todos los clientes tienen NIT o CUI? Los que no, solo se agrupan a mano.
+4. ¿El alcance se administra **por usuario** o **por rol** (por ejemplo «cajeros de Norte ven Sur y Este»)? Propongo ambos: el rol da el valor por defecto y el usuario lo ajusta.
