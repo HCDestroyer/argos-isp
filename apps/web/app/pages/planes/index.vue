@@ -122,10 +122,16 @@ watch(filas, (lista) => {
 const detalleAbierto = ref(false)
 function elegir(_evento: Event, fila: { original: Plan }) {
     elegido.value = fila.original
-    detalleAbierto.value = true
+    // En pantalla ancha el detalle ya está al lado; abrir el panel móvil dejaría su fondo encendido.
+    detalleAbierto.value = !esPantallaAncha()
 }
 
 const sincronizarAbierto = ref(false)
+/** Un modal encima del panel móvil queda detrás de su fondo: se cierra el panel y luego se abre el modal. */
+function abrirSincronizar() {
+    detalleAbierto.value = false
+    sincronizarAbierto.value = true
+}
 </script>
 
 <template>
@@ -295,7 +301,7 @@ const sincronizarAbierto = ref(false)
                 <RedPlanDetalle
                     :plan="elegido"
                     :router-nombres="nombreRouter"
-                    @sincronizar="sincronizarAbierto = true"
+                    @sincronizar="abrirSincronizar"
                 />
             </aside>
         </div>
@@ -312,7 +318,7 @@ const sincronizarAbierto = ref(false)
                     :plan="elegido"
                     :router-nombres="nombreRouter"
                     sin-encabezado
-                    @sincronizar="sincronizarAbierto = true"
+                    @sincronizar="abrirSincronizar"
                 />
             </template>
         </USlideover>

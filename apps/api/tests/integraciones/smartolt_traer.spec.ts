@@ -1036,6 +1036,14 @@ test.group('SmartOLT · traer configuración', (group) => {
         assert.equal(l2.token_restringido_origen, 'cuenta')
     })
 
+    test('11b: cuenta sin ningún preset: no se marca restringida', async ({ client, assert }) => {
+        const e = await escenario(sim)
+        e.cuenta.presets['1'] = []
+        e.cuenta.presets['2'] = []
+        const l = await leer(client, admin, e.instanciaId)
+        assert.isFalse(l.token_restringido)
+    })
+
     test('12: deshacer la última traída: elimina lo creado sin uso, suelta lo ligado y conserva lo usado', async ({
         client,
         assert,
