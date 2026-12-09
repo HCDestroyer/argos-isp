@@ -99,9 +99,39 @@ Cada nivel se pide **en vivo y con la identidad de la persona** (no con un token
 
 Cada fase cumple la Definición de Terminado de `CLAUDE.md` §11. Permisos nuevos (con `pnpm verificar:permisos`): `directorio.buscar`, `directorio.exponer`, `directorio.conexiones`. Eventos nuevos: `directorio.conexion_cambiada` (nunca credenciales), `directorio.busqueda_realizada` (usuario, servidores consultados, cuántos resultados; nunca el texto buscado).
 
-## 7. Preguntas para el PM
+## 7. Caso confirmado por el PM (2026-12-09)
 
-1. ¿Los 3 servidores son de **la misma empresa/operador** o de organizaciones distintas? (Cambia mucho el modelo de confianza: con la misma empresa basta con lo de arriba; con organizaciones distintas habría que pedir consentimiento por cliente.)
-2. ¿Las personas que buscan tienen **usuario en los tres servidores**? Si no, «Ir a su gestión» solo funciona donde lo tengan, y la información detallada solo se ve donde haya permiso.
-3. ¿Empezamos con la consulta repartida (A), que es la recomendada, y dejamos el índice central para cuando haya más servidores?
-4. ¿Se evalúa primero si **Iris** puede hacer de directorio?
+Los servidores son del **mismo operador**. Un cliente puede tener **servicios en lugares distintos**, cada uno atendido por un servidor, o bien **una empresa por servidor** con el mismo cliente registrado en las tres. O sea: **la misma persona existe como tres fichas, una en cada servidor.**
+
+Eso cambia el centro del diseño: el directorio no muestra «resultados», muestra **personas**, y cada persona tiene una ficha por servidor.
+
+```
+Juan Pérez  ·  3 servidores
+ ├─ Servidor Norte  · Empresa A · cliente 1042 · 1 servicio  · Activo
+ ├─ Servidor Sur    · Empresa B · cliente  877 · 2 servicios · Suspendido
+ └─ Servidor Este   · Empresa C · cliente 3310 · 1 servicio  · Activo
+```
+
+- **Cómo se sabe que es la misma persona:** por el **NIT o CUI exacto**. El directorio pregunta a cada servidor y agrupa a los que devuelven el mismo documento. Para no mover documentos completos entre servidores, cada servidor devuelve una **huella** del documento (HMAC con una clave compartida del operador) además de sus últimos 4; el directorio agrupa por la huella.
+- **Sin documento o con documento distinto** (por ejemplo, uno lo tiene y otro no): no se agrupa solo. Aparecen separados con la marca «posible mismo cliente» (mismo teléfono o mismo nombre), y una persona con el permiso `directorio.vincular` puede confirmar el vínculo. Un vínculo confirmado se guarda en el directorio, no en los servidores.
+- **Al elegir a la persona:**
+  - **Resumen de la persona:** sus fichas, cuántos servicios tiene en cada servidor y su estado general (el peor estado manda: si uno está suspendido se ve, aunque los otros estén activos).
+  - **Por ficha:** información básica, servicios, información detallada (según los permisos de esa persona en ese servidor) e «Ir a su gestión».
+  - **Total de servicios y deuda entre servidores:** solo como suma informativa en la pantalla, **nunca** como un dato contable. Cada empresa lleva su propio libro; un cliente que debe en una empresa y tiene saldo a favor en otra no se compensa.
+- **Lo que no se hace:** fusionar fichas, mover servicios entre servidores, ni cobrar una deuda de una empresa con un pago hecho en otra. Cada empresa sigue siendo dueña de sus datos y de su dinero.
+- **Si una empresa no responde:** la persona se muestra con las fichas de las que sí respondieron y la marca «falta información de Servidor Sur». Nunca se muestra «Al día» o un total como completos con una ficha faltante.
+
+Con este caso la fase D1 pasa a incluir el agrupamiento por huella de documento, y se agrega:
+
+| Fase | Entrega | Criterio de «hecho» |
+| --- | --- | --- |
+| **D1b** | Huella del documento en la respuesta de búsqueda y agrupamiento por persona; vínculo manual de posibles duplicados | La misma persona en 3 servidores sale como una sola con 3 fichas; con un servidor caído se avisa; un documento mal escrito no agrupa en falso |
+
+Permiso nuevo: `directorio.vincular`. Evento: `directorio.vinculo_cambiado` (nunca documentos ni nombres).
+
+## 8. Preguntas pendientes para el PM
+
+1. ¿Las personas que buscan tienen **usuario en los tres servidores**? Si no, «Ir a su gestión» solo funciona donde lo tengan, y el detalle solo se ve donde haya permiso.
+2. ¿Empezamos con la consulta repartida (A), recomendada?
+3. ¿Se evalúa primero si **Iris** puede hacer de directorio (ya conecta con varios Argos y tiene entrada automática)?
+4. ¿Todos los clientes tienen NIT o CUI? Los que no, solo se agrupan a mano.
