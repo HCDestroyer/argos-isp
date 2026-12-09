@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import { kbpsDeVelocidad } from '#integraciones/equipos/smartolt'
+import { paresDePerfiles } from '#integraciones/equipos/smartolt_configuracion'
 
 test.group('SmartOLT · velocidad de un perfil', () => {
     test('kbps como número o texto', ({ assert }) => {
@@ -18,5 +19,41 @@ test.group('SmartOLT · velocidad de un perfil', () => {
         assert.isTrue(Number.isNaN(kbpsDeVelocidad('')))
         assert.isTrue(Number.isNaN(kbpsDeVelocidad(null)))
         assert.isTrue(Number.isNaN(kbpsDeVelocidad('rápido')))
+    })
+})
+
+test.group('SmartOLT · planes desde perfiles sin presets', () => {
+    const perfil = (
+        id: string,
+        nombre: string,
+        kbps: number,
+        direccion: 'download' | 'upload',
+        tipo = 'internet',
+    ) => ({
+        id,
+        nombre,
+        kbps,
+        direccion,
+        tipo,
+    })
+
+    test('sin presets, junta bajada y subida de la misma velocidad y deja fuera IPTV', ({ assert }) => {
+        const datos = {
+            olts: [],
+            perfiles: [
+                perfil('1', '100M', 100000, 'download'),
+                perfil('2', '100M', 100000, 'upload'),
+                perfil('3', '50M', 50000, 'download'),
+                perfil('4', 'TV', 20000, 'download', 'iptv'),
+                perfil('5', 'TV', 20000, 'upload', 'iptv'),
+            ],
+            presets: [],
+        } as unknown as Parameters<typeof paresDePerfiles>[0]
+        const pares = paresDePerfiles(datos)
+        assert.deepEqual(
+            pares.map((p) => p.clave),
+            ['1:2'],
+        )
+        assert.lengthOf(pares[0]!.presets, 0)
     })
 })

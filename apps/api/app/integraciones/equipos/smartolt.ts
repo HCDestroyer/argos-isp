@@ -317,7 +317,8 @@ export async function perfilesVelocidad(config: ConfigSmartOlt): Promise<PerfilV
             id: String(p.id),
             nombre: String(p.name ?? ''),
             kbps: kbpsDeVelocidad(p.speed),
-            direccion: (p.direction === 'upload' ? 'upload' : 'download') as 'download' | 'upload',
+            direccion: (/up/i.test(String(p.direction ?? '')) ? 'upload' : 'download') as
+                'download' | 'upload',
             tipo: textoONulo(p.type),
         }))
         .filter((p) => Number.isFinite(p.kbps) && p.kbps > 0)
