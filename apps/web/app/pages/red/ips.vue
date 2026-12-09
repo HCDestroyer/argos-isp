@@ -12,7 +12,8 @@ import type { SelectItem, TableColumn, TabsItem } from '@nuxt/ui'
  * - Buscar quién tenía una IP en una fecha pasada (decisión 28, en construcción en
  *   `agente/a1-operacion-pm`): con otra fecha que hoy, la búsqueda dice «no disponible».
  * - IP pública como adicional (decisión 30, misma rama) y la lista de IPs fijas asignadas.
- * - El mapa IP por IP de una red (qué dirección tiene cada quien).
+ * El mapa IP por IP de la red elegida (`GET /redes-ipv4/:id/mapa`) ya se dibuja en su detalle
+ * (`RedIpv4Mapa`); los prefijos IPv6 asignados de un pool los da `GET /ipv6-pools/:id/mapa`, aún sin pantalla.
  */
 definePageMeta({ permiso: 'redes.ver' })
 
