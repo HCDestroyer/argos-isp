@@ -62,8 +62,11 @@ Por OLT, el administrador elige el **método de autorización**:
 | S3 | Pantalla de la OLT sin la tabla «plan → preset» en modo `componentes` | 390 y 1280 px, claro y oscuro |
 | S4 | Pasos propios para lo que el preset traía (TR-069, WiFi, WAN) si algo no queda cubierto | Revisado contra §3 |
 
-## 7. Decisiones para el PM
+## 7. Decisiones (PM, 2026-12-09)
 
-1. ¿`componentes` como método recomendado y `preset` solo de compatibilidad?
-2. ¿Quitar `preset` del todo cuando todas las OLT estén en `componentes`, o dejarlo como opción?
-3. ¿Hay presets con TR-069, WiFi o WAN que hoy dependan de que SmartOLT los aplique? Habría que listarlos antes de S2.
+1. **`componentes` es el método recomendado.** El PM no tiene presets en su SmartOLT.
+2. **`preset` se queda como opción** de compatibilidad (no se quita).
+3. **Prioridad: adicional.** Primero se termina lo que ya está en el plan (prueba de punta a punta de «Traer de SmartOLT», Horus y el resto de la fase 2); este diseño entra después.
+4. Sin presets no hay TR-069, WiFi ni WAN que conservar de ellos; igual se revisa §3 al construir S4.
+
+Nota de prioridad: con **ningún preset** en SmartOLT, la autorización por preset de hoy no tiene qué usar. Este diseño es lo que permite autorizar ONU desde Argos en esa cuenta, así que conviene adelantarlo apenas termine la prueba de «Traer de SmartOLT».
