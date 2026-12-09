@@ -10,7 +10,7 @@ Pedido del PM (9 dic 2026): todo lo que se trabaja en ArgosISP se anota aquí, c
 
 Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance = porcentaje del frente, no de la tarea.
 
-Última actualización: 2026-12-09 · líder Argos (sesión `session_01LR5MgcLBWcMfgyGxrw4PYs`).
+Última actualización: 2026-12-09 (tarde) · líder Argos (sesión `session_01LR5MgcLBWcMfgyGxrw4PYs`).
 
 ## Sesiones que trabajan en Argos
 
@@ -24,21 +24,22 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Frente | Avance | Falta |
 | --- | --- | --- |
-| Tableros del 3 y 4 dic (antenas, importar, tarjeta Equipo, señal, claves) | 85 % | Pantallas del panel (servidor ya en main) |
+| Tableros del 3 y 4 dic (antenas, importar, tarjeta Equipo, señal, claves) | 95 % | Mezclar las pantallas (#401) |
 | SmartOLT y equipos | 90 % | e2e con simulador (#396) |
 | Respaldos y migración (R → E → X) | 25 % | R2–R5 (#398), E1–E4, X |
 | Mapa de IPs (fase 2, punto 2) | 80 % | Corregir CI de #397 |
+| Regla del tablero en CLAUDE.md §12 | 95 % | #400, CI corriendo |
 | Versión 1.34.0 | — | Esperando las PRs de arriba |
 
 ## En curso
 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
-| Estado (STATUS) y `restaurar.sh` verifica `AAA_PPP_KEY` (R1) | Sesión de mejoras | #395 | CI corriendo contra main 2f19c454 | 95 % | Mezclar al quedar en verde |
+| Estado (STATUS) y `restaurar.sh` verifica `AAA_PPP_KEY` (R1) | Sesión de mejoras | #395 | Una prueba del menú del panel falló (no la toca esta PR; main en verde): se repite una vez | 95 % | Mezclar al quedar en verde |
 | e2e de SmartOLT con el simulador | Sesión de mejoras | #396 | CI corriendo contra main 2f19c454 | 95 % | Mezclar al quedar en verde |
 | Mapa IP por IP de una red | Sesión de mejoras | #397 | CI rojo | 80 % | Agregar `/api/v1/redes-ipv4/{id}/mapa` e `/api/v1/ipv6-pools/{id}/mapa` a `LISTAS_CONSOLIDABLES` (`apps/web/app/composables/useEmpresaActiva.ts`) si aceptan `?empresas=todas` |
 | Respaldos R2–R5 | Sesión de mejoras | #398 | CI rojo; depende de #395 | 70 % | La revisión del auditor (`tests/contabilidad/libro.spec.ts`, inv. 10) marca 2 líneas con nombres de dinero y `number`; y falló «Instalar, actualizar y revertir» |
-| Pantallas del panel de los tableros del 3 y 4 dic (Antenas, Importar, tarjeta Equipo con Señal y claves, Límites de señal) | Líder Argos (A4) | sin PR (rama `agente/a4-pend1203`) | Atrasada 5 días respecto a main | 85 % | Integrar main, contratos, pruebas y abrir PR |
+| Pantallas del panel de los tableros del 3 y 4 dic (Antenas, Importar, tarjeta Equipo con Señal y claves, Límites de señal) | Líder Argos (A4) | #401 | Al día con main 2f19c454; CI corriendo | 95 % | Mezclar al quedar en verde. Huecos menores de API anotados en `integration/a4.md` |
 
 ## En lista (sin dueño todavía)
 
