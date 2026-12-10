@@ -237,6 +237,11 @@ test('Importar: WispHub probado, vista previa en seco con routers sin clave e «
 })
 
 test('Límites de señal: B+ de fábrica, «Personalizado» con 422 en el campo, guardar con la isla y restablecer; la tarjeta los usa y la antena sin lectura', async ({ page }) => {
+    // Antes de guardar nada se abre la ficha del servicio una vez: si el servidor de desarrollo carga sus
+    // módulos por primera vez puede recargar la página, y aquí eso no pierde nada; más abajo se llega a
+    // ella sin recargar y con los límites guardados en los fixtures de la página.
+    await page.goto('/servicios/1?pestana=equipo')
+    await expect(page.locator('[data-prueba="equipo-senal"]')).toBeVisible()
     await page.goto('/configuracion/integraciones/smartolt/limites-senal')
     const limites = page.locator('[data-prueba="limites-senal"]')
     await expect(limites).toHaveAttribute('data-perfil', 'clase_b_plus')
