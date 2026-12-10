@@ -27,7 +27,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Tableros del 3 y 4 dic (antenas, importar, tarjeta Equipo, señal, claves) | 100 % | Pantallas en main (#401) |
 | SmartOLT y equipos | 95 % | e2e con simulador en main (#396); falta lectura de señal de antenas |
 | Respaldos y migración (R → E → X) | 25 % | R2–R5 (#398), E1–E4, X |
-| Mapa de IPs (fase 2, punto 2) | 80 % | Corregir CI de #397 |
+| Mapa de IPs (fase 2, punto 2) | 100 % | En main (#397), sale en 1.35.0 |
 | Regla del tablero en CLAUDE.md §12 | 100 % | #400 en main |
 | Versión 1.34.0 | 100 % | Publicada (10 dic); #397 y #398 quedan para la siguiente |
 
@@ -35,9 +35,8 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
-| Prueba «Límites de señal» se caía al recargar la página | Líder Argos | #403 | CI corriendo | 90 % | Mezclar y luego poner al día #397 y #398 |
-| Mapa IP por IP de una red | Líder Argos (la sesión de mejoras terminó) | #397 | Rutas consolidables agregadas (18006f52); CI corriendo | 80 % | Agregar `/api/v1/redes-ipv4/{id}/mapa` e `/api/v1/ipv6-pools/{id}/mapa` a `LISTAS_CONSOLIDABLES` (`apps/web/app/composables/useEmpresaActiva.ts`) si aceptan `?empresas=todas` |
-| Respaldos R2–R5 | Líder Argos (la sesión de mejoras terminó) | #398 | Main integrado, sumas sin number y shellcheck limpio (c2b5fa69); CI corriendo | 70 % | La revisión del auditor (`tests/contabilidad/libro.spec.ts`, inv. 10) marca 2 líneas con nombres de dinero y `number`; y falló «Instalar, actualizar y revertir» |
+| Prueba «Límites de señal» se caía al recargar la página | Líder Argos | #403 | Al día con main 437a4bef; CI corriendo | 90 % | Mezclar y luego poner al día #397 y #398 |
+| Respaldos R2–R5 | Líder Argos (la sesión de mejoras terminó) | #398 | Sus fallos de CI ya no son suyos: la prueba de límites (#403) y una de «Reconciliar ahora» que falla a veces; se pone al día tras #403 | 70 % | La revisión del auditor (`tests/contabilidad/libro.spec.ts`, inv. 10) marca 2 líneas con nombres de dinero y `number`; y falló «Instalar, actualizar y revertir» |
 
 ## En lista (sin dueño todavía)
 
