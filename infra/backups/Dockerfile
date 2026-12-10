@@ -9,7 +9,7 @@ RUN apk add --no-cache age rclone nodejs \
     && adduser -D -H -u 1000 -G respaldo -h /home/respaldo respaldo \
     && mkdir -p /home/respaldo /backups \
     && chown respaldo:respaldo /home/respaldo /backups
-COPY --chmod=0755 infra/backups/respaldar.sh infra/backups/restaurar.sh infra/backups/conteos_dump.sh infra/backups/programar.sh infra/backups/verificar_clave.mjs /usr/local/bin/
+COPY --chmod=0755 infra/backups/respaldar.sh infra/backups/restaurar.sh infra/backups/conteos_dump.sh infra/backups/programar.sh infra/backups/verificar_clave.mjs infra/backups/meta.mjs /usr/local/bin/
 ENV BACKUP_DIR=/backups \
     HOME=/home/respaldo
 VOLUME ["/backups"]

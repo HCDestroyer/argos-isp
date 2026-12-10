@@ -12,6 +12,9 @@
 #   argosisp revertir [--si]              vuelve a la versión anterior a la última actualización y
 #                                         restaura el respaldo que se tomó antes de ella
 #   argosisp respaldar                    respaldo ahora (el mismo del respaldo diario)
+#   argosisp restaurar [archivo] [--si]   asistente: elige un respaldo (o el que digas), lo verifica,
+#                                         respalda antes la base actual, restaura, migra, comprueba claves
+#                                         y consistencia del libro, y solo entonces abre el sistema
 #   argosisp levantar                     levanta la versión instalada y espera a que esté sana (si la
 #                                         red de compose no coincide con el .env, la rehace antes)
 #   argosisp reparar-red [--si]           baja todo el proyecto (sin tocar volúmenes), borra la red de
@@ -805,6 +808,25 @@ dir_respaldos() {
     printf '%s' "${d:-$ARGOSISP_DIR/respaldos}"
 }
 
+dir_config_respaldos() {
+    local d
+    d="$(leer_env BACKUP_CONFIG_DIR)"
+    printf '%s' "${d:-$ARGOSISP_DIR/respaldos-config}"
+}
+
+# Resumen de una línea del .meta de un respaldo (versión, fecha, última migración), vacío si no hay
+meta_resumen() {
+    local meta="${1%.age}.meta"
+    if [ -f "$meta" ] && command -v node > /dev/null; then
+        # shellcheck disable=SC2016 # es JavaScript: los ${} son de la plantilla de JS, no de bash
+        node -e '
+            const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
+            console.log(`v${m.version} · ${m.fecha.slice(0, 16)}Z · ${m.filas_total} filas`)' "$meta" 2> /dev/null || echo "sin .meta legible"
+    else
+        echo "sin .meta"
+    fi
+}
+
 # Respaldo previo a una actualización: en respaldos/actualizaciones, sin cifrar ni copiar al remoto
 # (es para revertir en este mismo servidor, que ya tiene la base en claro; el diario sigue igual).
 # Imprime el nombre del archivo.
@@ -826,13 +848,18 @@ respaldo_previo() {
     printf '%s' "actualizaciones/$archivo"
 }
 
+# restaurar_respaldo <versión> <archivo> [opciones de restaurar.sh]. Por defecto restaurar.sh respalda
+# antes la base que reemplaza (R5, en respaldos/previos); la vuelta atrás automática de una
+# actualización fallida pasa --sin-respaldo-previo: la base que descarta es la que no quedó sana y un
+# fallo al respaldarla no debe dejar el servidor detenido.
 restaurar_respaldo() {
     local v="$1" archivo="$2"
+    shift 2
     log "restaurando el respaldo $archivo con la imagen de $v"
     asegurar_red "$v" || return 1
     dc_red "$v" up -d --no-recreate --wait postgres redis || return 1
     dc_red "$v" run --rm -T backup restaurar.sh "/backups/$archivo" --base argosisp --reemplazar \
-        --comprobantes-dir /comprobantes
+        --comprobantes-dir /comprobantes "$@"
 }
 
 # estado/ultima-actualizacion: anterior=, respaldo=, version=, fecha=
@@ -1044,7 +1071,7 @@ cmd_actualizar() {
     es_nodo_portal && con_logs=(portal proxy)
     if con_api_portal "$objetivo"; then con_logs+=(api-portal); fi
     dc_v "$objetivo" logs --no-color --tail 40 "${con_logs[@]}" 2> /dev/null | sed 's/^/  | /' >&2 || true
-    revertir_a "$objetivo" "$instalada" "$respaldo"
+    revertir_a "$objetivo" "$instalada" "$respaldo" automatico
     rm -f "$ESTADO_DIR/en-curso"
     morir "la actualización a $objetivo falló; ArgosIsp volvió a $instalada con el respaldo $respaldo"
 }
@@ -1052,9 +1079,11 @@ cmd_actualizar() {
 # revertir_a <versión que falla> <versión anterior> <respaldo>
 revertir_a() {
     local mala="$1" buena="$2" respaldo="$3"
+    local -a previo=()
+    [ "${4:-}" != automatico ] || previo=(--sin-respaldo-previo)
     detener_app "$mala"
     cambiar_a "$buena"
-    [ "$respaldo" = - ] || restaurar_respaldo "$buena" "$respaldo" || morir "NO SE PUDO RESTAURAR $respaldo. ArgosIsp está detenido en $buena; runbook: docs/runbooks/actualizacion.md"
+    [ "$respaldo" = - ] || restaurar_respaldo "$buena" "$respaldo" ${previo[@]+"${previo[@]}"} || morir "NO SE PUDO RESTAURAR $respaldo. ArgosIsp está detenido en $buena; runbook: docs/runbooks/actualizacion.md"
     levantar_version "$buena" || morir "LA VERSIÓN $buena NO QUEDÓ SANA después de restaurar. Prueba argosisp reparar-red; runbooks: docs/runbooks/actualizacion.md y red-compose.md"
     log "ArgosIsp de vuelta en $buena"
 }
@@ -1088,6 +1117,110 @@ cmd_revertir() {
     $si || confirmar "Escribe 'revertir' para confirmar:" revertir || morir "cancelado"
     revertir_a "$actual" "$anterior" "$respaldo"
     mv -f "$ESTADO_DIR/ultima-actualizacion" "$ESTADO_DIR/revertida-$(date -u +%Y%m%dT%H%M%SZ)"
+}
+
+# argosisp restaurar [archivo] [--si]: asistente de restauración (R3). Cubre el runbook entero:
+# elegir respaldo → comprobar clave y versión (restaurar.sh, antes de tocar nada) → respaldar la base
+# actual (R5) → restaurar y verificar filas y comprobantes → migrar → consistencia del libro (R4) →
+# solo si todo cuadra, levantar. Es para el servidor principal; la base actual se reemplaza.
+listar_respaldos() {
+    local d f
+    d="$(dir_respaldos)"
+    for f in "$d"/argosisp-*.dump "$d"/argosisp-*.dump.age; do
+        [ -f "$f" ] && printf '%s\n' "${f##*/}"
+    done | sort -r
+}
+
+cmd_restaurar() {
+    local archivo="" si=false
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --si) si=true; shift ;;
+            -h | --help) uso 0 ;;
+            -*) morir "opción desconocida: $1 (uso: argosisp restaurar [archivo] [--si])" ;;
+            *) [ -z "$archivo" ] || morir "uso: argosisp restaurar [archivo] [--si]"; archivo="$1"; shift ;;
+        esac
+    done
+    requiere_instalacion
+    requiere_principal
+    bloquear
+    registrar restaurar
+    local dir instalada
+    dir="$(dir_respaldos)"
+    instalada="$(version_instalada)"
+
+    # 1. Qué respaldo
+    if [ -z "$archivo" ]; then
+        local -a lista=()
+        mapfile -t lista < <(listar_respaldos)
+        [ "${#lista[@]}" -gt 0 ] || morir "no hay respaldos argosisp-*.dump[.age] en $dir (copia ahí el que quieres restaurar)"
+        if hay_terminal && ! $si; then
+            echo "Respaldos en $dir (el más nuevo primero):"
+            local i=1 r
+            for r in "${lista[@]:0:15}"; do
+                printf '  %2d) %s · %s\n' "$i" "$r" "$(meta_resumen "$dir/$r")"
+                i=$((i + 1))
+            done
+            local n
+            read -r -p "Número del respaldo a restaurar [1]: " n < /dev/tty
+            n="${n:-1}"
+            if ! [[ "$n" =~ ^[0-9]+$ ]] || [ "$n" -lt 1 ] || [ "$n" -gt "${#lista[@]}" ] || [ "$n" -gt 15 ]; then
+                morir "número no válido"
+            fi
+            archivo="${lista[$((n - 1))]}"
+        else
+            archivo="${lista[0]}"
+            log "sin indicar archivo: el más nuevo, $archivo"
+        fi
+    fi
+    archivo="${archivo#"$dir"/}"
+    [ -f "$dir/$archivo" ] || morir "no existe $dir/$archivo"
+    case "$archivo" in
+        *.dump | *.dump.age) ;;
+        *) morir "el respaldo debe ser un argosisp-<marca>.dump o .dump.age" ;;
+    esac
+    case "$archivo" in
+        *.age)
+            [ -f "$(dir_config_respaldos)/age.key" ] ||
+                morir "el respaldo está cifrado: copia la clave privada de age a $(dir_config_respaldos)/age.key (bórrala al terminar)"
+            ;;
+    esac
+    [ -n "$(leer_env AAA_PPP_KEY)" ] ||
+        morir "falta AAA_PPP_KEY en $ENV_FILE: pon la del .env del servidor de origen (el respaldo no la trae)"
+
+    # 2. Confirmación
+    echo "Restaurar $archivo ($(meta_resumen "$dir/$archivo"))"
+    echo "REEMPLAZA la base y los comprobantes de este servidor (versión instalada: $instalada)."
+    echo "Antes se respalda lo que hay ahora en $dir/previos. El sistema queda detenido unos minutos."
+    $si || confirmar "Escribe 'restaurar' para confirmar:" restaurar || morir "cancelado"
+
+    # 3. Detener, restaurar (restaurar.sh comprueba versión y clave, respalda lo actual y verifica)
+    detener_app "$instalada"
+    restaurar_respaldo "$instalada" "$archivo" ||
+        morir "la restauración falló o se negó (mensaje arriba). Si ya borró la base, repite con otro respaldo; el de antes quedó en $dir/previos. El sistema sigue detenido; runbook: docs/runbooks/restaurar-backup.md"
+
+    # 4. Migraciones y consistencia del libro, con el sistema todavía cerrado
+    log "migraciones con la versión instalada"
+    dc_red "$instalada" run --rm -T migrate || morir "las migraciones fallaron sobre la base restaurada; el sistema sigue detenido"
+    local informe
+    informe="$REGISTROS_DIR/restauracion-contabilidad-$(date -u +%Y%m%dT%H%M%SZ).md"
+    mkdir -p "$REGISTROS_DIR"
+    log "consistencia del libro (informe en $informe)"
+    if ! dc_v "$instalada" run --rm -T --no-deps api node ace.js contabilidad:verificar > "$informe"; then
+        cat "$informe" >&2
+        morir "el libro restaurado NO cuadra: el sistema NO se abrió. Revisa $informe; si decides abrirlo igual: argosisp levantar"
+    fi
+    log "el libro cuadra"
+
+    # 5. Abrir
+    levantar_version "$instalada" || morir "la versión $instalada no quedó sana después de restaurar; runbook: docs/runbooks/restaurar-backup.md"
+    dc exec -T -w /app/build api node ace.js aaa:repoblar --forzar || log "aviso: no se pudo repoblar la caché de RADIUS; corre: argosisp compose exec -w /app/build api node ace.js aaa:repoblar --forzar"
+    cmd_radius_clientes || log "aviso: no se pudieron regenerar los clientes de FreeRADIUS (argosisp radius-clientes)"
+    log "restauración terminada: $archivo"
+    case "$archivo" in
+        *.age) log "borra la clave privada: rm -f $(dir_config_respaldos)/age.key" ;;
+    esac
+    log "revisa lo perdido (todo lo posterior al respaldo) y, si había túneles WireGuard, los scripts de conexión de cada router (docs/runbooks/restaurar-backup.md)"
 }
 
 estado_auto() {
@@ -1288,6 +1421,7 @@ principal() {
         version | --version) cmd_version ;;
         actualizar) cmd_actualizar "$@" ;;
         revertir) cmd_revertir "$@" ;;
+        restaurar) cmd_restaurar "$@" ;;
         respaldar) cmd_respaldar ;;
         levantar) cmd_levantar ;;
         reparar-red) cmd_reparar_red "$@" ;;

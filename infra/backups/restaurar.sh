@@ -17,9 +17,13 @@
 #                         vacía, o con --reemplazar se vacía antes
 #   --sin-verificar-clave  no exige AAA_PPP_KEY ni la prueba de descifrado (solo para consultar un
 #                         respaldo; las contraseñas PPPoE y secretos de routers quedarán ilegibles)
+#   --sin-verificar-version  no compara la versión ni la huella de clave del .meta (R2) antes de restaurar
+#   --sin-respaldo-previo  con --reemplazar no respalda antes la base que se va a borrar (R5). Solo para
+#                         bases de usar y tirar (ensayo) o cuando ese respaldo no puede hacerse
 #
 # Variables: PGHOST, PGPORT, PGUSER, PGPASSWORD (superusuario: crea la base y asigna dueños),
-#   DB_OWNER_USER (dueño de la base nueva, argosisp_owner), BACKUP_AGE_IDENTITY (archivo con la clave
+#   ARGOSISP_VERSION (versión del código instalado; la trae la imagen `backup`, para la comprobación del
+#   .meta), DB_OWNER_USER (dueño de la base nueva, argosisp_owner), BACKUP_AGE_IDENTITY (archivo con la clave
 #   privada de age, solo para .age), AAA_PPP_KEY (la del .env del servidor de origen: el respaldo NO la
 #   trae; sin ella la base restaura pero no se descifran las contraseñas PPPoE ni los secretos).
 #
@@ -29,9 +33,15 @@
 # Claves: AAA_PPP_KEY debe estar definida (32 bytes en base64) y descifrar los secretos reales de la
 # base restaurada (core.servicios.pass_ppp, network.routers.radius_secret y api_password); si no, termina
 # con código 1 y lo explica. Cualquier diferencia termina con código 1.
+# Versión (R2): si junto al dump hay un .meta, antes de tocar la base se rechaza (código 1) un respaldo de
+# una versión MÁS NUEVA que la instalada o con otra huella de AAA_PPP_KEY; uno de versión más vieja pide
+# correr las migraciones (--migrar). Sin .meta (respaldos anteriores a R2) solo avisa.
+# Respaldo previo (R5): con --reemplazar y una base viva, antes de borrarla se hace un respaldo de ella
+# en $BACKUP_DIR/previos (respaldar.sh, sin copia remota; los comprobantes de --comprobantes-dir también).
+# Si ese respaldo falla, aborta sin tocar nada.
 set -eu
 
-uso() { sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+uso() { sed -n '2,41p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 log() { printf '%s restaurar: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 
 [ $# -ge 1 ] || uso
@@ -43,6 +53,8 @@ COMPARAR=""
 TAR=""
 TAR_DESTINO=""
 SIN_CLAVE=false
+SIN_VERSION=false
+SIN_PREVIO=false
 while [ $# -gt 0 ]; do
     case "$1" in
         --base) BASE="$2"; shift 2 ;;
@@ -52,6 +64,8 @@ while [ $# -gt 0 ]; do
         --comprobantes) TAR="$2"; shift 2 ;;
         --comprobantes-dir) TAR_DESTINO="$2"; shift 2 ;;
         --sin-verificar-clave) SIN_CLAVE=true; shift ;;
+        --sin-verificar-version) SIN_VERSION=true; shift ;;
+        --sin-respaldo-previo) SIN_PREVIO=true; shift ;;
         -h | --help) uso ;;
         *) echo "opción desconocida: $1" >&2; uso ;;
     esac
@@ -84,6 +98,30 @@ if ! $SIN_CLAVE; then
         log "AAA_PPP_KEY falta o es inválida. El respaldo no trae el .env: usa la AAA_PPP_KEY del servidor de origen"
         log "(la copia guardada fuera del servidor). Sin ella no se pueden descifrar las contraseñas PPPoE ni los secretos."
         exit 1
+    fi
+fi
+
+# Antes de tocar la base: el .meta del respaldo (R2) dice de qué versión es y con qué clave se cifró
+META="${ARCHIVO%.age}.meta"
+if ! $SIN_VERSION; then
+    if [ -f "$META" ]; then
+        command -v node > /dev/null || { log "falta node para leer $META (o usa --sin-verificar-version)"; exit 2; }
+        sin_clave=""
+        ! $SIN_CLAVE || sin_clave="--sin-clave"
+        codigo=0
+        # shellcheck disable=SC2086
+        salida="$(node "$AQUI/meta.mjs" comprobar --meta "$META" --version "${ARGOSISP_VERSION:-desarrollo}" $sin_clave 2>&1)" || codigo=$?
+        if [ "$codigo" -ne 0 ]; then
+            log "$salida"
+            log "no se restaura $(basename "$ARCHIVO"): la base no se tocó (o usa --sin-verificar-version si sabes lo que haces)"
+            exit 1
+        fi
+        log "versión: $(echo "$salida" | tail -n1)"
+        if [ "$(echo "$salida" | head -n1)" = anterior ] && [ -z "$MIGRAR" ]; then
+            log "aviso: el respaldo es de una versión anterior: corre las migraciones (--migrar) antes de abrir el sistema"
+        fi
+    else
+        log "aviso: no hay $(basename "$META") (respaldo anterior a R2): no se comprueba la versión"
     fi
 fi
 
@@ -148,6 +186,21 @@ for rol in "$DUENO" argosisp_app; do
 done
 if [ "$(psql_admin -c "SELECT 1 FROM pg_database WHERE datname = '$BASE'")" = 1 ]; then
     $REEMPLAZAR || { log "la base $BASE ya existe (usa --reemplazar o --base otro_nombre)"; exit 1; }
+    # R5: lo que se va a borrar se respalda antes; si no se puede, no se borra nada
+    if ! $SIN_PREVIO; then
+        previos="${BACKUP_DIR:-/backups}/previos"
+        comprobantes_previos=""
+        if [ -n "$TAR_DESTINO" ] && [ -d "$TAR_DESTINO" ] && [ -n "$(ls -A "$TAR_DESTINO")" ]; then
+            comprobantes_previos="$TAR_DESTINO"
+        fi
+        log "respaldo previo de $BASE en $previos"
+        if ! BACKUP_BASE="$BASE" BACKUP_DIR="$previos" BACKUP_RCLONE_DESTINO="" \
+            COMPROBANTES_DIR="$comprobantes_previos" "$AQUI/respaldar.sh"; then
+            log "no se pudo respaldar la base actual $BASE antes de reemplazarla: no se tocó nada"
+            log "(si la base está dañada y quieres reemplazarla igual: --sin-respaldo-previo)"
+            exit 1
+        fi
+    fi
     log "borrando $BASE"
     psql_admin -c "DROP DATABASE \"$BASE\" WITH (FORCE)" > /dev/null
 fi

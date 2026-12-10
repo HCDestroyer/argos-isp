@@ -148,13 +148,16 @@ if ls "$ENSAYO_BACKUP_DIR/$prefijo".comprobantes.tar.gz* >/dev/null 2>&1; then
     extra=(--comprobantes-dir /comprobantes --reemplazar)
 fi
 [ -z "${ENSAYO_SIN_CLAVE:-}" ] || extra+=(--sin-verificar-clave)
+# La base `argosisp` del ensayo es la recién creada: no hay nada que respaldar antes de reemplazarla (R5)
+extra+=(--sin-respaldo-previo)
 dc run --rm --no-deps backup restaurar.sh "/backups/$NOMBRE" --base argosisp --reemplazar "${extra[@]}" \
     > "$TMP/restaurar.log" 2>&1 || { cat "$TMP/restaurar.log" >&2; fallar "restaurar.sh terminó con error"; }
 grep -E 'tablas|comprobantes' "$TMP/restaurar.log" | sed 's/^/    /'
 grep -E 'AAA_PPP_KEY' "$TMP/restaurar.log" | sed 's/^/    /'
 marcar "restaurar.sh (verificado)" $(($(ahora) - t))
 
-# 3b. Con otra AAA_PPP_KEY, restaurar.sh debe negarse (el respaldo no trae el .env)
+# 3b. Con otra AAA_PPP_KEY, restaurar.sh debe negarse (el respaldo no trae el .env; con .meta, antes de
+# tocar la base por la huella, y si no, al descifrar los secretos)
 if [ -z "${ENSAYO_SIN_CLAVE:-}" ]; then
     t=$(ahora)
     otra="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
@@ -162,7 +165,7 @@ if [ -z "${ENSAYO_SIN_CLAVE:-}" ]; then
         --base argosisp_clave_mala --reemplazar > "$TMP/clave_mala.log" 2>&1; then
         fallar "restaurar.sh aceptó una AAA_PPP_KEY distinta a la del respaldo"
     fi
-    grep -q 'NO coincide' "$TMP/clave_mala.log" || { cat "$TMP/clave_mala.log" >&2; fallar "restaurar.sh falló por otra causa con la clave distinta"; }
+    grep -qi 'no coincide' "$TMP/clave_mala.log" || { cat "$TMP/clave_mala.log" >&2; fallar "restaurar.sh falló por otra causa con la clave distinta"; }
     dc run --rm --no-deps backup psql -X --no-password -d postgres -c 'DROP DATABASE IF EXISTS argosisp_clave_mala' > /dev/null
     marcar "clave distinta rechazada" $(($(ahora) - t))
 fi

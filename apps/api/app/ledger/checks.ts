@@ -846,6 +846,25 @@ export async function calcularChecks(
     return salida
 }
 
+/** Corre solo los checks automáticos pedidos (por clave) de un tipo, sin escribir (verificación tras restaurar). */
+export async function calcularChecksPorClave(
+    c: QueryClientContract,
+    empresaId: number,
+    tipo: TipoCheck,
+    periodo: string,
+    claves: readonly string[],
+): Promise<CheckCalculado[]> {
+    const fin = finDePeriodo(tipo, periodo)
+    const salida: CheckCalculado[] = []
+    for (const def of checksDelTipo(tipo)) {
+        if (!claves.includes(def.clave)) continue
+        const calculo = CALCULOS[def.clave]
+        const calculado = calculo ? await calculo(c, empresaId, periodo, fin) : null
+        if (calculado) salida.push(calculado)
+    }
+    return salida
+}
+
 /*
 |--------------------------------------------------------------------------
 | Estado vigente y exigencia
