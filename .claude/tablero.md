@@ -35,8 +35,8 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
-| Mapa IP por IP de una red | Sesión de mejoras | #397 | CI rojo | 80 % | Agregar `/api/v1/redes-ipv4/{id}/mapa` e `/api/v1/ipv6-pools/{id}/mapa` a `LISTAS_CONSOLIDABLES` (`apps/web/app/composables/useEmpresaActiva.ts`) si aceptan `?empresas=todas` |
-| Respaldos R2–R5 | Sesión de mejoras | #398 | CI rojo; depende de #395 | 70 % | La revisión del auditor (`tests/contabilidad/libro.spec.ts`, inv. 10) marca 2 líneas con nombres de dinero y `number`; y falló «Instalar, actualizar y revertir» |
+| Mapa IP por IP de una red | Líder Argos (la sesión de mejoras terminó) | #397 | Líder corrigiendo CI | 80 % | Agregar `/api/v1/redes-ipv4/{id}/mapa` e `/api/v1/ipv6-pools/{id}/mapa` a `LISTAS_CONSOLIDABLES` (`apps/web/app/composables/useEmpresaActiva.ts`) si aceptan `?empresas=todas` |
+| Respaldos R2–R5 | Líder Argos (la sesión de mejoras terminó) | #398 | Líder corrigiendo CI; #395 ya en main | 70 % | La revisión del auditor (`tests/contabilidad/libro.spec.ts`, inv. 10) marca 2 líneas con nombres de dinero y `number`; y falló «Instalar, actualizar y revertir» |
 
 ## En lista (sin dueño todavía)
 
