@@ -36,6 +36,9 @@ function fila(origen: number, creados: number, existentes = 0, omitidos = 0) {
 
 function resultado(aceptadas: boolean, conSaldos: boolean): Schema<'ResultadoImportacion'> {
     return {
+        problemas_formato: [],
+        problemas_formato_cuantos: 0,
+        por_archivo: [],
         resumen: {
             routers: fila(6, 0, 4, 2),
             redes: fila(0, 0, 12),
@@ -178,9 +181,10 @@ export const rutasImportacion: RutasFixture = {
         if (tipo === 'saldos_a_favor' && !nombre.toLowerCase().endsWith('.csv')) {
             return datosInvalidos([{ field: 'archivo', message: 'El CSV de saldos a favor debe ser .csv' }])
         }
-        const fila: Schema<'ArchivoImportacion'> = { id: siguienteId(im().archivos), tipo, nombre, tamano, sha256: '0'.repeat(64), subido_en: ahora() }
+        const fila: Schema<'ArchivoImportacion'> = { id: siguienteId(im().archivos), tipo, nombre, tamano, sha256: '0'.repeat(64), subido_en: ahora(), entidad: null, formato: null, hoja: null, filas: null }
         im().archivos.push(fila)
-        return { status: 201, cuerpo: fila }
+        const revisado: Schema<'ArchivoImportacionRevisado'> = { ...fila, revision: null }
+        return { status: 201, cuerpo: revisado }
     }),
 
     'POST /api/v1/importacion/corridas': conPermiso('importacion.correr', conIdempotencia((solicitud) => {
@@ -200,6 +204,10 @@ export const rutasImportacion: RutasFixture = {
             id: siguienteId(im().corridas),
             empresa_id: empresaActivaDe(solicitud) ?? 1,
             origen,
+            sistema: origen,
+            sistema_nombre: null,
+            archivos: null,
+            decimal: null,
             en_seco: cuerpo.en_seco !== false,
             desde: typeof cuerpo.desde === 'string' ? cuerpo.desde : null,
             inferir_redes: typeof cuerpo.inferir_redes === 'number' ? cuerpo.inferir_redes : null,
