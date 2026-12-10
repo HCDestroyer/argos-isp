@@ -33,12 +33,15 @@ const props = withDefaults(defineProps<{
     sinTarjeta?: boolean
     /** Subpágina a la que se llega desde otra pantalla: «Atrás» vuelve aquí. */
     volver?: string
+    /** Subpágina dentro de otra (SmartOLT › Límites de señal): las migas entre la pantalla del catálogo y el título. */
+    migasIntermedias?: BreadcrumbItem[]
 }>(), {
     titulo: undefined,
     descripcion: undefined,
     empresas: false,
     sinTarjeta: false,
     volver: undefined,
+    migasIntermedias: () => [],
 })
 
 const route = useRoute()
@@ -61,6 +64,7 @@ const migas = computed<BreadcrumbItem[]>(() => {
         lista.push(enPantalla.value ? { label: lugar.pagina.etiqueta } : { label: lugar.pagina.etiqueta, to: lugar.pagina.ruta })
     }
     if (!enPantalla.value) {
+        lista.push(...props.migasIntermedias)
         lista.push({ label: titulo.value })
     }
     return lista

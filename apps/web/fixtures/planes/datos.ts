@@ -78,11 +78,30 @@ export const planes: Schema<'Plan'>[] = [
         activo: true,
         ...meta,
     },
+    {
+        // El plan del servicio inalámbrico de ejemplo (servicio 7: antena y router del cliente, tablero
+        // `Pend1203EquiposCliente`).
+        id: 5,
+        nombre: 'Inalámbrico 20 Mbps',
+        tipo: 'residencial',
+        precio: '225.00',
+        bajada_kbps: 20_000,
+        subida_kbps: 5_000,
+        bajada_limitada_kbps: 1_000,
+        subida_limitada_kbps: 512,
+        reuso: 1,
+        ...velocidad,
+        dual_stack: 'ambos',
+        tamano_prefijo_delegado: 56,
+        global: false,
+        activo: true,
+        ...meta,
+    },
 ]
 
 /** Planes implementados en cada router (`GET /routers/:id/planes`). */
 export const planesPorRouter: Record<number, number[]> = {
-    1: [1, 2, 3],
+    1: [1, 2, 3, 5],
     2: [1, 2, 4],
     3: [1],
     // El duplicado del RB-Centro: el plan 1 está en los dos (al unir gana el que queda) y el 4 solo aquí.

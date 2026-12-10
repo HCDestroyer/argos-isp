@@ -71,6 +71,25 @@ onMounted(() => {
     }
 })
 
+/*
+ * IP pública pendiente (respuesta 11 del PM a los tableros `Pend1203*`): servicios que cambiaron de
+ * router y conservan la IP pública anterior (`GET /servicios/ip-publica-pendiente/resumen`), con
+ * «Ver» a la lista filtrada. Si no se puede leer, «No se pudo leer» con «Reintentar».
+ */
+const ipPendiente = shallowRef<ResumenIpPublicaPendiente | null>(null)
+const problemaIpPendiente = ref<Problem | null>(null)
+async function cargarIpPendiente() {
+    problemaIpPendiente.value = null
+    ipPendiente.value = null
+    if (!puede('servicios.ver')) {
+        return
+    }
+    const r = await useServicios().resumenIpPublicaPendiente()
+    ipPendiente.value = r.ok ? r.data : null
+    problemaIpPendiente.value = r.ok ? null : r.problema
+}
+onMounted(cargarIpPendiente)
+
 /* Redes de todos los routers (`GET /routers/:id/direccionamiento`). */
 const routers = shallowRef<RouterNas[]>([])
 const direcciones = ref<Record<number, DireccionamientoRouter | null>>({})
@@ -316,7 +335,7 @@ const routerDelModal = computed(() => modalRed.value?.router_id ?? (Number(route
             </section>
 
             <div
-                class="grid grid-cols-2 gap-3 lg:grid-cols-4"
+                class="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5"
                 data-prueba="contadores-ips"
             >
                 <TarjetaDato
@@ -345,6 +364,31 @@ const routerDelModal = computed(() => modalRed.value?.router_id ?? (Number(route
                     :problema="problema"
                     @reintentar="cargar"
                 />
+                <TarjetaDato
+                    v-if="puede('servicios.ver')"
+                    etiqueta="IP pública pendiente"
+                    icono="i-lucide-globe-lock"
+                    tono="tono-aviso"
+                    :valor="ipPendiente === null ? null : formatearEntero(ipPendiente.total)"
+                    :detalle="ipPendiente?.total ? `Desde ${formatearFechaCorta(ipPendiente.desde)} · conservan la IP del router anterior` : 'Ninguna'"
+                    :problema="problemaIpPendiente"
+                    data-prueba="contador-ip-publica-pendiente"
+                    @reintentar="cargarIpPendiente"
+                >
+                    <template
+                        v-if="ipPendiente?.total"
+                        #accion
+                    >
+                        <UButton
+                            label="Ver"
+                            variant="link"
+                            size="xs"
+                            class="self-start px-0"
+                            to="/servicios?ip_publica=1"
+                            data-prueba="ver-ip-publica-pendiente"
+                        />
+                    </template>
+                </TarjetaDato>
                 <TarjetaDato
                     etiqueta="Pools IPv6"
                     icono="i-lucide-globe"

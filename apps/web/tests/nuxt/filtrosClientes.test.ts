@@ -22,6 +22,7 @@ describe('filtros de clientes · URL y parámetros de la API', () => {
             alDia: false,
             conPromesa: false,
             nitInvalido: false,
+            posiblesDuplicados: false,
         })
         expect(leerFiltrosClientes({ estado: 'cortado' }).estado).toBeNull()
     })
@@ -37,6 +38,7 @@ describe('filtros de clientes · URL y parámetros de la API', () => {
             alDia: false,
             conPromesa: true,
             nitInvalido: true,
+            posiblesDuplicados: false,
         }
         const query = queryFiltrosClientes(filtros)
         expect(query).toEqual({ q: 'ana', zona: '2', estado: 'limitado', router: '1', plan: '4', deuda: '1', promesa: '1', nit_invalido: '1' })

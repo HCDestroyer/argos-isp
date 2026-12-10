@@ -281,6 +281,25 @@ export const rutasClientes: RutasFixture = {
             .filter(cliente => coincide(cliente, q))
             .filter(cliente => cumpleFiltrosAvanzados(cliente, solicitud))
             .sort((a, b) => b.id - a.id)
+        if (solicitud.query.get('posibles_duplicados') === 'true') {
+            // Como A1 (respuesta 4 del PM): grupos con el mismo DPI o NIT, seguidos; solo lee, nunca une.
+            const documento = (c: Schema<'Cliente'>) => (c.nit_cui ?? '').replace(/[\s-]/g, '').toUpperCase()
+            const grupos = new Map<string, number[]>()
+            for (const c of bd.clientes) {
+                const clave = documento(c)
+                if (clave && clave !== 'CF') {
+                    grupos.set(clave, [...(grupos.get(clave) ?? []), c.id])
+                }
+            }
+            const conGrupo = filas
+                .filter(c => (grupos.get(documento(c)) ?? []).length > 1)
+                .map((c) => {
+                    const ids = [...(grupos.get(documento(c)) ?? [])].sort((a, b) => a - b)
+                    return { ...c, duplicado: { grupo_id: ids[0] ?? c.id, clientes: ids } }
+                })
+                .sort((a, b) => a.duplicado.grupo_id - b.duplicado.grupo_id || a.id - b.id)
+            return { status: 200, cuerpo: paginar(conGrupo, solicitud) }
+        }
         return { status: 200, cuerpo: paginar(filas, solicitud) }
     }),
 
