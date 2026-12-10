@@ -37,8 +37,8 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
 | Importar desde «Otro sistema (Excel/CSV)»: diseño | A4 | #406 | Aprobado por el PM (10 dic) con las 5 respuestas recomendadas; CI corriendo | 100 % | Integrar #406 |
-| Importar por Excel/CSV: API | A6 (lanzado por el líder, 10 dic) | — | En curso en `agente/a6-importar-csv` | 10 % | Origen csv en el panel, .xlsx, plantillas, problemas de formato, sistema usado, 50 MB |
-| Importar por Excel/CSV: pantalla | A4 | — | Espera la API de A6 | 0 % | Cuarta opción en Importar, fiel a `Pend1210ImportarCsv*` |
+| Importar por Excel/CSV: API | A6 | #408 | Hecha (Excel y CSV, 50 MB, plantillas, sistemas usados, problemas de formato); CI corriendo | 90 % | Integrar #408 |
+| Importar por Excel/CSV: pantalla | A4 (lanzado por el líder, 10 dic) | — | En curso en `agente/a4-importar-csv` (sobre #408) | 10 % | Cuarta opción, archivos, problemas de formato, teléfono, manual |
 | Manual de Importar al día | Líder | #405 | CI corriendo | 90 % | Integrar |
 | Paquete de instalación de 1.35.0 | Líder | #407 | Publicado (republicación a mano, 10 dic): `argosisp-1.35.0.tar.gz`, `.sha256` e `instalar.sh` en la Release | 90 % | Integrar #407 (la comprobación espera a GHCR) |
 
