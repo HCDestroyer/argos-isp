@@ -40,7 +40,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Importar por Excel/CSV: API | A6 (lanzado por el líder, 10 dic) | — | En curso en `agente/a6-importar-csv` | 10 % | Origen csv en el panel, .xlsx, plantillas, problemas de formato, sistema usado, 50 MB |
 | Importar por Excel/CSV: pantalla | A4 | — | Espera la API de A6 | 0 % | Cuarta opción en Importar, fiel a `Pend1210ImportarCsv*` |
 | Manual de Importar al día | Líder | #405 | CI corriendo | 90 % | Integrar |
-| Paquete de instalación de 1.35.0 | Líder | #407 | Faltó: GHCR tardó en servir una imagen y la comprobación falló. Se vuelve a publicar a mano (Imágenes, workflow_dispatch); #407 hace que la comprobación espere | 50 % | Que la republicación suba el paquete; integrar #407 |
+| Paquete de instalación de 1.35.0 | Líder | #407 | Publicado (republicación a mano, 10 dic): `argosisp-1.35.0.tar.gz`, `.sha256` e `instalar.sh` en la Release | 90 % | Integrar #407 (la comprobación espera a GHCR) |
 
 ## En lista (sin dueño todavía)
 
