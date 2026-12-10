@@ -38,9 +38,9 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | --- | --- | --- | --- | --- | --- |
 | Importar desde «Otro sistema (Excel/CSV)»: diseño | A4 | #406 | Aprobado por el PM (10 dic) con las 5 respuestas recomendadas; CI corriendo | 100 % | Integrar #406 |
 | Importar por Excel/CSV: API | A6 | #408 | Hecha (Excel y CSV, 50 MB, plantillas, sistemas usados, problemas de formato); CI corriendo | 90 % | Integrar #408 |
-| Importar por Excel/CSV: pantalla | A4 (lanzado por el líder, 10 dic) | — | En curso en `agente/a4-importar-csv` (sobre #408) | 10 % | Cuarta opción, archivos, problemas de formato, teléfono, manual |
-| Manual de Importar al día | Líder | #405 | CI corriendo | 90 % | Integrar |
-| Paquete de instalación de 1.35.0 | Líder | #407 | Publicado (republicación a mano, 10 dic): `argosisp-1.35.0.tar.gz`, `.sha256` e `instalar.sh` en la Release | 90 % | Integrar #407 (la comprobación espera a GHCR) |
+| Importar por Excel/CSV: pantalla | A4 | #410 | Hecha (sobre #408); pruebas locales en verde; CI corriendo. Diferencia a 1280 avisada al PM (lista en vez de tabla por el ancho) | 90 % | Integrar después de #406 y #408 |
+| Manual de Importar al día | Líder | #405 cerrada | Lo lleva #410 (página reescrita con Excel/CSV) | 90 % | Integrar #410 |
+| Paquete de instalación de 1.35.0 | Líder | #407 | Paquete publicado; #407 integrada (43f2b1b5) | 100 % | — |
 
 ## En lista (sin dueño todavía)
 
