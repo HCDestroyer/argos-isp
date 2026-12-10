@@ -1,4 +1,4 @@
-# Pendientes de aprobación · 10 dic 2026 (propuesta de A4; NADA de esto es regla hasta que el PM lo apruebe).
+# Importar por Excel/CSV · aprobado por el PM el 10 dic 2026 (propuesta de A4).
 # Cuarta opción de origen en Ajustes › Importar datos › Desde otro sistema (/configuracion/importar):
 # «Otro sistema · Excel o CSV», pedida por el PM el 10 dic 2026 («sí, agrégala al diseño»).
 # Reutiliza las piezas de pendientes_1203.py (sección 1 · Importar, aprobada el 3 dic) y solo dibuja lo que cambia:
@@ -292,7 +292,7 @@ tablero('Pend1210ImportarCsvMovil.dc.html', 'Importar CSV · teléfono: origen c
 
 
 # =====================================================================================
-# canvas.json: página «Pendientes de aprobación · 10 dic»
+# canvas.json: página «Importar por Excel/CSV: aprobada (10 dic)»
 # =====================================================================================
 def registrar_canvas():
     ruta = os.path.join(SALIDA, 'canvas.json')
@@ -301,7 +301,7 @@ def registrar_canvas():
     with open(ruta) as f:
         d = json.load(f)
     if not any(p_.get('id') == 'pendientes_1210' for p_ in d['pages']):
-        d['pages'].append({'id': 'pendientes_1210', 'name': 'Pendientes de aprobación · 10 dic'})
+        d['pages'].append({'id': 'pendientes_1210', 'name': 'Importar por Excel/CSV: aprobada (10 dic)'})
     escritorio = [b for b in BOARDS if not b[2]]
     for i, (fn, titulo, _m) in enumerate(escritorio):
         d['boards'][fn] = {'expand': 'fill', 'h': 900, 'is_interactive': True, 'page': 'pendientes_1210', 'title': titulo, 'w': 1280, 'x': 0, 'y': i * 1000}
