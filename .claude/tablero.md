@@ -10,14 +10,14 @@ Pedido del PM (9 dic 2026): todo lo que se trabaja en ArgosISP se anota aquí, c
 
 Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance = porcentaje del frente, no de la tarea.
 
-Última actualización: 2026-12-09 (tarde) · líder Argos (sesión `session_01LR5MgcLBWcMfgyGxrw4PYs`).
+Última actualización: 2026-12-10 (tarde) · líder Argos (sesión `session_01LR5MgcLBWcMfgyGxrw4PYs`).
 
 ## Sesiones que trabajan en Argos
 
 | Sesión | Qué lleva |
 | --- | --- |
 | Líder Argos `session_01LR5MgcLBWcMfgyGxrw4PYs` | Integración, versiones, pantallas del 3 y 4 dic, contratos con Iris y Horus |
-| Sesión de mejoras `session_019CScJS3zDdYRrnT5BuCPkq` | SmartOLT (planes y perfiles), respaldos R1–R5, mapa de IPs, pruebas e2e |
+| Sesión de mejoras `session_019CScJS3zDdYRrnT5BuCPkq` | Terminó (10 dic); su trabajo lo tomó el líder. Llevaba SmartOLT (planes y perfiles), respaldos R1–R5, mapa de IPs, pruebas e2e |
 | Líder Iris `session_01C2YHUnSMzJbaskfmvdMtp8` | Lado Iris de los contratos (su tablero: rama `tablero` de `iris`) |
 
 ## Avance por frente
@@ -36,7 +36,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
-| Respaldos R2–R5 | Líder Argos (la sesión de mejoras terminó) | #398 | Sus fallos de CI ya no son suyos: la prueba de límites (#403) y una de «Reconciliar ahora» que falla a veces; #403 ya en main; al día y CI corriendo | 70 % | La revisión del auditor (`tests/contabilidad/libro.spec.ts`, inv. 10) marca 2 líneas con nombres de dinero y `number`; y falló «Instalar, actualizar y revertir» |
+| — | — | — | Nada en curso (10 dic, tarde) | — | — |
 
 ## En lista (sin dueño todavía)
 
@@ -65,4 +65,5 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | 1.33.0 (8 dic) | Tarjeta Equipo (acciones, señal y límites por empresa y tecnología, claves de equipos del cliente, Iris 0.16.0), historial de movimientos, IP pública pendiente, posibles duplicados, clave de la antena de la torre, workers en producción |
 | 1.33.1–1.33.2 (9 dic) | Planes de SmartOLT desde perfiles de velocidad, panel lateral colgado, cuentas sin presets |
 | 1.34.0 (10 dic) | Prueba del menú del panel (#402); archivo de estado y revisión de `AAA_PPP_KEY` al restaurar (#395); regla del tablero en CLAUDE.md (#400); e2e de SmartOLT con el simulador (#396); pantallas de antenas, importar, tarjeta Equipo y límites de señal (#401) |
+| 1.35.0 (10 dic) | Mapa de IPs (#397); respaldos R2–R5: restaurar desde el instalador y comprobar el libro después (#398); prueba de límites de señal estable (#403) |
 | main (9 dic) | Emparejar perfiles de SmartOLT con planes asimétricos (#394) |
