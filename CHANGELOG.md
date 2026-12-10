@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.34.0](https://github.com/HCDestroyer/argos-isp/compare/v1.33.2...v1.34.0) (2026-12-10)
+
+
+### Funcionalidades
+
+* **equipos:** emparejar perfiles de SmartOLT con los planes asimétricos de Argos ([#394](https://github.com/HCDestroyer/argos-isp/issues/394)) ([2f19c45](https://github.com/HCDestroyer/argos-isp/commit/2f19c454a6e5d73430754ff2ccaa6667bde70b16))
+* **web:** pantallas de antenas, importar, tarjeta Equipo con señal y claves, y límites de señal (tableros del 3 y 4 dic) ([#401](https://github.com/HCDestroyer/argos-isp/issues/401)) ([234bc95](https://github.com/HCDestroyer/argos-isp/commit/234bc95a4cf3d0b84d29b02d8d3538f472e87259))
+
 ## [1.33.2](https://github.com/HCDestroyer/argos-isp/compare/v1.33.1...v1.33.2) (2026-12-09)
 
 
