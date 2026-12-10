@@ -35,8 +35,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
-| Prueba «Límites de señal» se caía al recargar la página | Líder Argos | #403 | Al día con main 437a4bef; CI corriendo | 90 % | Mezclar y luego poner al día #397 y #398 |
-| Respaldos R2–R5 | Líder Argos (la sesión de mejoras terminó) | #398 | Sus fallos de CI ya no son suyos: la prueba de límites (#403) y una de «Reconciliar ahora» que falla a veces; se pone al día tras #403 | 70 % | La revisión del auditor (`tests/contabilidad/libro.spec.ts`, inv. 10) marca 2 líneas con nombres de dinero y `number`; y falló «Instalar, actualizar y revertir» |
+| Respaldos R2–R5 | Líder Argos (la sesión de mejoras terminó) | #398 | Sus fallos de CI ya no son suyos: la prueba de límites (#403) y una de «Reconciliar ahora» que falla a veces; #403 ya en main; al día y CI corriendo | 70 % | La revisión del auditor (`tests/contabilidad/libro.spec.ts`, inv. 10) marca 2 líneas con nombres de dinero y `number`; y falló «Instalar, actualizar y revertir» |
 
 ## En lista (sin dueño todavía)
 
