@@ -6,6 +6,7 @@ pantallas:
     - /configuracion/integraciones/smartolt/[id]
     - /configuracion/integraciones/smartolt/[id]/editar
     - /configuracion/integraciones/smartolt/[id]/traer#traer-configuracion-de-smartolt
+    - /configuracion/integraciones/smartolt/limites-senal#limites-de-senal
 ---
 
 # Integraciones
@@ -66,6 +67,15 @@ Cada tarjeta se lee por separado: si una falla, la otra se ve igual.
 ::: tip Apagadas por defecto
 Una integración apagada no hace llamadas ni manda avisos. El cobro, el corte y la autenticación de los clientes nunca esperan a Horus ni a Iris.
 :::
+
+## Límites de señal
+
+Dicen cuándo un nivel de la ONU o de la antena está **bien**, en **aviso** o **mal**. Por tecnología:
+
+- **Fibra:** «Estándar B+» (el de fábrica), «Estándar C+» o «Personalizado». Con un perfil del estándar solo se editan la temperatura y el CATV.
+- **Antenas:** «Estándar» o «Personalizado». Todavía no hay lectura de señal de antenas: los límites quedan listos para cuando la haya.
+
+**Restablecer al estándar** vuelve a los valores de fábrica después de confirmar. Si otro usuario cambió los límites mientras editabas, no se guarda y te pide recargarlos. Permiso: `servicios.ver_equipo` para verlos.
 
 ## Relacionado
 

@@ -4,6 +4,7 @@ import { bd } from '../bd'
 import { ahora, conPermiso, cuerpoObjeto, datosInvalidos, idDe, noEncontrado, paginar, problemaTipado, registrarAccion, usuariosPorToken } from '../comun'
 import { empresaRequerida } from './comun'
 import { acsVacio } from './datos'
+import { capacidadesFixture, escenarioEquipo } from '../equiposTr069/rutas'
 
 type Instancia = Schema<'InstanciaSmartOlt'>
 type Acs = Schema<'ConfigAcs'>
@@ -130,6 +131,32 @@ function oltDelServicio(servicioId: number): { olt: { id: number, nombre: string
     const puerto = bd.redAcceso.puertosPon.find(p => p.id === vlan?.puerto_pon_id)
     const olt = bd.redAcceso.olts.find(o => o.id === puerto?.olt_id)
     return olt && puerto ? { olt: { id: olt.id, nombre: olt.nombre }, puerto: puerto.identificador } : null
+}
+
+/**
+ * El equipo gestionado del servicio: el de comodato con su cuenta de SmartOLT, como antes, y además
+ * los servicios con escenario de la tarjeta «Equipo» (`equiposTr069/rutas.ts`), con su modelo y las
+ * capacidades del catálogo de tipos de ONU (§10.10).
+ */
+function equipoFixture(servicioId: number, unidad: { serie?: string | null, mac?: string | null } | undefined, conInstancia: boolean, enAcs: boolean): Schema<'GestionEquipo'>['equipo'] {
+    const escenario = escenarioEquipo(servicioId)
+    const conTarjeta = servicioId <= 6
+    if (!conTarjeta && !(unidad && conInstancia)) {
+        return null
+    }
+    if (escenario === 'acs' && conTarjeta) {
+        return { tipo: 'router_tr069', serie: null, mac: '50:C7:BF:11:22:33', modelo: 'TP-Link Archer C6', onu_external_id: null, en_acs: true }
+    }
+    const capacidades = capacidadesFixture(escenario)
+    return {
+        tipo: 'ont',
+        serie: unidad?.serie ?? (conTarjeta ? `HWTC8A1B2C${servicioId}D` : null),
+        mac: unidad?.mac ?? null,
+        modelo: capacidades?.modelo ?? null,
+        onu_external_id: `argos${servicioId}`,
+        en_acs: enAcs,
+        ...(conTarjeta && capacidades ? { capacidades } : {}),
+    }
 }
 
 export const rutasEquiposIntegracion: RutasFixture = {
@@ -433,12 +460,12 @@ export const rutasEquiposIntegracion: RutasFixture = {
                 olt_argos: red?.olt ?? null,
                 olt_smartolt: oltSmart ? { id: oltSmart.id, smartolt_olt_id: oltSmart.smartolt_olt_id, nombre: oltSmart.nombre } : null,
                 puerto_pon: red?.puerto ?? null,
+                enlace_onu: instancia && escenarioEquipo(servicio.id) !== 'acs' ? `${instancia.url.replace(/\/$/, '')}/onu/view/argos${servicio.id}` : null,
                 perfil: perfil ? { authorization_preset_id: perfil.authorization_preset_id, pon_type: perfil.pon_type } : null,
             },
             acs: { configurado: acs.url !== null, activo: acs.activo, operativo: acs.operativo, pppoe_por_acs: acs.pppoe_por_acs },
-            equipo: unidad && instancia
-                ? { tipo: 'ont', serie: unidad.serie ?? null, mac: unidad.mac ?? null, modelo: null, onu_external_id: `argos${servicio.id}`, en_acs: acs.operativo }
-                : null,
+            // La tarjeta «Equipo» (tableros Pend1203Equipo*): cada servicio con su escenario y capacidades.
+            equipo: equipoFixture(servicio.id, unidad, Boolean(instancia), acs.operativo),
         }
         return { status: 200, cuerpo: gestion }
     }),

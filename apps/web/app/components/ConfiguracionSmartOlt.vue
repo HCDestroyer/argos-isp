@@ -98,6 +98,15 @@ onMounted(cargar)
                 </p>
             </div>
             <UButton
+                v-if="puede('servicios.ver_equipo')"
+                to="/configuracion/integraciones/smartolt/limites-senal"
+                label="Límites de señal"
+                icon="i-lucide-signal"
+                color="neutral"
+                variant="outline"
+                data-prueba="smartolt-limites-senal"
+            />
+            <UButton
                 v-if="puede('smartolt.crear_instancia') && !enTodas && instancias?.length"
                 to="/configuracion/integraciones/smartolt/nueva"
                 label="Agregar instancia"

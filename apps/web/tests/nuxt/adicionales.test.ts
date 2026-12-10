@@ -263,7 +263,7 @@ describe('servicios adicionales y tipo de plan (A1)', () => {
         it('lista de planes con su tipo y catálogo y motivos con sus estados', async () => {
             const planes = await mountSuspended(enApp(PaginaPlanes), { route: '/planes' })
             // El tablero RedPlanes repite el tipo en el plan elegido de al lado: se cuentan las filas de la tabla.
-            await esperar(() => expect(planes.findAll('table [data-tipo-plan]').length).toBe(4))
+            await esperar(() => expect(planes.findAll('table [data-tipo-plan]').length).toBe(5))
             expect(planes.find('table [data-tipo-plan="empresarial"]').text()).toBe('Empresarial')
             planes.unmount()
 

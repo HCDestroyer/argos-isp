@@ -497,7 +497,10 @@ interface Par {
 }
 
 /** Pares bajada · subida de los presets (con sus perfiles de velocidad), por clave `bajadaId:subidaId`. */
-export function paresDePerfiles(datos: DatosSmartOlt): Par[] {
+export function paresDePerfiles(
+    datos: DatosSmartOlt,
+    planes: Array<{ bajada_kbps: number; subida_kbps: number }> = [],
+): Par[] {
     const porNombre = new Map<string, smartolt.PerfilVelocidadSmartOlt>()
     const norm = (n: string) => n.trim().toLowerCase()
     for (const p of datos.perfiles) porNombre.set(`${p.direccion}:${norm(p.nombre)}`, p)
@@ -530,6 +533,24 @@ export function paresDePerfiles(datos: DatosSmartOlt): Par[] {
         const subidas = sueltos.filter((p) => p.direccion === 'upload' && p.kbps === bajada.kbps)
         const subida = subidas.find((p) => norm(p.nombre) === norm(bajada.nombre)) ?? subidas[0]
         if (!subida) continue
+        const clave = `${bajada.id}:${subida.id}`
+        if (!pares.has(clave)) pares.set(clave, { clave, bajada, subida, presets: [] })
+    }
+    // Planes asimétricos (por ejemplo 100M de bajada y 50M de subida): ningún preset ni la misma velocidad
+    // los junta. Se buscan los perfiles que más se parecen (hasta 5 %) a la bajada y a la subida de cada
+    // plan de Argos, que es quien sabe qué pareja quiere.
+    const internet = datos.perfiles.filter((p) => p.tipo !== 'iptv')
+    const parecido = (dir: 'download' | 'upload', kbps: number) =>
+        internet
+            .filter((p) => p.direccion === dir && kbps > 0 && Math.abs(p.kbps - kbps) / kbps <= 0.05)
+            .sort(
+                (a, b) =>
+                    Math.abs(a.kbps - kbps) - Math.abs(b.kbps - kbps) || a.nombre.localeCompare(b.nombre),
+            )[0]
+    for (const plan of planes) {
+        const bajada = parecido('download', plan.bajada_kbps)
+        const subida = parecido('upload', plan.subida_kbps)
+        if (!bajada || !subida) continue
         const clave = `${bajada.id}:${subida.id}`
         if (!pares.has(clave)) pares.set(clave, { clave, bajada, subida, presets: [] })
     }
@@ -860,7 +881,7 @@ export function compararConArgos(datos: DatosSmartOlt, argos: EstadoArgosCargado
     }
 
     // Planes (pares de perfiles de los presets)
-    const pares = paresDePerfiles(datos)
+    const pares = paresDePerfiles(datos, argos.planes)
     const planesUsados = new Set<number>()
     const ligadosAPar = new Map<string, number[]>()
     for (const [planId, clave] of argos.planesPerfiles) {

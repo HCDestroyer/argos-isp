@@ -34,6 +34,10 @@ const estado = ref<EstadoServicio | typeof TODOS>(estadoQuery(route.query.estado
 const routerId = ref(textoQuery(route.query.router) || TODOS)
 const planId = ref(textoQuery(route.query.plan) || TODOS)
 const clienteId = ref(idQuery(route.query.cliente))
+/** «Ver los 120» desde un punto de acceso (Red › Red de acceso): `?punto=` → `punto_acceso_id`. */
+const puntoId = ref(idQuery(route.query.punto))
+/** «Ver» desde Red › Direcciones IP: servicios con «IP pública pendiente» (`contratos/antenas.md` §4). */
+const ipPublicaPendiente = ref(['1', 'true'].includes(textoQuery(route.query.ip_publica)))
 const zonaId = ref(textoQuery(route.query.zona) || TODOS)
 const conDeuda = ref(['1', 'true'].includes(textoQuery(route.query.deuda)))
 const tipo = ref<TipoConexion | typeof TODOS>(esTipoConexion(route.query.tipo) ? route.query.tipo : TODOS)
@@ -92,6 +96,12 @@ function filtros(): FiltrosServicios {
     }
     if (clienteId.value) {
         resultado.cliente_id = clienteId.value
+    }
+    if (puntoId.value) {
+        resultado.punto_acceso_id = puntoId.value
+    }
+    if (ipPublicaPendiente.value) {
+        resultado.ip_publica_pendiente = true
     }
     if (zonaId.value !== TODOS) {
         resultado.zona_id = Number(zonaId.value)
@@ -196,6 +206,8 @@ const hayFiltros = computed(() => busqueda.value.trim() !== ''
     || routerId.value !== TODOS
     || planId.value !== TODOS
     || clienteId.value !== 0
+    || puntoId.value !== 0
+    || ipPublicaPendiente.value
     || zonaId.value !== TODOS
     || tipo.value !== TODOS
     || tipoPlan.value !== TODOS
@@ -248,6 +260,12 @@ async function aplicarFiltros() {
     if (clienteId.value) {
         query.cliente = String(clienteId.value)
     }
+    if (puntoId.value) {
+        query.punto = String(puntoId.value)
+    }
+    if (ipPublicaPendiente.value) {
+        query.ip_publica = '1'
+    }
     if (zonaId.value !== TODOS) {
         query.zona = zonaId.value
     }
@@ -271,6 +289,8 @@ function limpiarFiltros() {
     planId.value = TODOS
     clienteId.value = 0
     clienteElegido.value = null
+    puntoId.value = 0
+    ipPublicaPendiente.value = false
     zonaId.value = TODOS
     tipo.value = TODOS
     tipoPlan.value = TODOS
@@ -282,7 +302,7 @@ watch(busqueda, () => {
     clearTimeout(temporizador)
     temporizador = setTimeout(aplicarFiltros, 300)
 })
-watch([estado, routerId, planId, clienteId, zonaId, tipo, tipoPlan, conDeuda], aplicarFiltros)
+watch([estado, routerId, planId, clienteId, puntoId, ipPublicaPendiente, zonaId, tipo, tipoPlan, conDeuda], aplicarFiltros)
 onBeforeUnmount(() => clearTimeout(temporizador))
 
 onMounted(async () => {
@@ -488,6 +508,42 @@ onMounted(async () => {
                     />
                     Seguridad: {{ seguridad.pausa.value }}; se muestra el último dato conocido.
                 </p>
+                <div
+                    v-if="puntoId"
+                    class="flex items-center gap-2 px-3 pb-2 text-sm text-muted sm:px-4"
+                    data-prueba="filtro-punto-acceso"
+                >
+                    <UIcon
+                        name="i-lucide-radio-tower"
+                        class="size-4"
+                    />
+                    Solo los servicios de un punto de acceso.
+                    <UButton
+                        label="Quitar"
+                        variant="link"
+                        size="sm"
+                        class="p-0"
+                        @click="puntoId = 0"
+                    />
+                </div>
+                <div
+                    v-if="ipPublicaPendiente"
+                    class="flex items-center gap-2 px-3 pb-2 text-sm text-muted sm:px-4"
+                    data-prueba="filtro-ip-publica-pendiente"
+                >
+                    <UIcon
+                        name="i-lucide-globe-lock"
+                        class="size-4 text-warning"
+                    />
+                    Solo los que conservan la IP pública de su router anterior («IP pública pendiente»).
+                    <UButton
+                        label="Quitar"
+                        variant="link"
+                        size="sm"
+                        class="p-0"
+                        @click="ipPublicaPendiente = false"
+                    />
+                </div>
                 <UContextMenu :items="menuFila.items.value">
                     <UTable
                         data-prueba="tabla-servicios"

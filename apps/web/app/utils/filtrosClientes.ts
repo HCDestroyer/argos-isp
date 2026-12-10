@@ -17,6 +17,11 @@ export interface EstadoFiltrosClientes {
     conPromesa: boolean
     /** NIT/CUI marcado inválido al migrar a la localización fiscal (A1). */
     nitInvalido: boolean
+    /**
+     * Grupos con el mismo DPI o NIT (respuesta 4 del PM a los tableros `Pend1203*`, 3 dic 2026):
+     * los deja una importación para unirlos a mano; la API solo lee, nunca une.
+     */
+    posiblesDuplicados: boolean
 }
 
 export const FILTROS_CLIENTES_VACIOS: Readonly<EstadoFiltrosClientes> = Object.freeze({
@@ -29,6 +34,7 @@ export const FILTROS_CLIENTES_VACIOS: Readonly<EstadoFiltrosClientes> = Object.f
     alDia: false,
     conPromesa: false,
     nitInvalido: false,
+    posiblesDuplicados: false,
 })
 
 /**
@@ -69,6 +75,7 @@ export function leerFiltrosClientes(query: LocationQuery): EstadoFiltrosClientes
         alDia: bandera(query.al_dia),
         conPromesa: bandera(query.promesa),
         nitInvalido: bandera(query.nit_invalido),
+        posiblesDuplicados: bandera(query.duplicados),
     }
 }
 
@@ -102,6 +109,9 @@ export function queryFiltrosClientes(filtros: EstadoFiltrosClientes): Record<str
     }
     if (filtros.nitInvalido) {
         query.nit_invalido = '1'
+    }
+    if (filtros.posiblesDuplicados) {
+        query.duplicados = '1'
     }
     return query
 }
@@ -140,12 +150,15 @@ export function filtrosApiClientes(filtros: EstadoFiltrosClientes): FiltrosClien
     if (filtros.nitInvalido) {
         resultado.nit_cui_invalido = true
     }
+    if (filtros.posiblesDuplicados) {
+        resultado.posibles_duplicados = true
+    }
     return resultado
 }
 
 /** Filtros del panel puestos (la búsqueda no cuenta: se ve en su propia caja). */
 export function contarFiltrosClientes(filtros: EstadoFiltrosClientes): number {
-    return [filtros.zonaId, filtros.estado, filtros.routerId, filtros.planId, filtros.conDeuda, filtros.alDia, filtros.conPromesa, filtros.nitInvalido]
+    return [filtros.zonaId, filtros.estado, filtros.routerId, filtros.planId, filtros.conDeuda, filtros.alDia, filtros.conPromesa, filtros.nitInvalido, filtros.posiblesDuplicados]
         .filter(valor => valor !== null && valor !== false)
         .length
 }

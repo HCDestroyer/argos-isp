@@ -99,6 +99,33 @@ export const CUENTA = {
     ],
 }
 
+/**
+ * Escenarios de cuenta (`crearEstado({ escenario })`, o `SMARTOLT_SIM_ESCENARIOS` por puerto):
+ * - `normal`: la cuenta de arriba.
+ * - `sin_presets`: token que no ve `get_authorization_presets` (lista vacía en cada OLT) y perfiles de
+ *   velocidad que solo se emparejan por velocidad igual (20M ↓ con 20M ↑).
+ * - `asimetrica`: suma el plan 50M ↓ · 10M ↑ (perfiles 15 y 16 y el preset 102 «Residencial 50M»).
+ */
+export const ESCENARIOS = {
+    normal: {},
+    sin_presets: {
+        presets: [],
+        perfiles: [
+            ...CUENTA.perfiles,
+            { id: 21, name: '20M', speed: '20480', direction: 'download', type: 'internet' },
+            { id: 22, name: '20M', speed: '20480', direction: 'upload', type: 'internet' },
+        ],
+    },
+    asimetrica: {
+        perfiles: [
+            ...CUENTA.perfiles,
+            { id: 15, name: '50M', speed: '51200', direction: 'download', type: 'internet' },
+            { id: 16, name: '10M-UP', speed: '10240', direction: 'upload', type: 'internet' },
+        ],
+        presets: [...CUENTA.presets, { id: 102, name: 'Residencial 50M', bajada: '50M', subida: '10M-UP' }],
+    },
+}
+
 const ok = (response, extra = {}) => ({ status: 200, cuerpo: { status: true, ...extra, response } })
 const error = (status, codigo, mensaje) => ({
     status,
@@ -157,9 +184,96 @@ export function onuSimulada(externo) {
     }
 }
 
+/**
+ * Alta de una ONU: `GET unconfigured_onus?sn=` (toda serie sin autorizar aparece en la OLT 1, puerto 1/1,
+ * salvo las que contienen «NOHAY»), `GET get_onus_details_by_sn/{sn}` y `POST authorize_onu` con el perfil
+ * de autorización (preset). Null si la ruta no es de este grupo.
+ */
+function responderAlta(ruta, consulta, metodo, form, estado, C) {
+    const porSerie = /^\/api\/onu\/get_onus_details_by_sn\/([^/]+)$/.exec(ruta)
+    if (metodo === 'GET' && porSerie) {
+        const sn = decodeURIComponent(porSerie[1]).toUpperCase()
+        const a = estado?.autorizadas?.get(sn)
+        return {
+            status: 200,
+            cuerpo: {
+                status: true,
+                onus: a
+                    ? [{ ...onuSimulada(a.externo), unique_external_id: a.externo, sn, olt_id: a.olt_id }]
+                    : [],
+            },
+        }
+    }
+    if (metodo === 'GET' && ruta === '/api/onu/unconfigured_onus') {
+        const sn = (consulta.get('sn') ?? '').toUpperCase()
+        const hay = sn && !sn.includes('NOHAY') && !estado?.autorizadas?.has(sn)
+        return ok(
+            hay
+                ? [
+                      {
+                          id: 0,
+                          pon_type: 'gpon',
+                          board: '1',
+                          port: '1',
+                          onu: '1',
+                          sn,
+                          onu_type_name: 'HG8546M',
+                          onu_type_id: '30',
+                          olt_id: '1',
+                          is_disabled: 0,
+                          external_id: null,
+                          actions: ['authorize'],
+                      },
+                  ]
+                : [],
+        )
+    }
+    if (metodo === 'POST' && ruta === '/api/onu/authorize_onu') {
+        const campo = (n) => form.get(n) ?? ''
+        for (const n of ['olt_id', 'pon_type', 'sn', 'board', 'port', 'authorization_preset_id', 'onu_external_id']) {
+            if (!campo(n)) return error(400, 'specify_field', `Invalid parameters: ${n}`)
+        }
+        // lo que el perfil de autorización ya fija no se repite
+        for (const n of ['vlan', 'download_speed', 'upload_speed', 'zone', 'onu_mode']) {
+            if (form.has(n)) {
+                return error(
+                    400,
+                    'authorization_preset_conflicting_parameter',
+                    `The authorization preset already sets ${n}`,
+                )
+            }
+        }
+        if (!C.olts.some((o) => o.id === campo('olt_id'))) return error(404, null, 'OLT not found')
+        if (!C.presets.some((p) => String(p.id) === campo('authorization_preset_id'))) {
+            return error(400, 'authorization_preset_not_found', 'Authorization preset not found')
+        }
+        const sn = campo('sn').toUpperCase()
+        if (estado?.autorizadas?.has(sn)) return error(400, 'onu_already_authorized', 'ONU already authorized')
+        estado?.autorizadas?.set(sn, {
+            externo: campo('onu_external_id'),
+            olt_id: campo('olt_id'),
+            board: campo('board'),
+            port: campo('port'),
+            preset: Number(campo('authorization_preset_id')),
+        })
+        return ok('ONU configuration saved')
+    }
+    return null
+}
+
 /** Estado de una cuenta: Wi-Fi de cada ONU y los cambios de la última hora. */
-export function crearEstado() {
-    return { wifi: new Map(), cambios: new Map(), resincronizadas: new Set(), borradas: new Set(), series: new Map() }
+export function crearEstado({ escenario = 'normal' } = {}) {
+    if (!ESCENARIOS[escenario]) throw new Error(`Escenario desconocido: ${escenario}`)
+    return {
+        wifi: new Map(),
+        cambios: new Map(),
+        resincronizadas: new Set(),
+        borradas: new Set(),
+        series: new Map(),
+        // ONU autorizadas por `authorize_onu` (serie → { externo, olt_id, board, port, preset })
+        autorizadas: new Map(),
+        cuenta: { ...CUENTA, ...ESCENARIOS[escenario] },
+    }
 }
 
 function wifiDe(estado, onu) {
@@ -478,36 +592,39 @@ export function responder(
             cuerpo: { status: false, error: 'Hourly API limit reached', retry_after: 600 },
         }
     }
+    const C = estado?.cuenta ?? CUENTA
+    const deAlta = responderAlta(ruta, consulta, metodo, form, estado, C)
+    if (deAlta) return deAlta
     const deOnu = responderOnu(ruta, consulta, metodo, form, estado)
     if (deOnu) return deOnu
     if (metodo !== 'GET') return { status: 405, cuerpo: { status: false, error: 'Solo lectura' } }
     const olt = (prefijo) =>
         ruta.startsWith(prefijo) ? decodeURIComponent(ruta.slice(prefijo.length)) : null
-    const existe = (id) => CUENTA.olts.some((o) => o.id === id)
+    const existe = (id) => C.olts.some((o) => o.id === id)
     if (ruta === '/api/system/get_olts') {
-        return ok(CUENTA.olts.map((o) => ({ ...o, subscription_expired: false })))
+        return ok(C.olts.map((o) => ({ ...o, subscription_expired: false })))
     }
-    if (ruta === '/api/system/get_zones') return ok(CUENTA.zonas)
-    if (ruta === '/api/system/get_onu_types') return ok(CUENTA.tiposOnu)
-    if (ruta === '/api/system/get_speed_profiles') return ok(CUENTA.perfiles)
+    if (ruta === '/api/system/get_zones') return ok(C.zonas)
+    if (ruta === '/api/system/get_onu_types') return ok(C.tiposOnu)
+    if (ruta === '/api/system/get_speed_profiles') return ok(C.perfiles)
     let id = olt('/api/system/get_olt_pon_ports_details/')
     if (id !== null) {
         if (!existe(id)) return { status: 404, cuerpo: { status: false, error: 'OLT not found' } }
         return ok(
-            CUENTA.puertos.map((p) => ({ ...p, pon_type: 'GPON', admin_status: 'Enabled', description: '' })),
+            C.puertos.map((p) => ({ ...p, pon_type: 'GPON', admin_status: 'Enabled', description: '' })),
         )
     }
     id = olt('/api/olt/get_vlans/')
     if (id !== null) {
         if (!existe(id)) return { status: 404, cuerpo: { status: false, error: 'OLT not found' } }
-        return ok(CUENTA.vlans.map((v) => ({ ...v, olt_id: id })))
+        return ok(C.vlans.map((v) => ({ ...v, olt_id: id })))
     }
     if (ruta === '/api/onu/get_authorization_presets') {
         id = consulta.get('olt_id') ?? ''
         if (!existe(id)) return { status: 404, cuerpo: { status: false, error: 'OLT not found' } }
         return ok(
             {
-                authorization_presets: CUENTA.presets.map((p) => ({
+                authorization_presets: C.presets.map((p) => ({
                     id: p.id,
                     name: p.name,
                     is_default: false,
@@ -553,11 +670,11 @@ function atender(estado, req, res) {
  * Levanta `cuentas` servidores en puertos seguidos desde `puerto` (0 = puertos libres al azar).
  * Devuelve las URL (una por cuenta) y `cerrar()`.
  */
-export async function iniciarSimulador({ puerto = 4610, cuentas = 8, host = '127.0.0.1' } = {}) {
+export async function iniciarSimulador({ puerto = 4610, cuentas = 8, host = '127.0.0.1', escenarios = [] } = {}) {
     const servidores = []
     const urls = []
     for (let i = 0; i < cuentas; i++) {
-        const estado = crearEstado()
+        const estado = crearEstado({ escenario: escenarios[i] || 'normal' })
         const s = createServer((req, res) => atender(estado, req, res))
         await new Promise((ok, mal) => {
             s.once('error', mal)
@@ -578,6 +695,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         puerto: Number(process.env.SMARTOLT_SIM_PUERTO ?? 4610),
         cuentas: Number(process.env.SMARTOLT_SIM_CUENTAS ?? 8),
         host: process.env.SMARTOLT_SIM_HOST ?? '127.0.0.1',
+        escenarios: (process.env.SMARTOLT_SIM_ESCENARIOS ?? '').split(',').map((e) => e.trim()),
     })
     console.log(`SmartOLT simulado: ${sim.urls.join(' ')}`)
     const salir = () => void sim.cerrar().then(() => process.exit(0))

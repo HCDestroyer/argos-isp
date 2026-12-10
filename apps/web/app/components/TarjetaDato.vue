@@ -73,6 +73,7 @@ const emit = defineEmits<{
                     v-if="detalle"
                     class="truncate text-xs text-muted"
                 >{{ detalle }}</span>
+                <slot name="accion" />
             </template>
         </div>
     </div>

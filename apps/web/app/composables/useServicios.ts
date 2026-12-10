@@ -12,6 +12,7 @@ export type SincronizacionServicio = Schema<'SincronizacionServicio'>
 export type DatosActivarInstalacion = paths['/api/v1/servicios/{id}/activar-instalacion']['post']['requestBody']['content']['application/json']
 /** Referencia de planta (caja, puerto, OLT, slot, PON, potencia), de solo lectura. */
 export type PlantaServicio = NonNullable<Servicio['planta']>
+export type ResumenIpPublicaPendiente = Schema<'ResumenIpPublicaPendiente'>
 export type FiltrosServicios = Omit<NonNullable<paths['/api/v1/servicios']['get']['parameters']['query']>, 'cursor'>
 
 /** Tamaño de página de la lista de servicios. */
@@ -163,5 +164,14 @@ export function useServicios() {
         }))
     }
 
-    return { eliminable, eliminar, listar, ver, crear, editar, credenciales, ejecutar, asignaciones, cambiarEmpresa, configuracionEfectiva, codigoCorte, activarInstalacion, sincronizarRouter }
+    /**
+     * `GET /servicios/ip-publica-pendiente/resumen` (`servicios.ver`, `contratos/antenas.md` §4):
+     * cuántos servicios conservan la IP pública de su router anterior. La lista es
+     * `GET /servicios?ip_publica_pendiente=true`.
+     */
+    function resumenIpPublicaPendiente(routerId?: number): Promise<Resultado<ResumenIpPublicaPendiente>> {
+        return resolver(api.GET('/api/v1/servicios/ip-publica-pendiente/resumen', { params: { query: routerId ? { router_id: routerId } : {} } }))
+    }
+
+    return { resumenIpPublicaPendiente, eliminable, eliminar, listar, ver, crear, editar, credenciales, ejecutar, asignaciones, cambiarEmpresa, configuracionEfectiva, codigoCorte, activarInstalacion, sincronizarRouter }
 }
