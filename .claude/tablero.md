@@ -29,7 +29,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Respaldos y migración (R → E → X) | 25 % | R2–R5 (#398), E1–E4, X |
 | Mapa de IPs (fase 2, punto 2) | 80 % | Corregir CI de #397 |
 | Regla del tablero en CLAUDE.md §12 | 100 % | #400 en main |
-| Versión 1.34.0 | 90 % | #399 con CI corriendo; #397 y #398 quedan para la siguiente |
+| Versión 1.34.0 | 100 % | Publicada (10 dic); #397 y #398 quedan para la siguiente |
 
 ## En curso
 
@@ -42,7 +42,6 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Notas |
 | --- | --- |
-| Versión 1.34.0 (#399) | CI corriendo; se publica al quedar en verde |
 | Respaldo bajo demanda desde el panel (E1–E4) | `contratos/respaldos-y-migracion.md`, después de R |
 | Exportación portable (X) | Después de E |
 | Lectura de señal de antenas | Preparado, sin fuente; espera que el PM diga las marcas |
@@ -65,5 +64,5 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | 1.32.0 (4 dic) | Antenas y puertos PON, importar desde el panel, perfiles y modelos de ONU, datos de demostración, adoptar VLAN, clave PPPoE importada |
 | 1.33.0 (8 dic) | Tarjeta Equipo (acciones, señal y límites por empresa y tecnología, claves de equipos del cliente, Iris 0.16.0), historial de movimientos, IP pública pendiente, posibles duplicados, clave de la antena de la torre, workers en producción |
 | 1.33.1–1.33.2 (9 dic) | Planes de SmartOLT desde perfiles de velocidad, panel lateral colgado, cuentas sin presets |
-| main, para 1.34.0 (9 dic) | Prueba del menú del panel (#402); archivo de estado y revisión de `AAA_PPP_KEY` al restaurar (#395); regla del tablero en CLAUDE.md (#400); e2e de SmartOLT con el simulador (#396); pantallas de antenas, importar, tarjeta Equipo y límites de señal (#401) |
+| 1.34.0 (10 dic) | Prueba del menú del panel (#402); archivo de estado y revisión de `AAA_PPP_KEY` al restaurar (#395); regla del tablero en CLAUDE.md (#400); e2e de SmartOLT con el simulador (#396); pantallas de antenas, importar, tarjeta Equipo y límites de señal (#401) |
 | main (9 dic) | Emparejar perfiles de SmartOLT con planes asimétricos (#394) |
