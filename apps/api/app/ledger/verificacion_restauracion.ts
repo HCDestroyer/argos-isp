@@ -117,13 +117,15 @@ export async function verificarConsistenciaLibro(
     for (const empresaId of empresas) {
         await correr('libro_cuadrado', 'Σ Debe = Σ Haber de la empresa', empresaId, async () => {
             const [f] = await filas<{ debe: string; haber: string }>(
-                `SELECT coalesce(sum(m.debe), 0)::text AS debe, coalesce(sum(m.haber), 0)::text AS haber
+                `SELECT coalesce(sum(m.debe), 0)::numeric(16, 2)::text AS debe,
+                        coalesce(sum(m.haber), 0)::numeric(16, 2)::text AS haber
                    FROM ledger.movimientos m JOIN ledger.asientos a ON a.id = m.asiento_id
                   WHERE a.empresa_id = ?`,
                 [empresaId],
             )
-            const debe = Number(f?.debe ?? 0).toFixed(2)
-            const haber = Number(f?.haber ?? 0).toFixed(2)
+            // Sumas redondeadas a 2 decimales en Postgres: se comparan como texto, sin number de JS.
+            const debe = f?.debe ?? '0.00'
+            const haber = f?.haber ?? '0.00'
             return {
                 resultado: debe === haber ? 'ok' : 'anomalia',
                 esperado: `Debe ${debe}`,

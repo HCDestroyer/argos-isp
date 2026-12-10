@@ -818,6 +818,7 @@ dir_config_respaldos() {
 meta_resumen() {
     local meta="${1%.age}.meta"
     if [ -f "$meta" ] && command -v node > /dev/null; then
+        # shellcheck disable=SC2016 # es JavaScript: los ${} son de la plantilla de JS, no de bash
         node -e '
             const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
             console.log(`v${m.version} · ${m.fecha.slice(0, 16)}Z · ${m.filas_total} filas`)' "$meta" 2> /dev/null || echo "sin .meta legible"
@@ -1163,7 +1164,9 @@ cmd_restaurar() {
             local n
             read -r -p "Número del respaldo a restaurar [1]: " n < /dev/tty
             n="${n:-1}"
-            [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ] && [ "$n" -le "${#lista[@]}" ] && [ "$n" -le 15 ] || morir "número no válido"
+            if ! [[ "$n" =~ ^[0-9]+$ ]] || [ "$n" -lt 1 ] || [ "$n" -gt "${#lista[@]}" ] || [ "$n" -gt 15 ]; then
+                morir "número no válido"
+            fi
             archivo="${lista[$((n - 1))]}"
         else
             archivo="${lista[0]}"
