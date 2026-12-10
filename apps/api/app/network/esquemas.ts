@@ -489,6 +489,41 @@ const AvisoDireccionamiento = objeto({
     mensaje: texto,
 })
 
+export const CeldaMapaIpv4 = definirEsquema(
+    'CeldaMapaIpv4',
+    objeto({
+        ip: texto,
+        estado: enumerado(['libre', 'asignada', 'reservada', 'gateway']),
+        restringida: {
+            ...booleano,
+            description: 'Asignada a un servicio de otra empresa: se ve ocupada, sin sus datos',
+        },
+        servicio_id: nulable(id),
+        cliente_id: nulable(id),
+        cliente_nombre: nulable(texto),
+        user_ppp: nulable(texto),
+        plan_nombre: nulable(texto),
+        tipo_conexion: nulable(texto),
+        servicio_estado: nulable(texto),
+        desde: { ...nulable(instante), description: 'Desde cuándo la tiene asignada' },
+    }),
+)
+
+export const PrefijoMapaIpv6 = definirEsquema(
+    'PrefijoMapaIpv6',
+    objeto({
+        prefijo: texto,
+        tipo: enumerado(['enlace', 'delegacion']),
+        restringida: booleano,
+        servicio_id: nulable(id),
+        cliente_id: nulable(id),
+        cliente_nombre: nulable(texto),
+        user_ppp: nulable(texto),
+        servicio_estado: nulable(texto),
+        desde: instante,
+    }),
+)
+
 export const DireccionamientoRouter = definirEsquema(
     'DireccionamientoRouter',
     objeto({

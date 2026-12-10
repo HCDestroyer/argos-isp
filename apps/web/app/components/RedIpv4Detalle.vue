@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
  * Detalle de una red IPv4 (tablero RedIps, panel derecho): asignadas, libres y reservadas, gateway
- * (con «derivado» si sale de la primera IP), rango que se entrega y DNS. El mapa IP por IP del
- * tablero no se dibuja: la API todavía no dice qué dirección tiene cada quien (pedido en
- * `.claude/integration/a4.md`); para una IP concreta está «¿De quién es?».
+ * (con «derivado» si sale de la primera IP), rango que se entrega y DNS, y el mapa IP por IP
+ * (`RedIpv4Mapa`, `GET /redes-ipv4/:id/mapa`). Para una IP concreta, de cualquier red, está
+ * «¿De quién es?».
  */
 defineProps<{
     red: RedIpv4
@@ -45,10 +45,9 @@ const { puede } = usePermisos()
             :porcentaje="red.ocupacion.porcentaje"
             :detalle="`${formatearEntero(red.ocupacion.total)} en total`"
         />
-        <SeccionSinApi
-            titulo="Mapa de la red"
-            descripcion="El mapa IP por IP todavía no lo da la API. Para saber quién tiene una IP, usa «¿De quién es?» arriba."
-            icono="i-lucide-grid-3x3"
+        <RedIpv4Mapa
+            v-if="puede('redes.ver')"
+            :red="red"
         />
         <dl>
             <RedFila

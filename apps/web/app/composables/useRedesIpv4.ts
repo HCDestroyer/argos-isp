@@ -3,6 +3,15 @@ import type { Schema, paths } from '@argosisp/contracts'
 export type CambiosRedIpv4 = paths['/api/v1/redes-ipv4/{id}']['put']['requestBody']['content']['application/json']
 export type DatosMigrarRed = paths['/api/v1/redes-ipv4/{id}/migrar']['post']['requestBody']['content']['application/json']
 export type MigracionPools = Schema<'MigracionPools'>
+export type CeldaMapaIpv4 = Schema<'CeldaMapaIpv4'>
+export type EstadoMapaIpv4 = NonNullable<paths['/api/v1/redes-ipv4/{id}/mapa']['get']['parameters']['query']>['estado']
+export interface ConsultaMapaIpv4 {
+    desde?: string
+    limit?: number
+    cursor?: string
+    estado?: EstadoMapaIpv4
+    q?: string
+}
 
 /** Una red IPv4 del router (`contratos/pools.md`): detalle, edición con `version` y migración. */
 export function useRedesIpv4() {
@@ -22,5 +31,13 @@ export function useRedesIpv4() {
         return resolver(api.POST('/api/v1/redes-ipv4/{id}/migrar', { params: { path: { id } }, body: datos }))
     }
 
-    return { ver, editar, migrar }
+    /**
+     * `GET /redes-ipv4/:id/mapa` (`redes.ver`): una página del mapa IP por IP (`{ data, nextCursor }`);
+     * `desde` salta a una dirección y `estado` / `q` filtran. Sin caché: refleja lo de ahora.
+     */
+    function mapa(id: number, consulta: ConsultaMapaIpv4 = {}): Promise<Resultado<{ data: CeldaMapaIpv4[], nextCursor: string | null }>> {
+        return resolver(api.GET('/api/v1/redes-ipv4/{id}/mapa', { params: { path: { id }, query: consulta } }))
+    }
+
+    return { ver, editar, migrar, mapa }
 }

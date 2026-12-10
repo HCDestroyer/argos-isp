@@ -319,6 +319,68 @@ function tamano(valor: unknown, porDefecto: Pool['tamano_entrega']): Pool['taman
     return valor === 64 || valor === 56 || valor === 48 ? valor : porDefecto
 }
 
+type CeldaMapa = Schema<'CeldaMapaIpv4'>
+
+const textoIpv4 = (n: number): string => [24, 16, 8, 0].map(bits => Math.floor(n / 2 ** bits) % 256).join('.')
+
+/**
+ * `GET /redes-ipv4/:id/mapa`: una fila por dirección utilizable, con las mismas definiciones que la
+ * API (asignada > gateway > libre dentro del rango > reservada) y el cursor por desplazamiento.
+ */
+function mapaRed(red: RedIpv4, solicitud: SolicitudFixture): RespuestaFixture {
+    const r = redV4(red.cidr)
+    const primero = r.largo >= 31 ? r.inicio : r.inicio + 1
+    const ultimo = r.largo >= 31 ? r.fin : r.fin - 1
+    const gateway = numeroIpv4(gatewayEfectivo(red))
+    const rangoInicio = red.rango_inicio ? numeroIpv4(red.rango_inicio) : primero
+    const rangoFin = red.rango_fin ? numeroIpv4(red.rango_fin) : ultimo
+    const porIp = new Map(serviciosDeRed(red).map(s => [numeroIpv4(s.ipv4 ?? ''), s]))
+    const limite = Math.min(Math.max(Number(solicitud.query.get('limit')) || 256, 1), 1024)
+    const cursor = solicitud.query.get('cursor')
+    const desdeIp = solicitud.query.get('desde')
+    let desde = Math.max(primero, desdeIp && IPV4.test(desdeIp) ? numeroIpv4(desdeIp) : primero)
+    if (cursor) {
+        const anterior = Number(atob(cursor))
+        if (!Number.isFinite(anterior)) {
+            return datosInvalidos([{ field: 'cursor', message: 'Cursor inválido', rule: 'cursor' }])
+        }
+        desde = Math.max(primero, r.inicio + anterior + 1)
+    }
+    const estado = solicitud.query.get('estado')
+    const texto = (solicitud.query.get('q') ?? '').trim().toLowerCase()
+    const filas: Array<{ desplazamiento: number, celda: CeldaMapa }> = []
+    for (let ip = desde; ip <= ultimo && filas.length <= limite; ip++) {
+        const servicio = porIp.get(ip)
+        const base: CeldaMapa['estado'] = servicio ? 'asignada' : ip === gateway ? 'gateway' : ip >= rangoInicio && ip <= rangoFin ? 'libre' : 'reservada'
+        const celda: CeldaMapa = {
+            ip: textoIpv4(ip),
+            estado: base,
+            restringida: false,
+            servicio_id: servicio?.id ?? null,
+            cliente_id: servicio?.cliente_id ?? null,
+            cliente_nombre: servicio?.cliente_nombre ?? null,
+            user_ppp: servicio?.user_ppp ?? null,
+            plan_nombre: servicio?.plan_nombre ?? null,
+            tipo_conexion: servicio?.tipo_conexion ?? null,
+            servicio_estado: servicio?.estado ?? null,
+            desde: servicio ? servicio.created_at : null,
+        }
+        const coincideEstado = !estado || (estado === 'suspendido' ? base === 'asignada' && celda.servicio_estado === 'suspendido' : base === estado)
+        const coincideTexto = !texto || [celda.ip, celda.user_ppp, celda.cliente_nombre, celda.plan_nombre].some(v => v?.toLowerCase().includes(texto))
+        if (coincideEstado && coincideTexto) {
+            filas.push({ desplazamiento: ip - r.inicio, celda })
+        }
+    }
+    const pagina = filas.slice(0, limite)
+    return {
+        status: 200,
+        cuerpo: {
+            data: pagina.map(f => f.celda),
+            nextCursor: filas.length > limite ? btoa(String(pagina[pagina.length - 1]!.desplazamiento)) : null,
+        },
+    }
+}
+
 export const rutasPools: RutasFixture = {
     'GET /api/v1/routers/:id/direccionamiento': conPermiso('routers.ver', (solicitud) => {
         const id = idDe(solicitud)
@@ -328,6 +390,11 @@ export const rutasPools: RutasFixture = {
     'GET /api/v1/redes-ipv4/:id': conPermiso('redes.ver', (solicitud) => {
         const red = bd.redesIpv4.find(r => r.id === idDe(solicitud))
         return red ? { status: 200, cuerpo: vistaRed(red) } : noEncontrado('la red IPv4')
+    }),
+
+    'GET /api/v1/redes-ipv4/:id/mapa': conPermiso('redes.ver', (solicitud) => {
+        const red = bd.redesIpv4.find(r => r.id === idDe(solicitud))
+        return red ? mapaRed(red, solicitud) : noEncontrado('la red IPv4')
     }),
 
     'PUT /api/v1/redes-ipv4/:id': conPermiso('redes.editar', (solicitud) => {

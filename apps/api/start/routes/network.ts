@@ -38,6 +38,8 @@ import {
     GrupoRoutersDuplicados,
     UnionRouters,
     DireccionamientoRouter,
+    CeldaMapaIpv4,
+    PrefijoMapaIpv6,
     MigracionPools,
     VistaPreviaBloqueIpv6,
     VistaPreviaPoolIpv6,
@@ -55,6 +57,7 @@ import MigrarRedIpv4 from '#network/actions/migrar_red_ipv4'
 import MigrarBloqueIpv6 from '#network/actions/migrar_bloque_ipv6'
 import { listarBloques, listarPools, verBloque, verPool } from '#network/consultas/ipv6'
 import { verRedIpv4 } from '#network/consultas/routers'
+import { mapaPoolIpv6, mapaRedIpv4 } from '#network/consultas/mapa_ips'
 import {
     direccionamientoRouter,
     vistaPreviaBloqueIpv6,
@@ -513,6 +516,28 @@ const routers: Ruta[] = [
         },
     }),
     definirRuta({
+        metodo: 'get',
+        ruta: '/redes-ipv4/:id/mapa',
+        operacion: 'redesIpv4Mapa',
+        resumen: 'Mapa IP por IP de la red IPv4',
+        descripcion:
+            'Una fila por dirección utilizable (sin red ni broadcast), en orden: `libre`, `asignada`, ' +
+            '`reservada` (fuera del rango que se entrega) o `gateway`, con el servicio, el cliente, el ' +
+            'usuario PPPoE y desde cuándo la tiene. Paginada por cursor (`?cursor=&limit=`, hasta 1024; ' +
+            '`desde` salta a una IP). Filtros `estado` (también `suspendido`) y `q`. Las cuentas cuadran ' +
+            'con `ocupacion` de la red. Una IP de un servicio de otra empresa sale `restringida`, sin sus datos. ' +
+            'Lectura sin caché y sin fila de auditoría.',
+        etiqueta: 'ipam',
+        permiso: 'redes.ver',
+        query: v.mapaRedIpv4Validator,
+        respuesta: { status: 200, descripcion: 'Página del mapa', esquema: pagina(CeldaMapaIpv4) },
+        handler: async (ctx, { params, query }) => {
+            const red = await verRedIpv4(Number(params.id))
+            exigirAlcance(ctx.alcance, { router: [red.router_id] })
+            return mapaRedIpv4(red.id, query, empresasDeLaLista(ctx.empresa, query.empresas))
+        },
+    }),
+    definirRuta({
         metodo: 'put',
         ruta: '/redes-ipv4/:id',
         operacion: 'redesIpv4Editar',
@@ -668,6 +693,25 @@ const routers: Ruta[] = [
             const pool = await verPool(Number(params.id))
             exigirAlcance(ctx.alcance, { router: [pool.router_id] })
             return pool
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/ipv6-pools/:id/mapa',
+        operacion: 'ipv6PoolsMapa',
+        resumen: 'Prefijos IPv6 asignados del pool',
+        descripcion:
+            'Los prefijos vigentes dentro del pool con su servicio y cliente, por orden de asignación; ' +
+            'paginada por cursor. Los libres no se listan (van contados en `ocupacion`). Lectura sin ' +
+            'caché y sin fila de auditoría.',
+        etiqueta: 'ipam',
+        permiso: 'ipv6.ver',
+        query: v.mapaPoolIpv6Validator,
+        respuesta: { status: 200, descripcion: 'Página de prefijos', esquema: pagina(PrefijoMapaIpv6) },
+        handler: async (ctx, { params, query }) => {
+            const pool = await verPool(Number(params.id))
+            exigirAlcance(ctx.alcance, { router: [pool.router_id] })
+            return mapaPoolIpv6(pool.id, query, empresasDeLaLista(ctx.empresa, query.empresas))
         },
     }),
     definirRuta({
