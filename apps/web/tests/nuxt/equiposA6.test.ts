@@ -10,7 +10,7 @@ import { meAdmin } from '~~/fixtures/auth/sesiones'
 import { usuariosPorToken } from '~~/fixtures/comun'
 import PaginaIntegraciones from '~/pages/configuracion/integraciones/index.vue'
 import PaginaInstancia from '~/pages/configuracion/integraciones/smartolt/[id]/index.vue'
-import ServicioEquipoGestion from '~/components/ServicioEquipoGestion.vue'
+import ServicioEquipoTarjeta from '~/components/ServicioEquipoTarjeta.vue'
 import { esperar } from '../ayudas/esperar'
 
 /**
@@ -144,9 +144,15 @@ describe('A6 · Integraciones › SmartOLT y ACS', () => {
     })
 })
 
-describe('A6 · ficha del servicio › Equipo', () => {
-    function montarEquipo(servicioId: number) {
-        return montar(defineComponent({ render: () => h(ServicioEquipoGestion, { servicioId }) }), `/servicios/${servicioId}?pestana=equipo`)
+describe('A6 · ficha del servicio › Equipo › Configuración (tablero Pend1203EquipoGestion)', () => {
+    /** La tarjeta Equipo con la pestaña Configuración abierta: la gestión que antes iba suelta debajo. */
+    async function montarEquipo(servicioId: number) {
+        await montar(defineComponent({ render: () => h(ServicioEquipoTarjeta, { servicioId, codigo: 'S-000001', cliente: 'Cliente', estadoServicio: 'activo', equipos: [] }) }), `/servicios/${servicioId}?pestana=equipo`)
+        await esperar(() => expect(enBody('equipo-pestanas')).not.toBeNull())
+        const configuracion = [...document.querySelectorAll('[data-prueba="equipo-pestanas"] [role="tab"]')].find(t => t.textContent?.includes('Configuración'))
+        ;(configuracion as HTMLElement | undefined)?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+        ;(configuracion as HTMLElement | undefined)?.click()
+        await flushPromises()
     }
 
     it('sin OLT ligada y dos cuentas operativas: se busca la serie en las dos; sin ACS, su aviso', async () => {
@@ -163,9 +169,9 @@ describe('A6 · ficha del servicio › Equipo', () => {
         bd.operacionPm.smartolt = bd.operacionPm.smartolt.filter(i => i.id === 1)
         bd.operacionPm.acs[bd.servicios[0]!.empresa_id] = { empresa_id: bd.servicios[0]!.empresa_id, activo: true, operativo: true, url: 'https://acs.miisp.gt:7557', usuario: 'argos', clave: '***', ca: false, probado_en: null, prueba_ok: true, prueba_error: null, prueba_latencia_ms: 180, probado_por: null, pppoe_por_acs: true, version: 1 }
         await montarEquipo(bd.servicios[0]!.id)
-        await esperar(() => expect(enBody('equipo-estado-onu')?.textContent).toContain('En línea'))
-        expect(enBody('equipo-smartolt')?.textContent).toContain('Zona norte')
-        expect(enBody('equipo-acs')?.textContent).toContain('CASA_MENDEZ')
+        await esperar(() => expect(enBody('equipo-estado')?.textContent).toContain('En línea'))
+        await esperar(() => expect(enBody('equipo-smartolt')?.textContent).toContain('Zona norte'))
+        expect(enBody('equipo-acs')?.textContent).toContain('Encendido')
         expect(enBody('equipo-aprovisionar')?.textContent).toContain('Por el ACS')
     })
 })

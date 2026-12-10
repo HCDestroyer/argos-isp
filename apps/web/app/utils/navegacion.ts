@@ -96,7 +96,7 @@ export const GRUPOS_PANEL: GrupoSecciones[] = [
             { id: 'routers', etiqueta: 'Routers', descripcion: 'Routers MikroTik: estado, conexión, velocidad, redes y comandos.', icono: 'i-lucide-router', ruta: '/routers', permiso: 'routers.ver' },
             { id: 'planes', etiqueta: 'Planes', descripcion: 'Velocidades, precios y en qué routers se ofrece cada plan.', icono: 'i-lucide-gauge', ruta: '/planes', permiso: 'planes.ver' },
             { id: 'ips', etiqueta: 'Direcciones IP', descripcion: 'Todas las redes de todos los routers y de quién es cada IP.', icono: 'i-lucide-network', ruta: '/red/ips', permiso: 'redes.ver' },
-            { id: 'red-acceso', etiqueta: 'Red de acceso', descripcion: 'Por dónde llega cada cliente: OLT, puerto PON, VLAN, servidor PPPoE y red.', icono: 'i-lucide-cable', ruta: '/red/acceso', permiso: 'red_acceso.ver' },
+            { id: 'red-acceso', etiqueta: 'Red de acceso', descripcion: 'Por dónde llega cada cliente: puertos PON y antenas, con su router, su rango y sus servicios.', icono: 'i-lucide-cable', ruta: '/red/acceso', permiso: 'red_acceso.ver' },
             { id: 'conectados', etiqueta: 'Conectados ahora', descripcion: 'Quién está navegando, desde cuándo y por cuál router.', icono: 'i-lucide-wifi', ruta: '/red/conectados', permiso: 'sesiones.ver' },
         ],
         // Decisión 29 del PM: el menú Red son esas cinco; lo demás va aparte, en «Más de red».

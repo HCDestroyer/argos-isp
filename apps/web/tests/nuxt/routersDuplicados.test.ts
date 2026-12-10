@@ -139,7 +139,7 @@ describe('routers duplicados y unión', () => {
         expect(unido.ok && unido.data.simulado).toBe(false)
         expect(bd.routers.find(r => r.id === 4)).toMatchObject({ activo: false, unido_a_id: 1 })
         expect(bd.redesIpv4.find(r => r.id === 5)?.router_id).toBe(1)
-        expect(bd.planesPorRouter[1]).toEqual([1, 2, 3, 4])
+        expect(bd.planesPorRouter[1]).toEqual([1, 2, 3, 5, 4])
         expect(bd.acciones.at(-1)).toMatchObject({ accion: 'routers.unir' })
         const otra = await api.unir(1, { version: 1, absorber_id: 4 })
         expect(!otra.ok && otra.problema.type).toBe('urn:argosisp:problema:router_unido')

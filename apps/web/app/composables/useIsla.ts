@@ -89,6 +89,10 @@ export interface ProcesoIsla {
     resultado: string | null
     ver: { etiqueta: string, to: string } | null
     reintentar: (() => void) | null
+    /** Unidad del avance: «37 de 120 clientes». */
+    unidad?: string
+    /** «Ver» mientras corre (el detalle del proceso, por ejemplo el movimiento de una antena). */
+    verEnCurso?: { etiqueta: string, to: string } | null
 }
 
 interface EstadoIsla {
@@ -109,6 +113,8 @@ const estado = reactive<EstadoIsla>({
 
 let temporizadorAviso: ReturnType<typeof setTimeout> | null = null
 let temporizadorProceso: ReturnType<typeof setTimeout> | null = null
+/** Sube con cada proceso nuevo: un seguimiento viejo deja de leer cuando ya no es el actual. */
+let generacionProceso = 0
 
 /** «Guardado» (con «Deshacer» 4 s) o un error corto; luego se va. */
 function avisar(aviso: Omit<AvisoIsla, 'hasta'>, ms: number): void {
@@ -332,6 +338,7 @@ export function iniciarProcesoIsla<T>(opciones: OpcionesProceso<T>): void {
     if (temporizadorProceso) {
         clearTimeout(temporizadorProceso)
     }
+    generacionProceso++
     estado.proceso = { texto: opciones.texto, hechos: null, total: null, estado: 'corriendo', resultado: null, ver: null, reintentar: null }
     void opciones.tarea().then((resultado) => {
         if (resultado.ok) {
@@ -349,6 +356,72 @@ export function iniciarProcesoIsla<T>(opciones: OpcionesProceso<T>): void {
             reintentar: () => iniciarProcesoIsla(opciones),
         }
     })
+}
+
+export interface AvanceProceso {
+    hechos: number
+    total: number
+    terminado: boolean
+}
+
+export interface OpcionesSeguimientoIsla<T> {
+    /** «Moviendo Sector Norte 5G a MK Sur ·». */
+    texto: string
+    /** «clientes»: «37 de 120 clientes». */
+    unidad?: string
+    /** Lee el avance en el servidor (el proceso corre allá: sigue aunque se cierre el navegador). */
+    leer: () => Promise<Resultado<T>>
+    avance: (datos: T) => AvanceProceso
+    /** Al terminar: «Listo · 119 de 120 movidos». */
+    resultado: (datos: T) => string
+    ver?: { etiqueta: string, to: string }
+    intervaloMs?: number
+    alTerminar?: (datos: T) => void
+}
+
+/**
+ * Proceso largo que corre en el servidor (un job): la isla lee su avance cada `intervaloMs` y lo
+ * pinta («37 de 120 clientes») hasta que termina, en cualquier pantalla. Si la lectura falla, la isla
+ * dice que no se pudo leer el avance, con «Reintentar» (el job sigue en el servidor).
+ */
+export function seguirProcesoIsla<T>(opciones: OpcionesSeguimientoIsla<T>): void {
+    if (temporizadorProceso) {
+        clearTimeout(temporizadorProceso)
+    }
+    const generacion = ++generacionProceso
+    const ver = opciones.ver ?? null
+    estado.proceso = { texto: opciones.texto, unidad: opciones.unidad, hechos: null, total: null, estado: 'corriendo', resultado: null, ver: null, verEnCurso: ver, reintentar: null }
+    const leer = async () => {
+        if (generacion !== generacionProceso) {
+            return
+        }
+        const resultado = await opciones.leer()
+        if (generacion !== generacionProceso || !estado.proceso) {
+            return
+        }
+        if (!resultado.ok) {
+            estado.proceso = {
+                ...estado.proceso,
+                estado: 'error',
+                resultado: `No se pudo leer el avance: ${resultado.problema.detail ?? resultado.problema.title}`,
+                ver,
+                reintentar: () => seguirProcesoIsla(opciones),
+            }
+            return
+        }
+        const avance = opciones.avance(resultado.data)
+        if (avance.terminado) {
+            estado.proceso = { ...estado.proceso, hechos: avance.hechos, total: avance.total, estado: 'listo', resultado: opciones.resultado(resultado.data), ver }
+            opciones.alTerminar?.(resultado.data)
+            temporizadorProceso = setTimeout(() => {
+                estado.proceso = null
+            }, 10_000)
+            return
+        }
+        estado.proceso = { ...estado.proceso, hechos: avance.hechos, total: avance.total }
+        temporizadorProceso = setTimeout(() => void leer(), opciones.intervaloMs ?? 3000)
+    }
+    void leer()
 }
 
 /** Cierra el aviso del proceso terminado (o con error). */

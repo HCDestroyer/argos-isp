@@ -179,6 +179,10 @@ test('«Ajustes» es una sola entrada abajo: no despliega nada y abre su página
         await page.setViewportSize({ width: 1280, height: 720 })
     }
     const lateral = page.locator('#dashboard-sidebar-principal')
+    if (!isMobile) {
+        // Esperar a que el menú esté dibujado (compacto o expandido) antes de decidir: `isVisible()` no espera.
+        await expect(lateral.locator('[data-prueba="menu-rail"], [data-prueba="menu-principal"]').first()).toBeVisible()
+    }
     if (isMobile) {
         await botonMasIsla(page).click()
     }

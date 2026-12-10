@@ -717,6 +717,7 @@ export const rutasServicios: RutasFixture = {
         const cliente = numeroQuery(solicitud, 'cliente_id')
         const router = numeroQuery(solicitud, 'router_id')
         const plan = numeroQuery(solicitud, 'plan_id')
+        const punto = numeroQuery(solicitud, 'punto_acceso_id')
         const estado = solicitud.query.get('estado')
         const zona = numeroQuery(solicitud, 'zona_id')
         const deuda = solicitud.query.get('con_deuda_vencida')
@@ -735,6 +736,8 @@ export const rutasServicios: RutasFixture = {
             .filter(s => cliente === undefined || s.cliente_id === cliente)
             .filter(s => router === undefined || s.router_id === router)
             .filter(s => plan === undefined || s.plan_id === plan)
+            .filter(s => punto === undefined || (bd.puntosAcceso.servicios[punto] ?? []).includes(s.id))
+            .filter(s => solicitud.query.get('ip_publica_pendiente') !== 'true' || Boolean(s.ip_publica_pendiente_desde))
             .filter(s => !estado || s.estado === estado)
             .filter((s) => {
                 if (!q) {

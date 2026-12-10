@@ -58,13 +58,17 @@ export function precioMensualServicio(costoOverride: string | null, planId: numb
 }
 
 /** `S-000412`: el código del servicio que arma la API desde el id. */
+/** El servicio inalámbrico de ejemplo (plan «Inalámbrico 20 Mbps»). */
+export const SERVICIO_INALAMBRICO = 7
+
 export function codigoServicio(id: number): string {
     return `S-${String(id).padStart(6, '0')}`
 }
 
 function crearServicio(id: number, cliente: Schema<'Cliente'>, sucursal: boolean): Servicio {
     const router = cliente.zona_id === 3 ? 2 : 1
-    const plan = cliente.tipo === 'empresa' ? (router === 1 ? 3 : 4) : ((cliente.id % 2) + 1)
+    // El servicio 7 es el inalámbrico de ejemplo (antena y router del cliente; `fixtures/equiposTr069`).
+    const plan = id === SERVICIO_INALAMBRICO ? 5 : cliente.tipo === 'empresa' ? (router === 1 ? 3 : 4) : ((cliente.id % 2) + 1)
     const estado = sucursal ? 'activo' : (estados[cliente.id] ?? 'activo')
     const instalado = new Date(Date.UTC(2026, 8, 2 + (cliente.id % 27), 18))
     const v6 = router === 1 && plan !== 4

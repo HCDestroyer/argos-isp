@@ -197,6 +197,23 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'ReglaLealtadModal.vue': { permisos: ['lealtad.configurar'], desde: ['pages/lealtad/index.vue'] },
     'CajaCierreModal.vue': { permisos: ['cajas.cerrar'], desde: ['pages/caja/index.vue'] },
     'CajaNuevaSlideover.vue': { permisos: ['cajas.crear'], desde: ['pages/caja/efectivo.vue'] },
+    // Antenas y puntos de acceso (tableros Pend1203*, PM 3 dic 2026): la lista monta cada panel solo con el permiso de su acción.
+    'AntenaSlideover.vue': { permisos: ['antenas.crear', 'antenas.editar'], desde: ['pages/red/acceso/index.vue'] },
+    'PuntoMoverSlideover.vue': { permisos: ['puntos_acceso.mover_router', 'red_acceso.ver'], desde: ['pages/red/acceso/index.vue'] },
+    // Tarjeta «Equipo» (tableros Pend1203Equipo*): la pestaña Equipo solo con `servicios.ver_equipo`; cada ventana con el
+    // permiso de su acción. Los equipos conectados leen con el mismo `servicios.ver_equipo` de la tarjeta.
+    'ServicioEquipoTarjeta.vue': { permisos: ['servicios.ver_equipo'], desde: ['pages/servicios/[id]/index.vue'] },
+    'EquipoWifiModal.vue': { permisos: ['servicios.cambiar_wifi_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'] },
+    'EquipoClaveWebModal.vue': { permisos: ['servicios.cambiar_clave_onu'], desde: ['components/ServicioEquipoTarjeta.vue'] },
+    // Gestión integrada (Pend1203EquipoGestion): la pestaña Configuración lee con el `servicios.ver_equipo` de la tarjeta.
+    'ServicioEquipoConfiguracion.vue': { permisos: ['servicios.ver_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'], exentos: { 'components/ServicioEquipoTarjeta.vue': ['servicios.ver_equipo'] } },
+    'EquipoReaprovisionarModal.vue': { permisos: ['servicios.reaprovisionar_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'] },
+    'EquipoAprovisionarSlideover.vue': { permisos: ['servicios.aprovisionar'], desde: ['components/ServicioEquipoTarjeta.vue'] },
+    'EquipoConectadosSlideover.vue': { permisos: ['servicios.ver_equipo'], desde: ['components/ServicioEquipoTarjeta.vue'], exentos: { 'components/ServicioEquipoTarjeta.vue': ['servicios.ver_equipo'] } },
+    // Equipos en casa del cliente (Pend1203EquiposCliente, §10.15): la tarjeta monta la sección con `equipos_cliente.ver`
+    // y la sección, el panel lateral con el permiso de agregar o de editar.
+    'EquiposClienteSeccion.vue': { permisos: ['equipos_cliente.ver'], desde: ['components/ServicioEquipoTarjeta.vue'] },
+    'EquipoClienteSlideover.vue': { permisos: ['equipos_cliente.agregar', 'equipos_cliente.editar'], desde: ['components/EquiposClienteSeccion.vue'] },
     'ClienteEstadoCuenta.vue': { permisos: ['clientes.estado_cuenta'], desde: ['pages/clientes/[id]/index.vue'] },
     'ClienteResponsablePago.vue': { permisos: ['clientes.ver'], desde: ['pages/clientes/[id]/index.vue'] },
     // Rediseño (decisión 13): la revisión en una sola vista se abre desde la cola y desde la pantalla del comprobante.
@@ -235,8 +252,8 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'RouterControlVelocidad.vue': { permisos: ['routers.ver'], desde: ['components/RouterVelocidad.vue'], exentos: { 'components/RouterVelocidad.vue': ['routers.ver'] } },
     // Red de acceso (`contratos/red-acceso.md`, A1): la pestaña con `red_acceso.ver`; cada modal con el permiso de su acción.
     'RouterRedAcceso.vue': { permisos: ['red_acceso.ver', 'routers.ver'], desde: ['pages/routers/[id].vue'] },
-    'OltsSlideover.vue': { permisos: ['red_acceso.ver', 'olts.crear', 'olts.editar'], desde: ['components/RouterRedAcceso.vue', 'pages/red/acceso.vue'], exentos: { 'components/RouterRedAcceso.vue': ['olts.crear', 'olts.editar'] } },
-    'RedAccesoDescubrir.vue': { permisos: ['red_acceso.descubrir', 'red_acceso.adoptar'], desde: ['components/RouterRedAcceso.vue', 'pages/red/acceso.vue'], exentos: { 'components/RouterRedAcceso.vue': ['red_acceso.adoptar'], 'pages/red/acceso.vue': ['red_acceso.adoptar'] } },
+    'OltsSlideover.vue': { permisos: ['red_acceso.ver', 'olts.crear', 'olts.editar'], desde: ['components/RouterRedAcceso.vue', 'pages/red/acceso/olts.vue'], exentos: { 'components/RouterRedAcceso.vue': ['olts.crear', 'olts.editar'] } },
+    'RedAccesoDescubrir.vue': { permisos: ['red_acceso.descubrir', 'red_acceso.adoptar'], desde: ['components/RouterRedAcceso.vue', 'pages/red/acceso/olts.vue'], exentos: { 'components/RouterRedAcceso.vue': ['red_acceso.adoptar'], 'pages/red/acceso/olts.vue': ['red_acceso.adoptar'] } },
     'VlanModal.vue': { permisos: ['vlans.crear', 'vlans.editar'], desde: ['components/RouterRedAcceso.vue'] },
     'TomarControlModal.vue': { permisos: ['red_acceso.tomar_control'], desde: ['components/RouterRedAcceso.vue'] },
     'ServidorPppoeModal.vue': { permisos: ['servidores_pppoe.crear', 'servidores_pppoe.editar'], desde: ['components/RouterRedAcceso.vue'] },
@@ -354,7 +371,6 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     // El formulario de una instancia lo montan sus dos páginas (`smartolt.crear_instancia` y `smartolt.editar_instancia`).
     'SmartOltFormulario.vue': { permisos: ['smartolt.crear_instancia', 'smartolt.editar_instancia'], desde: ['pages/configuracion/integraciones/smartolt/nueva.vue', 'pages/configuracion/integraciones/smartolt/[id]/editar.vue'], exentos: { 'pages/configuracion/integraciones/smartolt/nueva.vue': ['smartolt.editar_instancia'], 'pages/configuracion/integraciones/smartolt/[id]/editar.vue': ['smartolt.crear_instancia'] } },
     // Ficha del servicio › Equipo: la pestaña solo con `servicios.ver_equipo`.
-    'ServicioEquipoGestion.vue': { permisos: ['servicios.ver_equipo'], desde: ['pages/servicios/[id]/index.vue'] },
     'ServicioEquipos.vue': { permisos: ['inventario.ver'], desde: ['pages/servicios/[id]/index.vue'] },
     'ServicioCambiarEquipo.vue': { permisos: ['servicios.cambiar_equipo'], desde: ['pages/servicios/[id]/index.vue'] },
     'UnidadInventarioDetalle.vue': { permisos: ['inventario.ver'], desde: ['pages/inventario/unidades.vue'] },

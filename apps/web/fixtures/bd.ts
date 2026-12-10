@@ -11,6 +11,8 @@ import { versionFixture } from './version/rutas'
 import { sistemaInicial, type SistemaFixtures } from './sistema/datos'
 import type { LineaGuardada, MovimientoBancoFixture } from './cobros/datos'
 import { asientosFase4, conciliaciones, cuentasFase4, depositos, extractos, lineasExtracto, liquidaciones, movimientosBanco, pagosProveedor, proveedoresCobro, provisiones, reglasConciliacion, traslados } from './cobros/datos'
+import { limitesSenalIniciales } from './limitesSenal/datos'
+import { clavesIniciales, equiposClienteIniciales } from './equiposCliente/datos'
 import { lotesPuntos, movimientosPuntos, programasLealtad, referidosLealtad, reglasLealtad } from './lealtad/datos'
 import { premiosLealtad, sorteos, sorteosPrivados, type SorteoPrivado } from './sorteos/datos'
 import { compras } from './compras/datos'
@@ -51,6 +53,8 @@ import { promesas } from './promesas/datos'
 import { planes, planesPorRouter } from './planes/datos'
 import { implementacionesPlan } from './planes/implementaciones'
 import { redAccesoInicial, sembrarServidoresServicios, type RedAccesoFixtures } from './redAcceso/datos'
+import { puntosAccesoInicial, type PuntosAccesoFixtures } from './puntosAcceso/datos'
+import { importacionInicial, type ImportacionFixtures } from './importacion/rutas'
 import { nodosPortal } from './nodosPortal/datos'
 import { portalCorteInicial } from './portalCorte/datos'
 import { operacionPmInicial, type OperacionPmFixtures } from './operacionPm/datos'
@@ -169,6 +173,10 @@ export interface BaseFixtures {
     implementacionesPlan: Schema<'PlanRouter'>[]
     /** Red de acceso (`contratos/red-acceso.md`): OLT, puertos PON, VLAN y servidores PPPoE. */
     redAcceso: RedAccesoFixtures
+    /** Puntos de acceso (`contratos/antenas.md`): antenas, rangos, servicios por punto y movimientos. */
+    puntosAcceso: PuntosAccesoFixtures
+    /** Importar desde otro sistema (`contratos/importar-otros.md`): conexión, archivos y corridas. */
+    importacion: ImportacionFixtures
     /** QoS por clases (A2, `contratos/qos.md`): perfiles (sin clases) y sus clases. */
     qosPerfiles: PerfilQosFila[]
     qosClases: ClaseQosFixture[]
@@ -351,6 +359,11 @@ export interface BaseFixtures {
     bloqueosAdicionales: Schema<'BloqueoAdicional'>[]
     reglasLealtad: Schema<'ReglaLealtad'>[]
     movimientosPuntos: Schema<'MovimientoPuntos'>[]
+    /** Límites de la señal del equipo por tecnología (A6, §10.14). */
+    limitesSenal: Schema<'LimitesSenal'>[]
+    /** Equipos en casa del cliente (A6, §10.15) y las claves anotadas (`equipo:<id>`, `punto:<id>`). */
+    equiposCliente: Schema<'EquipoCliente'>[]
+    clavesEquipos: Record<string, string>
     lotesPuntos: (Schema<'LotePuntos'> & { cliente_id: number, empresa_id: number })[]
     referidosLealtad: Schema<'ReferidoLealtad'>[]
     /* Lealtad, fases 2 y 3: catálogo de premios y sorteos (A3, `contratos/lealtad.md` §7 y §15.3). */
@@ -409,6 +422,8 @@ function inicial(): BaseFixtures {
         planesPorRouter,
         implementacionesPlan,
         redAcceso: redAccesoInicial(),
+        puntosAcceso: puntosAccesoInicial(),
+        importacion: importacionInicial(),
         plantillas,
         // Las corridas del cron (facturar y vencer) van al final, con ids que siguen a la semilla.
         acciones: [...acciones, ...accionesCorridas.map((a, i) => ({ ...a, id: siguienteId(acciones) + i, request_id: `req-cron-${siguienteId(acciones) + i}` }))],
@@ -524,6 +539,9 @@ function inicial(): BaseFixtures {
         bloqueosAdicionales,
         reglasLealtad,
         movimientosPuntos,
+        limitesSenal: limitesSenalIniciales(),
+        equiposCliente: equiposClienteIniciales(),
+        clavesEquipos: clavesIniciales(),
         lotesPuntos,
         referidosLealtad,
         pasivoLibroLealtad: {},

@@ -61,6 +61,10 @@ import { rutasPlanes } from './planes/rutas'
 import { rutasNodosPortal } from './nodosPortal/rutas'
 import { rutasPortalCorte } from './portalCorte/rutas'
 import { rutasOperacionPm } from './operacionPm/rutas'
+import { rutasEquiposTr069 } from './equiposTr069/rutas'
+import { rutasLimitesSenal } from './limitesSenal/rutas'
+import { rutasEquiposCliente } from './equiposCliente/rutas'
+import { rutasImportacion } from './importacion/rutas'
 import { rutasSmartoltTraer } from './smartoltTraer/rutas'
 import { rutasPromocionesVelocidad } from './promociones/rutas'
 import { rutasPortalContrasena } from './portalContrasena/rutas'
@@ -76,6 +80,7 @@ import { rutasPlantillas } from './plantillas/rutas'
 import { rutasPromesas } from './promesas/rutas'
 import { rutasRed } from './red/rutas'
 import { rutasRedAcceso } from './redAcceso/rutas'
+import { rutasPuntosAcceso } from './puntosAcceso/rutas'
 import { rutasQos } from './qos/rutas'
 import { rutasSimulador } from './promesas/simulador'
 import { rutasCatalogoReportes } from './reportes/catalogo'
@@ -565,6 +570,8 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasContactos,
     ...rutasTitularesEmpresa,
     ...rutasClientes,
+    // Antes que servicios: `GET /servicios/ip-publica-pendiente/resumen`.
+    ...rutasPuntosAcceso,
     ...rutasServicios,
     ...rutasAsignaciones,
     ...rutasRouters,
@@ -617,5 +624,9 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasIris,
     ...rutasSmartoltTraer,
     ...rutasOperacionPm,
+    ...rutasEquiposTr069,
+    ...rutasLimitesSenal,
+    ...rutasEquiposCliente,
+    ...rutasImportacion,
     ...rutasPromocionesVelocidad,
 })
