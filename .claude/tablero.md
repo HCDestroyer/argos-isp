@@ -36,7 +36,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
-| Diseño: importar desde «Otro sistema (Excel/CSV)» | A4 (lanzado por el líder, 10 dic) | — | Dibujando tableros para aprobación del PM | 10 % | Tableros, capturas y aprobación; luego construir la pantalla |
+| Diseño: importar desde «Otro sistema (Excel/CSV)» | A4 (lanzado por el líder, 10 dic) | — | Tableros listos (rama `lider/diseno-importar-csv`), esperando aprobación del PM | 30 % | Aprobación; luego API de A6 (origen csv en el panel, plantillas, problemas de formato, .xlsx) y la pantalla de A4 |
 
 ## En lista (sin dueño todavía)
 
