@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.35.0](https://github.com/HCDestroyer/argos-isp/compare/v1.34.0...v1.35.0) (2026-12-10)
+
+
+### Funcionalidades
+
+* **infra:** respaldos R2 a R5 (.meta, argosisp restaurar, verificación del libro, respaldo previo) ([#398](https://github.com/HCDestroyer/argos-isp/issues/398)) ([a067753](https://github.com/HCDestroyer/argos-isp/commit/a06775313dc3bfb478f2a79ec23f34a27ba82394))
+* **network,web:** mapa IP por IP de una red (fase 2, punto 2) ([#397](https://github.com/HCDestroyer/argos-isp/issues/397)) ([437a4be](https://github.com/HCDestroyer/argos-isp/commit/437a4bef303d03615497e2c8276f32d46007d8e3))
+
 ## [1.34.0](https://github.com/HCDestroyer/argos-isp/compare/v1.33.2...v1.34.0) (2026-12-10)
 
 
