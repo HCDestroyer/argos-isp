@@ -4,31 +4,38 @@ pantallas:
     - /configuracion/importar
 ---
 
-# Importar desde Mikrowisp
+# Importar desde otro sistema
 
-Trae a ArgosIsp los datos de tu sistema anterior: clientes, servicios, planes, facturas pendientes, pagos y promesas activas, con una revisión antes de guardar nada.
+Trae a ArgosIsp los datos de tu sistema anterior (Mikrowisp, SmartISP o WispHub): routers, redes, planes, clientes, servicios con sus credenciales PPPoE, facturas, pagos, promesas activas y saldos, con una vista previa antes de guardar nada.
 
 ## Quién la usa
 
 - Solo usuarios con el rol `admin`.
 
-Se llega desde **Ajustes → Comunicación e integraciones → Importar desde Mikrowisp**.
+Se llega desde **Ajustes → Comunicación e integraciones → Importar desde otro sistema**.
+
+## Antes de empezar
+
+Agrega primero tus routers en Argos: así la importación puede tomar las claves PPPoE del router y ligar cada servicio a su equipo.
 
 ## Pasos
 
-1. **Origen:** el respaldo de la base de Mikrowisp (archivo `.sql`, o comprimido).
-2. **Qué traer:** clientes (los incompletos se marcan para revisar), servicios con su plan equivalente y sus credenciales PPPoE, planes (sin duplicar los que ya existen), facturas pendientes con su saldo, pagos históricos (los que no tienen factura quedan como saldo a favor) y promesas activas.
-3. **Revisar:** la vista previa con cuánto hay en Mikrowisp y cuánto se importa, y el cuadre del saldo por cobrar.
-4. **Importar:** se guarda y queda en la bitácora de corridas.
+1. **Origen:** elige Mikrowisp, SmartISP o WispHub.
+2. **Conexión:**
+    - Mikrowisp y SmartISP: sube el respaldo de su base (archivo `.sql`, o comprimido). En SmartISP las claves PPPoE vienen cifradas y se toman del router.
+    - WispHub: escribe su dirección y la clave de API, y pulsa **Probar**. La clave se guarda y no se vuelve a mostrar.
+3. **Vista previa:** cuánto hay en el sistema anterior y cuánto entra, el cuadre de saldos, los routers y sus claves PPPoE, los clientes con el mismo DPI o NIT y las diferencias. No guarda nada.
+4. **Importar:** corre en segundo plano; el avance se ve abajo en la isla aunque cambies de pantalla.
+5. **Resultado:** qué entró, qué se omitió y por qué, y de dónde salió cada clave PPPoE.
 
-A la derecha, **Para atender** lista lo que la vista previa encuentre (clientes sin teléfono o documento, saldos que no cuadran).
+Las importaciones anteriores quedan en **Corridas anteriores**.
 
 ::: info Se puede repetir
 Correr la importación otra vez no duplica lo que ya entró. No avisa a los clientes ni corta a nadie: el siguiente corte decide con todo cargado.
 :::
 
-::: warning Todavía desde el servidor
-Por ahora la importación la corre el equipo técnico en el servidor. La pantalla muestra los pasos; subir el respaldo, importar y «Corridas anteriores» estarán disponibles en una próxima versión.
+::: tip Otro sistema
+Si tu sistema no está en la lista pero exporta a hoja de cálculo, el equipo técnico puede importarlo desde el servidor con las plantillas CSV de Argos.
 :::
 
 ## Relacionado

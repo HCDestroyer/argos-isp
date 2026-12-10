@@ -591,12 +591,13 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
         ],
     },
     '/configuracion/importar': {
-        titulo: 'Importar desde Mikrowisp',
-        resumen: 'Trae a ArgosIsp los datos de tu sistema anterior: clientes, servicios, planes, facturas pendientes, pagos y promesas activas, con una revisión antes de guardar nada.',
+        titulo: 'Importar desde otro sistema',
+        resumen: 'Trae a ArgosIsp los datos de tu sistema anterior (Mikrowisp, SmartISP o WispHub): routers, redes, planes, clientes, servicios con sus credenciales PPPoE, facturas, pagos, promesas activas y saldos, con una vista previa antes de guardar nada.',
         pagina: 'configuracion/importar-mikrowisp',
         ancla: null,
         temas: [
             'Quién la usa',
+            'Antes de empezar',
             'Pasos',
             'Relacionado',
         ],
