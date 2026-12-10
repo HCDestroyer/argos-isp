@@ -26,10 +26,11 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | --- | --- | --- |
 | Tableros del 3 y 4 dic (antenas, importar, tarjeta Equipo, señal, claves) | 100 % | Pantallas en main (#401) |
 | SmartOLT y equipos | 95 % | e2e con simulador en main (#396); falta lectura de señal de antenas |
-| Respaldos y migración (R → E → X) | 25 % | R2–R5 (#398), E1–E4, X |
+| Respaldos y migración (R → E → X) | 50 % | R2–R5 en main (#398), sale en 1.35.0; faltan E1–E4 y X |
 | Mapa de IPs (fase 2, punto 2) | 100 % | En main (#397), sale en 1.35.0 |
 | Regla del tablero en CLAUDE.md §12 | 100 % | #400 en main |
 | Versión 1.34.0 | 100 % | Publicada (10 dic); #397 y #398 quedan para la siguiente |
+| Versión 1.35.0 | 50 % | PR #404 abierta, CI corriendo (mapa de IPs y respaldos R2–R5) |
 
 ## En curso
 
