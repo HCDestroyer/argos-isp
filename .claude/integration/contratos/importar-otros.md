@@ -1,4 +1,4 @@
-# Importar desde SmartISP y WispHub (A6)
+# Importar desde SmartISP, WispHub y otros sistemas por Excel o CSV (A6)
 
 Dueño: A6 (`apps/api/app/importacion/`). Pedido del PM (2026-12-03): además de Mikrowisp, migrar desde **SmartISP** y **WispHub**. Este contrato amplía `contratos/importacion.md` (acciones de A3, idempotencia, modo B, periodos cerrados), que sigue mandando para todo lo financiero.
 
@@ -242,6 +242,103 @@ Todo solo admin; la empresa es la activa (`X-Empresa-Id`).
 `CorridaImportacion`: `estado` (`en_cola`, `corriendo`, `terminada`, `fallida`); para la isla, `fase` (`leyendo`, `routers`, `redes`, `planes`, `zonas`, `clientes`, `servicios`, `facturas`, `pagos`, `saldos`, `promesas`, `cuadre`), `fase_detalle` (WispHub: qué va leyendo), `fase_hechos` y `fase_total` de la fase en curso (`fase_total: null` = barra indeterminada; se llamaban `hechos` y `total` hasta el 4 dic, renombrados para que no parezcan dinero), `avance_en`; `error { codigo, mensaje }` solo en `fallida` (`claves_pendientes`: una real con routers que dejarían servicios sin clave y sin `aceptar_claves_nuevas`; `interrumpida`: el worker murió; `archivo_no_disponible`; `wisphub_*`; `error`). Una real fallida no guardó nada. `resultado` (al terminar): `resumen`, `saldos`, `dinero`, `claves_routers[]`, `claves_nuevas[] { servicio_origen, servicio_id (null en seco), router_origen, user_ppp, entrega: acs\|visita, motivo }` (`entrega`: `acs` si la empresa tiene el ACS operativo con PPPoE por ACS; si no, `visita`), `claves_fijadas`, `claves_por_fijar[]`, `sin_clave` (servicios que quedarían con clave nueva), `mismo_documento[] { tipo: dpi\|nit, documento, clientes_origen[] }` (nunca se unen solos; respuesta 3) y `errores_csv[] { linea, cliente_origen, mensaje, aviso }`. `wisphub { clave_guardada }` (solo WispHub; nunca la clave) dice si la empresa tiene la clave de API guardada. `desde` es una fecha `AAAA-MM-DD` (`format: date`).
 
 La corre `importacion-worker` (cola BullMQ `importacion`, `node ace importacion:worker`): un advisory lock por corrida, una corrida a la vez por instancia, y cada 30 s (`importacion.pendientes`) lo que Redis perdió o quedó `corriendo` sin dueño. Las acciones del importador se auditan con la persona que pidió la corrida, canal `worker`. Sin eventos nuevos.
+
+### 7.2 «Otro sistema · Excel o CSV» (implementada; tableros `Pend1210ImportarCsv*`, PM 10 dic 2026)
+
+Decisiones del PM (10 dic): Excel (.xlsx) y CSV, un archivo por entidad; se pide el sistema de origen (Mikrowisp, SmartISP, WispHub u «Otro» con su nombre en `[a-z0-9_]`), que es la clave de idempotencia; las filas con problemas no entran y el resto sí; solo se detiene si falta un archivo obligatorio o una columna obligatoria; punto decimal de fábrica y coma por archivo (como `--decimal`); 50 MB por archivo. Mismos permisos que §7.1 (solo admin). Todo por la empresa activa (`X-Empresa-Id`).
+
+**1. Plantillas.** `GET /importacion/plantillas` (`importacion.subir_archivo`) → `200 application/zip`, `Content-Disposition: attachment; filename="plantillas-importacion.zip"`: `routers.csv`, `redes.csv`, `planes.csv`, `clientes.csv`, `servicios.csv`, `facturas.csv`, `saldos.csv`, `pagos.csv`, `promesas.csv` (encabezado + una fila de ejemplo, UTF-8 con BOM) y `LEEME.md` (cada columna, generado de `COLUMNAS`, la misma definición que valida). Obligatorios: routers, planes, clientes, servicios.
+
+**2. Sistemas ya usados.** `GET /importacion/sistemas` (`importacion.ver_corridas`) → `{ data: SistemaImportacion[], nextCursor: null }`, por orden alfabético:
+
+```ts
+SistemaImportacion {
+    sistema: string                       // gestion_pro
+    nombre: string | null                 // «Gestión Pro» (el último sistema_nombre que se dio)
+    ultima_importacion: { corrida_id, origen, terminada_en } | null   // real terminada desde el panel
+    ultima_vista_previa: { corrida_id, origen, terminada_en } | null
+    importado: boolean                    // ya entró algo (panel o consola): lo mismo no se duplica
+}
+```
+
+Aviso «Ya importaste de «Gestión Pro» el 2 dic (corrida #5)» = `ultima_importacion`; si es null e `importado` es true, entró por consola. También `GET /importacion/corridas?sistema=gestion_pro`.
+
+**3. Subir cada archivo.** `POST /importacion/archivos?tipo=csv&entidad=<entidad>[&decimal=punto|coma]` (multipart, campo `archivo`; `importacion.subir_archivo`). `entidad` ∈ routers, redes, planes, clientes, servicios, facturas, saldos, pagos, promesas. Se escribe en el almacenamiento compartido mientras llega (`COMPROBANTES_DIR/importacion/<empresa>/…`, CLAUDE.md §14). Acepta .csv (UTF-8 con o sin BOM o Windows-1252; coma o punto y coma; RFC 4180) y .xlsx (la hoja que se llama como la entidad, p. ej. «clientes» o «Clientes», o la primera con datos; la primera fila con algo es el encabezado; celdas numéricas y fechas de Excel se leen tal cual). → `201 ArchivoImportacionRevisado`:
+
+```ts
+ArchivoImportacionRevisado {
+    id, tipo: 'csv', nombre /* clientes.xlsx */, tamano, sha256, subido_en,
+    entidad: 'clientes', formato: 'csv' | 'xlsx', hoja: string | null, filas: number,
+    revision: {
+        decimal: 'punto' | 'coma'
+        filas: number
+        columnas: string[]                 // encabezado en minúsculas
+        columnas_faltantes: string[]       // obligatorias que no están → «Faltan columnas»
+        columnas_desconocidas: string[]    // se ignoran → «Listo con aviso»
+        filas_con_problemas: number        // no entrarían → «Filas con problemas»
+        filas_con_avisos: number           // entrarían sin un dato
+        montos_ambiguos: number            // «1,250» con punto: sugerir «¿viene con coma decimal?»
+        problemas: ProblemaFormatoImportacion[]   // los primeros 200
+        problemas_cuantos: number
+    }
+}
+```
+
+Con `columnas_faltantes` no vacía el archivo se guarda igual (la fila de la pantalla dice «Faltan columnas» y «Subir otra vez»); `problemas` no repite las filas a las que solo les falta esa columna. Errores: `413 archivo_muy_grande` (más de 50 MB; no queda nada), `422` en `archivo` (ilegible, .xls de Excel 97, sin encabezado o sin filas), `422` en `entidad` (falta con `tipo=csv` o viene con otro tipo). Los tipos `volcado` y `saldos_a_favor` vuelven con `revision: null` y los campos nuevos en null.
+
+**Cambiar el decimal de un archivo** («Decimales» de su fila): `GET /importacion/archivos/:id/revision?decimal=coma` (`importacion.subir_archivo`; solo lee) → el mismo `ArchivoImportacionRevisado` revisado con ese separador. 404 si no es un archivo `csv` de la empresa activa.
+
+**4. Correr.** `POST /importacion/corridas` (`importacion.correr`, `Idempotency-Key`), en seco o real con el mismo núcleo `importar()`:
+
+```json
+{
+    "origen": "csv",
+    "en_seco": true,
+    "sistema": "gestion_pro",
+    "sistema_nombre": "Gestión Pro",
+    "archivos": { "routers": 41, "planes": 42, "clientes": 43, "servicios": 44, "facturas": 45 },
+    "decimal": { "general": "punto", "archivos": { "facturas.csv": "coma" } },
+    "aceptar_claves_nuevas": false
+}
+```
+
+- `sistema` obligatorio (`^[a-z0-9_]{1,40}$`): `mikrowisp`, `smartisp`, `wisphub` (archivos que salieron de ese sistema: con los mismos ids, lo ya importado de su volcado o API no se duplica) o el de «Otro». `sistema_nombre` opcional (hasta 80), solo para mostrar.
+- `archivos`: entidad → id de un archivo `tipo=csv` de esa entidad y de la empresa activa. `decimal.archivos` va por nombre de plantilla (`facturas.csv`, también si se subió `facturas.xlsx`); el del archivo manda sobre el general; por defecto punto.
+- `422 importacion_incompleta` (no se guarda nada) si falta routers, planes, clientes o servicios (`errors[] { field: "archivos.servicios", rule: "required" }`) o una columna obligatoria (`{ field: "archivos.clientes", rule: "columnas", message: "Faltan columnas obligatorias en clientes.csv: nombre" }`). `422 validacion` por campo: sin `sistema`, nombre inválido, archivo de otra empresa o de otra entidad (`archivos.<entidad>`), `volcado_id`/`desde`/`inferir_redes`/`saldos_a_favor_id` con csv; y `archivos`, `decimal`, `sistema_nombre` o un `sistema` distinto del origen con los demás orígenes.
+- Las filas con problemas **no** la detienen: no entran (nunca un monto dudoso como 0) y el resto sí. `409 importacion_en_curso` y la isla, igual que §7.1 (`fase: leyendo` con `fase_detalle` = el archivo que va leyendo).
+
+**5. Corrida** (`CorridaImportacion`, también para los otros orígenes): `sistema` (en los demás = el origen), `sistema_nombre`, `archivos: { <entidad>: ArchivoImportacion } | null` (solo los subidos) y `decimal: { general, archivos: { "facturas.csv": "coma" } } | null` (solo los que difieren del general). En `resultado`:
+
+```ts
+problemas_formato: ProblemaFormatoImportacion[]   // todas en GET /corridas/:id; las primeras 100 en la lista
+problemas_formato_cuantos: number
+por_archivo: Array<{
+    archivo: 'facturas.csv'          // o la tabla del volcado
+    entidad: 'facturas' | null
+    nombre: 'facturas.xlsx' | null   // como se subió (solo csv)
+    leidas, entran /* creadas + existentes + al_saldo */, creadas, existentes, al_saldo,
+    solo_archivo, omitidas, con_problemas /* omitidas por formato */, con_avisos
+}>
+
+ProblemaFormatoImportacion {
+    archivo: string            // facturas.csv
+    entidad: Entidad | null
+    linea: number              // línea del CSV o fila de la hoja (1 = encabezado)
+    id_origen: string | null
+    columna: string | null     // null en problemas de un volcado o de la API
+    valor: string | null       // tal como vino ("" si faltaba)
+    motivo: string             // por qué, sin repetir columna ni valor
+    codigo: 'falta_dato' | 'monto_ambiguo' | 'monto_ilegible' | 'monto_negativo' | 'monto_decimales'
+          | 'fecha_invalida' | 'ip_invalida' | 'red_invalida' | 'mac_invalida' | 'correo_invalido'
+          | 'coordenadas_invalidas' | 'velocidad_invalida' | 'valor_no_permitido'
+          | 'columna_desconocida' | 'otro'
+    omitida: boolean           // true «No entra»; false «Entra sin ese dato»
+}
+```
+
+`por_archivo` sale de `reporte.tablas` (cuadre por tabla: leídas = creadas + existentes + al_saldo + solo_archivo + omitidas). «Descargar la lista (CSV)» se arma con `problemas_formato` del detalle. Un archivo que no se subió no sale en `por_archivo` («No subiste redes.csv»).
+
+**Consola.** Las mismas reglas valen para `pnpm importar --origen=csv`: un archivo obligatorio o una columna obligatoria que falta detiene la lectura con la lista (antes cada fila salía omitida con «Falta <columna>»).
 
 ## 8. Errores del adaptador WispHub
 

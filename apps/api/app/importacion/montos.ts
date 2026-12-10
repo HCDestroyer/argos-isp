@@ -27,7 +27,10 @@ import { D, type Dec } from '#ledger/dinero'
 export const SEPARADORES_DECIMALES = ['punto', 'coma'] as const
 export type SeparadorDecimal = (typeof SEPARADORES_DECIMALES)[number]
 
-export type LecturaMonto = { ok: true; valor: Dec } | { ok: false; motivo: string }
+/** Por qué no se leyó: vacío, ambiguo (miles o decimal) o ilegible. */
+export type FalloMonto = 'vacio' | 'ambiguo' | 'ilegible'
+
+export type LecturaMonto = { ok: true; valor: Dec } | { ok: false; motivo: string; fallo: FalloMonto }
 
 const DIGITOS = /^\d+$/
 
@@ -37,7 +40,7 @@ export function leerMonto(
     decimal: SeparadorDecimal = 'punto',
 ): LecturaMonto {
     const original = (crudo ?? '').trim()
-    if (original === '') return { ok: false, motivo: 'está vacío' }
+    if (original === '') return { ok: false, motivo: 'está vacío', fallo: 'vacio' }
     const signo = /^([+-])\s*/.exec(original)
     let cuerpo = signo ? original.slice(signo[0].length) : original
     cuerpo = cuerpo.replace(/^Q\s*/i, '')
@@ -45,13 +48,15 @@ export function leerMonto(
 
     const [miles, dec] = decimal === 'punto' ? [',', '.'] : ['.', ',']
     const normal = normalizar(cuerpo, miles, dec)
-    if (typeof normal !== 'string') return { ok: false, motivo: normal.motivo }
+    if (typeof normal !== 'string') {
+        return { ok: false, motivo: normal.motivo, fallo: normal.ambiguo ? 'ambiguo' : 'ilegible' }
+    }
     const valor = new D(normal)
     return { ok: true, valor: negativo && !valor.isZero() ? valor.negated() : valor }
 }
 
 /** `cuerpo` sin signo ni moneda → texto con punto decimal y sin separador de miles. */
-function normalizar(cuerpo: string, miles: string, dec: string): string | { motivo: string } {
+function normalizar(cuerpo: string, miles: string, dec: string): string | { motivo: string; ambiguo?: true } {
     const nombre = dec === '.' ? 'punto' : 'coma'
     const ilegible = {
         motivo:
@@ -91,6 +96,7 @@ function ambiguo(miles: string, dec: string) {
     const ejemplo = dec === '.' ? '1.50 o 150 (o 1,250.00)' : '1,50 o 150 (o 1.250,00)'
     const otro = dec === '.' ? 'coma' : 'punto'
     return {
+        ambiguo: true as const,
         motivo:
             `es ambiguo: "${miles}" puede ser separador de miles o decimal; escríbelo como ${ejemplo}` +
             ` o declara el separador decimal del origen (--decimal=${otro})`,

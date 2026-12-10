@@ -4949,10 +4949,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Subir el volcado SQL o el CSV de saldos a favor para importar
-         * @description Se escribe en el almacenamiento compartido mientras llega (nunca en la base) y sirve para la vista previa y para la importación real. Volcado hasta IMPORTACION_VOLCADO_MAX_MB (2048 por defecto), CSV hasta 5 MB (413 archivo_muy_grande). El CSV se revisa: sin las columnas cliente_id (o id_servicio) y saldo_a_favor (o saldo), o sin filas, 422 en archivo. Solo admin.
+         * Subir el volcado SQL, el CSV de saldos a favor o el archivo de una entidad (CSV o Excel) para importar
+         * @description Se escribe en el almacenamiento compartido mientras llega (nunca en la base) y sirve para la vista previa y para la importación real. Volcado hasta IMPORTACION_VOLCADO_MAX_MB (2048 por defecto), saldos a favor hasta 5 MB, tipo=csv hasta 50 MB (413 archivo_muy_grande). Saldos a favor: sin las columnas cliente_id (o id_servicio) y saldo_a_favor (o saldo), o sin filas, 422 en archivo. tipo=csv (con entidad; «Otro sistema · Excel o CSV»): .csv (UTF-8 o Windows-1252, coma o punto y coma) o .xlsx (la hoja con el nombre de la entidad o la primera con datos); ilegible, .xls, sin encabezado o sin filas: 422 en archivo. Vuelve con revision: filas, columnas obligatorias que faltan (no impide subirlo; impide la corrida), columnas desconocidas y filas con problemas con el separador decimal de la query. Solo admin.
          */
         post: operations["importacionSubirArchivo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/importacion/archivos/{id}/revision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Revisar otra vez el archivo de una entidad con otro separador decimal
+         * @description Lo mismo que devuelve la subida en revision, con el decimal pedido (p. ej. al marcar facturas.csv con coma). Solo lee. 404 si no es un archivo tipo csv de la empresa activa. Solo admin.
+         */
+        get: operations["importacionRevisarArchivo"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5027,14 +5047,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Importaciones corridas desde el panel en la empresa activa
+         * Importaciones corridas desde el panel en la empresa activa (filtro opcional por sistema)
          * @description La más nueva primero, con su avance y lo que pinta el panel del reporte (sin el reporte completo).
          */
         get: operations["importacionListarCorridas"];
         put?: never;
         /**
          * Correr una importación desde otro sistema (vista previa o real)
-         * @description Queda en_cola y la corre importacion-worker (BullMQ, con lock); se sigue con GET /importacion/corridas/:id (estado, fase, hechos, total). Mikrowisp y SmartISP piden volcado_id; WispHub la conexión guardada (409 wisphub_sin_conexion) y admite desde, inferir_redes y saldos_a_favor_id. Una sola corrida activa por empresa (409 importacion_en_curso). Una real con routers que dejarían servicios sin clave PPPoE termina fallida (claves_pendientes, nada se guarda) salvo aceptar_claves_nuevas. Nunca cambia el modo del router. Solo admin.
+         * @description Queda en_cola y la corre importacion-worker (BullMQ, con lock); se sigue con GET /importacion/corridas/:id (estado, fase, hechos, total). Mikrowisp y SmartISP piden volcado_id; WispHub la conexión guardada (409 wisphub_sin_conexion) y admite desde, inferir_redes y saldos_a_favor_id. csv pide sistema (clave de idempotencia) y archivos { entidad: archivo_id } (subidos con tipo=csv), y admite sistema_nombre y decimal { general, archivos: { "facturas.csv": "coma" } }; si falta routers, planes, clientes o servicios, o una columna obligatoria, 422 importacion_incompleta (errors[] en archivos.<entidad>) y no se guarda nada. Las filas con problemas no entran y el resto sí (resultado.problemas_formato). Una sola corrida activa por empresa (409 importacion_en_curso). Una real con routers que dejarían servicios sin clave PPPoE termina fallida (claves_pendientes, nada se guarda) salvo aceptar_claves_nuevas. Nunca cambia el modo del router. Solo admin.
          */
         post: operations["importacionCorrer"];
         delete?: never;
@@ -5055,6 +5075,46 @@ export interface paths {
          * @description Para la isla del panel: fase, hechos y total de la fase en curso (total null = barra indeterminada). resultado trae claves_routers, claves_nuevas, mismo_documento (mismo DPI o NIT) y errores_csv; reporte, el JSON completo. 404 si es de otra empresa.
          */
         get: operations["importacionVerCorrida"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/importacion/plantillas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plantillas para importar desde otro sistema por Excel o CSV (.zip)
+         * @description Un .zip con un CSV por entidad (routers, redes, planes, clientes, servicios, facturas, saldos, pagos y promesas), cada uno con su encabezado y una fila de ejemplo, y LEEME.md con cada columna (lo mismo que pnpm importar:plantillas, generado de la definición que valida). Solo admin.
+         */
+        get: operations["importacionPlantillas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/importacion/sistemas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sistemas de origen ya usados en la empresa activa (aviso «Ya importaste de…»)
+         * @description Los de las corridas del panel (con la última importación real y la última vista previa terminadas) y los que ya dejaron filas en el archivo del origen (también por consola), por orden alfabético. Una sola página (nextCursor siempre null). Solo admin.
+         */
+        get: operations["importacionListarSistemas"];
         put?: never;
         post?: never;
         delete?: never;
@@ -16845,7 +16905,7 @@ export interface components {
         ArchivoImportacion: {
             id: number;
             /** @enum {string} */
-            tipo: "volcado" | "saldos_a_favor";
+            tipo: "volcado" | "saldos_a_favor" | "csv";
             /** @description Nombre con que se subió */
             nombre: string;
             /** @description Bytes */
@@ -16853,6 +16913,48 @@ export interface components {
             sha256: string;
             /** Format: date-time */
             subido_en: string;
+            /**
+             * @description Solo tipo csv: qué entidad del formato canónico trae
+             * @enum {string|null}
+             */
+            entidad: "routers" | "redes" | "planes" | "clientes" | "servicios" | "facturas" | "saldos" | "pagos" | "promesas" | null;
+            /**
+             * @description Solo tipo csv: CSV o Excel
+             * @enum {string|null}
+             */
+            formato: "csv" | "xlsx" | null;
+            /** @description Solo Excel: la hoja que se leyó */
+            hoja: string | null;
+            /** @description Solo tipo csv: filas de datos (sin el encabezado) */
+            filas: number | null;
+        };
+        ArchivoImportacionRevisado: {
+            id: number;
+            /** @enum {string} */
+            tipo: "volcado" | "saldos_a_favor" | "csv";
+            /** @description Nombre con que se subió */
+            nombre: string;
+            /** @description Bytes */
+            tamano: number;
+            sha256: string;
+            /** Format: date-time */
+            subido_en: string;
+            /**
+             * @description Solo tipo csv: qué entidad del formato canónico trae
+             * @enum {string|null}
+             */
+            entidad: "routers" | "redes" | "planes" | "clientes" | "servicios" | "facturas" | "saldos" | "pagos" | "promesas" | null;
+            /**
+             * @description Solo tipo csv: CSV o Excel
+             * @enum {string|null}
+             */
+            formato: "csv" | "xlsx" | null;
+            /** @description Solo Excel: la hoja que se leyó */
+            hoja: string | null;
+            /** @description Solo tipo csv: filas de datos (sin el encabezado) */
+            filas: number | null;
+            /** @description Solo tipo csv; null en volcado y saldos a favor */
+            revision: components["schemas"]["RevisionArchivoImportacion"] | null;
         };
         ArchivoSorteo: {
             id: number;
@@ -20186,7 +20288,7 @@ export interface components {
             id: number;
             empresa_id: number;
             /** @enum {string} */
-            origen: "mikrowisp" | "smartisp" | "wisphub";
+            origen: "mikrowisp" | "smartisp" | "wisphub" | "csv";
             /** @description Vista previa: no guardó nada */
             en_seco: boolean;
             /** Format: date */
@@ -20195,6 +20297,48 @@ export interface components {
             aceptar_claves_nuevas: boolean;
             volcado: components["schemas"]["ArchivoImportacion"] | null;
             saldos_a_favor: components["schemas"]["ArchivoImportacion"] | null;
+            /** @description Clave de idempotencia (`[a-z0-9_]`): el origen, o en csv el sistema que exportó los archivos (mikrowisp, smartisp, wisphub o el de «Otro») */
+            sistema: string;
+            /** @description csv: como lo escribió la persona («Gestión Pro»), para la isla y los avisos */
+            sistema_nombre: string | null;
+            /** @description Solo csv: el archivo subido de cada entidad (las que no se subieron no vienen) */
+            archivos: {
+                routers?: components["schemas"]["ArchivoImportacion"];
+                redes?: components["schemas"]["ArchivoImportacion"];
+                planes?: components["schemas"]["ArchivoImportacion"];
+                clientes?: components["schemas"]["ArchivoImportacion"];
+                servicios?: components["schemas"]["ArchivoImportacion"];
+                facturas?: components["schemas"]["ArchivoImportacion"];
+                saldos?: components["schemas"]["ArchivoImportacion"];
+                pagos?: components["schemas"]["ArchivoImportacion"];
+                promesas?: components["schemas"]["ArchivoImportacion"];
+            } | null;
+            /** @description Solo csv: separador decimal general y por archivo */
+            decimal: {
+                /** @enum {string} */
+                general: "punto" | "coma";
+                /** @description Solo los archivos con un separador distinto del general */
+                archivos: {
+                    /** @enum {string} */
+                    "routers.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "redes.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "planes.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "clientes.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "servicios.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "facturas.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "saldos.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "pagos.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "promesas.csv"?: "punto" | "coma";
+                };
+            } | null;
             /** @enum {string} */
             estado: "en_cola" | "corriendo" | "terminada" | "fallida";
             /**
@@ -20233,7 +20377,7 @@ export interface components {
             id: number;
             empresa_id: number;
             /** @enum {string} */
-            origen: "mikrowisp" | "smartisp" | "wisphub";
+            origen: "mikrowisp" | "smartisp" | "wisphub" | "csv";
             /** @description Vista previa: no guardó nada */
             en_seco: boolean;
             /** Format: date */
@@ -20242,6 +20386,48 @@ export interface components {
             aceptar_claves_nuevas: boolean;
             volcado: components["schemas"]["ArchivoImportacion"] | null;
             saldos_a_favor: components["schemas"]["ArchivoImportacion"] | null;
+            /** @description Clave de idempotencia (`[a-z0-9_]`): el origen, o en csv el sistema que exportó los archivos (mikrowisp, smartisp, wisphub o el de «Otro») */
+            sistema: string;
+            /** @description csv: como lo escribió la persona («Gestión Pro»), para la isla y los avisos */
+            sistema_nombre: string | null;
+            /** @description Solo csv: el archivo subido de cada entidad (las que no se subieron no vienen) */
+            archivos: {
+                routers?: components["schemas"]["ArchivoImportacion"];
+                redes?: components["schemas"]["ArchivoImportacion"];
+                planes?: components["schemas"]["ArchivoImportacion"];
+                clientes?: components["schemas"]["ArchivoImportacion"];
+                servicios?: components["schemas"]["ArchivoImportacion"];
+                facturas?: components["schemas"]["ArchivoImportacion"];
+                saldos?: components["schemas"]["ArchivoImportacion"];
+                pagos?: components["schemas"]["ArchivoImportacion"];
+                promesas?: components["schemas"]["ArchivoImportacion"];
+            } | null;
+            /** @description Solo csv: separador decimal general y por archivo */
+            decimal: {
+                /** @enum {string} */
+                general: "punto" | "coma";
+                /** @description Solo los archivos con un separador distinto del general */
+                archivos: {
+                    /** @enum {string} */
+                    "routers.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "redes.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "planes.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "clientes.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "servicios.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "facturas.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "saldos.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "pagos.csv"?: "punto" | "coma";
+                    /** @enum {string} */
+                    "promesas.csv"?: "punto" | "coma";
+                };
+            } | null;
             /** @enum {string} */
             estado: "en_cola" | "corriendo" | "terminada" | "fallida";
             /**
@@ -25230,6 +25416,10 @@ export interface components {
             data: components["schemas"]["ReglaLealtad"][];
             nextCursor: string | null;
         };
+        PaginaSistemasImportacion: {
+            data: components["schemas"]["SistemaImportacion"][];
+            nextCursor: string | null;
+        };
         PaginaSorteosLealtad: {
             data: components["schemas"]["SorteoLealtad"][];
             nextCursor: string | null;
@@ -27059,6 +27249,32 @@ export interface components {
                 message: string;
                 rule?: string;
             }[];
+        };
+        ProblemaFormatoImportacion: {
+            /** @description Archivo del formato (`facturas.csv`, también si se subió un Excel) o tabla del volcado */
+            archivo: string;
+            /**
+             * @description null en un volcado
+             * @enum {string|null}
+             */
+            entidad: "routers" | "redes" | "planes" | "clientes" | "servicios" | "facturas" | "saldos" | "pagos" | "promesas" | null;
+            /** @description Línea del CSV o fila de la hoja (1 = encabezado) */
+            linea: number;
+            /** @description Columna id de la fila, si la trae */
+            id_origen: string | null;
+            /** @description null en los problemas de un volcado o de la API */
+            columna: string | null;
+            /** @description Tal como vino ("" si faltaba) */
+            valor: string | null;
+            /** @description Por qué, sin repetir la columna ni el valor */
+            motivo: string;
+            /**
+             * @description Estable para el panel. monto_ambiguo: «1,250» con punto decimal (¿coma decimal?); columna_desconocida: aviso del encabezado (línea 1)
+             * @enum {string}
+             */
+            codigo: "falta_dato" | "monto_ambiguo" | "monto_ilegible" | "monto_negativo" | "monto_decimales" | "fecha_invalida" | "ip_invalida" | "red_invalida" | "mac_invalida" | "correo_invalido" | "coordenadas_invalidas" | "velocidad_invalida" | "valor_no_permitido" | "columna_desconocida" | "otro";
+            /** @description true: la fila no entra; false: entra sin ese dato */
+            omitida: boolean;
         };
         Producto: {
             id: number;
@@ -29216,6 +29432,36 @@ export interface components {
                 accion: string;
                 mensaje: string;
             }[];
+            /** @description Filas que no entraron (omitida) o entraron sin un dato. Todas en GET /importacion/corridas/:id; en la lista, las primeras 100 */
+            problemas_formato: components["schemas"]["ProblemaFormatoImportacion"][];
+            /** @description Cuántos problemas de formato hay en total */
+            problemas_formato_cuantos: number;
+            /** @description Resumen por archivo (cuadre por tabla del reporte): leídas = creadas + existentes + al_saldo + solo_archivo + omitidas */
+            por_archivo: {
+                /** @description facturas.csv, o la tabla del volcado */
+                archivo: string;
+                /**
+                 * @description null en un volcado
+                 * @enum {string|null}
+                 */
+                entidad: "routers" | "redes" | "planes" | "clientes" | "servicios" | "facturas" | "saldos" | "pagos" | "promesas" | null;
+                /** @description Solo csv: nombre con que se subió (p. ej. routers.xlsx) */
+                nombre: string | null;
+                leidas: number;
+                /** @description creadas + existentes + al_saldo */
+                entran: number;
+                /** @description En seco: las que se crearían */
+                creadas: number;
+                /** @description Ya importadas antes: no se duplican */
+                existentes: number;
+                al_saldo: number;
+                solo_archivo: number;
+                omitidas: number;
+                /** @description Omitidas por un problema de formato */
+                con_problemas: number;
+                /** @description Entran sin algún dato */
+                con_avisos: number;
+            }[];
         };
         ResultadoInstalacionFiscal: {
             empresa_id: number;
@@ -29708,6 +29954,29 @@ export interface components {
             total_retenciones: components["schemas"]["Dinero"];
             /** @description Pendiente − retenciones (nunca negativo) */
             a_recibir: components["schemas"]["Dinero"];
+        };
+        RevisionArchivoImportacion: {
+            /**
+             * @description Separador decimal con que se revisó
+             * @enum {string}
+             */
+            decimal: "punto" | "coma";
+            filas: number;
+            /** @description Encabezado, en minúsculas */
+            columnas: string[];
+            /** @description Obligatorias que no están: la corrida responde 422 importacion_incompleta */
+            columnas_faltantes: string[];
+            /** @description Se ignoran con un aviso */
+            columnas_desconocidas: string[];
+            /** @description No entrarían (el resto sí) */
+            filas_con_problemas: number;
+            /** @description Entrarían sin algún dato */
+            filas_con_avisos: number;
+            /** @description Montos como «1,250» con punto decimal: sugiere marcar el archivo con coma */
+            montos_ambiguos: number;
+            /** @description Los primeros 200 (sin los de una columna obligatoria que falta, que ya dice columnas_faltantes) */
+            problemas: components["schemas"]["ProblemaFormatoImportacion"][];
+            problemas_cuantos: number;
         };
         RevisionTitularEmpresa: {
             id: number;
@@ -30597,6 +30866,30 @@ export interface components {
                 motivo: "sin_credenciales" | "sin_certificado" | "certificado_no_confiable" | "certificado_proposito" | "puerto_cerrado" | "protocolo" | "credenciales" | "politicas" | "no_responde" | "respuesta" | "rechazado" | "device_mode";
                 detalle: string;
             } | null;
+        };
+        SistemaImportacion: {
+            /** @description Clave de idempotencia (`[a-z0-9_]`) */
+            sistema: string;
+            /** @description El último nombre que se escribió para mostrarlo */
+            nombre: string | null;
+            /** @description Última importación real terminada desde el panel («Ya importaste de … el …») */
+            ultima_importacion: {
+                corrida_id: number;
+                /** @enum {string} */
+                origen: "mikrowisp" | "smartisp" | "wisphub" | "csv";
+                /** Format: date-time */
+                terminada_en: string;
+            } | null;
+            /** @description Última vista previa terminada */
+            ultima_vista_previa: {
+                corrida_id: number;
+                /** @enum {string} */
+                origen: "mikrowisp" | "smartisp" | "wisphub" | "csv";
+                /** Format: date-time */
+                terminada_en: string;
+            } | null;
+            /** @description Ya entró algo de este sistema (panel o consola): con el mismo nombre, lo ya importado no se duplica */
+            importado: boolean;
         };
         SolicitudCertificacion: {
             factura_id: number;
@@ -53150,8 +53443,12 @@ export interface operations {
     importacionSubirArchivo: {
         parameters: {
             query: {
-                /** @description `volcado` (.sql de Mikrowisp o SmartISP) o `saldos_a_favor` (CSV de WispHub) */
-                tipo: "volcado" | "saldos_a_favor";
+                /** @description `volcado` (.sql de Mikrowisp o SmartISP), `saldos_a_favor` (CSV de WispHub) o `csv` (una entidad del formato canónico en .csv o .xlsx, con `entidad`) */
+                tipo: "volcado" | "saldos_a_favor" | "csv";
+                /** @description Solo con tipo=csv (obligatoria): qué trae el archivo */
+                entidad?: "routers" | "redes" | "planes" | "clientes" | "servicios" | "facturas" | "saldos" | "pagos" | "promesas";
+                /** @description Solo con tipo=csv: separador decimal con que se revisa (punto por defecto) */
+                decimal?: "punto" | "coma";
             };
             header?: never;
             path?: never;
@@ -53162,7 +53459,7 @@ export interface operations {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description El volcado .sql (Mikrowisp, SmartISP) o el CSV de saldos a favor (WispHub)
+                     * @description El volcado .sql (Mikrowisp, SmartISP), el CSV de saldos a favor (WispHub) o, con tipo=csv, el archivo .csv o .xlsx de la entidad
                      */
                     archivo: string;
                 };
@@ -53175,7 +53472,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ArchivoImportacion"];
+                    "application/json": components["schemas"]["ArchivoImportacionRevisado"];
                 };
             };
             /** @description No autenticado */
@@ -53189,6 +53486,67 @@ export interface operations {
             };
             /** @description Sin el permiso importacion.subir_archivo; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    importacionRevisarArchivo: {
+        parameters: {
+            query?: {
+                /** @description Separador decimal del archivo (punto por defecto) */
+                decimal?: "punto" | "coma";
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archivo y revisión */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchivoImportacionRevisado"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso importacion.subir_archivo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -53380,6 +53738,7 @@ export interface operations {
                 /** @description Tamaño de página (por defecto 50) */
                 limit?: number;
                 estado?: "en_cola" | "corriendo" | "terminada" | "fallida";
+                sistema?: string;
             };
             header?: never;
             path?: never;
@@ -53439,7 +53798,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    origen: "mikrowisp" | "smartisp" | "wisphub";
+                    origen: "mikrowisp" | "smartisp" | "wisphub" | "csv";
                     /** @description true = vista previa (no guarda nada) */
                     en_seco: boolean;
                     /**
@@ -53455,6 +53814,37 @@ export interface operations {
                     volcado_id?: number | null;
                     /** @description WispHub: el CSV de saldos a favor subido (opcional) */
                     saldos_a_favor_id?: number | null;
+                    /** @description csv (obligatorio): de qué sistema salen los archivos, en minúsculas, dígitos y _ (mikrowisp, smartisp, wisphub o el de «Otro», p. ej. gestion_pro). Es la clave de idempotencia: importar otra vez con el mismo no duplica. En los demás orígenes, el mismo origen o nada */
+                    sistema?: string | null;
+                    /** @description csv: el nombre como lo escribió la persona («Gestión Pro»), solo para mostrar */
+                    sistema_nombre?: string | null;
+                    /** @description csv: el archivo subido (tipo=csv) de cada entidad. routers, planes, clientes y servicios son obligatorios (422 importacion_incompleta) */
+                    archivos?: {
+                        routers?: number | null;
+                        redes?: number | null;
+                        planes?: number | null;
+                        clientes?: number | null;
+                        servicios?: number | null;
+                        facturas?: number | null;
+                        saldos?: number | null;
+                        pagos?: number | null;
+                        promesas?: number | null;
+                    } | null;
+                    /** @description csv: separador decimal general (punto por defecto) y por archivo (`{ "facturas.csv": "coma" }`), como --decimal. El del archivo manda */
+                    decimal?: {
+                        general?: ("punto" | "coma") | null;
+                        archivos?: {
+                            "routers.csv"?: ("punto" | "coma") | null;
+                            "redes.csv"?: ("punto" | "coma") | null;
+                            "planes.csv"?: ("punto" | "coma") | null;
+                            "clientes.csv"?: ("punto" | "coma") | null;
+                            "servicios.csv"?: ("punto" | "coma") | null;
+                            "facturas.csv"?: ("punto" | "coma") | null;
+                            "saldos.csv"?: ("punto" | "coma") | null;
+                            "pagos.csv"?: ("punto" | "coma") | null;
+                            "promesas.csv"?: ("punto" | "coma") | null;
+                        } | null;
+                    } | null;
                 };
             };
         };
@@ -53546,6 +53936,82 @@ export interface operations {
             };
             /** @description No encontrado */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    importacionPlantillas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plantillas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso importacion.subir_archivo */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    importacionListarSistemas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sistemas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaSistemasImportacion"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso importacion.ver_corridas */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

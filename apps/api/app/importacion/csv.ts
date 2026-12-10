@@ -17,15 +17,18 @@ export interface FilaCsv {
 export class ErrorCsv extends Error {}
 
 export function leerCsv(texto: string): FilaCsv[] {
+    return leerCsvConEncabezado(texto).filas
+}
+
+/** Como `leerCsv`, también con las columnas del encabezado (aunque no haya filas). */
+export function leerCsvConEncabezado(texto: string): { columnas: string[]; filas: FilaCsv[] } {
     const limpio = texto.startsWith(BOM) ? texto.slice(1) : texto
     const registros = tokenizar(limpio, separadorDe(limpio))
-    if (registros.length === 0) return []
+    if (registros.length === 0) return { columnas: [], filas: [] }
     const [encabezado, ...filas] = registros
-    const columnas = encabezado!.campos.map((c) => c.trim().toLowerCase())
-    const repetida = columnas.find((c, i) => columnas.indexOf(c) !== i)
-    if (repetida) throw new ErrorCsv(`Columna repetida en el encabezado: ${repetida}`)
+    const columnas = columnasDeEncabezado(encabezado!.campos)
 
-    return filas
+    const datos = filas
         .filter((fila) => fila.campos.some((campo) => campo.trim() !== ''))
         .map((fila) => {
             if (fila.campos.length > columnas.length) {
@@ -37,6 +40,15 @@ export function leerCsv(texto: string): FilaCsv[] {
             for (const [i, columna] of columnas.entries()) valores[columna] = fila.campos[i] ?? ''
             return { linea: fila.linea, valores }
         })
+    return { columnas, filas: datos }
+}
+
+/** Nombres de columna del encabezado: recortados y en minúsculas; una repetida es un error. */
+export function columnasDeEncabezado(campos: Array<string | null>): string[] {
+    const columnas = campos.map((c) => (c ?? '').trim().toLowerCase())
+    const repetida = columnas.find((c, i) => c !== '' && columnas.indexOf(c) !== i)
+    if (repetida) throw new ErrorCsv(`Columna repetida en el encabezado: ${repetida}`)
+    return columnas
 }
 
 const BOM = '﻿'

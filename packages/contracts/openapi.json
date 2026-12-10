@@ -38073,8 +38073,8 @@
     "/api/v1/importacion/archivos": {
       "post": {
         "operationId": "importacionSubirArchivo",
-        "summary": "Subir el volcado SQL o el CSV de saldos a favor para importar",
-        "description": "Se escribe en el almacenamiento compartido mientras llega (nunca en la base) y sirve para la vista previa y para la importación real. Volcado hasta IMPORTACION_VOLCADO_MAX_MB (2048 por defecto), CSV hasta 5 MB (413 archivo_muy_grande). El CSV se revisa: sin las columnas cliente_id (o id_servicio) y saldo_a_favor (o saldo), o sin filas, 422 en archivo. Solo admin.",
+        "summary": "Subir el volcado SQL, el CSV de saldos a favor o el archivo de una entidad (CSV o Excel) para importar",
+        "description": "Se escribe en el almacenamiento compartido mientras llega (nunca en la base) y sirve para la vista previa y para la importación real. Volcado hasta IMPORTACION_VOLCADO_MAX_MB (2048 por defecto), saldos a favor hasta 5 MB, tipo=csv hasta 50 MB (413 archivo_muy_grande). Saldos a favor: sin las columnas cliente_id (o id_servicio) y saldo_a_favor (o saldo), o sin filas, 422 en archivo. tipo=csv (con entidad; «Otro sistema · Excel o CSV»): .csv (UTF-8 o Windows-1252, coma o punto y coma) o .xlsx (la hoja con el nombre de la entidad o la primera con datos); ilegible, .xls, sin encabezado o sin filas: 422 en archivo. Vuelve con revision: filas, columnas obligatorias que faltan (no impide subirlo; impide la corrida), columnas desconocidas y filas con problemas con el separador decimal de la query. Solo admin.",
         "tags": [
           "importacion"
         ],
@@ -38091,12 +38091,46 @@
             "name": "tipo",
             "in": "query",
             "required": true,
-            "description": "`volcado` (.sql de Mikrowisp o SmartISP) o `saldos_a_favor` (CSV de WispHub)",
+            "description": "`volcado` (.sql de Mikrowisp o SmartISP), `saldos_a_favor` (CSV de WispHub) o `csv` (una entidad del formato canónico en .csv o .xlsx, con `entidad`)",
             "schema": {
               "type": "string",
               "enum": [
                 "volcado",
-                "saldos_a_favor"
+                "saldos_a_favor",
+                "csv"
+              ]
+            }
+          },
+          {
+            "name": "entidad",
+            "in": "query",
+            "required": false,
+            "description": "Solo con tipo=csv (obligatoria): qué trae el archivo",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "routers",
+                "redes",
+                "planes",
+                "clientes",
+                "servicios",
+                "facturas",
+                "saldos",
+                "pagos",
+                "promesas"
+              ]
+            }
+          },
+          {
+            "name": "decimal",
+            "in": "query",
+            "required": false,
+            "description": "Solo con tipo=csv: separador decimal con que se revisa (punto por defecto)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "punto",
+                "coma"
               ]
             }
           }
@@ -38111,7 +38145,7 @@
                   "archivo": {
                     "type": "string",
                     "format": "binary",
-                    "description": "El volcado .sql (Mikrowisp, SmartISP) o el CSV de saldos a favor (WispHub)"
+                    "description": "El volcado .sql (Mikrowisp, SmartISP), el CSV de saldos a favor (WispHub) o, con tipo=csv, el archivo .csv o .xlsx de la entidad"
                   }
                 },
                 "required": [
@@ -38128,7 +38162,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ArchivoImportacion"
+                  "$ref": "#/components/schemas/ArchivoImportacionRevisado"
                 }
               }
             }
@@ -38145,6 +38179,102 @@
           },
           "403": {
             "description": "Sin el permiso importacion.subir_archivo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "importacion.subir_archivo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/importacion/archivos/{id}/revision": {
+      "get": {
+        "operationId": "importacionRevisarArchivo",
+        "summary": "Revisar otra vez el archivo de una entidad con otro separador decimal",
+        "description": "Lo mismo que devuelve la subida en revision, con el decimal pedido (p. ej. al marcar facturas.csv con coma). Solo lee. 404 si no es un archivo tipo csv de la empresa activa. Solo admin.",
+        "tags": [
+          "importacion"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "decimal",
+            "in": "query",
+            "required": false,
+            "description": "Separador decimal del archivo (punto por defecto)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "punto",
+                "coma"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Archivo y revisión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchivoImportacionRevisado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso importacion.subir_archivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -38426,7 +38556,7 @@
     "/api/v1/importacion/corridas": {
       "get": {
         "operationId": "importacionListarCorridas",
-        "summary": "Importaciones corridas desde el panel en la empresa activa",
+        "summary": "Importaciones corridas desde el panel en la empresa activa (filtro opcional por sistema)",
         "description": "La más nueva primero, con su avance y lo que pinta el panel del reporte (sin el reporte completo).",
         "tags": [
           "importacion"
@@ -38473,6 +38603,15 @@
                 "terminada",
                 "fallida"
               ]
+            }
+          },
+          {
+            "name": "sistema",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]{1,40}$"
             }
           }
         ],
@@ -38524,7 +38663,7 @@
       "post": {
         "operationId": "importacionCorrer",
         "summary": "Correr una importación desde otro sistema (vista previa o real)",
-        "description": "Queda en_cola y la corre importacion-worker (BullMQ, con lock); se sigue con GET /importacion/corridas/:id (estado, fase, hechos, total). Mikrowisp y SmartISP piden volcado_id; WispHub la conexión guardada (409 wisphub_sin_conexion) y admite desde, inferir_redes y saldos_a_favor_id. Una sola corrida activa por empresa (409 importacion_en_curso). Una real con routers que dejarían servicios sin clave PPPoE termina fallida (claves_pendientes, nada se guarda) salvo aceptar_claves_nuevas. Nunca cambia el modo del router. Solo admin.",
+        "description": "Queda en_cola y la corre importacion-worker (BullMQ, con lock); se sigue con GET /importacion/corridas/:id (estado, fase, hechos, total). Mikrowisp y SmartISP piden volcado_id; WispHub la conexión guardada (409 wisphub_sin_conexion) y admite desde, inferir_redes y saldos_a_favor_id. csv pide sistema (clave de idempotencia) y archivos { entidad: archivo_id } (subidos con tipo=csv), y admite sistema_nombre y decimal { general, archivos: { \"facturas.csv\": \"coma\" } }; si falta routers, planes, clientes o servicios, o una columna obligatoria, 422 importacion_incompleta (errors[] en archivos.<entidad>) y no se guarda nada. Las filas con problemas no entran y el resto sí (resultado.problemas_formato). Una sola corrida activa por empresa (409 importacion_en_curso). Una real con routers que dejarían servicios sin clave PPPoE termina fallida (claves_pendientes, nada se guarda) salvo aceptar_claves_nuevas. Nunca cambia el modo del router. Solo admin.",
         "tags": [
           "importacion"
         ],
@@ -38561,7 +38700,8 @@
                     "enum": [
                       "mikrowisp",
                       "smartisp",
-                      "wisphub"
+                      "wisphub",
+                      "csv"
                     ]
                   },
                   "en_seco": {
@@ -38605,6 +38745,267 @@
                     ],
                     "minimum": 0,
                     "description": "WispHub: el CSV de saldos a favor subido (opcional)"
+                  },
+                  "sistema": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^[a-z0-9_]{1,40}$",
+                    "description": "csv (obligatorio): de qué sistema salen los archivos, en minúsculas, dígitos y _ (mikrowisp, smartisp, wisphub o el de «Otro», p. ej. gestion_pro). Es la clave de idempotencia: importar otra vez con el mismo no duplica. En los demás orígenes, el mismo origen o nada"
+                  },
+                  "sistema_nombre": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 80,
+                    "description": "csv: el nombre como lo escribió la persona («Gestión Pro»), solo para mostrar"
+                  },
+                  "archivos": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "routers": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      },
+                      "redes": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      },
+                      "planes": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      },
+                      "clientes": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      },
+                      "servicios": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      },
+                      "facturas": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      },
+                      "saldos": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      },
+                      "pagos": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      },
+                      "promesas": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "csv: el archivo subido (tipo=csv) de cada entidad. routers, planes, clientes y servicios son obligatorios (422 importacion_incompleta)"
+                  },
+                  "decimal": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "general": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "punto",
+                              "coma"
+                            ],
+                            "description": "`punto` (1250.50, de fábrica) o `coma` (1250,50)"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "archivos": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "properties": {
+                          "routers.csv": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "punto",
+                                  "coma"
+                                ],
+                                "description": "`punto` (1250.50, de fábrica) o `coma` (1250,50)"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "redes.csv": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "punto",
+                                  "coma"
+                                ],
+                                "description": "`punto` (1250.50, de fábrica) o `coma` (1250,50)"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "planes.csv": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "punto",
+                                  "coma"
+                                ],
+                                "description": "`punto` (1250.50, de fábrica) o `coma` (1250,50)"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "clientes.csv": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "punto",
+                                  "coma"
+                                ],
+                                "description": "`punto` (1250.50, de fábrica) o `coma` (1250,50)"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "servicios.csv": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "punto",
+                                  "coma"
+                                ],
+                                "description": "`punto` (1250.50, de fábrica) o `coma` (1250,50)"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "facturas.csv": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "punto",
+                                  "coma"
+                                ],
+                                "description": "`punto` (1250.50, de fábrica) o `coma` (1250,50)"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "saldos.csv": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "punto",
+                                  "coma"
+                                ],
+                                "description": "`punto` (1250.50, de fábrica) o `coma` (1250,50)"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "pagos.csv": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "punto",
+                                  "coma"
+                                ],
+                                "description": "`punto` (1250.50, de fábrica) o `coma` (1250,50)"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "promesas.csv": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "punto",
+                                  "coma"
+                                ],
+                                "description": "`punto` (1250.50, de fábrica) o `coma` (1250,50)"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "csv: separador decimal general (punto por defecto) y por archivo (`{ \"facturas.csv\": \"coma\" }`), como --decimal. El del archivo manda"
                   }
                 },
                 "required": [
@@ -38732,6 +39133,111 @@
           },
           "404": {
             "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "importacion.ver_corridas",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/importacion/plantillas": {
+      "get": {
+        "operationId": "importacionPlantillas",
+        "summary": "Plantillas para importar desde otro sistema por Excel o CSV (.zip)",
+        "description": "Un .zip con un CSV por entidad (routers, redes, planes, clientes, servicios, facturas, saldos, pagos y promesas), cada uno con su encabezado y una fila de ejemplo, y LEEME.md con cada columna (lo mismo que pnpm importar:plantillas, generado de la definición que valida). Solo admin.",
+        "tags": [
+          "importacion"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plantillas",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso importacion.subir_archivo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "importacion.subir_archivo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/importacion/sistemas": {
+      "get": {
+        "operationId": "importacionListarSistemas",
+        "summary": "Sistemas de origen ya usados en la empresa activa (aviso «Ya importaste de…»)",
+        "description": "Los de las corridas del panel (con la última importación real y la última vista previa terminadas) y los que ya dejaron filas en el archivo del origen (también por consola), por orden alfabético. Una sola página (nextCursor siempre null). Solo admin.",
+        "tags": [
+          "importacion"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sistemas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaSistemasImportacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso importacion.ver_corridas",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -122129,7 +122635,11 @@
           "nombre",
           "tamano",
           "sha256",
-          "subido_en"
+          "subido_en",
+          "entidad",
+          "formato",
+          "hoja",
+          "filas"
         ],
         "properties": {
           "id": {
@@ -122140,7 +122650,8 @@
             "type": "string",
             "enum": [
               "volcado",
-              "saldos_a_favor"
+              "saldos_a_favor",
+              "csv"
             ]
           },
           "nombre": {
@@ -122157,6 +122668,148 @@
           "subido_en": {
             "type": "string",
             "format": "date-time"
+          },
+          "entidad": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "routers",
+              "redes",
+              "planes",
+              "clientes",
+              "servicios",
+              "facturas",
+              "saldos",
+              "pagos",
+              "promesas"
+            ],
+            "description": "Solo tipo csv: qué entidad del formato canónico trae"
+          },
+          "formato": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "csv",
+              "xlsx"
+            ],
+            "description": "Solo tipo csv: CSV o Excel"
+          },
+          "hoja": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo Excel: la hoja que se leyó"
+          },
+          "filas": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Solo tipo csv: filas de datos (sin el encabezado)"
+          }
+        }
+      },
+      "ArchivoImportacionRevisado": {
+        "type": "object",
+        "required": [
+          "id",
+          "tipo",
+          "nombre",
+          "tamano",
+          "sha256",
+          "subido_en",
+          "entidad",
+          "formato",
+          "hoja",
+          "filas",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "volcado",
+              "saldos_a_favor",
+              "csv"
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre con que se subió"
+          },
+          "tamano": {
+            "type": "integer",
+            "description": "Bytes"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "subido_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entidad": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "routers",
+              "redes",
+              "planes",
+              "clientes",
+              "servicios",
+              "facturas",
+              "saldos",
+              "pagos",
+              "promesas"
+            ],
+            "description": "Solo tipo csv: qué entidad del formato canónico trae"
+          },
+          "formato": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "csv",
+              "xlsx"
+            ],
+            "description": "Solo tipo csv: CSV o Excel"
+          },
+          "hoja": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo Excel: la hoja que se leyó"
+          },
+          "filas": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Solo tipo csv: filas de datos (sin el encabezado)"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RevisionArchivoImportacion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Solo tipo csv; null en volcado y saldos a favor"
           }
         }
       },
@@ -135129,6 +135782,10 @@
           "aceptar_claves_nuevas",
           "volcado",
           "saldos_a_favor",
+          "sistema",
+          "sistema_nombre",
+          "archivos",
+          "decimal",
           "estado",
           "fase",
           "fase_detalle",
@@ -135157,7 +135814,8 @@
             "enum": [
               "mikrowisp",
               "smartisp",
-              "wisphub"
+              "wisphub",
+              "csv"
             ]
           },
           "en_seco": {
@@ -135199,6 +135857,144 @@
                 "type": "null"
               }
             ]
+          },
+          "sistema": {
+            "type": "string",
+            "description": "Clave de idempotencia (`[a-z0-9_]`): el origen, o en csv el sistema que exportó los archivos (mikrowisp, smartisp, wisphub o el de «Otro»)"
+          },
+          "sistema_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "csv: como lo escribió la persona («Gestión Pro»), para la isla y los avisos"
+          },
+          "archivos": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [],
+            "properties": {
+              "routers": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "redes": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "planes": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "clientes": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "servicios": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "facturas": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "saldos": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "pagos": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "promesas": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              }
+            },
+            "description": "Solo csv: el archivo subido de cada entidad (las que no se subieron no vienen)"
+          },
+          "decimal": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "general",
+              "archivos"
+            ],
+            "properties": {
+              "general": {
+                "type": "string",
+                "enum": [
+                  "punto",
+                  "coma"
+                ]
+              },
+              "archivos": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "routers.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "redes.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "planes.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "clientes.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "servicios.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "facturas.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "saldos.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "pagos.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "promesas.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  }
+                },
+                "description": "Solo los archivos con un separador distinto del general"
+              }
+            },
+            "description": "Solo csv: separador decimal general y por archivo"
           },
           "estado": {
             "type": "string",
@@ -135342,6 +136138,10 @@
           "aceptar_claves_nuevas",
           "volcado",
           "saldos_a_favor",
+          "sistema",
+          "sistema_nombre",
+          "archivos",
+          "decimal",
           "estado",
           "fase",
           "fase_detalle",
@@ -135371,7 +136171,8 @@
             "enum": [
               "mikrowisp",
               "smartisp",
-              "wisphub"
+              "wisphub",
+              "csv"
             ]
           },
           "en_seco": {
@@ -135413,6 +136214,144 @@
                 "type": "null"
               }
             ]
+          },
+          "sistema": {
+            "type": "string",
+            "description": "Clave de idempotencia (`[a-z0-9_]`): el origen, o en csv el sistema que exportó los archivos (mikrowisp, smartisp, wisphub o el de «Otro»)"
+          },
+          "sistema_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "csv: como lo escribió la persona («Gestión Pro»), para la isla y los avisos"
+          },
+          "archivos": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [],
+            "properties": {
+              "routers": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "redes": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "planes": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "clientes": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "servicios": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "facturas": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "saldos": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "pagos": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              },
+              "promesas": {
+                "$ref": "#/components/schemas/ArchivoImportacion"
+              }
+            },
+            "description": "Solo csv: el archivo subido de cada entidad (las que no se subieron no vienen)"
+          },
+          "decimal": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "general",
+              "archivos"
+            ],
+            "properties": {
+              "general": {
+                "type": "string",
+                "enum": [
+                  "punto",
+                  "coma"
+                ]
+              },
+              "archivos": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "routers.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "redes.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "planes.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "clientes.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "servicios.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "facturas.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "saldos.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "pagos.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  },
+                  "promesas.csv": {
+                    "type": "string",
+                    "enum": [
+                      "punto",
+                      "coma"
+                    ]
+                  }
+                },
+                "description": "Solo los archivos con un separador distinto del general"
+              }
+            },
+            "description": "Solo csv: separador decimal general y por archivo"
           },
           "estado": {
             "type": "string",
@@ -156287,6 +157226,27 @@
           }
         }
       },
+      "PaginaSistemasImportacion": {
+        "type": "object",
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SistemaImportacion"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "PaginaSorteosLealtad": {
         "type": "object",
         "required": [
@@ -163078,6 +164038,98 @@
                 }
               }
             }
+          }
+        }
+      },
+      "ProblemaFormatoImportacion": {
+        "type": "object",
+        "required": [
+          "archivo",
+          "entidad",
+          "linea",
+          "id_origen",
+          "columna",
+          "valor",
+          "motivo",
+          "codigo",
+          "omitida"
+        ],
+        "properties": {
+          "archivo": {
+            "type": "string",
+            "description": "Archivo del formato (`facturas.csv`, también si se subió un Excel) o tabla del volcado"
+          },
+          "entidad": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "routers",
+              "redes",
+              "planes",
+              "clientes",
+              "servicios",
+              "facturas",
+              "saldos",
+              "pagos",
+              "promesas"
+            ],
+            "description": "null en un volcado"
+          },
+          "linea": {
+            "type": "integer",
+            "description": "Línea del CSV o fila de la hoja (1 = encabezado)"
+          },
+          "id_origen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Columna id de la fila, si la trae"
+          },
+          "columna": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null en los problemas de un volcado o de la API"
+          },
+          "valor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tal como vino (\"\" si faltaba)"
+          },
+          "motivo": {
+            "type": "string",
+            "description": "Por qué, sin repetir la columna ni el valor"
+          },
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "falta_dato",
+              "monto_ambiguo",
+              "monto_ilegible",
+              "monto_negativo",
+              "monto_decimales",
+              "fecha_invalida",
+              "ip_invalida",
+              "red_invalida",
+              "mac_invalida",
+              "correo_invalido",
+              "coordenadas_invalidas",
+              "velocidad_invalida",
+              "valor_no_permitido",
+              "columna_desconocida",
+              "otro"
+            ],
+            "description": "Estable para el panel. monto_ambiguo: «1,250» con punto decimal (¿coma decimal?); columna_desconocida: aviso del encabezado (línea 1)"
+          },
+          "omitida": {
+            "type": "boolean",
+            "description": "true: la fila no entra; false: entra sin ese dato"
           }
         }
       },
@@ -171695,7 +172747,10 @@
           "sin_clave",
           "mismo_documento",
           "errores_csv",
-          "errores"
+          "errores",
+          "problemas_formato",
+          "problemas_formato_cuantos",
+          "por_archivo"
         ],
         "properties": {
           "resumen": {
@@ -172324,6 +173379,101 @@
                 }
               }
             }
+          },
+          "problemas_formato": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProblemaFormatoImportacion"
+            },
+            "description": "Filas que no entraron (omitida) o entraron sin un dato. Todas en GET /importacion/corridas/:id; en la lista, las primeras 100"
+          },
+          "problemas_formato_cuantos": {
+            "type": "integer",
+            "description": "Cuántos problemas de formato hay en total"
+          },
+          "por_archivo": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "archivo",
+                "entidad",
+                "nombre",
+                "leidas",
+                "entran",
+                "creadas",
+                "existentes",
+                "al_saldo",
+                "solo_archivo",
+                "omitidas",
+                "con_problemas",
+                "con_avisos"
+              ],
+              "properties": {
+                "archivo": {
+                  "type": "string",
+                  "description": "facturas.csv, o la tabla del volcado"
+                },
+                "entidad": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "routers",
+                    "redes",
+                    "planes",
+                    "clientes",
+                    "servicios",
+                    "facturas",
+                    "saldos",
+                    "pagos",
+                    "promesas"
+                  ],
+                  "description": "null en un volcado"
+                },
+                "nombre": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Solo csv: nombre con que se subió (p. ej. routers.xlsx)"
+                },
+                "leidas": {
+                  "type": "integer"
+                },
+                "entran": {
+                  "type": "integer",
+                  "description": "creadas + existentes + al_saldo"
+                },
+                "creadas": {
+                  "type": "integer",
+                  "description": "En seco: las que se crearían"
+                },
+                "existentes": {
+                  "type": "integer",
+                  "description": "Ya importadas antes: no se duplican"
+                },
+                "al_saldo": {
+                  "type": "integer"
+                },
+                "solo_archivo": {
+                  "type": "integer"
+                },
+                "omitidas": {
+                  "type": "integer"
+                },
+                "con_problemas": {
+                  "type": "integer",
+                  "description": "Omitidas por un problema de formato"
+                },
+                "con_avisos": {
+                  "type": "integer",
+                  "description": "Entran sin algún dato"
+                }
+              }
+            },
+            "description": "Resumen por archivo (cuadre por tabla del reporte): leídas = creadas + existentes + al_saldo + solo_archivo + omitidas"
           }
         }
       },
@@ -174141,6 +175291,77 @@
           "a_recibir": {
             "$ref": "#/components/schemas/Dinero",
             "description": "Pendiente − retenciones (nunca negativo)"
+          }
+        }
+      },
+      "RevisionArchivoImportacion": {
+        "type": "object",
+        "required": [
+          "decimal",
+          "filas",
+          "columnas",
+          "columnas_faltantes",
+          "columnas_desconocidas",
+          "filas_con_problemas",
+          "filas_con_avisos",
+          "montos_ambiguos",
+          "problemas",
+          "problemas_cuantos"
+        ],
+        "properties": {
+          "decimal": {
+            "type": "string",
+            "enum": [
+              "punto",
+              "coma"
+            ],
+            "description": "Separador decimal con que se revisó"
+          },
+          "filas": {
+            "type": "integer"
+          },
+          "columnas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Encabezado, en minúsculas"
+          },
+          "columnas_faltantes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Obligatorias que no están: la corrida responde 422 importacion_incompleta"
+          },
+          "columnas_desconocidas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Se ignoran con un aviso"
+          },
+          "filas_con_problemas": {
+            "type": "integer",
+            "description": "No entrarían (el resto sí)"
+          },
+          "filas_con_avisos": {
+            "type": "integer",
+            "description": "Entrarían sin algún dato"
+          },
+          "montos_ambiguos": {
+            "type": "integer",
+            "description": "Montos como «1,250» con punto decimal: sugiere marcar el archivo con coma"
+          },
+          "problemas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProblemaFormatoImportacion"
+            },
+            "description": "Los primeros 200 (sin los de una columna obligatoria que falta, que ya dice columnas_faltantes)"
+          },
+          "problemas_cuantos": {
+            "type": "integer"
           }
         }
       },
@@ -178488,6 +179709,95 @@
               }
             },
             "description": "null si todo bien. `motivo`: no_responde (solo un problema de red), rechazado (RouterOS rechazó un comando: el detalle dice cuál y el texto del router), device_mode (el device-mode no permite el proxy web del corte por código; paso físico en el router), credenciales, politicas, certificado…"
+          }
+        }
+      },
+      "SistemaImportacion": {
+        "type": "object",
+        "required": [
+          "sistema",
+          "nombre",
+          "ultima_importacion",
+          "ultima_vista_previa",
+          "importado"
+        ],
+        "properties": {
+          "sistema": {
+            "type": "string",
+            "description": "Clave de idempotencia (`[a-z0-9_]`)"
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "El último nombre que se escribió para mostrarlo"
+          },
+          "ultima_importacion": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "corrida_id",
+              "origen",
+              "terminada_en"
+            ],
+            "properties": {
+              "corrida_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "origen": {
+                "type": "string",
+                "enum": [
+                  "mikrowisp",
+                  "smartisp",
+                  "wisphub",
+                  "csv"
+                ]
+              },
+              "terminada_en": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "description": "Última importación real terminada desde el panel («Ya importaste de … el …»)"
+          },
+          "ultima_vista_previa": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "corrida_id",
+              "origen",
+              "terminada_en"
+            ],
+            "properties": {
+              "corrida_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "origen": {
+                "type": "string",
+                "enum": [
+                  "mikrowisp",
+                  "smartisp",
+                  "wisphub",
+                  "csv"
+                ]
+              },
+              "terminada_en": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "description": "Última vista previa terminada"
+          },
+          "importado": {
+            "type": "boolean",
+            "description": "Ya entró algo de este sistema (panel o consola): con el mismo nombre, lo ya importado no se duplica"
           }
         }
       },

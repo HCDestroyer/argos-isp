@@ -15,12 +15,16 @@ import {
     AvanceCorrida,
     existeEnAlmacenamiento,
     leerArchivo,
+    leerArchivoCsv,
     leerCorrida,
     leerDelAlmacenamiento,
     rutaAbsoluta,
     TABLA_CORRIDAS,
     type FilaCorrida,
 } from '#importacion/corridas'
+import type { Entidad } from '#importacion/canonico'
+import { decimalDe, FORMATO_PUNTO } from '#importacion/montos'
+import { ARCHIVOS, fuenteDeTablas, type TablaLeida } from '#importacion/origenes/csv'
 import IniciarCorrida from '#importacion/actions/iniciar_corrida'
 import TerminarCorrida from '#importacion/actions/terminar_corrida'
 
@@ -124,6 +128,7 @@ function errorDe(error: unknown): { codigo: string; mensaje: string } {
 /** Lee el origen de la corrida (volcado del almacenamiento o la API de WispHub). */
 async function leerFuenteCorrida(c: FilaCorrida, avance: AvanceCorrida) {
     avance.avanzar('leyendo', null, null)
+    if (c.origen === 'csv') return leerArchivosCorrida(c, avance)
     if (c.origen !== 'wisphub') {
         const archivo = await leerArchivo(Number(c.volcado_id))
         if (!archivo || !(await existeEnAlmacenamiento(archivo.ruta))) {
@@ -154,6 +159,30 @@ async function leerFuenteCorrida(c: FilaCorrida, avance: AvanceCorrida) {
         },
     })
     return { fuente, nombre: 'wisphub-api' }
+}
+
+/**
+ * Origen `csv`: lee cada archivo subido (.csv o .xlsx) con el separador decimal de su archivo y arma
+ * la fuente igual que `--origen=csv` por consola (`fuenteDeTablas`).
+ */
+async function leerArchivosCorrida(c: FilaCorrida, avance: AvanceCorrida) {
+    const decimal = c.decimales ?? FORMATO_PUNTO
+    const entradas = Object.entries(c.archivos ?? {}) as Array<[Entidad, number]>
+    const tablas: Partial<Record<Entidad, TablaLeida>> = {}
+    for (const [i, [entidad, id]] of entradas.entries()) {
+        avance.avanzar('leyendo', i, entradas.length, ARCHIVOS[entidad])
+        const archivo = await leerArchivo(Number(id))
+        if (!archivo || archivo.entidad !== entidad || !(await existeEnAlmacenamiento(archivo.ruta))) {
+            throw Object.assign(new Error(`${ARCHIVOS[entidad]} ya no está en el almacenamiento`), {
+                code: 'ENOENT',
+            })
+        }
+        tablas[entidad] = await leerArchivoCsv(
+            { ruta: archivo.ruta, nombre: archivo.nombre, entidad },
+            decimalDe(decimal, ARCHIVOS[entidad]),
+        )
+    }
+    return { fuente: fuenteDeTablas(tablas, decimal), nombre: `archivos de ${c.sistema}` }
 }
 
 /**
@@ -194,7 +223,7 @@ export async function procesarCorrida(
         try {
             const { fuente, nombre } = await leerFuenteCorrida(c, avance)
             const reporte = await importar(fuente, {
-                sistema: c.origen,
+                sistema: c.sistema ?? c.origen,
                 dryRun: c.en_seco,
                 fuente: nombre,
                 aceptarClavesNuevas: c.aceptar_claves_nuevas,

@@ -56,17 +56,45 @@ export function tipoDeArchivo(contenido: Buffer, nombre: string): TipoArchivo {
     return 'csv'
 }
 
+/**
+ * Límites y forma de la lectura. Por defecto, los del estado de cuenta del banco (10 MB, 20 000
+ * filas); la importación por Excel (`origenes/csv.ts`) los amplía.
+ */
+export interface OpcionesHoja {
+    /** bytes máximos (413 `archivo_muy_grande`) */
+    maximoBytes?: number
+    filasMaximas?: number
+    columnasMaximas?: number
+    /** separador decimal con que se escriben las celdas numéricas de Excel (por defecto punto) */
+    decimal?: '.' | ','
+    /** sin `hoja`: la primera de estas que exista (sin distinguir mayúsculas) antes que la primera con datos */
+    hojasPreferidas?: string[]
+}
+
 /** Lee el archivo. `hoja`: nombre de la hoja (por defecto la primera con datos). */
-export function leerHoja(contenido: Buffer, nombre: string, hoja?: string | null): HojaLeida {
+export function leerHoja(
+    contenido: Buffer,
+    nombre: string,
+    hoja?: string | null,
+    opciones: OpcionesHoja = {},
+): HojaLeida {
+    const maximo = opciones.maximoBytes ?? TAMANO_MAXIMO_EXTRACTO
+    const filasMaximas = opciones.filasMaximas ?? FILAS_MAXIMAS_EXTRACTO
     if (contenido.length === 0) throw problemaArchivo('El archivo está vacío')
-    if (contenido.length > TAMANO_MAXIMO_EXTRACTO) {
-        throw new Problema(413, 'archivo_muy_grande', 'Archivo muy grande', 'El máximo es 10 MB', [
-            { field: 'archivo', message: 'El máximo es 10 MB', rule: 'tamano' },
+    if (contenido.length > maximo) {
+        const mb = `El máximo es ${Math.round(maximo / 1024 / 1024)} MB`
+        throw new Problema(413, 'archivo_muy_grande', 'Archivo muy grande', mb, [
+            { field: 'archivo', message: mb, rule: 'tamano' },
         ])
     }
     const tipo = tipoDeArchivo(contenido, nombre)
     if (tipo === 'csv') {
-        return { tipo, hojas: ['csv'], hoja: 'csv', filas: recortar(leerCsvCrudo(textoDe(contenido))) }
+        return {
+            tipo,
+            hojas: ['csv'],
+            hoja: 'csv',
+            filas: recortar(leerCsvCrudo(textoDe(contenido), filasMaximas)),
+        }
     }
     let libro: XLSX.WorkBook
     try {
@@ -77,7 +105,12 @@ export function leerHoja(contenido: Buffer, nombre: string, hoja?: string | null
         )
     }
     if (libro.SheetNames.length === 0) throw problemaArchivo('El libro no tiene hojas')
-    let elegida = hoja ?? null
+    const preferida = hoja
+        ? null
+        : (opciones.hojasPreferidas ?? [])
+              .map((p) => libro.SheetNames.find((n) => n.trim().toLowerCase() === p.toLowerCase()))
+              .find((n) => n !== undefined)
+    let elegida = hoja ?? preferida ?? null
     if (elegida && !libro.SheetNames.includes(elegida)) {
         throw new Problema(
             422,
@@ -89,7 +122,13 @@ export function leerHoja(contenido: Buffer, nombre: string, hoja?: string | null
     }
     const tablas = new Map<string, Celda[][]>()
     for (const nombreHoja of elegida ? [elegida] : libro.SheetNames) {
-        const filas = recortar(celdasDe(libro.Sheets[nombreHoja]!))
+        const filas = recortar(
+            celdasDe(libro.Sheets[nombreHoja]!, {
+                filas: filasMaximas,
+                columnas: opciones.columnasMaximas ?? 60,
+                decimal: opciones.decimal ?? '.',
+            }),
+        )
         tablas.set(nombreHoja, filas)
         if (!elegida && filas.length > 0) elegida = nombreHoja
     }
@@ -97,17 +136,22 @@ export function leerHoja(contenido: Buffer, nombre: string, hoja?: string | null
     return { tipo, hojas: libro.SheetNames, hoja: elegida, filas: tablas.get(elegida) ?? [] }
 }
 
-function celdasDe(hoja: XLSX.WorkSheet): Celda[][] {
+function celdasDe(
+    hoja: XLSX.WorkSheet,
+    limites: { filas: number; columnas: number; decimal: '.' | ',' },
+): Celda[][] {
     const ref = hoja['!ref']
     if (!ref) return []
     const rango = XLSX.utils.decode_range(ref)
-    const ultimaFila = Math.min(rango.e.r, rango.s.r + FILAS_MAXIMAS_EXTRACTO + 100)
+    const ultimaFila = Math.min(rango.e.r, rango.s.r + limites.filas + 100)
     const filas: Celda[][] = []
     for (let r = 0; r <= ultimaFila; r++) {
         const fila: Celda[] = []
-        for (let c = 0; c <= Math.min(rango.e.c, 60); c++) {
+        for (let c = 0; c <= Math.min(rango.e.c, limites.columnas); c++) {
             fila.push(
-                r < rango.s.r || c < rango.s.c ? null : valorCelda(hoja[XLSX.utils.encode_cell({ r, c })]),
+                r < rango.s.r || c < rango.s.c
+                    ? null
+                    : valorCelda(hoja[XLSX.utils.encode_cell({ r, c })], limites.decimal),
             )
         }
         filas.push(fila)
@@ -119,7 +163,7 @@ function dos(n: number): string {
     return String(n).padStart(2, '0')
 }
 
-function valorCelda(celda: XLSX.CellObject | undefined): Celda {
+function valorCelda(celda: XLSX.CellObject | undefined, decimal: '.' | ',' = '.'): Celda {
     if (!celda || celda.v === undefined || celda.v === null) return null
     if (celda.t === 'd' && celda.v instanceof Date) {
         const d = celda.v
@@ -131,7 +175,8 @@ function valorCelda(celda: XLSX.CellObject | undefined): Celda {
             const f = XLSX.SSF.parse_date_code(celda.v) as { y: number; m: number; d: number } | null
             if (f) return `${f.y}-${dos(f.m)}-${dos(f.d)}`
         }
-        return numeroATexto(celda.v)
+        const texto = numeroATexto(celda.v)
+        return decimal === ',' ? texto.replace('.', ',') : texto
     }
     if (celda.t === 'b') return celda.v ? 'VERDADERO' : 'FALSO'
     if (celda.t === 'e') return null
@@ -151,7 +196,8 @@ export function numeroATexto(n: number): string {
     return t.toFixed(Math.min(20, Math.max(0, -Math.floor(Math.log10(Math.abs(t))) + 14)))
 }
 
-function textoDe(contenido: Buffer): string {
+/** Texto del archivo: UTF-8 (con o sin BOM) o, si no es UTF-8 válido, Windows-1252. */
+export function textoDe(contenido: Buffer): string {
     const utf8 = contenido.toString('utf8')
     const limpio = utf8.startsWith('﻿') ? utf8.slice(1) : utf8
     if (!limpio.includes('�')) return limpio
@@ -173,7 +219,7 @@ function separadorCsv(texto: string): string {
 }
 
 /** CSV sin encabezado fijo ni conversión: cada fila tal cual, celdas recortadas (vacías → null). */
-export function leerCsvCrudo(texto: string): Celda[][] {
+export function leerCsvCrudo(texto: string, filasMaximas = FILAS_MAXIMAS_EXTRACTO): Celda[][] {
     const sep = separadorCsv(texto)
     const filas: Celda[][] = []
     let fila: Celda[] = []
@@ -204,7 +250,7 @@ export function leerCsvCrudo(texto: string): Celda[][] {
             cerrarCampo()
             filas.push(fila)
             fila = []
-            if (filas.length > FILAS_MAXIMAS_EXTRACTO + 100) break
+            if (filas.length > filasMaximas + 100) break
         } else campo += ch
     }
     if (campo !== '' || fila.length > 0) {

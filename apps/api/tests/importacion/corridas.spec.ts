@@ -330,6 +330,7 @@ test.group('importacion · corridas desde el panel', (group) => {
             .insert({
                 empresa_id: 1,
                 origen: 'smartisp',
+                sistema: 'smartisp',
                 en_seco: true,
                 volcado_id: archivo.id,
                 estado: 'corriendo',
