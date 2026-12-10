@@ -147,6 +147,14 @@ Decisión del PM (5 nov): `network.routers.tipo_conexion` (`pppoe` por defecto) 
 - Vistas previas IPv6: `POST /ipv6-pools/vista-previa`, `POST /ipv6-bloques/vista-previa`.
 - Mensajes de los campos obligatorios con su motivo (`conMensajes` de `#shared/mensajes_validacion`).
 
+## Mapa IP por IP (`consultas/mapa_ips.ts`, fase 2 punto 2; tablero RedIps)
+
+- `GET /redes-ipv4/:id/mapa` (`redes.ver`, alcance por router): una fila por dirección utilizable de la red (sin red ni broadcast) en orden: `ip`, `estado` (`libre`, `asignada`, `reservada` = fuera del rango que se entrega, `gateway`), `servicio_id`, `cliente_id`, `cliente_nombre`, `user_ppp`, `plan_nombre`, `tipo_conexion`, `servicio_estado` y `desde` (inicio de la asignación vigente). Paginado por cursor: `?cursor=&limit=` (por defecto 256, máximo 1024) → `{ data, nextCursor }`; `desde=<ip>` salta a una dirección (el cursor manda). Filtros `estado` (también `suspendido` = asignadas con servicio suspendido) y `q` (parte de la IP, usuario PPPoE, cliente o plan).
+- Las definiciones son las de `ocupacion.ts`: asignadas = `ocupacion.asignadas`, libres = `ocupacion.libres`, reservadas + gateway = `ocupacion.reservadas` (prueba `tests/network/mapa_ips.spec.ts`). Una IP asignada fuera del rango, o el gateway derivado que ya tenía un servicio, sale `asignada`.
+- Multiempresa: el router es compartido, así que una IP de un servicio de otra empresa (fuera de la empresa activa o de `?empresas=`) sale `asignada` con `restringida: true` y sin servicio, cliente ni usuario; tampoco la encuentra `q` por nombre.
+- `GET /ipv6-pools/:id/mapa` (`ipv6.ver`): los prefijos IPv6 vigentes dentro del pool (`prefijo`, `tipo`, servicio, cliente, `desde`) por orden de asignación; los libres no se listan (son una cuenta enorme: van en `ocupacion`).
+- Lectura de alta frecuencia: es una consulta, no una acción (como `listarRedesIpv4`): no escribe `audit.acciones` ni emite eventos, y no usa caché ni TTL, así que nunca queda desfasada de la ocupación.
+
 ## Historial de asignaciones (`historial.ts`, tarea 12)
 
 - `network.asignaciones_historial`: tramos `inicio`/`fin` de (router, plan, IPv4, `/64` de enlace en `prefijo_enlace_v6`, delegado en `prefijo_v6`). Un solo tramo abierto por servicio (`fin IS NULL`, índice único).
