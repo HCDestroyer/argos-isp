@@ -36,7 +36,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
-| — | — | — | Nada en curso (10 dic, tarde) | — | — |
+| Diseño: importar desde «Otro sistema (Excel/CSV)» | A4 (lanzado por el líder, 10 dic) | — | Dibujando tableros para aprobación del PM | 10 % | Tableros, capturas y aprobación; luego construir la pantalla |
 
 ## En lista (sin dueño todavía)
 
