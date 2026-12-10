@@ -7556,6 +7556,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ipv6-pools/{id}/mapa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Prefijos IPv6 asignados del pool
+         * @description Los prefijos vigentes dentro del pool con su servicio y cliente, por orden de asignación; paginada por cursor. Los libres no se listan (van contados en `ocupacion`). Lectura sin caché y sin fila de auditoría.
+         */
+        get: operations["ipv6PoolsMapa"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ipv6-pools/vista-previa": {
         parameters: {
             query?: never;
@@ -12787,6 +12807,26 @@ export interface paths {
          * @description Agrandar o achicar la red, mover el gateway o cambiar el rango: 422 `ips_asignadas_fuera` con la lista en `errors[]` si alguna IP asignada quedaría fuera; 409 `red_traslapada` si se traslapa con otra red; 409 `conflicto_version` si la `version` no coincide (contratos/pools.md §1).
          */
         put: operations["redesIpv4Editar"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/redes-ipv4/{id}/mapa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mapa IP por IP de la red IPv4
+         * @description Una fila por dirección utilizable (sin red ni broadcast), en orden: `libre`, `asignada`, `reservada` (fuera del rango que se entrega) o `gateway`, con el servicio, el cliente, el usuario PPPoE y desde cuándo la tiene. Paginada por cursor (`?cursor=&limit=`, hasta 1024; `desde` salta a una IP). Filtros `estado` (también `suspendido`) y `q`. Las cuentas cuadran con `ocupacion` de la red. Una IP de un servicio de otra empresa sale `restringida`, sin sus datos. Lectura sin caché y sin fila de auditoría.
+         */
+        get: operations["redesIpv4Mapa"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -18390,6 +18430,25 @@ export interface components {
             cuenta_id: number;
             cuenta_codigo: string;
             cuenta_nombre: string;
+        };
+        CeldaMapaIpv4: {
+            ip: string;
+            /** @enum {string} */
+            estado: "libre" | "asignada" | "reservada" | "gateway";
+            /** @description Asignada a un servicio de otra empresa: se ve ocupada, sin sus datos */
+            restringida: boolean;
+            servicio_id: number | null;
+            cliente_id: number | null;
+            cliente_nombre: string | null;
+            user_ppp: string | null;
+            plan_nombre: string | null;
+            tipo_conexion: string | null;
+            servicio_estado: string | null;
+            /**
+             * Format: date-time
+             * @description Desde cuándo la tiene asignada
+             */
+            desde: string | null;
         };
         CheckCierre: {
             id: number;
@@ -26919,6 +26978,19 @@ export interface components {
              * @enum {string|null}
              */
             entrega: "pendiente" | "enviado" | "fallido" | null;
+        };
+        PrefijoMapaIpv6: {
+            prefijo: string;
+            /** @enum {string} */
+            tipo: "enlace" | "delegacion";
+            restringida: boolean;
+            servicio_id: number | null;
+            cliente_id: number | null;
+            cliente_nombre: string | null;
+            user_ppp: string | null;
+            servicio_estado: string | null;
+            /** Format: date-time */
+            desde: string;
         };
         PremioLealtad: {
             id: number;
@@ -62704,6 +62776,75 @@ export interface operations {
             };
         };
     };
+    ipv6PoolsMapa: {
+        parameters: {
+            query?: {
+                /** @description Cursor opaco de la página anterior */
+                cursor?: string;
+                /** @description Prefijos por página (por defecto 256, máximo 1024) */
+                limit?: number;
+                q?: string;
+                /** @description todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa */
+                empresas?: "todas";
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de prefijos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PrefijoMapaIpv6"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso ipv6.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     ipv6PoolsVistaPrevia: {
         parameters: {
             query?: never;
@@ -82946,6 +83087,80 @@ export interface operations {
             };
             /** @description Conflicto de versión */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    redesIpv4Mapa: {
+        parameters: {
+            query?: {
+                /** @description Cursor opaco de la página anterior */
+                cursor?: string;
+                /** @description Direcciones por página (por defecto 256, máximo 1024) */
+                limit?: number;
+                /** @description Primera dirección a mostrar; el cursor manda sobre ella */
+                desde?: string;
+                /** @description `suspendido`: asignadas cuyo servicio está suspendido */
+                estado?: "libre" | "asignada" | "reservada" | "gateway" | "suspendido";
+                /** @description Parte de la IP, del usuario PPPoE, del cliente o del plan */
+                q?: string;
+                /** @description todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa */
+                empresas?: "todas";
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página del mapa */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CeldaMapaIpv4"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso redes.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

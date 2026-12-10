@@ -55564,6 +55564,149 @@
         "x-implementado": true
       }
     },
+    "/api/v1/ipv6-pools/{id}/mapa": {
+      "get": {
+        "operationId": "ipv6PoolsMapa",
+        "summary": "Prefijos IPv6 asignados del pool",
+        "description": "Los prefijos vigentes dentro del pool con su servicio y cliente, por orden de asignación; paginada por cursor. Los libres no se listan (van contados en `ocupacion`). Lectura sin caché y sin fila de auditoría.",
+        "tags": [
+          "ipam"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Prefijos por página (por defecto 256, máximo 1024)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1024
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "empresas",
+            "in": "query",
+            "required": false,
+            "description": "todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de prefijos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PrefijoMapaIpv6"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso ipv6.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "ipv6.ver",
+        "x-implementado": true
+      }
+    },
     "/api/v1/ipv6-pools/vista-previa": {
       "post": {
         "operationId": "ipv6PoolsVistaPrevia",
@@ -92741,6 +92884,176 @@
         "x-implementado": true
       }
     },
+    "/api/v1/redes-ipv4/{id}/mapa": {
+      "get": {
+        "operationId": "redesIpv4Mapa",
+        "summary": "Mapa IP por IP de la red IPv4",
+        "description": "Una fila por dirección utilizable (sin red ni broadcast), en orden: `libre`, `asignada`, `reservada` (fuera del rango que se entrega) o `gateway`, con el servicio, el cliente, el usuario PPPoE y desde cuándo la tiene. Paginada por cursor (`?cursor=&limit=`, hasta 1024; `desde` salta a una IP). Filtros `estado` (también `suspendido`) y `q`. Las cuentas cuadran con `ocupacion` de la red. Una IP de un servicio de otra empresa sale `restringida`, sin sus datos. Lectura sin caché y sin fila de auditoría.",
+        "tags": [
+          "ipam"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Direcciones por página (por defecto 256, máximo 1024)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1024
+            }
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "description": "Primera dirección a mostrar; el cursor manda sobre ella",
+            "schema": {
+              "type": "string",
+              "format": "ipv4"
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "description": "`suspendido`: asignadas cuyo servicio está suspendido",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "libre",
+                "asignada",
+                "reservada",
+                "gateway",
+                "suspendido"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Parte de la IP, del usuario PPPoE, del cliente o del plan",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "empresas",
+            "in": "query",
+            "required": false,
+            "description": "todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página del mapa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CeldaMapaIpv4"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso redes.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "redes.ver",
+        "x-implementado": true
+      }
+    },
     "/api/v1/redes-ipv4/{id}/migrar": {
       "post": {
         "operationId": "redesIpv4Migrar",
@@ -128109,6 +128422,92 @@
           }
         }
       },
+      "CeldaMapaIpv4": {
+        "type": "object",
+        "required": [
+          "ip",
+          "estado",
+          "restringida",
+          "servicio_id",
+          "cliente_id",
+          "cliente_nombre",
+          "user_ppp",
+          "plan_nombre",
+          "tipo_conexion",
+          "servicio_estado",
+          "desde"
+        ],
+        "properties": {
+          "ip": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "libre",
+              "asignada",
+              "reservada",
+              "gateway"
+            ]
+          },
+          "restringida": {
+            "type": "boolean",
+            "description": "Asignada a un servicio de otra empresa: se ve ocupada, sin sus datos"
+          },
+          "servicio_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "cliente_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "cliente_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_ppp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plan_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo_conexion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servicio_estado": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "desde": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Desde cuándo la tiene asignada"
+          }
+        }
+      },
       "CheckCierre": {
         "type": "object",
         "required": [
@@ -162322,6 +162721,71 @@
               "fallido"
             ],
             "description": "Entrega a Iris de la última marca hecha en Argos (`null` si el estado vigente vino de Iris). `fallido`: Iris no la registró; el portal ofrece reintentar"
+          }
+        }
+      },
+      "PrefijoMapaIpv6": {
+        "type": "object",
+        "required": [
+          "prefijo",
+          "tipo",
+          "restringida",
+          "servicio_id",
+          "cliente_id",
+          "cliente_nombre",
+          "user_ppp",
+          "servicio_estado",
+          "desde"
+        ],
+        "properties": {
+          "prefijo": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "enlace",
+              "delegacion"
+            ]
+          },
+          "restringida": {
+            "type": "boolean"
+          },
+          "servicio_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "cliente_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "cliente_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_ppp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servicio_estado": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "desde": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

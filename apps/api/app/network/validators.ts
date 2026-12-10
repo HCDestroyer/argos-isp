@@ -1165,3 +1165,43 @@ export const jobReconciliacionValidator = vine.compile(
         job_id: vine.string().trim().minLength(1).maxLength(200),
     }),
 )
+
+export const mapaRedIpv4Validator = vine.compile(
+    vine.object({
+        cursor: reglasPaginacion.cursor,
+        limit: vine
+            .number()
+            .withoutDecimals()
+            .range([1, 1024])
+            .optional()
+            .meta({ description: 'Direcciones por página (por defecto 256, máximo 1024)' }),
+        desde: ipv4()
+            .optional()
+            .meta({ description: 'Primera dirección a mostrar; el cursor manda sobre ella' }),
+        estado: vine
+            .enum(['libre', 'asignada', 'reservada', 'gateway', 'suspendido'] as const)
+            .optional()
+            .meta({ description: '`suspendido`: asignadas cuyo servicio está suspendido' }),
+        q: vine
+            .string()
+            .trim()
+            .maxLength(100)
+            .optional()
+            .meta({ description: 'Parte de la IP, del usuario PPPoE, del cliente o del plan' }),
+        empresas: empresasConsulta(),
+    }),
+)
+
+export const mapaPoolIpv6Validator = vine.compile(
+    vine.object({
+        cursor: reglasPaginacion.cursor,
+        limit: vine
+            .number()
+            .withoutDecimals()
+            .range([1, 1024])
+            .optional()
+            .meta({ description: 'Prefijos por página (por defecto 256, máximo 1024)' }),
+        q: vine.string().trim().maxLength(100).optional(),
+        empresas: empresasConsulta(),
+    }),
+)
