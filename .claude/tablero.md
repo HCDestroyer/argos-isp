@@ -24,12 +24,12 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Frente | Avance | Falta |
 | --- | --- | --- |
-| Tableros del 3 y 4 dic (antenas, importar, tarjeta Equipo, señal, claves) | 95 % | Mezclar las pantallas (#401) |
+| Tableros del 3 y 4 dic (antenas, importar, tarjeta Equipo, señal, claves) | 100 % | Pantallas en main (#401) |
 | SmartOLT y equipos | 95 % | e2e con simulador en main (#396); falta lectura de señal de antenas |
 | Respaldos y migración (R → E → X) | 25 % | R2–R5 (#398), E1–E4, X |
 | Mapa de IPs (fase 2, punto 2) | 80 % | Corregir CI de #397 |
 | Regla del tablero en CLAUDE.md §12 | 100 % | #400 en main |
-| Versión 1.34.0 | — | Esperando las PRs de arriba |
+| Versión 1.34.0 | 90 % | #399 con CI corriendo; #397 y #398 quedan para la siguiente |
 
 ## En curso
 
@@ -37,13 +37,12 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | --- | --- | --- | --- | --- | --- |
 | Mapa IP por IP de una red | Sesión de mejoras | #397 | CI rojo | 80 % | Agregar `/api/v1/redes-ipv4/{id}/mapa` e `/api/v1/ipv6-pools/{id}/mapa` a `LISTAS_CONSOLIDABLES` (`apps/web/app/composables/useEmpresaActiva.ts`) si aceptan `?empresas=todas` |
 | Respaldos R2–R5 | Sesión de mejoras | #398 | CI rojo; depende de #395 | 70 % | La revisión del auditor (`tests/contabilidad/libro.spec.ts`, inv. 10) marca 2 líneas con nombres de dinero y `number`; y falló «Instalar, actualizar y revertir» |
-| Pantallas del panel de los tableros del 3 y 4 dic (Antenas, Importar, tarjeta Equipo con Señal y claves, Límites de señal) | Líder Argos (A4) | #401 | Al día con main 2f19c454; CI corriendo | 95 % | Mezclar al quedar en verde. Huecos menores de API anotados en `integration/a4.md` |
 
 ## En lista (sin dueño todavía)
 
 | Tarea | Notas |
 | --- | --- |
-| Versión 1.34.0 (#399) | Después de #395–#398 y las pantallas |
+| Versión 1.34.0 (#399) | CI corriendo; se publica al quedar en verde |
 | Respaldo bajo demanda desde el panel (E1–E4) | `contratos/respaldos-y-migracion.md`, después de R |
 | Exportación portable (X) | Después de E |
 | Lectura de señal de antenas | Preparado, sin fuente; espera que el PM diga las marcas |
@@ -66,5 +65,5 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | 1.32.0 (4 dic) | Antenas y puertos PON, importar desde el panel, perfiles y modelos de ONU, datos de demostración, adoptar VLAN, clave PPPoE importada |
 | 1.33.0 (8 dic) | Tarjeta Equipo (acciones, señal y límites por empresa y tecnología, claves de equipos del cliente, Iris 0.16.0), historial de movimientos, IP pública pendiente, posibles duplicados, clave de la antena de la torre, workers en producción |
 | 1.33.1–1.33.2 (9 dic) | Planes de SmartOLT desde perfiles de velocidad, panel lateral colgado, cuentas sin presets |
-| main, para 1.34.0 (9 dic) | Prueba del menú del panel (#402); archivo de estado y revisión de `AAA_PPP_KEY` al restaurar (#395); regla del tablero en CLAUDE.md (#400); e2e de SmartOLT con el simulador (#396) |
+| main, para 1.34.0 (9 dic) | Prueba del menú del panel (#402); archivo de estado y revisión de `AAA_PPP_KEY` al restaurar (#395); regla del tablero en CLAUDE.md (#400); e2e de SmartOLT con el simulador (#396); pantallas de antenas, importar, tarjeta Equipo y límites de señal (#401) |
 | main (9 dic) | Emparejar perfiles de SmartOLT con planes asimétricos (#394) |
