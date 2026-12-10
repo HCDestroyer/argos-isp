@@ -436,7 +436,7 @@ Contrato: `integration/contratos/antenas.md` (rama `agente/a1-antenas`, PR #376)
 | Tarjeta «Equipo» | A6 | En `DiagnosticoTr069`: `onu.modelo`, `onu.generica` y `capacidades { wifi, bandas[], puertos_lan, catv, telefono }`; `url_smartolt` de la ONU (Q7); `POST /servicios/:id/equipo/reaplicar` (`resync_config`, Q5); `POST /servicios/:id/equipo/clave-web` (`change_web_user_pass`, Q4) con su permiso |
 | Antenas | A1 | Ya está en el contrato. Falta solo `GET /puntos-acceso/:id/movimientos` para llegar a un movimiento viejo desde el historial |
 
-### Preguntas para el PM (cada una con mi recomendación)
+### Preguntas para el PM (respondidas el 10 dic 2026: las 5 como se recomendaron)
 
 1. **¿Origen y conexión en una sola pantalla, y «Qué traer» dentro de la conexión?** Recomendación: sí. Lo único que se elige es la fecha de las facturas, el CSV de saldos y las redes, y caben juntos; así quedan 5 pasos en vez de 6.
 2. **«Importar» deshabilitado si hay routers que dejarían servicios sin clave, salvo con la casilla «Importar igual».** Recomendación: sí, con la casilla siempre desmarcada de fábrica y solo para quien tiene `importacion.correr`. Es lo que hace la API (`--aceptar-claves-nuevas`).
@@ -584,11 +584,13 @@ Tableros `Pend1203EquiposCliente` y `Pend1203EquiposClienteMovil` (claro y oscur
 
 Texto del PM: «Ok, aprobado». Se aprueban tal como están los tableros `Pend1203LimitesSenal` y `Pend1203EquiposCliente`, en escritorio y teléfono, con la temperatura y el CATV editables también en los perfiles estándar (contrato `equipos-olt-acs.md` §10.14).
 
-## Importar desde otro sistema por Excel/CSV (pendiente de aprobación, 10 dic 2026)
+## Importar desde otro sistema por Excel/CSV (aprobado por el PM el 10 dic 2026)
+
+**Estado: aprobado por el PM el 10 dic 2026** («aprobado, hazlo»), con las 5 preguntas tal como se recomendaron: Excel (.xlsx) y CSV; se pregunta el sistema de origen; las filas con problemas no entran y el resto sí; punto decimal de fábrica con coma por archivo; 50 MB por archivo.
 
 **Estado: pendiente de aprobación.** Pedido del PM (10 dic 2026): «sí, agrégala al diseño». Propuesta de A4 sobre la pantalla Importar aprobada el 3 dic (§ «Importar de otros sistemas…»), con el mismo sistema visual. Solo se dibujó lo que cambia; los pasos y la isla de avance siguen igual.
 
-- Generador: `generadores/importar_csv.py` (`python3 importar_csv.py`; reutiliza `pendientes_1203.py` y `pend_base.py` sin tocar sus tableros). Tableros en la página «Pendientes de aprobación · 10 dic» de `canvas.json` (escritorio 1280 y teléfono 390, claro y oscuro con `{"tema":"osc"}`).
+- Generador: `generadores/importar_csv.py` (`python3 importar_csv.py`; reutiliza `pendientes_1203.py` y `pend_base.py` sin tocar sus tableros). Tableros en la página «Importar por Excel/CSV: aprobada (10 dic)» de `canvas.json` (escritorio 1280 y teléfono 390, claro y oscuro con `{"tema":"osc"}`).
 - Capturas: `capturas/importar-csv/` (17 imágenes).
 - La marca violeta «◆» señala lo que necesita API que todavía no existe (lista abajo).
 
@@ -617,7 +619,7 @@ Lo comprobé en el código: el importador ya lee CSV por consola (`pnpm importar
 | Excel (.xlsx) | A6 | El importador solo lee CSV. `extractos/hoja.ts` ya lee .xlsx para los extractos del banco: reutilizarlo para estos archivos. Mientras no esté, el panel acepta solo .csv y dice «En Excel: Guardar como → CSV UTF-8» |
 | Problemas de formato | A6 | `resultado.problemas_formato[] { archivo, linea, id_origen, columna, valor, motivo, omitida }`. Hoy `errores_csv[]` trae solo el CSV de saldos de WispHub y `ProblemaFila` lleva columna y valor dentro del `mensaje`. El resumen por archivo puede salir de `reporte.tablas`, que ya existe |
 
-### Preguntas para el PM (cada una con mi recomendación)
+### Preguntas para el PM (respondidas el 10 dic 2026: las 5 como se recomendaron)
 
 1. **¿Aceptamos archivos de Excel (.xlsx) además de CSV?** Recomendación: sí, un archivo por cosa, porque la mayoría lo saca de Excel. Mientras no esté listo, se aceptan solo archivos CSV y la pantalla explica cómo guardarlos en ese formato desde Excel.
 2. **¿Preguntamos de qué sistema salen los archivos?** Recomendación: sí, con Mikrowisp, SmartISP, WispHub u «Otro» con su nombre. Ese nombre sirve para no duplicar al importar otra vez, y la pantalla avisa si ya se usó.
