@@ -840,15 +840,47 @@ export const BalanceSaldos = definirEsquema(
     }),
 )
 
+const mesResultados = objeto({
+    periodo: { type: 'string', pattern: '^\\d{4}-\\d{2}$', description: 'Mes (YYYY-MM)' },
+    ingresos: Dinero,
+    gastos: Dinero,
+    resultado: { ...Dinero, description: 'ingresos − gastos del mes' },
+})
+
+const mesesResultados = {
+    ...lista(mesResultados),
+    description:
+        'Solo con agrupar=mes: un elemento por mes del rango (también sin movimiento, en cero), del más viejo al más nuevo; Σ meses = totales',
+}
+
 export const EstadoResultados = definirEsquema(
     'EstadoResultados',
-    objeto({
-        desde: fecha,
-        hasta: fecha,
-        consolidado: booleano,
-        empresas: lista(seccion(totalesResultados)),
-        total: objeto({ cuentas: lista(lineaEstado), totales: totalesResultados }),
-    }),
+    objeto(
+        {
+            desde: fecha,
+            hasta: fecha,
+            consolidado: booleano,
+            agrupar: { ...enumerado(['mes']), description: 'Solo viene con agrupar=mes' },
+            empresas: lista(
+                objeto(
+                    {
+                        empresa_id: nulable(id),
+                        nombre_comercial: nulable(texto),
+                        nit: nulable(texto),
+                        cuentas: lista(lineaEstado),
+                        totales: totalesResultados,
+                        meses: mesesResultados,
+                    },
+                    ['meses'],
+                ),
+            ),
+            total: objeto(
+                { cuentas: lista(lineaEstado), totales: totalesResultados, meses: mesesResultados },
+                ['meses'],
+            ),
+        },
+        ['agrupar'],
+    ),
 )
 
 const hashHex = { type: 'string', pattern: '^[0-9a-f]{64}$', description: 'SHA-256 en hexadecimal' }

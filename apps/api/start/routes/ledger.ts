@@ -700,6 +700,8 @@ const libro: Ruta[] = [
         etiqueta: 'libro',
         permiso: 'libro.ver',
         query: v.estadoResultadosValidator,
+        descripcion:
+            'Ingresos y gastos por cuenta del rango y el resultado, sin la partida de cierre anual. Con `agrupar=mes` (gráfica de 12 meses; sin `desde`, los últimos 12 meses hasta `hasta`) cada empresa y el total traen además `meses`: ingresos, gastos y resultado de cada mes del rango, también los meses en cero; la suma de `meses` es igual a `totales`.',
         respuesta: { status: 200, descripcion: 'Estado de resultados', esquema: EstadoResultados },
         handler: async (ctx, { query }) =>
             estadoResultados(query, empresasDeLaLista(ctx.empresa, query.empresas), await veInternas(ctx)),

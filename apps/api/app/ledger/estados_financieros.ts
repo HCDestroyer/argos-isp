@@ -281,20 +281,103 @@ function diaAnterior(fecha: string): string {
  * resultado, no ceros. La provisión del ISR del cierre sí aparece (es gasto del año).
  */
 export async function estadoResultados(
-    filtros: { desde?: string; hasta?: string },
+    filtros: { desde?: string; hasta?: string; agrupar?: 'mes' },
     empresas: number[] | null,
     verInternas = true,
 ) {
     const hasta = filtros.hasta ?? hoyGuatemala()
-    const desde = filtros.desde ?? `${hasta.slice(0, 7)}-01`
+    const porMes = filtros.agrupar === 'mes'
+    const desde = filtros.desde ?? (porMes ? primerDiaHace(hasta, 11) : `${hasta.slice(0, 7)}-01`)
     const filas = agruparInternas(
         await saldosPorCuenta(empresas, { desde, hasta }, ['ingreso', 'gasto'], true),
         verInternas,
     )
+    const armado = await secciones(empresas, filas, totalesResultados)
+    if (!porMes) return { desde, hasta, consolidado: empresas === null, ...armado }
+    const mensual = await resultadosPorMes(empresas, desde, hasta)
+    const meses = mesesDelRango(desde, hasta)
+    const serie = (empresaId: number | null): MesResultados[] =>
+        meses.map((periodo) => {
+            let ingresos = CERO
+            let gastos = CERO
+            for (const f of mensual) {
+                if (f.periodo !== periodo) continue
+                if (empresaId !== null && Number(f.empresa_id) !== empresaId) continue
+                ingresos = ingresos.plus(dec(f.ingresos))
+                gastos = gastos.plus(dec(f.gastos))
+            }
+            return {
+                periodo,
+                ingresos: aTexto(ingresos),
+                gastos: aTexto(gastos),
+                resultado: aTexto(ingresos.minus(gastos)),
+            }
+        })
     return {
         desde,
         hasta,
         consolidado: empresas === null,
-        ...(await secciones(empresas, filas, totalesResultados)),
+        agrupar: 'mes' as const,
+        empresas: armado.empresas.map((e) => ({ ...e, meses: serie(e.empresa_id) })),
+        total: { ...armado.total, meses: serie(null) },
     }
+}
+
+export interface MesResultados {
+    /** YYYY-MM */
+    periodo: string
+    ingresos: string
+    gastos: string
+    resultado: string
+}
+
+/** Día 1 del mes que está `meses` antes del de `fecha` (YYYY-MM-DD). */
+function primerDiaHace(fecha: string, meses: number): string {
+    const anio = Number.parseInt(fecha.slice(0, 4), 10)
+    const mes = Number.parseInt(fecha.slice(5, 7), 10)
+    const d = new Date(Date.UTC(anio, mes - 1 - meses, 1))
+    return d.toISOString().slice(0, 10)
+}
+
+/** Meses (YYYY-MM) de `desde` a `hasta`, ambos incluidos. */
+function mesesDelRango(desde: string, hasta: string): string[] {
+    const salida: string[] = []
+    const fin = hasta.slice(0, 7)
+    const anio = Number.parseInt(desde.slice(0, 4), 10)
+    const mes = Number.parseInt(desde.slice(5, 7), 10)
+    for (let i = 0; ; i++) {
+        const periodo = new Date(Date.UTC(anio, mes - 1 + i, 1)).toISOString().slice(0, 7)
+        if (periodo > fin) break
+        salida.push(periodo)
+    }
+    return salida
+}
+
+/**
+ * Ingresos y gastos por empresa y mes del rango, con el mismo criterio que `estadoResultados`
+ * (`sumaPorTipo`: ingreso = haber − debe, gasto = debe − haber; sin la partida de cierre anual).
+ * Las cuentas internas no cambian los totales, así que aquí no se agrupan.
+ */
+async function resultadosPorMes(
+    empresas: number[] | null,
+    desde: string,
+    hasta: string,
+): Promise<Array<{ empresa_id: number; periodo: string; ingresos: string; gastos: string }>> {
+    const { rows } = (await db.rawQuery(
+        `SELECT a.empresa_id, to_char(a.fecha, 'YYYY-MM') AS periodo,
+                coalesce(sum(m.haber - m.debe) FILTER (WHERE c.tipo = 'ingreso'), 0)::text AS ingresos,
+                coalesce(sum(m.debe - m.haber) FILTER (WHERE c.tipo = 'gasto'), 0)::text AS gastos
+           FROM ledger.movimientos m
+           JOIN ledger.asientos a ON a.id = m.asiento_id
+           JOIN ledger.cuentas c ON c.id = m.cuenta_id
+          WHERE a.fecha BETWEEN ?::date AND ?::date
+            AND c.tipo IN ('ingreso', 'gasto')
+            AND (?::bigint[] IS NULL OR a.empresa_id = ANY(?::bigint[]))
+            AND NOT (a.origen_tipo = 'cierre_anual' AND EXISTS (
+                SELECT 1 FROM ledger.movimientos mx JOIN ledger.cuentas cx ON cx.id = mx.cuenta_id
+                 WHERE mx.asiento_id = a.id AND cx.codigo = ?))
+          GROUP BY a.empresa_id, 2`,
+        [desde, hasta, empresas, empresas, CUENTAS_GT.PERDIDAS_GANANCIAS],
+    )) as { rows: Array<{ empresa_id: number; periodo: string; ingresos: string; gastos: string }> }
+    return rows
 }
