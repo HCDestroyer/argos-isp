@@ -97,6 +97,24 @@ function secciones<T>(empresas: number[] | null, filas: FilaSaldo[], totales: (c
     return { empresas: porEmpresa, total: { cuentas, totales: totales(cuentas) } }
 }
 
+/** Día 1 del mes `n` meses antes del de `fecha`. */
+function mesesAntes(fecha: string, n: number): string {
+    const d = new Date(Date.UTC(Number(fecha.slice(0, 4)), Number(fecha.slice(5, 7)) - 1 - n, 1))
+    return d.toISOString().slice(0, 10)
+}
+
+type MesResultados = NonNullable<Schema<'EstadoResultados'>['total']['meses']>[number]
+
+function meses(empresas: number[] | null, desde: string, hasta: string): MesResultados[] {
+    const salida: MesResultados[] = []
+    for (let inicio = `${desde.slice(0, 7)}-01`; inicio <= hasta; inicio = mesesAntes(inicio, -1)) {
+        const fin = new Date(Date.UTC(Number(inicio.slice(0, 4)), Number(inicio.slice(5, 7)), 0)).toISOString().slice(0, 10)
+        const t = totalesResultados(lineas(saldosPorCuenta(empresas, { desde: inicio < desde ? desde : inicio, hasta: fin < hasta ? fin : hasta }, ['ingreso', 'gasto'])))
+        salida.push({ periodo: inicio.slice(0, 7), ...t })
+    }
+    return salida
+}
+
 function fechaInvalida(campo: string, valor: string | null) {
     return valor && !FECHA.test(valor) ? datosInvalidos([{ field: campo, message: 'Fecha AAAA-MM-DD', rule: 'date' }]) : null
 }
@@ -120,10 +138,17 @@ export const rutasEstadosFinancieros: RutasFixture = {
             return invalida
         }
         const hasta = solicitud.query.get('hasta') || HOY_FIXTURES
-        const desde = solicitud.query.get('desde') || `${hasta.slice(0, 7)}-01`
+        const porMes = solicitud.query.get('agrupar') === 'mes'
+        const desde = solicitud.query.get('desde') || (porMes ? mesesAntes(hasta, 11) : `${hasta.slice(0, 7)}-01`)
         const empresas = empresasDeLista(solicitud)
         const filas = saldosPorCuenta(empresas, { desde, hasta }, ['ingreso', 'gasto'])
         const cuerpo: Schema<'EstadoResultados'> = { desde, hasta, consolidado: empresas === null, ...secciones(empresas, filas, totalesResultados) }
+        if (porMes) {
+            // Como A3 (#413): `meses` en cada empresa y en el total, también los meses en cero.
+            cuerpo.agrupar = 'mes'
+            cuerpo.empresas = cuerpo.empresas.map(e => ({ ...e, meses: meses(e.empresa_id === null ? empresas : [e.empresa_id], desde, hasta) }))
+            cuerpo.total = { ...cuerpo.total, meses: meses(empresas, desde, hasta) }
+        }
         return { status: 200, cuerpo }
     }),
 }

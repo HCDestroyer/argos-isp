@@ -1,7 +1,7 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import Decimal from 'decimal.js'
 import { describe, expect, it } from 'vitest'
-import GraficaColumnas from '~/components/GraficaColumnas.vue'
+import GraficaTarjeta from '~/components/GraficaTarjeta.vue'
 
 describe('gráficas del panel', () => {
     const series: SerieGrafica[] = [
@@ -39,23 +39,69 @@ describe('gráficas del panel', () => {
         expect(trayectoColumna(10, 20, 24, 0)).toBe('')
     })
 
-    it('colores por rol: categórica en orden fijo y secuencial para datos ordenados', () => {
+    it('colores por rol: categórica en orden fijo y antigüedad para datos ordenados', () => {
         expect(colorSerie('categorica', 0)).toBe(CATEGORICAL.light[0])
         expect(colorSerie('categorica', 1, 'dark')).toBe(CATEGORICAL.dark[1])
         expect(colorSerie('categorica', 9)).toBe(CATEGORICAL.light[4])
-        expect(colorSerie('secuencial', 3)).toBe(SECUENCIAL.light[3])
-        expect(colorSerie('secuencial', 0, 'dark')).toBe(SECUENCIAL.dark[0])
+        expect(colorSerie('antiguedad', 3)).toBe(ANTIGUEDAD.light[3])
+        expect(colorSerie('secuencial', 0, 'dark')).toBe(ANTIGUEDAD.dark[0])
+        expect(colorTinte({ otros: true }, 0, 'dark')).toBe(OTROS.dark)
+        expect(colorTinte({ ranura: 2 }, 0)).toBe(CATEGORICAL.light[2])
     })
 
-    it('la vista de tabla repite cada valor (con total en la apilada)', async () => {
-        const vista = await mountSuspended(GraficaColumnas, {
-            props: { titulo: 'Facturado y cobrado', categorias: ['ago', 'sep', 'oct'], categoriasLargas: ['agosto 2026', 'septiembre 2026', 'octubre 2026'], series, apilada: true },
+    it('más de 5 series: quedan las 4 mayores y el resto en «Otros» gris', () => {
+        const muchas: SerieGrafica[] = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => ({ id, nombre: id, valores: [String(i + 1), '1'] }))
+        const agrupadas = agruparOtros(muchas)
+        expect(agrupadas.map(s => s.id)).toEqual(['c', 'd', 'e', 'f', 'otros'])
+        expect(agrupadas.at(-1)).toMatchObject({ nombre: 'Otros', otros: true, valores: ['3.00', '2.00'] })
+        expect(agruparOtros(muchas.slice(0, 5))).toHaveLength(5)
+    })
+
+    it('«Tabla» repite cada valor (con total en la apilada) y la leyenda nombra las series', async () => {
+        const vista = await mountSuspended(GraficaTarjeta, {
+            props: {
+                titulo: 'Facturado y cobrado',
+                leyenda: series,
+                tabla: { encabezado: 'Mes', categorias: ['agosto 2026', 'septiembre 2026', 'octubre 2026'], series, total: true },
+            },
         })
-        expect(vista.text()).toContain('Facturado')
-        expect(vista.text()).toContain('Cobrado')
-        await vista.get('button').trigger('click')
-        expect(vista.text()).toContain('septiembre 2026')
-        expect(vista.text()).toContain('Q 2,200.75')
-        expect(vista.text()).toContain('—')
+        expect(vista.get('[data-prueba="leyenda-grafica"]').text()).toContain('Cobrado')
+        expect(vista.find('[data-prueba="tabla-grafica"]').exists()).toBe(false)
+        await vista.get('[data-prueba="ver-tabla"]').trigger('click')
+        const tabla = vista.get('[data-prueba="tabla-grafica"]').text()
+        expect(tabla).toContain('septiembre 2026')
+        expect(tabla).toContain('Q 2,200.75')
+        expect(tabla).toContain('—')
+    })
+
+    it('con error: el aviso con «Reintentar» y nada de gráfica ni leyenda', async () => {
+        let reintentos = 0
+        const vista = await mountSuspended(GraficaTarjeta, {
+            props: {
+                titulo: 'Facturado y cobrado',
+                leyenda: series,
+                tabla: { encabezado: 'Mes', categorias: ['a', 'b', 'c'], series },
+                problema: { type: 'about:blank', title: 'Bad Gateway', status: 502, detail: 'El servidor no respondió' },
+                reintentar: () => {
+                    reintentos++
+                },
+            },
+            slots: { default: () => 'GRAFICA' },
+        })
+        expect(vista.get('[data-prueba="grafica-error"]').text()).toContain('El servidor no respondió (502)')
+        expect(vista.text()).not.toContain('GRAFICA')
+        expect(vista.find('[data-prueba="leyenda-grafica"]').exists()).toBe(false)
+        expect(vista.find('[data-prueba="ver-tabla"]').exists()).toBe(false)
+        await vista.get('[data-prueba="grafica-error"] button').trigger('click')
+        expect(reintentos).toBe(1)
+    })
+
+    it('vacío y cargando no dibujan la gráfica', async () => {
+        const vacia = await mountSuspended(GraficaTarjeta, { props: { titulo: 'Cobros', vacio: 'Sin cobros en este periodo' }, slots: { default: () => 'GRAFICA' } })
+        expect(vacia.get('[data-prueba="grafica-vacia"]').text()).toContain('Sin cobros en este periodo')
+        expect(vacia.text()).not.toContain('GRAFICA')
+        const cargando = await mountSuspended(GraficaTarjeta, { props: { titulo: 'Cobros', cargando: true }, slots: { default: () => 'GRAFICA' } })
+        expect(cargando.find('[data-prueba="grafica-cargando"]').exists()).toBe(true)
+        expect(cargando.text()).not.toContain('GRAFICA')
     })
 })

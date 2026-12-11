@@ -126,15 +126,28 @@ defineExpose({ recargar: cargar })
                         {{ tasaClics(row.original) }}
                     </template>
                 </UTable>
-                <GraficaColumnas
-                    titulo="Vistas y clics por día (últimos 30 días)"
-                    :categorias="dias.map(d => d.dia.slice(8, 10))"
-                    :categorias-largas="dias.map(d => formatearFecha(d.dia))"
-                    :series="series"
-                    formato="entero"
-                    :alto="200"
+                <div
+                    class="flex flex-col gap-2"
                     data-prueba="metricas-por-dia"
-                />
+                >
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="text-sm font-semibold text-highlighted">
+                            Vistas y clics por día (últimos 30 días)
+                        </p>
+                        <GraficaLeyenda
+                            :items="series"
+                            etiqueta="Leyenda: vistas y clics por día"
+                        />
+                    </div>
+                    <GraficaColumnas
+                        titulo="Vistas y clics por día (últimos 30 días)"
+                        :categorias="dias.map(d => d.dia.slice(8, 10))"
+                        :categorias-largas="dias.map(d => formatearFecha(d.dia))"
+                        :series="series"
+                        formato="entero"
+                        :alto="200"
+                    />
+                </div>
             </template>
         </template>
     </section>

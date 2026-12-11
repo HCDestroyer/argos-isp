@@ -23,6 +23,8 @@ const cargando = ref(true)
 const problema = ref<Problem | null>(null)
 
 const descuadradas = computed(() => reporte.value?.empresas.filter(e => !e.cuadra) ?? [])
+/* Gráficas arriba (tablero GraficasIngresos, aprobado por el PM el 11 dic 2026). */
+const graficas = computed(() => (reporte.value ? graficasLealtad(reporte.value, nombreEmpresa) : null))
 
 function nombreEmpresa(id: number): string {
     return empresas.value.find(e => e.id === id)?.nombre_comercial ?? `Empresa ${id}`
@@ -109,6 +111,10 @@ onMounted(cargar)
                             title="El pasivo de los puntos no cuadra con el libro"
                             :description="descuadradas.map(e => `${nombreEmpresa(e.empresa_id)}: lotes ${formatearQuetzales(e.pasivo_lotes)} · 2.1.10 ${formatearQuetzales(e.pasivo_libro)}`).join(' · ')"
                             data-prueba="lealtad-no-cuadra"
+                        />
+                        <ReporteGraficas
+                            v-if="graficas"
+                            :graficas="graficas"
                         />
                         <UEmpty
                             v-if="!reporte.empresas.length"

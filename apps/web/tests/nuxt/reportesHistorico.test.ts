@@ -28,6 +28,7 @@ describe('reportes con histórico y notas de crédito', () => {
         expect(iva.columnas.map(c => c.clave)).toEqual([
             'periodo', 'facturas', 'base', 'iva_facturado', 'facturas_anuladas', 'base_anulada', 'iva_anulado',
             'notas_credito', 'base_acreditada', 'iva_acreditado', 'iva_neto', 'iva_libro',
+            'compras', 'iva_credito', 'iva_saldo',
         ])
     })
 

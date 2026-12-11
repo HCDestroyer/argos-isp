@@ -483,38 +483,27 @@ const TONO_AVISO = {
                 class="grid gap-4 xl:grid-cols-[1.25fr_1fr_1fr]"
                 :class="vistaMovil === 'resumen' ? '' : 'max-lg:hidden'"
             >
-                <section
-                    class="surface-card flex min-w-0 flex-col gap-2 rounded-isla p-4 sm:p-5"
-                    aria-labelledby="titulo-cobranza"
+                <GraficaTarjeta
+                    :titulo="hallazgoSerie ?? 'Facturado y cobrado por mes'"
+                    subtitulo="Facturado y cobrado por mes de factura · últimos 12 meses"
+                    :leyenda="series?.montos"
+                    :tabla="series ? { encabezado: 'Mes', categorias: series.categoriasLargas, series: series.montos } : undefined"
+                    :problema="problemaResumen"
+                    :reintentar="cargarResumen"
+                    :cargando="!problemaResumen && !series"
+                    :alto="240"
                     data-prueba="grafica-cobranza"
                 >
-                    <h2
-                        id="titulo-cobranza"
-                        class="text-base font-semibold text-highlighted"
-                    >
-                        {{ hallazgoSerie ?? 'Facturado y cobrado por mes' }}
-                    </h2>
-                    <p class="text-xs text-muted">
-                        Facturado y cobrado por mes de factura · últimos 12 meses
-                    </p>
-                    <ProblemaAlerta
-                        v-if="problemaResumen"
-                        :problema="problemaResumen"
-                        :reintentar="cargarResumen"
-                    />
-                    <USkeleton
-                        v-else-if="!series"
-                        class="h-60 w-full"
-                    />
                     <GraficaColumnas
-                        v-else
+                        v-if="series"
                         titulo="Facturado y cobrado por mes"
                         :categorias="series.categorias"
                         :categorias-largas="series.categoriasLargas"
                         :series="series.montos"
-                        :alto="220"
+                        :extras="[series.pendiente]"
+                        :alto="240"
                     />
-                </section>
+                </GraficaTarjeta>
 
                 <section
                     class="surface-card flex min-w-0 flex-col gap-3 rounded-isla p-4 sm:p-5"

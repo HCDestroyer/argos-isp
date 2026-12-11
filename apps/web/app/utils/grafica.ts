@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js'
-import { CATEGORICAL, SECUENCIAL, type ChartMode } from './paletaGraficas'
+import { ANTIGUEDAD, CATEGORICAL, OTROS, type ChartMode } from './paletaGraficas'
 
 /**
  * Cálculos de las gráficas del panel (SVG propio, sin librería): escala del eje Y con números
@@ -7,28 +7,81 @@ import { CATEGORICAL, SECUENCIAL, type ChartMode } from './paletaGraficas'
  * API; solo la geometría (píxeles) pasa a `number`.
  */
 
-export type FormatoGrafica = 'quetzales' | 'entero'
+export type FormatoGrafica = 'quetzales' | 'entero' | 'porcentaje'
 
-export interface SerieGrafica {
+/**
+ * Colores: categórico (series distintas, en orden fijo) o la escala de antigüedad (datos
+ * ordenados: cartera, cuentas por pagar). `secuencial` es el nombre anterior de la antigüedad.
+ */
+export type EscalaColor = 'categorica' | 'secuencial' | 'antiguedad'
+
+/** Cómo se pinta una serie o una parte: su ranura de la paleta, o el gris de «Otros». */
+export interface TinteGrafica {
+    /** Ranura (0-based) de la paleta; por defecto, el orden de la serie. */
+    ranura?: number
+    escala?: EscalaColor
+    /** «Otros» (series de más de la quinta) y partes neutras: gris. */
+    otros?: boolean
+}
+
+export interface SerieGrafica extends TinteGrafica {
     id: string
     nombre: string
     /** Un valor por categoría (string decimal de la API o conteo); `null` = sin dato. */
     valores: (string | number | null)[]
+    /** Formato propio (p. ej. el % cobrado en el recuadro de una gráfica en quetzales). */
+    formato?: FormatoGrafica
 }
 
-/** Colores: categórico (series distintas) o secuencial (orden, p. ej. antigüedad de la cartera). */
-export type EscalaColor = 'categorica' | 'secuencial'
+/** Una entrada de la leyenda (cuadro de color o, con `linea`, una raya de línea). */
+export interface ItemLeyenda extends TinteGrafica {
+    nombre: string
+    linea?: boolean
+}
 
 export const MAX_SERIES_CATEGORICAS = CATEGORICAL.light.length
-export const MAX_SERIES_SECUENCIALES = SECUENCIAL.light.length
+export const MAX_SERIES_SECUENCIALES = ANTIGUEDAD.light.length
 
 /**
- * Color de la serie `indice` en el tema `modo` (`utils/paletaGraficas.ts`, la paleta de la
- * identidad). Orden fijo, nunca cíclico: una serie de más queda en la última ranura.
+ * Color de la serie `indice` en el tema `modo` (`utils/paletaGraficas.ts`, la paleta aprobada el
+ * 11 dic 2026). Orden fijo, nunca cíclico: una serie de más queda en la última ranura (y antes
+ * de llegar ahí, `agruparOtros` junta las sobrantes en «Otros»).
  */
 export function colorSerie(escala: EscalaColor, indice: number, modo: ChartMode = 'light'): string {
-    const paleta = escala === 'categorica' ? CATEGORICAL[modo] : SECUENCIAL[modo]
+    const paleta = escala === 'categorica' ? CATEGORICAL[modo] : ANTIGUEDAD[modo]
     return paleta[Math.min(Math.max(indice, 0), paleta.length - 1)] ?? paleta[0]
+}
+
+/** Color de un tinte (serie, parte o leyenda) con su posición como ranura por defecto. */
+export function colorTinte(tinte: TinteGrafica, indice: number, modo: ChartMode = 'light', escala: EscalaColor = 'categorica'): string {
+    if (tinte.otros) {
+        return OTROS[modo]
+    }
+    return colorSerie(tinte.escala ?? escala, tinte.ranura ?? indice, modo)
+}
+
+/**
+ * Más de 5 series se juntan en «Otros» (gris): quedan las 4 de mayor total en su orden y la suma
+ * del resto. Con 5 o menos, las series no cambian.
+ */
+export function agruparOtros(series: readonly SerieGrafica[], maximo = MAX_SERIES_CATEGORICAS): SerieGrafica[] {
+    if (series.length <= maximo) {
+        return [...series]
+    }
+    const total = (s: SerieGrafica) => s.valores.reduce<Decimal>((suma, v) => suma.plus(aDecimal(v) ?? 0), new Decimal(0))
+    const orden = [...series].sort((a, b) => total(b).comparedTo(total(a)))
+    const quedan = new Set(orden.slice(0, maximo - 1).map(s => s.id))
+    const resto = series.filter(s => !quedan.has(s.id))
+    const largo = Math.max(0, ...series.map(s => s.valores.length))
+    return [
+        ...series.filter(s => quedan.has(s.id)).map((s, i) => ({ ...s, ranura: i })),
+        {
+            id: 'otros',
+            nombre: 'Otros',
+            otros: true,
+            valores: Array.from({ length: largo }, (_, i) => resto.reduce((suma, s) => suma.plus(aDecimal(s.valores[i]) ?? 0), new Decimal(0)).toFixed(2)),
+        },
+    ]
 }
 
 export function aDecimal(valor: string | number | null | undefined): Decimal | null {
@@ -84,6 +137,9 @@ function quitarCeros(texto: string): string {
 
 /** Etiqueta compacta del eje: `Q 0`, `Q 2.5K`, `Q 1.2M`; enteros: `0`, `5`, `1.5K`. */
 export function etiquetaCompacta(valor: Decimal, formato: FormatoGrafica): string {
+    if (formato === 'porcentaje') {
+        return `${quitarCeros(valor.toFixed(1))} %`
+    }
     const prefijo = formato === 'quetzales' ? 'Q ' : ''
     const absoluto = valor.abs()
     const signo = valor.isNegative() && !valor.isZero() ? '-' : ''
@@ -105,6 +161,9 @@ export function etiquetaValor(valor: string | number | null | undefined, formato
     if (formato === 'quetzales') {
         return formatearQuetzales(numero)
     }
+    if (formato === 'porcentaje') {
+        return `${quitarCeros(numero.toFixed(1))} %`
+    }
     return numero.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 }
 
@@ -119,4 +178,32 @@ export function trayectoColumna(x: number, y: number, ancho: number, alto: numbe
     const r = redondear ? Math.min(4, ancho / 2, alto) : 0
     const base = y + alto
     return `M${x},${base}V${y + r}Q${x},${y} ${x + r},${y}H${x + ancho - r}Q${x + ancho},${y} ${x + ancho},${y + r}V${base}Z`
+}
+
+/** Lo que muestra «Tabla» en la tarjeta de una gráfica: los mismos números que dibuja. */
+export interface DatosTablaGrafica {
+    /** Título de la primera columna («Mes», «Día», «Canal»…). */
+    encabezado: string
+    categorias: string[]
+    series: SerieGrafica[]
+    formato?: FormatoGrafica
+    /** Agrega la columna «Total» (gráficas apiladas). */
+    total?: boolean
+}
+
+/** Ancho que se reserva para el recuadro al pasar el mouse. */
+const ANCHO_RECUADRO = 190
+
+/**
+ * Dónde va el recuadro de una categoría centrada en `centro`: a la derecha si cabe, si no a la
+ * izquierda, y si no cabe en ninguno (teléfono) pegado al borde izquierdo de la gráfica.
+ */
+export function posicionRecuadro(centro: number, separacion: number, ancho: number): Record<string, string> {
+    if (ancho - centro - separacion >= ANCHO_RECUADRO) {
+        return { left: `${centro + separacion}px`, top: '0px' }
+    }
+    if (centro - separacion >= ANCHO_RECUADRO) {
+        return { right: `${Math.max(0, ancho - centro + separacion)}px`, top: '0px' }
+    }
+    return { left: '0px', top: '0px' }
 }

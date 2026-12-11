@@ -4,7 +4,6 @@ import type { SelectItem, TableColumn } from '@nuxt/ui'
 import type { LocationQuery } from 'vue-router'
 import Decimal from 'decimal.js'
 import { h } from 'vue'
-import type { TotalesCartera } from '~/utils/finanzas'
 
 definePageMeta({ permiso: 'reportes.ver' })
 
@@ -350,52 +349,8 @@ const hayFiltros = computed(() => cuantosFiltros.value > 0)
 /** Encabezado: qué es y el rango que usó la API. */
 const descripcion = computed(() => [presentacion.value?.descripcion, rangoAplicado.value ?? presentacion.value?.rangoPorDefecto].filter(Boolean).join(' · ') || undefined)
 
-/* Cartera vencida: antigüedad por grupo y los datos de resumen (tablero ContaReporteVisor). */
-type FilaCarteraVencida = RespuestaReporte<'cartera-vencida'>['filas'][number]
-
-const carteraGrupos = computed(() => {
-    if (clave.value !== 'cartera-vencida' || !reporte.value) {
-        return []
-    }
-    const filasCartera = reporte.value.filas as unknown as FilaCarteraVencida[]
-    const maximo = filasCartera.reduce((m, f) => Decimal.max(m, f.total), new Decimal(0))
-    return [...filasCartera]
-        .sort((a, b) => new Decimal(b.vencido).comparedTo(a.vencido))
-        .map(f => ({
-            nombre: f.grupo || 'Sin grupo',
-            vencido: f.vencido,
-            tramos: tramosCartera(f),
-            escala: maximo.isZero() ? 0 : new Decimal(f.total).div(maximo).times(100).toNumber(),
-        }))
-})
-
-const totalesCarteraVencida = computed(() => (clave.value === 'cartera-vencida' && reporte.value ? reporte.value.totales as unknown as TotalesCartera : null))
-
-const hallazgoCartera = computed(() => {
-    const total = carteraGrupos.value.reduce((suma, g) => suma.plus(g.vencido), new Decimal(0))
-    const dos = carteraGrupos.value.slice(0, 2)
-    if (total.isZero() || dos.length < 2) {
-        return 'Lo vencido por grupo'
-    }
-    const parte = dos.reduce((suma, g) => suma.plus(g.vencido), new Decimal(0)).div(total).times(100).round()
-    return `${dos[0]!.nombre} y ${dos[1]!.nombre} concentran el ${parte.toString()} % de lo vencido`
-})
-
-const resumenCartera = computed(() => {
-    const t = totalesCarteraVencida.value
-    if (!t?.vencido || !t.total) {
-        return []
-    }
-    const vencido = new Decimal(t.vencido)
-    // sin alguno de los dos tramos no hay suma: «—», nunca un 0 inventado
-    const mas60 = t.dias_61_90 !== null && t.dias_mas_90 !== null ? new Decimal(t.dias_61_90).plus(t.dias_mas_90) : null
-    const parte = new Decimal(t.total).isZero() ? null : vencido.div(t.total).times(100).round()
-    return [
-        { etiqueta: 'Total vencido', valor: formatearQuetzales(vencido), detalle: parte === null ? '' : `${parte.toString()} % de lo pendiente` },
-        { etiqueta: 'Más de 60 días', valor: formatearQuetzales(mas60), detalle: 'candidato a gestión de cobro o castigo' },
-        { etiqueta: 'Pendiente total', valor: formatearQuetzales(t.total), detalle: `${t.facturas ?? '—'} facturas` },
-    ]
-})
+/* Gráficas arriba de la tabla (tableros Graficas*, aprobados por el PM el 11 dic 2026). */
+const graficas = computed(() => (clave.value && reporte.value ? graficasReporte(clave.value, reporte.value, tituloGrupo.value) : null))
 
 function limpiar() {
     Object.assign(filtros, filtrosDeQuery({}))
@@ -772,54 +727,11 @@ onMounted(async () => {
                         class="h-64 w-full"
                     />
                     <template v-else>
-                        <!-- Cartera: la antigüedad por grupo a la vista, con el resumen al lado (tablero ContaReporteVisor). -->
-                        <div
-                            v-if="clave === 'cartera-vencida' && carteraGrupos.length"
-                            class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]"
-                            data-prueba="grafica-cartera"
-                        >
-                            <div class="flex min-w-0 flex-col gap-2">
-                                <h2 class="text-base font-semibold text-highlighted">
-                                    {{ hallazgoCartera }}
-                                </h2>
-                                <p class="text-xs text-muted">
-                                    Saldo por cobrar por {{ tituloGrupo.toLowerCase() }}, del más vencido al menos · el número a la derecha es lo vencido
-                                </p>
-                                <ul class="mt-1 flex flex-col gap-2">
-                                    <li
-                                        v-for="grupo in carteraGrupos.slice(0, 8)"
-                                        :key="grupo.nombre"
-                                        class="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_6.5rem] items-center gap-3 text-sm"
-                                    >
-                                        <span class="truncate font-medium text-highlighted">{{ grupo.nombre }}</span>
-                                        <ContaAntiguedad
-                                            :tramos="grupo.tramos"
-                                            :etiqueta="grupo.nombre"
-                                            modo="solo"
-                                            :escala="grupo.escala"
-                                        />
-                                        <span class="text-right font-semibold tabular-nums">{{ formatearQuetzales(grupo.vencido) }}</span>
-                                    </li>
-                                </ul>
-                            </div>
-                            <div class="flex flex-col gap-3">
-                                <div
-                                    v-for="dato in resumenCartera"
-                                    :key="dato.etiqueta"
-                                    class="rounded-2xl bg-(--ax-panel) p-4"
-                                >
-                                    <p class="text-xs text-muted">
-                                        {{ dato.etiqueta }}
-                                    </p>
-                                    <p class="text-xl font-bold text-highlighted tabular-nums">
-                                        {{ dato.valor }}
-                                    </p>
-                                    <p class="text-xs text-muted">
-                                        {{ dato.detalle }}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
+                        <!-- La gráfica va arriba y la tabla de siempre, igual, debajo. -->
+                        <ReporteGraficas
+                            v-if="graficas"
+                            :graficas="graficas"
+                        />
                         <UTable
                             :data="filas"
                             :columns="columnasTabla"
