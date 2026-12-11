@@ -8,7 +8,7 @@ Libro de doble partida inmutable, plan de cuentas, cajas, bancos y egresos. Todo
 - Periodos por empresa: `ledger.periodo_cerrado(fecha, empresa_id)`; `cerrarPeriodo`/`reabrirPeriodo` reciben `empresa_id` (por defecto la activa) y el resumen del cierre es del libro de esa empresa.
 - Cajas por empresa: `POST /cajas` (`cajas.crear`) crea la caja y su subcuenta `1.1.01.NN` de la empresa; el cierre de caja va al libro de su empresa y `caja.cerrada` lleva `empresa_id`. Un cajero que cobra para varias empresas abre una caja en cada una.
 - Egresos: la empresa de su caja, cuenta bancaria o banco del libro.
-- Consultas: diario, mayor, periodos, bancos y cuentas filtran por las empresas de la petición; `GET /libro/balance` y `GET /libro/estado-resultados` (`estados_financieros.ts`) dan una sección por empresa y el total del grupo (`?empresas=todas`).
+- Consultas: diario, mayor, periodos, bancos y cuentas filtran por las empresas de la petición; `GET /libro/balance` y `GET /libro/estado-resultados` (`estados_financieros.ts`) dan una sección por empresa y el total del grupo (`?empresas=todas`). Con `agrupar=mes` el estado de resultados agrega `meses` (ingresos, gastos y resultado de cada mes del rango; sin `desde`, los últimos 12 meses) a cada sección y al total, para la gráfica (11 dic 2026).
 - `saldoCliente(cliente, trx?, empresaId?)`: con empresa, el auxiliar de esa empresa; sin ella, el consolidado. `saldoClientePorEmpresa(cliente)`.
 
 ## Plan de cuentas

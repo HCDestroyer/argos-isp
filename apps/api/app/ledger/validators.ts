@@ -198,8 +198,18 @@ export const balanceValidator = vine.compile(
 export const estadoResultadosValidator = vine.compile(
     vine.object({
         empresas: empresasConsulta(),
-        desde: fechaIso().optional().meta({ description: 'Por defecto el día 1 del mes de hasta' }),
+        desde: fechaIso().optional().meta({
+            description:
+                'Por defecto el día 1 del mes de hasta (con agrupar=mes, el día 1 del mes de hace 11 meses: 12 meses)',
+        }),
         hasta: fechaIso().optional().meta({ description: 'Por defecto hoy (Guatemala)' }),
+        agrupar: vine
+            .enum(['mes'] as const)
+            .optional()
+            .meta({
+                description:
+                    'mes: agrega `meses` (ingresos, gastos y resultado de cada mes del rango, también los meses sin movimiento) a cada empresa y al total, para la gráfica',
+            }),
     }),
 )
 
