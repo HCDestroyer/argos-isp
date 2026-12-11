@@ -43,7 +43,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Gráficas: resultados por mes (`estado-resultados?agrupar=mes`) e IVA de compras en el reporte `iva` (API) | A3 | #413 | Hecha; pruebas locales, lint y typecheck en verde; CI corriendo | 90 % | Integrar #413; luego A4 dibuja las gráficas de resultados e IVA |
 | Manual de Importar al día | Líder | #405 cerrada | Lo lleva #410 (página reescrita con Excel/CSV) | 90 % | Integrar #410 |
 | Paquete de instalación de 1.35.0 | Líder | #407 | Paquete publicado; #407 integrada (43f2b1b5) | 100 % | — |
-| Pruebas de API intermitentes en CI (estado que se filtra entre archivos: tokens Iris, outbox `iris.*`, SmartOLT traer) | Sesión `session_01C2YHUqp2KeTqhKWYAnnLBy` | #411 | Causa: fast-glob no ordena los archivos; arreglados los tres filtrados (token `alcances: {}`, outbox sin acotar, VLAN al azar) y orden alfabético fijo; CI corriendo | 80 % | CI en verde e integrar #411 |
+| Pruebas de API intermitentes en CI (estado que se filtra entre archivos: tokens Iris, outbox `iris.*`, SmartOLT traer) | Sesión `session_01C2YHUqp2KeTqhKWYAnnLBy` | #411 | Hecha: orden alfabético fijo y los tres filtrados arreglados; CI en verde (11 dic), suite completa en local 3137/3137 | 95 % | Integrar #411 |
 
 ## En lista (sin dueño todavía)
 
