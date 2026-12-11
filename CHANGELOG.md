@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.36.0](https://github.com/HCDestroyer/argos-isp/compare/v1.35.0...v1.36.0) (2026-12-11)
+
+
+### Funcionalidades
+
+* **importacion:** importar desde otro sistema por Excel o CSV en el panel (API) ([#408](https://github.com/HCDestroyer/argos-isp/issues/408)) ([872ea0d](https://github.com/HCDestroyer/argos-isp/commit/872ea0d0bca8365528e3ababac805bcd0d98a78d))
+* **web:** importar desde otro sistema por Excel o CSV en el panel ([#410](https://github.com/HCDestroyer/argos-isp/issues/410)) ([41af8ac](https://github.com/HCDestroyer/argos-isp/commit/41af8ac0dc75d5b765290c11ad7e337c69ba3e3d))
+
+
+### Correcciones
+
+* **ci:** esperar a GHCR antes de comprobar las arquitecturas de cada imagen ([#407](https://github.com/HCDestroyer/argos-isp/issues/407)) ([43f2b1b](https://github.com/HCDestroyer/argos-isp/commit/43f2b1b5d824ee407aaa5ac18c8039f7fa6637d0))
+
 ## [1.35.0](https://github.com/HCDestroyer/argos-isp/compare/v1.34.0...v1.35.0) (2026-12-10)
 
 
