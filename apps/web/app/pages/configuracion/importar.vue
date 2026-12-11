@@ -331,7 +331,9 @@ async function abrirCorrida(id: number) {
         return
     }
     corrida.value = r.data
-    origen.value = r.data.origen
+    if (r.data.origen !== 'csv') {
+        origen.value = r.data.origen
+    }
     if (enCurso(r.data)) {
         seguir(id)
     }

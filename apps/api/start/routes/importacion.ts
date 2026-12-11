@@ -20,28 +20,37 @@ import GuardarConexion from '#importacion/actions/guardar_conexion'
 import ProbarConexion from '#importacion/actions/probar_conexion'
 import SubirArchivo from '#importacion/actions/subir_archivo'
 import CorrerImportacion from '#importacion/actions/correr_importacion'
-import { Problema } from '#shared/errores'
 import { encolarCorrida } from '#importacion/cola_corridas'
 import {
     borrarDelAlmacenamiento,
     guardarEnAlmacenamiento,
+    leerArchivo,
+    leerArchivoCsv,
     listarCorridas,
+    listarSistemas,
+    revision,
     tamanoMaximo,
     verCorrida,
+    vistaArchivo,
     type ArchivoGuardado,
 } from '#importacion/corridas'
 import {
     correrImportacionValidator,
     listarCorridasValidator,
+    revisarArchivoQueryValidator,
     subirArchivoCuerpoValidator,
     subirArchivoQueryValidator,
 } from '#importacion/validators_corridas'
 import {
-    ArchivoImportacion,
+    ArchivoImportacionRevisado,
     CorridaEncolada,
     CorridaImportacionDetalle,
     PaginaCorridasImportacion,
+    PaginaSistemasImportacion,
 } from '#importacion/esquemas_corridas'
+import { zipPlantillas } from '#importacion/origenes/csv'
+import { ErrorCsv } from '#importacion/csv'
+import { NoEncontrado, Problema, ValidacionFallida } from '#shared/errores'
 
 const sistema = { type: 'string', enum: [...SISTEMAS_CONEXION] } as const
 
@@ -106,28 +115,45 @@ const rutas: Ruta[] = [
         metodo: 'post',
         ruta: '/importacion/archivos',
         operacion: 'importacionSubirArchivo',
-        resumen: 'Subir el volcado SQL o el CSV de saldos a favor para importar',
+        resumen:
+            'Subir el volcado SQL, el CSV de saldos a favor o el archivo de una entidad (CSV o Excel) para importar',
         etiqueta: 'importacion',
         permiso: 'importacion.subir_archivo',
         query: subirArchivoQueryValidator,
         cuerpo: subirArchivoCuerpoValidator,
         multipart: {
             archivos: {
-                archivo: 'El volcado .sql (Mikrowisp, SmartISP) o el CSV de saldos a favor (WispHub)',
+                archivo:
+                    'El volcado .sql (Mikrowisp, SmartISP), el CSV de saldos a favor (WispHub) o, con tipo=csv, el archivo .csv o .xlsx de la entidad',
             },
         },
         descripcion:
             'Se escribe en el almacenamiento compartido mientras llega (nunca en la base) y sirve para la vista previa y para la importación real. ' +
-            'Volcado hasta IMPORTACION_VOLCADO_MAX_MB (2048 por defecto), CSV hasta 5 MB (413 archivo_muy_grande). El CSV se revisa: sin las columnas ' +
-            'cliente_id (o id_servicio) y saldo_a_favor (o saldo), o sin filas, 422 en archivo. Solo admin.',
-        respuesta: { status: 201, descripcion: 'Archivo guardado', esquema: ArchivoImportacion },
+            'Volcado hasta IMPORTACION_VOLCADO_MAX_MB (2048 por defecto), saldos a favor hasta 5 MB, tipo=csv hasta 50 MB (413 archivo_muy_grande). ' +
+            'Saldos a favor: sin las columnas cliente_id (o id_servicio) y saldo_a_favor (o saldo), o sin filas, 422 en archivo. ' +
+            'tipo=csv (con entidad; «Otro sistema · Excel o CSV»): .csv (UTF-8 o Windows-1252, coma o punto y coma) o .xlsx (la hoja con el nombre de la entidad o la primera con datos); ' +
+            'ilegible, .xls, sin encabezado o sin filas: 422 en archivo. Vuelve con revision: filas, columnas obligatorias que faltan (no impide subirlo; impide la corrida), ' +
+            'columnas desconocidas y filas con problemas con el separador decimal de la query. Solo admin.',
+        respuesta: { status: 201, descripcion: 'Archivo guardado', esquema: ArchivoImportacionRevisado },
         handler: async (ctx, { query }) => {
             const empresaId = exigirEmpresaActivaDelContexto(ctx.contextoAccion())
             let guardado: (ArchivoGuardado & { nombre: string }) | null = null
             let fallo: unknown = null
             ctx.request.multipart.onFile('archivo', {}, async (parte) => {
                 try {
-                    const g = await guardarEnAlmacenamiento(parte, empresaId, query.tipo)
+                    const extension =
+                        query.tipo === 'volcado'
+                            ? 'sql'
+                            : query.tipo === 'csv' && /\.xlsx$/i.test(parte.filename ?? '')
+                              ? 'xlsx'
+                              : 'csv'
+                    const g = await guardarEnAlmacenamiento(
+                        parte,
+                        empresaId,
+                        query.tipo,
+                        tamanoMaximo(query.tipo),
+                        extension,
+                    )
                     guardado = { ...g, nombre: parte.filename ?? `${query.tipo}` }
                 } catch (error) {
                     fallo = error
@@ -145,7 +171,7 @@ const rutas: Ruta[] = [
             }
             try {
                 return await new SubirArchivo().execute(
-                    { tipo: query.tipo, ...archivo },
+                    { tipo: query.tipo, entidad: query.entidad, decimal: query.decimal, ...archivo },
                     ctx.contextoAccion(),
                 )
             } catch (error) {
@@ -153,6 +179,72 @@ const rutas: Ruta[] = [
                 throw error
             }
         },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/importacion/archivos/:id/revision',
+        operacion: 'importacionRevisarArchivo',
+        resumen: 'Revisar otra vez el archivo de una entidad con otro separador decimal',
+        etiqueta: 'importacion',
+        permiso: 'importacion.subir_archivo',
+        query: revisarArchivoQueryValidator,
+        descripcion:
+            'Lo mismo que devuelve la subida en revision, con el decimal pedido (p. ej. al marcar facturas.csv con coma). Solo lee. ' +
+            '404 si no es un archivo tipo csv de la empresa activa. Solo admin.',
+        respuesta: { status: 200, descripcion: 'Archivo y revisión', esquema: ArchivoImportacionRevisado },
+        handler: async (ctx, { params, query }) => {
+            const empresaId = exigirEmpresaActivaDelContexto(ctx.contextoAccion())
+            const fila = await leerArchivo(Number(params.id))
+            if (!fila || Number(fila.empresa_id) !== empresaId || fila.tipo !== 'csv' || !fila.entidad) {
+                throw new NoEncontrado(`El archivo ${params.id} no existe`)
+            }
+            const decimal = query.decimal ?? 'punto'
+            let leido
+            try {
+                leido = await leerArchivoCsv(
+                    { ruta: fila.ruta, nombre: fila.nombre, entidad: fila.entidad },
+                    decimal,
+                )
+            } catch (error) {
+                if (!(error instanceof ErrorCsv)) throw error
+                throw new ValidacionFallida([{ field: 'archivo', rule: 'csv', message: error.message }])
+            }
+            return { ...vistaArchivo(fila), revision: revision(fila.entidad, leido, decimal) }
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/importacion/plantillas',
+        operacion: 'importacionPlantillas',
+        resumen: 'Plantillas para importar desde otro sistema por Excel o CSV (.zip)',
+        etiqueta: 'importacion',
+        permiso: 'importacion.subir_archivo',
+        descripcion:
+            'Un .zip con un CSV por entidad (routers, redes, planes, clientes, servicios, facturas, saldos, pagos y promesas), cada uno con su encabezado y una fila de ejemplo, ' +
+            'y LEEME.md con cada columna (lo mismo que pnpm importar:plantillas, generado de la definición que valida). Solo admin.',
+        respuesta: { status: 200, descripcion: 'Plantillas', contenido: 'application/zip' },
+        handler: async (ctx) => {
+            ctx.response.header('Content-Type', 'application/zip')
+            ctx.response.header('Content-Disposition', 'attachment; filename="plantillas-importacion.zip"')
+            ctx.response.header('Cache-Control', 'private, no-store')
+            ctx.response.send(zipPlantillas())
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/importacion/sistemas',
+        operacion: 'importacionListarSistemas',
+        resumen: 'Sistemas de origen ya usados en la empresa activa (aviso «Ya importaste de…»)',
+        etiqueta: 'importacion',
+        permiso: 'importacion.ver_corridas',
+        descripcion:
+            'Los de las corridas del panel (con la última importación real y la última vista previa terminadas) y los que ya dejaron filas en el archivo del origen ' +
+            '(también por consola), por orden alfabético. Una sola página (nextCursor siempre null). Solo admin.',
+        respuesta: { status: 200, descripcion: 'Sistemas', esquema: PaginaSistemasImportacion },
+        handler: async (ctx) => ({
+            data: await listarSistemas(exigirEmpresaActivaDelContexto(ctx.contextoAccion())),
+            nextCursor: null,
+        }),
     }),
     definirRuta({
         metodo: 'post',
@@ -166,6 +258,8 @@ const rutas: Ruta[] = [
         descripcion:
             'Queda en_cola y la corre importacion-worker (BullMQ, con lock); se sigue con GET /importacion/corridas/:id (estado, fase, hechos, total). ' +
             'Mikrowisp y SmartISP piden volcado_id; WispHub la conexión guardada (409 wisphub_sin_conexion) y admite desde, inferir_redes y saldos_a_favor_id. ' +
+            'csv pide sistema (clave de idempotencia) y archivos { entidad: archivo_id } (subidos con tipo=csv), y admite sistema_nombre y decimal { general, archivos: { "facturas.csv": "coma" } }; ' +
+            'si falta routers, planes, clientes o servicios, o una columna obligatoria, 422 importacion_incompleta (errors[] en archivos.<entidad>) y no se guarda nada. Las filas con problemas no entran y el resto sí (resultado.problemas_formato). ' +
             'Una sola corrida activa por empresa (409 importacion_en_curso). Una real con routers que dejarían servicios sin clave PPPoE termina fallida ' +
             '(claves_pendientes, nada se guarda) salvo aceptar_claves_nuevas. Nunca cambia el modo del router. Solo admin.',
         respuesta: { status: 202, descripcion: 'Corrida en cola', esquema: CorridaEncolada },
@@ -179,7 +273,7 @@ const rutas: Ruta[] = [
         metodo: 'get',
         ruta: '/importacion/corridas',
         operacion: 'importacionListarCorridas',
-        resumen: 'Importaciones corridas desde el panel en la empresa activa',
+        resumen: 'Importaciones corridas desde el panel en la empresa activa (filtro opcional por sistema)',
         etiqueta: 'importacion',
         permiso: 'importacion.ver_corridas',
         query: listarCorridasValidator,

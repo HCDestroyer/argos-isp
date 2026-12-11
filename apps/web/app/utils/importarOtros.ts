@@ -16,6 +16,7 @@ export const NOMBRE_ORIGEN: Record<OrigenImportar, string> = {
     mikrowisp: 'Mikrowisp',
     smartisp: 'SmartISP',
     wisphub: 'WispHub',
+    csv: 'Otro sistema · Excel o CSV',
 }
 
 type Fase = NonNullable<Corrida['fase']>

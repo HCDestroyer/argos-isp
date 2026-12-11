@@ -188,6 +188,29 @@ export interface SaldoOrigen {
     saldo: string
 }
 
+/**
+ * Por qué una fila o un campo no se leyó (estable, para el panel; `contratos/importar-otros.md` §7.2).
+ * `otro`: un problema del adaptador de un volcado o de la API, sin columna.
+ */
+export const CODIGOS_PROBLEMA = [
+    'falta_dato',
+    'monto_ambiguo',
+    'monto_ilegible',
+    'monto_negativo',
+    'monto_decimales',
+    'fecha_invalida',
+    'ip_invalida',
+    'red_invalida',
+    'mac_invalida',
+    'correo_invalido',
+    'coordenadas_invalidas',
+    'velocidad_invalida',
+    'valor_no_permitido',
+    'columna_desconocida',
+    'otro',
+] as const
+export type CodigoProblema = (typeof CODIGOS_PROBLEMA)[number]
+
 /** Problema de formato de una fila: la fila se omite o el campo se descarta (`aviso`). */
 export interface ProblemaFila {
     /** archivo o tabla del origen (`servicios.csv`, `dump.sql:tblservicios`) */
@@ -197,6 +220,13 @@ export interface ProblemaFila {
     mensaje: string
     /** true: la fila se importa sin ese campo; false: la fila se omite */
     aviso: boolean
+    /** columna del problema (solo los del formato canónico; los de un volcado no la llevan) */
+    columna?: string | null
+    /** valor tal como vino (vacío si faltaba) */
+    valor?: string | null
+    /** por qué, sin repetir la columna ni el valor */
+    motivo?: string
+    codigo?: CodigoProblema
 }
 
 /** Lo que un adaptador de origen entrega al importador, ya validado. */
@@ -394,7 +424,42 @@ export type FilasPorEntidad = Record<Entidad, { origen: string; filas: FilaCsv[]
 /** Velocidad limitada por defecto (kbps) cuando el plan no la trae: Mikrowisp no la tiene. */
 export const LIMITADA_KBPS = 512
 
-class FilaInvalida extends Error {}
+/** Detalle de un problema de una columna: qué columna, con qué valor y por qué. */
+interface DetalleProblema {
+    columna: string | null
+    valor: string | null
+    motivo: string
+    codigo: CodigoProblema
+}
+
+class FilaInvalida extends Error {
+    constructor(
+        mensaje: string,
+        readonly detalle: DetalleProblema | null = null,
+    ) {
+        super(mensaje)
+    }
+}
+
+/** `columna "valor" motivo` con su detalle (el mensaje de siempre y los campos para el panel). */
+function invalida(columna: string, valor: string, motivo: string, codigo: CodigoProblema): FilaInvalida {
+    return new FilaInvalida(`${columna} "${valor}" ${motivo}`, { columna, valor, motivo, codigo })
+}
+
+/** Id del origen de una fila (columna `id`), o null. */
+function idDeFila(fila: FilaCsv): string | null {
+    return fila.valores.id?.trim() || null
+}
+
+/** `Falta columna` (vacía o sin la columna). */
+function falta(columna: string, nota = ''): FilaInvalida {
+    return new FilaInvalida(`Falta ${columna}${nota ? ` ${nota}` : ''}`, {
+        columna,
+        valor: '',
+        motivo: nota ? `falta ${nota}` : 'falta (es obligatoria)',
+        codigo: 'falta_dato',
+    })
+}
 
 /**
  * Valida y normaliza las filas de cada entidad (columnas de `COLUMNAS`). Lo llaman todos los
@@ -419,9 +484,13 @@ export function normalizarFuente(
                 problemas.push({
                     archivo,
                     linea: fila.linea,
-                    id: fila.valores.id?.trim() || null,
+                    id: idDeFila(fila),
                     mensaje: error.message,
                     aviso: false,
+                    columna: error.detalle?.columna ?? null,
+                    valor: error.detalle?.valor ?? null,
+                    motivo: error.detalle?.motivo ?? error.message,
+                    codigo: error.detalle?.codigo ?? 'otro',
                 })
             }
         }
@@ -490,7 +559,7 @@ export function normalizarFuente(
         // En dhcp_fija la MAC amarra el lease: sin ella (o mal escrita) el servicio no se importa.
         const mac = tipo === 'dhcp_fija' ? f.macRequerida('mac') : f.mac('mac')
         // En ip_estatica la IP está configurada a mano en la antena: importarlo sin IP le daría otra.
-        if (tipo === 'ip_estatica' && !ip) throw new FilaInvalida('Falta ip (obligatoria en ip_estatica)')
+        if (tipo === 'ip_estatica' && !ip) throw falta('ip', '(obligatoria en ip_estatica)')
         return {
             id: f.requerido('id'),
             cliente_id: f.requerido('cliente_id'),
@@ -545,7 +614,7 @@ export function normalizarFuente(
 
     const promesas = procesar(leer('promesas'), (f) => {
         const vence = f.fecha('vence')
-        if (!vence) throw new FilaInvalida('Falta vence (fecha límite de la promesa)')
+        if (!vence) throw falta('vence', '(fecha límite de la promesa)')
         return {
             id: f.requerido('id'),
             cliente_id: f.requerido('cliente_id'),
@@ -627,18 +696,22 @@ class Campos {
 
     requerido(columna: string): string {
         const valor = this.opcional(columna)
-        if (valor === null) throw new FilaInvalida(`Falta ${columna}`)
+        if (valor === null) throw falta(columna)
         return valor
     }
 
     /** Descarta el campo con un aviso (la fila se importa sin él). */
-    private descartar(columna: string, valor: string, motivo: string): null {
+    private descartar(columna: string, valor: string, motivo: string, codigo: CodigoProblema): null {
         this.problemas.push({
             archivo: this.archivo,
             linea: this.fila.linea,
-            id: this.opcional('id'),
+            id: idDeFila(this.fila),
             mensaje: `${columna} "${valor}" ${motivo}; se importa vacío`,
             aviso: true,
+            columna,
+            valor,
+            motivo: `${motivo}; se importa vacío`,
+            codigo,
         })
         return null
     }
@@ -648,7 +721,7 @@ class Campos {
         if (valor === null) return null
         const ip = valor.replace(/\/32$/, '')
         // Una IP mal escrita omite la fila: importarla sin IP daría al cliente otra distinta.
-        if (!isIPv4(ip)) throw new FilaInvalida(`${columna} "${valor}" no es una IPv4`)
+        if (!isIPv4(ip)) throw invalida(columna, valor, 'no es una IPv4', 'ip_invalida')
         return ip
     }
 
@@ -657,7 +730,7 @@ class Campos {
         const [ip, mascara] = valor.split('/')
         const bits = Number(mascara)
         if (!ip || !isIPv4(ip) || !/^\d{1,2}$/.test(mascara ?? '') || bits < 8 || bits > 32) {
-            throw new FilaInvalida(`${columna} "${valor}" no es una red IPv4 (a.b.c.d/nn)`)
+            throw invalida(columna, valor, 'no es una red IPv4 (a.b.c.d/nn)', 'red_invalida')
         }
         return `${ip}/${bits}`
     }
@@ -666,7 +739,7 @@ class Campos {
         const valor = this.opcional(columna)?.toLowerCase()
         if (!valor) return porDefecto
         if (!(opciones as readonly string[]).includes(valor)) {
-            throw new FilaInvalida(`${columna} "${valor}" debe ser ${opciones.join(' o ')}`)
+            throw invalida(columna, valor, `debe ser ${opciones.join(' o ')}`, 'valor_no_permitido')
         }
         return valor as T
     }
@@ -676,10 +749,12 @@ class Campos {
         const valor = requerida ? this.requerido(columna) : this.opcional(columna)
         if (valor === null) return null
         const partes = /^(\d+(?:\.\d+)?)\s*([kmg])?(?:bps)?$/i.exec(valor)
-        if (!partes) throw new FilaInvalida(`${columna} "${valor}" no es una velocidad (10M, 512k, 10000)`)
+        if (!partes) {
+            throw invalida(columna, valor, 'no es una velocidad (10M, 512k, 10000)', 'velocidad_invalida')
+        }
         const factor = { k: 1, m: 1000, g: 1_000_000 }[(partes[2] ?? 'k').toLowerCase() as 'k' | 'm' | 'g']
         const kbps = Math.round(Number(partes[1]) * factor)
-        if (kbps < 1) throw new FilaInvalida(`${columna} "${valor}" debe ser mayor que 0`)
+        if (kbps < 1) throw invalida(columna, valor, 'debe ser mayor que 0', 'velocidad_invalida')
         return kbps
     }
 
@@ -691,13 +766,16 @@ class Campos {
     dinero(columna: string, conSigno = false): string {
         const crudo = this.requerido(columna)
         const lectura = leerMonto(crudo, this.decimal)
-        if (!lectura.ok) throw new FilaInvalida(`${columna} "${crudo}" ${lectura.motivo}`)
+        if (!lectura.ok) {
+            const codigo = lectura.fallo === 'ambiguo' ? 'monto_ambiguo' : 'monto_ilegible'
+            throw invalida(columna, crudo, lectura.motivo, codigo)
+        }
         const monto = lectura.valor
         if (monto.isNegative() && !conSigno) {
-            throw new FilaInvalida(`${columna} "${crudo}" no es válido (no puede ser negativo)`)
+            throw invalida(columna, crudo, 'no es válido (no puede ser negativo)', 'monto_negativo')
         }
         if (monto.decimalPlaces() > 2) {
-            throw new FilaInvalida(`${columna} "${crudo}" tiene más de 2 decimales`)
+            throw invalida(columna, crudo, 'tiene más de 2 decimales', 'monto_decimales')
         }
         return monto.toFixed(2)
     }
@@ -711,7 +789,9 @@ class Campos {
             if (Number(m) >= 1 && Number(m) <= 12) return `${anio}-${m}-01`
         }
         const fecha = this.fecha(columna)
-        if (!fecha) throw new FilaInvalida(`${columna} "${valor}" no es un periodo (2026-08 o 2026-08-01)`)
+        if (!fecha) {
+            throw invalida(columna, valor, 'no es un periodo (2026-08 o 2026-08-01)', 'fecha_invalida')
+        }
         return fecha
     }
 
@@ -733,7 +813,7 @@ class Campos {
             return 'ip_estatica'
         }
         if (['dhcp_fija', 'dhcp', 'dhcp_estatico', 'dhcp_static', 'lease'].includes(valor)) return 'dhcp_fija'
-        throw new FilaInvalida(`${columna} "${valor}" debe ser pppoe, ip_estatica o dhcp_fija`)
+        throw invalida(columna, valor, 'debe ser pppoe, ip_estatica o dhcp_fija', 'valor_no_permitido')
     }
 
     /** `si`, `sí`, `1`, `true`, `x` → true; vacío, `no`, `0`, `false` → false. */
@@ -741,16 +821,16 @@ class Campos {
         const valor = this.opcional(columna)?.toLowerCase()
         if (!valor || ['no', '0', 'false', 'n'].includes(valor)) return false
         if (['si', 'sí', '1', 'true', 's', 'x', 'yes'].includes(valor)) return true
-        this.descartar(columna, valor, 'no es sí/no')
+        this.descartar(columna, valor, 'no es sí/no', 'valor_no_permitido')
         return false
     }
 
     macRequerida(columna: string): string {
         const valor = this.opcional(columna)
-        if (valor === null) throw new FilaInvalida(`Falta ${columna} (obligatoria en dhcp_fija)`)
+        if (valor === null) throw falta(columna, '(obligatoria en dhcp_fija)')
         const limpio = normalizarMac(valor)
         if (!limpio) {
-            throw new FilaInvalida(`${columna} "${valor}" no es una MAC (obligatoria en dhcp_fija)`)
+            throw invalida(columna, valor, 'no es una MAC (obligatoria en dhcp_fija)', 'mac_invalida')
         }
         return limpio
     }
@@ -760,7 +840,7 @@ class Campos {
         if (valor === null) return null
         return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor)
             ? valor.toLowerCase()
-            : this.descartar(columna, valor, 'no es un correo')
+            : this.descartar(columna, valor, 'no es un correo', 'correo_invalido')
     }
 
     coordenadas(columna: string): string | null {
@@ -768,7 +848,7 @@ class Campos {
         if (valor === null) return null
         const limpio = valor.replace(/\s+/g, '')
         if (!/^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(limpio)) {
-            return this.descartar(columna, valor, 'no es "lat,lng"')
+            return this.descartar(columna, valor, 'no es "lat,lng"', 'coordenadas_invalidas')
         }
         return limpio
     }
@@ -776,7 +856,7 @@ class Campos {
     mac(columna: string): string | null {
         const valor = this.opcional(columna)
         if (valor === null) return null
-        return normalizarMac(valor) ?? this.descartar(columna, valor, 'no es una MAC')
+        return normalizarMac(valor) ?? this.descartar(columna, valor, 'no es una MAC', 'mac_invalida')
     }
 
     /** `2024-03-15`, `2024-03-15 10:00:00` o `15/03/2024` → `2024-03-15`. */
@@ -790,10 +870,10 @@ class Campos {
             : dmy
               ? [dmy[3]!, dmy[2]!.padStart(2, '0'), dmy[1]!.padStart(2, '0')]
               : []
-        if (!anio) return this.descartar(columna, valor, 'no es una fecha')
+        if (!anio) return this.descartar(columna, valor, 'no es una fecha', 'fecha_invalida')
         const fecha = new Date(`${anio}-${mes}-${dia}T00:00:00Z`)
         if (Number.isNaN(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== `${anio}-${mes}-${dia}`) {
-            return this.descartar(columna, valor, 'no es una fecha')
+            return this.descartar(columna, valor, 'no es una fecha', 'fecha_invalida')
         }
         return `${anio}-${mes}-${dia}`
     }
@@ -808,8 +888,11 @@ class Campos {
         if (['retirado', 'retirada', 'cancelado', 'cancelada', 'baja', 'eliminado'].includes(valor)) {
             return 'retirado'
         }
-        throw new FilaInvalida(
-            `${columna} "${valor}" no es un estado conocido (activo, suspendido, retirado)`,
+        throw invalida(
+            columna,
+            valor,
+            'no es un estado conocido (activo, suspendido, retirado)',
+            'valor_no_permitido',
         )
     }
 }

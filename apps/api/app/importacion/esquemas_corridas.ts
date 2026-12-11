@@ -14,20 +14,90 @@ import {
     texto,
 } from '#shared/openapi/esquemas'
 import { ESTADOS_CORRIDA, FASES_CORRIDA, ORIGENES_PANEL, TIPOS_ARCHIVO } from '#importacion/corridas'
+import { CODIGOS_PROBLEMA, ENTIDADES } from '#importacion/canonico'
+import { SEPARADORES_DECIMALES } from '#importacion/montos'
+import { ARCHIVOS } from '#importacion/origenes/csv'
 
 /** Schemas de importar desde el panel (A6, `contratos/importar-otros.md` §7). */
 
 const monto = { type: 'string', description: 'Monto con 2 decimales y signo' }
 
-export const ArchivoImportacion = definirEsquema(
-    'ArchivoImportacion',
+const propiedadesArchivo = {
+    id,
+    tipo: enumerado(TIPOS_ARCHIVO),
+    nombre: { ...texto, description: 'Nombre con que se subió' },
+    tamano: { ...entero, description: 'Bytes' },
+    sha256: texto,
+    subido_en: instante,
+    entidad: {
+        ...nulable(enumerado(ENTIDADES)),
+        description: 'Solo tipo csv: qué entidad del formato canónico trae',
+    },
+    formato: { ...nulable(enumerado(['csv', 'xlsx'])), description: 'Solo tipo csv: CSV o Excel' },
+    hoja: { ...nulable(texto), description: 'Solo Excel: la hoja que se leyó' },
+    filas: { ...nulable(entero), description: 'Solo tipo csv: filas de datos (sin el encabezado)' },
+}
+
+export const ArchivoImportacion = definirEsquema('ArchivoImportacion', objeto(propiedadesArchivo))
+
+const separador = enumerado(SEPARADORES_DECIMALES)
+const ProblemaFormato = definirEsquema(
+    'ProblemaFormatoImportacion',
     objeto({
-        id,
-        tipo: enumerado(TIPOS_ARCHIVO),
-        nombre: { ...texto, description: 'Nombre con que se subió' },
-        tamano: { ...entero, description: 'Bytes' },
-        sha256: texto,
-        subido_en: instante,
+        archivo: {
+            ...texto,
+            description:
+                'Archivo del formato (`facturas.csv`, también si se subió un Excel) o tabla del volcado',
+        },
+        entidad: { ...nulable(enumerado(ENTIDADES)), description: 'null en un volcado' },
+        linea: { ...entero, description: 'Línea del CSV o fila de la hoja (1 = encabezado)' },
+        id_origen: { ...nulable(texto), description: 'Columna id de la fila, si la trae' },
+        columna: { ...nulable(texto), description: 'null en los problemas de un volcado o de la API' },
+        valor: { ...nulable(texto), description: 'Tal como vino ("" si faltaba)' },
+        motivo: { ...texto, description: 'Por qué, sin repetir la columna ni el valor' },
+        codigo: {
+            ...enumerado(CODIGOS_PROBLEMA),
+            description:
+                'Estable para el panel. monto_ambiguo: «1,250» con punto decimal (¿coma decimal?); columna_desconocida: aviso del encabezado (línea 1)',
+        },
+        omitida: { ...booleano, description: 'true: la fila no entra; false: entra sin ese dato' },
+    }),
+)
+
+export const RevisionArchivoImportacion = definirEsquema(
+    'RevisionArchivoImportacion',
+    objeto({
+        decimal: { ...separador, description: 'Separador decimal con que se revisó' },
+        filas: entero,
+        columnas: { ...lista(texto), description: 'Encabezado, en minúsculas' },
+        columnas_faltantes: {
+            ...lista(texto),
+            description: 'Obligatorias que no están: la corrida responde 422 importacion_incompleta',
+        },
+        columnas_desconocidas: { ...lista(texto), description: 'Se ignoran con un aviso' },
+        filas_con_problemas: { ...entero, description: 'No entrarían (el resto sí)' },
+        filas_con_avisos: { ...entero, description: 'Entrarían sin algún dato' },
+        montos_ambiguos: {
+            ...entero,
+            description: 'Montos como «1,250» con punto decimal: sugiere marcar el archivo con coma',
+        },
+        problemas: {
+            ...lista(ProblemaFormato),
+            description:
+                'Los primeros 200 (sin los de una columna obligatoria que falta, que ya dice columnas_faltantes)',
+        },
+        problemas_cuantos: entero,
+    }),
+)
+
+export const ArchivoImportacionRevisado = definirEsquema(
+    'ArchivoImportacionRevisado',
+    objeto({
+        ...propiedadesArchivo,
+        revision: {
+            ...nulable(RevisionArchivoImportacion),
+            description: 'Solo tipo csv; null en volcado y saldos a favor',
+        },
     }),
 )
 
@@ -140,6 +210,35 @@ const ResultadoImportacion = definirEsquema(
                 'Filas del CSV de saldos a favor con problema (aviso = se usó con aviso; si no, no se usó)',
         },
         errores: lista(objeto({ entidad: texto, id_origen: texto, accion: texto, mensaje: texto })),
+        problemas_formato: {
+            ...lista(ProblemaFormato),
+            description:
+                'Filas que no entraron (omitida) o entraron sin un dato. Todas en GET /importacion/corridas/:id; en la lista, las primeras 100',
+        },
+        problemas_formato_cuantos: { ...entero, description: 'Cuántos problemas de formato hay en total' },
+        por_archivo: {
+            ...lista(
+                objeto({
+                    archivo: { ...texto, description: 'facturas.csv, o la tabla del volcado' },
+                    entidad: { ...nulable(enumerado(ENTIDADES)), description: 'null en un volcado' },
+                    nombre: {
+                        ...nulable(texto),
+                        description: 'Solo csv: nombre con que se subió (p. ej. routers.xlsx)',
+                    },
+                    leidas: entero,
+                    entran: { ...entero, description: 'creadas + existentes + al_saldo' },
+                    creadas: { ...entero, description: 'En seco: las que se crearían' },
+                    existentes: { ...entero, description: 'Ya importadas antes: no se duplican' },
+                    al_saldo: entero,
+                    solo_archivo: entero,
+                    omitidas: entero,
+                    con_problemas: { ...entero, description: 'Omitidas por un problema de formato' },
+                    con_avisos: { ...entero, description: 'Entran sin algún dato' },
+                }),
+            ),
+            description:
+                'Resumen por archivo (cuadre por tabla del reporte): leídas = creadas + existentes + al_saldo + solo_archivo + omitidas',
+        },
     }),
 )
 
@@ -153,6 +252,34 @@ const propiedadesCorrida = {
     aceptar_claves_nuevas: booleano,
     volcado: nulable(ArchivoImportacion),
     saldos_a_favor: nulable(ArchivoImportacion),
+    sistema: {
+        ...texto,
+        description:
+            'Clave de idempotencia (`[a-z0-9_]`): el origen, o en csv el sistema que exportó los archivos (mikrowisp, smartisp, wisphub o el de «Otro»)',
+    },
+    sistema_nombre: {
+        ...nulable(texto),
+        description: 'csv: como lo escribió la persona («Gestión Pro»), para la isla y los avisos',
+    },
+    archivos: {
+        ...nulable(objeto(Object.fromEntries(ENTIDADES.map((e) => [e, ArchivoImportacion])), [...ENTIDADES])),
+        description: 'Solo csv: el archivo subido de cada entidad (las que no se subieron no vienen)',
+    },
+    decimal: {
+        ...nulable(
+            objeto({
+                general: separador,
+                archivos: {
+                    ...objeto(
+                        Object.fromEntries(Object.values(ARCHIVOS).map((a) => [a, separador])),
+                        Object.values(ARCHIVOS),
+                    ),
+                    description: 'Solo los archivos con un separador distinto del general',
+                },
+            }),
+        ),
+        description: 'Solo csv: separador decimal general y por archivo',
+    },
     estado: enumerado(ESTADOS_CORRIDA),
     fase: {
         ...nulable(enumerado(FASES_CORRIDA)),
@@ -210,4 +337,29 @@ export const PaginaCorridasImportacion = definirEsquema(
 export const CorridaEncolada = definirEsquema(
     'CorridaEncolada',
     objeto({ id, estado: enumerado(['en_cola']) }),
+)
+
+const UltimaCorrida = objeto({ corrida_id: id, origen: enumerado(ORIGENES_PANEL), terminada_en: instante })
+
+export const SistemaImportacion = definirEsquema(
+    'SistemaImportacion',
+    objeto({
+        sistema: { ...texto, description: 'Clave de idempotencia (`[a-z0-9_]`)' },
+        nombre: { ...nulable(texto), description: 'El último nombre que se escribió para mostrarlo' },
+        ultima_importacion: {
+            ...nulable(UltimaCorrida),
+            description: 'Última importación real terminada desde el panel («Ya importaste de … el …»)',
+        },
+        ultima_vista_previa: { ...nulable(UltimaCorrida), description: 'Última vista previa terminada' },
+        importado: {
+            ...booleano,
+            description:
+                'Ya entró algo de este sistema (panel o consola): con el mismo nombre, lo ya importado no se duplica',
+        },
+    }),
+)
+
+export const PaginaSistemasImportacion = definirEsquema(
+    'PaginaSistemasImportacion',
+    pagina(SistemaImportacion),
 )
