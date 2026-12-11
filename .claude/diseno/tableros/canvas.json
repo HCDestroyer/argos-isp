@@ -1788,6 +1788,36 @@
       "w": 390,
       "x": 1360,
       "y": 7000
+    },
+    "Pend1210ImportarCsvConexion.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "pendientes_1210",
+      "title": "Importar CSV · 1 Origen con la cuarta tarjeta «Otro sistema · Excel o CSV» y 2 Conexión: sistema de origen (no duplicar), plantillas con LEEME, un archivo por cosa con su estado y el decimal por archivo (claro/oscuro)",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "Pend1210ImportarCsvRevisar.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "pendientes_1210",
+      "title": "Importar CSV · 3 Vista previa: resumen por archivo y la pestaña nueva «Problemas de formato» (archivo, fila, columna, valor, por qué y qué pasa; nunca entra como 0) y confirmación nivel 1",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "Pend1210ImportarCsvMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "pendientes_1210",
+      "title": "Importar CSV · teléfono: origen con 4 opciones, archivos con su estado, problemas de formato y el avance en la isla (estado {\"p\":\"1\"..\"4\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -2115,7 +2145,10 @@
     "Pend1203LimitesSenal.dc.html",
     "Pend1203LimitesSenalMovil.dc.html",
     "Pend1203EquiposCliente.dc.html",
-    "Pend1203EquiposClienteMovil.dc.html"
+    "Pend1203EquiposClienteMovil.dc.html",
+    "Pend1210ImportarCsvConexion.dc.html",
+    "Pend1210ImportarCsvRevisar.dc.html",
+    "Pend1210ImportarCsvMovil.dc.html"
   ],
   "pages": [
     {
@@ -2181,6 +2214,10 @@
     {
       "id": "pendientes_1203",
       "name": "Pendientes de aprobación · 3 dic"
+    },
+    {
+      "id": "pendientes_1210",
+      "name": "Importar por Excel/CSV: aprobada (10 dic)"
     }
   ],
   "title": "Rediseño ArgosIsp"

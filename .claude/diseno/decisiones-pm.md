@@ -436,7 +436,7 @@ Contrato: `integration/contratos/antenas.md` (rama `agente/a1-antenas`, PR #376)
 | Tarjeta «Equipo» | A6 | En `DiagnosticoTr069`: `onu.modelo`, `onu.generica` y `capacidades { wifi, bandas[], puertos_lan, catv, telefono }`; `url_smartolt` de la ONU (Q7); `POST /servicios/:id/equipo/reaplicar` (`resync_config`, Q5); `POST /servicios/:id/equipo/clave-web` (`change_web_user_pass`, Q4) con su permiso |
 | Antenas | A1 | Ya está en el contrato. Falta solo `GET /puntos-acceso/:id/movimientos` para llegar a un movimiento viejo desde el historial |
 
-### Preguntas para el PM (cada una con mi recomendación)
+### Preguntas para el PM (respondidas el 10 dic 2026: las 5 como se recomendaron)
 
 1. **¿Origen y conexión en una sola pantalla, y «Qué traer» dentro de la conexión?** Recomendación: sí. Lo único que se elige es la fecha de las facturas, el CSV de saldos y las redes, y caben juntos; así quedan 5 pasos en vez de 6.
 2. **«Importar» deshabilitado si hay routers que dejarían servicios sin clave, salvo con la casilla «Importar igual».** Recomendación: sí, con la casilla siempre desmarcada de fábrica y solo para quien tiene `importacion.correr`. Es lo que hace la API (`--aceptar-claves-nuevas`).
@@ -583,3 +583,46 @@ Tableros `Pend1203EquiposCliente` y `Pend1203EquiposClienteMovil` (claro y oscur
 ### Límites de señal y equipos del cliente: tableros aprobados (4 dic 2026)
 
 Texto del PM: «Ok, aprobado». Se aprueban tal como están los tableros `Pend1203LimitesSenal` y `Pend1203EquiposCliente`, en escritorio y teléfono, con la temperatura y el CATV editables también en los perfiles estándar (contrato `equipos-olt-acs.md` §10.14).
+
+## Importar desde otro sistema por Excel/CSV (aprobado por el PM el 10 dic 2026)
+
+**Estado: aprobado por el PM el 10 dic 2026** («aprobado, hazlo»), con las 5 preguntas tal como se recomendaron: Excel (.xlsx) y CSV; se pregunta el sistema de origen; las filas con problemas no entran y el resto sí; punto decimal de fábrica con coma por archivo; 50 MB por archivo.
+
+**Estado: pendiente de aprobación.** Pedido del PM (10 dic 2026): «sí, agrégala al diseño». Propuesta de A4 sobre la pantalla Importar aprobada el 3 dic (§ «Importar de otros sistemas…»), con el mismo sistema visual. Solo se dibujó lo que cambia; los pasos y la isla de avance siguen igual.
+
+- Generador: `generadores/importar_csv.py` (`python3 importar_csv.py`; reutiliza `pendientes_1203.py` y `pend_base.py` sin tocar sus tableros). Tableros en la página «Importar por Excel/CSV: aprobada (10 dic)» de `canvas.json` (escritorio 1280 y teléfono 390, claro y oscuro con `{"tema":"osc"}`).
+- Capturas: `capturas/importar-csv/` (17 imágenes).
+- La marca violeta «◆» señala lo que necesita API que todavía no existe (lista abajo).
+
+### Qué se dibujó
+
+- **`Pend1210ImportarCsvConexion`** (estados `o` = `mw|si|wh|csv`, `a` = `vacio|mixto|listo`, `h` = `no|si`, `v` = `arriba|abajo`):
+  - «1 · Origen» con la cuarta tarjeta **«Otro sistema · Excel o CSV»** junto a Mikrowisp, SmartISP y WispHub. Con las otras tres, la conexión es la del tablero aprobado `Pend1203ImportarConexion`.
+  - «2 · Conexión» para CSV: **de qué sistema salen los archivos** (lista con Mikrowisp, SmartISP, WispHub u «Otro sistema» con su nombre), con la explicación: con el mismo nombre, importar otra vez no duplica; si los archivos salieron de un Mikrowisp ya importado, elegir «Mikrowisp». Si ese nombre ya se usó, aviso «Ya importaste de “Gestión Pro” el 2 dic: solo entra lo nuevo».
+  - **Plantillas**: «Descargar plantillas (.zip)» con un archivo por cosa (routers, redes, planes, clientes, servicios, facturas, saldos, pagos y promesas) y el LEEME que explica cada columna.
+  - **Archivos**: zona para soltar varios a la vez (se reconocen por su nombre) y una fila por archivo con «Obligatorio» (routers, planes, clientes, servicios) u «Opcional» (redes, facturas, saldos, pagos, promesas; cada uno dice qué pasa si falta), el archivo subido, su estado (Listo, Listo con aviso por una columna desconocida, Faltan columnas, Filas con problemas, Subiendo, Sin subir, Falta · obligatorio) y sus **decimales** (punto o coma; uno general y, si hace falta, otro por archivo).
+  - «Ver la vista previa» deshabilitado mientras falte un archivo o una columna obligatoria, con el motivo en el pie. Las filas con problemas no lo detienen.
+- **`Pend1210ImportarCsvRevisar`** (estados `t` = `res|fmt|rt|dup|dif`, `m` = `conf`): vista previa con el resumen **por archivo** (filas, entran y por qué) y la pestaña nueva **«Problemas de formato»**: archivo, fila, columna, valor, por qué (monto ambiguo «1,50», monto ilegible, fecha que no existe, dato obligatorio vacío, MAC incompleta, correo no válido) y qué pasa (No entra / Entra sin ese dato). Arriba: «nunca se adivina ni entra como 0», «Subir archivo corregido» y «Descargar la lista (CSV)». Routers y claves, Mismo DPI o NIT y Diferencias se ven como en `Pend1203ImportarRevisar`. Confirmación de nivel 1 con las filas que no entran y el sistema de origen.
+- **Progreso y resultado**: sin cambios (`Pend1203ImportarProgreso` y `Pend1203ImportarResultado`); la isla dice el nombre del sistema («Gestión Pro · 412 de 1,336»).
+- **`Pend1210ImportarCsvMovil`** (`{"p":"1".."4"}`): origen con las 4 opciones, archivos con su estado (Subir y Vista previa en la cápsula), problemas de formato y el avance en la isla.
+
+### API que piden los tableros (marcas «◆»)
+
+Lo comprobé en el código: el importador ya lee CSV por consola (`pnpm importar --origen=csv --sistema=… --decimal=…`, `origenes/csv.ts`, `canonico.ts`), pero el panel todavía no puede usarlo.
+
+| Para | Dueño | Qué falta |
+| --- | --- | --- |
+| Origen csv en el panel | A6 | `POST /importacion/corridas` acepta solo `mikrowisp`, `smartisp` y `wisphub` (`ORIGENES_PANEL`). Falta `origen: csv` con `sistema` (`[a-z0-9_]`), los archivos por entidad (`archivos: { clientes: <id>, … }`) y el decimal por archivo (`decimal: { general, archivos: { "facturas.csv": "coma" } }`, lo mismo que `--decimal`) |
+| Sistema ya usado | A6 | Que `CorridaImportacion` traiga `sistema`, para avisar «ya importaste de …» y ofrecer los nombres usados |
+| Subir y revisar cada archivo | A6 | `POST /importacion/archivos` acepta solo `volcado` y `saldos_a_favor` (`TIPOS_ARCHIVO`). Falta `tipo=csv&entidad=<entidad>` que al subir diga filas, columnas obligatorias que faltan, columnas desconocidas y cuántas filas tienen problemas. Tope: hoy 5 MB para CSV; se propone 50 MB |
+| Plantillas | A6 | `GET /importacion/plantillas` que devuelva el .zip de `generarPlantillas` (9 CSV y el LEEME). Hoy solo existe `pnpm importar:plantillas` |
+| Excel (.xlsx) | A6 | El importador solo lee CSV. `extractos/hoja.ts` ya lee .xlsx para los extractos del banco: reutilizarlo para estos archivos. Mientras no esté, el panel acepta solo .csv y dice «En Excel: Guardar como → CSV UTF-8» |
+| Problemas de formato | A6 | `resultado.problemas_formato[] { archivo, linea, id_origen, columna, valor, motivo, omitida }`. Hoy `errores_csv[]` trae solo el CSV de saldos de WispHub y `ProblemaFila` lleva columna y valor dentro del `mensaje`. El resumen por archivo puede salir de `reporte.tablas`, que ya existe |
+
+### Preguntas para el PM (respondidas el 10 dic 2026: las 5 como se recomendaron)
+
+1. **¿Aceptamos archivos de Excel (.xlsx) además de CSV?** Recomendación: sí, un archivo por cosa, porque la mayoría lo saca de Excel. Mientras no esté listo, se aceptan solo archivos CSV y la pantalla explica cómo guardarlos en ese formato desde Excel.
+2. **¿Preguntamos de qué sistema salen los archivos?** Recomendación: sí, con Mikrowisp, SmartISP, WispHub u «Otro» con su nombre. Ese nombre sirve para no duplicar al importar otra vez, y la pantalla avisa si ya se usó.
+3. **Si algunas filas vienen mal (un monto dudoso, una fecha que no existe), ¿se puede importar el resto?** Recomendación: sí. Esas filas no entran y quedan en una lista para corregirlas y subirlas después, sin duplicar lo demás. Solo se detiene si falta un archivo o una columna obligatoria.
+4. **¿Montos con punto o con coma decimal?** Recomendación: punto de fábrica, como se usa en Guatemala, con la opción de cambiar a coma un archivo cuando la vista previa avise de montos dudosos. Un monto dudoso nunca entra como 0.
+5. **¿Hasta qué tamaño por archivo?** Recomendación: 50 MB por archivo (alcanza para varios años de facturas). Hoy el límite es de 5 MB.
