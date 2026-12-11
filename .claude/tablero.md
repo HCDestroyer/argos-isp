@@ -10,7 +10,7 @@ Pedido del PM (9 dic 2026): todo lo que se trabaja en ArgosISP se anota aquí, c
 
 Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance = porcentaje del frente, no de la tarea.
 
-Última actualización: 2026-12-11 · Líder (#414 integrada).
+Última actualización: 2026-12-11 · Líder (versión 1.37.0 publicada).
 
 ## Sesiones que trabajan en Argos
 
@@ -32,15 +32,13 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Versión 1.34.0 | 100 % | Publicada (10 dic); #397 y #398 quedan para la siguiente |
 | Versión 1.35.0 | 100 % | Publicada (10 dic): mapa de IPs y respaldos R2–R5 |
 | Versión 1.36.0 | 100 % | Publicada (11 dic): importar por Excel/CSV (API y pantalla); paquete de instalación revisado |
+| Versión 1.37.0 | 100 % | Publicada (11 dic): gráficas con colores vivos, Inicio compacto y gráfica en cada reporte; paquete de instalación revisado |
 
 ## En curso
 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
 | Importar desde «Otro sistema (Excel/CSV)»: diseño | A4 | #406 | Aprobado por el PM (10 dic) con las 5 respuestas recomendadas; CI corriendo | 100 % | Integrar #406 |
-| Gráficas: colores vivos y gráficas en reportes (diseño) | Líder | #412 | Aprobado por el PM (11 dic) e integrado (b2a300c7) | 100 % | — |
-| Gráficas: resultados por mes (`estado-resultados?agrupar=mes`) e IVA de compras en el reporte `iva` (API) | A3 | #413 | Integrada (81ae9864) | 100 % | — |
-| Gráficas: paleta aprobada, Inicio compacto y gráfica en cada reporte (panel) | A4 | #414 | Integrada (25a45a54); sale en la próxima versión | 100 % | — |
 | Paquete de instalación de 1.35.0 | Líder | #407 | Paquete publicado; #407 integrada (43f2b1b5) | 100 % | — |
 | Pruebas de API intermitentes en CI (estado que se filtra entre archivos: tokens Iris, outbox `iris.*`, SmartOLT traer) | Sesión `session_01C2YHUqp2KeTqhKWYAnnLBy` | #411 | Hecha: orden alfabético fijo y los tres filtrados arreglados; CI en verde (11 dic), suite completa en local 3137/3137 | 95 % | Integrar #411 |
 
@@ -73,4 +71,5 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | 1.34.0 (10 dic) | Prueba del menú del panel (#402); archivo de estado y revisión de `AAA_PPP_KEY` al restaurar (#395); regla del tablero en CLAUDE.md (#400); e2e de SmartOLT con el simulador (#396); pantallas de antenas, importar, tarjeta Equipo y límites de señal (#401) |
 | 1.35.0 (10 dic) | Mapa de IPs (#397); respaldos R2–R5: restaurar desde el instalador y comprobar el libro después (#398); prueba de límites de señal estable (#403) |
 | 1.36.0 (11 dic) | Importar por Excel o CSV: diseño (#406), API (#408) y pantalla con manual (#410) |
+| 1.37.0 (11 dic) | Gráficas: diseño aprobado (#412), resultados por mes e IVA de compras (#413), paleta nueva, Inicio compacto y gráfica en cada reporte (#414) |
 | main (9 dic) | Emparejar perfiles de SmartOLT con planes asimétricos (#394) |
