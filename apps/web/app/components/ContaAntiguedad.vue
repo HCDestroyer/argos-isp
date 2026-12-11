@@ -4,8 +4,9 @@ import Decimal from 'decimal.js'
 /**
  * Antigüedad de un saldo (cartera de clientes o cuentas por pagar; tableros ContaPanel, ContaCartera
  * y ContaCompras): barra apilada de «por vencer» al más viejo y, debajo, una fila por tramo con su
- * monto y su parte. Los colores van del gris al café (secuencia de urgencia, igual en claro y
- * oscuro) y cada tramo lleva su texto: el color nunca es lo único que lo dice.
+ * monto y su parte. Colores de la escala de antigüedad aprobada el 11 dic 2026 (`ANTIGUEDAD`:
+ * «por vencer» gris y luego naranjas, «más viejo, más urgente», respuesta 3 del PM), con 2 px de
+ * aire entre tramos; cada tramo lleva su texto: el color nunca es lo único que lo dice.
  */
 const props = withDefaults(defineProps<{
     tramos: TramoAntiguedad[]
@@ -14,17 +15,26 @@ const props = withDefaults(defineProps<{
     etiqueta: string
     /** Ancho de la barra en % (para comparar grupos en la misma escala, visor de cartera). */
     escala?: number
+    /** Alto de la barra en px (16 en las filas por grupo del reporte). */
+    alto?: number
 }>(), {
     modo: 'lista',
     escala: 100,
+    alto: 20,
 })
 
-const COLORES: Record<string, string> = {
-    por_vencer: 'bg-slate-300 dark:bg-slate-500',
-    dias_0_30: 'bg-orange-300',
-    dias_31_60: 'bg-orange-500',
-    dias_61_90: 'bg-orange-700',
-    dias_mas_90: 'bg-orange-900 dark:bg-orange-950',
+const RANURAS: Record<string, number> = {
+    por_vencer: 0,
+    dias_0_30: 1,
+    dias_31_60: 2,
+    dias_61_90: 3,
+    dias_mas_90: 4,
+}
+
+const { color: colorGrafica } = useGrafica()
+
+function color(clave: string): string {
+    return colorGrafica({ escala: 'antiguedad', ranura: RANURAS[clave] ?? 0 }, 0)
 }
 
 const total = computed(() => props.tramos.reduce((suma, t) => suma.plus(t.monto), new Decimal(0)))
@@ -40,9 +50,9 @@ function parte(monto: string): number {
         data-prueba="antiguedad"
     >
         <div
-            class="flex h-5 gap-0.5 overflow-hidden rounded-md"
+            class="flex gap-0.5 overflow-hidden rounded-md"
             :class="modo === 'solo' ? '' : 'bg-(--ax-panel)'"
-            :style="{ width: `${Math.max(escala, 2)}%` }"
+            :style="{ width: `${Math.max(escala, 2)}%`, height: `${alto}px` }"
             role="img"
             :aria-label="`${etiqueta}: ${tramos.map(t => `${t.etiqueta} ${formatearQuetzales(t.monto)}`).join(', ')}`"
         >
@@ -50,8 +60,7 @@ function parte(monto: string): number {
                 v-for="tramo in tramos.filter(t => parte(t.monto) > 0)"
                 :key="tramo.clave"
                 class="h-full"
-                :class="COLORES[tramo.clave] ?? 'bg-slate-400'"
-                :style="{ width: `${parte(tramo.monto)}%` }"
+                :style="{ width: `${parte(tramo.monto)}%`, backgroundColor: color(tramo.clave) }"
             />
         </div>
         <div
@@ -64,8 +73,8 @@ function parte(monto: string): number {
                 class="flex items-center gap-1.5"
             >
                 <span
-                    class="size-2.5 rounded-sm"
-                    :class="COLORES[tramo.clave]"
+                    class="size-2.5 rounded-[3px]"
+                    :style="{ backgroundColor: color(tramo.clave) }"
                 />
                 {{ tramo.etiqueta }}
                 <strong class="text-highlighted tabular-nums">{{ formatearQuetzales(tramo.monto) }}</strong>
@@ -81,8 +90,8 @@ function parte(monto: string): number {
                 class="flex items-center gap-2.5 py-2 text-sm"
             >
                 <span
-                    class="size-2.5 shrink-0 rounded-sm"
-                    :class="COLORES[tramo.clave]"
+                    class="size-2.5 shrink-0 rounded-[3px]"
+                    :style="{ backgroundColor: color(tramo.clave) }"
                 />
                 <span class="min-w-0 flex-1 truncate">{{ tramo.etiqueta }}</span>
                 <span class="tabular-nums">{{ formatearQuetzales(tramo.monto) }}</span>

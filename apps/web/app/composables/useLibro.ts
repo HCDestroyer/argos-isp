@@ -108,10 +108,13 @@ export function useLibro() {
         return resolver(api.GET('/api/v1/libro/balance', { params: { query: hasta ? { hasta } : {} } }))
     }
 
-    /** Estado de resultados del rango (por defecto el mes de `hasta`), por empresa y total (A3). */
-    function estadoResultados(desde?: string, hasta?: string): Promise<Resultado<EstadoResultados>> {
+    /**
+     * Estado de resultados del rango (por defecto el mes de `hasta`), por empresa y total (A3). Con
+     * `agrupar: 'mes'` trae además `meses` (sin `desde`, los 12 meses hasta `hasta`; A3 #413).
+     */
+    function estadoResultados(desde?: string, hasta?: string, agrupar?: 'mes'): Promise<Resultado<EstadoResultados>> {
         return resolver(api.GET('/api/v1/libro/estado-resultados', {
-            params: { query: { ...(desde ? { desde } : {}), ...(hasta ? { hasta } : {}) } },
+            params: { query: { ...(desde ? { desde } : {}), ...(hasta ? { hasta } : {}), ...(agrupar ? { agrupar } : {}) } },
         }))
     }
 

@@ -226,6 +226,7 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'EmpresaLogoModal.vue': { permisos: ['empresas.cambiar_logo'], desde: ['pages/configuracion/empresas/index.vue'] },
     'LibroCierres.vue': { permisos: ['libro.ver'], desde: ['pages/libro/cierres.vue'] },
     'LibroEstadoFinanciero.vue': { permisos: ['libro.ver'], desde: ['pages/reportes/balance.vue', 'pages/reportes/resultados.vue'] },
+    'LibroGraficas.vue': { permisos: ['libro.ver'], desde: ['components/LibroEstadoFinanciero.vue'], exentos: { 'components/LibroEstadoFinanciero.vue': ['libro.ver'] } },
     'LibroDiarios.vue': { permisos: ['libro.ver'], desde: ['pages/libro/index.vue'] },
     'LibroIntegridad.vue': { permisos: ['libro.ver'], desde: ['pages/libro/integridad.vue'] },
     'LineaTiempoBitacora.vue': { permisos: ['bitacora.ver'], desde: ['pages/clientes/[id]/index.vue', 'pages/servicios/[id]/index.vue'] },

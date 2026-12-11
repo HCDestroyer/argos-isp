@@ -22,7 +22,7 @@ export const TRAMOS_ANTIGUEDAD = [
     { clave: 'dias_mas_90', etiqueta: 'Más de 90 días' },
 ] as const
 
-type ClaveTramo = typeof TRAMOS_ANTIGUEDAD[number]['clave']
+export type ClaveTramo = typeof TRAMOS_ANTIGUEDAD[number]['clave']
 
 /** Totales del reporte de cartera vencida: cada monto puede venir null (sin dato). */
 export type TotalesCartera = Schema<'ReporteCarteraVencida'>['totales']

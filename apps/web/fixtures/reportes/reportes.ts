@@ -86,11 +86,22 @@ export const iva: { columnas: Columna[], filas: Schema<'ReporteIva'>['filas'] } 
         c('iva_facturado', 'IVA facturado', 'dinero'), c('facturas_anuladas', 'Facturas anuladas', 'entero'), c('base_anulada', 'Base anulada', 'dinero'),
         c('iva_anulado', 'IVA anulado', 'dinero'), c('notas_credito', 'Notas de crédito', 'entero'), c('base_acreditada', 'Base acreditada', 'dinero'),
         c('iva_acreditado', 'IVA acreditado', 'dinero'), c('iva_neto', 'IVA débito neto', 'dinero'), c('iva_libro', 'Saldo del mes en 2.1.02', 'dinero'),
+        c('compras', 'Compras con crédito', 'entero'), c('iva_credito', 'IVA de compras (crédito fiscal)', 'dinero'), c('iva_saldo', 'Saldo IVA (débito − crédito)', 'dinero'),
     ],
-    // `iva_neto = iva_facturado − iva_anulado − iva_acreditado` (igual a `iva_libro`).
+    // `iva_neto = iva_facturado − iva_anulado − iva_acreditado` (igual a `iva_libro`); `iva_saldo = iva_neto − iva_credito` (A3 #413).
     filas: [
-        { periodo: '2026-09', facturas: 431, base: '85821.43', iva_facturado: '10298.57', facturas_anuladas: 2, base_anulada: '312.50', iva_anulado: '37.50', notas_credito: 0, base_acreditada: '0.00', iva_acreditado: '0.00', iva_neto: '10261.07', iva_libro: '10261.07' },
-        { periodo: '2026-10', facturas: 438, base: '87901.79', iva_facturado: '10548.21', facturas_anuladas: 0, base_anulada: '0.00', iva_anulado: '0.00', notas_credito: 1, base_acreditada: '156.25', iva_acreditado: '18.75', iva_neto: '10529.46', iva_libro: '10529.46' },
+        { periodo: '2025-11', facturas: 380, base: '78500.00', iva_facturado: '9420.00', facturas_anuladas: 0, base_anulada: '0.00', iva_anulado: '0.00', notas_credito: 0, base_acreditada: '0.00', iva_acreditado: '0.00', iva_neto: '9420.00', iva_libro: '9420.00', compras: 6, iva_credito: '1820.00', iva_saldo: '7600.00' },
+        { periodo: '2025-12', facturas: 385, base: '79250.00', iva_facturado: '9510.00', facturas_anuladas: 1, base_anulada: '312.50', iva_anulado: '37.50', notas_credito: 0, base_acreditada: '0.00', iva_acreditado: '0.00', iva_neto: '9472.50', iva_libro: '9472.50', compras: 7, iva_credito: '2410.00', iva_saldo: '7062.50' },
+        { periodo: '2026-01', facturas: 390, base: '79833.33', iva_facturado: '9580.00', facturas_anuladas: 0, base_anulada: '0.00', iva_anulado: '0.00', notas_credito: 0, base_acreditada: '0.00', iva_acreditado: '0.00', iva_neto: '9580.00', iva_libro: '9580.00', compras: 8, iva_credito: '1650.00', iva_saldo: '7930.00' },
+        { periodo: '2026-02', facturas: 395, base: '80458.33', iva_facturado: '9655.00', facturas_anuladas: 0, base_anulada: '0.00', iva_anulado: '0.00', notas_credito: 0, base_acreditada: '0.00', iva_acreditado: '0.00', iva_neto: '9655.00', iva_libro: '9655.00', compras: 6, iva_credito: '1980.00', iva_saldo: '7675.00' },
+        { periodo: '2026-03', facturas: 400, base: '81083.33', iva_facturado: '9730.00', facturas_anuladas: 0, base_anulada: '0.00', iva_anulado: '0.00', notas_credito: 0, base_acreditada: '0.00', iva_acreditado: '0.00', iva_neto: '9730.00', iva_libro: '9730.00', compras: 7, iva_credito: '2950.00', iva_saldo: '6780.00' },
+        { periodo: '2026-04', facturas: 405, base: '81683.33', iva_facturado: '9802.00', facturas_anuladas: 1, base_anulada: '312.50', iva_anulado: '37.50', notas_credito: 0, base_acreditada: '0.00', iva_acreditado: '0.00', iva_neto: '9764.50', iva_libro: '9764.50', compras: 8, iva_credito: '1720.00', iva_saldo: '8044.50' },
+        { periodo: '2026-05', facturas: 410, base: '82291.67', iva_facturado: '9875.00', facturas_anuladas: 0, base_anulada: '0.00', iva_anulado: '0.00', notas_credito: 0, base_acreditada: '0.00', iva_acreditado: '0.00', iva_neto: '9875.00', iva_libro: '9875.00', compras: 6, iva_credito: '1890.00', iva_saldo: '7985.00' },
+        { periodo: '2026-06', facturas: 415, base: '82916.67', iva_facturado: '9950.00', facturas_anuladas: 0, base_anulada: '0.00', iva_anulado: '0.00', notas_credito: 0, base_acreditada: '0.00', iva_acreditado: '0.00', iva_neto: '9950.00', iva_libro: '9950.00', compras: 7, iva_credito: '2100.00', iva_saldo: '7850.00' },
+        { periodo: '2026-07', facturas: 420, base: '83583.33', iva_facturado: '10030.00', facturas_anuladas: 0, base_anulada: '0.00', iva_anulado: '0.00', notas_credito: 0, base_acreditada: '0.00', iva_acreditado: '0.00', iva_neto: '10030.00', iva_libro: '10030.00', compras: 8, iva_credito: '1760.00', iva_saldo: '8270.00' },
+        { periodo: '2026-08', facturas: 425, base: '84500.00', iva_facturado: '10140.00', facturas_anuladas: 1, base_anulada: '312.50', iva_anulado: '37.50', notas_credito: 0, base_acreditada: '0.00', iva_acreditado: '0.00', iva_neto: '10102.50', iva_libro: '10102.50', compras: 6, iva_credito: '2240.00', iva_saldo: '7862.50' },
+        { periodo: '2026-09', facturas: 431, base: '85821.43', iva_facturado: '10298.57', facturas_anuladas: 2, base_anulada: '312.50', iva_anulado: '37.50', notas_credito: 0, base_acreditada: '0.00', iva_acreditado: '0.00', iva_neto: '10261.07', iva_libro: '10261.07', compras: 7, iva_credito: '2310.40', iva_saldo: '7950.67' },
+        { periodo: '2026-10', facturas: 438, base: '87901.79', iva_facturado: '10548.21', facturas_anuladas: 0, base_anulada: '0.00', iva_anulado: '0.00', notas_credito: 1, base_acreditada: '156.25', iva_acreditado: '18.75', iva_neto: '10529.46', iva_libro: '10529.46', compras: 5, iva_credito: '1985.00', iva_saldo: '8544.46' },
     ],
 }
 
@@ -113,6 +124,15 @@ export const altasBajas: { columnas: Columna[], filas: Schema<'ReporteAltasBajas
         c('limitaciones', 'Limitaciones', 'entero'), c('reactivaciones', 'Reactivaciones', 'entero'), c('neto', 'Altas − bajas', 'entero'),
     ],
     filas: [
+        { periodo: '2025-11', altas: 12, bajas: 4, suspensiones: 15, limitaciones: 6, reactivaciones: 18, neto: 8 },
+        { periodo: '2025-12', altas: 9, bajas: 6, suspensiones: 19, limitaciones: 8, reactivaciones: 17, neto: 3 },
+        { periodo: '2026-01', altas: 15, bajas: 3, suspensiones: 22, limitaciones: 9, reactivaciones: 20, neto: 12 },
+        { periodo: '2026-02', altas: 11, bajas: 5, suspensiones: 17, limitaciones: 7, reactivaciones: 16, neto: 6 },
+        { periodo: '2026-03', altas: 16, bajas: 4, suspensiones: 20, limitaciones: 10, reactivaciones: 21, neto: 12 },
+        { periodo: '2026-04', altas: 13, bajas: 7, suspensiones: 18, limitaciones: 6, reactivaciones: 19, neto: 6 },
+        { periodo: '2026-05', altas: 17, bajas: 5, suspensiones: 24, limitaciones: 11, reactivaciones: 22, neto: 12 },
+        { periodo: '2026-06', altas: 12, bajas: 6, suspensiones: 19, limitaciones: 8, reactivaciones: 18, neto: 6 },
+        { periodo: '2026-07', altas: 15, bajas: 4, suspensiones: 23, limitaciones: 9, reactivaciones: 24, neto: 11 },
         { periodo: '2026-08', altas: 14, bajas: 3, suspensiones: 21, limitaciones: 9, reactivaciones: 25, neto: 11 },
         { periodo: '2026-09', altas: 9, bajas: 5, suspensiones: 18, limitaciones: 7, reactivaciones: 20, neto: 4 },
         { periodo: '2026-10', altas: 2, bajas: 4, suspensiones: 37, limitaciones: 18, reactivaciones: 6, neto: -2 },
