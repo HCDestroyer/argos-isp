@@ -1,4 +1,5 @@
-# Gráficas: colores vivos y reportes con gráfica · propuesta del líder (11 dic 2026), pendiente de aprobar por el PM.
+# Gráficas: colores vivos y reportes con gráfica · aprobada por el PM el 11 dic 2026 (las 5 respuestas: sí), con
+# Inicio compacto: las dos gráficas en una fila de 150 px, la frase en una línea y la leyenda junto a Gráfica/Tabla.
 # Pedido del PM (10–11 dic 2026): «los colores y diseño de los gráficos aún hacen falta mejorarlos, además en los
 # reportes no existen con gráficos?» y «muy apagados; tal como se planificó en el artifact de diseño, los nuevos colores».
 # La paleta sale de los tableros aprobados del canvas (ContaPanel «Facturado y cobrado por mes», NuevoInicio, Oscuro):
@@ -7,11 +8,11 @@
 #
 #   GraficasGuia          guía: paleta antes/después, columnas, líneas, apiladas, partes de un total, antigüedad,
 #                         tooltip, leyenda, vacío y error con «Reintentar» (claro/oscuro)
-#   GraficasInicio        Inicio (Facturado y cobrado, Facturas y pagos) y Finanzas con la paleta nueva (estado p)
+#   GraficasInicio        Inicio compacto (dos gráficas en una fila, «Para hoy» y «Lo último» a la vista) y Finanzas (estado p)
 #   GraficasCobranza      reportes de cobranza: facturado vs cobrado, cobranza diaria, promesas, cartera (estado r)
 #   GraficasIngresos      ingresos, altas y bajas, bonificaciones, lealtad (estado r)
 #   GraficasConta         cierres de caja, egresos, cuentas por pagar, IVA, estado de resultados, balance (estado r)
-#   GraficasMovil         un reporte en el teléfono: gráfica arriba, tabla como lista (estado r)
+#   GraficasMovil         teléfono: Inicio con una gráfica corta (Montos/Conteos) y un reporte con la tabla como lista (estado r)
 #
 # La gráfica va arriba de la tabla de siempre; la tabla no cambia. La marca violeta «◆» = API que falta.
 # Uso: python3 graficas.py   ·   SALIDA_TABLEROS=/otra/carpeta python3 graficas.py
@@ -322,6 +323,29 @@ tablero('GraficasGuia.dc.html', 'Gráficas · guía: paleta nueva (índigo, cian
 # =====================================================================================
 FACTN = [812, 820, 826, 835, 842, 851, 860, 868, 879, 887, 896, 905]
 PAGN = [790, 801, 805, 816, 822, 826, 838, 842, 851, 859, 870, 702]
+GTC = '<div class="segb" style="padding:2px;flex:0 0 auto"><button class="ts on" style="padding:4px 8px;font-size:12px" aria-label="Gráfica"><i:rep:13></button><button class="ts" style="padding:4px 8px;font-size:12px" aria-label="Tabla"><i:menu:13></button></div>'
+
+
+def compacta(hallazgo, ley, svg, extra=''):
+    """Tarjeta compacta de Inicio (aprobada por el PM el 11 dic 2026): la frase en una línea, la leyenda y Gráfica/Tabla
+    en la misma fila, y la gráfica de 150 px sin espacio debajo."""
+    return T('<section class="gc" style="padding:12px 14px;gap:6px"><div style="display:flex;align-items:center;gap:10px;min-width:0"><h2 class="ct el" style="flex:1;font-size:14px" title="<<h>>"><<h>></h2><<l>><<g>></div><div style="position:relative"><<s>><<x>></div></section>',
+             h=hallazgo, l=ley, g=GTC, s=svg, x=extra)
+
+
+PEND = [('wa', 'reloj', '12 promesas vencen hoy', 'Q 3,180 · revisar antes del corte de las 18:00', 'Ver'),
+        ('er', 'x', '3 routers sin respuesta', 'MK Norte, MK Las Flores, OLT Centro · desde 09:14', 'Abrir'),
+        ('nf', 'docs', '7 comprobantes por revisar', 'Llegaron por el portal y WhatsApp', 'Revisar'),
+        ('ok', 'check', 'Facturas de diciembre emitidas', '1,295 avisos · enviados el 1 dic', '')]
+pend_html = ''.join(T('<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #F1F5F9"><span class="ico <<c>>" style="width:30px;height:30px;border-radius:9px"><i:<<i>>:15></span><div style="flex:1;min-width:0"><b style="font-size:13px"><<t>></b><div class="m2 el"><<d>></div></div><<a>></div>',
+                      c=c, i=i, t=t, d=d, a=(T('<button class="lnk"><<a>></button>', a=a_) if a_ else '')) for c, i, t, d, a_ in PEND)
+ic.setdefault('reloj', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')
+ic.setdefault('docs', '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>')
+ic.setdefault('check', '<path d="m5 12 5 5L20 7"/>')
+ACT = [('Rosa Méndez pagó Q 250', 'Caja central · hace 4 min'), ('Nuevo servicio S-001318', 'Fibra 50 · Zona Norte · hace 22 min'),
+       ('Promesa de Luis Ajú', 'Vence el 15 dic · portal · hace 40 min'), ('Juan Pérez suspendido', 'Corte automático · hace 1 h')]
+act_html = ''.join(T('<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #F1F5F9"><span class="dot" style="background:var(--c1)"></span><div style="flex:1;min-width:0"><b style="font-size:13px" class="el"><<t>></b><div class="m2 el"><<d>></div></div></div>', t=t, d=d) for t, d in ACT)
+
 ini = T('''<div style="display:{{p.ini.v}};flex-direction:column;gap:10px;flex:1;min-height:0">
  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
   <div class="kq"><span class="cs">Cobrado en noviembre</span><b>Q 231,250</b><span class="cs"><span class="dn">78 %</span> de lo facturado</span></div>
@@ -329,16 +353,17 @@ ini = T('''<div style="display:{{p.ini.v}};flex-direction:column;gap:10px;flex:1
   <div class="kq"><span class="cs">Cartera vencida</span><b>Q 84,620</b><span class="cs"><span class="dn">+6.4 %</span> vs. octubre</span></div>
   <div class="kq"><span class="cs">Promesas activas</span><b>38</b><span class="cs">Q 9,840 prometidos</span></div>
  </div>
- <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;flex:1;min-height:0">
-  <<a>><<b>>
+ <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;flex:0 0 auto"><<a>><<b>></div>
+ <div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px;flex:1;min-height:0">
+  <section class="gc" style="padding:12px 16px;gap:0"><div style="display:flex;align-items:center;gap:8px;padding-bottom:6px"><h2 class="ct" style="flex:1;font-size:14px">Para hoy</h2><span class="cs">4 pendientes</span></div><<p>></section>
+  <section class="gc" style="padding:12px 16px;gap:0"><div style="display:flex;align-items:center;gap:8px;padding-bottom:6px"><h2 class="ct" style="flex:1;font-size:14px">Lo último</h2><button class="lnk">Ver bitácora</button></div><<x>></section>
  </div>
-</div>''', a=tarjeta('En noviembre va cobrado el 78 % de lo facturado; faltan Q 65,230', 'Facturado y cobrado por mes · miles de Q · últimos 12 meses',
-                     '<div style="flex:1;min-height:0;position:relative">' + columnas(MESES, [('Facturado', FACT, '--c1'), ('Cobrado', COBR, '--c2')], W=530, H=400, foco=11) +
-                     tip('noviembre 2026', [('Facturado', 'Q 296,500', '--c1'), ('Cobrado', 'Q 231,300', '--c2')], 'right:40px;top:6px') + '</div>',
-                     ley=leyenda([('Facturado', '--c1'), ('Cobrado', '--c2')], '<span class="cs" style="margin-left:auto">Noviembre aún está en curso</span>')),
-        b=tarjeta('Se emitieron 905 facturas y van 702 pagos en noviembre', 'Facturas emitidas y pagos registrados por mes',
-                  '<div style="flex:1;min-height:0">' + columnas(MESES, [('Facturas', FACTN, '--c1'), ('Pagos', PAGN, '--c2')], W=530, H=400) + '</div>',
-                  ley=leyenda([('Facturas emitidas', '--c1'), ('Pagos registrados', '--c2')])))
+</div>''', a=compacta('Noviembre: cobrado el 78 %; faltan Q 65,230', leyenda([('Facturado', '--c1'), ('Cobrado', '--c2')]),
+                       columnas(MESES, [('Facturado', FACT, '--c1'), ('Cobrado', COBR, '--c2')], W=540, H=150, foco=11),
+                       tip('noviembre 2026', [('Facturado', 'Q 296,500', '--c1'), ('Cobrado', 'Q 231,300', '--c2'), ('Pendiente', 'Q 65,230', '--ax')], 'right:30px;top:-4px')),
+        b=compacta('Noviembre: 905 facturas y 702 pagos', leyenda([('Facturas', '--c1'), ('Pagos', '--c2')]),
+                   columnas(MESES, [('Facturas', FACTN, '--c1'), ('Pagos', PAGN, '--c2')], W=540, H=150)),
+        p=pend_html, x=act_html)
 fin = T('''<div style="display:{{p.fin.v}};flex-direction:column;gap:10px;flex:1;min-height:0">
  <div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:10px;flex:1;min-height:0">
   <<a>>
@@ -357,8 +382,8 @@ efe_card = tarjeta('El efectivo subió Q 31 mil en tres semanas', 'Saldo en caja
                    '<div style="flex:1;min-height:120px">' + lineas(['1 sep', '', '', '', '29 sep', '', '', '', '27 oct', '', '', '', '17 nov'], [('Q 412 mil', [356, 360, 369, 365, 378, 390, 387, 399, 410, 404, 419, 433, 412], '--c1')], W=450, H=120, minv=300) + '</div>', der='')
 fin = fin.replace('<div style="display:flex;flex-direction:column;gap:10px;min-height:0"></div>', '<div style="display:flex;flex-direction:column;gap:10px;min-height:0">' + ant_card + efe_card + '</div>')
 inicio = shell2('{{rl}}', ['{{mg}}'], head('{{tt}}', '{{ts}}', TEMA_HINT) + ini + fin +
-                nota('Pantalla', 'p', [('ini', 'Inicio'), ('fin', 'Finanzas')], 'left:124px;bottom:28px;top:auto;width:240px'))
-tablero('GraficasInicio.dc.html', 'Gráficas · Inicio (facturado y cobrado, facturas y pagos) y Finanzas (cobranza, antigüedad en naranjas, efectivo) con la paleta nueva (estado {"p":"ini"|"fin"})',
+                nota('Pantalla', 'p', [('ini', 'Inicio'), ('fin', 'Finanzas')], 'right:28px;left:auto;bottom:28px;top:auto;width:240px'))
+tablero('GraficasInicio.dc.html', 'Gráficas · Inicio compacto (dos gráficas de 150 px en una fila, frase en una línea, leyenda junto a Gráfica/Tabla, y «Para hoy» y «Lo último» a la vista) y Finanzas (estado {"p":"ini"|"fin"})',
         inicio, tlogic({'p': (['ini', 'fin'], 'ini')}, None, "const p = st.p || 'ini'; out.rl = p === 'ini' ? 'home' : 'fin'; out.mg = p === 'ini' ? 'Inicio' : 'Finanzas';"
                        " out.tt = p === 'ini' ? 'Buenos días, Angel' : 'Finanzas'; out.ts = p === 'ini' ? 'Jueves 11 de diciembre · ' + " + JS(EMPRESA) + " : 'Cobranza, cartera y efectivo de ' + " + JS(EMPRESA) + ";"), css=CSS_G)
 
@@ -529,13 +554,29 @@ m_car = T('''<div style="display:{{r.car.v}};flex-direction:column;gap:10px">
 </div>''', c=tarjeta('Q 84,620 vencidos', 'Por antigüedad',
                      '<div style="display:flex;flex-direction:column;gap:10px;margin-top:6px">' + partes(ANT_F, 22) + leyenda([('Por vencer', '--a0'), ('0–30', '--a1'), ('31–60', '--a2'), ('61–90', '--a3'), ('+90', '--a4')]) + '</div>', der=''),
         f=''.join(T('<div class="ml"><div style="display:flex;gap:8px"><b style="flex:1"><<n>></b><b class="num">Q <<v>></b></div><div style="margin-top:4px"><<b>></div></div>', n=n, v=format(sum(t[1:]), ','), b=partes([(k, v, '--a%d' % i) for i, (k, v) in enumerate(zip(['a', 'b', 'c', 'd', 'e'], t))], 10)) for n, t in CART[:3]))
-mtop_g = mtop('Reportes', '{{msub}}', LUNA)
-tablero('GraficasMovil.dc.html', 'Gráficas · teléfono: reporte con la gráfica a lo ancho (6 meses, recuadro al tocar) y la tabla como lista (estado {"r":"fvc"|"car"})',
-        mfr(mtop_g, m_fvc + m_car, '', 'mas'), tlogic({'r': (['fvc', 'car'], 'fvc')}, None, "out.msub = (st.r || 'fvc') === 'fvc' ? 'Facturado vs cobrado' : 'Cartera vencida';"), css=CSS_G, movil=True)
+m_ini = T('''<div style="display:{{r.ini.v}};flex-direction:column;gap:10px">
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+  <div class="kq"><span class="cs">Cobrado nov.</span><b>Q 231,250</b><span class="cs"><span class="dn">78 %</span> de lo facturado</span></div>
+  <div class="kq"><span class="cs">Cartera vencida</span><b>Q 84,620</b><span class="cs"><span class="dn">+6.4 %</span></span></div>
+ </div>
+ <section class="gc" style="padding:12px;gap:6px">
+  <div style="display:flex;align-items:center;gap:8px"><b style="flex:1;font-size:13.5px" class="el">{{mh}}</b><div class="segb" style="padding:2px"><button class="ts {{g.mon.cls}}" style="padding:4px 9px;font-size:12px" onClick="{{g.mon.ir}}">Montos</button><button class="ts {{g.con.cls}}" style="padding:4px 9px;font-size:12px" onClick="{{g.con.ir}}">Conteos</button></div></div>
+  <div style="display:{{g.mon.v}};flex-direction:column;gap:4px"><<l1>><<c1>></div>
+  <div style="display:{{g.con.v}};flex-direction:column;gap:4px"><<l2>><<c2>></div>
+ </section>
+ <section class="gc" style="padding:10px 12px;gap:0"><b style="font-size:13.5px;padding-bottom:4px">Para hoy</b><<p>></section>
+</div>''', l1=leyenda([('Facturado', '--c1'), ('Cobrado', '--c2')]), c1=columnas(MESES[-6:], [('Facturado', FACT[-6:], '--c1'), ('Cobrado', COBR[-6:], '--c2')], W=330, H=110, ml=30),
+          l2=leyenda([('Facturas', '--c1'), ('Pagos', '--c2')]), c2=columnas(MESES[-6:], [('Facturas', FACTN[-6:], '--c1'), ('Pagos', PAGN[-6:], '--c2')], W=330, H=110, ml=30),
+          p=pend_html.replace('padding:8px 0', 'padding:7px 0'))
+mtop_g = mtop('{{mt}}', '{{msub}}', LUNA)
+tablero('GraficasMovil.dc.html', 'Gráficas · teléfono: Inicio con una sola gráfica corta (Montos/Conteos) y «Para hoy» a la vista, y reportes con la gráfica a lo ancho y la tabla como lista (estado {"r":"ini"|"fvc"|"car"}, {"g":"mon"|"con"})',
+        mfr(mtop_g, m_ini + m_fvc + m_car, '', 'home'), tlogic({'r': (['ini', 'fvc', 'car'], 'ini'), 'g': (['mon', 'con'], 'mon')}, None,
+            "const r = st.r || 'ini'; out.mt = r === 'ini' ? 'Buenos días, Angel' : 'Reportes'; out.msub = r === 'ini' ? 'Jueves 11 de diciembre' : (r === 'fvc' ? 'Facturado vs cobrado' : 'Cartera vencida');"
+            " out.mnav = r === 'ini' ? 'home' : 'mas'; out.mh = (st.g || 'mon') === 'mon' ? 'Noviembre: cobrado el 78 %' : '905 facturas y 702 pagos';"), css=CSS_G, movil=True)
 
 
 # =====================================================================================
-# canvas.json: página «Gráficas: propuesta (11 dic)»
+# canvas.json: página «Gráficas: aprobada (11 dic)»
 # =====================================================================================
 def registrar_canvas():
     ruta = os.path.join(SALIDA, 'canvas.json')
@@ -543,8 +584,7 @@ def registrar_canvas():
         return
     with open(ruta) as f:
         d = json.load(f)
-    if not any(p_.get('id') == 'graficas_1211' for p_ in d['pages']):
-        d['pages'].append({'id': 'graficas_1211', 'name': 'Gráficas: propuesta (11 dic)'})
+    d['pages'] = [p_ for p_ in d['pages'] if p_.get('id') != 'graficas_1211'] + [{'id': 'graficas_1211', 'name': 'Gráficas: aprobada (11 dic)'}]
     escritorio = [b for b in BOARDS if not b[2]]
     for i, (fn, titulo, _m) in enumerate(escritorio):
         d['boards'][fn] = {'expand': 'fill', 'h': 900, 'is_interactive': True, 'page': 'graficas_1211', 'title': titulo, 'w': 1280, 'x': 0, 'y': i * 1000}

@@ -1834,7 +1834,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "graficas_1211",
-      "title": "Gráficas · Inicio (facturado y cobrado, facturas y pagos) y Finanzas (cobranza, antigüedad en naranjas, efectivo) con la paleta nueva (estado {\"p\":\"ini\"|\"fin\"})",
+      "title": "Gráficas · Inicio compacto (dos gráficas de 150 px en una fila, frase en una línea, leyenda junto a Gráfica/Tabla, y «Para hoy» y «Lo último» a la vista) y Finanzas (estado {\"p\":\"ini\"|\"fin\"})",
       "w": 1280,
       "x": 0,
       "y": 1000
@@ -1874,7 +1874,7 @@
       "h": 844,
       "is_interactive": true,
       "page": "graficas_1211",
-      "title": "Gráficas · teléfono: reporte con la gráfica a lo ancho (6 meses, recuadro al tocar) y la tabla como lista (estado {\"r\":\"fvc\"|\"car\"})",
+      "title": "Gráficas · teléfono: Inicio con una sola gráfica corta (Montos/Conteos) y «Para hoy» a la vista, y reportes con la gráfica a lo ancho y la tabla como lista (estado {\"r\":\"ini\"|\"fvc\"|\"car\"}, {\"g\":\"mon\"|\"con\"})",
       "w": 390,
       "x": 1360,
       "y": 0
@@ -2287,7 +2287,7 @@
     },
     {
       "id": "graficas_1211",
-      "name": "Gráficas: propuesta (11 dic)"
+      "name": "Gráficas: aprobada (11 dic)"
     }
   ],
   "title": "Rediseño ArgosIsp"

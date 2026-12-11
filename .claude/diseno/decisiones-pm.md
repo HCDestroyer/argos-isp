@@ -627,7 +627,7 @@ Lo comprobé en el código: el importador ya lee CSV por consola (`pnpm importar
 4. **¿Montos con punto o con coma decimal?** Recomendación: punto de fábrica, como se usa en Guatemala, con la opción de cambiar a coma un archivo cuando la vista previa avise de montos dudosos. Un monto dudoso nunca entra como 0.
 5. **¿Hasta qué tamaño por archivo?** Recomendación: 50 MB por archivo (alcanza para varios años de facturas). Hoy el límite es de 5 MB.
 
-## Gráficas con colores vivos y reportes con gráfica (pendiente de aprobación, 11 dic 2026)
+## Gráficas con colores vivos y reportes con gráfica (aprobado por el PM el 11 dic 2026)
 
 Pedido del PM (10 y 11 dic 2026): «los colores y diseño de los gráficos aún hacen falta mejorarlos, además en los reportes no existen con gráficos?» y «muy apagados; tal como se planificó en el artifact de diseño, los nuevos colores». Hoy hay gráficas solo en Inicio, Finanzas y Cartera vencida, con la paleta de Horus Flow (azul `#2a78d6`, naranja `#eb6834`, verde `#1baf7a`, amarillo `#eda100`, rosa `#e87ba4`), que no es la del canvas aprobado. Generador `generadores/graficas.py` (página «Gráficas: propuesta (11 dic)»); imágenes en `capturas/graficas/` (`antes/` tiene el panel de hoy, claro y oscuro).
 
@@ -650,11 +650,11 @@ Pedido del PM (10 y 11 dic 2026): «los colores y diseño de los gráficos aún 
 ### Tableros
 
 - **`GraficasGuia`**: la paleta de hoy contra la nueva, columnas, apiladas, líneas, partes de un total (barra al 100 % en lugar de pastel), antigüedad, recuadro al pasar el mouse con todas las series, y vacío, cargando y error con «Reintentar».
-- **`GraficasInicio`** (`p` = `ini|fin`): Inicio y Finanzas con la paleta nueva y la frase de lo importante arriba.
+- **`GraficasInicio`** (`p` = `ini|fin`): **Inicio compacto** (pedido del PM al aprobar: «en el inicio las gráficas cubren la mitad de la pantalla, esto se puede compactar y adaptar mejor»): las dos gráficas en una sola fila, con 150 px de gráfica, poco relleno, la frase de lo importante en una línea y la leyenda junto a Gráfica/Tabla, sin espacio vacío debajo; así «Para hoy» y «Lo último» se ven sin bajar en 1280×800. Finanzas queda como estaba.
 - **`GraficasCobranza`** (`r` = `fvc|dia|pro|car`): facturado vs cobrado (columnas y, aparte, el % cobrado: nunca dos ejes), cobranza diaria (apiladas por método), promesas (cómo terminaron y por canal), cartera (antigüedad por zona en naranjas).
 - **`GraficasIngresos`** (`r` = `ing|alt|bon|lea`): ingresos (apiladas por método y partes del mes), altas y bajas (altas arriba, bajas abajo y el neto encima), bonificaciones (por motivo y por mes), lealtad (qué pasó con los puntos y el pasivo por empresa).
 - **`GraficasConta`** (`r` = `caj|egr|cxp|iva|res|bal`): cierres de caja (faltante y sobrante a cada lado), egresos (por categoría y por mes), cuentas por pagar (antigüedad por proveedor), IVA, estado de resultados y balance (activo frente a pasivo y capital).
-- **`GraficasMovil`** (`r` = `fvc|car`): en el teléfono la gráfica va a lo ancho con 6 meses y la tabla como lista.
+- **`GraficasMovil`** (`r` = `ini|fvc|car`, `g` = `mon|con`): Inicio en el teléfono con una sola gráfica corta de 6 meses y el cambio Montos/Conteos, y «Para hoy» a la vista; en los reportes la gráfica va a lo ancho con 6 meses y la tabla como lista.
 - En todos los reportes la gráfica va **arriba** y la tabla de hoy queda **igual debajo** (columnas, totales, Excel y PDF).
 
 ### API que piden los tableros (marcas «◆»)
@@ -667,7 +667,7 @@ Lo comprobé en `packages/contracts`: casi todo sale de las filas que los report
 | IVA de compras junto al de ventas | A3 | El reporte `iva` trae solo ventas (`iva_facturado`, `iva_anulado`, `iva_acreditado`, `iva_neto`). Para comparar débito contra crédito fiscal hace falta el IVA de compras por mes; mientras tanto se dibuja solo ventas |
 | Pagos por método en Inicio | — | No hace falta: sale del reporte `ingresos` |
 
-### Preguntas para el PM
+### Preguntas para el PM (respondidas el 11 dic 2026: las 5, sí, como se recomendaron; además, Inicio compacto)
 
 1. **¿Usamos la paleta nueva (índigo, cian, rosa, naranja, violeta) en todo el panel y el portal?** Recomendación: sí, es la del diseño aprobado y se ve igual en claro y oscuro.
 2. **¿Cada reporte lleva su gráfica arriba y la tabla de siempre abajo?** Recomendación: sí, con «Gráfica / Tabla» en la tarjeta para quien prefiera solo números.
