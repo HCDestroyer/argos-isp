@@ -54,9 +54,12 @@ export function estadoFase(corrida: Pick<Corrida, 'fase' | 'estado'>, fase: Fase
     return esta === actual ? 'actual' : 'espera'
 }
 
-/** «Importando de WispHub · Servicios» (la isla agrega «412 de 1,318»). */
-export function textoIslaImportar(corrida: Pick<Corrida, 'origen' | 'fase' | 'fase_detalle'>): string {
-    return `Importando de ${NOMBRE_ORIGEN[corrida.origen]} · ${tituloFase(corrida.fase)}`
+/**
+ * «Importando de WispHub · Servicios» (la isla agrega «412 de 1,318»). En csv, el nombre del sistema
+ * que exportó los archivos («Importando de Gestión Pro · Servicios»).
+ */
+export function textoIslaImportar(corrida: Pick<Corrida, 'origen' | 'fase' | 'fase_detalle'> & Partial<Pick<Corrida, 'sistema' | 'sistema_nombre'>>): string {
+    return `Importando de ${nombreSistemaCorrida(corrida)} · ${tituloFase(corrida.fase)}`
 }
 
 export function enCurso(corrida: Pick<Corrida, 'estado'>): boolean {

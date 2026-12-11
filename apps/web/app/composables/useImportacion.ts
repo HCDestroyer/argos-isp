@@ -1,9 +1,10 @@
 import type { Schema, paths } from '@argosisp/contracts'
 
 /**
- * Importar desde otro sistema (Mikrowisp, SmartISP, WispHub; `contratos/importar-otros.md`, A6): la
- * conexión de WispHub (guardar y probar), subir el volcado o el CSV de saldos al almacenamiento
- * compartido, correr la vista previa en seco o la importación (202, la corrida avanza en el servidor)
+ * Importar desde otro sistema (Mikrowisp, SmartISP, WispHub u otro por Excel o CSV;
+ * `contratos/importar-otros.md`, A6): la conexión de WispHub (guardar y probar), subir el volcado, el
+ * CSV de saldos o el archivo de cada entidad (con su revisión) al almacenamiento compartido, las
+ * plantillas y los sistemas ya usados, correr la vista previa en seco o la importación (202, la corrida avanza en el servidor)
  * y leer las corridas con su fase, su avance y su resultado.
  */
 export type ConexionOrigen = Schema<'ConexionOrigen'>
@@ -16,6 +17,7 @@ export type ArchivoImportacion = Schema<'ArchivoImportacion'>
 /** El pedido de una corrida; `desde` (AAAA-MM-DD, WispHub) en null = desde la instalación más antigua. */
 export type PedidoCorrida = paths['/api/v1/importacion/corridas']['post']['requestBody']['content']['application/json']
 export type CorridaEncolada = Schema<'CorridaEncolada'>
+export type SistemaImportacion = Schema<'SistemaImportacion'>
 
 export function useImportacion() {
     const api = useApi()
@@ -49,6 +51,43 @@ export function useImportacion() {
     }
 
     /**
+     * «Otro sistema · Excel o CSV»: `POST /importacion/archivos?tipo=csv&entidad=&decimal=`
+     * (`importacion.subir_archivo`), .csv o .xlsx hasta 50 MB. Vuelve con su `revision`; 413
+     * `archivo_muy_grande` y 422 en `archivo` (ilegible, .xls, sin encabezado o sin filas).
+     */
+    function subirArchivoCsv(entidad: EntidadCsv, archivo: File, decimal: DecimalCsv): Promise<Resultado<ArchivoCsvRevisado>> {
+        return resolver(api.POST('/api/v1/importacion/archivos', {
+            params: { query: { tipo: 'csv', entidad, decimal } },
+            body: { archivo: archivo.name },
+            bodySerializer: () => {
+                const formulario = new FormData()
+                formulario.append('archivo', archivo, archivo.name)
+                return formulario
+            },
+        }))
+    }
+
+    /** `GET /importacion/archivos/:id/revision?decimal=` (`importacion.subir_archivo`): la misma revisión con otro separador. */
+    function revisarArchivo(id: number, decimal: DecimalCsv): Promise<Resultado<ArchivoCsvRevisado>> {
+        return resolver(api.GET('/api/v1/importacion/archivos/{id}/revision', { params: { path: { id }, query: { decimal } } }))
+    }
+
+    /** `GET /importacion/plantillas` (`importacion.subir_archivo`): el .zip con las 9 plantillas y el LEEME. */
+    async function plantillas(): Promise<Resultado<Blob>> {
+        const r = await resolver(api.GET('/api/v1/importacion/plantillas', { parseAs: 'blob' }))
+        if (!r.ok) {
+            return r
+        }
+        const datos: unknown = r.data
+        return esBlob(datos) ? { ok: true, data: datos } : { ok: false, problema: { type: 'about:blank', title: 'Las plantillas no llegaron como archivo', status: 500 } }
+    }
+
+    /** `GET /importacion/sistemas` (`importacion.ver_corridas`): los sistemas ya usados, para «Ya importaste de…». */
+    function sistemas(): Promise<Resultado<Pagina<SistemaImportacion>>> {
+        return resolver(api.GET('/api/v1/importacion/sistemas'))
+    }
+
+    /**
      * `POST /importacion/corridas` (`importacion.correr`): 202 con la corrida en cola. 409
      * `importacion_en_curso` y `wisphub_sin_conexion`.
      */
@@ -66,5 +105,5 @@ export function useImportacion() {
         return resolver(api.GET('/api/v1/importacion/corridas', { params: { query: { limit: 50, ...(cursor ? { cursor } : {}) } } }))
     }
 
-    return { conexiones, guardarConexion, probarConexion, subirArchivo, correr, corrida, corridas }
+    return { conexiones, guardarConexion, probarConexion, subirArchivo, subirArchivoCsv, revisarArchivo, plantillas, sistemas, correr, corrida, corridas }
 }
