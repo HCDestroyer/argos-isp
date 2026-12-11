@@ -7,6 +7,11 @@ import type { TableColumn } from '@nuxt/ui'
  * y su acción), Mismo DPI o NIT, Saldos a favor (filas del CSV que no se usan) y Diferencias. Nunca
  * ofrece cambiar el modo del router. «Importar» está deshabilitado con routers sin clave, salvo la
  * casilla «Importar igual» (desmarcada de fábrica, solo con `importacion.correr`).
+ *
+ * Con «Otro sistema · Excel o CSV» (tablero `Pend1210ImportarCsvRevisar`, PM 10 dic 2026) el Resumen es
+ * por archivo (filas, entran y por qué) y se agrega «Problemas de formato» (`resultado.problemas_formato`):
+ * archivo, fila, columna, valor, por qué y qué pasa; las filas que no entran nunca entran como 0 y se
+ * descargan en CSV. «Subir archivo corregido» vuelve a la conexión.
  */
 const props = defineProps<{
     corrida: CorridaImportacion
@@ -19,19 +24,55 @@ const emit = defineEmits<{ importar: [], atras: [], otraVez: [] }>()
 
 const { puede } = usePermisos()
 
-type Pestana = 'resumen' | 'routers' | 'documento' | 'saldos' | 'diferencias'
+type Pestana = 'resumen' | 'formato' | 'routers' | 'documento' | 'saldos' | 'diferencias'
 const pestana = ref<Pestana>('resumen')
+const esCsv = computed(() => props.corrida.origen === 'csv')
 const routersConProblema = computed(() => props.resultado.claves_routers.filter(r => r.estado !== 'listo').length)
 const csvSinUsar = computed(() => props.resultado.errores_csv.filter(e => !e.aviso))
+const formatoNoEntran = computed(() => props.resultado.problemas_formato.some(p => p.omitida))
+const escritorio = ref(true)
+onMounted(() => {
+    escritorio.value = esEscritorio()
+})
 const pestanas = computed<PestanaItem[]>(() => [
     { label: 'Resumen', value: 'resumen' },
+    ...(esCsv.value ? [{ label: escritorio.value ? 'Problemas de formato' : 'Formato', value: 'formato', contador: props.resultado.problemas_formato_cuantos || undefined, tono: formatoNoEntran.value ? 'error' as const : undefined }] : []),
     { label: 'Routers y claves PPPoE', value: 'routers', contador: routersConProblema.value || undefined, tono: routersConProblema.value ? 'error' : undefined },
     { label: 'Mismo DPI o NIT', value: 'documento', contador: props.resultado.mismo_documento.length },
-    { label: 'Saldos a favor', value: 'saldos', contador: props.resultado.errores_csv.length || undefined, tono: csvSinUsar.value.length ? 'error' : undefined },
+    ...(esCsv.value ? [] : [{ label: 'Saldos a favor', value: 'saldos', contador: props.resultado.errores_csv.length || undefined, tono: csvSinUsar.value.length ? 'error' as const : undefined }]),
     { label: 'Diferencias', value: 'diferencias', contador: props.resultado.errores.length + props.resultado.dinero.explicacion.length },
 ])
 
-const origen = computed(() => NOMBRE_ORIGEN[props.corrida.origen])
+const origen = computed(() => nombreSistemaCorrida(props.corrida))
+
+/* csv: resumen por archivo y problemas de formato. */
+const porArchivo = computed(() => resumenPorArchivo(props.resultado))
+const columnasArchivo: TableColumn<FilaResumenArchivo>[] = [
+    { id: 'que', header: 'Qué' },
+    { id: 'archivo', header: 'Archivo' },
+    { id: 'filas', header: 'Filas', meta: { class: { th: 'text-end', td: 'text-end tabular-nums' } } },
+    { id: 'entran', header: 'Entran', meta: { class: { th: 'text-end', td: 'text-end font-semibold tabular-nums' } } },
+    { id: 'nota', header: 'Nota' },
+    { id: 'estado', header: 'Estado' },
+]
+const filasProblema = computed(() => contarFilasProblemas(props.resultado.problemas_formato))
+const filtro = ref<FiltroProblemas>('todos')
+const archivoFiltro = ref<string>('todos')
+const archivosConProblemas = computed(() => [...new Set(props.resultado.problemas_formato.map(p => p.archivo))])
+const problemasVisibles = computed(() => filtrarProblemas(props.resultado.problemas_formato, filtro.value, archivoFiltro.value === 'todos' ? null : archivoFiltro.value))
+const filtros = computed<{ valor: FiltroProblemas, etiqueta: string }[]>(() => [
+    { valor: 'todos', etiqueta: `Todos · ${formatearEntero(props.resultado.problemas_formato.length)}` },
+    { valor: 'no_entran', etiqueta: `No entran · ${formatearEntero(props.resultado.problemas_formato.filter(p => p.omitida).length)}` },
+    { valor: 'sin_dato', etiqueta: `Entran sin el dato · ${formatearEntero(props.resultado.problemas_formato.filter(p => !p.omitida).length)}` },
+])
+const columnasFormato: TableColumn<ProblemaFormato>[] = [
+    { accessorKey: 'archivo', header: 'Archivo', meta: { class: { td: 'font-mono text-sm align-top' } } },
+    { id: 'fila', header: 'Fila', meta: { class: { td: 'align-top whitespace-nowrap' } } },
+    { id: 'columna', header: 'Columna', meta: { class: { td: 'font-mono text-sm align-top' } } },
+    { id: 'valor', header: 'Valor', meta: { class: { td: 'align-top' } } },
+    { id: 'motivo', header: 'Por qué', meta: { class: { td: 'align-top whitespace-normal text-sm text-muted min-w-56' } } },
+    { id: 'que', header: 'Qué pasa', meta: { class: { td: 'align-top' } } },
+]
 const entran = computed(() => serviciosQueEntran(props.resultado))
 const bloqueado = computed(() => importarBloqueado(props.resultado, aceptar.value))
 
@@ -62,6 +103,17 @@ const columnasRouters: TableColumn<FilaRouter>[] = [
 ]
 
 function descargarReporte() {
+    if (esCsv.value) {
+        descargarCsv(`vista-previa-importacion-${props.corrida.id}.csv`, [
+            ['Qué', 'Archivo', 'Filas', 'Entran', 'Con problemas', 'Nota'],
+            ...porArchivo.value.map(f => [f.entidad.titulo, f.fila?.nombre ?? '', f.fila ? String(f.fila.leidas) : '', f.fila ? String(f.fila.entran) : '', f.fila ? String(f.fila.con_problemas) : '', f.nota]),
+            [],
+            ...filasProblemasFormato(props.resultado.problemas_formato),
+            [],
+            ...filasClavesNuevas(props.resultado),
+        ])
+        return
+    }
     descargarCsv(`vista-previa-importacion-${props.corrida.id}.csv`, [
         ['Qué', `En ${origen.value}`, 'Entran', 'Ya existían', 'Omitidos'],
         ...filasResumen.value.map(f => [f.titulo, String(f.origen), String(f.entran), String(f.existentes), String(f.omitidos)]),
@@ -69,11 +121,15 @@ function descargarReporte() {
         ...filasClavesNuevas(props.resultado),
     ])
 }
+
+function descargarProblemas() {
+    descargarCsv(`problemas-formato-${props.corrida.id}.csv`, filasProblemasFormato(props.resultado.problemas_formato))
+}
 </script>
 
 <template>
     <section
-        class="surface-card flex min-w-0 flex-col overflow-hidden rounded-isla lg:min-h-0"
+        class="surface-card @container flex min-w-0 flex-col overflow-hidden rounded-isla lg:min-h-0"
         data-prueba="importar-revisar"
     >
         <header class="flex flex-wrap items-start gap-3 border-b border-(--ax-borde) p-4">
@@ -81,7 +137,16 @@ function descargarReporte() {
                 <h2 class="text-base font-bold text-highlighted">
                     3 · Vista previa
                 </h2>
-                <p class="text-meta text-muted">
+                <p
+                    v-if="esCsv"
+                    class="text-meta text-muted"
+                >
+                    En seco: se corrió todo y se deshizo. Archivos de «{{ origen }}» · nada se guardó.
+                </p>
+                <p
+                    v-else
+                    class="text-meta text-muted"
+                >
                     En seco: se corrió todo y se deshizo. Leído de {{ origen }} {{ formatearFechaHora(corrida.terminada_en ?? corrida.creada_en) }} · nada se guardó.
                 </p>
             </div>
@@ -105,7 +170,220 @@ function descargarReporte() {
         </div>
 
         <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <template v-if="pestana === 'resumen'">
+            <template v-if="pestana === 'resumen' && esCsv">
+                <!-- Teléfono: un renglón por archivo. -->
+                <div class="flex flex-col px-4 @4xl:hidden">
+                    <div
+                        v-for="f in porArchivo"
+                        :key="f.entidad.entidad"
+                        class="flex flex-col gap-0.5 border-b border-(--ax-borde) py-2.5 last:border-b-0"
+                    >
+                        <span class="flex items-center gap-2">
+                            <b class="flex-1 text-highlighted">{{ f.entidad.titulo }}</b>
+                            <span class="font-semibold tabular-nums">{{ f.fila ? formatearEntero(f.fila.entran) : '—' }}</span>
+                            <UBadge
+                                :label="f.estado.label"
+                                :icon="f.estado.icon"
+                                :color="f.estado.color"
+                                variant="soft"
+                                size="sm"
+                            />
+                        </span>
+                        <span class="text-sm text-muted">{{ f.fila ? `${f.fila.nombre ?? f.fila.archivo} · ${formatearEntero(f.fila.leidas)} filas · ` : '' }}{{ f.nota }}</span>
+                    </div>
+                </div>
+                <UTable
+                    :data="porArchivo"
+                    :columns="columnasArchivo"
+                    class="hidden @4xl:block"
+                    :ui="{ th: 'px-4 py-2', td: 'px-4 py-2.5' }"
+                    data-prueba="vista-por-archivo"
+                >
+                    <template #que-cell="{ row }">
+                        <span
+                            class="flex items-center gap-2.5 font-semibold text-highlighted"
+                            :data-entidad="row.original.entidad.entidad"
+                        >
+                            <span class="pastilla-icono size-8 shrink-0 rounded-lg bg-(--ax-panel) text-muted">
+                                <UIcon
+                                    :name="row.original.entidad.icono"
+                                    class="size-4"
+                                />
+                            </span>{{ row.original.entidad.titulo }}
+                        </span>
+                    </template>
+                    <template #archivo-cell="{ row }">
+                        <span class="font-mono text-sm text-muted">{{ row.original.fila?.nombre ?? row.original.fila?.archivo ?? '—' }}</span>
+                    </template>
+                    <template #filas-cell="{ row }">
+                        <span class="text-muted">{{ row.original.fila ? formatearEntero(row.original.fila.leidas) : '—' }}</span>
+                    </template>
+                    <template #entran-cell="{ row }">
+                        {{ row.original.fila ? formatearEntero(row.original.fila.entran) : '—' }}
+                    </template>
+                    <template #nota-cell="{ row }">
+                        <span class="block max-w-64 text-sm whitespace-normal text-muted">{{ row.original.nota }}</span>
+                    </template>
+                    <template #estado-cell="{ row }">
+                        <UBadge
+                            :label="row.original.estado.label"
+                            :icon="row.original.estado.icon"
+                            :color="row.original.estado.color"
+                            variant="soft"
+                        />
+                    </template>
+                </UTable>
+            </template>
+
+            <div
+                v-else-if="pestana === 'formato'"
+                class="flex flex-col gap-3"
+                data-prueba="vista-formato"
+            >
+                <UAlert
+                    v-if="resultado.problemas_formato.length"
+                    color="warning"
+                    variant="subtle"
+                    icon="i-lucide-triangle-alert"
+                    class="mx-4 mt-3 w-auto max-w-[calc(100%-2rem)]"
+                    :title="`${formatearEntero(filasProblema.noEntran)} filas no entran${filasProblema.sinDato ? ` y ${formatearEntero(filasProblema.sinDato)} entran sin un dato` : ''}.`"
+                    description="Nunca se adivina ni entra como 0: corrige el archivo y vuelve a subirlo, o importa sin ellas y súbelas después (no se duplica lo que ya entró)."
+                    :actions="[{ label: 'Subir archivo corregido', icon: 'i-lucide-upload', color: 'neutral', variant: 'outline', onClick: () => emit('atras') }]"
+                    data-prueba="formato-aviso"
+                />
+                <UAlert
+                    v-else
+                    color="success"
+                    variant="subtle"
+                    icon="i-lucide-check"
+                    class="mx-4 mt-3 w-auto max-w-[calc(100%-2rem)]"
+                    title="Sin problemas de formato: todas las filas se leyeron."
+                />
+                <div
+                    v-if="resultado.problemas_formato.length"
+                    class="flex flex-wrap items-center gap-2 px-4"
+                >
+                    <div
+                        role="group"
+                        aria-label="Qué filas ver"
+                        class="flex flex-wrap gap-1.5"
+                    >
+                        <UButton
+                            v-for="f in filtros"
+                            :key="f.valor"
+                            :label="f.etiqueta"
+                            size="sm"
+                            :color="filtro === f.valor ? 'primary' : 'neutral'"
+                            :variant="filtro === f.valor ? 'solid' : 'outline'"
+                            class="rounded-full"
+                            :aria-pressed="filtro === f.valor"
+                            :data-filtro="f.valor"
+                            @click="filtro = f.valor"
+                        />
+                    </div>
+                    <USelect
+                        v-model="archivoFiltro"
+                        :items="[{ label: 'Todos los archivos', value: 'todos' }, ...archivosConProblemas.map(a => ({ label: a, value: a }))]"
+                        icon="i-lucide-file"
+                        size="sm"
+                        class="w-48"
+                        aria-label="Archivo"
+                    />
+                    <UButton
+                        label="Descargar la lista (CSV)"
+                        icon="i-lucide-download"
+                        color="neutral"
+                        variant="outline"
+                        size="sm"
+                        class="ms-auto"
+                        data-prueba="formato-descargar"
+                        @click="descargarProblemas"
+                    />
+                </div>
+                <!-- Teléfono: una tarjeta por problema (tablero `Pend1210ImportarCsvMovil`, paso 3). -->
+                <div class="flex flex-col px-4 @4xl:hidden">
+                    <div
+                        v-for="(p, i) in problemasVisibles.slice(0, 200)"
+                        :key="i"
+                        class="flex flex-col gap-1 border-b border-(--ax-borde) py-2.5 last:border-b-0"
+                    >
+                        <span class="flex items-center gap-2">
+                            <span class="flex-1 font-mono text-sm text-highlighted">{{ p.archivo }} · {{ textoFila(p).toLowerCase() }}</span>
+                            <UBadge
+                                :label="quePasaProblema(p).label"
+                                :icon="quePasaProblema(p).icon"
+                                :color="quePasaProblema(p).color"
+                                variant="soft"
+                                size="sm"
+                            />
+                        </span>
+                        <span
+                            v-if="p.columna"
+                            class="flex items-center gap-2"
+                        >
+                            <span class="font-mono text-sm">{{ p.columna }}</span>
+                            <UBadge
+                                v-if="p.valor !== null"
+                                :label="p.valor === '' ? 'vacío' : `«${p.valor}»`"
+                                :color="p.valor === '' ? 'neutral' : 'error'"
+                                variant="soft"
+                                size="sm"
+                                class="font-mono"
+                            />
+                        </span>
+                        <span class="text-sm text-muted">{{ p.motivo }}</span>
+                    </div>
+                </div>
+                <UTable
+                    v-if="resultado.problemas_formato.length"
+                    :data="problemasVisibles"
+                    :columns="columnasFormato"
+                    class="hidden @4xl:block"
+                    :ui="{ th: 'px-4 py-2', td: 'px-4 py-2.5' }"
+                    data-prueba="formato-tabla"
+                >
+                    <template #fila-cell="{ row }">
+                        {{ textoFila(row.original) }}
+                    </template>
+                    <template #columna-cell="{ row }">
+                        {{ row.original.columna ?? '—' }}
+                    </template>
+                    <template #valor-cell="{ row }">
+                        <UBadge
+                            v-if="row.original.valor !== null"
+                            :label="row.original.valor === '' ? 'vacío' : `«${row.original.valor}»`"
+                            :color="row.original.valor === '' ? 'neutral' : 'error'"
+                            variant="soft"
+                            size="sm"
+                            class="font-mono"
+                        />
+                        <span
+                            v-else
+                            class="text-muted"
+                        >—</span>
+                    </template>
+                    <template #motivo-cell="{ row }">
+                        {{ row.original.motivo }}
+                    </template>
+                    <template #que-cell="{ row }">
+                        <UBadge
+                            :label="quePasaProblema(row.original).label"
+                            :icon="quePasaProblema(row.original).icon"
+                            :color="quePasaProblema(row.original).color"
+                            variant="soft"
+                            class="whitespace-nowrap"
+                        />
+                    </template>
+                </UTable>
+                <p
+                    v-if="resultado.problemas_formato_cuantos > resultado.problemas_formato.length"
+                    class="px-4 pb-4 text-sm text-muted"
+                >
+                    Se ven {{ formatearEntero(resultado.problemas_formato.length) }} de {{ formatearEntero(resultado.problemas_formato_cuantos) }}: la lista completa está en el CSV.
+                </p>
+            </div>
+
+            <template v-else-if="pestana === 'resumen'">
                 <UTable
                     :data="filasResumen"
                     :columns="columnasResumen"
@@ -389,13 +667,20 @@ function descargarReporte() {
             <UCheckbox
                 v-if="resultado.sin_clave && puede('importacion.correr')"
                 v-model="aceptar"
-                class="min-w-0 flex-1"
+                class="min-w-0 flex-1 basis-full @3xl:basis-0"
                 data-prueba="importar-igual"
             >
                 <template #label>
                     Importar igual: <b>{{ formatearEntero(resultado.sin_clave) }} servicios con clave PPPoE nueva</b> (llevarla por el ACS o en visita)
                 </template>
             </UCheckbox>
+            <span
+                v-else-if="esCsv && filasProblema.noEntran"
+                class="min-w-0 flex-1 basis-full text-sm text-muted @3xl:basis-0"
+                data-prueba="formato-pie"
+            >
+                Las {{ formatearEntero(filasProblema.noEntran) }} filas que no entran quedan en el reporte; importarlas después no duplica nada.
+            </span>
             <span
                 v-else
                 class="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-muted"
@@ -411,6 +696,7 @@ function descargarReporte() {
                 icon="i-lucide-chevron-left"
                 color="neutral"
                 variant="ghost"
+                class="ms-auto max-lg:hidden"
                 @click="emit('atras')"
             />
             <UButton
@@ -418,18 +704,42 @@ function descargarReporte() {
                 icon="i-lucide-download"
                 color="neutral"
                 variant="outline"
-                class="hidden sm:inline-flex"
+                class="hidden lg:inline-flex"
                 @click="descargarReporte"
             />
             <UButton
                 v-if="puede('importacion.correr')"
                 :label="`Importar ${formatearEntero(entran)} servicios`"
-                class="glow-brand"
+                class="glow-brand max-lg:hidden"
                 :disabled="bloqueado"
                 :title="bloqueado ? 'Marca «Importar igual» o agrega los routers' : undefined"
                 data-prueba="importar-confirmar-abrir"
                 @click="emit('importar')"
             />
         </footer>
+
+        <!-- Teléfono: «Atrás» e «Importar» en la cápsula (tablero `Pend1210ImportarCsvMovil`, paso 3). -->
+        <PanelBarraAccion
+            estirar
+            class="lg:hidden"
+        >
+            <UButton
+                icon="i-lucide-chevron-left"
+                color="neutral"
+                variant="outline"
+                size="lg"
+                aria-label="Atrás"
+                @click="emit('atras')"
+            />
+            <UButton
+                v-if="puede('importacion.correr')"
+                :label="`Importar ${formatearEntero(entran)}`"
+                size="lg"
+                class="glow-brand"
+                :disabled="bloqueado"
+                data-prueba="importar-confirmar-abrir-movil"
+                @click="emit('importar')"
+            />
+        </PanelBarraAccion>
     </section>
 </template>
