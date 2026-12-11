@@ -8941,7 +8941,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Estado de resultados por empresa (ingresos − gastos del rango) */
+        /**
+         * Estado de resultados por empresa (ingresos − gastos del rango)
+         * @description Ingresos y gastos por cuenta del rango y el resultado, sin la partida de cierre anual. Con `agrupar=mes` (gráfica de 12 meses; sin `desde`, los últimos 12 meses hasta `hasta`) cada empresa y el total traen además `meses`: ingresos, gastos y resultado de cada mes del rango, también los meses en cero; la suma de `meses` es igual a `totales`.
+         */
         get: operations["libroEstadoResultados"];
         put?: never;
         post?: never;
@@ -22482,6 +22485,11 @@ export interface components {
             /** Format: date */
             hasta: string;
             consolidado: boolean;
+            /**
+             * @description Solo viene con agrupar=mes
+             * @enum {string}
+             */
+            agrupar?: "mes";
             empresas: {
                 empresa_id: number | null;
                 nombre_comercial: string | null;
@@ -22504,6 +22512,15 @@ export interface components {
                     gastos: components["schemas"]["Dinero"];
                     resultado: components["schemas"]["Dinero"];
                 };
+                /** @description Solo con agrupar=mes: un elemento por mes del rango (también sin movimiento, en cero), del más viejo al más nuevo; Σ meses = totales */
+                meses?: {
+                    /** @description Mes (YYYY-MM) */
+                    periodo: string;
+                    ingresos: components["schemas"]["Dinero"];
+                    gastos: components["schemas"]["Dinero"];
+                    /** @description ingresos − gastos del mes */
+                    resultado: components["schemas"]["Dinero"];
+                }[];
             }[];
             total: {
                 cuentas: {
@@ -22524,6 +22541,15 @@ export interface components {
                     gastos: components["schemas"]["Dinero"];
                     resultado: components["schemas"]["Dinero"];
                 };
+                /** @description Solo con agrupar=mes: un elemento por mes del rango (también sin movimiento, en cero), del más viejo al más nuevo; Σ meses = totales */
+                meses?: {
+                    /** @description Mes (YYYY-MM) */
+                    periodo: string;
+                    ingresos: components["schemas"]["Dinero"];
+                    gastos: components["schemas"]["Dinero"];
+                    /** @description ingresos − gastos del mes */
+                    resultado: components["schemas"]["Dinero"];
+                }[];
             };
         };
         /** @enum {string} */
@@ -28779,6 +28805,9 @@ export interface components {
                 iva_acreditado?: components["schemas"]["Dinero"];
                 iva_neto: components["schemas"]["Dinero"];
                 iva_libro: components["schemas"]["Dinero"];
+                compras?: number;
+                iva_credito?: components["schemas"]["Dinero"];
+                iva_saldo?: components["schemas"]["Dinero"];
             }[];
             /** @description Suma de las columnas de dinero y enteros */
             totales: {
@@ -28796,6 +28825,9 @@ export interface components {
                 iva_acreditado?: components["schemas"]["Dinero"] | null;
                 iva_neto: components["schemas"]["Dinero"] | null;
                 iva_libro: components["schemas"]["Dinero"] | null;
+                compras?: number | null;
+                iva_credito?: components["schemas"]["Dinero"] | null;
+                iva_saldo?: components["schemas"]["Dinero"] | null;
             };
             /** Format: date-time */
             generado_en: string;
@@ -68627,10 +68659,12 @@ export interface operations {
             query?: {
                 /** @description todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa */
                 empresas?: "todas";
-                /** @description Por defecto el día 1 del mes de hasta */
+                /** @description Por defecto el día 1 del mes de hasta (con agrupar=mes, el día 1 del mes de hace 11 meses: 12 meses) */
                 desde?: string;
                 /** @description Por defecto hoy (Guatemala) */
                 hasta?: string;
+                /** @description mes: agrega `meses` (ingresos, gastos y resultado de cada mes del rango, también los meses sin movimiento) a cada empresa y al total, para la gráfica */
+                agrupar?: "mes";
             };
             header?: never;
             path?: never;
