@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.37.0](https://github.com/HCDestroyer/argos-isp/compare/v1.36.0...v1.37.0) (2026-12-11)
+
+
+### Funcionalidades
+
+* **billing:** resultados por mes e IVA de compras para gráficas ([#413](https://github.com/HCDestroyer/argos-isp/issues/413)) ([81ae986](https://github.com/HCDestroyer/argos-isp/commit/81ae9864abfefe60a845002b7d64c69e4ac5ee61))
+* **web:** gráficas con la paleta aprobada, Inicio compacto y gráfica en cada reporte ([#414](https://github.com/HCDestroyer/argos-isp/issues/414)) ([25a45a5](https://github.com/HCDestroyer/argos-isp/commit/25a45a548dddbf71c84cbbd6a4d3022dc9cb5973))
+
 ## [1.36.0](https://github.com/HCDestroyer/argos-isp/compare/v1.35.0...v1.36.0) (2026-12-11)
 
 
