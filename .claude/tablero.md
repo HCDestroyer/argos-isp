@@ -38,7 +38,8 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | --- | --- | --- | --- | --- | --- |
 | Importar desde «Otro sistema (Excel/CSV)»: diseño | A4 | #406 | Aprobado por el PM (10 dic) con las 5 respuestas recomendadas; CI corriendo | 100 % | Integrar #406 |
 | Importar por Excel/CSV: API | A6 | #408 | Hecha (Excel y CSV, 50 MB, plantillas, sistemas usados, problemas de formato); CI corriendo | 90 % | Integrar #408 |
-| Importar por Excel/CSV: pantalla | A4 | #410 | Hecha (sobre #408); pruebas locales en verde; CI corriendo. Diferencia a 1280 avisada al PM (lista en vez de tabla por el ancho) | 90 % | Integrar después de #406 y #408 |
+| Importar por Excel/CSV: pantalla | A4 | #410 | Hecha (sobre #408); pruebas locales en verde; CI corriendo. PM aprobó la lista a 1280 (11 dic) | 90 % | Integrar después de #406 y #408 |
+| Gráficas: colores vivos y gráficas en reportes (diseño) | Líder | #412 | Tableros y capturas hechos con la paleta del Rediseño (índigo, cian, rosa, naranja, violeta); esperando aprobación del PM. Falta de A3: resultados por mes e IVA de compras | 50 % | Aprobación del PM; luego A4 construye |
 | Manual de Importar al día | Líder | #405 cerrada | Lo lleva #410 (página reescrita con Excel/CSV) | 90 % | Integrar #410 |
 | Paquete de instalación de 1.35.0 | Líder | #407 | Paquete publicado; #407 integrada (43f2b1b5) | 100 % | — |
 | Pruebas de API intermitentes en CI (estado que se filtra entre archivos: tokens Iris, outbox `iris.*`, SmartOLT traer) | Sesión `session_01C2YHUqp2KeTqhKWYAnnLBy` | #411 | Causa: fast-glob no ordena los archivos; arreglados los tres filtrados (token `alcances: {}`, outbox sin acotar, VLAN al azar) y orden alfabético fijo; CI corriendo | 80 % | CI en verde e integrar #411 |
