@@ -626,3 +626,51 @@ Lo comprobé en el código: el importador ya lee CSV por consola (`pnpm importar
 3. **Si algunas filas vienen mal (un monto dudoso, una fecha que no existe), ¿se puede importar el resto?** Recomendación: sí. Esas filas no entran y quedan en una lista para corregirlas y subirlas después, sin duplicar lo demás. Solo se detiene si falta un archivo o una columna obligatoria.
 4. **¿Montos con punto o con coma decimal?** Recomendación: punto de fábrica, como se usa en Guatemala, con la opción de cambiar a coma un archivo cuando la vista previa avise de montos dudosos. Un monto dudoso nunca entra como 0.
 5. **¿Hasta qué tamaño por archivo?** Recomendación: 50 MB por archivo (alcanza para varios años de facturas). Hoy el límite es de 5 MB.
+
+## Gráficas con colores vivos y reportes con gráfica (pendiente de aprobación, 11 dic 2026)
+
+Pedido del PM (10 y 11 dic 2026): «los colores y diseño de los gráficos aún hacen falta mejorarlos, además en los reportes no existen con gráficos?» y «muy apagados; tal como se planificó en el artifact de diseño, los nuevos colores». Hoy hay gráficas solo en Inicio, Finanzas y Cartera vencida, con la paleta de Horus Flow (azul `#2a78d6`, naranja `#eb6834`, verde `#1baf7a`, amarillo `#eda100`, rosa `#e87ba4`), que no es la del canvas aprobado. Generador `generadores/graficas.py` (página «Gráficas: propuesta (11 dic)»); imágenes en `capturas/graficas/` (`antes/` tiene el panel de hoy, claro y oscuro).
+
+### Paleta propuesta (sale de ContaPanel, NuevoInicio y Oscuro del canvas aprobado)
+
+| Orden | Color | Claro (tarjeta `#FFFFFF`) | Oscuro (tarjeta `#121A2B`) |
+| --- | --- | --- | --- |
+| 1 | Índigo | `#4F46E5` | `#7C83F7` |
+| 2 | Cian | `#0891B2` | `#05B0CF` |
+| 3 | Rosa | `#DB2777` | `#EC4899` |
+| 4 | Naranja | `#EA580C` | `#EA580C` |
+| 5 | Violeta | `#9333EA` | `#A855F7` |
+
+- Validada con el validador de la skill dataviz: claro, peor par vecino ΔE 10.3 para daltonismo y 15.4 a la vista normal, todas ≥ 3:1; oscuro, 8.3 y 16.0, todas dentro de la banda de luz y ≥ 3:1. En oscuro el índigo pasa de `#818CF8` (el del tablero Oscuro) a `#7C83F7` y el cian de `#22D3EE` a `#05B0CF`: con los del tablero, índigo y cian quedan a ΔE 15.0 y los dos se salen de la banda de luz del tema oscuro.
+- **Orden fijo, sin saltar colores**: la 1.ª serie siempre índigo, la 2.ª cian, la 3.ª rosa. Más de 5 series se juntan en «Otros» (gris). En gráficas de puntos o mapas, solo las 3 primeras (son las únicas que se distinguen todas contra todas).
+- **Antigüedad** (cartera vencida, cuentas por pagar), naranjas como en ContaPanel: claro `#CBD5E1` por vencer · `#FB923C` 0–30 · `#EA580C` 31–60 · `#C2410C` 61–90 · `#7C2D12` +90 (el `#FDBA74` del tablero no llega a 2:1 sobre blanco); oscuro `#334155` · `#9A3412` · `#EA580C` · `#FB923C` · `#FED7AA`. Reemplaza el azul secuencial de hoy.
+- Verde, ámbar y rojo siguen solo para estados, con ícono y texto. Rejilla `#EEF0F5` (oscuro `#1E2638`), eje `#CBD5E1`, números del eje en gris.
+- Para A4: estos valores reemplazan `CATEGORICAL` y `SECUENCIAL` de `apps/web/app/utils/paletaGraficas.ts` (y su copia del portal).
+
+### Tableros
+
+- **`GraficasGuia`**: la paleta de hoy contra la nueva, columnas, apiladas, líneas, partes de un total (barra al 100 % en lugar de pastel), antigüedad, recuadro al pasar el mouse con todas las series, y vacío, cargando y error con «Reintentar».
+- **`GraficasInicio`** (`p` = `ini|fin`): Inicio y Finanzas con la paleta nueva y la frase de lo importante arriba.
+- **`GraficasCobranza`** (`r` = `fvc|dia|pro|car`): facturado vs cobrado (columnas y, aparte, el % cobrado: nunca dos ejes), cobranza diaria (apiladas por método), promesas (cómo terminaron y por canal), cartera (antigüedad por zona en naranjas).
+- **`GraficasIngresos`** (`r` = `ing|alt|bon|lea`): ingresos (apiladas por método y partes del mes), altas y bajas (altas arriba, bajas abajo y el neto encima), bonificaciones (por motivo y por mes), lealtad (qué pasó con los puntos y el pasivo por empresa).
+- **`GraficasConta`** (`r` = `caj|egr|cxp|iva|res|bal`): cierres de caja (faltante y sobrante a cada lado), egresos (por categoría y por mes), cuentas por pagar (antigüedad por proveedor), IVA, estado de resultados y balance (activo frente a pasivo y capital).
+- **`GraficasMovil`** (`r` = `fvc|car`): en el teléfono la gráfica va a lo ancho con 6 meses y la tabla como lista.
+- En todos los reportes la gráfica va **arriba** y la tabla de hoy queda **igual debajo** (columnas, totales, Excel y PDF).
+
+### API que piden los tableros (marcas «◆»)
+
+Lo comprobé en `packages/contracts`: casi todo sale de las filas que los reportes ya devuelven (`periodo`, `metodo`, `canal`, `categoria`, los tramos de antigüedad, `diferencia`, etc.).
+
+| Para | Dueño | Qué falta |
+| --- | --- | --- |
+| Estado de resultados por mes | A3 | `GET /libro/estado-resultados` da un solo total por periodo (`totales.ingresos`, `gastos`, `resultado`). Para la línea de 12 meses hace falta `agrupar=mes` (o el panel llama 12 veces, que no conviene) |
+| IVA de compras junto al de ventas | A3 | El reporte `iva` trae solo ventas (`iva_facturado`, `iva_anulado`, `iva_acreditado`, `iva_neto`). Para comparar débito contra crédito fiscal hace falta el IVA de compras por mes; mientras tanto se dibuja solo ventas |
+| Pagos por método en Inicio | — | No hace falta: sale del reporte `ingresos` |
+
+### Preguntas para el PM
+
+1. **¿Usamos la paleta nueva (índigo, cian, rosa, naranja, violeta) en todo el panel y el portal?** Recomendación: sí, es la del diseño aprobado y se ve igual en claro y oscuro.
+2. **¿Cada reporte lleva su gráfica arriba y la tabla de siempre abajo?** Recomendación: sí, con «Gráfica / Tabla» en la tarjeta para quien prefiera solo números.
+3. **¿La cartera vencida y las cuentas por pagar pasan del azul a los naranjas?** Recomendación: sí: el naranja dice «más viejo, más urgente» sin confundirse con el rojo de los estados.
+4. **¿Partes de un total en barra en lugar de pastel?** Recomendación: sí, se leen y se comparan mejor, sobre todo en el teléfono.
+5. **¿Pedimos ahora a A3 el estado de resultados por mes y el IVA de compras?** Recomendación: sí; mientras tanto esas dos gráficas salen con lo que hay.

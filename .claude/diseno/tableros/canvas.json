@@ -1818,6 +1818,66 @@
       "w": 390,
       "x": 1360,
       "y": 0
+    },
+    "GraficasGuia.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "graficas_1211",
+      "title": "Gráficas · guía: paleta nueva (índigo, cian, rosa, naranja, violeta) frente a la de hoy, columnas, apiladas, líneas, partes de un total, antigüedad, recuadro al pasar el mouse, vacío y error (claro/oscuro)",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "GraficasInicio.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "graficas_1211",
+      "title": "Gráficas · Inicio (facturado y cobrado, facturas y pagos) y Finanzas (cobranza, antigüedad en naranjas, efectivo) con la paleta nueva (estado {\"p\":\"ini\"|\"fin\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "GraficasCobranza.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "graficas_1211",
+      "title": "Gráficas · reportes de cobranza: facturado vs cobrado (columnas + % aparte), cobranza diaria (apiladas por método), promesas (cómo terminaron y por canal) y cartera (antigüedad en naranjas) (estado {\"r\":\"fvc\"|\"dia\"|\"pro\"|\"car\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "GraficasIngresos.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "graficas_1211",
+      "title": "Gráficas · reportes de ingresos y clientes: ingresos (apiladas por método y partes), altas y bajas (altas arriba y bajas abajo con el neto), bonificaciones (por motivo y por mes) y lealtad (estado {\"r\":\"ing\"|\"alt\"|\"bon\"|\"lea\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "GraficasConta.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "graficas_1211",
+      "title": "Gráficas · reportes de caja y contabilidad: cierres de caja (diferencias a cada lado), egresos (por categoría y por mes), cuentas por pagar (antigüedad), IVA, estado de resultados y balance (estado {\"r\":\"caj\"|\"egr\"|\"cxp\"|\"iva\"|\"res\"|\"bal\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 4000
+    },
+    "GraficasMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "graficas_1211",
+      "title": "Gráficas · teléfono: reporte con la gráfica a lo ancho (6 meses, recuadro al tocar) y la tabla como lista (estado {\"r\":\"fvc\"|\"car\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -2148,7 +2208,13 @@
     "Pend1203EquiposClienteMovil.dc.html",
     "Pend1210ImportarCsvConexion.dc.html",
     "Pend1210ImportarCsvRevisar.dc.html",
-    "Pend1210ImportarCsvMovil.dc.html"
+    "Pend1210ImportarCsvMovil.dc.html",
+    "GraficasGuia.dc.html",
+    "GraficasInicio.dc.html",
+    "GraficasCobranza.dc.html",
+    "GraficasIngresos.dc.html",
+    "GraficasConta.dc.html",
+    "GraficasMovil.dc.html"
   ],
   "pages": [
     {
@@ -2218,6 +2284,10 @@
     {
       "id": "pendientes_1210",
       "name": "Importar por Excel/CSV: aprobada (10 dic)"
+    },
+    {
+      "id": "graficas_1211",
+      "name": "Gráficas: propuesta (11 dic)"
     }
   ],
   "title": "Rediseño ArgosIsp"
