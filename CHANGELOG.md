@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.37.1](https://github.com/HCDestroyer/argos-isp/compare/v1.37.0...v1.37.1) (2026-12-12)
+
+
+### Correcciones
+
+* **pruebas:** orden fijo de archivos y estado que se filtraba entre archivos ([#411](https://github.com/HCDestroyer/argos-isp/issues/411)) ([8f2c46b](https://github.com/HCDestroyer/argos-isp/commit/8f2c46b8a65f4c0d6c0eb5ad4134c371f86de881))
+
 ## [1.37.0](https://github.com/HCDestroyer/argos-isp/compare/v1.36.0...v1.37.0) (2026-12-11)
 
 
