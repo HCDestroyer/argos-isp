@@ -3,6 +3,8 @@ import db from '@adonisjs/lucid/services/db'
 import CrearRouter from '#network/actions/crear_router'
 import CrearRedIpv4 from '#network/actions/crear_red_ipv4'
 import CrearCliente from '#core/actions/crear_cliente'
+import CrearPlantilla from '#billing/actions/crear_plantilla'
+import { PLANTILLAS } from '#operacion/demo/plan'
 import { BaseConDatos, EntornoProduccion } from '#operacion/demo/operacion'
 import {
     RouterNoElegido,
@@ -11,6 +13,8 @@ import {
     cargarDemoEnRouter,
     perfilDemo,
     resolverRouter,
+    ultimoNumeroDemo,
+    usuarioDemo,
     type OpcionesDemoRouter,
 } from '#operacion/demo/router'
 import { afirmarLibro } from '#tests/contabilidad/verificar_libro'
@@ -55,8 +59,26 @@ async function routerDePrueba(conRed = true) {
     return { id: Number(router.id), nombre }
 }
 
+/**
+ * Plantilla propia (residencial día 1: limita con 1 vencida y corta con 2): en la suite completa la
+ * base ya trae plantillas de otras pruebas y puede no haber ninguna por defecto.
+ */
+let plantillaId: number | undefined
+async function plantilla(): Promise<number> {
+    if (plantillaId === undefined) {
+        const p = PLANTILLAS[0]
+        const creada = await new CrearPlantilla().execute(
+            { nombre: unico('Demo router'), ...p.datos },
+            contextoPrueba(),
+        )
+        plantillaId = Number(creada.id)
+    }
+    return plantillaId
+}
+
 function opciones(router: string, extra: Partial<OpcionesDemoRouter> = {}): OpcionesDemoRouter {
     return {
+        plantillaId,
         router,
         clientes: 20,
         meses: 3,
@@ -74,6 +96,9 @@ test.group('operacion · demo sobre un router (argosisp demo)', () => {
         assert,
     }) => {
         const router = await routerDePrueba()
+        await plantilla()
+        // la numeración sigue a lo que ya haya en la base (en la suite, otras pruebas pueden tener demo-…)
+        const previo = await ultimoNumeroDemo()
         const r = await cargarDemoEnRouter(opciones(router.nombre))
 
         assert.equal(r.router.id, router.id)
@@ -81,8 +106,8 @@ test.group('operacion · demo sobre un router (argosisp demo)', () => {
         assert.equal(r.creados.clientes, 20)
         assert.equal(r.creados.servicios, 20)
         assert.equal(r.total_en_router, 20)
-        assert.equal(r.usuarios_ppp.primero, 'demo-0001')
-        assert.equal(r.usuarios_ppp.ultimo, 'demo-0020')
+        assert.equal(r.usuarios_ppp.primero, usuarioDemo(previo + 1))
+        assert.equal(r.usuarios_ppp.ultimo, usuarioDemo(previo + 20))
         // el router no tenía planes: se implementaron los de la demo
         assert.deepEqual(r.planes, ['Demo 10 Mb', 'Demo 25 Mb'])
         assert.isAtLeast(r.creados.facturas, 20 * 2)
@@ -103,7 +128,7 @@ test.group('operacion · demo sobre un router (argosisp demo)', () => {
         assert.lengthOf(servicios, 20)
         for (const s of servicios) {
             const n = Number(s.externo_id.slice(2))
-            assert.equal(s.user_ppp, `demo-${String(n).padStart(4, '0')}`)
+            assert.equal(s.user_ppp, usuarioDemo(n))
             // contraseña cifrada (v1), nunca en claro
             assert.match(s.pass_ppp, /^v1\./)
             // al día → activo; los que deben dos periodos ya no están activos
@@ -136,8 +161,8 @@ test.group('operacion · demo sobre un router (argosisp demo)', () => {
         await assert.rejects(() => cargarDemoEnRouter(opciones(router.nombre, { clientes: 2 })), BaseConDatos)
         const r2 = await cargarDemoEnRouter(opciones(String(router.id), { clientes: 3, agregar: true }))
         assert.equal(r2.creados.servicios, 3)
-        assert.equal(r2.usuarios_ppp.primero, 'demo-0021')
-        assert.equal(r2.usuarios_ppp.ultimo, 'demo-0023')
+        assert.equal(r2.usuarios_ppp.primero, usuarioDemo(previo + 21))
+        assert.equal(r2.usuarios_ppp.ultimo, usuarioDemo(previo + 23))
         assert.equal(r2.total_en_router, 23)
         // los planes ya implementados se reutilizan
         assert.deepEqual(r2.planes, ['Demo 10 Mb', 'Demo 25 Mb'])
@@ -154,17 +179,20 @@ test.group('operacion · demo sobre un router (argosisp demo)', () => {
 
     test('router sin redes IPv4: se niega antes de crear nada', async ({ assert }) => {
         const router = await routerDePrueba(false)
+        const contar = async () => {
+            const fila = (await db
+                .from('core.ids_externos')
+                .where({ sistema: SISTEMA_DEMO_ROUTER, entidad_tipo: 'cliente' })
+                .count('* as n')
+                .first()) as { n: string }
+            return Number(fila.n)
+        }
+        const antes = await contar()
         await assert.rejects(
             () => cargarDemoEnRouter(opciones(router.nombre, { agregar: true })),
             RouterSinRed,
         )
-        const clientes = await db
-            .from('core.ids_externos')
-            .where({ sistema: SISTEMA_DEMO_ROUTER, entidad_tipo: 'cliente' })
-            .count('* as n')
-            .first()
-        // solo los de la primera prueba (20 + 3)
-        assert.equal(Number(clientes!.n), 23)
+        assert.equal(await contar(), antes)
     })
 
     test('router desconocido: error con la lista para elegir', async ({ assert }) => {

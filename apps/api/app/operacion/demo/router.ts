@@ -29,7 +29,7 @@ import { BaseConDatos, EntornoProduccion } from '#operacion/demo/operacion'
  * 1. Clientes `persona` sin correo ni teléfono (CF): notify no tiene a quién escribir, así que la
  *    carga nunca manda avisos a personas reales.
  * 2. Un servicio por cliente en ese router, con el plan que ya tenga implementado (si no tiene
- *    ninguno, crea e implementa «Demo 10 Mb» y «Demo 25 Mb») y la plantilla por defecto. PPPoE con
+ *    ninguno, crea e implementa «Demo 10 Mb» y «Demo 25 Mb») y la plantilla por defecto (o la primera vigente). PPPoE con
  *    usuario `demo-0001`, `demo-0002`… (sigue la numeración de las corridas anteriores) y una
  *    contraseña al azar. Instalado el día 1 de hace `meses - 1` meses.
  * 3. Historia corta con el reloj real: `facturas.generar` del servicio (todos sus periodos hasta hoy),
@@ -75,6 +75,8 @@ export interface OpcionesDemoRouter {
     semilla: number
     /** pruebas: la base es compartida con otras suites; no exigir que solo tenga datos de la demo */
     ignorarOtrosDatos?: boolean
+    /** pruebas: plantilla de facturación de los servicios (por defecto la de `plantillaDemo`) */
+    plantillaId?: number
     /** pruebas: día que cuenta como hoy (por defecto hoy en Guatemala) */
     hoy?: string
     log?: Progreso
@@ -251,6 +253,21 @@ async function planesDelRouter(router: RouterElegido, log: Progreso) {
     return planes.map((p) => ({ id: Number(p.id), nombre: p.nombre }))
 }
 
+/**
+ * Plantilla de facturación de los servicios de la demo: la marcada por defecto; si ninguna lo está,
+ * la primera vigente (sin retirar); null si no hay ninguna (los servicios no facturan).
+ */
+async function plantillaDemo(): Promise<number | null> {
+    const fila = (await db
+        .from('billing.plantillas_facturacion')
+        .whereNull('retirada_en')
+        .orderBy('por_defecto', 'desc')
+        .orderBy('id', 'asc')
+        .select('id')
+        .first()) as { id: number } | null
+    return fila ? Number(fila.id) : null
+}
+
 /** La empresa sugerida del router si está activa; si no, la primera empresa activa. */
 async function empresaDe(router: RouterElegido): Promise<number> {
     const fila = (await db
@@ -328,6 +345,7 @@ export async function cargarDemoEnRouter(op: OpcionesDemoRouter): Promise<Resume
         }
     }
     const planes = await planesDelRouter(router, log)
+    const plantillaId = op.plantillaId ?? (await plantillaDemo())
     const hoy = op.hoy ?? hoyGuatemala()
     const instalacion = DateTime.fromISO(hoy, { zone: 'utc' })
         .startOf('month')
@@ -387,7 +405,7 @@ export async function cargarDemoEnRouter(op: OpcionesDemoRouter): Promise<Resume
                     empresa_id: empresaId,
                     router_id: router.id,
                     plan_id: plan.id,
-                    plantillaPorDefecto: true,
+                    plantilla_facturacion_id: plantillaId,
                     fecha_instalacion: instalacion,
                     ...(pppoe
                         ? { user_ppp: usuarioDemo(n), pass_ppp: contrasenaDemo() }

@@ -1133,8 +1133,9 @@ cmd_revertir() {
 listar_respaldos() {
     local d f
     d="$(dir_respaldos)"
+    # Siempre sale con 0 (sin .age, el último [ -f ] fallaba y con pipefail tumbaba `archivo="$(…)"`)
     for f in "$d"/argosisp-*.dump "$d"/argosisp-*.dump.age; do
-        [ -f "$f" ] && printf '%s\n' "${f##*/}"
+        if [ -f "$f" ]; then printf '%s\n' "${f##*/}"; fi
     done | sort -r
 }
 
@@ -1352,10 +1353,12 @@ cmd_demo() {
             *) morir "uso: argosisp demo [--router <id|nombre>] [--clientes N] [--meses M] [--agregar N] [--si]" ;;
         esac
     done
-    [[ "$clientes" =~ ^[0-9]+$ ]] && [ "$clientes" -ge 1 ] && [ "$clientes" -le 50000 ] ||
+    if ! [[ "$clientes" =~ ^[0-9]+$ ]] || [ "$clientes" -lt 1 ] || [ "$clientes" -gt 50000 ]; then
         morir "--clientes (o --agregar) debe ser un número entre 1 y 50000"
-    [[ "$meses" =~ ^[0-9]+$ ]] && [ "$meses" -ge 1 ] && [ "$meses" -le 24 ] ||
+    fi
+    if ! [[ "$meses" =~ ^[0-9]+$ ]] || [ "$meses" -lt 1 ] || [ "$meses" -gt 24 ]; then
         morir "--meses debe ser un número entre 1 y 24"
+    fi
     requiere_instalacion
     requiere_principal
     bloquear
