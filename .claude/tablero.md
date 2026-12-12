@@ -41,7 +41,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Pruebas de API intermitentes en CI (estado que se filtra entre archivos: tokens Iris, outbox `iris.*`, SmartOLT traer) | Sesión `session_01C2YHUqp2KeTqhKWYAnnLBy` | #411 | Hecha: orden alfabético fijo y los tres filtrados arreglados; CI en verde (11 dic), suite completa en local 3137/3137 | 95 % | Integrar #411 |
 | Servidor de pruebas: `argosisp limpiar` (vacía la base y conserva empresa, usuarios y routers) y `argosisp demo` (clientes de prueba sobre un router ya agregado, por escalones para medir cuántos aguanta el router) | A6 | — | Tomada (12 dic, pedido del PM) | 0 % | Comandos, pruebas, guía corta |
 | Contabilidad pendiente: inventario B1–B10 y lotes de backend que falten (B5, B6, B8, B10 por confirmar) | A3 | — | Tomada (12 dic) | 0 % | Inventario, lotes, pruebas |
-| Plantillas de WhatsApp de Iris (A52): lectura en el backend | A6 | — | Tomada (12 dic) | 0 % | Endpoint, permiso, pruebas; después pantalla (A4) con su diseño |
+| Plantillas de WhatsApp de Iris (A52): lectura en el backend | A6 | #417 | Hecha (endpoint, permiso `notificaciones.ver_plantillas_iris`, 6 pruebas; 85/85 en local); CI corriendo. Pregunta a Iris: valores de `estado` y si B32 ya está | 90 % | Integrar #417; luego diseño y pantalla (A4) |
 | Filas del catálogo de eventos en CLAUDE.md (equipos, antenas, IP pública pendiente) | Líder | #416 | Abierta; CI corriendo | 90 % | Integrar después de #411 |
 
 ## En lista (sin dueño todavía)
