@@ -635,10 +635,18 @@ export const reporteCarteraValidator = vine.compile(
         empresas: empresasConsulta(),
         formato,
         ...dimensiones,
-        corte: fechaIso()
-            .optional()
-            .meta({ description: 'Día de referencia de la antigüedad (hoy por defecto)' }),
+        corte: fechaIso().optional().meta({
+            description:
+                'Día de corte (hoy por defecto). Antes de hoy, la cartera es lo que se debía a esa fecha: saldo del auxiliar CxC al corte repartido de la factura más nueva a la más vieja (filtros.fuente = libro)',
+        }),
         agrupar: vine.enum(['cliente', 'zona', 'router', 'plan'] as const).optional(),
+        saldo: vine
+            .enum(['al_corte', 'actual'] as const)
+            .optional()
+            .meta({
+                description:
+                    'al_corte (por defecto): con corte pasado, lo que se debía a esa fecha. actual: el saldo de hoy con la antigüedad vista desde el corte',
+            }),
     }),
 )
 

@@ -28487,6 +28487,7 @@ export interface components {
                 dias_mas_90: components["schemas"]["Dinero"];
                 vencido: components["schemas"]["Dinero"];
                 total: components["schemas"]["Dinero"];
+                sin_factura?: components["schemas"]["Dinero"];
             }[];
             /** @description Suma de las columnas de dinero y enteros */
             totales: {
@@ -28502,6 +28503,7 @@ export interface components {
                 dias_mas_90: components["schemas"]["Dinero"] | null;
                 vencido: components["schemas"]["Dinero"] | null;
                 total: components["schemas"]["Dinero"] | null;
+                sin_factura?: components["schemas"]["Dinero"] | null;
             };
             /** Format: date-time */
             generado_en: string;
@@ -83951,9 +83953,11 @@ export interface operations {
                 zona_id?: number;
                 router_id?: number;
                 plan_id?: number;
-                /** @description Día de referencia de la antigüedad (hoy por defecto) */
+                /** @description Día de corte (hoy por defecto). Antes de hoy, la cartera es lo que se debía a esa fecha: saldo del auxiliar CxC al corte repartido de la factura más nueva a la más vieja (filtros.fuente = libro) */
                 corte?: string;
                 agrupar?: "cliente" | "zona" | "router" | "plan";
+                /** @description al_corte (por defecto): con corte pasado, lo que se debía a esa fecha. actual: el saldo de hoy con la antigüedad vista desde el corte */
+                saldo?: "al_corte" | "actual";
             };
             header?: never;
             path?: never;

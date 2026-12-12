@@ -55,6 +55,8 @@ Aviso de pequeño contribuyente (decisión 12, 23 nov 2026): en el `PUT` cada ca
 
 ## 3. Exportación (decisión 7)
 
+**Cartera a una fecha (B6, corrige E5 del plan de contabilidad).** `GET /reportes/cartera-vencida?corte=` con un día anterior a hoy devuelve lo que se debía a esa fecha: el saldo del auxiliar CxC (asientos hasta el corte) por cliente y empresa, repartido entre las facturas vigentes a esa fecha (emitidas hasta el corte y no anuladas antes) de la más nueva a la más vieja (el cobro se aplica a la más antigua primero). Lo que ninguna factura explica (saldo inicial, ajuste) va a la columna nueva `sin_factura`, sin antigüedad, y suma en `total` pero no en los tramos. `filtros.fuente` dice `libro` (al corte) o `facturas` (hoy). `saldo=actual` mantiene lo anterior: saldo de hoy con la antigüedad vista desde el corte.
+
 Toda ruta `/reportes/*` con la forma común acepta `formato=json|csv|xlsx|pdf`: cartera vencida, ingresos, facturado vs cobrado, cobranza diaria, cierres de caja, IVA, promesas, altas y bajas, egresos, bonificaciones, cuentas por pagar, indicadores financieros y bajas. El PDF (un solo generador, `pdfkit`) lleva logo de la empresa (PNG o SVG; en el consolidado, sin logo y «Consolidado de …»), nombre y NIT, título, filtros usados, «Generado el dd/MM/yyyy HH:mm (hora de Guatemala)», «Página N de M» y la fila de totales. Los libros legales siguen con su PDF con folio.
 
 Pendiente: conciliación bancaria, balance, estado de resultados, inventario valorizado y lealtad no tienen la forma común; se exportarán cuando se pasen a ella.

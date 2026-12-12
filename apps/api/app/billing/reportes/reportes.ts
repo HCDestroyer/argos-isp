@@ -123,12 +123,19 @@ export const COLUMNAS_CARTERA = definirColumnas([
     { clave: 'dias_mas_90', titulo: 'Más de 90 días', tipo: 'dinero' },
     { clave: 'vencido', titulo: 'Total vencido', tipo: 'dinero' },
     { clave: 'total', titulo: 'Total pendiente', tipo: 'dinero' },
+    // B6: saldo del auxiliar a la fecha que ninguna factura vigente explica (saldo inicial, ajuste)
+    { clave: 'sin_factura', titulo: 'Sin factura', tipo: 'dinero', agregada: true },
 ])
 
 export type AgruparCartera = 'cliente' | 'zona' | 'router' | 'plan'
 
 export interface FiltrosCartera extends FiltrosCliente {
     corte?: string
+    /**
+     * `al_corte` (por defecto): con corte pasado, lo que se debía a esa fecha (B6). `actual`: el
+     * saldo de hoy con la antigüedad vista desde el corte (el comportamiento anterior a B6).
+     */
+    saldo?: 'al_corte' | 'actual'
     agrupar?: AgruparCartera
 }
 
@@ -141,8 +148,17 @@ const GRUPOS_CARTERA: Record<AgruparCartera, { id: string; nombre: string; vacio
 
 /**
  * Saldo pendiente de las facturas (servicio y mora) por días de atraso al `corte` (hoy por
- * defecto): `dias = corte − vence_en`; ≤ 0 por vencer, 1–30, 31–60, 61–90 y más de 90. Es el saldo
- * actual de cada factura (lo pagado hasta hoy), agrupado por cliente, zona, router o plan.
+ * defecto): `dias = corte − vence_en`; ≤ 0 por vencer, 1–30, 31–60, 61–90 y más de 90, agrupado
+ * por cliente, zona, router o plan.
+ *
+ * - **Corte de hoy (o futuro):** el saldo actual de cada factura (`total − pagado`).
+ * - **Corte pasado (B6, corrige E5):** lo que se debía a esa fecha, desde el auxiliar del libro.
+ *   El saldo de cada cliente y empresa es la suma de sus movimientos CxC con asiento hasta el corte
+ *   (`saldoCliente` a esa fecha); se reparte entre las facturas vigentes a esa fecha (emitidas hasta
+ *   el corte y no anuladas antes) de la más nueva a la más vieja, porque el cobro se aplica a la
+ *   más antigua primero. Lo que ninguna factura explica (saldo inicial, ajuste manual) va a
+ *   `sin_factura`, sin antigüedad. Un cliente con saldo ≤ 0 al corte no está en la cartera.
+ *   Cuadre: Σ total = saldo del auxiliar CxC al corte (solo clientes con saldo positivo).
  */
 export async function carteraVencida(
     filtros: FiltrosCartera,
@@ -152,21 +168,21 @@ export async function carteraVencida(
     const corte = filtros.corte ?? hoyGuatemala()
     const agrupar = filtros.agrupar ?? 'cliente'
     const grupo = GRUPOS_CARTERA[agrupar]
+    const historica = corte < hoyGuatemala() && filtros.saldo !== 'actual'
+    const fuente = historica ? fuenteCarteraHistorica(corte, op) : fuenteCarteraActual()
     const dias = `(?::date - f.vence_en)`
     const tramo = (condicion: string, alias: string) =>
-        db.raw(
-            `coalesce(sum(case when ${condicion} then f.total - f.pagado else 0 end), 0)::text as ${alias}`,
-            [corte],
-        )
+        db.raw(`coalesce(sum(case when ${condicion} then f.pendiente else 0 end), 0)::text as ${alias}`, [
+            corte,
+        ])
     const consulta = db
-        .from('billing.facturas as f')
+        // knex acepta una subconsulta cruda con alias; el tipo de Lucid solo declara el nombre
+        .from(fuente as unknown as string)
         .join('core.clientes as c', 'c.id', 'f.cliente_id')
         .leftJoin('core.servicios as s', 's.id', 'f.servicio_id')
         .leftJoin('core.zonas as z', 'z.id', 'c.zona_id')
         .leftJoin('network.routers as r', 'r.id', 's.router_id')
         .leftJoin('network.planes as pl', 'pl.id', 's.plan_id')
-        .whereIn('f.estado', ['emitida', 'parcial', 'vencida'])
-        .whereRaw('f.total > f.pagado')
         .if(filtros.cliente_id, (q) => q.where('f.cliente_id', filtros.cliente_id!))
         .if(filtros.zona_id, (q) => q.where('c.zona_id', filtros.zona_id!))
         .if(filtros.router_id, (q) => q.where('s.router_id', filtros.router_id!))
@@ -176,23 +192,31 @@ export async function carteraVencida(
         .select(
             db.raw(`${grupo.id} as grupo_id`),
             db.raw(`coalesce(${grupo.nombre}, ?) as grupo`, [grupo.vacio]),
-            db.raw('count(*)::int as facturas'),
+            db.raw('(count(*) filter (where f.vence_en is not null))::int as facturas'),
             tramo(`${dias} <= 0`, 'por_vencer'),
             tramo(`${dias} between 1 and 30`, 'dias_0_30'),
             tramo(`${dias} between 31 and 60`, 'dias_31_60'),
             tramo(`${dias} between 61 and 90`, 'dias_61_90'),
             tramo(`${dias} > 90`, 'dias_mas_90'),
             tramo(`${dias} > 0`, 'vencido'),
-            db.raw('coalesce(sum(f.total - f.pagado), 0)::text as total'),
+            db.raw('coalesce(sum(f.pendiente), 0)::text as total'),
+            db.raw('coalesce(sum(f.pendiente) filter (where f.vence_en is null), 0)::text as sin_factura'),
         )
     filtrarPorAlcance(consulta, alcance, dimensionesClienteServicio)
     porEmpresa(consulta, 'f.empresa_id', op)
     const filas = ((await consulta) as Fila[]).map((fila) => ({
         ...fila,
         ...Object.fromEntries(
-            ['por_vencer', 'dias_0_30', 'dias_31_60', 'dias_61_90', 'dias_mas_90', 'vencido', 'total'].map(
-                (k) => [k, dinero(fila[k])],
-            ),
+            [
+                'por_vencer',
+                'dias_0_30',
+                'dias_31_60',
+                'dias_61_90',
+                'dias_mas_90',
+                'vencido',
+                'total',
+                'sin_factura',
+            ].map((k) => [k, dinero(fila[k])]),
         ),
     }))
     return armarReporte({
@@ -200,8 +224,68 @@ export async function carteraVencida(
         titulo: 'Cartera vencida por antigüedad',
         columnas: columnasCon(op, COLUMNAS_CARTERA),
         filas,
-        filtros: filtrosCon(op, { ...filtros, corte, agrupar }),
+        filtros: filtrosCon(op, { ...filtros, corte, agrupar, fuente: historica ? 'libro' : 'facturas' }),
     })
+}
+
+/** Filas `f` (empresa_id, cliente_id, servicio_id, vence_en, pendiente) con el saldo de hoy. */
+function fuenteCarteraActual() {
+    return db.raw(`(
+        select f.empresa_id, f.cliente_id, f.servicio_id, f.vence_en, (f.total - f.pagado) as pendiente
+        from billing.facturas f
+        where f.estado in ('emitida', 'parcial', 'vencida') and f.total > f.pagado
+    ) as f`)
+}
+
+/**
+ * Filas `f` con lo que se debía al `corte` (B6): saldo CxC del auxiliar por cliente y empresa con
+ * asientos hasta el corte, repartido de la factura más nueva a la más vieja; el resto, sin factura
+ * (`vence_en` null). Las empresas se filtran adentro para no leer el libro entero.
+ */
+function fuenteCarteraHistorica(corte: string, op: EmpresasReporte) {
+    const empresas = op.empresas
+    const filtroEmpresa = (columna: string) => (empresas === null ? '' : ` and ${columna} = any(?::bigint[])`)
+    const enlaces: unknown[] = [CUENTAS.CXC_CLIENTES, corte]
+    if (empresas !== null) enlaces.push(empresas)
+    enlaces.push(corte, corte)
+    if (empresas !== null) enlaces.push(empresas)
+    return db.raw(
+        `(
+        with saldos as (
+            select a.empresa_id, m.cliente_id, sum(m.debe - m.haber) as saldo
+            from ledger.movimientos m
+            join ledger.cuentas cu on cu.id = m.cuenta_id
+            join ledger.asientos a on a.id = m.asiento_id
+            where cu.codigo = ? and m.cliente_id is not null and a.fecha <= ?::date${filtroEmpresa('a.empresa_id')}
+            group by a.empresa_id, m.cliente_id
+            having sum(m.debe - m.haber) > 0
+        ),
+        vivas as (
+            select fa.empresa_id, fa.cliente_id, fa.servicio_id, fa.vence_en, fa.total,
+                sum(fa.total) over (
+                    partition by fa.empresa_id, fa.cliente_id
+                    order by fa.vence_en desc, fa.id desc
+                ) as acumulado
+            from billing.facturas fa
+            where fa.total > 0
+                and ${diaGt('fa.emitida_en')} <= ?::date
+                and (fa.anulada_en is null or ${diaGt('fa.anulada_en')} > ?::date)${filtroEmpresa('fa.empresa_id')}
+        )
+        select v.empresa_id, v.cliente_id, v.servicio_id, v.vence_en,
+            least(v.total, sa.saldo - (v.acumulado - v.total)) as pendiente
+        from vivas v
+        join saldos sa on sa.empresa_id = v.empresa_id and sa.cliente_id = v.cliente_id
+        where sa.saldo > v.acumulado - v.total
+        union all
+        select sa.empresa_id, sa.cliente_id, null::bigint, null::date, sa.saldo - coalesce(t.total, 0)
+        from saldos sa
+        left join (
+            select empresa_id, cliente_id, sum(total) as total from vivas group by empresa_id, cliente_id
+        ) t on t.empresa_id = sa.empresa_id and t.cliente_id = sa.cliente_id
+        where sa.saldo > coalesce(t.total, 0)
+    ) as f`,
+        enlaces,
+    )
 }
 
 /*

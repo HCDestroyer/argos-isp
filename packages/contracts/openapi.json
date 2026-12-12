@@ -94206,7 +94206,7 @@
             "name": "corte",
             "in": "query",
             "required": false,
-            "description": "Día de referencia de la antigüedad (hoy por defecto)",
+            "description": "Día de corte (hoy por defecto). Antes de hoy, la cartera es lo que se debía a esa fecha: saldo del auxiliar CxC al corte repartido de la factura más nueva a la más vieja (filtros.fuente = libro)",
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
@@ -94224,6 +94224,19 @@
                 "zona",
                 "router",
                 "plan"
+              ]
+            }
+          },
+          {
+            "name": "saldo",
+            "in": "query",
+            "required": false,
+            "description": "al_corte (por defecto): con corte pasado, lo que se debía a esa fecha. actual: el saldo de hoy con la antigüedad vista desde el corte",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "al_corte",
+                "actual"
               ]
             }
           }
@@ -168870,6 +168883,9 @@
                 },
                 "total": {
                   "$ref": "#/components/schemas/Dinero"
+                },
+                "sin_factura": {
+                  "$ref": "#/components/schemas/Dinero"
                 }
               }
             }
@@ -168980,6 +168996,16 @@
                 ]
               },
               "total": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Dinero"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sin_factura": {
                 "anyOf": [
                   {
                     "$ref": "#/components/schemas/Dinero"
