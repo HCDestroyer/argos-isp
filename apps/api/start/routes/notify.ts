@@ -17,7 +17,10 @@ import {
     ConsentimientoWhatsapp,
     WhatsappCliente,
     AvisoPagoWhatsapp,
+    PlantillasWhatsappIris,
 } from '#notify/esquemas'
+import { plantillasWhatsappIris } from '#notify/plantillas_whatsapp_iris'
+import { EmpresaRequerida } from '#shared/empresa_activa'
 import { exigirCliente } from '#core/acceso_empresa'
 import { dimensionesDePago } from '#billing/pagos'
 import { exigirAcceso } from '#billing/empresa'
@@ -99,6 +102,34 @@ const notify: Ruta[] = [
         handler: async (ctx, { params }) => {
             await exigirCliente(ctx, Number(params.id))
             return verWhatsappCliente(Number(params.id), ctx.empresa?.activa ?? null)
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/integraciones/iris/plantillas-whatsapp',
+        operacion: 'irisPlantillasWhatsapp',
+        resumen: 'Plantillas de WhatsApp de Iris y qué avisos tienen plantilla aprobada (solo lectura)',
+        descripcion:
+            'Contrato Iris 0.13.0 §6.7 (A52). De la empresa activa (`X-Empresa-Id`; sin ella y con varias ' +
+            'empresas, 422 `empresa_requerida`). Se lee de Iris en cada petición (sin caché) con el token del ' +
+            'conector y se combina con `capacidades.mensajeria` (C1, C8, C12): por cada código de §6.3 que ' +
+            'pide Argos, si tiene plantilla aprobada, en qué canales lo declara Iris y si sale con ' +
+            '`entrega_auto`. Las plantillas se editan solo en Iris. Errores: 422 `iris_apagado` (conector ' +
+            'apagado o sin URL/token), 422 `iris_contrato_anterior` (contrato < 0.13.0), 422 ' +
+            '`iris_empresa_no_permitida` (empresa fuera del alcance del conector), 504 `iris_sin_respuesta` ' +
+            '(timeout de 5 s) y 502 `iris_error` (cualquier otro error de Iris). Nunca trae ids de WABA o Meta ' +
+            'ni motivos de rechazo.',
+        etiqueta: 'notificaciones',
+        permiso: 'notificaciones.ver_plantillas_iris',
+        respuesta: {
+            status: 200,
+            descripcion: 'Plantillas y avisos de la empresa',
+            esquema: PlantillasWhatsappIris,
+        },
+        handler: async (ctx) => {
+            const empresaId = ctx.empresa?.activa ?? null
+            if (empresaId === null) throw new EmpresaRequerida()
+            return plantillasWhatsappIris(empresaId)
         },
     }),
     definirRuta({

@@ -417,3 +417,74 @@ export const AvisoPagoWhatsapp = definirEsquema(
         },
     }),
 )
+
+/*
+| Plantillas de WhatsApp de Iris (contrato Iris 0.13.0 §6.7, A52): solo lectura
+*/
+
+const canalIris = enumerado(['whatsapp', 'correo', 'telegram'])
+
+export const PlantillaWhatsappIris = definirEsquema(
+    'PlantillaWhatsappIris',
+    objeto({
+        nombre: texto,
+        idioma: nulable(texto),
+        categoria: nulable(texto),
+        estado: {
+            ...texto,
+            description:
+                'Estado de Meta tal como lo da Iris (`APPROVED`, `FLAGGED`, `PENDING`, `REJECTED`, `PAUSED`, `DISABLED`, `IN_APPEAL`, `LIMIT_EXCEEDED`), sin motivo de rechazo',
+        },
+        aprobada: {
+            ...booleano,
+            description:
+                'Utilizable: `estado` es exactamente `APPROVED` o `FLAGGED`; cualquier otro valor (también desconocido o en minúsculas) no',
+        },
+        codigos_aviso: { type: 'array', items: texto, description: 'Códigos de §6.3 que atiende' },
+        vista_previa: { ...nulable(texto), description: 'Texto con las variables como `{{nombre}}`' },
+    }),
+)
+
+export const AvisoWhatsappIris = definirEsquema(
+    'AvisoWhatsappIris',
+    objeto({
+        codigo: { ...texto, description: 'Código de aviso de §6.3 que pide Argos' },
+        plantilla_aprobada: booleano,
+        plantillas: {
+            type: 'array',
+            items: objeto({ nombre: texto, idioma: nulable(texto) }),
+            description: 'Plantillas aprobadas que atienden el código',
+        },
+        canales: {
+            type: 'array',
+            items: canalIris,
+            description:
+                'Canales donde Iris declara el código (`capacidades.mensajeria`, C8); vacío = Argos usa su texto local',
+        },
+        entrega_auto: {
+            ...booleano,
+            description: 'La empresa tiene `entrega_auto` (C12) y el código está en algún canal declarado',
+        },
+    }),
+)
+
+export const PlantillasWhatsappIris = definirEsquema(
+    'PlantillasWhatsappIris',
+    objeto({
+        empresa_id: id,
+        leido_en: { ...instante, description: 'Momento de la lectura (sin caché: se lee en cada petición)' },
+        plantillas: { type: 'array', items: PlantillaWhatsappIris },
+        mensajeria: objeto({
+            declarada: {
+                ...booleano,
+                description: 'Iris declara mensajería para la empresa (contrato ≥ 0.15.0)',
+            },
+            entrega_auto: booleano,
+            canales: {
+                type: 'array',
+                items: objeto({ canal: canalIris, codigos: { type: 'array', items: texto } }),
+            },
+        }),
+        avisos: { type: 'array', items: AvisoWhatsappIris },
+    }),
+)

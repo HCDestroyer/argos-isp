@@ -343,6 +343,8 @@ export const PERMISOS = {
         'Configurar los canales de notificación (correo SMTP, bot de Telegram, interruptores); solo admin',
     'notificaciones.probar':
         'Enviar un mensaje de prueba por correo o Telegram con la configuración guardada',
+    'notificaciones.ver_plantillas_iris':
+        'Ver las plantillas de WhatsApp de Iris y qué avisos tienen plantilla aprobada (solo lectura)',
     'notificaciones.registrar_consentimiento':
         'Marcar o quitar «Acepta avisos por WhatsApp» de un cliente (el permiso de contacto vive en Iris)',
     'recordatorios.ver':
@@ -815,6 +817,7 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'ip.resolver',
             'bitacora.ver',
             'notificaciones.ver',
+            'notificaciones.ver_plantillas_iris',
             // recordatorios por plantilla (contratos/recordatorios.md §8; P-N15, recomendado)
             'recordatorios.ver',
             'recordatorios.asignar',
@@ -1078,6 +1081,12 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
     },
     lectura: {
         descripcion: 'Solo lectura',
-        permisos: [...lectura, 'contabilidad.ver_inicio', 'clientes.estado_cuenta', 'incidentes_red.leer'],
+        permisos: [
+            ...lectura,
+            'contabilidad.ver_inicio',
+            'clientes.estado_cuenta',
+            'incidentes_red.leer',
+            'notificaciones.ver_plantillas_iris',
+        ],
     },
 }
