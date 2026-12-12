@@ -674,3 +674,35 @@ Lo comprobé en `packages/contracts`: casi todo sale de las filas que los report
 3. **¿La cartera vencida y las cuentas por pagar pasan del azul a los naranjas?** Recomendación: sí: el naranja dice «más viejo, más urgente» sin confundirse con el rojo de los estados.
 4. **¿Partes de un total en barra en lugar de pastel?** Recomendación: sí, se leen y se comparan mejor, sobre todo en el teléfono.
 5. **¿Pedimos ahora a A3 el estado de resultados por mes y el IVA de compras?** Recomendación: sí; mientras tanto esas dos gráficas salen con lo que hay.
+
+## Plantillas de WhatsApp de Iris (pendiente de aprobación)
+
+Propuesta de A4 (12 dic 2026) para A52: una pantalla de **solo lectura** que dice qué avisos de Argos salen por WhatsApp con un texto aprobado por Meta y cuáles salen con el texto de Argos. Las plantillas se escriben y se aprueban solo en Iris (decisión 26). Datos: `GET /api/v1/integraciones/iris/plantillas-whatsapp` (PR #417, rama `agente/a6-plantillas-iris`, permiso `notificaciones.ver_plantillas_iris`: admin, soporte y lectura). Generador `generadores/plantillas_iris.py`, tableros `PlantillasIris` y `PlantillasIrisMovil` (página «Plantillas de WhatsApp de Iris: propuesta (12 dic)»), imágenes en `capturas/plantillas-iris/` (claro y oscuro, 1280 y 390).
+
+### Dónde vive
+
+**Ajustes › Comunicación e integraciones › «Plantillas de WhatsApp»** (`/configuracion/plantillas-whatsapp`), justo debajo de «Plantillas de avisos». Es la misma pregunta («qué texto recibe el cliente en cada aviso») para el canal que no se edita en Argos, y en «Canales de aviso › WhatsApp por Iris» no cabe una lista de 13 avisos con su vista previa. Enlaces: en «Canales de aviso › WhatsApp por Iris», «Ver plantillas de WhatsApp · 10 de 13 avisos» en lugar del aviso de hoy («las plantillas se ven y se cambian solo en Iris»), y lo mismo en Integraciones › Iris.
+
+### Qué se ve
+
+- **Arriba, cuatro números:** cuántos avisos salen por WhatsApp (de 13), cuántos con el texto de Argos, plantillas por revisar y quién elige el canal («Iris», con la entrega automática encendida).
+- **Por aviso** (de fábrica), agrupado en Cobro y corte, Instalación, y Débito automático y suscripciones: el nombre del aviso en lenguaje claro y cuándo sale, «Sale por WhatsApp · con plantilla aprobada por Meta» o «Sale con el texto de Argos · por correo y Telegram», la plantilla de Iris con su estado y los canales que Iris declara. Filtros Todos, Por WhatsApp, Con el texto de Argos y Por revisar.
+- **Al tocar un aviso**, panel lateral (en el teléfono, pantalla completa): qué pasa con ese aviso, la vista previa como burbuja de chat con los datos que llena Argos resaltados y explicados («monto: el monto a pagar»), y la plantilla (nombre, idioma, tipo, estado con su explicación y el código de Meta en gris debajo). Botón «Abrir en Iris».
+- **Todas las plantillas**: incluidas las que Iris usa en sus propias conversaciones (boletas, reconexión), dichas así.
+- **Estados de Meta en palabras**, nunca el código solo: Aprobada · Aprobada, con aviso de calidad (sigue saliendo) · En revisión de Meta · Rechazada por Meta · Pausada por Meta · Desactivada por Meta · En apelación · Sin cupo en Meta · Estado desconocido (no se usa). Ventana «¿Qué significa cada estado?».
+- **Con plantillas por revisar**: aviso ámbar arriba, «5 plantillas necesitan atención y 4 avisos salen hoy sin WhatsApp. Nadie se queda sin aviso», con «Abrir en Iris».
+- **Errores** (sin números ni lista, como pide la regla): Iris no está conectado (botón a la conexión con Iris), Iris no respondió a tiempo y error de Iris (con «Reintentar»), Iris necesita actualizarse, Iris no tiene permiso para esta empresa (con «Cambiar de empresa»). El código técnico va pequeño debajo. Cargando: la lista en gris con «Leyendo las plantillas de Iris…».
+- Se lee en cada visita (sin caché): «Leído de Iris hoy 10:42» y «Leer otra vez».
+
+### API que falta (marca «◆»)
+
+| Para | Dueño | Qué falta |
+| --- | --- | --- |
+| «Abrir en Iris» en la plantilla | A6 (con Iris) | La respuesta no trae a dónde llevar. Hace falta la dirección de la pantalla de plantillas en Iris (por ejemplo `url_iris` en la respuesta, o la ruta acordada en el contrato) para abrirla con el autologin. Mientras tanto el botón abre Iris en su inicio |
+
+### Preguntas para el PM
+
+1. **¿La ponemos en Ajustes, debajo de «Plantillas de avisos», como pantalla propia?** Recomendación: sí; la otra opción es una pestaña «WhatsApp» dentro de «Plantillas de avisos», pero mezclaría textos que se editan con otros que solo se ven.
+2. **Una plantilla «aprobada, con aviso de calidad» (Meta la vigila pero sigue saliendo), ¿la contamos como «por revisar»?** Recomendación: sí, en ámbar, porque si empeora Meta la pausa y es mejor corregirla antes.
+3. **¿Mostramos el código de Meta (APPROVED, REJECTED…) pequeño debajo del estado en español?** Recomendación: sí, en gris, igual que la bitácora (decisión 25): ayuda a hablar con quien administra Iris sin confundir al resto.
+4. **¿Pueden verla soporte y lectura, además del admin?** Recomendación: sí, como ya tiene el permiso de la API: es solo lectura y ayuda a soporte a explicarle al cliente por qué le llegó un correo y no un WhatsApp.
