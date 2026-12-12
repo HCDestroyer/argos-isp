@@ -10,7 +10,7 @@ Pedido del PM (9 dic 2026): todo lo que se trabaja en ArgosISP se anota aquí, c
 
 Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance = porcentaje del frente, no de la tarea.
 
-Última actualización: 2026-12-12 · Líder (A6 toma limpiar y demo en el servidor de pruebas).
+Última actualización: 2026-12-12 · Líder (A3 contabilidad y A6 plantillas de Iris en paralelo).
 
 ## Sesiones que trabajan en Argos
 
@@ -39,7 +39,9 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
 | Pruebas de API intermitentes en CI (estado que se filtra entre archivos: tokens Iris, outbox `iris.*`, SmartOLT traer) | Sesión `session_01C2YHUqp2KeTqhKWYAnnLBy` | #411 | Hecha: orden alfabético fijo y los tres filtrados arreglados; CI en verde (11 dic), suite completa en local 3137/3137 | 95 % | Integrar #411 |
-| Servidor de pruebas: `argosisp limpiar` (vacía la base y conserva empresa, usuarios y routers) y `argosisp demo` (operación de prueba sobre un router ya agregado) | A6 | — | Tomada (12 dic, pedido del PM) | 0 % | Comandos, pruebas, guía corta |
+| Servidor de pruebas: `argosisp limpiar` (vacía la base y conserva empresa, usuarios y routers) y `argosisp demo` (clientes de prueba sobre un router ya agregado, por escalones para medir cuántos aguanta el router) | A6 | — | Tomada (12 dic, pedido del PM) | 0 % | Comandos, pruebas, guía corta |
+| Contabilidad pendiente: inventario B1–B10 y lotes de backend que falten (B5, B6, B8, B10 por confirmar) | A3 | — | Tomada (12 dic) | 0 % | Inventario, lotes, pruebas |
+| Plantillas de WhatsApp de Iris (A52): lectura en el backend | A6 | — | Tomada (12 dic) | 0 % | Endpoint, permiso, pruebas; después pantalla (A4) con su diseño |
 
 ## En lista (sin dueño todavía)
 
@@ -48,8 +50,6 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Respaldo bajo demanda desde el panel (E1–E4) | `contratos/respaldos-y-migracion.md`, después de R |
 | Exportación portable (X) | Después de E |
 | Filas nuevas del catálogo de eventos en CLAUDE.md | `equipo.accion_realizada` (reaprovisionar, desaprovisionar), `servicio.equipos_cliente_cambiado`, `equipos.config_cambiada` (limites_senal), `punto_acceso.movido`, `servicio.ip_publica_pendiente`; lo hace el líder |
-| Plantillas de WhatsApp de Iris en el panel (A52) | Pendiente de antes |
-| Lo que quede de contabilidad (bloques B y auditorías AU) | `contratos/plan-contabilidad.md` |
 
 ## Bloqueado (externo)
 
