@@ -3,6 +3,8 @@ import db from '@adonisjs/lucid/services/db'
 import CrearRouter from '#network/actions/crear_router'
 import CrearRedIpv4 from '#network/actions/crear_red_ipv4'
 import CrearCliente from '#core/actions/crear_cliente'
+import CrearEmpresa from '#core/actions/crear_empresa'
+import { nitConVerificador } from '#operacion/demo/datos_gt'
 import CrearPlantilla from '#billing/actions/crear_plantilla'
 import { PLANTILLAS } from '#operacion/demo/plan'
 import { BaseConDatos, EntornoProduccion } from '#operacion/demo/operacion'
@@ -18,13 +20,35 @@ import {
     type OpcionesDemoRouter,
 } from '#operacion/demo/router'
 import { afirmarLibro } from '#tests/contabilidad/verificar_libro'
-import { contextoPrueba, unico } from '#tests/ayudas'
+import { contextoPrueba, soloEmpresaPrincipal, unico } from '#tests/ayudas'
 
 /**
  * `demo:operacion --router` (`argosisp demo`): clientes y servicios de prueba sobre un router ya
  * agregado, por las acciones, con escalones (`--agregar`) y sus guardas. La base es compartida con
  * otras suites: las corridas van con `ignorarOtrosDatos` salvo la prueba de esa guarda.
  */
+
+/**
+ * Empresa propia de la suite: el libro de la empresa 1 trae los datos de todas las pruebas anteriores
+ * (en la suite completa), así que `afirmarLibro` revisa solo lo que crea la demo, con todos sus
+ * invariantes. Al terminar queda inactiva, como en las demás pruebas de multiempresa.
+ */
+let empresaId: number | undefined
+async function empresaDePrueba(): Promise<number> {
+    if (empresaId === undefined) {
+        const nombre = unico('Demo router')
+        const creada = await new CrearEmpresa().execute(
+            {
+                nit: nitConVerificador(5_000_000 + Math.floor(Math.random() * 3_000_000)),
+                razon_social: `${nombre}, S.A.`,
+                nombre_comercial: nombre,
+            },
+            contextoPrueba(),
+        )
+        empresaId = Number(creada.id)
+    }
+    return empresaId
+}
 
 async function routerDePrueba(conRed = true) {
     const nombre = unico('Router demo')
@@ -41,6 +65,7 @@ async function routerDePrueba(conRed = true) {
             radius_secret: 'secreto-radius-de-prueba',
             modo_seguridad: 'radius',
             tipo_conexion: 'pppoe',
+            empresa_sugerida_id: await empresaDePrueba(),
         },
         ctx,
     )
@@ -91,7 +116,9 @@ function opciones(router: string, extra: Partial<OpcionesDemoRouter> = {}): Opci
     }
 }
 
-test.group('operacion · demo sobre un router (argosisp demo)', () => {
+test.group('operacion · demo sobre un router (argosisp demo)', (group) => {
+    group.teardown(() => soloEmpresaPrincipal())
+
     test('carga clientes demo en el router, los suma por escalones y se niega sin --agregar', async ({
         assert,
     }) => {
@@ -102,6 +129,8 @@ test.group('operacion · demo sobre un router (argosisp demo)', () => {
         const r = await cargarDemoEnRouter(opciones(router.nombre))
 
         assert.equal(r.router.id, router.id)
+        // la empresa sugerida del router (activa)
+        assert.equal(r.empresa_id, await empresaDePrueba())
         assert.deepEqual(r.errores, { total: 0, por_accion: {}, ejemplos: [] })
         assert.equal(r.creados.clientes, 20)
         assert.equal(r.creados.servicios, 20)
@@ -166,6 +195,8 @@ test.group('operacion · demo sobre un router (argosisp demo)', () => {
         assert.equal(r2.total_en_router, 23)
         // los planes ya implementados se reutilizan
         assert.deepEqual(r2.planes, ['Demo 10 Mb', 'Demo 25 Mb'])
+        // el libro de la empresa sigue cuadrado con el escalón sumado
+        await afirmarLibro(assert, r2.empresa_id)
     }).timeout(300_000)
 
     test('se niega si la base tiene clientes que no son de la demo', async ({ assert }) => {
