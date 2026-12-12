@@ -14,26 +14,29 @@ Origen: [`infra/produccion/argosisp`](../../infra/produccion/argosisp).
 
 ## Resumen
 
-| Comando                                                         | Para qué                                                       |
-| --------------------------------------------------------------- | -------------------------------------------------------------- |
-| `argosisp estado`                                               | Ver cómo está todo                                             |
-| `argosisp version`                                              | Versión instalada                                              |
-| `argosisp actualizar [--version X.Y.Z] [--si] [--auto]`         | Pasar a una versión nueva, con respaldo y reversión automática |
-| `argosisp revertir [--si]`                                      | Volver a la versión anterior a la última actualización         |
-| `argosisp respaldar`                                            | Hacer un respaldo ahora                                        |
-| `argosisp levantar`                                             | Levantar todo después de editar el `.env`                      |
-| `argosisp reparar-red [--si]`                                   | Rehacer la red de Docker cuando quedó rota                     |
-| `argosisp auto activar\|desactivar\|estado`                     | Parches automáticos                                            |
-| `argosisp radius-clientes`                                      | Regenerar los clientes de FreeRADIUS desde los routers         |
-| `argosisp admin-clave <correo> [--stdin]`                       | Clave nueva para un usuario del panel                          |
-| `argosisp nodo-portal crear <nombre>\|listar\|revocar <nombre>` | Nodos portal remotos                                           |
-| `argosisp desinstalar [--borrar-datos] [--si]`                  | Quitar ArgosIsp del servidor                                   |
-| `argosisp logs [servicio...]`                                   | Registros en vivo                                              |
-| `argosisp compose <args...>`                                    | `docker compose` del proyecto con la versión instalada         |
+| Comando                                                          | Para qué                                                              |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `argosisp estado`                                                | Ver cómo está todo                                                    |
+| `argosisp version`                                               | Versión instalada                                                     |
+| `argosisp actualizar [--version X.Y.Z] [--si] [--auto]`          | Pasar a una versión nueva, con respaldo y reversión automática        |
+| `argosisp revertir [--si]`                                       | Volver a la versión anterior a la última actualización                |
+| `argosisp respaldar`                                             | Hacer un respaldo ahora                                               |
+| `argosisp restaurar [archivo] [--si]`                            | Volver a un respaldo (asistente)                                      |
+| `argosisp limpiar [--si]`                                        | Servidor de pruebas: vaciar la operación y conservar la configuración |
+| `argosisp demo [--router X] [--clientes N] [--agregar N] [--si]` | Servidor de pruebas: clientes de prueba en un router ya agregado      |
+| `argosisp levantar`                                              | Levantar todo después de editar el `.env`                             |
+| `argosisp reparar-red [--si]`                                    | Rehacer la red de Docker cuando quedó rota                            |
+| `argosisp auto activar\|desactivar\|estado`                      | Parches automáticos                                                   |
+| `argosisp radius-clientes`                                       | Regenerar los clientes de FreeRADIUS desde los routers                |
+| `argosisp admin-clave <correo> [--stdin]`                        | Clave nueva para un usuario del panel                                 |
+| `argosisp nodo-portal crear <nombre>\|listar\|revocar <nombre>`  | Nodos portal remotos                                                  |
+| `argosisp desinstalar [--borrar-datos] [--si]`                   | Quitar ArgosIsp del servidor                                          |
+| `argosisp logs [servicio...]`                                    | Registros en vivo                                                     |
+| `argosisp compose <args...>`                                     | `docker compose` del proyecto con la versión instalada                |
 
 `--si` responde que sí a todas las confirmaciones (incluido un cambio mayor de versión). Úsalo solo en scripts que ya probaste.
 
-En un **nodo portal** (`instalar.sh --rol portal`) solo tienen sentido `estado`, `version`, `actualizar`, `revertir`, `levantar`, `logs`, `compose` y `desinstalar`; los que tocan la base (`respaldar`, `radius-clientes`, `admin-clave`, `nodo-portal`) responden «esto no aplica en un nodo portal: se hace en el servidor principal».
+En un **nodo portal** (`instalar.sh --rol portal`) solo tienen sentido `estado`, `version`, `actualizar`, `revertir`, `levantar`, `logs`, `compose` y `desinstalar`; los que tocan la base (`respaldar`, `restaurar`, `limpiar`, `demo`, `radius-clientes`, `admin-clave`, `nodo-portal`) responden «esto no aplica en un nodo portal: se hace en el servidor principal».
 
 ## Cada comando
 
@@ -77,6 +80,51 @@ sudo argosisp respaldar
 ```
 
 Hace ahora el mismo respaldo que el diario (base y comprobantes, con cifrado y copia remota si están configurados). Ver [Respaldos](./respaldos.md).
+
+### `restaurar`
+
+```sh
+sudo argosisp restaurar                                   # elige de la lista, el más nuevo primero
+sudo argosisp restaurar argosisp-20261212T150000Z.dump    # ese respaldo
+```
+
+Comprueba el respaldo y la clave, respalda antes la base actual, restaura, migra, revisa que el libro cuadre y solo entonces abre el sistema. Pide escribir `restaurar`. Detalle: [Restaurar un respaldo](./restaurar-backup.md).
+
+### `limpiar`
+
+```sh
+sudo argosisp limpiar
+```
+
+**Solo para un servidor de pruebas** ([Servidor de pruebas](./servidor-de-pruebas.md)). Deja la base sin operación, como recién instalada pero sin perder lo configurado:
+
+- **Se borra:** clientes, servicios, facturas, pagos, cajas y turnos, libro contable, auditoría, sesiones, inventario en existencia e historiales.
+- **Se conserva:** empresas y su configuración fiscal (FEL incluida), usuarios, roles y tokens, routers con sus redes, secretos RADIUS y conexión WireGuard (el router sigue conectado sin script nuevo), planes, plantillas, bancos, cuentas bancarias y plan de cuentas. El `.env`, `APP_KEY`, `AAA_PPP_KEY` y los volúmenes no cambian.
+
+Cómo lo hace: un respaldo (el mismo de `argosisp respaldar`; dice dónde quedó), pide escribir `LIMPIAR`, detiene la aplicación, arma aparte una base nueva con solo la configuración (la de ahora no se toca), la pone en su lugar, corre migraciones, vacía Redis (colas y cachés de la operación borrada), deja en la auditoría la fila `sistema.base_limpiada` (actor sistema, canal consola, qué se conservó y el respaldo de antes), levanta todo y rehace la caché de RADIUS y los clientes de FreeRADIUS. Qué tabla se conserva y cuál se vacía: [`infra/backups/limpiar-tablas.txt`](../../infra/backups/limpiar-tablas.txt).
+
+- Se niega si la base tiene DTE de FEL certificados en **producción** (documentos fiscales reales) y en un nodo portal.
+- Si algo falla después de poner la base nueva, vuelve sola a la de antes. Si ni eso pudiera, el mensaje trae el comando exacto: `sudo argosisp restaurar <respaldo> --si`.
+- Para volver a lo de antes en cualquier momento: `sudo argosisp restaurar <el respaldo que dijo limpiar>`.
+- Los archivos de los comprobantes de depósito quedan en su volumen (sin pago que los use); vuelven a servir si restauras.
+
+### `demo`
+
+```sh
+sudo argosisp demo                           # 50 clientes y 3 meses en el único router
+sudo argosisp demo --router "Torre Norte"    # en ese router (id o nombre)
+sudo argosisp demo --clientes 300 --meses 2
+sudo argosisp demo --agregar 500             # suma 500 más a la demo que ya hay
+```
+
+**Solo para un servidor de pruebas.** Carga clientes de prueba, cada uno con un servicio en un router **ya agregado** en el panel, y unos meses de facturas y pagos, todo por las acciones del sistema (quedan en la auditoría y emiten sus eventos). Sin `--router`, si hay un solo router usa ese y si hay varios pregunta cuál.
+
+- Usuarios PPPoE `demo-0001`, `demo-0002`… con contraseña al azar; clientes sin correo ni teléfono (nadie recibe avisos). De cada 20, 14 quedan al día, 3 deben un mes y 3 deben dos (cortados).
+- Usa los planes que el router ya tiene implementados; si no tiene ninguno, crea e implementa «Demo 10 Mb» y «Demo 25 Mb». No cambia el modo, el control de velocidad ni el RADIUS del router.
+- El router necesita su red IPv4 de clientes en el panel; sin ella se niega antes de crear nada.
+- Solo en una base sin operación real: se niega si hay clientes que no son de la demo (`argosisp limpiar` primero). Si ya hay clientes de la demo, se niega salvo con `--agregar N`, que suma N más y sigue la numeración (escalones para medir el router: [Probar cuántos clientes aguanta tu router](./servidor-de-pruebas.md#probar-cuantos-clientes-aguanta-tu-router)).
+- Se niega si la empresa factura con FEL en producción.
+- Al terminar imprime clientes, servicios, facturas, pagos, estados, el **total de servicios de la demo en el router** y cuánto tardó. Sale con 2 si alguna acción falló (y las muestra).
 
 ### `levantar`
 
