@@ -10,7 +10,7 @@ Pedido del PM (9 dic 2026): todo lo que se trabaja en ArgosISP se anota aquí, c
 
 Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance = porcentaje del frente, no de la tarea.
 
-Última actualización: 2026-12-12 · Líder (A3 contabilidad y A6 plantillas de Iris en paralelo).
+Última actualización: 2026-12-12 · Líder (#411 integrada: pruebas intermitentes).
 
 ## Sesiones que trabajan en Argos
 
