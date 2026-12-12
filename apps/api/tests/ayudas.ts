@@ -3,6 +3,7 @@ import db from '@adonisjs/lucid/services/db'
 import Usuario from '#core/models/usuario'
 import type { ApiResponse } from '@japa/api-client'
 import type { ContextoAccion } from '#shared/contexto'
+import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * Utilidades de prueba. Los datos llevan sufijos únicos porque ledger y audit no se truncan.
@@ -90,4 +91,24 @@ export async function restablecerEmpresaPrincipal() {
  */
 export async function soloEmpresaPrincipal() {
     await db.from('core.empresas').whereNot('id', 1).where('activa', true).update({ activa: false })
+}
+
+/**
+ * Quita un permiso de la lista `alcances.permisos` de los tokens de API de un usuario (una instalación
+ * de antes del contrato que lo sumó). Solo toca los tokens que tienen esa lista: uno sin ella
+ * (`alcances: {}`, hereda el rol) es válido y otra prueba puede haberlo dejado; con `jsonb_set` sobre la
+ * lista ausente, `alcances` quedaba en null y la prueba fallaba según el orden de los archivos.
+ */
+export async function quitarPermisoDeTokens(
+    usuarioId: number,
+    permiso: string,
+    opciones: { soloVigentes?: boolean; cliente?: QueryClientContract } = {},
+): Promise<void> {
+    await (opciones.cliente ?? db).rawQuery(
+        `UPDATE core.tokens_api
+            SET alcances = jsonb_set(alcances, '{permisos}', (alcances -> 'permisos') - ?::text)
+          WHERE usuario_id = ? AND alcances -> 'permisos' IS NOT NULL
+            ${opciones.soloVigentes ? 'AND revocado_en IS NULL' : ''}`,
+        [permiso, usuarioId],
+    )
 }
