@@ -10,7 +10,7 @@ Pedido del PM (9 dic 2026): todo lo que se trabaja en ArgosISP se anota aquí, c
 
 Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance = porcentaje del frente, no de la tarea.
 
-Última actualización: 2026-12-11 · Líder (versión 1.37.0 publicada).
+Última actualización: 2026-12-12 · Líder (limpieza de En curso).
 
 ## Sesiones que trabajan en Argos
 
@@ -38,8 +38,6 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
-| Importar desde «Otro sistema (Excel/CSV)»: diseño | A4 | #406 | Aprobado por el PM (10 dic) con las 5 respuestas recomendadas; CI corriendo | 100 % | Integrar #406 |
-| Paquete de instalación de 1.35.0 | Líder | #407 | Paquete publicado; #407 integrada (43f2b1b5) | 100 % | — |
 | Pruebas de API intermitentes en CI (estado que se filtra entre archivos: tokens Iris, outbox `iris.*`, SmartOLT traer) | Sesión `session_01C2YHUqp2KeTqhKWYAnnLBy` | #411 | Hecha: orden alfabético fijo y los tres filtrados arreglados; CI en verde (11 dic), suite completa en local 3137/3137 | 95 % | Integrar #411 |
 
 ## En lista (sin dueño todavía)
