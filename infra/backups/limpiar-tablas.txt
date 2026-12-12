@@ -45,7 +45,6 @@ conservar core.plantillas_documentos
 conservar core.portal_corte
 conservar core.portal_contrasenas_defecto
 conservar core.promociones_velocidad
-conservar core.promociones_velocidad_tramos
 filtrar core.ids_externos entidad_tipo IN ('cliente', 'servicio')
 vaciar core.*
 
