@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { cifrar, descifrar } from '#shared/cifrado'
-import { contextoPrueba, estado, unico, usuarioConRoles } from '#tests/ayudas'
+import { contextoPrueba, estado, unico, usuarioConRoles, quitarPermisoDeTokens } from '#tests/ayudas'
 import { crearClienteFila, crearServicioFila } from '#tests/core/fabricas'
 import GenerarTokenIris from '#core/actions/generar_token_iris'
 import { ROL_IRIS, usuarioIris } from '#core/integraciones_iris'
@@ -56,7 +56,7 @@ async function tokenIrisConClave() {
     await db.rawQuery(
         `UPDATE core.tokens_api
             SET alcances = jsonb_set(alcances, '{permisos}', (alcances -> 'permisos') || '["equipos_cliente.ver_clave"]'::jsonb)
-          WHERE usuario_id = ? AND revocado_en IS NULL`,
+          WHERE usuario_id = ? AND revocado_en IS NULL AND alcances -> 'permisos' IS NOT NULL`,
         [id],
     )
     return token
@@ -491,12 +491,10 @@ test.group('Equipos del cliente y sus claves (§10.15)', (group) => {
         const trx = await db.transaction()
         try {
             // un token y un rol de antes de la 0.16.0
-            await trx.rawQuery(
-                `UPDATE core.tokens_api
-                    SET alcances = jsonb_set(alcances, '{permisos}', (alcances -> 'permisos') - 'equipos_cliente.fijar_clave')
-                  WHERE usuario_id = ? AND revocado_en IS NULL`,
-                [id],
-            )
+            await quitarPermisoDeTokens(id, 'equipos_cliente.fijar_clave', {
+                soloVigentes: true,
+                cliente: trx,
+            })
             const rol = await trx.from('core.roles').where('nombre', ROL_IRIS).firstOrFail()
             await trx.rawQuery(
                 `DELETE FROM core.roles_permisos
