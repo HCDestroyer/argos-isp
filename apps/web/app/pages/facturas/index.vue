@@ -356,7 +356,7 @@ onMounted(async () => {
     >
         <template #acciones>
             <CorteAhoraBoton
-                v-if="puede('facturas.generar')"
+                v-if="puede('servicios.corte')"
                 class="boton-flotante"
                 @hecho="lista.recargar()"
             />

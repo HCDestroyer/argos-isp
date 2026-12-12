@@ -6,7 +6,7 @@ import * as z from 'zod'
 /**
  * Conciliación de la pasarela en línea (A3): cada corrida compara los cobros de un día (Guatemala)
  * con lo que reporta el proveedor y deja sus diferencias (pago sin registrar, monto distinto,
- * anulado…). Leer pide `pagos.ver`; «Conciliar un día», `facturas.generar` (lo mismo que corre el
+ * anulado…). Leer pide `pagos.ver`; «Conciliar un día», `pasarela.conciliar` (lo mismo que corre el
  * cron cada madrugada). Las diferencias se resuelven en Pagos o con el proveedor.
  */
 definePageMeta({ permiso: 'pagos.ver' })
@@ -78,7 +78,7 @@ async function conciliar(evento: FormSubmitEvent<z.output<typeof esquema>>) {
     >
         <template #accion-principal>
             <UButton
-                v-if="puede('facturas.generar')"
+                v-if="puede('pasarela.conciliar')"
                 label="Conciliar un día"
                 icon="i-lucide-play"
                 size="lg"

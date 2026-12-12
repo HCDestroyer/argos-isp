@@ -7,7 +7,7 @@ import Decimal from 'decimal.js'
  * Ficha de una compra (A3, fase 5): documento y proveedor, bases, IVA (con o sin crédito fiscal),
  * retenciones con su constancia, neto y saldo; sus líneas (activo dado de alta o diferimiento), el egreso
  * que la pagó o del que salió, y la NCRE que corrige. Acciones: anular (`compras.anular`, reverso con
- * fecha de hoy), registrar la constancia (`compras.registrar`) y diferir una línea (`libro.registrar_asiento`).
+ * fecha de hoy), registrar la constancia (`compras.registrar`) y diferir una línea (`libro.registrar_diferimiento`).
  */
 definePageMeta({ permiso: 'compras.ver' })
 
@@ -109,7 +109,7 @@ onMounted(cargar)
         <template #acciones>
             <div class="flex flex-wrap gap-2">
                 <UButton
-                    v-if="compra && puede('libro.registrar_asiento') && compra.estado === 'vigente' && lineasDiferibles.length"
+                    v-if="compra && puede('libro.registrar_diferimiento') && compra.estado === 'vigente' && lineasDiferibles.length"
                     label="Diferir línea"
                     :aria-label="'Diferir línea'"
                     :ui="{ label: 'hidden sm:inline' }"
@@ -415,7 +415,7 @@ onMounted(cargar)
             @hecho="alConstancia"
         />
         <DiferirLineaModal
-            v-if="compra"
+            v-if="compra && puede('libro.registrar_diferimiento')"
             v-model:open="difiriendo"
             :compra="compra"
             :lineas="lineasDiferibles"

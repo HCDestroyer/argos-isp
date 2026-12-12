@@ -4,7 +4,7 @@ import type { FormSubmitEvent, SelectItem } from '@nuxt/ui'
 import type * as z from 'zod'
 
 /**
- * Diferir una línea ya registrada de una compra (`POST /diferimientos`, `libro.registrar_asiento`): pasa
+ * Diferir una línea ya registrada de una compra (`POST /diferimientos`, `libro.registrar_diferimiento`): pasa
  * de su gasto a 1.1.13 y se amortiza en N meses desde el mes elegido. Lo abre la ficha de la compra, que
  * comprueba el permiso.
  */

@@ -133,17 +133,24 @@ describe('bloqueos del libro', () => {
     })
 
     it('sin los permisos de bloqueo solo se lee: ni bloquear, ni duro, ni excepciones, ni correr procesos', async () => {
-        useUsuarioActual().value = { ...meAdmin, permisos: meAdmin.permisos.filter(p => !['libro.bloquear', 'libro.bloquear_duro', 'libro.desbloquear', 'libro.excepcion_bloqueo', 'facturas.generar'].includes(p)) }
+        useUsuarioActual().value = { ...meAdmin, permisos: meAdmin.permisos.filter(p => !['libro.bloquear', 'libro.bloquear_duro', 'libro.desbloquear', 'libro.excepcion_bloqueo', 'facturas.generar', 'facturas.vencer_pendientes'].includes(p)) }
         const vista = await mountSuspended(PaginaBloqueos, { route: '/libro/bloqueos' })
         await esperar(() => expect(vista.find('[data-tipo="global"] [data-prueba="bloqueo-vigente"]').text()).toBe('Hasta 31/08/2026'))
         for (const boton of ['abrir-bloquear', 'abrir-desbloquear', 'abrir-duro', 'abrir-excepcion', 'revocar-excepcion']) {
             expect(vista.find(`[data-prueba="${boton}"]`).exists(), boton).toBe(false)
         }
-        // La última corrida se lee con `facturas.ver`; correrla pide `facturas.generar`.
+        // La última corrida se lee con `facturas.ver`; correr la facturación pide `facturas.generar` y el
+        // vencimiento `facturas.vencer_pendientes` (B8).
         await esperar(() => expect(vista.find('[data-proceso="facturar"] [data-prueba="proceso-bloqueados"]').exists()).toBe(true))
         expect(vista.find('[data-prueba="correr-facturar"]').exists()).toBe(false)
         expect(vista.find('[data-prueba="correr-vencer"]').exists()).toBe(false)
         vista.unmount()
+
+        useUsuarioActual().value = { ...meAdmin, permisos: meAdmin.permisos.filter(p => p !== 'facturas.generar') }
+        const soloVencer = await mountSuspended(PaginaBloqueos, { route: '/libro/bloqueos' })
+        await esperar(() => expect(soloVencer.find('[data-prueba="correr-vencer"]').exists()).toBe(true))
+        expect(soloVencer.find('[data-prueba="correr-facturar"]').exists()).toBe(false)
+        soloVencer.unmount()
 
         useUsuarioActual().value = { ...meAdmin, permisos: meAdmin.permisos.filter(p => p !== 'facturas.ver' && p !== 'facturas.generar') }
         const sinFacturas = await mountSuspended(PaginaBloqueos, { route: '/libro/bloqueos' })

@@ -2,7 +2,7 @@
 import type { Problem } from '@argosisp/contracts'
 import type { TableColumn } from '@nuxt/ui'
 
-/** Reglas de conciliación (A3, fase 4 §10.3): lista, alta y edición con `version` (`bancos.conciliar`). */
+/** Reglas de conciliación (A3, fase 4 §10.3): lista, alta y edición con `version` (`bancos.crear_regla` y `bancos.editar_regla`). */
 definePageMeta({ permiso: 'bancos.ver' })
 
 useHead({ title: 'Reglas de conciliación · ArgosIsp' })
@@ -61,7 +61,7 @@ onMounted(cargar)
     >
         <template #accion-principal>
             <UButton
-                v-if="puede('bancos.conciliar')"
+                v-if="puede('bancos.crear_regla')"
                 label="Nueva regla"
                 icon="i-lucide-plus"
                 size="lg"
@@ -141,7 +141,7 @@ onMounted(cargar)
                 <template #acciones-cell="{ row }">
                     <div class="flex items-center justify-end gap-0.5">
                         <UButton
-                            v-if="puede('bancos.conciliar')"
+                            v-if="puede('bancos.editar_regla')"
                             :icon="ICONOS.editar"
                             color="neutral"
                             variant="ghost"
@@ -164,7 +164,7 @@ onMounted(cargar)
         </div>
 
         <ReglaConciliacionModal
-            v-if="puede('bancos.conciliar')"
+            v-if="puede('bancos.crear_regla') || puede('bancos.editar_regla')"
             v-model:open="modalAbierto"
             :regla="editada"
             @hecho="alGuardar"
