@@ -111,6 +111,20 @@ function montar(sim: Simulado, c: Cuenta) {
         })
 }
 
+/**
+ * Número de VLAN (3000–3998) que ninguna VLAN de Argos usa. La base no se vacía entre pruebas y otros
+ * archivos dejan VLAN al azar (`equipos_smartolt_instancias` usa 100–3999): si la «nueva» de SmartOLT
+ * coincidía con una, la lectura la recomendaba ligar en vez de crear y la prueba 8 fallaba según el
+ * orden de los archivos.
+ */
+async function vlanLibre(): Promise<number> {
+    const filas = await db.from('network.vlans').whereBetween('vlan_id', [3000, 3998]).select('vlan_id')
+    const usadas = new Set(filas.map((v) => Number(v.vlan_id)))
+    const libres = Array.from({ length: 999 }, (_, i) => 3000 + i).filter((n) => !usadas.has(n))
+    if (libres.length === 0) throw new Error('no queda una VLAN libre entre 3000 y 3998')
+    return libres[Math.floor(Math.random() * libres.length)]!
+}
+
 /** Una cuenta con 2 OLT: «Norte» ya en Argos (con su puerto 0/1/1) y «Sur» nueva y vencida. */
 async function escenario(sim: Simulado) {
     const norte = unico('Norte')
@@ -156,7 +170,7 @@ async function escenario(sim: Simulado) {
         },
         vlans: {
             '1': [
-                { id: '1830', vlan: 3000 + Math.floor(Math.random() * 999), scope: 'internet' },
+                { id: '1830', vlan: await vlanLibre(), scope: 'internet' },
                 { id: '1832', vlan: 900, scope: 'iptv', description: 'IPTV' },
             ],
             '2': [],
