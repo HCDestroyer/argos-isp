@@ -10,7 +10,7 @@ Pedido del PM (9 dic 2026): todo lo que se trabaja en ArgosISP se anota aquí, c
 
 Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance = porcentaje del frente, no de la tarea.
 
-Última actualización: 2026-12-12 · Líder (limpieza de En curso).
+Última actualización: 2026-12-12 · Líder (FEL confirmado por el PM: ya certifica con INFILE).
 
 ## Sesiones que trabajan en Argos
 
@@ -55,7 +55,6 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Qué hace falta |
 | --- | --- |
-| Primera factura FEL real | Sandbox de INFILE (lo tramita el PM) |
 | Pruebas en MikroTik físico y de carga | Hardware real |
 | Importación en real | Datos de la base de producción de origen |
 
