@@ -131,6 +131,13 @@ export const INMUTABLES: Record<string, string> = {
     'billing.facturas_no_fiscales':
         'factura fuera de la SAT: cobrada solo en cajas sin factura o cargo no facturable (B11)',
     'billing.facturas_no_fiscales_anulaciones': 'la factura vuelve a ser aviso al anular el pago (B11)',
+    // B5 (plan de contabilidad §5.6 punto 5): anular depósito y devolver saldo a favor
+    'ledger.depositos_anulaciones':
+        'anulación de un depósito que el banco aún no muestra; el efectivo vuelve (B5)',
+    'billing.devoluciones_saldo': 'devolución del saldo a favor por transferencia o cheque (B5)',
+    'billing.devoluciones_saldo_fuentes':
+        'qué pago, saldo inicial o nota de crédito paga cada devolución (B5)',
+    'billing.devoluciones_saldo_anulaciones': 'anulación de una devolución de saldo a favor (B5)',
     // servicios adicionales (`contratos/adicionales.md`, A1)
     'core.servicios_adicionales_bloqueos':
         'historial de bloqueos de adicionales por la suspensión del servicio',
