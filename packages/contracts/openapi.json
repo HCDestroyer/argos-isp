@@ -803,7 +803,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso activos.registrar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso activos.depreciar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -823,7 +823,7 @@
             }
           }
         },
-        "x-permiso": "activos.registrar",
+        "x-permiso": "activos.depreciar",
         "x-implementado": true
       }
     },
@@ -6415,7 +6415,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso bancos.conciliar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso bancos.anular_conciliacion; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6455,7 +6455,7 @@
             }
           }
         },
-        "x-permiso": "bancos.conciliar",
+        "x-permiso": "bancos.anular_conciliacion",
         "x-implementado": true
       }
     },
@@ -6825,6 +6825,19 @@
               "enum": [
                 "en_transito",
                 "acreditado"
+              ]
+            }
+          },
+          {
+            "name": "anulados",
+            "in": "query",
+            "required": false,
+            "description": "B5: sin el filtro solo los vigentes; incluir = también los anulados (anulado = true); solo = únicamente los anulados",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "incluir",
+                "solo"
               ]
             }
           },
@@ -10031,7 +10044,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso bancos.conciliar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso bancos.crear_regla; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10061,7 +10074,7 @@
             }
           }
         },
-        "x-permiso": "bancos.conciliar",
+        "x-permiso": "bancos.crear_regla",
         "x-implementado": true
       }
     },
@@ -10219,7 +10232,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso bancos.conciliar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso bancos.editar_regla; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10259,7 +10272,7 @@
             }
           }
         },
-        "x-permiso": "bancos.conciliar",
+        "x-permiso": "bancos.editar_regla",
         "x-implementado": true
       }
     },
@@ -17462,6 +17475,178 @@
           }
         },
         "x-permiso": "clientes.desvincular_telegram",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/clientes/{id}/devolver-saldo": {
+      "post": {
+        "operationId": "clientesDevolverSaldo",
+        "summary": "Devolver al cliente su saldo a favor por transferencia o cheque (Anticipos / Banco)",
+        "description": "B5: sale de los remanentes de sus pagos con excedente, saldos iniciales a favor y notas de crédito (en ese orden, el más antiguo primero), que quedan en fuentes[]: no se vuelven a aplicar ni se anulan sin anular antes la devolución (409 con_devolucion). 422 devolucion_excede_saldo si pasa del saldo a favor en la empresa; 422 saldo_sin_documento si parte del saldo no sale de ningún documento; 409 devolucion_duplicada si la referencia ya se usó en esa cuenta y método. Emite pago.saldo_devuelto.",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "empresa_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Empresa del saldo a favor (por defecto la activa); el saldo es por empresa"
+                  },
+                  "monto": {
+                    "type": "string",
+                    "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+                    "description": "Monto con hasta 2 decimales, como string",
+                    "examples": [
+                      "150.00"
+                    ]
+                  },
+                  "metodo": {
+                    "type": "string",
+                    "enum": [
+                      "transferencia",
+                      "cheque"
+                    ]
+                  },
+                  "cuenta_bancaria_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Cuenta bancaria propia de la empresa de la que sale"
+                  },
+                  "referencia": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Número de transferencia o de cheque; único por cuenta y método entre las vigentes"
+                  },
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  },
+                  "fecha": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                    "format": "date",
+                    "description": "Fecha contable (hoy por defecto; no futura)"
+                  }
+                },
+                "required": [
+                  "monto",
+                  "metodo",
+                  "cuenta_bancaria_id",
+                  "referencia",
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Devolución registrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevolucionSaldo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.devolver_saldo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.devolver_saldo",
         "x-implementado": true
       }
     },
@@ -27676,6 +27861,131 @@
         "x-implementado": true
       }
     },
+    "/api/v1/depositos/{id}/anular": {
+      "post": {
+        "operationId": "depositosAnular",
+        "summary": "Anular un depósito que el banco aún no muestra (el efectivo vuelve a la custodia o al turno)",
+        "description": "B5 (corrige E3): revierte 1.1.11 / 1.1.15 (o / Caja del turno) con fecha de hoy y deja el depósito anulado (anulado = true): deja de estar en camino, vuelve a la custodia de quien lo hizo (o al esperado de su turno abierto) y su boleta queda libre. 409 deposito_anulado; 409 deposito_acreditado si ya se concilió (anula antes la conciliación); 409 deposito_en_aprobacion si una diferencia por aprobar lo usa; 409 turno_cerrado si salió de un turno ya cerrado (asiento de ajuste). Emite caja.deposito_anulado.",
+        "tags": [
+          "cajas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Depósito anulado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deposito"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso cajas.anular_deposito; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "cajas.anular_deposito",
+        "x-implementado": true
+      }
+    },
     "/api/v1/depositos/{id}/archivo": {
       "get": {
         "operationId": "depositosArchivo",
@@ -27737,6 +28047,338 @@
             }
           }
         },
+        "x-implementado": true
+      }
+    },
+    "/api/v1/devoluciones-saldo": {
+      "get": {
+        "operationId": "devolucionesSaldoListar",
+        "summary": "Devoluciones de saldo a favor (la más reciente primero)",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "empresas",
+            "in": "query",
+            "required": false,
+            "description": "todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "cliente_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "vigente",
+                "anulada"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de devoluciones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DevolucionSaldo"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/devoluciones-saldo/{id}": {
+      "get": {
+        "operationId": "devolucionesSaldoVer",
+        "summary": "Una devolución de saldo a favor con sus fuentes",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Devolución",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevolucionSaldo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/devoluciones-saldo/{id}/anular": {
+      "post": {
+        "operationId": "devolucionesSaldoAnular",
+        "summary": "Anular una devolución de saldo a favor (asiento de reverso)",
+        "description": "B5: revierte Anticipos / Banco con fecha de hoy; el saldo vuelve al cliente y se aplica a sus facturas pendientes (re-evalúa sus servicios). 409 devolucion_anulada si ya lo estaba; 409 devolucion_conciliada si su movimiento del banco ya está conciliado (anula antes la conciliación). Emite pago.devolucion_anulada.",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Devolución anulada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevolucionSaldo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.anular_devolucion; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.anular_devolucion",
         "x-implementado": true
       }
     },
@@ -27992,7 +28634,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso libro.registrar_asiento; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso libro.registrar_diferimiento; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28022,7 +28664,7 @@
             }
           }
         },
-        "x-permiso": "libro.registrar_asiento",
+        "x-permiso": "libro.registrar_diferimiento",
         "x-implementado": true
       }
     },
@@ -28159,7 +28801,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso libro.registrar_asiento; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso libro.amortizar_diferidos; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28179,7 +28821,7 @@
             }
           }
         },
-        "x-permiso": "libro.registrar_asiento",
+        "x-permiso": "libro.amortizar_diferidos",
         "x-implementado": true
       }
     },
@@ -33466,7 +34108,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso facturas.generar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso servicios.corte; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -33496,7 +34138,7 @@
             }
           }
         },
-        "x-permiso": "facturas.generar",
+        "x-permiso": "servicios.corte",
         "x-implementado": true
       }
     },
@@ -33808,7 +34450,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso facturas.generar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso facturas.vencer_pendientes; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -33838,7 +34480,7 @@
             }
           }
         },
-        "x-permiso": "facturas.generar",
+        "x-permiso": "facturas.vencer_pendientes",
         "x-implementado": true
       }
     },
@@ -65158,6 +65800,409 @@
         },
         "x-permiso": "libro.ver",
         "x-implementado": true
+      },
+      "post": {
+        "operationId": "libroCuentasCrear",
+        "summary": "Crear una subcuenta de gasto o de ingreso de la empresa (B7)",
+        "description": "Dentro de un grupo (no imputable) de gastos o ingresos del plan: código = el del padre + el siguiente número libre de dos dígitos (sin 99). La cuenta es de la empresa activa (o `empresa_id`): solo ella la ve. 422 padre_no_admite_subcuentas, sin_numeros_libres; 409 cuenta_duplicada (mismo nombre en el grupo).",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "padre_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Grupo del plan (no imputable) de gastos o ingresos, p. ej. 5.2"
+                  },
+                  "nombre": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 120
+                  },
+                  "empresa_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Empresa dueña (por defecto la activa)"
+                  },
+                  "categoria_fiscal": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "deducible",
+                          "no_deducible",
+                          "limite_parientes",
+                          "limite_exterior",
+                          "limite_viaticos",
+                          "donacion_ong",
+                          "publicidad",
+                          "depreciacion"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Solo en gastos: cómo cuenta para el ISR"
+                  }
+                },
+                "required": [
+                  "padre_id",
+                  "nombre"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Cuenta creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cuenta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.crear_cuenta; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.crear_cuenta",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/libro/cuentas/{id}/desactivar": {
+      "post": {
+        "operationId": "libroCuentasDesactivar",
+        "summary": "Desactivar una subcuenta de la empresa (no se borra)",
+        "description": "B7: solo subcuentas de gasto o ingreso de una empresa (422 cuenta_del_sistema). Exige saldo cero (409 cuenta_con_saldo: se desactiva después del cierre del ejercicio). Inactiva no recibe asientos, pero sigue en el plan y en los reportes. 409 cuenta_inactiva, conflicto_version.",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cuenta desactivada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cuenta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.desactivar_cuenta; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.desactivar_cuenta",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/libro/cuentas/{id}/reactivar": {
+      "post": {
+        "operationId": "libroCuentasReactivar",
+        "summary": "Volver a activar una subcuenta de la empresa",
+        "description": "B7: la contraria de desactivar. 422 cuenta_del_sistema; 409 cuenta_activa, conflicto_version.",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cuenta activa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cuenta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.reactivar_cuenta; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.reactivar_cuenta",
+        "x-implementado": true
       }
     },
     "/api/v1/libro/diario": {
@@ -72760,7 +73805,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso compras.pagar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso compras.anular_pago; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -72800,7 +73845,7 @@
             }
           }
         },
-        "x-permiso": "compras.pagar",
+        "x-permiso": "compras.anular_pago",
         "x-implementado": true
       }
     },
@@ -74366,7 +75411,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso facturas.generar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso pasarela.conciliar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -74396,7 +75441,7 @@
             }
           }
         },
-        "x-permiso": "facturas.generar",
+        "x-permiso": "pasarela.conciliar",
         "x-implementado": true
       }
     },
@@ -97902,6 +98947,7 @@
                         "acs.probar",
                         "acs.ver",
                         "activos.dar_de_baja",
+                        "activos.depreciar",
                         "activos.registrar",
                         "activos.ver",
                         "adicionales.crear",
@@ -97927,9 +98973,12 @@
                         "apariencia.subir_fondo_login",
                         "apariencia.subir_logo_login",
                         "apariencia.ver",
+                        "bancos.anular_conciliacion",
                         "bancos.aprobar_diferencia",
                         "bancos.conciliar",
                         "bancos.configurar_diferencias",
+                        "bancos.crear_regla",
+                        "bancos.editar_regla",
                         "bancos.guardar_mapeo_extracto",
                         "bancos.importar_extracto",
                         "bancos.importar_extracto_archivo",
@@ -97948,6 +98997,7 @@
                         "caja_chica.registrar_gasto",
                         "caja_chica.reponer",
                         "cajas.abrir",
+                        "cajas.anular_deposito",
                         "cajas.cerrar",
                         "cajas.configurar",
                         "cajas.configurar_impresion",
@@ -97984,6 +99034,7 @@
                         "cobros.configurar",
                         "cobros.liquidar",
                         "compras.anular",
+                        "compras.anular_pago",
                         "compras.cargar_borrador",
                         "compras.confirmar_borrador",
                         "compras.descartar_borrador",
@@ -98049,6 +99100,7 @@
                         "facturas.leer_origen_iris",
                         "facturas.nota_credito",
                         "facturas.sustituir",
+                        "facturas.vencer_pendientes",
                         "facturas.ver",
                         "fel.anular",
                         "fel.certificar",
@@ -98127,18 +99179,23 @@
                         "lealtad.entregar",
                         "lealtad.revertir_canje",
                         "lealtad.ver",
+                        "libro.amortizar_diferidos",
                         "libro.aprobar_asiento",
                         "libro.bloquear",
                         "libro.bloquear_duro",
                         "libro.cerrar_apertura",
                         "libro.cerrar_ejercicio",
                         "libro.cerrar_periodo",
+                        "libro.crear_cuenta",
+                        "libro.desactivar_cuenta",
                         "libro.desbloquear",
                         "libro.excepcion_bloqueo",
                         "libro.reabrir_ejercicio",
                         "libro.reabrir_periodo",
+                        "libro.reactivar_cuenta",
                         "libro.rechazar_asiento",
                         "libro.registrar_asiento",
+                        "libro.registrar_diferimiento",
                         "libro.revertir_asiento",
                         "libro.ver",
                         "libros.emitir",
@@ -98156,13 +99213,16 @@
                         "olts.editar",
                         "olts.eliminar",
                         "pagos.anular",
+                        "pagos.anular_devolucion",
                         "pagos.cerrar_diferencia",
                         "pagos.desaplicar",
+                        "pagos.devolver_saldo",
                         "pagos.reasignar",
                         "pagos.registrar",
                         "pagos.ver",
                         "panel_financiero.configurar",
                         "panel_financiero.ver",
+                        "pasarela.conciliar",
                         "pasarelas.configurar",
                         "pasarelas.probar",
                         "pasarelas.ver",
@@ -98251,6 +99311,7 @@
                         "servicios.cambiar_wifi_equipo",
                         "servicios.cancelar_plan_temporal",
                         "servicios.completar_datos",
+                        "servicios.corte",
                         "servicios.crear",
                         "servicios.desaprovisionar_equipo",
                         "servicios.desconectar",
@@ -98439,6 +99500,7 @@
                         "acs.probar",
                         "acs.ver",
                         "activos.dar_de_baja",
+                        "activos.depreciar",
                         "activos.registrar",
                         "activos.ver",
                         "adicionales.crear",
@@ -98464,9 +99526,12 @@
                         "apariencia.subir_fondo_login",
                         "apariencia.subir_logo_login",
                         "apariencia.ver",
+                        "bancos.anular_conciliacion",
                         "bancos.aprobar_diferencia",
                         "bancos.conciliar",
                         "bancos.configurar_diferencias",
+                        "bancos.crear_regla",
+                        "bancos.editar_regla",
                         "bancos.guardar_mapeo_extracto",
                         "bancos.importar_extracto",
                         "bancos.importar_extracto_archivo",
@@ -98485,6 +99550,7 @@
                         "caja_chica.registrar_gasto",
                         "caja_chica.reponer",
                         "cajas.abrir",
+                        "cajas.anular_deposito",
                         "cajas.cerrar",
                         "cajas.configurar",
                         "cajas.configurar_impresion",
@@ -98521,6 +99587,7 @@
                         "cobros.configurar",
                         "cobros.liquidar",
                         "compras.anular",
+                        "compras.anular_pago",
                         "compras.cargar_borrador",
                         "compras.confirmar_borrador",
                         "compras.descartar_borrador",
@@ -98586,6 +99653,7 @@
                         "facturas.leer_origen_iris",
                         "facturas.nota_credito",
                         "facturas.sustituir",
+                        "facturas.vencer_pendientes",
                         "facturas.ver",
                         "fel.anular",
                         "fel.certificar",
@@ -98664,18 +99732,23 @@
                         "lealtad.entregar",
                         "lealtad.revertir_canje",
                         "lealtad.ver",
+                        "libro.amortizar_diferidos",
                         "libro.aprobar_asiento",
                         "libro.bloquear",
                         "libro.bloquear_duro",
                         "libro.cerrar_apertura",
                         "libro.cerrar_ejercicio",
                         "libro.cerrar_periodo",
+                        "libro.crear_cuenta",
+                        "libro.desactivar_cuenta",
                         "libro.desbloquear",
                         "libro.excepcion_bloqueo",
                         "libro.reabrir_ejercicio",
                         "libro.reabrir_periodo",
+                        "libro.reactivar_cuenta",
                         "libro.rechazar_asiento",
                         "libro.registrar_asiento",
+                        "libro.registrar_diferimiento",
                         "libro.revertir_asiento",
                         "libro.ver",
                         "libros.emitir",
@@ -98693,13 +99766,16 @@
                         "olts.editar",
                         "olts.eliminar",
                         "pagos.anular",
+                        "pagos.anular_devolucion",
                         "pagos.cerrar_diferencia",
                         "pagos.desaplicar",
+                        "pagos.devolver_saldo",
                         "pagos.reasignar",
                         "pagos.registrar",
                         "pagos.ver",
                         "panel_financiero.configurar",
                         "panel_financiero.ver",
+                        "pasarela.conciliar",
                         "pasarelas.configurar",
                         "pasarelas.probar",
                         "pasarelas.ver",
@@ -98788,6 +99864,7 @@
                         "servicios.cambiar_wifi_equipo",
                         "servicios.cancelar_plan_temporal",
                         "servicios.completar_datos",
+                        "servicios.corte",
                         "servicios.crear",
                         "servicios.desaprovisionar_equipo",
                         "servicios.desconectar",
@@ -117943,6 +119020,7 @@
                             "acs.probar",
                             "acs.ver",
                             "activos.dar_de_baja",
+                            "activos.depreciar",
                             "activos.registrar",
                             "activos.ver",
                             "adicionales.crear",
@@ -117968,9 +119046,12 @@
                             "apariencia.subir_fondo_login",
                             "apariencia.subir_logo_login",
                             "apariencia.ver",
+                            "bancos.anular_conciliacion",
                             "bancos.aprobar_diferencia",
                             "bancos.conciliar",
                             "bancos.configurar_diferencias",
+                            "bancos.crear_regla",
+                            "bancos.editar_regla",
                             "bancos.guardar_mapeo_extracto",
                             "bancos.importar_extracto",
                             "bancos.importar_extracto_archivo",
@@ -117989,6 +119070,7 @@
                             "caja_chica.registrar_gasto",
                             "caja_chica.reponer",
                             "cajas.abrir",
+                            "cajas.anular_deposito",
                             "cajas.cerrar",
                             "cajas.configurar",
                             "cajas.configurar_impresion",
@@ -118025,6 +119107,7 @@
                             "cobros.configurar",
                             "cobros.liquidar",
                             "compras.anular",
+                            "compras.anular_pago",
                             "compras.cargar_borrador",
                             "compras.confirmar_borrador",
                             "compras.descartar_borrador",
@@ -118090,6 +119173,7 @@
                             "facturas.leer_origen_iris",
                             "facturas.nota_credito",
                             "facturas.sustituir",
+                            "facturas.vencer_pendientes",
                             "facturas.ver",
                             "fel.anular",
                             "fel.certificar",
@@ -118168,18 +119252,23 @@
                             "lealtad.entregar",
                             "lealtad.revertir_canje",
                             "lealtad.ver",
+                            "libro.amortizar_diferidos",
                             "libro.aprobar_asiento",
                             "libro.bloquear",
                             "libro.bloquear_duro",
                             "libro.cerrar_apertura",
                             "libro.cerrar_ejercicio",
                             "libro.cerrar_periodo",
+                            "libro.crear_cuenta",
+                            "libro.desactivar_cuenta",
                             "libro.desbloquear",
                             "libro.excepcion_bloqueo",
                             "libro.reabrir_ejercicio",
                             "libro.reabrir_periodo",
+                            "libro.reactivar_cuenta",
                             "libro.rechazar_asiento",
                             "libro.registrar_asiento",
+                            "libro.registrar_diferimiento",
                             "libro.revertir_asiento",
                             "libro.ver",
                             "libros.emitir",
@@ -118197,13 +119286,16 @@
                             "olts.editar",
                             "olts.eliminar",
                             "pagos.anular",
+                            "pagos.anular_devolucion",
                             "pagos.cerrar_diferencia",
                             "pagos.desaplicar",
+                            "pagos.devolver_saldo",
                             "pagos.reasignar",
                             "pagos.registrar",
                             "pagos.ver",
                             "panel_financiero.configurar",
                             "panel_financiero.ver",
+                            "pasarela.conciliar",
                             "pasarelas.configurar",
                             "pasarelas.probar",
                             "pasarelas.ver",
@@ -118292,6 +119384,7 @@
                             "servicios.cambiar_wifi_equipo",
                             "servicios.cancelar_plan_temporal",
                             "servicios.completar_datos",
+                            "servicios.corte",
                             "servicios.crear",
                             "servicios.desaprovisionar_equipo",
                             "servicios.desconectar",
@@ -138761,6 +139854,10 @@
             ],
             "description": "en_transito = en 1.1.11; acreditado = conciliado con el extracto del banco de destino"
           },
+          "anulado": {
+            "type": "boolean",
+            "description": "B5: anulado antes de llegar al banco (el efectivo volvió a la custodia o al turno); ya no está en 1.1.11 aunque estado diga en_transito"
+          },
           "acreditado_en": {
             "type": [
               "string",
@@ -138768,6 +139865,21 @@
             ],
             "format": "date",
             "description": "Fecha de la línea del extracto que lo concilió"
+          },
+          "anulado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "B5: cuándo se anuló (null si vigente)"
+          },
+          "motivo_anulacion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "B5: por qué se anuló"
           },
           "con_archivo": {
             "type": "boolean",
@@ -139567,6 +140679,149 @@
           },
           "facturas_vencidas": {
             "type": "integer"
+          }
+        }
+      },
+      "DevolucionSaldo": {
+        "type": "object",
+        "required": [
+          "id",
+          "empresa_id",
+          "cliente_id",
+          "cliente_nombre",
+          "monto",
+          "metodo",
+          "cuenta_bancaria_id",
+          "cuenta_id",
+          "cuenta_codigo",
+          "cuenta_nombre",
+          "referencia",
+          "motivo",
+          "fecha",
+          "asiento_id",
+          "estado",
+          "anulada_en",
+          "motivo_anulacion",
+          "fuentes",
+          "registrado_por",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cliente_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cliente_nombre": {
+            "type": "string"
+          },
+          "monto": {
+            "$ref": "#/components/schemas/Dinero"
+          },
+          "metodo": {
+            "type": "string",
+            "enum": [
+              "transferencia",
+              "cheque"
+            ]
+          },
+          "cuenta_bancaria_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cuenta_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Subcuenta 1.1.02.NN de la que salió"
+          },
+          "cuenta_codigo": {
+            "type": "string"
+          },
+          "cuenta_nombre": {
+            "type": "string"
+          },
+          "referencia": {
+            "type": "string",
+            "description": "Número de transferencia o de cheque"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date"
+          },
+          "asiento_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Asiento Anticipos / Banco (origen devolucion_saldo)"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "vigente",
+              "anulada"
+            ]
+          },
+          "anulada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "motivo_anulacion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fuentes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "tipo",
+                "id",
+                "monto"
+              ],
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "pago",
+                    "saldo_inicial",
+                    "nota_credito"
+                  ]
+                },
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "monto": {
+                  "$ref": "#/components/schemas/Dinero"
+                }
+              }
+            },
+            "description": "De qué documentos salió el saldo devuelto (pagos con excedente primero)"
+          },
+          "registrado_por": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -154837,6 +156092,7 @@
           "acs.probar",
           "acs.ver",
           "activos.dar_de_baja",
+          "activos.depreciar",
           "activos.registrar",
           "activos.ver",
           "adicionales.crear",
@@ -154862,9 +156118,12 @@
           "apariencia.subir_fondo_login",
           "apariencia.subir_logo_login",
           "apariencia.ver",
+          "bancos.anular_conciliacion",
           "bancos.aprobar_diferencia",
           "bancos.conciliar",
           "bancos.configurar_diferencias",
+          "bancos.crear_regla",
+          "bancos.editar_regla",
           "bancos.guardar_mapeo_extracto",
           "bancos.importar_extracto",
           "bancos.importar_extracto_archivo",
@@ -154883,6 +156142,7 @@
           "caja_chica.registrar_gasto",
           "caja_chica.reponer",
           "cajas.abrir",
+          "cajas.anular_deposito",
           "cajas.cerrar",
           "cajas.configurar",
           "cajas.configurar_impresion",
@@ -154919,6 +156179,7 @@
           "cobros.configurar",
           "cobros.liquidar",
           "compras.anular",
+          "compras.anular_pago",
           "compras.cargar_borrador",
           "compras.confirmar_borrador",
           "compras.descartar_borrador",
@@ -154984,6 +156245,7 @@
           "facturas.leer_origen_iris",
           "facturas.nota_credito",
           "facturas.sustituir",
+          "facturas.vencer_pendientes",
           "facturas.ver",
           "fel.anular",
           "fel.certificar",
@@ -155062,18 +156324,23 @@
           "lealtad.entregar",
           "lealtad.revertir_canje",
           "lealtad.ver",
+          "libro.amortizar_diferidos",
           "libro.aprobar_asiento",
           "libro.bloquear",
           "libro.bloquear_duro",
           "libro.cerrar_apertura",
           "libro.cerrar_ejercicio",
           "libro.cerrar_periodo",
+          "libro.crear_cuenta",
+          "libro.desactivar_cuenta",
           "libro.desbloquear",
           "libro.excepcion_bloqueo",
           "libro.reabrir_ejercicio",
           "libro.reabrir_periodo",
+          "libro.reactivar_cuenta",
           "libro.rechazar_asiento",
           "libro.registrar_asiento",
+          "libro.registrar_diferimiento",
           "libro.revertir_asiento",
           "libro.ver",
           "libros.emitir",
@@ -155091,13 +156358,16 @@
           "olts.editar",
           "olts.eliminar",
           "pagos.anular",
+          "pagos.anular_devolucion",
           "pagos.cerrar_diferencia",
           "pagos.desaplicar",
+          "pagos.devolver_saldo",
           "pagos.reasignar",
           "pagos.registrar",
           "pagos.ver",
           "panel_financiero.configurar",
           "panel_financiero.ver",
+          "pasarela.conciliar",
           "pasarelas.configurar",
           "pasarelas.probar",
           "pasarelas.ver",
@@ -155186,6 +156456,7 @@
           "servicios.cambiar_wifi_equipo",
           "servicios.cancelar_plan_temporal",
           "servicios.completar_datos",
+          "servicios.corte",
           "servicios.crear",
           "servicios.desaprovisionar_equipo",
           "servicios.desconectar",
@@ -155266,7 +156537,8 @@
           "Probar la conexión con el ACS (GenieACS) de la empresa con la configuración guardada",
           "Ver la configuración del ACS (GenieACS) de la empresa (sin la clave)",
           "Dar de baja (venta o retiro) un activo fijo con su asiento",
-          "Dar de alta activos fijos sin compra y registrar la depreciación pendiente",
+          "Registrar la depreciación pendiente de los activos fijos",
+          "Dar de alta activos fijos sin compra (depreciar pide activos.depreciar)",
           "Ver activos fijos, su depreciación y sus bajas",
           "Crear servicios adicionales en el catálogo de la empresa",
           "Crear motivos de cortesía de la empresa",
@@ -155291,9 +156563,12 @@
           "Subir la imagen de fondo del inicio de sesión",
           "Subir el logo del inicio de sesión del panel y del portal",
           "Ver la apariencia de la instalación (tema, marca y archivos del inicio de sesión)",
+          "Anular una conciliación del extracto: deshace la llegada al banco y la diferencia aceptada",
           "Aprobar o rechazar una diferencia de conciliación que pasa del tope (nunca la propia)",
           "Conciliar líneas del extracto con el libro, registrar comisiones del extracto, deshacer conciliaciones y editar reglas",
           "Configurar las diferencias al conciliar: tope por línea y por día de quien concilia y motivos con su cuenta",
+          "Crear reglas de conciliación automática del extracto",
+          "Editar, activar o desactivar reglas de conciliación automática",
           "Guardar el mapeo de columnas del estado de cuenta de una cuenta bancaria",
           "Importar extractos bancarios (solo inserción, con detección de duplicados)",
           "Importar el estado de cuenta tal como lo descarga el banco (.xlsx, .xls o .csv) y ver su vista previa",
@@ -155312,6 +156587,7 @@
           "Registrar un gasto de la caja chica con su comprobante (foto o PDF); sin tope por gasto, hasta su efectivo",
           "Reponer la caja chica por lo gastado desde tu custodia o desde el banco (sella sus comprobantes)",
           "Abrir turno de caja",
+          "Anular un depósito que el banco aún no muestra: el efectivo vuelve a la custodia o al turno de donde salió",
           "Cerrar turno de caja",
           "Configurar el fondo de cambio, el plazo y el tope de custodia y «lo deposito yo» de la empresa",
           "Elegir el formato de impresión de recibos y facturas de una caja",
@@ -155348,11 +156624,12 @@
           "Dar de alta y editar proveedores de cobro (pasarela, agente, débito) con su cuenta puente 1.1.10.NN",
           "Registrar la liquidación de un proveedor de cobro (banco neto y comisión)",
           "Anular compras con asiento de reverso",
+          "Anular un pago a proveedor con asiento de reverso",
           "Cargar una factura de compra (XML FEL, PDF o imagen) como borrador",
           "Confirmar un borrador de compra (crea la compra y su entrada al inventario)",
           "Descartar un borrador de compra",
           "Corregir un borrador de compra",
-          "Registrar y anular pagos a proveedores",
+          "Registrar pagos a proveedores (anularlos pide compras.anular_pago)",
           "Registrar compras, también desde un egreso",
           "Ver compras (libro de compras)",
           "Aprobar comprobantes de depósito (registra el pago)",
@@ -155413,6 +156690,7 @@
           "Leer una factura de origen Iris por su número o su DTE, sin pagos ni datos del cliente (solo el token de Iris, contrato Iris 0.14.3 §3)",
           "Emitir notas de crédito (parcial o total) sobre el saldo de una factura",
           "Sustituir una factura mal emitida (anula o acredita la original y emite otra del mismo periodo)",
+          "Vencer a mano las facturas pasadas de gracia (lo hace el cron)",
           "Ver facturas",
           "Anular DTE certificados (junto con facturas.anular)",
           "Certificar facturas con FEL y reintentar DTE",
@@ -155491,18 +156769,23 @@
           "Registrar la entrega física de un premio en bienes (con constancia)",
           "Revertir un canje reservado o aplicado a una factura anulada (devuelve los puntos)",
           "Ver el programa de lealtad, reglas, premios, puntos de clientes, canjes y referidos",
+          "Amortizar las cuotas vencidas de los gastos pagados por adelantado",
           "Aprobar el borrador de asiento manual de otro usuario (lo registra en el libro; decisión del PM 10)",
           "Bloquear el libro hasta una fecha (global, ventas, compras o impuestos); solo avanza",
           "Bloqueo duro del libro (no retrocede); solo admin",
           "Cerrar los saldos de apertura de la importación (2.9.01 a patrimonio)",
           "Cerrar el ejercicio anual (resultados a cero y reserva legal)",
           "Cerrar un mes del libro (no admite más asientos con fecha en él)",
+          "Crear subcuentas de gasto o de ingreso de la empresa dentro de un grupo del plan",
+          "Desactivar una subcuenta de la empresa sin saldo (no se borra; no recibe asientos)",
           "Mover hacia atrás o quitar un bloqueo global, de ventas o de compras (con motivo)",
           "Crear y revocar excepciones de bloqueo con fecha de fin; solo admin",
           "Reabrir un ejercicio cerrado (con motivo); solo admin",
           "Reabrir un mes cerrado del libro (con motivo)",
+          "Volver a activar una subcuenta de la empresa desactivada",
           "Rechazar con motivo el borrador de asiento manual de otro usuario",
           "Registrar asientos manuales de ajuste",
+          "Registrar un gasto pagado por adelantado (diferimiento) y su calendario",
           "Revertir asientos con un asiento de reverso",
           "Ver libro diario, mayor y plan de cuentas",
           "Emitir libros legales con folio sobre un periodo bloqueado",
@@ -155520,13 +156803,16 @@
           "Editar OLT y sus puertos PON",
           "Eliminar una OLT sin VLAN asignadas",
           "Anular pagos",
+          "Anular una devolución de saldo a favor que el banco aún no muestra",
           "Cerrar el saldo pequeño que deja un pago (hasta diferencia_cobro_tope)",
           "Sacar una parte de un pago de una factura y dejarla como saldo a favor del cliente (también al anular una factura pagada)",
+          "Devolver al cliente su saldo a favor por transferencia o cheque desde una cuenta bancaria de la empresa",
           "Pasar una parte de un pago a otra factura del mismo cliente y empresa",
           "Registrar pagos",
           "Ver pagos",
           "Cambiar los ajustes del panel financiero de la empresa (días de suspensión para contar una baja y aviso de pequeño contribuyente)",
           "Ver el panel financiero: ingreso mensual recurrente, bajas, ingreso promedio, efectivo (con libro.ver) y alertas",
+          "Conciliar los cobros de la pasarela en línea con los pagos registrados",
           "Crear, editar, activar y desactivar cuentas de pasarela por empresa y proveedor (credenciales cifradas)",
           "Probar las credenciales de una cuenta de pasarela con el proveedor",
           "Ver las cuentas de pasarela de pago y los proveedores disponibles (nunca las credenciales)",
@@ -155615,6 +156901,7 @@
           "Cambiar desde el panel el nombre o la clave del Wi-Fi del equipo del cliente (TR-069 de SmartOLT o ACS)",
           "Cancelar un plan temporal programado o activo (el servicio vuelve a su plan base)",
           "Completar antes de activar los datos que faltan del titular (solo los vacíos) y corregir el lugar del servicio",
+          "Ejecutar a mano el corte por mora de los servicios (lo hace el cron)",
           "Crear servicios",
           "Quitar la ONU del servicio de SmartOLT con motivo (el cliente se queda sin internet)",
           "Desconectar la sesión PPPoE de un servicio",
@@ -175919,6 +177206,7 @@
               "acs.probar",
               "acs.ver",
               "activos.dar_de_baja",
+              "activos.depreciar",
               "activos.registrar",
               "activos.ver",
               "adicionales.crear",
@@ -175944,9 +177232,12 @@
               "apariencia.subir_fondo_login",
               "apariencia.subir_logo_login",
               "apariencia.ver",
+              "bancos.anular_conciliacion",
               "bancos.aprobar_diferencia",
               "bancos.conciliar",
               "bancos.configurar_diferencias",
+              "bancos.crear_regla",
+              "bancos.editar_regla",
               "bancos.guardar_mapeo_extracto",
               "bancos.importar_extracto",
               "bancos.importar_extracto_archivo",
@@ -175965,6 +177256,7 @@
               "caja_chica.registrar_gasto",
               "caja_chica.reponer",
               "cajas.abrir",
+              "cajas.anular_deposito",
               "cajas.cerrar",
               "cajas.configurar",
               "cajas.configurar_impresion",
@@ -176001,6 +177293,7 @@
               "cobros.configurar",
               "cobros.liquidar",
               "compras.anular",
+              "compras.anular_pago",
               "compras.cargar_borrador",
               "compras.confirmar_borrador",
               "compras.descartar_borrador",
@@ -176066,6 +177359,7 @@
               "facturas.leer_origen_iris",
               "facturas.nota_credito",
               "facturas.sustituir",
+              "facturas.vencer_pendientes",
               "facturas.ver",
               "fel.anular",
               "fel.certificar",
@@ -176144,18 +177438,23 @@
               "lealtad.entregar",
               "lealtad.revertir_canje",
               "lealtad.ver",
+              "libro.amortizar_diferidos",
               "libro.aprobar_asiento",
               "libro.bloquear",
               "libro.bloquear_duro",
               "libro.cerrar_apertura",
               "libro.cerrar_ejercicio",
               "libro.cerrar_periodo",
+              "libro.crear_cuenta",
+              "libro.desactivar_cuenta",
               "libro.desbloquear",
               "libro.excepcion_bloqueo",
               "libro.reabrir_ejercicio",
               "libro.reabrir_periodo",
+              "libro.reactivar_cuenta",
               "libro.rechazar_asiento",
               "libro.registrar_asiento",
+              "libro.registrar_diferimiento",
               "libro.revertir_asiento",
               "libro.ver",
               "libros.emitir",
@@ -176173,13 +177472,16 @@
               "olts.editar",
               "olts.eliminar",
               "pagos.anular",
+              "pagos.anular_devolucion",
               "pagos.cerrar_diferencia",
               "pagos.desaplicar",
+              "pagos.devolver_saldo",
               "pagos.reasignar",
               "pagos.registrar",
               "pagos.ver",
               "panel_financiero.configurar",
               "panel_financiero.ver",
+              "pasarela.conciliar",
               "pasarelas.configurar",
               "pasarelas.probar",
               "pasarelas.ver",
@@ -176268,6 +177570,7 @@
               "servicios.cambiar_wifi_equipo",
               "servicios.cancelar_plan_temporal",
               "servicios.completar_datos",
+              "servicios.corte",
               "servicios.crear",
               "servicios.desaprovisionar_equipo",
               "servicios.desconectar",
@@ -176585,14 +177888,18 @@
             "descripcion": "Facturación, pagos, libro, cierres y localización fiscal (FEL, compras, libros, declaraciones)",
             "permisos": [
               "activos.dar_de_baja",
+              "activos.depreciar",
               "activos.registrar",
               "activos.ver",
               "adicionales.ver",
               "ajustes_cobro.editar",
               "ajustes_cobro.ver",
+              "bancos.anular_conciliacion",
               "bancos.aprobar_diferencia",
               "bancos.conciliar",
               "bancos.configurar_diferencias",
+              "bancos.crear_regla",
+              "bancos.editar_regla",
               "bancos.guardar_mapeo_extracto",
               "bancos.importar_extracto",
               "bancos.importar_extracto_archivo",
@@ -176608,6 +177915,7 @@
               "caja_chica.contar",
               "caja_chica.registrar_gasto",
               "caja_chica.reponer",
+              "cajas.anular_deposito",
               "cajas.configurar",
               "cajas.configurar_impresion",
               "cajas.crear",
@@ -176628,6 +177936,7 @@
               "cobros.configurar",
               "cobros.liquidar",
               "compras.anular",
+              "compras.anular_pago",
               "compras.cargar_borrador",
               "compras.confirmar_borrador",
               "compras.descartar_borrador",
@@ -176671,6 +177980,7 @@
               "facturas.generar",
               "facturas.nota_credito",
               "facturas.sustituir",
+              "facturas.vencer_pendientes",
               "facturas.ver",
               "fel.anular",
               "fel.certificar",
@@ -176705,27 +178015,35 @@
               "lealtad.entregar",
               "lealtad.revertir_canje",
               "lealtad.ver",
+              "libro.amortizar_diferidos",
               "libro.aprobar_asiento",
               "libro.bloquear",
               "libro.cerrar_apertura",
               "libro.cerrar_ejercicio",
               "libro.cerrar_periodo",
+              "libro.crear_cuenta",
+              "libro.desactivar_cuenta",
               "libro.desbloquear",
+              "libro.reactivar_cuenta",
               "libro.rechazar_asiento",
               "libro.registrar_asiento",
+              "libro.registrar_diferimiento",
               "libro.revertir_asiento",
               "libro.ver",
               "libros.emitir",
               "libros.habilitar",
               "libros.ver",
               "pagos.anular",
+              "pagos.anular_devolucion",
               "pagos.cerrar_diferencia",
               "pagos.desaplicar",
+              "pagos.devolver_saldo",
               "pagos.reasignar",
               "pagos.registrar",
               "pagos.ver",
               "panel_financiero.configurar",
               "panel_financiero.ver",
+              "pasarela.conciliar",
               "pasarelas.ver",
               "planes.ver",
               "plantillas.asignar_sin_plantilla",
@@ -176746,6 +178064,7 @@
               "reportes.editar_envio",
               "reportes.programar_envio",
               "reportes.ver",
+              "servicios.corte",
               "servicios.ver",
               "sorteos.entregar",
               "sorteos.exportar",

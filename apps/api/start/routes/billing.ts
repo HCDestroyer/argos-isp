@@ -7,6 +7,9 @@ import { exigeCapacidades, exigirCobroEquipo, exigirServicioIris } from '#integr
 import { exigirBodega } from '#inventario/acceso_http'
 import { definirRuta, redirigir, type Ruta } from '#shared/rutas'
 import { lista, pagina } from '#shared/openapi/esquemas'
+import DevolverSaldoFavor from '#billing/actions/devolver_saldo_favor'
+import AnularDevolucionSaldo from '#billing/actions/anular_devolucion_saldo'
+import { listarDevolucionesSaldo, verDevolucionSaldo } from '#billing/devoluciones_saldo'
 import * as v from '#billing/validators'
 import { listarPlantillas, obtenerPlantilla, serializarPlantilla } from '#billing/plantillas'
 import CrearPlantilla from '#billing/actions/crear_plantilla'
@@ -192,6 +195,7 @@ import {
     NotaCreditoEmitida,
     SustitucionFactura,
     Pago,
+    DevolucionSaldo,
     Cobro,
     PlantillaFacturacion,
     VistaPreviaSinPlantilla,
@@ -661,7 +665,7 @@ const facturas: Ruta[] = [
         operacion: 'facturasVencer',
         resumen: 'Vencer facturas pendientes y aplicar mora (todo lo pendiente hasta la fecha)',
         etiqueta: 'facturacion',
-        permiso: 'facturas.generar',
+        permiso: 'facturas.vencer_pendientes',
         cuerpo: v.vencerFacturasValidator,
         idempotente: true,
         descripcion:
@@ -675,7 +679,7 @@ const facturas: Ruta[] = [
         operacion: 'facturasCorte',
         resumen: 'Ejecutar el corte ahora: vence lo pendiente y evalúa el estado de los servicios',
         etiqueta: 'facturacion',
-        permiso: 'facturas.generar',
+        permiso: 'servicios.corte',
         cuerpo: v.corteValidator,
         idempotente: true,
         respuesta: { status: 200, descripcion: 'Resultado del corte', esquema: ResultadoCorte },
@@ -992,6 +996,82 @@ const pagos: Ruta[] = [
             const id = Number(params.id)
             exigirAcceso(ctx, await dimensionesDePago(id))
             return new AnularPago().execute({ pago_id: id, motivo: cuerpo.motivo }, ctx.contextoAccion())
+        },
+    }),
+    // B5 del plan de contabilidad: devolver el saldo a favor al cliente (y deshacerlo)
+    definirRuta({
+        metodo: 'post',
+        ruta: '/clientes/:id/devolver-saldo',
+        operacion: 'clientesDevolverSaldo',
+        resumen: 'Devolver al cliente su saldo a favor por transferencia o cheque (Anticipos / Banco)',
+        etiqueta: 'pagos',
+        permiso: 'pagos.devolver_saldo',
+        cuerpo: v.devolverSaldoValidator,
+        idempotente: true,
+        descripcion:
+            'B5: sale de los remanentes de sus pagos con excedente, saldos iniciales a favor y notas de crédito (en ese orden, el más antiguo primero), que quedan en fuentes[]: no se vuelven a aplicar ni se anulan sin anular antes la devolución (409 con_devolucion). 422 devolucion_excede_saldo si pasa del saldo a favor en la empresa; 422 saldo_sin_documento si parte del saldo no sale de ningún documento; 409 devolucion_duplicada si la referencia ya se usó en esa cuenta y método. Emite pago.saldo_devuelto.',
+        respuesta: { status: 201, descripcion: 'Devolución registrada', esquema: DevolucionSaldo },
+        handler: async (ctx, { cuerpo, params }) => {
+            const clienteId = Number(params.id)
+            exigirAcceso(ctx, await dimensionesDeCliente(clienteId))
+            return new DevolverSaldoFavor().execute(
+                { ...cuerpo, cliente_id: clienteId },
+                ctx.contextoAccion(),
+            )
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/devoluciones-saldo',
+        operacion: 'devolucionesSaldoListar',
+        resumen: 'Devoluciones de saldo a favor (la más reciente primero)',
+        etiqueta: 'pagos',
+        permiso: 'pagos.ver',
+        query: v.listarDevolucionesValidator,
+        respuesta: { status: 200, descripcion: 'Página de devoluciones', esquema: pagina(DevolucionSaldo) },
+        handler: (ctx, { query }) =>
+            listarDevolucionesSaldo(query, empresasDeLaLista(ctx.empresa, query.empresas)),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/devoluciones-saldo/:id',
+        operacion: 'devolucionesSaldoVer',
+        resumen: 'Una devolución de saldo a favor con sus fuentes',
+        etiqueta: 'pagos',
+        permiso: 'pagos.ver',
+        respuesta: { status: 200, descripcion: 'Devolución', esquema: DevolucionSaldo },
+        handler: async (ctx, { params }) => {
+            const devolucion = await verDevolucionSaldo(Number(params.id))
+            exigirAcceso(ctx, {
+                ...(await dimensionesDeCliente(devolucion.cliente_id)),
+                empresa_id: devolucion.empresa_id,
+            })
+            return devolucion
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/devoluciones-saldo/:id/anular',
+        operacion: 'devolucionesSaldoAnular',
+        resumen: 'Anular una devolución de saldo a favor (asiento de reverso)',
+        etiqueta: 'pagos',
+        permiso: 'pagos.anular_devolucion',
+        cuerpo: v.anularDevolucionValidator,
+        idempotente: true,
+        descripcion:
+            'B5: revierte Anticipos / Banco con fecha de hoy; el saldo vuelve al cliente y se aplica a sus facturas pendientes (re-evalúa sus servicios). 409 devolucion_anulada si ya lo estaba; 409 devolucion_conciliada si su movimiento del banco ya está conciliado (anula antes la conciliación). Emite pago.devolucion_anulada.',
+        respuesta: { status: 200, descripcion: 'Devolución anulada', esquema: DevolucionSaldo },
+        handler: async (ctx, { cuerpo, params }) => {
+            const id = Number(params.id)
+            const devolucion = await verDevolucionSaldo(id)
+            exigirAcceso(ctx, {
+                ...(await dimensionesDeCliente(devolucion.cliente_id)),
+                empresa_id: devolucion.empresa_id,
+            })
+            return new AnularDevolucionSaldo().execute(
+                { devolucion_id: id, motivo: cuerpo.motivo },
+                ctx.contextoAccion(),
+            )
         },
     }),
     definirRuta({
@@ -1823,7 +1903,7 @@ const pasarelaRutas: Ruta[] = [
         operacion: 'pasarelaConciliar',
         resumen: 'Conciliar los cobros en línea de un día contra el proveedor',
         etiqueta: 'pagos',
-        permiso: 'facturas.generar',
+        permiso: 'pasarela.conciliar',
         cuerpo: v.conciliarPasarelaValidator,
         idempotente: true,
         descripcion:

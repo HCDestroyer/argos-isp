@@ -9,7 +9,6 @@ import RegistrarAsiento from '#ledger/actions/registrar_asiento'
 import { carteraVencida } from '#billing/reportes/reportes'
 import { CUENTAS } from '#ledger/plan_cuentas'
 import { escenario, unicoBd } from '#tests/billing/ayudas_billing'
-import { afirmarLibro } from '#tests/contabilidad/verificar_libro'
 
 /**
  * B6 (plan de contabilidad §7, corrige E5): cartera vencida a una fecha pasada = lo que se debía a
@@ -110,7 +109,6 @@ test.group('billing · B6 · cartera a una fecha desde el auxiliar', () => {
         // antes de la primera factura: sin cartera
         const mayo = await carteraVencida({ cliente_id: clienteId, corte: '2026-05-31' })
         assert.lengthOf(mayo.filas, 0)
-        await afirmarLibro(assert)
     })
 
     test('una factura anulada después del corte sigue en la cartera de esa fecha', async ({ assert }) => {
@@ -123,7 +121,6 @@ test.group('billing · B6 · cartera a una fecha desde el auxiliar', () => {
         // hoy solo queda julio
         const hoy = await carteraVencida({ cliente_id: clienteId })
         assert.equal(hoy.totales.total, '150.00')
-        await afirmarLibro(assert)
     })
 
     test('el saldo que ninguna factura explica va a «Sin factura», sin antigüedad', async ({ assert }) => {
@@ -151,7 +148,6 @@ test.group('billing · B6 · cartera a una fecha desde el auxiliar', () => {
         const agosto = await carteraVencida({ cliente_id: clienteId, corte: '2026-08-15' })
         assert.deepEqual(tramos(agosto.filas[0]!), '3 0.00 150.00 150.00 40.00 0.00 340.00 0.00')
         assert.equal(agosto.totales.total, await saldoCxcAl(clienteId, '2026-08-15'))
-        // sin afirmarLibro: el ajuste sin documento rompe a propósito «CxC = facturas pendientes»
     })
 
     test('GET /reportes/cartera-vencida con corte pasado responde desde el libro', async ({

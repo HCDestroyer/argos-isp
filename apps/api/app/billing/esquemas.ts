@@ -2244,3 +2244,39 @@ export const EnvioFactura = definirEsquema(
         ),
     }),
 )
+
+/** B5: devolución del saldo a favor de un cliente por transferencia o cheque. */
+export const DevolucionSaldo = definirEsquema(
+    'DevolucionSaldo',
+    objeto({
+        id,
+        empresa_id: id,
+        cliente_id: id,
+        cliente_nombre: texto,
+        monto: Dinero,
+        metodo: enumerado(['transferencia', 'cheque']),
+        cuenta_bancaria_id: id,
+        cuenta_id: { ...id, description: 'Subcuenta 1.1.02.NN de la que salió' },
+        cuenta_codigo: texto,
+        cuenta_nombre: texto,
+        referencia: { ...texto, description: 'Número de transferencia o de cheque' },
+        motivo: texto,
+        fecha,
+        asiento_id: { ...id, description: 'Asiento Anticipos / Banco (origen devolucion_saldo)' },
+        estado: enumerado(['vigente', 'anulada']),
+        anulada_en: nulable(instante),
+        motivo_anulacion: nulable(texto),
+        fuentes: {
+            ...lista(
+                objeto({
+                    tipo: enumerado(['pago', 'saldo_inicial', 'nota_credito']),
+                    id,
+                    monto: Dinero,
+                }),
+            ),
+            description: 'De qué documentos salió el saldo devuelto (pagos con excedente primero)',
+        },
+        registrado_por: nulable(id),
+        created_at: instante,
+    }),
+)

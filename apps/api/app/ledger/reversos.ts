@@ -56,7 +56,17 @@ const POR_DOCUMENTO: Record<string, { accion: string; documento: string }> = {
     },
     // B11: la reclasificación de una factura cobrada en caja sin factura se revierte al anular el pago
     recibo_interno: { accion: 'pagos.anular', documento: 'el pago (POST /pagos/:id/anular)' },
-    deposito: { accion: 'cajas.depositar', documento: 'el depósito con un asiento de ajuste (no se anula)' },
+    // B5: un depósito que el banco aún no muestra se anula; uno ya acreditado, después de anular su
+    // conciliación (o con un asiento de ajuste si salió de un turno ya cerrado)
+    deposito: {
+        accion: 'cajas.anular_deposito',
+        documento:
+            'el depósito (POST /depositos/:id/anular); si salió de un turno ya cerrado, con un asiento de ajuste',
+    },
+    devolucion_saldo: {
+        accion: 'pagos.anular_devolucion',
+        documento: 'la devolución de saldo a favor (POST /devoluciones-saldo/:id/anular)',
+    },
     traslado: { accion: 'bancos.trasladar', documento: 'el traslado con otro traslado en sentido contrario' },
     banco: {
         accion: 'bancos.conciliar',

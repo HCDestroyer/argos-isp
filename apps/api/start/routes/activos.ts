@@ -86,7 +86,7 @@ const activos: Ruta[] = [
         operacion: 'activosDepreciar',
         resumen: 'Registrar las cuotas de depreciación pendientes hasta un mes terminado',
         etiqueta: 'activos',
-        permiso: 'activos.registrar',
+        permiso: 'activos.depreciar',
         cuerpo: v.cuotasMesValidator,
         descripcion:
             'Lo mismo que el cron diario depreciar: una cuota por activo y mes (repetir no duplica). Solo meses terminados (422 mes_terminado).',
@@ -134,7 +134,7 @@ const diferimientos: Ruta[] = [
         operacion: 'diferimientosRegistrar',
         resumen: 'Diferir una línea de factura (ingreso) o de compra (gasto) en N meses',
         etiqueta: 'activos',
-        permiso: 'libro.registrar_asiento',
+        permiso: 'libro.registrar_diferimiento',
         cuerpo: v.registrarDiferimientoValidator,
         idempotente: true,
         descripcion:
@@ -148,7 +148,7 @@ const diferimientos: Ruta[] = [
         operacion: 'diferimientosAmortizar',
         resumen: 'Registrar las cuotas de diferidos pendientes hasta un mes terminado',
         etiqueta: 'activos',
-        permiso: 'libro.registrar_asiento',
+        permiso: 'libro.amortizar_diferidos',
         cuerpo: v.cuotasMesValidator,
         descripcion:
             'Lo mismo que el cron diario diferir: una cuota por diferimiento y mes (repetir no duplica).',

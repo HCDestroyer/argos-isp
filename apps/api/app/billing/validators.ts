@@ -1184,3 +1184,42 @@ export const listarRecibosValidator = vine.compile(
         motivo: vine.enum(['caja_sin_factura', 'cargo_no_facturable'] as const).optional(),
     }),
 )
+
+/*
+|--------------------------------------------------------------------------
+| Devolución de saldo a favor (B5 del plan de contabilidad)
+|--------------------------------------------------------------------------
+*/
+
+export const devolverSaldoValidator = vine.compile(
+    vine.object({
+        empresa_id: idEntidad().nullable().optional().meta({
+            description: 'Empresa del saldo a favor (por defecto la activa); el saldo es por empresa',
+        }),
+        // hasta el saldo a favor del cliente en la empresa (422 devolucion_excede_saldo)
+        monto: dinero(),
+        metodo: vine.enum(['transferencia', 'cheque'] as const),
+        cuenta_bancaria_id: idEntidad().meta({
+            description: 'Cuenta bancaria propia de la empresa de la que sale',
+        }),
+        referencia: vine.string().trim().minLength(1).maxLength(100).meta({
+            description: 'Número de transferencia o de cheque; único por cuenta y método entre las vigentes',
+        }),
+        motivo: motivo(),
+        fecha: fechaIso()
+            .nullable()
+            .optional()
+            .meta({ description: 'Fecha contable (hoy por defecto; no futura)' }),
+    }),
+)
+
+export const anularDevolucionValidator = vine.compile(vine.object({ motivo: motivo() }))
+
+export const listarDevolucionesValidator = vine.compile(
+    vine.object({
+        empresas: empresasConsulta(),
+        ...reglasPaginacion,
+        cliente_id: idEntidad().optional(),
+        estado: vine.enum(['vigente', 'anulada'] as const).optional(),
+    }),
+)

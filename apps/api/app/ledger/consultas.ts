@@ -49,6 +49,17 @@ export async function listarCuentas(empresas: number[] | null = null, verInterna
         .orderBy('codigo', 'asc')
 }
 
+/** Una cuenta del plan (B7: la respuesta de crear, desactivar y reactivar). */
+export async function verCuenta(id: number, cliente: QueryClientContract = db.connection()) {
+    const fila = await cliente
+        .from('ledger.cuentas')
+        .where('id', id)
+        .select(...COLUMNAS_CUENTA)
+        .first()
+    if (!fila) throw new NoEncontrado(`La cuenta ${id} no existe`)
+    return fila as Record<string, unknown> & { id: number; codigo: string }
+}
+
 /**
  * B11 (visibilidad de las cuentas internas, decisión del PM del 25 nov 2026): quien no tiene
  * `contabilidad.ver_cuentas_internas` no ve los asientos que tocan una cuenta interna en el diario, ni

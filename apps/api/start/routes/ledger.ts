@@ -38,6 +38,8 @@ import ReabrirPeriodo from '#ledger/actions/reabrir_periodo'
 import { dimensionesDeEgreso, listarCategoriasEgreso, listarEgresos, verEgreso } from '#ledger/egresos'
 import { cajaPrincipalId } from '#billing/pagos'
 import RegistrarEgreso from '#ledger/actions/registrar_egreso'
+import CrearCuenta from '#ledger/actions/crear_cuenta'
+import DesactivarCuenta, { ReactivarCuenta } from '#ledger/actions/desactivar_cuenta'
 import AnularEgreso from '#ledger/actions/anular_egreso'
 import { libroDiario, libroMayor, listarCuentas, verAsiento } from '#ledger/consultas'
 import RevertirAsiento from '#ledger/actions/revertir_asiento'
@@ -555,6 +557,50 @@ const libro: Ruta[] = [
         respuesta: { status: 200, descripcion: 'Cuentas', esquema: lista(Cuenta) },
         handler: async (ctx, { query }) =>
             listarCuentas(empresasDeLaLista(ctx.empresa, query.empresas), await veInternas(ctx)),
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/libro/cuentas',
+        operacion: 'libroCuentasCrear',
+        resumen: 'Crear una subcuenta de gasto o de ingreso de la empresa (B7)',
+        etiqueta: 'libro',
+        permiso: 'libro.crear_cuenta',
+        cuerpo: v.crearCuentaValidator,
+        idempotente: true,
+        descripcion:
+            'Dentro de un grupo (no imputable) de gastos o ingresos del plan: código = el del padre + el siguiente número libre de dos dígitos (sin 99). La cuenta es de la empresa activa (o `empresa_id`): solo ella la ve. 422 padre_no_admite_subcuentas, sin_numeros_libres; 409 cuenta_duplicada (mismo nombre en el grupo).',
+        respuesta: { status: 201, descripcion: 'Cuenta creada', esquema: Cuenta },
+        handler: (ctx, { cuerpo }) => new CrearCuenta().execute(cuerpo, ctx.contextoAccion()),
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/libro/cuentas/:id/desactivar',
+        operacion: 'libroCuentasDesactivar',
+        resumen: 'Desactivar una subcuenta de la empresa (no se borra)',
+        etiqueta: 'libro',
+        permiso: 'libro.desactivar_cuenta',
+        cuerpo: v.cambiarActivaCuentaValidator,
+        idempotente: true,
+        descripcion:
+            'B7: solo subcuentas de gasto o ingreso de una empresa (422 cuenta_del_sistema). Exige saldo cero (409 cuenta_con_saldo: se desactiva después del cierre del ejercicio). Inactiva no recibe asientos, pero sigue en el plan y en los reportes. 409 cuenta_inactiva, conflicto_version.',
+        respuesta: { status: 200, descripcion: 'Cuenta desactivada', esquema: Cuenta },
+        handler: (ctx, { cuerpo, params }) =>
+            new DesactivarCuenta().execute({ ...cuerpo, cuenta_id: Number(params.id) }, ctx.contextoAccion()),
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/libro/cuentas/:id/reactivar',
+        operacion: 'libroCuentasReactivar',
+        resumen: 'Volver a activar una subcuenta de la empresa',
+        etiqueta: 'libro',
+        permiso: 'libro.reactivar_cuenta',
+        cuerpo: v.cambiarActivaCuentaValidator,
+        idempotente: true,
+        descripcion:
+            'B7: la contraria de desactivar. 422 cuenta_del_sistema; 409 cuenta_activa, conflicto_version.',
+        respuesta: { status: 200, descripcion: 'Cuenta activa', esquema: Cuenta },
+        handler: (ctx, { cuerpo, params }) =>
+            new ReactivarCuenta().execute({ ...cuerpo, cuenta_id: Number(params.id) }, ctx.contextoAccion()),
     }),
     definirRuta({
         metodo: 'get',

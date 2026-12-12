@@ -1,7 +1,7 @@
 import { DENOMINACIONES } from '#ledger/resumen_turno'
 import vine from '@vinejs/vine'
 import { reglasPaginacion } from '#shared/paginacion'
-import { dinero, empresasConsulta, fechaIso, idEntidad, motivo } from '#shared/validadores'
+import { dinero, empresasConsulta, fechaIso, idEntidad, motivo, versionEsperada } from '#shared/validadores'
 import {
     CLAVES_CATEGORIA_EGRESO,
     CLAVES_CATEGORIA_EGRESO_CONSULTA,
@@ -484,5 +484,45 @@ export const contarCajaValidator = vine.compile(
             .nullable()
             .optional()
             .meta({ description: 'Obligatorio si no cuadra (mínimo 3 letras)' }),
+    }),
+)
+
+/*
+|--------------------------------------------------------------------------
+| Subcuentas de gasto e ingreso (B7 del plan de contabilidad)
+|--------------------------------------------------------------------------
+*/
+
+export const crearCuentaValidator = vine.compile(
+    vine.object({
+        padre_id: idEntidad().meta({
+            description: 'Grupo del plan (no imputable) de gastos o ingresos, p. ej. 5.2',
+        }),
+        nombre: vine.string().trim().minLength(3).maxLength(120),
+        empresa_id: idEntidad()
+            .nullable()
+            .optional()
+            .meta({ description: 'Empresa dueña (por defecto la activa)' }),
+        categoria_fiscal: vine
+            .enum([
+                'deducible',
+                'no_deducible',
+                'limite_parientes',
+                'limite_exterior',
+                'limite_viaticos',
+                'donacion_ong',
+                'publicidad',
+                'depreciacion',
+            ] as const)
+            .nullable()
+            .optional()
+            .meta({ description: 'Solo en gastos: cómo cuenta para el ISR' }),
+    }),
+)
+
+export const cambiarActivaCuentaValidator = vine.compile(
+    vine.object({
+        motivo: vine.string().trim().maxLength(500).nullable().optional(),
+        version: versionEsperada(),
     }),
 )

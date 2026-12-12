@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { exigirSinDevolucion } from '#billing/devoluciones_saldo'
 import { usuarioDelActor } from '#shared/contexto'
 import { Conflicto, NoEncontrado, ValidacionFallida } from '#shared/errores'
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
@@ -77,6 +78,8 @@ export default class AnularNotaCredito extends DomainAction<
             .where('nota_id', nota.id)
             .first()
         if (anulada) throw new Conflicto(`La nota ${nota.id} ya está anulada`, 'nota_anulada', 'Nota anulada')
+        // B5: su saldo a favor ya se devolvió al cliente
+        await exigirSinDevolucion(t.trx, 'nota_credito_id', Number(nota.id), `La nota de crédito ${nota.id}`)
         const aFavor = (await t.trx
             .from('billing.notas_credito')
             .where('id', nota.id)

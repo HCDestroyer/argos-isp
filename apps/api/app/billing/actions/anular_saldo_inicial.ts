@@ -1,4 +1,5 @@
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
+import { exigirSinDevolucion } from '#billing/devoluciones_saldo'
 import { aperturaCerradaPara, asientoDeApertura } from '#ledger/apertura'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { usuarioDelActor } from '#shared/contexto'
@@ -107,6 +108,13 @@ export default class AnularSaldoInicial extends DomainAction<
                 'Saldo inicial anulado',
             )
         }
+        // B5: su saldo a favor ya se devolvió al cliente
+        await exigirSinDevolucion(
+            t.trx,
+            'saldo_inicial_id',
+            Number(saldo.id),
+            `El saldo inicial ${saldo.clave_externa}`,
+        )
 
         // H63: si el saldo ya entró en un cierre de apertura, anularlo reabriría 2.9.01 (como la importada)
         // H66: decide el registro del asiento del saldo (factura o ajuste), no la fecha del documento

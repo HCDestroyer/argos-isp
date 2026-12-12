@@ -305,7 +305,7 @@ const pagosProveedores: Ruta[] = [
         operacion: 'pagosProveedoresAnular',
         resumen: 'Anular un pago a proveedor (asiento de reverso)',
         etiqueta: 'compras',
-        permiso: 'compras.pagar',
+        permiso: 'compras.anular_pago',
         cuerpo: v.anularPagoProveedorValidator,
         idempotente: true,
         descripcion: 'Reverso con fecha de hoy; sus compras vuelven a quedar con saldo. 409 pago_anulado.',

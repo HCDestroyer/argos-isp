@@ -75,6 +75,14 @@ Dinero: `dinero.ts` (`dec`, `redondear`, `aTexto`) sobre decimal.js; fechas cont
 - Solo asientos sin documento: `cierre_caja` y `ajuste` manual (sin `origen_id`). Los de `factura`, `mora`, `pago`, `nota_credito`, `egreso` y `ajuste` de saldo inicial responden 422 `reverso_por_documento` con la acción a usar (`reversos.ts`): anular pago, anular factura, anular egreso… Esas acciones llaman `RevertirAsiento` anidada con `por_anulacion: true`.
 - `GET /libro/diario` y `GET /libro/asientos/:id` traen `revertido_por`, `revertible` y `motivo_no_revertible` para que el panel muestre (o no) el botón.
 
+### Subcuentas de gasto e ingreso (B7 del plan de contabilidad; decisión 11 del PM)
+
+`libro.crear_cuenta` (`POST /libro/cuentas`): subcuenta imputable de la empresa dentro de un grupo de gastos o ingresos (`5.2` → `5.2.NN`, el siguiente número libre sin `99`); solo su empresa la ve. `libro.desactivar_cuenta` / `libro.reactivar_cuenta` (`POST /libro/cuentas/:id/desactivar` y `/reactivar`): solo las subcuentas de una empresa; desactivar exige saldo cero (una cuenta inactiva no recibe ningún movimiento, ni el del cierre anual ni un reverso). Nunca se borran. Diff en `audit.cambios` (`cuenta`).
+
+### Permisos propios para deshacer (B8 del plan de contabilidad; E9)
+
+Cada ruta pide el permiso con el nombre de su acción: `bancos.anular_conciliacion`, `bancos.crear_regla`, `bancos.editar_regla`, `compras.anular_pago`, `libro.registrar_diferimiento`, `libro.amortizar_diferidos`, `activos.depreciar`, `facturas.vencer_pendientes`, `servicios.corte`, `pasarela.conciliar`. La migración `1797105172269_permisos_deshacer_e9` da cada permiso nuevo a los roles y tokens que tenían el de antes, así nadie pierde acceso.
+
 ## Consultas (`consultas.ts`)
 
 - `saldoCliente(cliente_id)`: suma del auxiliar CxC (debe − haber). Positivo = el cliente debe.
@@ -135,6 +143,10 @@ El efectivo de cobros siempre está a nombre de una persona y solo se mueve por 
 - Los depósitos desde un turno abierto (`desde = turno`) siguen como antes (los usan las pruebas de E3 hasta B5).
 - Historial: los cierres de antes de B1 con `entregado_monto` quedaron como entregas `migracion` «por recibir» a nombre de su receptor.
 - Eventos: `caja.entregada`, `caja.entrega_recibida`, `caja.entrega_rechazada`, `cajas.ajustes_cambiados`; `caja.depositada` suma `origen` y `custodio_id`.
+
+### Anular un depósito (B5 del plan de contabilidad; corrige E3)
+
+`cajas.anular_deposito` (`POST /depositos/:id/anular`, con motivo; admin y contabilidad). Un depósito que el banco aún no muestra se anula con el reverso de su asiento (fecha de hoy) y una fila en `ledger.depositos_anulaciones`: el efectivo vuelve a `1.1.15` de quien lo depositó (o a la caja de su turno abierto), deja de estar en camino (`SQL_DEPOSITO_SIN_ACREDITAR` excluye los anulados), deja de restar de la custodia y del esperado del turno, y su boleta queda libre (la unicidad de la boleta es entre los vigentes, por trigger). `Deposito.anulado` (+ `anulado_en`, `motivo_anulacion`); `GET /bancos/depositos` lista solo los vigentes salvo `anulados=incluir|solo`. 409 `deposito_anulado`, `deposito_acreditado` (anula antes la conciliación), `deposito_en_aprobacion` (una diferencia por aprobar lo usa) y `turno_cerrado`. Evento `caja.deposito_anulado`.
 
 ### Caja chica (B9 del plan de contabilidad, §5.7; decisiones del PM del 26 nov 2026)
 

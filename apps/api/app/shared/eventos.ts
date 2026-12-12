@@ -1443,6 +1443,37 @@ export interface CatalogoEventos {
         cuenta_id: number
         monto: Dinero
     }
+    /** B5: depósito anulado antes de llegar al banco; el efectivo vuelve a la custodia o al turno */
+    'caja.deposito_anulado': {
+        deposito_id: number
+        empresa_id: number
+        caja_id: number | null
+        origen: 'turno' | 'custodia'
+        custodio_id: number | null
+        cuenta_bancaria_id: number | null
+        cuenta_id: number
+        monto: Dinero
+        motivo: string
+    }
+    /** B5: saldo a favor devuelto al cliente desde una cuenta bancaria (Anticipos / Banco) */
+    'pago.saldo_devuelto': {
+        devolucion_id: number
+        empresa_id: number
+        cliente_id: number
+        monto: Dinero
+        metodo: 'transferencia' | 'cheque'
+        cuenta_bancaria_id: number
+        /** pagos cuyo remanente se devolvió */
+        pagos: number[]
+    }
+    /** B5: devolución de saldo a favor anulada; el saldo vuelve al cliente */
+    'pago.devolucion_anulada': {
+        devolucion_id: number
+        empresa_id: number
+        cliente_id: number
+        monto: Dinero
+        motivo: string
+    }
     'banco.extracto_importado': {
         extracto_id: number
         empresa_id: number
@@ -2526,6 +2557,9 @@ export const EVENTOS = [
     'factura.sustituida',
     'cobros.liquidados',
     'caja.depositada',
+    'caja.deposito_anulado',
+    'pago.saldo_devuelto',
+    'pago.devolucion_anulada',
     'banco.extracto_importado',
     'banco.conciliado',
     'banco.diferencia_pendiente',

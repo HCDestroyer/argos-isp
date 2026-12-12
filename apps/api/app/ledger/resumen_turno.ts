@@ -153,10 +153,12 @@ export async function resumenDeTurno(
         .whereNotExists((q) => q.from('ledger.egresos_anulaciones as an').whereRaw('an.egreso_id = e.id'))
         .select(cliente.raw('count(*) as cantidad'), cliente.raw('sum(e.monto)::text as monto'))
         .first()) as FilaConteo
+    // B5: un depósito anulado devuelve su efectivo al turno
     const depositos = (await cliente
-        .from('ledger.depositos')
-        .where('turno_id', turno.id)
-        .select(cliente.raw('count(*) as cantidad'), cliente.raw('sum(monto)::text as monto'))
+        .from('ledger.depositos as d')
+        .where('d.turno_id', turno.id)
+        .whereNotExists((q) => q.from('ledger.depositos_anulaciones as xa').whereRaw('xa.deposito_id = d.id'))
+        .select(cliente.raw('count(*) as cantidad'), cliente.raw('sum(d.monto)::text as monto'))
         .first()) as FilaConteo
     const proveedores = (await cliente
         .from('ledger.pagos_proveedores as pp')

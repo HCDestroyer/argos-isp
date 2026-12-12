@@ -138,7 +138,8 @@ async function candidatosDeCuenta(
         tipo === 'deposito'
             ? `SELECT d.id, to_char(d.fecha, 'YYYY-MM-DD') AS fecha, 'Depósito de caja ' || d.id AS descripcion,
                       d.boleta AS referencia, d.monto::text AS monto
-                 FROM ledger.depositos d WHERE d.empresa_id = ? AND d.cuenta_id = ?`
+                 FROM ledger.depositos d WHERE d.empresa_id = ? AND d.cuenta_id = ?
+                  AND NOT EXISTS (SELECT 1 FROM ledger.depositos_anulaciones xa WHERE xa.deposito_id = d.id)`
             : `SELECT d.id, to_char(d.fecha, 'YYYY-MM-DD') AS fecha, 'Traslado ' || d.id AS descripcion,
                       d.referencia, d.monto::text AS monto
                  FROM ledger.traslados d WHERE d.empresa_id = ? AND d.cuenta_destino_id = ?`
