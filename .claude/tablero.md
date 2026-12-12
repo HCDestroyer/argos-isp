@@ -10,7 +10,7 @@ Pedido del PM (9 dic 2026): todo lo que se trabaja en ArgosISP se anota aquí, c
 
 Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance = porcentaje del frente, no de la tarea.
 
-Última actualización: 2026-12-12 · Líder (FEL confirmado por el PM: ya certifica con INFILE).
+Última actualización: 2026-12-12 · Líder (PM: Argos solo guarda datos de equipos; con el MikroTik solo hace el corte).
 
 ## Sesiones que trabajan en Argos
 
@@ -46,7 +46,6 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | --- | --- |
 | Respaldo bajo demanda desde el panel (E1–E4) | `contratos/respaldos-y-migracion.md`, después de R |
 | Exportación portable (X) | Después de E |
-| Lectura de señal de antenas | Preparado, sin fuente; espera que el PM diga las marcas |
 | Filas nuevas del catálogo de eventos en CLAUDE.md | `equipo.accion_realizada` (reaprovisionar, desaprovisionar), `servicio.equipos_cliente_cambiado`, `equipos.config_cambiada` (limites_senal), `punto_acceso.movido`, `servicio.ip_publica_pendiente`; lo hace el líder |
 | Plantillas de WhatsApp de Iris en el panel (A52) | Pendiente de antes |
 | Lo que quede de contabilidad (bloques B y auditorías AU) | `contratos/plan-contabilidad.md` |
@@ -55,7 +54,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Qué hace falta |
 | --- | --- |
-| Pruebas en MikroTik físico y de carga | Hardware real |
+| Prueba del corte y la reconexión en un MikroTik físico, y de carga | Un MikroTik de prueba (RouterOS 7) con un cliente PPPoE; Argos solo controla el corte (decisión del PM, 12 dic: los equipos los maneja otro sistema) |
 | Importación en real | Datos de la base de producción de origen |
 
 ## Hecho (desde 1.31.0)
