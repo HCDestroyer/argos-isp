@@ -112,7 +112,7 @@ export default class AnularSaldoInicial extends DomainAction<
         await exigirSinDevolucion(
             t.trx,
             'saldo_inicial_id',
-            Number(saldo.id),
+            saldo.id,
             `El saldo inicial ${saldo.clave_externa}`,
         )
 
