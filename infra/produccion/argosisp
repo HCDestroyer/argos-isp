@@ -29,6 +29,13 @@
 #   argosisp nodo-portal crear <nombre> | listar | revocar <nombre>
 #                                         nodos portal remotos (servidor principal): el token de
 #                                         `crear` se muestra una sola vez
+#   argosisp limpiar [--si]              servidor de pruebas: respaldo y base SIN operación (clientes,
+#                                         servicios, facturas, pagos, libro, auditoría); conserva empresas,
+#                                         usuarios, routers (redes, secretos, WireGuard), planes y config.
+#                                         Pide escribir LIMPIAR; se niega con DTE de FEL de producción
+#   argosisp demo [--router <id|nombre>] [--clientes N] [--meses M] [--agregar N] [--si]
+#                                         clientes de prueba (usuarios PPPoE demo-0001…) en un router ya
+#                                         agregado; 50 y 3 meses por defecto; --agregar suma N más
 #   argosisp desinstalar [--borrar-datos] [--si]
 #                                         baja todo el proyecto (todos los perfiles y huérfanos) y
 #                                         quita el comando y el timer; --borrar-datos además borra
@@ -1223,6 +1230,179 @@ cmd_restaurar() {
     log "revisa lo perdido (todo lo posterior al respaldo) y, si había túneles WireGuard, los scripts de conexión de cada router (docs/runbooks/restaurar-backup.md)"
 }
 
+# psql en la base principal (superusuario del contenedor postgres), sin cabeceras
+psql_principal() { dc exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U argosisp -d argosisp -At "$@"; }
+
+# argosisp limpiar [--si]: deja la base sin operación (clientes, servicios, facturas, pagos, libro,
+# auditoría…) y conserva la configuración (empresas, usuarios, roles, routers con sus redes, secretos y
+# WireGuard, planes, plantillas, FEL), como una reinstalación que no pierde lo configurado. Pensado para
+# un servidor de pruebas (docs/runbooks/servidor-de-pruebas.md). No toca el .env, las claves ni los
+# volúmenes. Pasos: respaldo → base limpia aparte (infra/backups/limpiar.sh preparar, la actual no se
+# toca) → cambio de nombres → migraciones y seed → Redis vacío → auditoría `sistema.base_limpiada` →
+# levantar → caché de RADIUS, clientes de FreeRADIUS y agente WireGuard. Si algo falla después del
+# cambio, vuelve sola a la base de antes; y siempre queda el respaldo para `argosisp restaurar`.
+cmd_limpiar() {
+    local si=false
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --si) si=true; shift ;;
+            -h | --help) uso 0 ;;
+            *) morir "uso: argosisp limpiar [--si]" ;;
+        esac
+    done
+    requiere_instalacion
+    requiere_principal
+    bloquear
+    registrar limpiar
+    local v marca anterior resumen dir archivo codigo=0 conteo
+    v="$(version_instalada)"
+    marca="$(date -u +%Y%m%dT%H%M%SZ)"
+    anterior="argosisp_antes_limpiar_${marca,,}"
+    dir="$(dir_respaldos)"
+    asegurar_red "$v" || morir "la red de compose no quedó bien (argosisp reparar-red)"
+    dc_red "$v" up -d --no-recreate --wait postgres redis || morir "no pude levantar postgres y redis"
+    dc_red "$v" up -d --no-recreate backup || morir "no pude levantar el servicio de respaldos"
+    dc exec -T backup sh -c 'command -v limpiar.sh' > /dev/null ||
+        morir "la versión $v no trae limpiar.sh: actualiza ArgosIsp (argosisp actualizar)"
+
+    # 1. Documentos fiscales reales: no se limpia (limpiar.sh lo explica)
+    dc exec -T backup limpiar.sh verificar || codigo=$?
+    [ "$codigo" = 0 ] || morir "no se limpia esta base (motivo arriba)"
+
+    conteo="$(psql_principal -c "SELECT (SELECT count(*) FROM core.clientes) || ' clientes, ' ||
+        (SELECT count(*) FROM core.servicios) || ' servicios, ' || (SELECT count(*) FROM billing.facturas) ||
+        ' facturas y ' || (SELECT count(*) FROM billing.pagos) || ' pagos'")" || conteo="(no pude contar)"
+    echo "Limpiar deja la base SIN OPERACIÓN: se borran $conteo, el libro contable,"
+    echo "la auditoría, las sesiones y el historial. Se conservan empresas, usuarios, roles, routers (con sus"
+    echo "redes y su conexión WireGuard), planes, plantillas y la configuración fiscal. El .env y las claves no cambian."
+    echo "Antes se hace un respaldo en $dir para volver con: sudo argosisp restaurar"
+    $si || confirmar "Escribe LIMPIAR para confirmar:" LIMPIAR || morir "cancelado (sin preguntar: --si)"
+
+    # 2. Respaldo (el mismo de argosisp respaldar)
+    log "respaldo antes de limpiar"
+    dc exec -T backup respaldar.sh || morir "el respaldo falló: no se limpia nada"
+    archivo="$(listar_respaldos | sed -n 1p)"
+    [ -n "$archivo" ] || morir "no encuentro el respaldo en $dir: no se limpia nada"
+    log "respaldo: $dir/$archivo"
+
+    # 3. Base limpia aparte (la actual no se toca), con la aplicación detenida
+    detener_app "$v"
+    resumen="limpiezas/limpieza-$marca.json"
+    if ! dc exec -T backup limpiar.sh preparar --base argosisp --nueva argosisp_limpia \
+        --respaldo "$archivo" --salida "/backups/$resumen"; then
+        levantar_version "$v" || log "AVISO: la versión $v no quedó sana (argosisp levantar)"
+        morir "no se pudo armar la base limpia (motivo arriba); la base NO cambió y ArgosIsp sigue igual"
+    fi
+
+    # 4. Cambio: desde aquí, cualquier falla vuelve a la base de antes
+    dc exec -T backup limpiar.sh cambiar --base argosisp --nueva argosisp_limpia --anterior "$anterior" ||
+        { levantar_version "$v" || true; morir "no se pudo poner la base limpia en su lugar; la base NO cambió"; }
+    if ! limpiar_terminar "$v" "$dir/$resumen"; then
+        log "algo falló después del cambio: vuelvo a la base de antes"
+        dc exec -T backup limpiar.sh deshacer --base argosisp --anterior "$anterior" ||
+            morir "NO PUDE VOLVER A LA BASE DE ANTES. ArgosIsp está detenido. Restaura el respaldo: sudo argosisp restaurar $archivo --si"
+        levantar_version "$v" || morir "la base de antes volvió pero ArgosIsp no quedó sano (argosisp logs). Si hace falta: sudo argosisp restaurar $archivo --si"
+        dc exec -T -w /app/build api node ace.js aaa:repoblar --forzar > /dev/null || true
+        morir "la limpieza no se completó; la base quedó como antes (respaldo: $dir/$archivo)"
+    fi
+    dc exec -T backup limpiar.sh descartar --anterior "$anterior" || log "aviso: no pude borrar $anterior (ocupa espacio; bórrala con argosisp compose exec postgres dropdb -U argosisp $anterior)"
+    echo
+    echo "Base limpia. La operación de antes está en el respaldo:"
+    echo "  $dir/$archivo"
+    echo "Para volver a ella:  sudo argosisp restaurar $archivo"
+    echo "Para cargar clientes de prueba:  sudo argosisp demo"
+}
+
+# Lo que sigue al cambio de base: migraciones y seed, Redis vacío, auditoría, levantar y cachés.
+# limpiar_terminar <versión> <resumen en el host>
+limpiar_terminar() {
+    local v="$1" resumen="$2"
+    log "migraciones y seed sobre la base limpia"
+    dc_red "$v" run --rm -T migrate || return 1
+    # Redis como en una instalación nueva: colas, eventos y cachés de la operación que ya no existe
+    # (las claves aaa:user:* de servicios borrados seguirían autorizando)
+    log "vaciando Redis (colas, eventos y cachés de la operación borrada)"
+    dc exec -T redis redis-cli FLUSHALL > /dev/null || return 1
+    DC_CON_STDIN=1 dc_v "$v" run --rm -T --no-deps api node ace.js operacion:base-limpiada --resumen=- < "$resumen" ||
+        return 1
+    levantar_version "$v" || return 1
+    dc exec -T -w /app/build api node ace.js aaa:repoblar --forzar ||
+        log "aviso: no se pudo repoblar la caché de RADIUS; corre: argosisp compose exec -w /app/build api node ace.js aaa:repoblar --forzar"
+    cmd_radius_clientes || log "aviso: no se pudieron regenerar los clientes de FreeRADIUS (argosisp radius-clientes)"
+    if wireguard_activo; then
+        dc restart wireguard-agente > /dev/null || log "aviso: no pude reiniciar wireguard-agente (argosisp compose restart wireguard-agente)"
+    fi
+    log "ArgosIsp $v arriba con la base limpia"
+}
+
+# argosisp demo [--router <id|nombre>] [--clientes N] [--meses M] [--agregar N] [--si]: clientes y
+# servicios de prueba sobre un router YA AGREGADO, por las acciones (`demo:operacion --router`, app/
+# operacion/demo/router.ts). Solo en una base sin operación real (argosisp limpiar). Usuarios PPPoE
+# demo-0001…; --agregar suma clientes a la demo que ya hay (escalones para medir el router).
+cmd_demo() {
+    local router="" clientes=50 meses=3 agregar=false si=false
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --router) router="${2:-}"; shift 2 ;;
+            --clientes) clientes="${2:-}"; shift 2 ;;
+            --meses) meses="${2:-}"; shift 2 ;;
+            --agregar) agregar=true; clientes="${2:-}"; shift 2 ;;
+            --si) si=true; shift ;;
+            -h | --help) uso 0 ;;
+            *) morir "uso: argosisp demo [--router <id|nombre>] [--clientes N] [--meses M] [--agregar N] [--si]" ;;
+        esac
+    done
+    [[ "$clientes" =~ ^[0-9]+$ ]] && [ "$clientes" -ge 1 ] && [ "$clientes" -le 50000 ] ||
+        morir "--clientes (o --agregar) debe ser un número entre 1 y 50000"
+    [[ "$meses" =~ ^[0-9]+$ ]] && [ "$meses" -ge 1 ] && [ "$meses" -le 24 ] ||
+        morir "--meses debe ser un número entre 1 y 24"
+    requiere_instalacion
+    requiere_principal
+    bloquear
+    registrar demo
+    [ -n "$(dc ps -q --status running api 2> /dev/null)" ] || morir "la API no está arriba: sudo argosisp levantar"
+
+    # Router: el que se dijo; si no, el único; si hay varios, se elige
+    local -a lista=()
+    mapfile -t lista < <(psql_principal -F $'\t' -c "SELECT id, nombre, host FROM network.routers
+        WHERE activo AND unido_a_id IS NULL ORDER BY id")
+    [ "${#lista[@]}" -gt 0 ] || morir "no hay routers: agrega tu router en el panel (Red → Routers) y vuelve a correr argosisp demo"
+    if [ -z "$router" ]; then
+        if [ "${#lista[@]}" = 1 ]; then
+            router="${lista[0]%%$'\t'*}"
+        elif hay_terminal && ! $si; then
+            echo "Routers:"
+            local r
+            for r in "${lista[@]}"; do printf '  %s\n' "$r"; done
+            read -r -p "Id del router para la demo: " router < /dev/tty
+        else
+            morir "hay ${#lista[@]} routers: elige uno con --router <id|nombre>"
+        fi
+    fi
+    [ -n "$router" ] || morir "no se eligió router"
+
+    local hay
+    hay="$(psql_principal -c "SELECT count(*) FROM core.ids_externos WHERE sistema = 'demo_router' AND entidad_tipo = 'servicio'")" || hay="?"
+    if $agregar; then
+        echo "Se SUMAN $clientes clientes de prueba (con su servicio) a los $hay de la demo, en el router $router."
+    else
+        echo "Se cargan $clientes clientes de prueba (con su servicio y $meses meses de facturas) en el router $router."
+    fi
+    echo "Usuarios PPPoE demo-0001, demo-0002… con contraseñas al azar, sin correo ni teléfono (nadie recibe avisos)."
+    echo "No cambia la configuración del router (modo, control de velocidad, RADIUS)."
+    $si || ! hay_terminal || confirmar "¿Seguir? [s/N]" || morir "cancelado (sin preguntar: --si)"
+
+    local -a ace=(node ace.js demo:operacion --router "$router" --clientes "$clientes" --meses "$meses" --permitir-produccion)
+    $agregar && ace+=(--agregar)
+    local codigo=0
+    dc exec -T -w /app/build api "${ace[@]}" || codigo=$?
+    case "$codigo" in
+        0) ;;
+        2) log "la demo se cargó con acciones fallidas (detalle arriba)"; exit 2 ;;
+        *) morir "la demo no se cargó (motivo arriba)" ;;
+    esac
+}
+
 estado_auto() {
     if command -v systemctl > /dev/null && systemctl is-enabled argosisp-actualizar.timer > /dev/null 2>&1; then
         echo "activados (argosisp-actualizar.timer)"
@@ -1429,6 +1609,8 @@ principal() {
         radius-clientes) cmd_radius_clientes ;;
         admin-clave) cmd_admin_clave "$@" ;;
         desinstalar) cmd_desinstalar "$@" ;;
+        limpiar) cmd_limpiar "$@" ;;
+        demo) cmd_demo "$@" ;;
         nodo-portal) cmd_nodo_portal "$@" ;;
         logs) requiere_instalacion; dc logs -f --tail 100 "$@" ;;
         compose) requiere_instalacion; DC_CON_STDIN=1 dc "$@" ;;

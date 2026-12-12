@@ -18,6 +18,8 @@
 # rehace sola), que la reversión automática deja la versión anterior
 # con los datos del respaldo (sin la marca de la versión rota), que --auto no aplica un cambio mayor y
 # que `argosisp revertir` vuelve a la versión y a los datos de antes de la última actualización.
+# Servidor de pruebas: `argosisp demo` sobre un router creado por la API (y `--agregar`), `argosisp limpiar`
+# (sin clientes, con el router, sus redes y los usuarios) y `argosisp restaurar` con el respaldo de limpiar.
 # En cada versión, que las peticiones del portal (/api/v1/portal/*) las sirve api-portal y no api.
 # Al final, un nodo portal (`instalar.sh --rol portal`) como segundo proyecto de compose en el mismo
 # runner, contra este central, con un token real (`argosisp nodo-portal crear`): solo portal y
@@ -274,6 +276,52 @@ login_ok "$OTRO" 'Otra-Clave-De-CI-1' || fallar "admin-clave --stdin no cambió 
 if login_ok "$OTRO" "$clave"; then fallar "la clave anterior sigue sirviendo"; fi
 [ "$(psql_ci -c "SELECT count(*) FROM audit.acciones WHERE accion IN ('usuarios.crear','usuarios.editar') AND canal = 'consola' AND actor_tipo = 'sistema' AND entrada->>'password' = '***'")" -ge 2 ] ||
     fallar "admin-clave no dejó la auditoría (sistema, consola, clave ***)"
+
+# ---------------------------------------------------------------------------
+paso "servidor de pruebas: argosisp demo (escalones) → limpiar → restaurar"
+# docs/runbooks/servidor-de-pruebas.md: un router agregado por el panel (la API), clientes de la demo
+# sobre él, limpiar sin perder el router y volver con el respaldo que tomó limpiar.
+token_admin() {
+    api -X POST "https://api.$DOMINIO/api/v1/auth/login" -H 'content-type: application/json' \
+        -d "{\"email\":\"$CORREO\",\"password\":\"$(sudo grep -E '^SEED_ADMIN_PASSWORD=' "$DIR/.env" | cut -d= -f2-)\"}" |
+        jq -r '.token // empty'
+}
+tk="$(token_admin)"
+[ -n "$tk" ] || fallar "login del admin para crear el router"
+router_id="$(api -X POST "https://api.$DOMINIO/api/v1/routers" -H "authorization: Bearer $tk" -H 'content-type: application/json' \
+    -d '{"nombre":"Router CI","host":"10.231.0.1","nas_ip":"10.231.0.1","radius_secret":"secreto-ci-1","modo_seguridad":"radius","tipo_conexion":"pppoe"}' |
+    jq -r '.id // empty')"
+[ -n "$router_id" ] || fallar "no se pudo crear el router por la API"
+api -X POST "https://api.$DOMINIO/api/v1/routers/$router_id/redes-ipv4" -H "authorization: Bearer $tk" -H 'content-type: application/json' \
+    -d '{"cidr":"100.99.0.0/24","tipo":"estatico","gateway":"100.99.0.1","nombre":"Clientes"}' | jq -e '.id' > /dev/null ||
+    fallar "no se pudo agregar la red del router"
+demo_en_router() { psql_ci -c "SELECT count(*) FROM core.servicios s JOIN core.ids_externos x ON x.entidad_id = s.id AND x.entidad_tipo = 'servicio' AND x.sistema = 'demo_router' WHERE s.router_id = $router_id"; }
+cli demo --clientes 6 --meses 2 --si | tee "$TMP/demo.log"
+[ "$(demo_en_router)" = 6 ] || fallar "argosisp demo no dejó 6 servicios en el router ($(demo_en_router))"
+grep -q 'TOTAL de servicios demo en este router: 6' "$TMP/demo.log" || fallar "argosisp demo no imprimió el total del router"
+if cli demo --clientes 2 --si > /dev/null 2>&1; then fallar "argosisp demo cargó otra vez sin --agregar"; fi
+cli demo --agregar 2 --si > /dev/null
+[ "$(demo_en_router)" = 8 ] || fallar "argosisp demo --agregar 2 no sumó ($(demo_en_router))"
+[ "$(psql_ci -c "SELECT string_agg(user_ppp, ',' ORDER BY user_ppp) FROM core.servicios WHERE router_id = $router_id")" = \
+    demo-0001,demo-0002,demo-0003,demo-0004,demo-0005,demo-0006,demo-0007,demo-0008 ] || fallar "usuarios PPPoE de la demo inesperados"
+[ "$(psql_ci -c "SELECT count(*) FROM billing.facturas")" -gt 0 ] || fallar "la demo no dejó facturas"
+usuarios="$(psql_ci -c 'SELECT count(*) FROM core.usuarios')"
+cli limpiar --si | tee "$TMP/limpiar.log"
+[ "$(psql_ci -c 'SELECT count(*) FROM core.clientes')" = 0 ] || fallar "limpiar dejó clientes"
+[ "$(psql_ci -c 'SELECT count(*) FROM billing.facturas')" = 0 ] || fallar "limpiar dejó facturas"
+[ "$(psql_ci -c "SELECT count(*) FROM network.routers WHERE id = $router_id")" = 1 ] || fallar "limpiar borró el router"
+[ "$(psql_ci -c "SELECT count(*) FROM network.redes_ipv4 WHERE router_id = $router_id")" = 1 ] || fallar "limpiar borró la red del router"
+[ "$(psql_ci -c 'SELECT count(*) FROM core.usuarios')" = "$usuarios" ] || fallar "limpiar cambió los usuarios"
+[ "$(psql_ci -c "SELECT count(*) FROM audit.acciones WHERE accion = 'sistema.base_limpiada' AND canal = 'consola'")" = 1 ] ||
+    fallar "limpiar no dejó sistema.base_limpiada en la auditoría"
+[ "$(psql_ci -c "SELECT count(*) FROM pg_database WHERE datname LIKE 'argosisp\_%'")" = 0 ] || fallar "limpiar dejó bases de más"
+esperar_version "$V1"
+respaldo="$(sed -n 's|.*restaurar \(argosisp-[0-9TZ]*\.dump[.age]*\)$|\1|p' "$TMP/limpiar.log" | tail -n 1)"
+[ -n "$respaldo" ] || fallar "limpiar no dijo con qué respaldo volver"
+cli restaurar "$respaldo" --si > /dev/null
+[ "$(demo_en_router)" = 8 ] || fallar "restaurar el respaldo de limpiar no devolvió la demo ($(demo_en_router))"
+esperar_version "$V1"
+echo "    demo 6 + 2 en el router $router_id, limpiar (router y usuarios intactos) y restaurar $respaldo"
 
 psql_ci -c 'CREATE TABLE public.marca_ci (n int); INSERT INTO public.marca_ci VALUES (1)' > /dev/null
 cli compose exec -T api sh -c 'echo uno > /comprobantes/marca-ci-1.txt'
