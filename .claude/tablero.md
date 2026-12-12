@@ -40,7 +40,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | --- | --- | --- | --- | --- | --- |
 | Servidor de pruebas: `argosisp limpiar` (vacía la base y conserva empresa, usuarios y routers) y `argosisp demo` (clientes de prueba sobre un router ya agregado, por escalones para medir cuántos aguanta el router) | A6 | #419 | Hecha (limpiar con base nueva, demo por escalones, guía); pruebas locales en verde; la prueba de punta a punta corre por primera vez en CI | 90 % | CI verde e integrar; luego versión |
 | Contabilidad pendiente: B5 (anular depósito, devolver saldo), B6 (cartera a una fecha), B7 (subcuentas), B8 parcial (permisos de deshacer) | A3 + auditor | #421 | Hecho; auditor: 353 pruebas de contabilidad en verde, sin hallazgos; CI corriendo | 90 % | Integrar #421. Faltan B8 (anticipo a proveedor), B10 y las pantallas (A4) |
-| Plantillas de WhatsApp de Iris (A52): lectura en el backend | A6 | #417 | Hecha (endpoint, permiso `notificaciones.ver_plantillas_iris`, 6 pruebas; 85/85 en local); CI corriendo. Pregunta a Iris: valores de `estado` y si B32 ya está | 90 % | Integrar #417; luego diseño y pantalla (A4) |
+| Plantillas de WhatsApp de Iris (A52): lectura en el backend | A6 | #417 | Integrada (12 dic); contrato §6.7 con la lista cerrada de estado (iris#403) | 100 % | — |
 | Plantillas de WhatsApp de Iris (A52): diseño de la pantalla | A4 / Líder | #418 | Tableros listos (36 capturas); esperando aprobación del PM (4 preguntas en decisiones-pm.md) | 50 % | Aprobación; luego A4 construye |
 
 ## En lista (sin dueño todavía)
