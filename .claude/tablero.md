@@ -10,7 +10,7 @@ Pedido del PM (9 dic 2026): todo lo que se trabaja en ArgosISP se anota aquí, c
 
 Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance = porcentaje del frente, no de la tarea.
 
-Última actualización: 2026-12-12 · Líder (PM: Argos solo guarda datos de equipos; con el MikroTik solo hace el corte).
+Última actualización: 2026-12-12 · Líder (A6 toma limpiar y demo en el servidor de pruebas).
 
 ## Sesiones que trabajan en Argos
 
@@ -39,6 +39,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
 | Pruebas de API intermitentes en CI (estado que se filtra entre archivos: tokens Iris, outbox `iris.*`, SmartOLT traer) | Sesión `session_01C2YHUqp2KeTqhKWYAnnLBy` | #411 | Hecha: orden alfabético fijo y los tres filtrados arreglados; CI en verde (11 dic), suite completa en local 3137/3137 | 95 % | Integrar #411 |
+| Servidor de pruebas: `argosisp limpiar` (vacía la base y conserva empresa, usuarios y routers) y `argosisp demo` (operación de prueba sobre un router ya agregado) | A6 | — | Tomada (12 dic, pedido del PM) | 0 % | Comandos, pruebas, guía corta |
 
 ## En lista (sin dueño todavía)
 
