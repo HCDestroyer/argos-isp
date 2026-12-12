@@ -181,7 +181,8 @@ export const CATALOGO_REPORTES: readonly DefinicionReporte[] = [
     {
         codigo: 'iva',
         titulo: 'IVA del periodo',
-        descripcion: 'IVA facturado, anulado y neto por mes, cuadrado con el libro',
+        descripcion:
+            'IVA facturado, anulado y neto por mes, cuadrado con el libro; IVA de compras (crédito fiscal) y saldo débito − crédito',
         ruta: '/reportes/iva',
         permiso: 'reportes.ver',
         compartible: true,

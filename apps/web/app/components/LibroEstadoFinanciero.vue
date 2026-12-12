@@ -113,6 +113,12 @@ const rango = computed(() => {
                 </template>
             </p>
 
+            <!-- Gráfica arriba (tablero GraficasConta); las tablas de cuentas quedan igual. -->
+            <LibroGraficas
+                :tipo="tipo"
+                :datos="datos"
+            />
+
             <section
                 v-if="variasEmpresas"
                 class="surface-card flex flex-col gap-3 p-4"

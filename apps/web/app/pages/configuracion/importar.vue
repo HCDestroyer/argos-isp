@@ -12,6 +12,11 @@ import type { Problem } from '@argosisp/contracts'
  * fase y su avance a cualquier pantalla) y las corridas con su resultado. Un error de la API se ve
  * con «Reintentar», nunca cifras inventadas. Todos sus permisos son solo del admin: la pantalla sigue
  * siendo del rol `admin` (`soloRol` en el menú).
+ *
+ * Cuarta opción «Otro sistema · Excel o CSV» (tableros `Pend1210ImportarCsv*`, aprobados por el PM el
+ * 10 dic 2026; contrato §7.2): el sistema de origen, las plantillas y un archivo por entidad con su
+ * estado y su decimal (`ImportarCsvConexion`); la vista previa solo se detiene si falta un archivo o
+ * una columna obligatoria, y el 422 `importacion_incompleta` vuelve a cada fila.
  */
 definePageMeta({
     middleware: [
@@ -30,11 +35,12 @@ const { puede } = usePermisos()
 const { empresas, empresaId } = useEmpresaActiva()
 const nombreEmpresa = computed(() => empresas.value.find(e => e.id === empresaId.value)?.nombre_comercial ?? 'la empresa activa')
 
-type Origen = 'mikrowisp' | 'smartisp' | 'wisphub'
+type Origen = OrigenImportar
 const ORIGENES: { value: Origen, label: string, description: string, icon: string }[] = [
     { value: 'mikrowisp', label: 'Mikrowisp', description: 'Volcado de la base (.sql). Trae claves PPPoE, pagos y promesas.', icon: 'i-lucide-database' },
     { value: 'smartisp', label: 'SmartISP', description: 'Volcado de la base (.sql). Las claves PPPoE vienen cifradas: se toman del router.', icon: 'i-lucide-database' },
     { value: 'wisphub', label: 'WispHub', description: 'Por su API, con una clave. Sin pagos sueltos, promesas ni redes.', icon: 'i-lucide-cloud' },
+    { value: 'csv', label: 'Otro sistema · Excel o CSV', description: 'Un archivo por cosa con nuestras plantillas. Para cualquier sistema.', icon: 'i-lucide-file-spreadsheet' },
 ]
 const PASOS = [
     { paso: 1, titulo: 'Origen', detalle: 'De qué sistema vienes' },
@@ -196,7 +202,31 @@ function descargarPlantillaSaldos() {
     descargarCsv('saldos-a-favor.csv', [['id_servicio', 'saldo_a_favor'], ['1234', '50.00']])
 }
 
-const listoParaVista = computed(() => (origen.value === 'wisphub' ? resultado.value?.ok === true && !subiendo.value : volcado.value !== null))
+/* Otro sistema · Excel o CSV: el sistema de origen, un archivo por entidad y sus decimales. */
+const sistemaCsv = ref<SistemaElegido>('otro')
+const nombreCsv = ref('')
+const filasCsv = ref<Partial<Record<EntidadCsv, ArchivoFila>>>({})
+const decimalCsv = ref<DecimalCsv>('punto')
+const propiosCsv = ref<Partial<Record<EntidadCsv, DecimalCsv>>>({})
+const claveCsv = computed(() => sistemaDe(sistemaCsv.value, nombreCsv.value))
+const nombreSistemaCsv = computed(() => (sistemaCsv.value === 'otro' ? nombreCsv.value.trim() || null : SISTEMAS_CSV.find(x => x.value === sistemaCsv.value)?.label ?? null))
+const motivoCsv = computed(() => motivoVistaBloqueada(claveCsv.value, filasCsv.value))
+/** `archivos.<entidad>` del 422 de la corrida (`importacion_incompleta` o `validacion`), en su fila. */
+const erroresCsv = computed(() => (origen.value === 'csv' ? erroresPorEntidad(problemaCorrida.value) : {}))
+const conexionCsv = useTemplateRef<{ elegirArchivos: () => void }>('conexionCsv')
+
+const listoParaVista = computed(() => {
+    if (origen.value === 'csv') {
+        return motivoCsv.value === null
+    }
+    return origen.value === 'wisphub' ? resultado.value?.ok === true && !subiendo.value : volcado.value !== null
+})
+const motivoVista = computed(() => {
+    if (origen.value === 'csv') {
+        return motivoCsv.value
+    }
+    return origen.value === 'wisphub' ? 'Prueba la conexión con WispHub primero' : 'Sube el volcado primero'
+})
 
 /* Corridas: vista previa en seco (3), importar (4) y resultado (5). */
 const corrida = shallowRef<CorridaImportacion | null>(null)
@@ -206,6 +236,17 @@ const aceptarClaves = ref(false)
 let temporizador: ReturnType<typeof setTimeout> | null = null
 
 function pedido(enSeco: boolean): PedidoCorrida {
+    if (origen.value === 'csv') {
+        return pedidoCsv({
+            enSeco,
+            sistema: claveCsv.value ?? '',
+            sistemaNombre: nombreSistemaCsv.value,
+            filas: filasCsv.value,
+            general: decimalCsv.value,
+            propios: propiosCsv.value,
+            aceptarClavesNuevas: aceptarClaves.value,
+        })
+    }
     return {
         origen: origen.value,
         en_seco: enSeco,
@@ -252,6 +293,12 @@ async function correr(enSeco: boolean) {
     corriendo.value = false
     if (!r.ok) {
         problemaCorrida.value = r.problema
+        // csv: el archivo o la columna que falta se ve en su fila de la conexión, no en la vista previa.
+        if (origen.value === 'csv' && Object.keys(erroresPorEntidad(r.problema)).length) {
+            corrida.value = null
+            paso.value = 2
+            return
+        }
         if (enSeco) {
             paso.value = 3
             corrida.value = null
@@ -281,7 +328,8 @@ async function verVistaPrevia() {
 /** La isla sigue la importación real en cualquier pantalla («Servicios 412 de 1,318»). */
 function seguirImportacionIsla(inicial: CorridaImportacion) {
     seguirProcesoIsla<CorridaImportacion>({
-        texto: `${textoIslaImportar(inicial)} ·`,
+        // csv: el nombre del sistema, como el tablero («Gestión Pro · 412 de 1,336»).
+        texto: inicial.origen === 'csv' ? `${nombreSistemaCorrida(inicial)} ·` : `${textoIslaImportar(inicial)} ·`,
         leer: () => useImportacion().corrida(inicial.id),
         avance: c => ({ hechos: c.fase_hechos ?? 0, total: c.fase_total ?? 0, terminado: !enCurso(c) }),
         resultado: c => (c.estado === 'terminada'
@@ -298,10 +346,22 @@ function seguirImportacionIsla(inicial: CorridaImportacion) {
 
 /* Confirmación de nivel 1 antes de importar. */
 const confirmarAbierto = ref(false)
+const nombreOrigen = computed(() => (corrida.value ? nombreSistemaCorrida(corrida.value) : origen.value === 'csv' ? nombreSistemaCsv.value ?? 'Excel o CSV' : NOMBRE_ORIGEN[origen.value]))
 const resumenConfirmar = computed<ResumenConfirmacion[]>(() => {
     const r = corrida.value?.resultado
     if (!r) {
         return []
+    }
+    if (corrida.value?.origen === 'csv') {
+        const filas = contarFilasProblemas(r.problemas_formato)
+        return [
+            { etiqueta: 'Clientes', valor: formatearEntero(r.resumen.clientes.creados + r.resumen.clientes.existentes) },
+            { etiqueta: 'Facturas', valor: `${formatearEntero(r.resumen.facturas.creados + r.resumen.facturas.existentes)} · ${formatearQuetzales(r.dinero.argosisp.pendiente)} pendiente` },
+            { etiqueta: 'Filas que no entran', valor: `${formatearEntero(filas.noEntran)} · están en el reporte` },
+            ...(r.sin_clave ? [{ etiqueta: 'Claves PPPoE nuevas', valor: `${formatearEntero(r.sin_clave)} (lo aceptaste)` }] : []),
+            { etiqueta: 'Sistema de origen', valor: `${nombreSistemaCorrida(corrida.value)} (${corrida.value.sistema})` },
+            { etiqueta: 'Empresa', valor: nombreEmpresa.value },
+        ]
     }
     return [
         { etiqueta: 'Clientes', valor: formatearEntero(r.resumen.clientes.creados + r.resumen.clientes.existentes) },
@@ -331,8 +391,9 @@ async function abrirCorrida(id: number) {
         return
     }
     corrida.value = r.data
-    if (r.data.origen !== 'csv') {
-        origen.value = r.data.origen
+    origen.value = r.data.origen
+    if (r.data.origen === 'csv') {
+        void restaurarCsv(r.data)
     }
     if (enCurso(r.data)) {
         seguir(id)
@@ -344,6 +405,41 @@ watch(() => route.query.corrida, (valor) => {
         void abrirCorrida(id)
     }
 }, { immediate: true })
+
+/** Al abrir una corrida csv («Corridas anteriores», la isla): su sistema y sus archivos revisados, para «Atrás». */
+async function restaurarCsv(c: CorridaImportacion) {
+    const conocido = SISTEMAS_CSV.find(x => x.value === c.sistema && x.value !== 'otro')
+    sistemaCsv.value = conocido ? conocido.value : 'otro'
+    nombreCsv.value = conocido ? '' : c.sistema_nombre ?? c.sistema
+    decimalCsv.value = c.decimal?.general ?? 'punto'
+    const propios: Partial<Record<EntidadCsv, DecimalCsv>> = {}
+    for (const e of ENTIDADES_CSV) {
+        const propio = c.decimal?.archivos[e.archivo]
+        if (propio) {
+            propios[e.entidad] = propio
+        }
+    }
+    propiosCsv.value = propios
+    if (!puede('importacion.subir_archivo')) {
+        return
+    }
+    const leidas = await Promise.all(ENTIDADES_CSV.map(async (e) => {
+        const archivo = c.archivos?.[e.entidad]
+        if (!archivo) {
+            return [e.entidad, null] as const
+        }
+        const r = await useImportacion().revisarArchivo(archivo.id, decimalDe(e.entidad, decimalCsv.value, propios))
+        const fila: ArchivoFila = r.ok ? { archivo: r.data, local: null, subiendo: false, problema: null } : { archivo: null, local: null, subiendo: false, problema: r.problema }
+        return [e.entidad, fila] as const
+    }))
+    const filas: Partial<Record<EntidadCsv, ArchivoFila>> = {}
+    for (const [entidad, fila] of leidas) {
+        if (fila) {
+            filas[entidad] = fila
+        }
+    }
+    filasCsv.value = filas
+}
 
 /* Paso que se ve según la corrida. */
 const pasoCorrida = computed<3 | 4 | 5 | null>(() => {
@@ -503,7 +599,7 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
 
                 <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 sm:p-5">
                     <section
-                        class="flex flex-col gap-3"
+                        class="@container flex flex-col gap-3"
                         :class="pasoVisible === 2 ? 'hidden lg:flex' : ''"
                     >
                         <h3 class="text-xs font-semibold tracking-[0.06em] text-muted uppercase">
@@ -513,7 +609,7 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
                             v-model="origen"
                             :items="ORIGENES"
                             variant="card"
-                            :ui="{ fieldset: 'grid grid-cols-1 gap-2.5 sm:grid-cols-3', label: 'font-semibold' }"
+                            :ui="{ fieldset: 'grid grid-cols-1 gap-2.5 @md:grid-cols-2 @4xl:grid-cols-4', label: 'font-semibold' }"
                             data-prueba="importar-origen"
                         />
                         <p class="text-sm text-muted lg:hidden">
@@ -684,6 +780,18 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
                             </div>
                         </template>
 
+                        <!-- Otro sistema · Excel o CSV: sistema de origen, plantillas y un archivo por entidad. -->
+                        <ImportarCsvConexion
+                            v-else-if="origen === 'csv'"
+                            ref="conexionCsv"
+                            v-model:sistema="sistemaCsv"
+                            v-model:nombre="nombreCsv"
+                            v-model:filas="filasCsv"
+                            v-model:decimal="decimalCsv"
+                            v-model:propios="propiosCsv"
+                            :errores="erroresCsv"
+                        />
+
                         <!-- Mikrowisp y SmartISP: el volcado de la base. -->
                         <template v-else>
                             <UFileUpload
@@ -715,6 +823,13 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
                         </template>
 
                         <ProblemaAlerta
+                            v-if="origen === 'csv' && problemaCorrida"
+                            :problema="problemaCorrida"
+                            :reintentar="verVistaPrevia"
+                            :reintentando="corriendo"
+                            data-prueba="importar-csv-incompleta"
+                        />
+                        <ProblemaAlerta
                             v-if="problemaArchivo"
                             :problema="problemaArchivo"
                             :reintentar="() => void subir(origen === 'wisphub' ? 'saldos_a_favor' : 'volcado')"
@@ -724,8 +839,26 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
                     </section>
                 </div>
 
-                <footer class="flex flex-wrap items-center gap-3 border-t border-(--ax-borde) p-4">
-                    <span class="hidden flex-1 text-sm text-muted sm:block">La vista previa corre la importación completa y la deshace al final: ves todo y no queda nada.</span>
+                <footer
+                    class="flex flex-wrap items-center gap-3 border-t border-(--ax-borde) p-4"
+                    :class="pasoVisible === 1 || origen === 'csv' ? 'max-lg:hidden' : ''"
+                >
+                    <span
+                        v-if="origen === 'csv' && pasoVisible === 2 && motivoCsv"
+                        class="hidden flex-1 items-center gap-1.5 text-sm sm:flex"
+                        :class="motivoCsv.startsWith('Falta') ? 'text-error' : 'text-muted'"
+                        data-prueba="importar-csv-motivo"
+                    >
+                        <UIcon
+                            :name="motivoCsv.startsWith('Falta') ? 'i-lucide-circle-x' : 'i-lucide-info'"
+                            class="size-4 shrink-0"
+                        />
+                        {{ motivoCsv }}
+                    </span>
+                    <span
+                        v-else
+                        class="hidden flex-1 text-sm text-muted sm:block"
+                    >La vista previa corre la importación completa y la deshace al final: ves todo y no queda nada.</span>
                     <UButton
                         v-if="pasoVisible === 2"
                         icon="i-lucide-chevron-left"
@@ -748,11 +881,66 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
                         icon="i-lucide-eye"
                         class="glow-brand flex-1 sm:flex-none"
                         :disabled="!listoParaVista"
-                        :title="listoParaVista ? undefined : (origen === 'wisphub' ? 'Prueba la conexión con WispHub primero' : 'Sube el volcado primero')"
+                        :title="listoParaVista ? undefined : motivoVista ?? undefined"
                         data-prueba="importar-vista-previa"
                         @click="verVistaPrevia"
                     />
                 </footer>
+
+                <!-- Teléfono: la acción en la cápsula (tablero `Pend1210ImportarCsvMovil`). -->
+                <PanelBarraAccion
+                    v-if="pasoVisible === 1"
+                    estirar
+                    class="lg:hidden"
+                >
+                    <UButton
+                        label="Seguir"
+                        trailing-icon="i-lucide-chevron-right"
+                        size="lg"
+                        class="glow-brand"
+                        data-prueba="importar-seguir"
+                        @click="paso = 2"
+                    />
+                </PanelBarraAccion>
+                <PanelBarraAccion
+                    v-else-if="origen === 'csv'"
+                    estirar
+                    class="lg:hidden"
+                >
+                    <span
+                        v-if="motivoCsv"
+                        :class="motivoCsv.startsWith('Falta') ? 'text-error' : 'text-muted'"
+                        data-prueba="importar-csv-motivo-movil"
+                    >{{ motivoCsv }}</span>
+                    <UButton
+                        icon="i-lucide-chevron-left"
+                        color="neutral"
+                        variant="outline"
+                        size="lg"
+                        aria-label="Atrás"
+                        @click="paso = 1"
+                    />
+                    <UButton
+                        v-if="puede('importacion.subir_archivo')"
+                        label="Subir"
+                        icon="i-lucide-upload"
+                        color="neutral"
+                        variant="outline"
+                        size="lg"
+                        data-prueba="importar-csv-subir-movil"
+                        @click="conexionCsv?.elegirArchivos()"
+                    />
+                    <UButton
+                        v-if="puede('importacion.correr')"
+                        label="Vista previa"
+                        icon="i-lucide-eye"
+                        size="lg"
+                        class="glow-brand"
+                        :disabled="!listoParaVista"
+                        data-prueba="importar-vista-previa-movil"
+                        @click="verVistaPrevia"
+                    />
+                </PanelBarraAccion>
             </section>
 
             <!-- 3 · Vista previa en seco, 4 · Importando y 5 · Resultado. -->
@@ -837,9 +1025,9 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
         <ConfirmacionModal
             v-if="puede('importacion.correr')"
             v-model:open="confirmarAbierto"
-            :titulo="`¿Importar ${formatearEntero(corrida?.resultado ? serviciosQueEntran(corrida.resultado) : 0)} servicios de ${NOMBRE_ORIGEN[origen]} a ${nombreEmpresa}?`"
+            :titulo="`¿Importar ${formatearEntero(corrida?.resultado ? serviciosQueEntran(corrida.resultado) : 0)} servicios de ${origen === 'csv' ? `«${nombreOrigen}»` : nombreOrigen} a ${nombreEmpresa}?`"
             :resumen="resumenConfirmar"
-            efecto="Es todo o nada: si algo falla, no queda nada guardado. No avisa a clientes ni corta a nadie; correrla otra vez no duplica."
+            :efecto="origen === 'csv' ? 'Es todo o nada: si algo falla, no queda nada guardado. No avisa a clientes ni corta a nadie; importar otra vez con el mismo sistema no duplica.' : 'Es todo o nada: si algo falla, no queda nada guardado. No avisa a clientes ni corta a nadie; correrla otra vez no duplica.'"
             :confirmar="`Importar ${formatearEntero(corrida?.resultado ? serviciosQueEntran(corrida.resultado) : 0)} servicios`"
             icono="i-lucide-upload"
             color="primary"
@@ -877,7 +1065,7 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
                         @click="corridasAbierto = false"
                     >
                         <div class="flex min-w-0 flex-1 flex-col">
-                            <span class="font-semibold text-highlighted">#{{ c.id }} · {{ NOMBRE_ORIGEN[c.origen] }}{{ c.en_seco ? ' · vista previa' : '' }}</span>
+                            <span class="font-semibold text-highlighted">#{{ c.id }} · {{ nombreSistemaCorrida(c) }}{{ c.en_seco ? ' · vista previa' : '' }}</span>
                             <span class="text-xs text-muted">{{ formatearFechaHora(c.creada_en) }}{{ c.resultado ? ` · ${formatearEntero(serviciosQueEntran(c.resultado))} servicios` : '' }}{{ c.error ? ` · ${c.error.mensaje}` : '' }}</span>
                         </div>
                         <UBadge

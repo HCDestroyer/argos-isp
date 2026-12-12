@@ -15,6 +15,8 @@ export interface SeriesDashboard {
     categoriasLargas: string[]
     montos: SerieGrafica[]
     conteos: SerieGrafica[]
+    /** Lo que falta cobrar de cada mes (solo en el recuadro, en gris). */
+    pendiente: SerieGrafica
 }
 
 /** Series de 12 meses del resumen (el actual al final), listas para `GraficaColumnas`. */
@@ -28,10 +30,50 @@ export function seriesDashboard(resumen: Pick<Resumen, 'series'>): SeriesDashboa
             { id: 'cobrado', nombre: 'Cobrado', valores: meses.map(m => m.cobrado) },
         ],
         conteos: [
-            { id: 'facturas', nombre: 'Facturas emitidas', valores: meses.map(m => m.facturas) },
-            { id: 'pagos', nombre: 'Pagos registrados', valores: meses.map(m => m.pagos) },
+            { id: 'facturas', nombre: 'Facturas', valores: meses.map(m => m.facturas) },
+            { id: 'pagos', nombre: 'Pagos', valores: meses.map(m => m.pagos) },
         ],
+        pendiente: { id: 'pendiente', nombre: 'Pendiente', valores: meses.map(m => pendienteMes(m).toFixed(2)) },
     }
+}
+
+/** `2026-11` → `Noviembre`. */
+function nombreMes(periodo: string): string {
+    const nombre = etiquetaPeriodo(periodo).split(' ')[0] ?? periodo
+    return nombre.charAt(0).toUpperCase() + nombre.slice(1)
+}
+
+/**
+ * Frase corta de Inicio compacto (tablero `GraficasInicio`, aprobado el 11 dic 2026):
+ * «Noviembre: cobrado el 78 %; faltan Q 65,230.00». `corta` (teléfono, `GraficasMovil`) deja solo
+ * «Noviembre: cobrado el 78 %». Sin facturación en el mes lo dice; nunca un 0 % inventado.
+ */
+export function fraseMontos(resumen: Pick<Resumen, 'series'>, corta = false): string {
+    const ultimo = resumen.series.at(-1)
+    if (!ultimo) {
+        return 'Sin meses en el resumen'
+    }
+    const mes = nombreMes(ultimo.periodo)
+    const pct = porcentaje(new Decimal(ultimo.cobrado), new Decimal(ultimo.facturado))
+    if (pct === null) {
+        return `${mes}: sin facturación; cobrado ${formatearQuetzales(ultimo.cobrado)}`
+    }
+    const pendiente = pendienteMes(ultimo)
+    if (corta) {
+        return `${mes}: cobrado el ${pct} %`
+    }
+    return pendiente.isZero() ? `${mes}: cobrado el ${pct} %` : `${mes}: cobrado el ${pct} %; faltan ${formatearQuetzales(pendiente)}`
+}
+
+/** «Noviembre: 905 facturas y 702 pagos» (`corta`: sin el mes). */
+export function fraseConteos(resumen: Pick<Resumen, 'series'>, corta = false): string {
+    const ultimo = resumen.series.at(-1)
+    if (!ultimo) {
+        return 'Sin meses en el resumen'
+    }
+    const miles = (n: number) => n.toLocaleString('es-GT')
+    const texto = `${miles(ultimo.facturas)} ${ultimo.facturas === 1 ? 'factura' : 'facturas'} y ${miles(ultimo.pagos)} ${ultimo.pagos === 1 ? 'pago' : 'pagos'}`
+    return corta ? texto : `${nombreMes(ultimo.periodo)}: ${texto}`
 }
 
 /** Porcentaje entero (redondeo hacia abajo) de `parte` sobre `total`; `null` si no hay total. */

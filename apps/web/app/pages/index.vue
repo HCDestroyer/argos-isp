@@ -85,6 +85,13 @@ function plural(cantidad: number, singular: string, varios: string): string {
     return `${cantidad.toLocaleString('es-GT')} ${cantidad === 1 ? singular : varios}`
 }
 
+/** Teléfono: una sola gráfica corta con el cambio Montos/Conteos (tablero GraficasMovil). */
+const OPCIONES_MOVIL = [
+    { valor: 'montos', etiqueta: 'Montos' },
+    { valor: 'conteos', etiqueta: 'Conteos' },
+] as const
+const graficaMovil = ref<'montos' | 'conteos'>('montos')
+
 /** Series de las mini gráficas (12 meses, el actual al final). */
 const serieFacturado = computed(() => resumen.value?.series.map(m => m.facturado) ?? [])
 const serieCobrado = computed(() => resumen.value?.series.map(m => m.cobrado) ?? [])
@@ -362,6 +369,96 @@ onMounted(cargar)
                             data-prueba="kpi-promesas"
                         />
                     </div>
+
+                    <!-- Inicio compacto (tablero GraficasInicio, aprobado por el PM el 11 dic 2026): las dos
+                         gráficas en una fila de 150 px; en el teléfono, una sola con Montos/Conteos. -->
+                    <div
+                        class="hidden gap-2.5 lg:grid lg:grid-cols-2"
+                        data-prueba="graficas-inicio"
+                    >
+                        <GraficaTarjeta
+                            compacta
+                            nivel="h3"
+                            :titulo="fraseMontos(resumen)"
+                            :leyenda="series?.montos"
+                            :tabla="series ? { encabezado: 'Mes', categorias: series.categoriasLargas, series: series.montos } : undefined"
+                            :vacio="conSerie ? null : 'Sin facturación ni cobros en los últimos 12 meses'"
+                            vacio-detalle="Cuando se emitan avisos de cobro y se registren pagos, aparecen aquí."
+                            :alto="150"
+                            data-prueba="grafica-montos"
+                        >
+                            <GraficaColumnas
+                                v-if="series"
+                                titulo="Facturado y cobrado por mes"
+                                :categorias="series.categorias"
+                                :categorias-largas="series.categoriasLargas"
+                                :series="series.montos"
+                                :extras="[series.pendiente]"
+                                :alto="150"
+                            />
+                        </GraficaTarjeta>
+                        <GraficaTarjeta
+                            compacta
+                            nivel="h3"
+                            :titulo="fraseConteos(resumen)"
+                            :leyenda="series?.conteos"
+                            :tabla="series ? { encabezado: 'Mes', categorias: series.categoriasLargas, series: series.conteos, formato: 'entero' } : undefined"
+                            :vacio="conSerie ? null : 'Sin movimientos en los últimos 12 meses'"
+                            :alto="150"
+                            data-prueba="grafica-conteos"
+                        >
+                            <GraficaColumnas
+                                v-if="series"
+                                titulo="Facturas y pagos por mes"
+                                :categorias="series.categorias"
+                                :categorias-largas="series.categoriasLargas"
+                                :series="series.conteos"
+                                formato="entero"
+                                :alto="150"
+                            />
+                        </GraficaTarjeta>
+                    </div>
+                    <GraficaTarjeta
+                        compacta
+                        nivel="h3"
+                        class="lg:hidden"
+                        :titulo="graficaMovil === 'montos' ? fraseMontos(resumen, true) : fraseConteos(resumen, true)"
+                        :leyenda="graficaMovil === 'montos' ? series?.montos : series?.conteos"
+                        :vacio="conSerie ? null : 'Sin facturación ni cobros en los últimos 12 meses'"
+                        :alto="110"
+                        data-prueba="grafica-inicio-movil"
+                    >
+                        <template #acciones>
+                            <div
+                                class="inline-flex shrink-0 gap-0.5 rounded-lg bg-elevated p-0.5"
+                                role="group"
+                                aria-label="Qué gráfica ver"
+                            >
+                                <UButton
+                                    v-for="opcion in OPCIONES_MOVIL"
+                                    :key="opcion.valor"
+                                    :label="opcion.etiqueta"
+                                    size="xs"
+                                    :color="graficaMovil === opcion.valor ? 'primary' : 'neutral'"
+                                    :variant="graficaMovil === opcion.valor ? 'outline' : 'ghost'"
+                                    :class="graficaMovil === opcion.valor ? 'bg-default' : ''"
+                                    :aria-pressed="graficaMovil === opcion.valor"
+                                    :data-prueba="`grafica-movil-${opcion.valor}`"
+                                    @click="graficaMovil = opcion.valor"
+                                />
+                            </div>
+                        </template>
+                        <GraficaColumnas
+                            v-if="series"
+                            :titulo="graficaMovil === 'montos' ? 'Facturado y cobrado por mes' : 'Facturas y pagos por mes'"
+                            :categorias="series.categorias"
+                            :categorias-largas="series.categoriasLargas"
+                            :series="graficaMovil === 'montos' ? series.montos : series.conteos"
+                            :extras="graficaMovil === 'montos' ? [series.pendiente] : undefined"
+                            :formato="graficaMovil === 'montos' ? 'quetzales' : 'entero'"
+                            :alto="110"
+                        />
+                    </GraficaTarjeta>
                 </template>
             </template>
 
@@ -461,7 +558,7 @@ onMounted(cargar)
                 <RegistroSistemaTarjeta v-if="puede('sistema.ver_registro')" />
             </div>
 
-            <!-- Servicios por estado y gráficas de 12 meses (la primera versión del tablero). -->
+            <!-- Servicios por estado (las gráficas de 12 meses van arriba, junto a los indicadores). -->
             <template v-if="verTablero && resumen">
                 <section
                     class="flex flex-col gap-3 surface-card p-4 sm:p-5"
@@ -503,63 +600,6 @@ onMounted(cargar)
                         </li>
                     </ul>
                 </section>
-
-                <div class="grid gap-4 lg:grid-cols-2">
-                    <section
-                        class="flex min-w-0 flex-col gap-2 surface-card p-4 sm:p-5"
-                        aria-labelledby="titulo-montos"
-                        data-prueba="grafica-montos"
-                    >
-                        <h3
-                            id="titulo-montos"
-                            class="text-sm font-semibold text-highlighted"
-                        >
-                            Facturado y cobrado · últimos 12 meses
-                        </h3>
-                        <GraficaColumnas
-                            v-if="series && conSerie"
-                            titulo="Facturado y cobrado por mes"
-                            :categorias="series.categorias"
-                            :categorias-largas="series.categoriasLargas"
-                            :series="series.montos"
-                            :hallazgo="hallazgoMontos(resumen)"
-                        />
-                        <UEmpty
-                            v-else
-                            icon="i-lucide-chart-column"
-                            title="Sin facturación ni cobros en los últimos 12 meses"
-                            description="Cuando se emitan avisos de cobro y se registren pagos, aparecen aquí."
-                            variant="naked"
-                        />
-                    </section>
-                    <section
-                        class="flex min-w-0 flex-col gap-2 surface-card p-4 sm:p-5"
-                        aria-labelledby="titulo-conteos"
-                        data-prueba="grafica-conteos"
-                    >
-                        <h3
-                            id="titulo-conteos"
-                            class="text-sm font-semibold text-highlighted"
-                        >
-                            Facturas emitidas y pagos registrados
-                        </h3>
-                        <GraficaColumnas
-                            v-if="series && conSerie"
-                            titulo="Facturas y pagos por mes"
-                            :categorias="series.categorias"
-                            :categorias-largas="series.categoriasLargas"
-                            :series="series.conteos"
-                            :hallazgo="hallazgoConteos(resumen)"
-                            formato="entero"
-                        />
-                        <UEmpty
-                            v-else
-                            icon="i-lucide-chart-column"
-                            title="Sin movimientos en los últimos 12 meses"
-                            variant="naked"
-                        />
-                    </section>
-                </div>
             </template>
         </div>
     </PanelPagina>

@@ -6,6 +6,7 @@ import { filtrarPorAlcance, type Alcance, type FiltrosDimension } from '#core/ac
 import { aTexto, dec } from '#ledger/dinero'
 import { ZONA_NEGOCIO, hoyGuatemala } from '#ledger/fechas'
 import { CUENTAS, type CLAVES_CATEGORIA_EGRESO_CONSULTA } from '#ledger/plan_cuentas'
+import { CUENTAS_GT } from '#fiscal/l10n/gt/cuentas'
 import type { MetodoPago } from '#shared/eventos'
 import {
     COLUMNAS_EMPRESA,
@@ -27,7 +28,7 @@ import {
  * | `facturado-vs-cobrado` | Σ pendiente = saldo CxC; Σ facturado = cargos CxC no revertidos |
  * | `cobranza-diaria` | Σ monto = Σ `ingresos` del mismo rango |
  * | `cierres-caja` | Σ diferencia = asientos `cierre_caja` (sobrantes − faltantes) |
- * | `iva` | `iva_neto` = `iva_libro` (cuenta 2.1.02) por mes |
+ * | `iva` | `iva_neto` = `iva_libro` (cuenta 2.1.02) por mes; `iva_credito` = movimiento de 1.1.04 de las compras (= libro de compras) |
  * | `egresos` | Σ monto = cuentas de gasto de los asientos `egreso` vigentes |
  *
  * Fechas: las de negocio son días de Guatemala (`created_at AT TIME ZONE 'America/Guatemala'`);
@@ -531,7 +532,7 @@ export async function cierresCaja(
 
 /*
 |--------------------------------------------------------------------------
-| IVA del periodo (débito fiscal)
+| IVA del periodo (débito y crédito fiscal)
 |--------------------------------------------------------------------------
 */
 
@@ -548,13 +549,39 @@ export const COLUMNAS_IVA = definirColumnas([
     { clave: 'iva_acreditado', titulo: 'IVA acreditado', tipo: 'dinero', agregada: true },
     { clave: 'iva_neto', titulo: 'IVA débito neto', tipo: 'dinero' },
     { clave: 'iva_libro', titulo: 'Saldo del mes en 2.1.02', tipo: 'dinero' },
+    // gráficas (PM, 11 dic 2026): el crédito fiscal de compras junto al débito, y el saldo
+    { clave: 'compras', titulo: 'Compras con crédito', tipo: 'entero', agregada: true },
+    { clave: 'iva_credito', titulo: 'IVA de compras (crédito fiscal)', tipo: 'dinero', agregada: true },
+    { clave: 'iva_saldo', titulo: 'Saldo IVA (débito − crédito)', tipo: 'dinero', agregada: true },
 ])
+
+const CEROS_VENTAS = {
+    facturas: 0,
+    base: '0.00',
+    iva_facturado: '0.00',
+    facturas_anuladas: 0,
+    base_anulada: '0.00',
+    iva_anulado: '0.00',
+    notas_credito: 0,
+    base_acreditada: '0.00',
+    iva_acreditado: '0.00',
+    iva_neto: '0.00',
+    iva_libro: '0.00',
+}
 
 /**
  * Débito fiscal por mes contable, desde el libro: lo facturado (asientos de factura), lo anulado
  * (sus reversos, en el mes del reverso) y lo acreditado por notas de crédito (en el mes de la
  * nota). `iva_neto = facturado − anulado − acreditado`. `iva_libro` es el movimiento neto de la cuenta IVA
  * débito fiscal del mes; debe ser igual a `iva_neto`.
+ *
+ * Crédito fiscal (para la gráfica débito contra crédito): `iva_credito` es el movimiento neto
+ * (debe − haber) de `1.1.04 IVA crédito fiscal` en los asientos de origen `compra` del mes (registro,
+ * reclasificación desde egreso, NCRE y reversos de anulaciones): el mismo número que el crédito del
+ * libro de compras (`cuadreCompras`). La liquidación de la declaración no cuenta (no es una compra).
+ * `compras` cuenta los asientos de compra vigentes que tocaron 1.1.04. `iva_saldo = iva_neto −
+ * iva_credito` (positivo: IVA a pagar del mes; negativo: remanente de crédito). Un mes con solo
+ * compras aparece con las columnas de ventas en cero.
  */
 export async function ivaDelPeriodo(
     filtros: { desde?: string; hasta?: string },
@@ -596,7 +623,7 @@ export async function ivaDelPeriodo(
         `,
         [CUENTAS.IVA_DEBITO, desde, hasta, op.empresas, op.empresas],
     )
-    const filas = (resultado.rows as Fila[]).map((f) => ({
+    const ventas = (resultado.rows as Fila[]).map((f) => ({
         ...f,
         base: dinero(f.base),
         iva_facturado: dinero(f.iva_facturado),
@@ -611,6 +638,45 @@ export async function ivaDelPeriodo(
         ),
         iva_libro: dinero(f.iva_libro),
     }))
+    const compras = await db.rawQuery(
+        `
+        WITH credito AS (
+            SELECT to_char(a.fecha, 'YYYY-MM') AS periodo, a.id, a.empresa_id, a.reversa_de,
+                   sum(m.debe) - sum(m.haber) AS neto
+              FROM ledger.movimientos m
+              JOIN ledger.asientos a ON a.id = m.asiento_id
+              JOIN ledger.cuentas c ON c.id = m.cuenta_id
+             WHERE c.codigo = ? AND a.origen_tipo = 'compra'
+               AND a.fecha BETWEEN date_trunc('month', ?::date) AND ?::date
+               AND (?::bigint[] IS NULL OR a.empresa_id = ANY(?::bigint[]))
+             GROUP BY a.id
+        )
+        SELECT ${empresa} i.periodo,
+               count(*) FILTER (WHERE i.reversa_de IS NULL)::int AS compras,
+               coalesce(sum(i.neto), 0)::text AS iva_credito
+          FROM credito i
+         GROUP BY i.periodo${op.consolidado ? ', i.empresa_id' : ''}
+        `,
+        [CUENTAS_GT.IVA_CREDITO, desde, hasta, op.empresas, op.empresas],
+    )
+    const clave = (f: Fila) => `${op.consolidado ? `${f.empresa_id}|` : ''}${f.periodo}`
+    const porClave = new Map<string, Fila>()
+    for (const f of ventas) porClave.set(clave(f), { ...f, compras: 0, iva_credito: '0.00' })
+    for (const f of compras.rows as Fila[]) {
+        const actual = porClave.get(clave(f))
+        const credito = { compras: f.compras ?? 0, iva_credito: dinero(f.iva_credito) }
+        porClave.set(clave(f), actual ? { ...actual, ...credito } : { ...f, ...CEROS_VENTAS, ...credito })
+    }
+    const filas = [...porClave.values()]
+        .sort(
+            (a, b) =>
+                String(a.periodo).localeCompare(String(b.periodo)) ||
+                Number(a.empresa_id ?? 0) - Number(b.empresa_id ?? 0),
+        )
+        .map((f) => ({
+            ...f,
+            iva_saldo: aTexto(dec(f.iva_neto as string).minus(dec(f.iva_credito as string))),
+        }))
     return armarReporte({
         reporte: 'iva',
         titulo: 'IVA del periodo',

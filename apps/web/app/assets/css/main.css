@@ -442,28 +442,28 @@
 }
 
 /*
- * Paleta categórica (utils/paletaGraficas.ts) como variables, para las tarjetas KPI (pastilla,
+ * Paleta categórica (utils/paletaGraficas.ts, aprobada el 11 dic 2026) como variables, para las tarjetas KPI (pastilla,
  * mini barras y tendencia) y las barras de magnitud. `--viz-n-texto` es el mismo tono oscurecido
  * (claro) o aclarado (oscuro) para que el texto pase 4,5:1.
  */
 :root,
 .light {
-    --viz-1: #2a78d6;
-    --viz-2: #eb6834;
-    --viz-3: #1baf7a;
-    --viz-4: #eda100;
-    --viz-5: #e87ba4;
+    --viz-1: #4f46e5;
+    --viz-2: #0891b2;
+    --viz-3: #db2777;
+    --viz-4: #ea580c;
+    --viz-5: #9333ea;
     --viz-mezcla-texto: #000;
     --viz-proporcion-texto: 55%;
     --viz-track: var(--ui-color-neutral-100);
 }
 
 .dark {
-    --viz-1: #3987e5;
-    --viz-2: #d95926;
-    --viz-3: #199e70;
-    --viz-4: #c98500;
-    --viz-5: #d55181;
+    --viz-1: #7c83f7;
+    --viz-2: #05b0cf;
+    --viz-3: #ec4899;
+    --viz-4: #ea580c;
+    --viz-5: #a855f7;
     --viz-mezcla-texto: #fff;
     --viz-proporcion-texto: 62%;
     --viz-track: #1c2438;
