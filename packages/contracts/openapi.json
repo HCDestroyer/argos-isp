@@ -43664,6 +43664,58 @@
         "x-implementado": true
       }
     },
+    "/api/v1/integraciones/iris/plantillas-whatsapp": {
+      "get": {
+        "operationId": "irisPlantillasWhatsapp",
+        "summary": "Plantillas de WhatsApp de Iris y qué avisos tienen plantilla aprobada (solo lectura)",
+        "description": "Contrato Iris 0.13.0 §6.7 (A52). De la empresa activa (`X-Empresa-Id`; sin ella y con varias empresas, 422 `empresa_requerida`). Se lee de Iris en cada petición (sin caché) con el token del conector y se combina con `capacidades.mensajeria` (C1, C8, C12): por cada código de §6.3 que pide Argos, si tiene plantilla aprobada, en qué canales lo declara Iris y si sale con `entrega_auto`. Las plantillas se editan solo en Iris. Errores: 422 `iris_apagado` (conector apagado o sin URL/token), 422 `iris_contrato_anterior` (contrato < 0.13.0), 422 `iris_empresa_no_permitida` (empresa fuera del alcance del conector), 504 `iris_sin_respuesta` (timeout de 5 s) y 502 `iris_error` (cualquier otro error de Iris). Nunca trae ids de WABA o Meta ni motivos de rechazo.",
+        "tags": [
+          "notificaciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plantillas y avisos de la empresa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlantillasWhatsappIris"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso notificaciones.ver_plantillas_iris",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "notificaciones.ver_plantillas_iris",
+        "x-implementado": true
+      }
+    },
     "/api/v1/integraciones/iris/prospectos": {
       "get": {
         "operationId": "irisProspectos",
@@ -98139,6 +98191,7 @@
                         "notificaciones.probar",
                         "notificaciones.registrar_consentimiento",
                         "notificaciones.ver",
+                        "notificaciones.ver_plantillas_iris",
                         "olts.crear",
                         "olts.editar",
                         "olts.eliminar",
@@ -98676,6 +98729,7 @@
                         "notificaciones.probar",
                         "notificaciones.registrar_consentimiento",
                         "notificaciones.ver",
+                        "notificaciones.ver_plantillas_iris",
                         "olts.crear",
                         "olts.editar",
                         "olts.eliminar",
@@ -118180,6 +118234,7 @@
                             "notificaciones.probar",
                             "notificaciones.registrar_consentimiento",
                             "notificaciones.ver",
+                            "notificaciones.ver_plantillas_iris",
                             "olts.crear",
                             "olts.editar",
                             "olts.eliminar",
@@ -123368,6 +123423,63 @@
               }
             },
             "description": "Último envío por WhatsApp (Iris) de este pago; null si aún no se programa o no corresponde"
+          }
+        }
+      },
+      "AvisoWhatsappIris": {
+        "type": "object",
+        "required": [
+          "codigo",
+          "plantilla_aprobada",
+          "plantillas",
+          "canales",
+          "entrega_auto"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "description": "Código de aviso de §6.3 que pide Argos"
+          },
+          "plantilla_aprobada": {
+            "type": "boolean"
+          },
+          "plantillas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "nombre",
+                "idioma"
+              ],
+              "properties": {
+                "nombre": {
+                  "type": "string"
+                },
+                "idioma": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "Plantillas aprobadas que atienden el código"
+          },
+          "canales": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "whatsapp",
+                "correo",
+                "telegram"
+              ]
+            },
+            "description": "Canales donde Iris declara el código (`capacidades.mensajeria`, C8); vacío = Argos usa su texto local"
+          },
+          "entrega_auto": {
+            "type": "boolean",
+            "description": "La empresa tiene `entrega_auto` (C12) y el código está en algún canal declarado"
           }
         }
       },
@@ -155074,6 +155186,7 @@
           "notificaciones.probar",
           "notificaciones.registrar_consentimiento",
           "notificaciones.ver",
+          "notificaciones.ver_plantillas_iris",
           "olts.crear",
           "olts.editar",
           "olts.eliminar",
@@ -155503,6 +155616,7 @@
           "Enviar un mensaje de prueba por correo o Telegram con la configuración guardada",
           "Marcar o quitar «Acepta avisos por WhatsApp» de un cliente (el permiso de contacto vive en Iris)",
           "Ver plantillas y envíos de notificaciones",
+          "Ver las plantillas de WhatsApp de Iris y qué avisos tienen plantilla aprobada (solo lectura)",
           "Registrar OLT",
           "Editar OLT y sus puertos PON",
           "Eliminar una OLT sin VLAN asignadas",
@@ -160587,6 +160701,133 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "PlantillasWhatsappIris": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "leido_en",
+          "plantillas",
+          "mensajeria",
+          "avisos"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "leido_en": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Momento de la lectura (sin caché: se lee en cada petición)"
+          },
+          "plantillas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlantillaWhatsappIris"
+            }
+          },
+          "mensajeria": {
+            "type": "object",
+            "required": [
+              "declarada",
+              "entrega_auto",
+              "canales"
+            ],
+            "properties": {
+              "declarada": {
+                "type": "boolean",
+                "description": "Iris declara mensajería para la empresa (contrato ≥ 0.15.0)"
+              },
+              "entrega_auto": {
+                "type": "boolean"
+              },
+              "canales": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "canal",
+                    "codigos"
+                  ],
+                  "properties": {
+                    "canal": {
+                      "type": "string",
+                      "enum": [
+                        "whatsapp",
+                        "correo",
+                        "telegram"
+                      ]
+                    },
+                    "codigos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "avisos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AvisoWhatsappIris"
+            }
+          }
+        }
+      },
+      "PlantillaWhatsappIris": {
+        "type": "object",
+        "required": [
+          "nombre",
+          "idioma",
+          "categoria",
+          "estado",
+          "aprobada",
+          "codigos_aviso",
+          "vista_previa"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string"
+          },
+          "idioma": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "categoria": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "description": "Estado tal como lo da Iris (sin motivo de rechazo)"
+          },
+          "aprobada": {
+            "type": "boolean",
+            "description": "`estado` es aprobada (Iris `aprobada` o Meta `APPROVED`)"
+          },
+          "codigos_aviso": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Códigos de §6.3 que atiende"
+          },
+          "vista_previa": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Texto con las variables como `{{nombre}}`"
           }
         }
       },
@@ -176143,6 +176384,7 @@
               "notificaciones.probar",
               "notificaciones.registrar_consentimiento",
               "notificaciones.ver",
+              "notificaciones.ver_plantillas_iris",
               "olts.crear",
               "olts.editar",
               "olts.eliminar",
@@ -176400,6 +176642,7 @@
               "lealtad.ver",
               "notificaciones.registrar_consentimiento",
               "notificaciones.ver",
+              "notificaciones.ver_plantillas_iris",
               "pagos.ver",
               "planes.ver",
               "plantillas.ver",
@@ -176772,6 +177015,7 @@
               "libro.ver",
               "libros.ver",
               "notificaciones.ver",
+              "notificaciones.ver_plantillas_iris",
               "pagos.ver",
               "panel_financiero.ver",
               "pasarelas.ver",

@@ -29,6 +29,7 @@ audit.outbox ──relay (A1)──▶ ConsumidorNotify.procesar({ id, evento, p
 | Plantillas iniciales (seeder idempotente, no pisa ediciones)                    | `plantillas_base.ts`, `database/seeders/notify_plantillas_seeder.ts`                                                                                                                                            |
 | Rutas                                                                           | `start/routes/notify.ts`                                                                                                                                                                                        |
 | WhatsApp por la mensajería de Iris (contrato Iris 0.6.0 §6) | `canales/whatsapp.ts`, `whatsapp.ts`, `acuses_iris.ts`, `consentimientos.ts`, `actions/registrar_consentimiento_whatsapp.ts`, `actions/conciliar_avisos_iris.ts`; receptor en `#integraciones/iris/receptor.ts` y `actions/recibir_webhook_iris.ts` |
+| Plantillas de WhatsApp de Iris en el panel (solo lectura, contrato Iris 0.13.0 §6.7, A52) | `plantillas_whatsapp_iris.ts`; ruta `GET /integraciones/iris/plantillas-whatsapp` en `start/routes/notify.ts` |
 | Bot de Telegram (webhook, vinculación, `/estado`)                               | `telegram/`, `actions/generar_codigo_telegram.ts`, `actions/canjear_codigo_telegram.ts`, `commands/telegram_webhook.ts`                                                                                         |
 
 ## Eventos
@@ -76,6 +77,27 @@ Argos no habla con Meta: el canal `whatsapp` pide el aviso a Iris (`POST <iris>/
 - **Consentimientos** (§6.4). `RegistrarConsentimientoWhatsapp` (`notificaciones.registrar_consentimiento`; `POST /api/v1/notificaciones/consentimientos` desde el panel con `origen = argos_panel`, la acción directa desde el portal con `argos_portal`) deja la marca en la cola `notify.consentimientos_iris` con `Idempotency-Key = argos:consentimiento:<empresa_id>:<cliente_id>:whatsapp:<ocurrido_en>` y su empresa (obligatoria en Iris: la de la entrada, la activa, la única de los servicios del cliente o la única de la instalación; si no, 422 `empresa_requerida`); `iris:worker` la manda a `POST <iris>/mensajeria/consentimientos` con `{ empresa_id, cliente_id, canal, estado, origen, ocurrido_en }` (5xx, timeout, 429 y el 409 de idempotencia en curso o en proceso se reintentan a 1 min, 5 min, 30 min, 2 h y 12 h con la misma clave; 422 u otro 4xx, también otro 409, `fallido`; con el conector apagado espera sin gastar intentos). La respuesta `{ consentimiento_id, estado_vigente }` se guarda; si `estado_vigente` difiere (una baja del chat manda), Argos lo adopta como último estado de contacto (`origen = iris_vigente`). El registro vive en Iris; Argos solo guarda el último estado conocido para no pedir avisos tras una baja. `GET /api/v1/notificaciones/whatsapp/clientes/:id` da el estado para la ficha.
 - **Lo que nace en Iris no se avisa** (§7, decisión del PM 9.2.2), por ningún canal: comprobantes con `canal = iris` y el pago que nace de ellos, promesas y reconexiones pedidas por Iris y la reactivación que provocan. La marca es `origen: 'iris'` en el payload, que pone A3 (`whatsapp.ts`, `nacioEnIris`).
 - Pruebas: `tests/notify/whatsapp_iris.spec.ts` (Iris simulado con un servidor HTTP local).
+
+## Plantillas de WhatsApp de Iris (contrato Iris 0.13.0 §6.7, A52)
+
+Las plantillas de WhatsApp se editan y se aprueban **solo en Iris**. El panel las muestra con
+`GET /api/v1/integraciones/iris/plantillas-whatsapp` (permiso `notificaciones.ver_plantillas_iris`; roles
+`admin`, `soporte` y `lectura`), de la empresa activa (`X-Empresa-Id`).
+
+- **Lectura sin caché** (regla 5): cada petición llama a `GET <iris>/api/v1/integraciones/argosisp/plantillas-whatsapp?empresa_id=`
+  con el `iris_pat_` del conector, con plazo de 5 s. Para «refrescar», el panel vuelve a pedir.
+- **Combinación** con `capacidades.mensajeria` (C1, C8, C12, guardadas por `#integraciones/iris/capacidades_iris`):
+  por cada código de §6.3 que pide Argos (`VARIABLES_IRIS`), `plantilla_aprobada`, las `plantillas`
+  aprobadas que lo atienden, `canales` donde Iris lo declara y `entrega_auto` (la empresa lo tiene y el
+  código está en algún canal). Sin contrato ≥ 0.15.0, `mensajeria.declarada: false` y ningún canal.
+- **Lista cerrada de campos** por plantilla: `nombre`, `idioma`, `categoria`, `estado` (tal cual),
+  `aprobada` (`aprobada` de Iris o `APPROVED` de Meta: el contrato no enumera `estado`), `codigos_aviso[]` y
+  `vista_previa`. Ids de WABA o de Meta y motivos de rechazo se descartan si llegaran.
+- **Errores visibles, sin datos inventados:** `422 iris_apagado` (conector apagado o sin URL/token), `422
+  iris_contrato_anterior` (< 0.13.0), `422 iris_empresa_no_permitida` (Iris respondió `403
+  empresa_no_permitida`), `504 iris_sin_respuesta` (timeout), `502 iris_error` (cualquier otro estado, `404`
+  si Iris aún no tiene B32, o un cuerpo sin `data`). No emite ni consume eventos.
+- Prueba: `tests/notify/plantillas_whatsapp_iris.spec.ts`.
 
 ## Contactos del cliente y avisos al titular (contrato Iris 0.10.0 §3.5, 0.12.0 §3.10)
 
