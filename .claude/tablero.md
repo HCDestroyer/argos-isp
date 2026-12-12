@@ -42,6 +42,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Servidor de pruebas: `argosisp limpiar` (vacía la base y conserva empresa, usuarios y routers) y `argosisp demo` (clientes de prueba sobre un router ya agregado, por escalones para medir cuántos aguanta el router) | A6 | — | Tomada (12 dic, pedido del PM) | 0 % | Comandos, pruebas, guía corta |
 | Contabilidad pendiente: inventario B1–B10 y lotes de backend que falten (B5, B6, B8, B10 por confirmar) | A3 | — | Tomada (12 dic) | 0 % | Inventario, lotes, pruebas |
 | Plantillas de WhatsApp de Iris (A52): lectura en el backend | A6 | — | Tomada (12 dic) | 0 % | Endpoint, permiso, pruebas; después pantalla (A4) con su diseño |
+| Filas del catálogo de eventos en CLAUDE.md (equipos, antenas, IP pública pendiente) | Líder | #416 | Abierta; CI corriendo | 90 % | Integrar después de #411 |
 
 ## En lista (sin dueño todavía)
 
@@ -49,7 +50,6 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | --- | --- |
 | Respaldo bajo demanda desde el panel (E1–E4) | `contratos/respaldos-y-migracion.md`, después de R |
 | Exportación portable (X) | Después de E |
-| Filas nuevas del catálogo de eventos en CLAUDE.md | `equipo.accion_realizada` (reaprovisionar, desaprovisionar), `servicio.equipos_cliente_cambiado`, `equipos.config_cambiada` (limites_senal), `punto_acceso.movido`, `servicio.ip_publica_pendiente`; lo hace el líder |
 
 ## Bloqueado (externo)
 
