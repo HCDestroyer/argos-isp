@@ -160809,11 +160809,11 @@
           },
           "estado": {
             "type": "string",
-            "description": "Estado tal como lo da Iris (sin motivo de rechazo)"
+            "description": "Estado de Meta tal como lo da Iris (`APPROVED`, `FLAGGED`, `PENDING`, `REJECTED`, `PAUSED`, `DISABLED`, `IN_APPEAL`, `LIMIT_EXCEEDED`), sin motivo de rechazo"
           },
           "aprobada": {
             "type": "boolean",
-            "description": "`estado` es aprobada (Iris `aprobada` o Meta `APPROVED`)"
+            "description": "Utilizable: `estado` es exactamente `APPROVED` o `FLAGGED`; cualquier otro valor (también desconocido o en minúsculas) no"
           },
           "codigos_aviso": {
             "type": "array",

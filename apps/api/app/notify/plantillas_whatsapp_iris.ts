@@ -36,10 +36,26 @@ export const RUTA_PLANTILLAS_WHATSAPP_IRIS = '/api/v1/integraciones/argosisp/pla
 const PLAZO_MS = 5_000
 
 /**
- * Estados que cuentan como «aprobada». El contrato no enumera `estado` (§6.7): se acepta el texto de
- * Iris en español y el de Meta. El `estado` original viaja siempre tal cual al panel.
+ * Valores de `estado` que da Iris (los de Meta, en MAYÚSCULAS; confirmado por Iris el 12 dic 2026):
+ * `APPROVED`, `FLAGGED`, `PENDING`, `REJECTED`, `PAUSED`, `DISABLED`, `IN_APPEAL`, `LIMIT_EXCEEDED`.
  */
-const ESTADOS_APROBADA = new Set(['aprobada', 'aprobado', 'approved'])
+export const ESTADOS_PLANTILLA_IRIS = [
+    'APPROVED',
+    'FLAGGED',
+    'PENDING',
+    'REJECTED',
+    'PAUSED',
+    'DISABLED',
+    'IN_APPEAL',
+    'LIMIT_EXCEEDED',
+] as const
+
+/**
+ * Utilizables (`aprobada: true`): solo `APPROVED` y `FLAGGED` (Meta la marcó por calidad, pero sigue
+ * enviando). Comparación exacta: un valor desconocido o en minúsculas no es utilizable. El `estado`
+ * original viaja siempre tal cual al panel.
+ */
+const ESTADOS_UTILIZABLES: ReadonlySet<string> = new Set(['APPROVED', 'FLAGGED'])
 
 /** Códigos de §6.3 que pide Argos (los que Iris pide por su cuenta no son pasos de Argos). */
 export const CODIGOS_AVISO_ARGOS = Object.keys(VARIABLES_IRIS) as Array<keyof typeof VARIABLES_IRIS>
@@ -137,7 +153,7 @@ export function normalizarPlantillaIris(valor: unknown): PlantillaWhatsappIris |
         idioma: textoONull(p.idioma, 16),
         categoria: textoONull(p.categoria, 64),
         estado,
-        aprobada: ESTADOS_APROBADA.has(estado.toLowerCase()),
+        aprobada: ESTADOS_UTILIZABLES.has(estado),
         codigos_aviso: codigos,
         vista_previa: typeof p.vista_previa === 'string' ? p.vista_previa.slice(0, 4096) : null,
     }

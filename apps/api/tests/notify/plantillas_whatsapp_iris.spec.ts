@@ -34,7 +34,7 @@ const PLANTILLAS = [
         nombre: 'argos_factura_vencida',
         idioma: 'es',
         categoria: 'utility',
-        estado: 'aprobada',
+        estado: 'APPROVED',
         codigos_aviso: ['factura_vencida', 'factura_por_vencer'],
         vista_previa: 'Hola, tu factura de {{monto}} {{moneda}} venció el {{vence_en}}.',
         // lo que el contrato prohíbe: si llegara, no pasa
@@ -46,7 +46,7 @@ const PLANTILLAS = [
         nombre: 'argos_pago_recibido',
         idioma: 'es',
         categoria: 'utility',
-        estado: 'rechazada',
+        estado: 'REJECTED',
         codigos_aviso: ['pago_recibido'],
         vista_previa: 'Recibimos {{monto}}',
     },
@@ -54,9 +54,18 @@ const PLANTILLAS = [
         nombre: 'argos_corte_proximo',
         idioma: 'es',
         categoria: 'utility',
-        estado: 'APPROVED',
+        estado: 'FLAGGED',
         codigos_aviso: ['corte_proximo'],
         vista_previa: null,
+    },
+    {
+        // fuera de la lista cerrada (en minúsculas): no utilizable
+        nombre: 'argos_reactivado',
+        idioma: 'es',
+        categoria: 'utility',
+        estado: 'aprobada',
+        codigos_aviso: ['servicio_reactivado'],
+        vista_previa: 'Tu servicio está activo de nuevo',
     },
 ]
 
@@ -76,14 +85,24 @@ test.group('notify · plantillas de WhatsApp de Iris (§6.7, A52)', (group) => {
             nombre: 'argos_factura_vencida',
             idioma: 'es',
             categoria: 'utility',
-            estado: 'aprobada',
+            estado: 'APPROVED',
             aprobada: true,
             codigos_aviso: ['factura_vencida', 'factura_por_vencer'],
             vista_previa: 'Hola, tu factura de {{monto}} {{moneda}} venció el {{vence_en}}.',
         })
-        assert.isFalse(normalizarPlantillaIris(PLANTILLAS[1])!.aprobada)
-        assert.isTrue(normalizarPlantillaIris(PLANTILLAS[2])!.aprobada)
-        assert.isNull(normalizarPlantillaIris({ estado: 'aprobada' }))
+        const utilizable = (valor: string) =>
+            normalizarPlantillaIris({ nombre: 'p', estado: valor, codigos_aviso: [] })!.aprobada
+        // lista cerrada de Iris: solo APPROVED y FLAGGED son utilizables
+        assert.isTrue(utilizable('APPROVED'))
+        assert.isTrue(utilizable('FLAGGED'))
+        for (const valor of ['PENDING', 'REJECTED', 'PAUSED', 'DISABLED', 'IN_APPEAL', 'LIMIT_EXCEEDED']) {
+            assert.isFalse(utilizable(valor), valor)
+        }
+        // desconocido o en minúsculas: no utilizable
+        for (const valor of ['aprobada', 'approved', 'flagged', 'ARCHIVED', 'Approved']) {
+            assert.isFalse(utilizable(valor), valor)
+        }
+        assert.isNull(normalizarPlantillaIris({ estado: 'APPROVED' }))
         assert.isNull(normalizarPlantillaIris('x'))
     })
 
@@ -113,7 +132,7 @@ test.group('notify · plantillas de WhatsApp de Iris (§6.7, A52)', (group) => {
 
         const cuerpo = r.body()
         assert.equal(cuerpo.empresa_id, 1)
-        assert.lengthOf(cuerpo.plantillas, 3)
+        assert.lengthOf(cuerpo.plantillas, 4)
         const texto = JSON.stringify(cuerpo)
         assert.notInclude(texto, 'waba')
         assert.notInclude(texto, 'meta-999')
@@ -141,8 +160,14 @@ test.group('notify · plantillas de WhatsApp de Iris (§6.7, A52)', (group) => {
         })
         // plantilla rechazada: no cuenta como aprobada
         assert.containsSubset(aviso('pago_recibido'), { plantilla_aprobada: false, plantillas: [] })
-        assert.containsSubset(aviso('corte_proximo'), { plantilla_aprobada: true, canales: [] })
-        assert.containsSubset(aviso('servicio_reactivado'), { plantilla_aprobada: false, canales: [] })
+        // FLAGGED sigue siendo utilizable
+        assert.containsSubset(aviso('corte_proximo'), {
+            plantilla_aprobada: true,
+            plantillas: [{ nombre: 'argos_corte_proximo', idioma: 'es' }],
+            canales: [],
+        })
+        // estado desconocido (`aprobada` en minúsculas): no cuenta
+        assert.containsSubset(aviso('servicio_reactivado'), { plantilla_aprobada: false, plantillas: [] })
 
         // sin caché: otra petición vuelve a leer de Iris
         irisFalso([{ status: 200, cuerpo: { data: [] } }])

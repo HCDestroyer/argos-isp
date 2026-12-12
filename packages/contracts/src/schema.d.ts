@@ -26404,9 +26404,9 @@ export interface components {
             nombre: string;
             idioma: string | null;
             categoria: string | null;
-            /** @description Estado tal como lo da Iris (sin motivo de rechazo) */
+            /** @description Estado de Meta tal como lo da Iris (`APPROVED`, `FLAGGED`, `PENDING`, `REJECTED`, `PAUSED`, `DISABLED`, `IN_APPEAL`, `LIMIT_EXCEEDED`), sin motivo de rechazo */
             estado: string;
-            /** @description `estado` es aprobada (Iris `aprobada` o Meta `APPROVED`) */
+            /** @description Utilizable: `estado` es exactamente `APPROVED` o `FLAGGED`; cualquier otro valor (también desconocido o en minúsculas) no */
             aprobada: boolean;
             /** @description Códigos de §6.3 que atiende */
             codigos_aviso: string[];

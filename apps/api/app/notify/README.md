@@ -91,7 +91,8 @@ Las plantillas de WhatsApp se editan y se aprueban **solo en Iris**. El panel la
   aprobadas que lo atienden, `canales` donde Iris lo declara y `entrega_auto` (la empresa lo tiene y el
   código está en algún canal). Sin contrato ≥ 0.15.0, `mensajeria.declarada: false` y ningún canal.
 - **Lista cerrada de campos** por plantilla: `nombre`, `idioma`, `categoria`, `estado` (tal cual),
-  `aprobada` (`aprobada` de Iris o `APPROVED` de Meta: el contrato no enumera `estado`), `codigos_aviso[]` y
+  `aprobada` (utilizable: solo `APPROVED` y `FLAGGED`, comparación exacta; `PENDING`, `REJECTED`, `PAUSED`,
+  `DISABLED`, `IN_APPEAL`, `LIMIT_EXCEEDED`, un valor desconocido o en minúsculas no), `codigos_aviso[]` y
   `vista_previa`. Ids de WABA o de Meta y motivos de rechazo se descartan si llegaran.
 - **Errores visibles, sin datos inventados:** `422 iris_apagado` (conector apagado o sin URL/token), `422
   iris_contrato_anterior` (< 0.13.0), `422 iris_empresa_no_permitida` (Iris respondió `403

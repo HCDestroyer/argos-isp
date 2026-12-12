@@ -430,8 +430,16 @@ export const PlantillaWhatsappIris = definirEsquema(
         nombre: texto,
         idioma: nulable(texto),
         categoria: nulable(texto),
-        estado: { ...texto, description: 'Estado tal como lo da Iris (sin motivo de rechazo)' },
-        aprobada: { ...booleano, description: '`estado` es aprobada (Iris `aprobada` o Meta `APPROVED`)' },
+        estado: {
+            ...texto,
+            description:
+                'Estado de Meta tal como lo da Iris (`APPROVED`, `FLAGGED`, `PENDING`, `REJECTED`, `PAUSED`, `DISABLED`, `IN_APPEAL`, `LIMIT_EXCEEDED`), sin motivo de rechazo',
+        },
+        aprobada: {
+            ...booleano,
+            description:
+                'Utilizable: `estado` es exactamente `APPROVED` o `FLAGGED`; cualquier otro valor (también desconocido o en minúsculas) no',
+        },
         codigos_aviso: { type: 'array', items: texto, description: 'Códigos de §6.3 que atiende' },
         vista_previa: { ...nulable(texto), description: 'Texto con las variables como `{{nombre}}`' },
     }),
