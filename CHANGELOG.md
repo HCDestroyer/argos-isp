@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.39.0](https://github.com/HCDestroyer/argos-isp/compare/v1.38.0...v1.39.0) (2026-12-13)
+
+
+### Funcionalidades
+
+* **infra:** E1–E4 respaldo desde el panel (backend) ([#422](https://github.com/HCDestroyer/argos-isp/issues/422)) ([c77732b](https://github.com/HCDestroyer/argos-isp/commit/c77732b7bc264cffe92869788ce11a62ab000972))
+* **ledger,billing:** B8 anticipo a proveedor y B10 retenciones al conciliar ([#424](https://github.com/HCDestroyer/argos-isp/issues/424)) ([111df0d](https://github.com/HCDestroyer/argos-isp/commit/111df0d55d367aa3d5c4b23d000d03ec21412410))
+
 ## [1.38.0](https://github.com/HCDestroyer/argos-isp/compare/v1.37.0...v1.38.0) (2026-12-13)
 
 
