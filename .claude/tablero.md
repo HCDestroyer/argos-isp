@@ -10,7 +10,7 @@ Pedido del PM (9 dic 2026): todo lo que se trabaja en ArgosISP se anota aquí, c
 
 Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance = porcentaje del frente, no de la tarea.
 
-Última actualización: 2026-12-12 · Líder (#411 integrada: pruebas intermitentes).
+Última actualización: 2026-12-13 · Líder (versión 1.38.0 publicada).
 
 ## Sesiones que trabajan en Argos
 
@@ -33,14 +33,13 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Versión 1.35.0 | 100 % | Publicada (10 dic): mapa de IPs y respaldos R2–R5 |
 | Versión 1.36.0 | 100 % | Publicada (11 dic): importar por Excel/CSV (API y pantalla); paquete de instalación revisado |
 | Versión 1.37.0 | 100 % | Publicada (11 dic): gráficas con colores vivos, Inicio compacto y gráfica en cada reporte; paquete de instalación revisado |
+| Versión 1.38.0 | 100 % | Publicada (13 dic): `argosisp limpiar` y `argosisp demo`, lectura de plantillas de WhatsApp de Iris, contabilidad B5–B7 y permisos de deshacer; paquete revisado |
 
 ## En curso
 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
-| Servidor de pruebas: `argosisp limpiar` (vacía la base y conserva empresa, usuarios y routers) y `argosisp demo` (clientes de prueba sobre un router ya agregado, por escalones para medir cuántos aguanta el router) | A6 | #419 | Integrada (13 dic) | 100 % | Sale en la próxima versión |
-| Contabilidad pendiente: B5 (anular depósito, devolver saldo), B6 (cartera a una fecha), B7 (subcuentas), B8 parcial (permisos de deshacer) | A3 + auditor | #421 | Integrada (13 dic) | 100 % | Siguen B8 (anticipo a proveedor), B10 y las pantallas (A4) |
-| Plantillas de WhatsApp de Iris (A52): lectura en el backend | A6 | #417 | Integrada (12 dic); contrato §6.7 con la lista cerrada de estado (iris#403) | 100 % | — |
+| Contabilidad: B8 (anticipo a proveedor), B10 (retenciones al conciliar) y pantallas de B5–B7 | — | — | Por tomar | 0 % | B5, B6, B7 y permisos de B8 salieron en 1.38.0 |
 | Plantillas de WhatsApp de Iris (A52): diseño de la pantalla | A4 / Líder | #418 | Tableros listos (36 capturas); esperando aprobación del PM (4 preguntas en decisiones-pm.md) | 50 % | Aprobación; luego A4 construye |
 
 ## En lista (sin dueño todavía)
@@ -68,5 +67,6 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | 1.35.0 (10 dic) | Mapa de IPs (#397); respaldos R2–R5: restaurar desde el instalador y comprobar el libro después (#398); prueba de límites de señal estable (#403) |
 | 1.36.0 (11 dic) | Importar por Excel o CSV: diseño (#406), API (#408) y pantalla con manual (#410) |
 | 1.37.0 (11 dic) | Gráficas: diseño aprobado (#412), resultados por mes e IVA de compras (#413), paleta nueva, Inicio compacto y gráfica en cada reporte (#414) |
+| 1.38.0 (13 dic) | Servidor de pruebas: limpiar y demo por escalones (#419); plantillas de WhatsApp de Iris, backend (#417); contabilidad B5, B6, B7 y permisos de B8 (#421); pruebas intermitentes (#411); catálogo de eventos (#416) |
 | main (12 dic, después de 1.37.0) | Pruebas de API intermitentes: orden fijo de archivos y estado filtrado entre archivos (token Iris, outbox `iris.*`, VLAN de SmartOLT) (#411, 8f2c46b) |
 | main (9 dic) | Emparejar perfiles de SmartOLT con planes asimétricos (#394) |
