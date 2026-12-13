@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
-import { contextoPrueba, unico } from '#tests/ayudas'
+import { contextoPrueba, unico, quitarPermisoDeTokens } from '#tests/ayudas'
 import GenerarTokenIris from '#core/actions/generar_token_iris'
 import { PERMISOS_IRIS_0100, ROL_IRIS, usuarioIris } from '#core/integraciones_iris'
 import MigracionPermisosIris0100 from '#database/migrations/1795255982193_alter_permisos_iris_0100_s_table'
@@ -20,13 +20,7 @@ test.group('Iris 0.10.0 · permisos del usuario técnico', () => {
         const ids = filas.map((f) => f.id)
         assert.lengthOf(ids, PERMISOS_IRIS_0100.length)
         await db.from('core.roles_permisos').where('role_id', rol.id).whereIn('permiso_id', ids).delete()
-        for (const permiso of PERMISOS_IRIS_0100) {
-            await db.rawQuery(
-                `UPDATE core.tokens_api SET alcances = jsonb_set(alcances, '{permisos}', (alcances -> 'permisos') - ?::text)
-                  WHERE usuario_id = ?`,
-                [permiso, usuarioId],
-            )
-        }
+        for (const permiso of PERMISOS_IRIS_0100) await quitarPermisoDeTokens(usuarioId, permiso)
         const migrar = () =>
             db.transaction((trx) => new MigracionPermisosIris0100(trx, 'permisos_iris_0100', false).execUp())
         await migrar()

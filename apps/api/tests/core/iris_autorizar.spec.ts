@@ -370,6 +370,8 @@ test.group('integraciones · iris · conectar con un botón (§1.4)', (group) =>
     }) => {
         const { token: admin, usuario } = await usuarioConRoles(['admin'])
         process.env.ARGOSISP_IRIS_ORIGENES = IRIS
+        // el outbox no se trunca: otras pruebas dejan sus `iris.*` (p. ej. `iris.contrato_regresivo`)
+        const outboxAntes = await db.from('audit.outbox').max('id as id').first()
         await autorizar(client, admin)
         const a = await autorizar(client, admin)
         await estado(
@@ -401,7 +403,13 @@ test.group('integraciones · iris · conectar con un botón (§1.4)', (group) =>
         assert.notInclude(todo, a.verifier)
         assert.notInclude(todo, TOKEN_IRIS)
         // no emite eventos (igual que el enlace de §1.3)
-        assert.lengthOf(await db.from('audit.outbox').whereRaw("evento LIKE 'iris.%'"), 0)
+        assert.lengthOf(
+            await db
+                .from('audit.outbox')
+                .where('id', '>', Number(outboxAntes?.id ?? 0))
+                .whereRaw("evento LIKE 'iris.%'"),
+            0,
+        )
     })
 
     test('vista previa: empresas y alcance iguales a los del canje', async ({ client, assert }) => {
