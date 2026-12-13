@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.40.0](https://github.com/HCDestroyer/argos-isp/compare/v1.39.0...v1.40.0) (2026-12-13)
+
+
+### Funcionalidades
+
+* **operacion:** hora del respaldo diario y motivo al borrar (E1–E4) ([#426](https://github.com/HCDestroyer/argos-isp/issues/426)) ([f6a51c8](https://github.com/HCDestroyer/argos-isp/commit/f6a51c8be929b80868d00676440584d01c225689))
+* **web:** Ajustes agrupados: Bancos, Portal del cliente y Respaldos e importación ([#429](https://github.com/HCDestroyer/argos-isp/issues/429)) ([7e202d7](https://github.com/HCDestroyer/argos-isp/commit/7e202d7a2e8b7b963fd19ec4ddc5c3056fd66a00))
+* **web:** Avisos en una sola entrada de Ajustes con WhatsApp de Iris (A52) ([#428](https://github.com/HCDestroyer/argos-isp/issues/428)) ([2d50611](https://github.com/HCDestroyer/argos-isp/commit/2d50611912a2b8ee1637cbae49acaa094b20427a))
+
+
+### Correcciones
+
+* **ledger:** H81 anular pago a proveedor en efectivo con turno cerrado da 409 ([#425](https://github.com/HCDestroyer/argos-isp/issues/425)) ([ebc6d11](https://github.com/HCDestroyer/argos-isp/commit/ebc6d116724a44c1c3c7e41b598b677f86597908))
+
 ## [1.39.0](https://github.com/HCDestroyer/argos-isp/compare/v1.38.0...v1.39.0) (2026-12-13)
 
 
