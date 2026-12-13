@@ -197,6 +197,15 @@ fijar_api_portal() {
     fijar_env ARGOSISP_API_PORTAL "$valor"
 }
 
+# Escribe BACKUP_AGENTE_TOKEN en el .env si falta (instalaciones anteriores a la fase E de respaldos):
+# sin él, «Respaldar ahora», la lista y la descarga del panel responden 503 respaldos_no_configurado.
+fijar_token_respaldos() {
+    es_nodo_portal && return 0
+    [ -z "$(leer_env BACKUP_AGENTE_TOKEN)" ] || return 0
+    fijar_env BACKUP_AGENTE_TOKEN "$(head -c 36 /dev/urandom | base64 | tr -d '/+=\n' | head -c 48)"
+    log "token del agente de respaldos generado (BACKUP_AGENTE_TOKEN en el .env)"
+}
+
 # ---------------------------------------------------------------------------
 # WireGuard de los routers (perfil `wireguard`; infra/wireguard/README.md)
 # ---------------------------------------------------------------------------
@@ -999,6 +1008,7 @@ cmd_actualizar() {
     bloquear
     registrar actualizar
     fijar_api_portal
+    fijar_token_respaldos
 
     local instalada tipo respaldo
     instalada="$(version_instalada)"

@@ -6,6 +6,7 @@ import { conexionRedis, prefijoColas, type ColaEnvios, type OpcionesCola } from 
 import { ID_PARTICIONES, ejecutarParticiones } from '#notify/particiones'
 import { ID_VIGILANCIA, ejecutarVigilancia } from '#notify/vigilancia'
 import { ID_ALMACENAMIENTO, ejecutarAlmacenamiento } from '#monitoreo/cron_almacenamiento'
+import { ID_RESPALDOS, ejecutarSincronizarRespaldos } from '#operacion/respaldos/cron'
 import { correrJobCron } from '#monitoreo/crons/corridas'
 
 /**
@@ -97,6 +98,11 @@ export async function procesarCronNotify(colaEnvios: ColaEnvios, nombre: string)
         const medicion = await ejecutarAlmacenamiento()
         logger.info({ id: medicion.id, parcial: medicion.parcial }, 'Almacenamiento calculado')
         return { id: medicion.id, parcial: medicion.parcial }
+    }
+    if (nombre === ID_RESPALDOS) {
+        const r = await ejecutarSincronizarRespaldos()
+        if (r.error) logger.warn({ error: r.error }, 'El servicio de respaldos no responde')
+        return r
     }
     if (nombre !== ID_RECORDATORIOS) return null
     const totales = await ejecutarRecordatorios(colaEnvios)

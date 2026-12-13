@@ -803,6 +803,36 @@ export interface CatalogoEventos {
     'usuario.recuperacion_solicitada': { usuario_id: number }
     /** La contraseña se cambió con un enlace de recuperación: sus sesiones se cerraron. */
     'usuario.contrasena_restablecida': { usuario_id: number; sesiones_cerradas: number }
+    /**
+     * Respaldos (A6, fase E de `contratos/respaldos-y-migracion.md` §6): el servicio `backup` terminó un
+     * respaldo (manual o diario) y quedó en la lista. Nunca contenido ni rutas del servidor.
+     */
+    'respaldo.creado': {
+        respaldo_id: number
+        clave: string
+        tamano_bytes: number | null
+        cifrado: boolean
+        origen: 'manual' | 'programado'
+        ubicacion: 'local' | 'local_y_remoto' | 'solo_local'
+    }
+    /** El respaldo falló (o no se pudo pedir al servicio): `causa` en español, sin rutas ni secretos. */
+    'respaldo.fallido': {
+        respaldo_id: number
+        origen: 'manual' | 'programado'
+        causa: string
+    }
+    /** Alguien descargó un respaldo cifrado (también cada reanudación por rango que empieza en 0). */
+    'respaldo.descargado': {
+        respaldo_id: number
+        usuario_id: number | null
+        parte: 'dump' | 'comprobantes'
+    }
+    /** Se borró un respaldo manual (local y, si había, la copia remota). Nombre propuesto por A6. */
+    'respaldo.borrado': {
+        respaldo_id: number
+        clave: string
+        usuario_id: number | null
+    }
     /** Desconexión manual pedida desde el panel o la API; la ejecuta `coa` (Disconnect-Request). */
     'sesion.desconexion_solicitada': {
         sesion_id: number
@@ -2728,6 +2758,10 @@ export const EVENTOS = [
     'servicio.codigo_identificacion_emitido',
     'usuario.recuperacion_solicitada',
     'usuario.contrasena_restablecida',
+    'respaldo.creado',
+    'respaldo.fallido',
+    'respaldo.descargado',
+    'respaldo.borrado',
 ] as const satisfies readonly NombreEvento[]
 
 type Faltantes = Exclude<NombreEvento, (typeof EVENTOS)[number]>

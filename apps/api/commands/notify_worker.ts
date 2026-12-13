@@ -35,6 +35,7 @@ export default class NotifyWorker extends BaseCommand {
         const { programarCronParticiones } = await import('#notify/particiones')
         const { programarCronVigilancia } = await import('#notify/vigilancia')
         const { programarCronAlmacenamiento } = await import('#monitoreo/cron_almacenamiento')
+        const { programarCronRespaldos } = await import('#operacion/respaldos/cron')
 
         // Configuración de canales del panel: siembra desde el entorno (una vez), carga y escucha
         // invalidaciones de otros procesos.
@@ -50,9 +51,10 @@ export default class NotifyWorker extends BaseCommand {
             await programarCronParticiones(colaCron)
             await programarCronVigilancia(colaCron)
             await programarCronAlmacenamiento(colaCron)
+            await programarCronRespaldos(colaCron)
             workers.push(crearWorkerCron(cola))
             this.logger.info(
-                `notify:worker con crons de recordatorios, particiones, vigilancia y almacenamiento (${colaCron.name})`,
+                `notify:worker con crons de recordatorios, particiones, vigilancia, almacenamiento y respaldos (${colaCron.name})`,
             )
         }
 

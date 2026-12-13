@@ -145,6 +145,11 @@ x-api-env: &api-env
   RECURRENTE_API_URL: ${RECURRENTE_API_URL:-https://app.recurrente.com/api}
   RECURRENTE_EXPIRA_HORAS: ${RECURRENTE_EXPIRA_HORAS:-24}
   COMPROBANTES_DIR: /comprobantes
+  # Respaldos desde el panel (fase E, docs/runbooks/respaldos.md): la API no ve la carpeta de respaldos
+  # ni tiene pg_dump; se los pide al agente del servicio `backup` por la red interna con este token.
+  # Vacío = «Respaldar ahora», la lista y la descarga responden 503 respaldos_no_configurado.
+  BACKUP_AGENTE_URL: ${BACKUP_AGENTE_URL:-http://backup:8790}
+  BACKUP_AGENTE_TOKEN: ${BACKUP_AGENTE_TOKEN:-}
 
 x-proceso-fondo: &proceso-fondo
   image: *imagen-api
@@ -235,6 +240,8 @@ services:
       BACKUP_RCLONE_DESTINO: ${BACKUP_RCLONE_DESTINO:-}
       RCLONE_CONFIG: /config/rclone.conf
       COMPROBANTES_DIR: /comprobantes
+      # Agente HTTP para la API (agente.mjs): sin token no arranca y el respaldo diario sigue igual
+      BACKUP_AGENTE_TOKEN: ${BACKUP_AGENTE_TOKEN:-}
     volumes:
       - ${BACKUP_HOST_DIR:-/opt/argosisp/respaldos}:/backups
       - comprobantes:/comprobantes
@@ -245,7 +252,12 @@ services:
       permisos:
         condition: service_completed_successfully
     healthcheck:
-      test: [CMD-SHELL, "! grep -q '^error' /backups/.estado 2>/dev/null"]
+      # y, con token, que el agente responda
+      test:
+        - CMD-SHELL
+        - >-
+          ! grep -q '^error' /backups/.estado 2>/dev/null &&
+          { [ -z "$$BACKUP_AGENTE_TOKEN" ] || wget -q -O /dev/null http://127.0.0.1:8790/vivo; }
       interval: 5m
       timeout: 5s
       retries: 1

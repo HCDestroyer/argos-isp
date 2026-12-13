@@ -7,6 +7,12 @@
 #   BACKUP_AL_ARRANCAR   true = un respaldo al iniciar el contenedor, aunque ya haya uno de hoy
 #
 # Estado en BACKUP_DIR/.estado ("ok <instante> <archivo>" o "error <instante>"): lo usa el healthcheck.
+# Cada corrida es un trabajo `p-<marca>` (BACKUP_TRABAJO): su estado queda en BACKUP_DIR/.trabajos y la
+# API lo registra (respaldo.creado / respaldo.fallido con origen programado).
+#
+# Con BACKUP_AGENTE_TOKEN, además corre el agente HTTP (agente.mjs) que la API usa para pedir respaldos
+# manuales, listarlos, descargarlos y borrarlos (fase E, docs/runbooks/respaldos.md). Si se cae, se
+# reinicia a los 5 s; el respaldo diario no depende de él.
 set -u
 
 DIR="${BACKUP_DIR:-/backups}"
@@ -21,9 +27,23 @@ esac
 objetivo="$(echo "$HORA" | tr -d :)"
 mkdir -p "$DIR"
 
+if [ -n "${BACKUP_AGENTE_TOKEN:-}" ]; then
+    if command -v node > /dev/null; then
+        (while :; do
+            node "$AQUI/agente.mjs" || echo "programar: el agente de respaldos terminó (código $?); lo reinicio en 5 s" >&2
+            sleep 5
+        done) &
+    else
+        echo "programar: BACKUP_AGENTE_TOKEN sin node: el agente de respaldos no arranca" >&2
+    fi
+fi
+
 respaldar() {
-    if "$AQUI/respaldar.sh"; then
+    # Los programados esperan a un respaldo manual en curso en vez de pisarlo (BACKUP_BLOQUEO=esperar)
+    if BACKUP_ORIGEN=programado BACKUP_TRABAJO="p-$(date -u +%Y%m%dt%H%M%Sz)" BACKUP_BLOQUEO=esperar \
+        "$AQUI/respaldar.sh"; then
         date -u +%F > "$DIR/.ultimo"
+        # shellcheck disable=SC2010 # nombres de respaldar.sh, sin espacios
         echo "ok $(date -u +%Y-%m-%dT%H:%M:%SZ) $(ls -t "$DIR" | grep -m1 -E '\.dump(\.age)?$' || true)" > "$DIR/.estado"
         return 0
     fi

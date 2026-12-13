@@ -167,6 +167,11 @@ x-api-env: &api-env
   # (lee los volcados de importacion/)
   # (el portal los sube y los pide a través de la API). El servicio backup los respalda.
   COMPROBANTES_DIR: /comprobantes
+  # Respaldos desde el panel (fase E, docs/runbooks/respaldos.md): la API no ve la carpeta de respaldos
+  # ni tiene pg_dump; se los pide al agente del servicio `backup` por la red interna con este token.
+  # Vacío = «Respaldar ahora», la lista y la descarga responden 503 respaldos_no_configurado.
+  BACKUP_AGENTE_URL: ${BACKUP_AGENTE_URL:-http://backup:8790}
+  BACKUP_AGENTE_TOKEN: ${BACKUP_AGENTE_TOKEN:-}
 
 # Procesos de fondo con la imagen de api (relay, billing-worker, fiscal-worker, sesiones-worker, routeros-worker,
 # aaa-vigia, worker).
@@ -311,6 +316,8 @@ services:
       RCLONE_CONFIG: /config/rclone.conf
       # tar de los comprobantes junto al dump (mismo cifrado y retención); restaurar.sh --comprobantes-dir
       COMPROBANTES_DIR: /comprobantes
+      # Agente HTTP para la API (agente.mjs): sin token no arranca y el respaldo diario sigue igual
+      BACKUP_AGENTE_TOKEN: ${BACKUP_AGENTE_TOKEN:-}
     volumes:
       - ${BACKUP_HOST_DIR:-./backups/datos}:/backups
       # Lectura y escritura: restaurar.sh --comprobantes-dir /comprobantes los devuelve aquí
@@ -324,7 +331,12 @@ services:
         condition: service_completed_successfully
     healthcheck:
       # Sano mientras el último intento no haya fallado (BACKUP_DIR/.estado lo escribe programar.sh)
-      test: [CMD-SHELL, "! grep -q '^error' /backups/.estado 2>/dev/null"]
+      # y, con token, que el agente responda
+      test:
+        - CMD-SHELL
+        - >-
+          ! grep -q '^error' /backups/.estado 2>/dev/null &&
+          { [ -z "$$BACKUP_AGENTE_TOKEN" ] || wget -q -O /dev/null http://127.0.0.1:8790/vivo; }
       interval: 5m
       timeout: 5s
       retries: 1
