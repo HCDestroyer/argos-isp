@@ -36,8 +36,11 @@ export function useAccesosRapidos() {
         problema.value = resultado.ok ? null : resultado.problema
     }
 
-    /** Ids vigentes: los de la API que existen en el menú y el usuario puede abrir. */
-    const ids = computed(() => (datos.value?.secciones ?? [])
+    /**
+     * Ids vigentes: los de la API que existen en el menú y el usuario puede abrir. El `id` de un ajuste
+     * que se unió a otro (`cuentas-bancarias` → `bancos`) cuenta como el nuevo, una sola vez.
+     */
+    const ids = computed(() => [...new Set((datos.value?.secciones ?? []).map(idVigenteAjuste))]
         .filter(id => SECCIONES_PANEL.some(seccion => seccion.id === id && puedeSeccion(seccion)))
         .slice(0, MAX_ACCESOS_RAPIDOS))
 
@@ -61,7 +64,7 @@ export function useAccesosRapidos() {
      * al final (otra versión del panel o un permiso quitado por un rato), sin pasar de 12.
      */
     async function guardar(nuevos: readonly string[] | null): Promise<Resultado<AccesosRapidos>> {
-        const ocultos = (datos.value?.secciones ?? []).filter(id => !ids.value.includes(id))
+        const ocultos = (datos.value?.secciones ?? []).filter(id => !ids.value.includes(idVigenteAjuste(id)))
         const secciones = nuevos === null ? null : [...new Set([...nuevos, ...ocultos])].slice(0, MAX_ACCESOS_RAPIDOS)
         const resultado = await resolver(api.PUT('/api/v1/me/accesos-rapidos', {
             body: { secciones, ...(datos.value?.version !== null && datos.value?.version !== undefined ? { version: datos.value.version } : {}) },

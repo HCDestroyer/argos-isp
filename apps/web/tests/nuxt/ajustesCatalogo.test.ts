@@ -32,11 +32,11 @@ describe('Ajustes · catálogo único', () => {
         useUsuarioActual().value = null
     })
 
-    it('ocho grupos con los nombres aprobados y 30 pantallas (Cajas y efectivo, B11; Empresas, PlanEmpresaConfig; Avisos junta dos, 13 dic), cada una una sola vez', () => {
+    it('ocho grupos con los nombres aprobados y 28 pantallas (Cajas y efectivo, B11; Empresas, PlanEmpresaConfig; Avisos junta dos y Ajustes agrupados reúne 5 en 3, 13 dic), cada una una sola vez', () => {
         expect(SECCIONES_CONFIGURACION.map(seccion => seccion.etiqueta)).toEqual(['Empresa y fiscal', 'Facturación y cobro', 'Clientes y portal', 'Red y equipos', 'Comunicación e integraciones', 'Usuarios y seguridad', 'Apariencia y reportes', 'Sistema'])
-        expect(PAGINAS_AJUSTES).toHaveLength(30)
-        expect(new Set(PAGINAS_AJUSTES.map(p => p.id)).size).toBe(30)
-        expect(new Set(PAGINAS_AJUSTES.map(p => p.ruta)).size).toBe(30)
+        expect(PAGINAS_AJUSTES).toHaveLength(28)
+        expect(new Set(PAGINAS_AJUSTES.map(p => p.id)).size).toBe(28)
+        expect(new Set(PAGINAS_AJUSTES.map(p => p.ruta)).size).toBe(28)
         expect(PAGINAS_AJUSTES.map(p => p.etiqueta)).toEqual(expect.arrayContaining(['Empresas', 'Datos de la empresa', 'Régimen e impuestos', 'Conceptos y adicionales', 'Corte, caídas y retiro', 'Avisos', 'Registro de fallos']))
         // «Canales de aviso» y «Plantillas de avisos» ya no son entradas: sus rutas llevan a Avisos (PM, 13 dic 2026).
         expect(PAGINAS_AJUSTES.map(p => p.etiqueta)).not.toContain('Canales de aviso')
@@ -84,13 +84,18 @@ describe('Ajustes · catálogo único', () => {
         expect(usePaginasConfiguracion().grupos.value.map(g => g.id)).toEqual(['config-apariencia'])
     })
 
-    it('el grupo «Ajustes» del buscador Ctrl K sale del catálogo, sin «Iris» suelto y con Reglas de cobro e Importar', () => {
+    it('el grupo «Ajustes» del buscador Ctrl K sale del catálogo, sin «Iris» suelto y con Reglas de cobro y Respaldos e importación', () => {
         const ajustes = GRUPOS_PANEL.find(grupo => grupo.id === 'configuracion')
         expect(ajustes?.subgrupos?.map(subgrupo => subgrupo.id)).toEqual(SECCIONES_CONFIGURACION.map(seccion => seccion.id))
         const ids = seccionesDeGrupo(ajustes!).map(seccion => seccion.id)
         expect(ids).toContain('reglas-cobro')
-        expect(ids).toContain('importar')
+        expect(ids).toContain('respaldos')
+        expect(ids).not.toContain('importar')
         expect(ids).not.toContain('integracion-iris')
+        // Ctrl K ofrece cada pestaña aparte, con su ruta y sus palabras.
+        const bancos = seccionesDeGrupo(ajustes!).find(seccion => seccion.id === 'bancos')
+        expect(bancos?.pestanas?.map(p => [p.etiqueta, p.ruta])).toEqual([['Cuentas propias', '/configuracion/bancos?pestana=cuentas'], ['Bancos de origen', '/configuracion/bancos?pestana=origen']])
+        expect(obtenerSeccion('respaldos').pestanas?.find(p => p.etiqueta === 'Importar')).toMatchObject({ soloRol: 'admin', permiso: SIN_PERMISO })
     })
 
     it('cada usuario ve solo lo que puede abrir; un grupo sin nada permitido no aparece', () => {
@@ -131,5 +136,53 @@ describe('Ajustes · catálogo único', () => {
         expect(correo).toMatchObject({ campo: 'palabras', fragmento: 'correo de atención' })
         expect(resaltar('correo de atención', 'CORREO')).toEqual([{ texto: 'correo', marca: true }, { texto: ' de atención', marca: false }])
         expect(resaltar('Régimen', 'regi')).toEqual([{ texto: 'Régi', marca: true }, { texto: 'men', marca: false }])
+    })
+
+    it('Ajustes agrupados: tres entradas «Todo junto» con sus pestañas y los id viejos apuntando a ellas', () => {
+        const entradas = PAGINAS_AJUSTES.filter(p => p.pestanas)
+        expect(entradas.map(p => [p.id, p.etiqueta, p.ruta, p.destacada])).toEqual([
+            ['bancos', 'Bancos', '/configuracion/bancos', 'Todo junto'],
+            ['portal-cliente', 'Portal del cliente', '/configuracion/portal-cliente', 'Todo junto'],
+            ['respaldos', 'Respaldos e importación', '/configuracion/respaldos', 'Todo junto'],
+        ])
+        expect(entradas.map(p => p.frase)).toEqual(['Cuentas propias · Bancos de origen', 'Contraseña · Nodos en otros servidores', 'Respaldos · Importar · Exportar'])
+        // Bancos ya no es una sección de cada empresa: sale en la lista también para quien entra por Empresas.
+        expect(PAGINAS_AJUSTES.find(p => p.id === 'bancos')?.enEmpresa).toBeUndefined()
+        expect(ubicacionConfiguracion('/configuracion/respaldos')?.seccion.id).toBe('config-sistema')
+        expect(ubicacionConfiguracion('/configuracion/respaldos/importar')?.pagina.id).toBe('respaldos')
+        expect(SECCIONES_CONFIGURACION.find(s => s.id === 'config-comunicacion')?.paginas.map(p => p.id)).not.toContain('importar')
+        for (const [viejo, nuevo] of [['cuentas-bancarias', 'bancos'], ['bancos-origen', 'bancos'], ['portal-contrasena', 'portal-cliente'], ['nodos-portal', 'portal-cliente'], ['importar', 'respaldos'], ['plantillas', 'plantillas']] as const) {
+            expect(idVigenteAjuste(viejo), viejo).toBe(nuevo)
+            expect(obtenerSeccion(viejo).id).toBe(nuevo)
+        }
+        expect(rutaPestana({ ruta: '/configuracion/bancos' }, { id: 'origen' })).toBe('/configuracion/bancos?pestana=origen')
+    })
+
+    it('una pestaña sin permiso no aparece; con una sola, queda sin barra', () => {
+        useUsuarioActual().value = { ...meCajero, roles: ['soporte'], permisos: ['nodos_portal.administrar'] }
+        const solo = usePaginasConfiguracion()
+        expect(solo.pestanasDe('portal-cliente').map(p => p.id)).toEqual(['nodos'])
+        expect(solo.grupos.value.flatMap(g => g.paginas).find(p => p.id === 'portal-cliente')?.pestanas?.map(p => p.id)).toEqual(['nodos'])
+        expect(solo.buscar('contraseña del portal').map(r => r.pagina.id)).toEqual([])
+        useUsuarioActual().value = meAdmin
+        expect(usePaginasConfiguracion().pestanasDe('portal-cliente').map(p => p.id)).toEqual(['contrasena', 'nodos'])
+        expect(usePaginasConfiguracion().pestanasDe('respaldos').map(p => p.id)).toEqual(['respaldos', 'importar', 'exportar'])
+        // Importar y Exportar son del rol admin: un usuario con respaldos.ver sin el rol solo ve Respaldos.
+        useUsuarioActual().value = { ...meAdmin, roles: ['soporte'] }
+        expect(usePaginasConfiguracion().pestanasDe('respaldos').map(p => p.id)).toEqual(['respaldos'])
+    })
+
+    it('el buscador encuentra las palabras de antes y lleva a la pestaña exacta', () => {
+        const todos = SECCIONES_CONFIGURACION
+        const origen = buscarAjustes(todos, 'origen')
+        expect(origen.map(r => [r.pagina.id, r.pestana?.id, r.ruta])).toEqual([['bancos', 'origen', '/configuracion/bancos?pestana=origen']])
+        expect(origen[0]).toMatchObject({ campo: 'pestana', fragmento: 'Bancos de origen' })
+        const contrasena = buscarAjustes(todos, 'contraseña')
+        expect(contrasena.map(r => [r.pagina.id, r.ruta])).toEqual([['portal-cliente', '/configuracion/portal-cliente?pestana=contrasena'], ['usuarios', '/usuarios']])
+        expect(buscarAjustes(todos, 'importar').map(r => [r.pagina.id, r.ruta])).toEqual([['respaldos', '/configuracion/respaldos?pestana=importar']])
+        expect(buscarAjustes(todos, 'nodos')[0]?.ruta).toBe('/configuracion/portal-cliente?pestana=nodos')
+        expect(buscarAjustes(todos, 'backup')[0]?.ruta).toBe('/configuracion/respaldos?pestana=respaldos')
+        // Por el nombre de la entrada se abre la entrada (su primera pestaña).
+        expect(buscarAjustes(todos, 'bancos')[0]).toMatchObject({ campo: 'etiqueta', pestana: null, ruta: '/configuracion/bancos' })
     })
 })

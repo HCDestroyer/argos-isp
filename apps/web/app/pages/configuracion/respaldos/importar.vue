@@ -2,7 +2,10 @@
 import type { Problem } from '@argosisp/contracts'
 
 /**
- * Ajustes › Importar desde otro sistema (tableros `Pend1203ImportarConexion`, `ImportarRevisar`,
+ * Ajustes › Sistema › Respaldos e importación › Importar: el asistente (Ajustes agrupados, PM 13 dic
+ * 2026: la entrada y las corridas anteriores viven en la pestaña Importar de
+ * `/configuracion/respaldos`; antes era `/configuracion/importar`, que redirige aquí con `?corrida=`).
+ * Importar desde otro sistema (tableros `Pend1203ImportarConexion`, `ImportarRevisar`,
  * `ImportarProgreso`, `ImportarResultado` y `ImportarMovil`, aprobados por el PM el 3 dic 2026;
  * `contratos/importar-otros.md`). Cinco pasos (respuesta 1): Origen y Conexión en una sola tarjeta,
  * Vista previa en seco, Importar (avance en la isla) y Resultado.
@@ -23,7 +26,7 @@ definePageMeta({
         () => {
             const usuario = useUsuarioActual()
             if (!usuario.value?.roles?.includes('admin')) {
-                return navigateTo({ path: '/sin-permiso', query: { permiso: 'rol admin', ruta: '/configuracion/importar' } }, { replace: true })
+                return navigateTo({ path: '/sin-permiso', query: { permiso: 'rol admin', ruta: RUTA_ASISTENTE_IMPORTAR } }, { replace: true })
             }
         },
     ],
@@ -52,7 +55,9 @@ const PASOS = [
 
 const AYUDA_WISPHUB = 'Cree en WispHub un usuario de personal solo para Argos con los permisos «Lista de Clientes», «Lista de Facturas», «Formas de Pagos Facturas», «Planes de Internet» y «Agregar Registros» (WispHub lo exige para leer el detalle de los planes), y genere con él la clave de API («Generar Mi APIKey» en la Lista de Personal). WispHub permite una sola clave por empresa y la muestra una sola vez. Argos solo lee: nunca escribe en WispHub.'
 
-const origen = ref<Origen>('wisphub')
+/** Desde la pestaña Importar se puede llegar con el origen elegido (`?origen=mikrowisp`). */
+const origenPedido = useRoute().query.origen
+const origen = ref<Origen>(ORIGENES.some(o => o.value === origenPedido) ? origenPedido as Origen : 'wisphub')
 /** Paso que se ve: 1 y 2 juntos en escritorio; en el teléfono, un paso por pantalla. */
 const paso = ref<1 | 2 | 3>(1)
 const pasoVisible = computed<number>(() => pasoCorrida.value ?? (esEscritorio() ? 2 : paso.value))
@@ -335,7 +340,7 @@ function seguirImportacionIsla(inicial: CorridaImportacion) {
         resultado: c => (c.estado === 'terminada'
             ? `Listo · ${formatearEntero(c.resultado ? serviciosQueEntran(c.resultado) : 0)} servicios importados · ${formatearEntero(c.resultado?.claves_nuevas.length ?? 0)} claves nuevas`
             : `Se detuvo: ${c.error?.mensaje ?? 'no se pudo terminar'} · nada se guardó`),
-        ver: { etiqueta: 'Ver resultado', to: `/configuracion/importar?corrida=${inicial.id}` },
+        ver: { etiqueta: 'Ver resultado', to: `${RUTA_ASISTENTE_IMPORTAR}?corrida=${inicial.id}` },
         alTerminar: (c) => {
             if (corrida.value?.id === c.id) {
                 corrida.value = c
@@ -492,6 +497,8 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
     <ConfiguracionMarco
         id="configuracion-importar"
         titulo="Importar desde otro sistema"
+        miga="Importar"
+        :volver="`${RUTA_RESPALDOS}?pestana=importar`"
         :descripcion="`Trae clientes, servicios, planes, facturas y pagos a ${nombreEmpresa}. Antes de guardar ves la vista previa.`"
         sin-tarjeta
     >
@@ -1060,7 +1067,7 @@ function estadoPaso(n: number): 'hecho' | 'actual' | 'pendiente' {
                     <ULink
                         v-for="c in lista"
                         :key="c.id"
-                        :to="`/configuracion/importar?corrida=${c.id}`"
+                        :to="`${RUTA_ASISTENTE_IMPORTAR}?corrida=${c.id}`"
                         class="flex items-start gap-3 border-b border-(--ax-borde) py-3 last:border-b-0"
                         @click="corridasAbierto = false"
                     >

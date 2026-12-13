@@ -60,6 +60,7 @@ import { rutasPlantillasIris } from './iris/plantillasWhatsapp'
 import { rutasImplementacionesPlan } from './planes/implementaciones'
 import { rutasPlanes } from './planes/rutas'
 import { rutasNodosPortal } from './nodosPortal/rutas'
+import { rutasRespaldos } from './respaldos/rutas'
 import { rutasPortalCorte } from './portalCorte/rutas'
 import { rutasOperacionPm } from './operacionPm/rutas'
 import { rutasEquiposTr069 } from './equiposTr069/rutas'
@@ -609,6 +610,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasFacturasPeriodo,
     ...rutasImplementacionesPlan,
     ...rutasNodosPortal,
+    ...rutasRespaldos,
     ...rutasPortalCorte,
     ...rutasCamposPersonalizados,
     ...rutasInventario,

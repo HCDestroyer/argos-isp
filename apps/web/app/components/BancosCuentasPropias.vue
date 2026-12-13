@@ -3,16 +3,22 @@ import type { Problem } from '@argosisp/contracts'
 import type { TableColumn } from '@nuxt/ui'
 
 /**
- * Configuración · cuentas bancarias propias (A3): destino de depósitos, transferencias, ACH y
- * remesas, y fuente única de las cuentas que muestra el portal. Cada una crea su subcuenta
- * `1.1.02.NN` en el libro; no se borran, se desactivan.
+ * Ajustes › Bancos › Cuentas propias (A3; tablero Bancos, PM 13 dic 2026; antes la pantalla
+ * «Cuentas bancarias»): destino de depósitos, transferencias, ACH y remesas, y fuente única de las
+ * cuentas que muestra el portal. Es de cada empresa (la fila «Empresa … · De cada empresa»); cada
+ * cuenta crea su subcuenta `1.1.02.NN` en el libro; no se borran, se desactivan. «Agregar cuenta»
+ * vive en la cabecera de la tarjeta: la página llama a `nueva()`.
  */
-definePageMeta({ permiso: 'cuentas_bancarias.ver' })
-
-useHead({ title: 'Cuentas bancarias · ArgosIsp' })
+const props = withDefaults(defineProps<{
+    /** Llegó desde Empresas con la empresa ya elegida. */
+    empresaFija?: boolean
+}>(), {
+    empresaFija: false,
+})
 
 const { puede } = usePermisos()
 const toast = useToast()
+const { empresa } = useEmpresaActiva()
 
 type FiltroActiva = 'todas' | 'activas' | 'inactivas'
 const filtro = ref<FiltroActiva>('todas')
@@ -37,9 +43,9 @@ const columnas: TableColumn<CuentaBancaria>[] = [
     { accessorKey: 'banco_nombre', header: 'Banco' },
     { accessorKey: 'numero', header: 'Número', meta: SOLO_ANCHO },
     { accessorKey: 'tipo', header: 'Tipo y titular', meta: SOLO_ESCRITORIO },
-    { accessorKey: 'alias', header: 'Alias', meta: SOLO_ESCRITORIO },
+    { accessorKey: 'alias', header: 'Alias y cuenta contable', meta: SOLO_ESCRITORIO },
     { id: 'ofrece', header: 'Se ofrece al cliente', meta: SOLO_ESCRITORIO },
-    { accessorKey: 'activa', header: 'Activa' },
+    { accessorKey: 'activa', header: 'Estado' },
     { id: 'acciones', header: '', meta: { class: { th: 'w-0', td: 'text-right' } } },
 ]
 
@@ -51,6 +57,9 @@ function seOfrece(cuenta: CuentaBancaria): boolean {
 const menuFila = useMenuFila<CuentaBancaria>(cuenta => (puede('cuentas_bancarias.editar')
     ? [{ etiqueta: 'Editar cuenta', icono: ICONOS.editar, alElegir: () => editar(cuenta) }]
     : []))
+
+/** Sin ninguna cuenta (no por el filtro): el vacío invita a agregar la primera. */
+const sinNinguna = computed(() => leidas.value && !cargando.value && !problema.value && filtro.value === 'todas' && cuentas.value.length === 0)
 
 async function cargar() {
     cargando.value = true
@@ -109,40 +118,37 @@ onMounted(() => {
         void cargarBancos()
     }
 })
+
+defineExpose({ nueva })
 </script>
 
 <template>
-    <ConfiguracionMarco
-        id="cuentas-bancarias"
-        empresas
+    <div
+        class="flex min-w-0 flex-col gap-4"
+        data-prueba="pestana-cuentas"
     >
-        <template #cabecera>
+        <div class="flex flex-wrap items-center gap-3">
+            <AjustesEmpresaFila :fija="props.empresaFija" />
             <UTabs
                 v-model="filtro"
                 :items="itemsFiltro"
                 :content="false"
                 size="xs"
+                class="ms-auto"
                 aria-label="Filtrar por estado"
             />
-        </template>
-
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <UAlert
-                color="primary"
-                variant="subtle"
-                icon="i-lucide-info"
-                description="Estas son las cuentas donde depositan los clientes. Argos es la única fuente: el portal, caja e Iris leen esta lista."
-                class="flex-1"
-            />
-            <UButton
-                v-if="puede('cuentas_bancarias.editar')"
-                label="Agregar cuenta"
-                icon="i-lucide-plus"
-                class="glow-brand self-start sm:self-center"
-                aria-label="Nueva cuenta"
-                @click="nueva"
-            />
         </div>
+
+        <UAlert
+            color="info"
+            variant="subtle"
+            icon="i-lucide-info"
+            data-prueba="aviso-cuentas"
+        >
+            <template #description>
+                <strong class="font-semibold">Aquí depositan los clientes.</strong> Argos es la única fuente: el portal, la caja e Iris leen esta lista.
+            </template>
+        </UAlert>
 
         <ProblemaAlerta
             v-if="problemaBancos && puede('cuentas_bancarias.editar')"
@@ -156,6 +162,15 @@ onMounted(() => {
             :reintentar="cargar"
             :reintentando="cargando"
         />
+        <UEmpty
+            v-else-if="sinNinguna"
+            icon="i-lucide-landmark"
+            :title="`${empresa?.nombre_comercial ?? 'Esta empresa'} aún no tiene cuentas`"
+            description="Agrega la primera para que el cliente sepa dónde depositar y la caja pueda registrar depósitos."
+            :actions="puede('cuentas_bancarias.editar') ? [{ label: 'Agregar cuenta', icon: 'i-lucide-plus', onClick: nueva }] : []"
+            variant="naked"
+            data-prueba="cuentas-vacio"
+        />
         <UContextMenu
             v-else
             :items="menuFila.items.value"
@@ -165,7 +180,7 @@ onMounted(() => {
                 :columns="columnas"
                 :loading="cargando"
                 :empty="leidas ? 'No hay cuentas bancarias con este filtro.' : ''"
-                class="-mx-4"
+                class="-mx-4 lg:-mx-5"
                 @contextmenu="menuFila.alContextmenu"
             >
                 <template #banco_nombre-cell="{ row }">
@@ -228,7 +243,7 @@ onMounted(() => {
                 <template #activa-cell="{ row }">
                     <UBadge
                         :label="row.original.activa ? 'Activa' : 'Inactiva'"
-                        :icon="row.original.activa ? 'i-lucide-circle-check' : 'i-lucide-circle-pause'"
+                        :icon="row.original.activa ? 'i-lucide-check' : 'i-lucide-circle-pause'"
                         :color="row.original.activa ? 'success' : 'neutral'"
                         variant="subtle"
                     />
@@ -258,5 +273,5 @@ onMounted(() => {
             @guardada="alGuardar"
             @recargar="recargarEditada"
         />
-    </ConfiguracionMarco>
+    </div>
 </template>

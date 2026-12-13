@@ -199,6 +199,15 @@ const TEXTO_ESTADO: Record<ComponenteSalud['estado'], string> = {
                                 size="sm"
                             />
                             <span class="text-muted">{{ componente.detalle }}<template v-if="componente.desde"> · desde {{ formatearFechaHora(componente.desde) }}</template></span>
+                            <!-- Ajustes agrupados (PM, 13 dic 2026): la lista de respaldos vive en Respaldos e importación. -->
+                            <ULink
+                                v-if="componente.id === 'respaldos' && enlace(RUTA_RESPALDOS)"
+                                :to="enlace(RUTA_RESPALDOS)"
+                                class="font-semibold text-primary underline-offset-2 hover:underline"
+                                data-prueba="ver-respaldos"
+                            >
+                                Ver respaldos
+                            </ULink>
                         </li>
                     </ul>
                 </li>

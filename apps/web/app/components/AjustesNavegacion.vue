@@ -64,7 +64,7 @@ function abrir() {
     const elegido = resultados.value[activo.value]
     if (elegido) {
         busqueda.value = ''
-        void navigateTo(elegido.pagina.ruta)
+        void navigateTo(elegido.ruta)
     }
 }
 
@@ -97,7 +97,7 @@ watch(empresaId, () => void cargar())
             <UInput
                 v-model="busqueda"
                 icon="i-lucide-search"
-                placeholder="Buscar un ajuste…"
+                :placeholder="lateral ? 'Buscar un ajuste…' : 'Buscar un ajuste: «correo», «NIT», «respaldo»…'"
                 aria-label="Buscar un ajuste"
                 :size="lateral ? 'lg' : 'xl'"
                 class="w-full"
@@ -134,7 +134,7 @@ watch(empresaId, () => void cargar())
                 <template v-if="resultados.length">
                     <p
                         class="text-mini font-bold tracking-[0.06em] text-muted uppercase"
-                        :class="lateral ? 'px-2.5 py-1.5' : 'px-1.5 pt-1.5 pb-0.5'"
+                        :class="lateral ? 'px-2.5 py-1.5' : 'px-1.5 pt-1.5 pb-0.5 lg:sr-only'"
                         aria-live="polite"
                         data-prueba="resultados-ajustes"
                     >
@@ -149,7 +149,7 @@ watch(empresaId, () => void cargar())
                         <ULink
                             v-for="(resultado, indice) in resultados"
                             :key="resultado.pagina.id"
-                            :to="resultado.pagina.ruta"
+                            :to="resultado.ruta"
                             class="flex items-center gap-2.5 rounded-[0.625rem] px-2.5 py-2 transition-colors hover:bg-(--ax-fila-hover)"
                             :class="indice === activo ? 'bg-primary/10 hover:bg-primary/10' : ''"
                             :data-activo="indice === activo"
@@ -163,7 +163,7 @@ watch(empresaId, () => void cargar())
                                 />
                             </span>
                             <span class="flex min-w-0 flex-1 flex-col">
-                                <span class="text-meta font-semibold text-highlighted">{{ resultado.pagina.etiqueta }}</span>
+                                <span class="text-meta font-semibold text-highlighted">{{ resultado.pagina.etiqueta }}<template v-if="resultado.pestana"> › {{ resultado.pestana.etiqueta }}</template></span>
                                 <span class="text-[0.71875rem] text-muted">
                                     {{ resultado.seccion.etiqueta }}<template v-if="resultado.fragmento"> · <template
                                         v-for="(trozo, n) in resaltar(resultado.fragmento, busqueda)"
@@ -183,30 +183,77 @@ watch(empresaId, () => void cargar())
                     </div>
                     <section
                         v-else
-                        class="surface-card overflow-hidden rounded-2xl lg:max-w-xl"
+                        class="surface-card overflow-hidden rounded-2xl lg:max-w-3xl"
                     >
+                        <div
+                            class="hidden items-center justify-between gap-3 border-b border-(--ax-borde) px-4 py-3 lg:flex"
+                            aria-hidden="true"
+                        >
+                            <span class="text-sm font-bold text-highlighted">{{ resultados.length === 1 ? '1 resultado' : `${resultados.length} resultados` }} para «{{ busqueda.trim() }}»</span>
+                            <span class="text-xs text-muted">Flechas para moverte · Esc borra</span>
+                        </div>
                         <ULink
                             v-for="(resultado, indice) in resultados"
                             :key="resultado.pagina.id"
-                            :to="resultado.pagina.ruta"
-                            class="flex min-h-[3.625rem] items-center gap-3 border-t border-(--ax-borde) px-3.5 py-2 transition-colors first:border-t-0 hover:bg-(--ax-fila-hover)"
-                            :class="indice === activo ? 'bg-primary/10 hover:bg-primary/10' : ''"
+                            :to="resultado.ruta"
+                            class="flex min-h-[3.625rem] items-center gap-3 border-t border-(--ax-borde) px-3.5 py-2 transition-colors first:border-t-0 hover:bg-(--ax-fila-hover) lg:px-4 lg:py-3"
+                            :class="indice === activo ? 'bg-primary/10 shadow-[inset_3px_0_0_var(--ui-primary)] hover:bg-primary/10' : ''"
                             :data-activo="indice === activo"
                             :data-ajuste="resultado.pagina.id"
+                            :data-pestana="resultado.pestana?.id"
                         >
+                            <span class="hidden size-9 shrink-0 items-center justify-center rounded-[0.6875rem] bg-(--ax-panel) text-muted lg:flex">
+                                <UIcon
+                                    :name="resultado.pagina.icono"
+                                    class="size-[1.125rem]"
+                                />
+                            </span>
                             <UIcon
                                 :name="resultado.pagina.icono"
-                                class="size-[1.125rem] shrink-0 text-muted"
+                                class="size-[1.125rem] shrink-0 text-muted lg:hidden"
                             />
-                            <span class="flex min-w-0 flex-1 flex-col">
-                                <span class="text-[0.90625rem] font-semibold text-highlighted">{{ resultado.pagina.etiqueta }}</span>
-                                <span class="text-xs text-muted">{{ resultado.seccion.etiqueta }}</span>
+                            <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                                <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <span class="text-[0.90625rem] font-semibold text-highlighted lg:text-sm">{{ resultado.pagina.etiqueta }}</span>
+                                    <UBadge
+                                        v-if="resultado.pestana"
+                                        :label="`pestaña «${resultado.pestana.etiqueta}»`"
+                                        icon="i-lucide-arrow-right"
+                                        color="primary"
+                                        variant="soft"
+                                        size="sm"
+                                        data-prueba="resultado-pestana"
+                                    />
+                                </span>
+                                <span class="text-xs text-muted">
+                                    {{ resultado.seccion.etiqueta }}<template v-if="resultado.fragmento"> · coincide: <template
+                                        v-for="(trozo, n) in resaltar(resultado.fragmento, busqueda)"
+                                        :key="n"
+                                    ><mark
+                                        v-if="trozo.marca"
+                                        class="rounded-[3px] bg-(--ax-warning-fondo) px-px text-inherit"
+                                    >{{ trozo.texto }}</mark><template v-else>{{ trozo.texto }}</template></template></template>
+                                </span>
                             </span>
+                            <span
+                                v-if="indice === activo"
+                                class="hidden text-xs text-muted lg:inline"
+                            >Enter abre</span>
                             <UIcon
                                 name="i-lucide-chevron-right"
                                 class="size-4 shrink-0 text-muted"
                             />
                         </ULink>
+                        <p
+                            v-if="resultados.some(r => r.pestana)"
+                            class="flex items-center gap-1.5 border-t border-(--ax-borde) px-4 py-2.5 text-xs text-muted"
+                        >
+                            <UIcon
+                                name="i-lucide-info"
+                                class="size-3.5 shrink-0"
+                            />
+                            Las palabras de antes siguen llevando al mismo lugar, ahora a su pestaña.
+                        </p>
                     </section>
                     <p
                         v-if="lateral"
@@ -254,8 +301,10 @@ watch(empresaId, () => void cargar())
                             :class="actual === pagina.id ? 'text-primary' : 'text-dimmed'"
                         />
                         <span class="min-w-0 flex-1 truncate">{{ pagina.etiqueta }}</span>
+                        <!-- Ajustes agrupados (tablero AjustesAgrupados): en la lista lateral las entradas con
+                             pestañas van sin «Todo junto», para que su nombre se lea completo. -->
                         <UBadge
-                            v-if="pagina.destacada"
+                            v-if="pagina.destacada && !pagina.pestanas"
                             aria-hidden="true"
                             :label="pagina.destacada"
                             color="info"
@@ -281,7 +330,7 @@ watch(empresaId, () => void cargar())
             <!-- Página de Ajustes: en el teléfono, grupo y filas; en la computadora, una tarjeta por grupo. -->
             <div
                 v-else
-                class="gap-4 lg:columns-2 2xl:columns-3"
+                class="gap-3.5 lg:columns-2 xl:columns-3"
             >
                 <section
                     v-for="grupo in grupos"
@@ -317,24 +366,48 @@ watch(empresaId, () => void cargar())
                                 v-for="pagina in grupo.paginas"
                                 :key="pagina.id"
                                 :to="pagina.ruta"
-                                class="flex min-h-12 items-center gap-3 border-t border-(--ax-borde) px-3.5 text-[0.90625rem] text-highlighted transition-colors first:border-t-0 hover:bg-(--ax-fila-hover) lg:min-h-11 lg:px-4 lg:text-sm"
+                                class="flex min-h-12 items-center gap-3 border-t border-(--ax-borde) px-3.5 text-[0.90625rem] text-highlighted transition-colors first:border-t-0 hover:bg-(--ax-fila-hover) lg:mx-2 lg:my-0.5 lg:min-h-11 lg:rounded-[0.625rem] lg:border-t-0 lg:px-2 lg:py-1.5 lg:text-sm"
+                                :class="pagina.destacada && pagina.pestanas ? 'lg:bg-(--ax-info-fondo)' : ''"
                                 :title="pagina.descripcion"
                                 :data-ajuste="pagina.id"
                             >
                                 <UIcon
                                     :name="pagina.icono"
-                                    class="size-[1.125rem] shrink-0 text-muted"
+                                    class="size-[1.125rem] shrink-0 text-muted lg:hidden"
                                 />
-                                <span class="min-w-0 flex-1">{{ pagina.etiqueta }}</span>
-                                <UBadge
-                                    v-if="pagina.destacada"
+                                <span
+                                    class="hidden size-[1.875rem] shrink-0 items-center justify-center rounded-[0.5625rem] lg:flex"
+                                    :class="pagina.destacada && pagina.pestanas ? 'bg-info/15 text-info' : 'bg-(--ax-panel) text-toned'"
                                     aria-hidden="true"
-                                    :label="pagina.destacada"
-                                    color="info"
-                                    variant="subtle"
-                                    size="sm"
-                                    class="shrink-0 rounded-full uppercase"
-                                />
+                                >
+                                    <UIcon
+                                        :name="pagina.icono"
+                                        class="size-4"
+                                    />
+                                </span>
+                                <span class="flex min-w-0 flex-1 flex-col">
+                                    <span class="flex flex-wrap items-center gap-x-1.5">
+                                        <span
+                                            class="lg:font-semibold"
+                                            :class="pagina.destacada && pagina.pestanas ? 'lg:text-info' : ''"
+                                        >{{ pagina.etiqueta }}</span>
+                                        <UBadge
+                                            v-if="pagina.destacada"
+                                            aria-hidden="true"
+                                            :label="pagina.destacada"
+                                            color="info"
+                                            variant="subtle"
+                                            size="sm"
+                                            class="shrink-0 rounded-full max-lg:uppercase"
+                                        />
+                                    </span>
+                                    <!-- La frase va en el `title`: el nombre accesible del enlace es solo el del ajuste. -->
+                                    <span
+                                        aria-hidden="true"
+                                        class="hidden text-xs text-muted lg:line-clamp-2"
+                                        :class="pagina.destacada && pagina.pestanas ? 'font-medium text-toned' : ''"
+                                    >{{ pagina.frase ?? pagina.descripcion }}</span>
+                                </span>
                                 <UBadge
                                     v-if="atencionDe(pagina.id)"
                                     :label="atencionDe(pagina.id)?.corto"
@@ -348,7 +421,7 @@ watch(empresaId, () => void cargar())
                                 />
                                 <UIcon
                                     name="i-lucide-chevron-right"
-                                    class="size-4 shrink-0 text-muted"
+                                    class="size-4 shrink-0 text-muted lg:hidden"
                                 />
                             </ULink>
                         </div>

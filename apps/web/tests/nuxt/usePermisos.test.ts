@@ -33,8 +33,12 @@ describe('usePermisos', () => {
 
     it('una sección sin permiso propio (soloRol) solo la ve ese rol', () => {
         const { puedeSeccion } = usePermisos()
-        const importar = obtenerSeccion('importar')
-        expect(importar).toMatchObject({ ruta: '/configuracion/importar', permiso: SIN_PERMISO, soloRol: 'admin' })
+        // Importar es una pestaña de Respaldos e importación (Ajustes agrupados, PM 13 dic 2026), del rol admin.
+        const importar = obtenerSeccion('importar').pestanas?.find(p => p.etiqueta === 'Importar')
+        if (!importar) {
+            throw new Error('Falta la pestaña Importar')
+        }
+        expect(importar).toMatchObject({ ruta: '/configuracion/respaldos?pestana=importar', permiso: SIN_PERMISO, soloRol: 'admin' })
         useUsuarioActual().value = meAdmin
         expect(puedeSeccion(importar)).toBe(true)
         useUsuarioActual().value = { ...meAdmin, roles: ['contabilidad'] }
@@ -51,7 +55,7 @@ describe('usePermisos', () => {
         // del PM: Facturación electrónica (`dte`) va en Finanzas › Impuestos, después de Lealtad.
         // «Revisión y garantía» (tablero NuevoInventario) se lee con `inventario.ver`; sus acciones piden cada una la suya.
         // De Ajustes, en el orden del catálogo único: FEL, Plantillas de documentos, Conceptos y adicionales
-        // (documentos.ver), Cuentas bancarias y Bancos de origen (cuentas_bancarias.ver), que el cajero puede leer.
-        expect(visibles).toEqual(['cobro', 'caja', 'clientes', 'servicios', 'promesas', 'comprobantes', 'facturas', 'pagos', 'notas-credito', 'bonificaciones', 'pasarela', 'planes', 'adicionales', 'existencias', 'traslados', 'mi-bodega', 'unidades', 'por-recuperar', 'revision-garantia', 'conteos', 'productos', 'tipos-producto', 'bodegas', 'kardex', 'tecnicos-iris', 'valorizado', 'lealtad', 'premios-lealtad', 'canjes-lealtad', 'dte', 'cajas-efectivo', 'configuracion', 'fel', 'aviso-cobro', 'plantillas-conceptos', 'ajustes-cajas', 'cuentas-bancarias', 'bancos-origen'])
+        // (documentos.ver) y Bancos (cuentas_bancarias.ver: Cuentas propias y Bancos de origen), que el cajero puede leer.
+        expect(visibles).toEqual(['cobro', 'caja', 'clientes', 'servicios', 'promesas', 'comprobantes', 'facturas', 'pagos', 'notas-credito', 'bonificaciones', 'pasarela', 'planes', 'adicionales', 'existencias', 'traslados', 'mi-bodega', 'unidades', 'por-recuperar', 'revision-garantia', 'conteos', 'productos', 'tipos-producto', 'bodegas', 'kardex', 'tecnicos-iris', 'valorizado', 'lealtad', 'premios-lealtad', 'canjes-lealtad', 'dte', 'cajas-efectivo', 'configuracion', 'fel', 'aviso-cobro', 'plantillas-conceptos', 'ajustes-cajas', 'bancos'])
     })
 })

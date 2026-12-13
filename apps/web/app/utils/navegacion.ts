@@ -1,4 +1,4 @@
-import { PERMISOS_AJUSTES, RUTA_AJUSTES, SECCIONES_CONFIGURACION } from './configuracionSecciones'
+import { PERMISOS_AJUSTES, RUTA_AJUSTES, SECCIONES_CONFIGURACION, idVigenteAjuste, rutaPestana } from './configuracionSecciones'
 
 /**
  * Menú lateral del panel. Cada sección se muestra solo si el usuario tiene `permiso`, y la página
@@ -18,6 +18,19 @@ export interface SeccionPanel {
     /** Uno, o una lista de la que basta uno (igual que el `permiso` de `definePageMeta`). */
     permiso: string | readonly string[]
     /** Pantalla sin permiso propio todavía: solo la ve este rol (su `permiso` es `SIN_PERMISO`). Ver `puedeSeccion`. */
+    soloRol?: string
+    /** Palabras de lo que hay dentro (los ajustes), para el buscador Ctrl K. */
+    palabras?: string
+    /** Pestañas de un ajuste agrupado: Ctrl K las ofrece aparte y abre la pestaña exacta. */
+    pestanas?: PestanaPanel[]
+}
+
+/** Pestaña de un ajuste agrupado en el buscador Ctrl K. */
+export interface PestanaPanel {
+    etiqueta: string
+    ruta: string
+    palabras: string
+    permiso: string | readonly string[]
     soloRol?: string
 }
 
@@ -257,9 +270,21 @@ export const GRUPOS_PANEL: GrupoSecciones[] = [
                 descripcion: pagina.descripcion,
                 icono: pagina.icono,
                 ruta: pagina.ruta,
-                // Sin permiso propio (Importar desde Mikrowisp): solo el rol `admin`.
+                // Sin permiso propio: solo el rol `admin`.
                 permiso: pagina.permiso ?? SIN_PERMISO,
                 ...(pagina.permiso === null ? { soloRol: 'admin' } : {}),
+                palabras: pagina.palabras,
+                ...(pagina.pestanas
+                    ? {
+                            pestanas: pagina.pestanas.map(pestana => ({
+                                etiqueta: pestana.etiqueta,
+                                ruta: rutaPestana(pagina, pestana),
+                                palabras: pestana.palabras,
+                                permiso: pestana.permiso ?? SIN_PERMISO,
+                                ...(pestana.permiso === null ? { soloRol: 'admin' } : {}),
+                            })),
+                        }
+                    : {}),
             })),
         })),
     },
@@ -272,8 +297,13 @@ export function seccionesDeGrupo(grupo: Pick<GrupoSecciones, 'secciones' | 'subg
 
 export const SECCIONES_PANEL: SeccionPanel[] = GRUPOS_PANEL.flatMap(seccionesDeGrupo)
 
+/**
+ * La sección de un `id`; el de una entrada de Ajustes que se unió a otra (`cuentas-bancarias`,
+ * `nodos-portal`, `importar`…) da la entrada nueva, para no romper los accesos rápidos guardados.
+ */
 export function obtenerSeccion(id: string): SeccionPanel {
-    const seccion = SECCIONES_PANEL.find(s => s.id === id)
+    const vigente = idVigenteAjuste(id)
+    const seccion = SECCIONES_PANEL.find(s => s.id === vigente)
     if (!seccion) {
         throw new Error(`Sección desconocida: ${id}`)
     }

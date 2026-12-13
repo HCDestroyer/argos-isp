@@ -85,8 +85,11 @@ test('facturación y cobro: reglas por empresa, impresión por caja y bancos de 
     await expect(page.locator('[data-prueba="reglas-cobro-pie"]')).toContainText('último cambio')
 
     // Sin pestañas entre ajustes: la lista de Ajustes (o «‹ Ajustes» en el teléfono) lleva a otro.
-    await irAjuste(page, 'Bancos de origen', /\/configuracion\/bancos-origen/)
-    await page.locator('[data-prueba="agregar-banco"]').click()
+    // Ajustes agrupados (PM, 13 dic 2026): Bancos › pestaña «Bancos de origen».
+    await irAjuste(page, 'Bancos', /\/configuracion\/bancos$/)
+    await page.locator('[data-prueba="pestanas-ajuste"]').getByRole('tab', { name: 'Bancos de origen' }).click()
+    await expect(page).toHaveURL(/\/configuracion\/bancos\?pestana=origen$/)
+    await page.locator('[data-prueba="agregar-banco"]:visible, [data-prueba="agregar-banco-movil"]:visible').first().click()
     await page.getByRole('dialog').getByLabel('Nombre').fill('Banco Nexa Plus')
     await page.getByRole('dialog').getByRole('button', { name: 'Agregar banco' }).click()
     await expect(aviso(page, 'Banco Nexa Plus agregado al catálogo')).toBeVisible()

@@ -126,7 +126,7 @@ El problema clásico: el masquerade del router (o Nginx Proxy Manager y Docker e
 
 ### Nodo del portal
 
-El portal puede correr en otro servidor (otra oficina o la nube) que habla con el central por HTTPS con su token. Se crea en **Ajustes → Red y equipos → Corte, caídas y retiro → Nodos del portal** ([Nodos del portal](./nodos-del-portal.md)) o con `argosisp nodo-portal crear <nombre>`, y se instala con `instalar.sh --rol portal --central https://api.<dominio> --token <token>`. Con routers por el túnel, el primer salto lo atiende el central y redirige al nodo con el código.
+El portal puede correr en otro servidor (otra oficina o la nube) que habla con el central por HTTPS con su token. Se crea en **Ajustes → Clientes y portal → Portal del cliente**, pestaña **Nodos del portal** ([Nodos del portal](./nodos-del-portal.md)) o con `argosisp nodo-portal crear <nombre>`, y se instala con `instalar.sh --rol portal --central https://api.<dominio> --token <token>`. Con routers por el túnel, el primer salto lo atiende el central y redirige al nodo con el código.
 
 ### Diagnóstico
 

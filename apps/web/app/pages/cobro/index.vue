@@ -1817,7 +1817,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                     No hay cuentas bancarias activas en quetzales.
                                     <ULink
                                         v-if="puede('cuentas_bancarias.editar')"
-                                        to="/configuracion/cuentas-bancarias"
+                                        to="/configuracion/bancos?pestana=cuentas"
                                         class="text-primary"
                                     >
                                         Crear una

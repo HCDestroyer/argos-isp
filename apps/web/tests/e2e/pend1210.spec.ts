@@ -63,7 +63,7 @@ test('Importar por Excel o CSV: sistema, archivos con su estado y decimal, 413 y
     // Precalentar: la primera carga puede recargar la página mientras el servidor de desarrollo
     // optimiza sus módulos; antes de tocar nada se espera a que todo cargue (vista previa, avance y
     // resultado vienen en el mismo módulo), así la corrida real de más abajo no se pierde.
-    await page.goto('/configuracion/importar')
+    await page.goto('/configuracion/respaldos/importar')
     await expect(page.locator('[data-prueba="importar-conexion"]')).toBeVisible()
     await page.waitForLoadState('networkidle')
     await expect(page.locator('[data-prueba="importar-conexion"]')).toBeVisible()

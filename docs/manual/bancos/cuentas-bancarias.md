@@ -1,7 +1,8 @@
 ---
 orden: 1
 pantallas:
-    - /configuracion/cuentas-bancarias
+    - /configuracion/bancos
+    - /configuracion/bancos?pestana=cuentas
 ---
 
 # Cuentas bancarias
@@ -13,7 +14,7 @@ Las cuentas bancarias propias de la empresa: donde entran los depósitos, transf
 - **Ver:** `cuentas_bancarias.ver` (`admin`, `cajero`, `contabilidad`, `lectura`).
 - **Crear y editar:** `cuentas_bancarias.editar` (`admin`, `contabilidad`).
 
-Se llega desde **Ajustes → Facturación y cobro → Cuentas bancarias**.
+Se llega desde **Ajustes → Facturación y cobro → Bancos**, pestaña **Cuentas propias**.
 
 ## Qué ves
 

@@ -85,13 +85,20 @@ export function repartoPorEmpresa(
  * Las 8 secciones de una empresa (tablero PlanEmpresaConfig): su ícono y la pantalla que la edita,
  * con el permiso de esa pantalla. El estado de cada una sale de `GET /empresas/:id/configuracion`.
  */
-export const SECCIONES_EMPRESA: Record<Schema<'ConfiguracionEmpresa'>['secciones'][number]['seccion'], { icono: string, ruta: string, permiso: string }> = {
+export const SECCIONES_EMPRESA: Record<Schema<'ConfiguracionEmpresa'>['secciones'][number]['seccion'], {
+    icono: string
+    ruta: string
+    permiso: string
+    /** La pantalla sabe que llegó desde Empresas: se abre con `empresa=<id>` («Vienes de Empresas › …»). */
+    conEmpresa?: boolean
+}> = {
     datos_marca: { icono: 'i-lucide-building', ruta: '/configuracion/empresas', permiso: 'empresas.ver' },
     contacto_pago: { icono: 'i-lucide-phone', ruta: '/configuracion/empresa', permiso: 'empresa.ver' },
     regimen_impuestos: { icono: 'i-lucide-landmark', ruta: '/configuracion/fiscal?pestana=general', permiso: 'fiscal.ver' },
     frases: { icono: 'i-lucide-text', ruta: '/configuracion/fiscal?pestana=frases', permiso: 'fiscal.ver' },
     establecimientos: { icono: 'i-lucide-store', ruta: '/configuracion/fiscal?pestana=establecimientos', permiso: 'fiscal.ver' },
     factura_electronica: { icono: 'i-lucide-shield-check', ruta: '/configuracion/fel', permiso: 'fel.ver' },
-    cuentas_bancarias: { icono: 'i-lucide-landmark', ruta: '/configuracion/cuentas-bancarias', permiso: 'cuentas_bancarias.ver' },
+    // Ajustes agrupados (PM, 13 dic 2026): Bancos › Cuentas propias, con la empresa ya elegida.
+    cuentas_bancarias: { icono: 'i-lucide-landmark', ruta: '/configuracion/bancos?pestana=cuentas', permiso: 'cuentas_bancarias.ver', conEmpresa: true },
     cajas: { icono: 'i-lucide-wallet-cards', ruta: '/configuracion/cajas', permiso: 'cajas.ver' },
 }

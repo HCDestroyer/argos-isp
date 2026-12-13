@@ -28,15 +28,17 @@ async function sinScrollHorizontal(page: Page): Promise<void> {
 
 test('el admin configura la contraseña del portal por defecto de una empresa', async ({ page }) => {
     await entrar(page, 'admin@argos.test')
-    await irAjuste(page, 'Contraseña del portal', /\/configuracion\/portal-contrasena/)
+    // Ajustes agrupados (PM, 13 dic 2026): Portal del cliente, primera pestaña «Contraseña del portal».
+    await irAjuste(page, 'Portal del cliente', /\/configuracion\/portal-cliente$/)
 
     // Con «Todas las empresas» la API pide una empresa activa.
-    await expect(page.getByText('Elige una empresa', { exact: true })).toBeVisible()
+    await expect(page.getByText('La contraseña del portal es de cada empresa: elige una en «Empresa», arriba.')).toBeVisible()
     await elegirEmpresa(page, /Fibra del Sur/)
 
     const estado = page.locator('[data-prueba="estado-contrasena-defecto"]')
     await expect(estado).toHaveAttribute('data-estado', 'sin-configurar')
-    await expect(estado).toContainText('Sin configurar: los clientes sin contraseña propia solo pueden entrar con código')
+    await expect(estado).toContainText('Sin configurar')
+    await expect(estado).toContainText('Los clientes sin contraseña propia solo pueden entrar con código')
     await expect(page.getByText('El cliente debe cambiarla la primera vez que entre')).toBeVisible()
     await enAmbosTemas(page, 'configuracion-sin-configurar')
     await sinScrollHorizontal(page)
@@ -49,13 +51,16 @@ test('el admin configura la contraseña del portal por defecto de una empresa', 
 
     await page.getByLabel('Contraseña nueva').fill('FibraSur2026')
     await page.getByLabel('Confirmar contraseña').fill('FibraSur2026')
+    // La validación al escribir corre con 300 ms de espera: se espera a que quite los errores, así la
+    // fila no se mueve debajo del clic en el ojo.
+    await expect(page.getByText('No coincide con la contraseña')).toHaveCount(0)
     await page.getByRole('button', { name: 'Mostrar contraseña' }).click()
     await expect(page.getByLabel('Contraseña nueva')).toHaveAttribute('type', 'text')
     await page.getByRole('button', { name: 'Guardar contraseña' }).click()
 
     await expect(page.getByRole('listitem').getByText('Contraseña del portal configurada')).toBeVisible()
     await expect(estado).toHaveAttribute('data-estado', 'configurada')
-    await expect(estado).toContainText('Configurada el')
+    await expect(estado).toContainText('Desde el')
     // Nunca se vuelve a mostrar: el campo queda vacío y oculto.
     await expect(page.getByLabel('Contraseña nueva')).toHaveValue('')
     await expect(page.getByLabel('Contraseña nueva')).toHaveAttribute('type', 'password')
@@ -89,7 +94,7 @@ test('el admin restaura la contraseña del portal de un cliente desde su ficha',
 test('el cajero ve cómo entra el cliente, sin restaurar ni configurar', async ({ page }) => {
     await entrar(page, 'cajero@argos.test')
     await abrirAjustes(page)
-    await expect(page.locator('[data-prueba="indice-ajustes"]').getByRole('link', { name: 'Contraseña del portal' })).toHaveCount(0)
+    await expect(page.locator('[data-prueba="indice-ajustes"]').getByRole('link', { name: 'Portal del cliente' })).toHaveCount(0)
     await page.goto('/configuracion/portal-contrasena')
     await expect(page).toHaveURL(/\/sin-permiso/)
 

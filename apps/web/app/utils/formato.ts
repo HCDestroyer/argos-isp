@@ -131,3 +131,13 @@ export function formatearMesAnio(valor: FechaEntrada): string {
     const [, mes, anio] = formatoFecha.format(fecha).split('/').map(Number)
     return `${MESES_CORTOS[mes! - 1]} ${anio}`
 }
+
+/** `2026-12-13T15:15:00Z` → `13 dic 2026` en hora de Guatemala (respaldos, «Desde el …»). */
+export function formatearDiaMesAnio(valor: FechaEntrada): string {
+    const fecha = aDate(valor)
+    if (!fecha) {
+        return '—'
+    }
+    const [dia, mes, anio] = formatoFecha.format(fecha).split('/').map(Number)
+    return `${dia} ${MESES_CORTOS[mes! - 1]} ${anio}`
+}

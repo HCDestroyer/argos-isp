@@ -209,7 +209,7 @@ test('Tarjeta Equipo: Configuración integrada (SmartOLT, ACS y al aprovisionar)
 })
 
 test('Importar: WispHub probado, vista previa en seco con routers sin clave e «Importar igual»', async ({ page }) => {
-    await page.goto('/configuracion/importar')
+    await page.goto('/configuracion/respaldos/importar')
     if (!escritorio()) {
         await page.getByRole('button', { name: 'Seguir' }).click()
     }

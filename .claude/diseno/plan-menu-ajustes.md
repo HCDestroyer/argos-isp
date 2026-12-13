@@ -137,6 +137,8 @@ Cada pantalla aparece **una vez**. Las rutas no cambian.
 | **Apariencia y reportes** | Apariencia (`apariencia.ver`) · Ajustes de reportes (`reportes.ver`) |
 | **Sistema** | Salud del sistema (`sistema.ver_salud`) · Registro de fallos (`sistema.ver_registro`) · Almacenamiento (`sistema.ver_almacenamiento`) · Tareas programadas (`sistema.ver_crons`) |
 
+> **Actualización (PM, 13 dic 2026, «Ajustes agrupados»):** lo relacionado va en una sola entrada con pestañas: «Bancos» (Cuentas bancarias + Bancos de origen) en Facturación y cobro, «Portal del cliente» (Contraseña del portal + Nodos del portal) en Clientes y portal, y «Respaldos e importación» (respaldos desde el panel + Importar desde otro sistema, que sale de Comunicación e integraciones, + Exportar, próximamente) en Sistema. «Canales de aviso» y «Plantillas de avisos» pasan a «Avisos» (otra rama). Las pestañas que dividen una misma entrada ya no son solo las de «Corte, caídas y retiro». Tableros `AjustesAgrupados*`, `Bancos*`, `PortalCliente*` y `Respaldos*`; inventario, redirecciones y API en «Ajustes agrupados (13 dic)» de `decisiones-pm.md`.
+
 Son 29 pantallas (las 30 del inventario menos el índice). Nombres que cambian: «Empresas» → «Datos de la empresa», «Fiscal» → «Régimen e impuestos», «Plantillas y conceptos» → «Conceptos y adicionales», «Portal de corte» / «Red y portal» → «Corte, caídas y retiro», «Notificaciones» → «Canales de aviso», «Registro del sistema» → «Registro de fallos». La entrada suelta «Iris» desaparece (vive dentro de Integraciones).
 
 Todo se llama **«Ajustes»** (menú, título, migas). Las rutas siguen siendo `/configuracion/…`.

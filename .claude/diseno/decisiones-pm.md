@@ -675,6 +675,84 @@ Lo comprobé en `packages/contracts`: casi todo sale de las filas que los report
 4. **¿Partes de un total en barra en lugar de pastel?** Recomendación: sí, se leen y se comparan mejor, sobre todo en el teléfono.
 5. **¿Pedimos ahora a A3 el estado de resultados por mes y el IVA de compras?** Recomendación: sí; mientras tanto esas dos gráficas salen con lo que hay.
 
+## Ajustes agrupados (13 dic)
+
+Pedido del PM (13 dic 2026): «que en Ajustes no haya cosas relacionadas en apartados distintos». **Aprobó tres cambios** al catálogo de Ajustes (`apps/web/app/utils/configuracionSecciones.ts`): Bancos, Portal del cliente y Respaldos e importación, cada uno como una sola entrada con pestañas. «Avisos» (Canales de aviso + Plantillas de avisos en una entrada) lo diseña otro agente en otra rama; aquí solo aparece en la página de Ajustes. Generador `generadores/ajustes_agrupar.py` (página «Ajustes agrupados: aprobada (13 dic)»); imágenes en `capturas/ajustes-agrupados/` (claro y oscuro, 1280 y 390).
+
+### Tableros
+
+- **`AjustesAgrupados`** (`v` = `pagina|buscar`, `q` = `origen|contrasena|importar`): la página de tarjetas por grupo con los grupos nuevos (es la página que aprobó el PM el 26 nov y no tenía tablero). Las entradas nuevas llevan «Todo junto» y su frase dice las pestañas («Cuentas propias · Bancos de origen»). El buscador encuentra las palabras de antes y abre la pestaña: «origen» → Bancos › pestaña «Bancos de origen»; «contraseña» → Portal del cliente › pestaña «Contraseña del portal» (y Usuarios por su palabra); «importar» → Respaldos e importación › pestaña «Importar». `AjustesAgrupadosMovil` (`p` = `lista|buscar`).
+- **`Bancos`** (`t` = `cuentas|origen`, `e` = `ok|error|vacio`, `v` = `aj|emp`) y `BancosMovil`.
+- **`PortalCliente`** (`t` = `contrasena|nodos`, `pm` = `ambos|contrasena|nodos`, `m` = `no|revocar`) y `PortalClienteMovil`.
+- **`Respaldos`** (`t` = `resp|imp|exp`, `e` = `ok|curso|espera|vacio|cargando|error|sinservicio`, `m` = `no|det|desc|borrar`) y `RespaldosMovil` (`p` = `lista|detalle|borrar|imp|exp`).
+
+### Cómo queda el catálogo
+
+| Grupo | Antes | Después |
+| --- | --- | --- |
+| Facturación y cobro | Cuentas bancarias (`enEmpresa`) · Bancos de origen | **Bancos** (pestañas Cuentas propias · Bancos de origen) |
+| Clientes y portal | Contraseña del portal · Nodos del portal | **Portal del cliente** (pestañas Contraseña del portal · Nodos del portal) |
+| Comunicación e integraciones | Canales de aviso · Plantillas de avisos · Integraciones · Importar desde otro sistema | Avisos (otra rama) · Integraciones |
+| Sistema | Salud · Registro de fallos · Almacenamiento · Tareas programadas | Salud · **Respaldos e importación** · Registro de fallos · Almacenamiento · Tareas programadas |
+
+Decisiones de diseño:
+
+1. **Bancos y Empresas.** «Cuentas bancarias» era una sección de cada empresa (`enEmpresa: true`): quien puede abrir Empresas no la veía en la lista y entraba desde Empresas › resumen. La entrada nueva «Bancos» **no** es `enEmpresa` (Bancos de origen es un catálogo para todas las empresas y siempre estuvo en la lista), así que sale en la lista para todos los que tienen `cuentas_bancarias.ver`. La pestaña «Cuentas propias» sigue siendo de cada empresa: lleva el selector de empresa y la etiqueta «De cada empresa»; «Bancos de origen» lleva «Para todas las empresas». En Empresas › resumen la sección se sigue llamando «Cuentas bancarias» y abre `/configuracion/bancos?pestana=cuentas&empresa=<id>` con la empresa ya elegida, con un aviso «Vienes de Empresas › …» y «Volver a Empresas» (estado `v = emp`). La lista resalta «Bancos», no «Empresas»: es siempre la misma pantalla. Para A4: `SECCIONES_EMPRESA.cuentas_bancarias.ruta` cambia a la nueva.
+2. **Portal del cliente y sus permisos.** Contraseña del portal pide `empresa.ver` (cambiarla, `portal.configurar_contrasena_defecto`) y es de cada empresa; Nodos del portal pide `nodos_portal.administrar` y es de todo el sistema (etiqueta «De todo el sistema»). La entrada pide cualquiera de los dos; **una pestaña sin permiso no aparece**, y si solo queda una, no hay barra de pestañas: la tarjeta lleva el nombre de esa pestaña (estado `pm`). Abajo, «Relacionado»: color y logo en Apariencia, página de corte en Corte, caídas y retiro, cómo pagar en Empresas (enlaces, no se mueven; ver la pregunta 2).
+3. **Respaldos e importación.** Ruta `/configuracion/respaldos` (la del contrato `respaldos-y-migracion.md` §7). Pestañas Respaldos (de fábrica) · Importar · Exportar («Pronto»). Todo es solo del admin (`respaldos.*` son `VER_SOLO_ADMIN`; Importar es rol `admin`, decisión 24). La pestaña Importar es la entrada: los cuatro orígenes, «Antes de importar» (ahora también «haz un respaldo») y **las corridas anteriores a la vista** (antes en un panel lateral); «Empezar importación» abre el asistente de 5 pasos aprobado sin cambios (`Pend1203Importar*`, `Pend1210ImportarCsv*`), en `/configuracion/respaldos/importar`, con migas «Ajustes › Sistema › Respaldos e importación › Importar».
+4. **Pantalla de respaldos** (todo sale de `GET/POST /respaldos`, `/respaldos/:id/descarga`, `/sha256` y `/borrar`):
+    - Arriba, el servicio (`servicio`): responde o no, cifrado con age, copia remota, y «Se guardan 14 días» (`retencion_dias`; los 3 automáticos más nuevos nunca se borran, los manuales no se borran solos). Debajo, lo que hace el automático (uno al día, cifra, verifica con `pg_restore --list`, sube a la copia remota, respalda al volver si estuvo apagado) y el enlace a **Salud del sistema**, que ya muestra el último respaldo: no se repite allí la lista; en Salud el componente «Respaldos» enlaza aquí («Ver respaldos»).
+    - Lista paginada por cursor con filtro Vigentes (solicitado, en curso, listo, fallido) · Borrados · Expirados (`estado`): fecha y hora de Guatemala, manual (quién) o automático, estado con ícono (Listo + «Verificado», Respaldando con barra indeterminada, Pedido · en espera con el `aviso`, Falló con su `causa`), tamaño del respaldo y de los comprobantes, dónde está (Local y remoto, **Solo local** en ámbar con «se reintenta sola», Local), Descargar y ⋯.
+    - **Hacer respaldo ahora** (`respaldos.crear`): nivel 0, sin confirmar (no destruye nada); aviso «Respaldo pedido». Con uno manual en curso (409 `respaldo_en_curso`) o el servicio caído (503) el botón queda deshabilitado con el motivo al lado.
+    - **Descargar** (`respaldos.descargar`): nivel 1, confirmar con resumen (archivo, tamaño, cifrado, SHA-256) y la consecuencia: queda en la bitácora con quién, IP y navegador; no trae el `.env`; se reanuda si se corta. Un respaldo sin cifrar dice «No se descarga» (409 `respaldo_sin_cifrar`). El detalle (panel lateral) baja también los comprobantes y el `.sha256`.
+    - **Borrar** (`respaldos.borrar`, solo manuales y listos: `borrable`): nivel 3, escribir la clave (`argosisp-…-manual`, la `confirmacion` que pide la API; 422 si no coincide). Los automáticos no muestran Borrar: los quita la retención.
+    - Error al leer: alerta roja con «Reintentar» y ni lista ni estado del servicio. Servicio de respaldos caído (`disponible: false`): alerta roja con «Reintentar», «la lista es la última conocida» y los botones apagados. Vacío: «Aún no hay respaldos» con «Hacer respaldo ahora». Cargando: filas grises.
+5. **Exportar todo para llevártelo**: la pestaña dice qué traerá y qué no (§5.2 del contrato), «Próximamente» y el botón deshabilitado; no muestra ningún dato. Mientras tanto, remite al respaldo completo.
+
+### Inventario: qué había y dónde queda
+
+| Pantalla de hoy | Qué tiene | Dónde queda |
+| --- | --- | --- |
+| Cuentas bancarias (`/configuracion/cuentas-bancarias`) | Selector de empresa; filtro Todas/Activas/Inactivas; aviso «Argos es la única fuente»; tabla Banco, Número (copiable), Tipo y titular («Falta titular y tipo»), Alias y cuenta contable, Se ofrece al cliente, Activa; menú Editar (también clic derecho); Agregar cuenta (formulario lateral); error de bancos con Reintentar | Bancos › Cuentas propias, todo igual |
+| Bancos de origen (`/configuracion/bancos-origen`) | Buscador; Agregar banco; texto de uso y cuántos ocultos; bancos como botones (oculto punteado, inactivo tachado); menú Editar / Ocultar o Mostrar en esta empresa («Elige una empresa» sin empresa); cargando, vacío y error | Bancos › Bancos de origen, todo igual, con «Para todas las empresas» y la leyenda |
+| Contraseña del portal (`/configuracion/portal-contrasena`) | Estado Configurada / Sin configurar y desde cuándo; explicación; aviso de cambio obligatorio; formulario nueva + confirmar con ojo, Guardar/Cambiar y Limpiar; 409 «alguien más la cambió»; 422 en los campos; solo lectura sin permiso; «Elige una empresa» con «Todas» | Portal del cliente › Contraseña del portal, todo igual |
+| Nodos del portal (`/configuracion/nodos-portal`) | Texto de uso; tabla Nodo (alta), Último uso e IP, Estado, Revocar; paginación; Agregar nodo (nombre con su regla); token una sola vez; revocar con confirmación | Portal del cliente › Nodos del portal, todo igual; revocar con resumen (nivel 1) |
+| Importar desde otro sistema (`/configuracion/importar`) | Asistente de 5 pasos (origen y conexión, vista previa, importar con la isla, resultado), Corridas anteriores, solo admin | Respaldos e importación › Importar (entrada y corridas) y el asistente en `/configuracion/respaldos/importar` |
+| Salud del sistema | Componente «Respaldos» (último respaldo) | Sin cambios; enlaza a Respaldos |
+| — | Respaldos desde el panel (E1–E4, sin pantalla) | Respaldos e importación › Respaldos (nuevo) |
+
+No se pierde nada: cada control de hoy está en su pestaña.
+
+### Redirecciones y buscador
+
+| Ruta vieja | Va a |
+| --- | --- |
+| `/configuracion/cuentas-bancarias` | `/configuracion/bancos?pestana=cuentas` (conserva `empresa`) |
+| `/configuracion/bancos-origen` | `/configuracion/bancos?pestana=origen` |
+| `/configuracion/portal-contrasena` | `/configuracion/portal-cliente?pestana=contrasena` |
+| `/configuracion/nodos-portal` | `/configuracion/portal-cliente?pestana=nodos` |
+| `/configuracion/importar` | `/configuracion/respaldos?pestana=importar`; con `?corrida=` (o en curso, desde la isla) directo al asistente `/configuracion/respaldos/importar` con la misma consulta |
+
+- Redirección con `replace` (no deja la ruta vieja en el historial); los permisos son los de la pestaña de destino. La pestaña va en `?pestana=` (Atrás vuelve a la anterior y se puede compartir el enlace).
+- Para el código (A4): `PaginaConfiguracion` suma `pestanas?: { id, etiqueta, permiso, palabras }[]`; el buscador busca también en ellas y devuelve la pestaña (resultado «Bancos › pestaña Bancos de origen»). Las palabras de antes se conservan: Bancos «Cuentas bancarias, Bancos de origen, depósitos, transferencias, ACH, remesas, catálogo de bancos»; Portal del cliente «Contraseña del portal, Nodos del portal, clave de entrada del cliente, portal en otro servidor, token»; Respaldos e importación «Importar desde otro sistema, migrar, traer clientes, excel, csv, plantillas, Mikrowisp, SmartISP, WispHub, respaldo, backup, copia de seguridad, descargar, exportar». Los `id` viejos (`cuentas-bancarias`, `bancos-origen`, `portal-contrasena`, `nodos-portal`, `importar`) apuntan a la entrada nueva para no romper los accesos rápidos guardados; `ajustesCatalogo.test.ts` y `pnpm verificar:permisos` cubren los permisos nuevos (`respaldos.ver`).
+
+### API que falta (marcas «◆»)
+
+Lo comprobé en `packages/contracts` y `apps/api/start/routes/respaldos.ts`.
+
+| Para | Dueño | Qué falta |
+| --- | --- | --- |
+| Hora del respaldo diario | A6 | `ServicioRespaldos` no trae `BACKUP_HORA` (hoy 03:13 UTC = 21:13 de Guatemala). Propuesta: `servicio.hora_diaria` (HH:MM UTC); mientras tanto la pantalla dice «una vez al día» y el último automático sale de la lista |
+| Motivo al borrar | A6 | `POST /respaldos/:id/borrar` solo pide `confirmacion`. El nivel 3 lleva motivo (nivel 2 + escribir): sumar `motivo` (texto, a la bitácora y a `respaldo.borrado`) |
+| Exportar todo | A6 + A3 | Fase X del contrato: `POST /exportaciones` (una empresa, CSV con LEEME, en flujo), su lista y descarga, permiso `exportar.datos` (aún no está en `permisos.ts`) y evento `exportacion.generada`. Hasta entonces la pestaña queda «Próximamente» |
+| Espacio libre antes de respaldar | A6 | Pendiente del contrato (§9); cuando exista, su error sale como `causa` del fallido, sin pantalla nueva |
+
+### Preguntas para el PM (cada una con su recomendación)
+
+1. **¿Bancos sale en la lista también para quien entra por Empresas?** Recomendación: sí; es una sola pantalla para cuentas y catálogo, y Empresas sigue llevando a «Cuentas propias» con la empresa elegida.
+2. **Siguen en otros apartados cosas del portal** (color y logo en Apariencia, página de corte en Red y equipos, cómo pagar en Empresas). Recomendación: dejarlas donde están (cada una vive con lo que la cambia) y unirlas con los enlaces «Relacionado»; si prefiere moverlas, sería otro cambio.
+3. **¿«Hacer respaldo ahora» sin confirmar?** Recomendación: sí (nivel 0): no borra ni cambia nada y solo puede haber uno manual a la vez.
+
 ## Avisos: canales, textos y WhatsApp de Iris (aprobada, 13 dic)
 
 **Aprobada por el PM el 13 dic 2026.** Reemplaza a la propuesta del 12 dic «Plantillas de WhatsApp de Iris» (pantalla propia `/configuracion/plantillas-whatsapp`, tableros `PlantillasIris*`, ya quitados del canvas). Generador `generadores/avisos.py`, tableros `Avisos` y `AvisosMovil` (página «Avisos (canales, textos y WhatsApp de Iris): aprobada (13 dic)»), imágenes en `capturas/avisos/` (claro y oscuro, 1280 y 390). Datos de las plantillas de Iris: `GET /api/v1/integraciones/iris/plantillas-whatsapp` (PR #417, A52).

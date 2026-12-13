@@ -1,7 +1,8 @@
 ---
 orden: 8
 pantallas:
-    - /configuracion/portal-contrasena
+    - /configuracion/portal-cliente
+    - /configuracion/portal-cliente?pestana=contrasena
 ---
 
 # Contraseña del portal (configuración)
@@ -13,7 +14,7 @@ Aquí defines la **contraseña por defecto** de la empresa: la que usan para ent
 - **Ver si está configurada:** permiso `empresa.ver`.
 - **Configurarla o cambiarla:** permiso `portal.configurar_contrasena_defecto` (solo `admin`). Sin él la pantalla muestra el estado y dice «Solo lectura».
 
-Está en **Ajustes → Clientes y portal → Contraseña del portal**.
+Está en **Ajustes → Clientes y portal → Portal del cliente**, pestaña **Contraseña del portal**.
 
 ## Es de cada empresa
 

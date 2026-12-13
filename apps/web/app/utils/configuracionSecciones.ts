@@ -30,6 +30,25 @@ export interface PaginaConfiguracion {
     enEmpresa?: boolean
     /** Etiqueta corta junto al nombre en la lista («Todo junto»). */
     destacada?: string
+    /** Frase corta de la tarjeta en la página de Ajustes (sin ella, la `descripcion`). */
+    frase?: string
+    /**
+     * Pestañas de una entrada que reúne varias pantallas (Ajustes agrupados, PM 13 dic 2026): cada una
+     * con su permiso (una pestaña sin permiso no aparece) y sus palabras, para que el buscador lleve a
+     * la pestaña exacta (`?pestana=<id>`).
+     */
+    pestanas?: readonly PestanaAjuste[]
+    /** `id` de las entradas que esta reemplazó: los accesos rápidos guardados con ellos siguen abriendo aquí. */
+    idsAnteriores?: readonly string[]
+}
+
+/** Pestaña de una entrada de Ajustes (`?pestana=<id>`). */
+export interface PestanaAjuste {
+    id: string
+    etiqueta: string
+    /** Como el de la entrada: uno, una lista de la que basta uno, o `null` (solo el rol `admin`). */
+    permiso: string | readonly string[] | null
+    palabras: string
 }
 
 export interface SeccionConfiguracion {
@@ -45,6 +64,12 @@ export interface SeccionConfiguracion {
 export const RUTA_AJUSTES = '/configuracion'
 /** La empresa en un solo lugar (tablero PlanEmpresaConfig): sus 8 secciones y su avance. */
 export const RUTA_EMPRESA_CONFIG = '/configuracion/empresas/resumen'
+/** Entradas con pestañas (Ajustes agrupados, PM 13 dic 2026). */
+export const RUTA_BANCOS = '/configuracion/bancos'
+export const RUTA_PORTAL_CLIENTE = '/configuracion/portal-cliente'
+export const RUTA_RESPALDOS = '/configuracion/respaldos'
+/** El asistente de 5 pasos de «Importar desde otro sistema», dentro de Respaldos e importación. */
+export const RUTA_ASISTENTE_IMPORTAR = '/configuracion/respaldos/importar'
 
 export const SECCIONES_CONFIGURACION: SeccionConfiguracion[] = [
     {
@@ -71,8 +96,24 @@ export const SECCIONES_CONFIGURACION: SeccionConfiguracion[] = [
             { id: 'plantillas-conceptos', etiqueta: 'Conceptos y adicionales', descripcion: 'Lo que se puede cobrar aparte de la mensualidad', icono: 'i-lucide-file-text', ruta: '/configuracion/plantillas-conceptos', permiso: ['facturas.ver', 'adicionales.ver'], palabras: 'cargo único, IP pública, adicionales, conceptos, no se factura, recibo' },
             { id: 'ajustes-cajas', etiqueta: 'Cajas y efectivo', descripcion: 'Cuánto efectivo se queda en cada caja y cuánto tiempo puede tenerlo una persona', icono: 'i-lucide-wallet-cards', ruta: '/configuracion/cajas', permiso: 'cajas.ver', palabras: 'fondo de cambio, caja chica, custodia, plazo, tope, lo deposito yo', enEmpresa: true },
             { id: 'reglas-cobro', etiqueta: 'Reglas de cobro y libro', descripcion: 'Aprobación de asientos y tope de la pausa sin cobro', icono: 'i-lucide-sliders-vertical', ruta: '/configuracion/reglas-cobro', permiso: 'ajustes_cobro.ver', palabras: 'aprobar asientos, pausa sin cobro, libro' },
-            { id: 'cuentas-bancarias', etiqueta: 'Cuentas bancarias', descripcion: 'Cuentas propias para depósitos, transferencias, ACH y remesas', icono: 'i-lucide-landmark', ruta: '/configuracion/cuentas-bancarias', permiso: 'cuentas_bancarias.ver', palabras: 'depósitos, transferencias, ACH, remesas', enEmpresa: true },
-            { id: 'bancos-origen', etiqueta: 'Bancos de origen', descripcion: 'De qué bancos viene el dinero de una transferencia o ACH', icono: 'i-lucide-list', ruta: '/configuracion/bancos-origen', permiso: 'cuentas_bancarias.ver', palabras: 'catálogo de bancos' },
+            // Ajustes agrupados (PM, 13 dic 2026): Cuentas bancarias + Bancos de origen. No es `enEmpresa`:
+            // sale en la lista para todos; Empresas › «Cuentas bancarias» abre la pestaña con la empresa elegida.
+            {
+                id: 'bancos',
+                etiqueta: 'Bancos',
+                descripcion: 'Las cuentas donde te depositan y los bancos de donde viene el dinero',
+                frase: 'Cuentas propias · Bancos de origen',
+                icono: 'i-lucide-landmark',
+                ruta: RUTA_BANCOS,
+                permiso: 'cuentas_bancarias.ver',
+                palabras: 'Cuentas bancarias, Bancos de origen, depósitos, transferencias, ACH, remesas, catálogo de bancos',
+                destacada: 'Todo junto',
+                pestanas: [
+                    { id: 'cuentas', etiqueta: 'Cuentas propias', permiso: 'cuentas_bancarias.ver', palabras: 'Cuentas bancarias, cuentas propias, depósitos, transferencias, ACH, remesas' },
+                    { id: 'origen', etiqueta: 'Bancos de origen', permiso: 'cuentas_bancarias.ver', palabras: 'Bancos de origen, catálogo de bancos' },
+                ],
+                idsAnteriores: ['cuentas-bancarias', 'bancos-origen'],
+            },
             { id: 'proveedores-cobro', etiqueta: 'Proveedores de cobro', descripcion: 'Pasarelas, agentes y débitos con su cuenta puente y fecha de corte', icono: 'i-lucide-credit-card', ruta: '/configuracion/proveedores-cobro', permiso: 'bancos.ver', palabras: 'pasarelas, agentes, débitos, tarjeta' },
         ],
     },
@@ -83,8 +124,23 @@ export const SECCIONES_CONFIGURACION: SeccionConfiguracion[] = [
         icono: 'i-lucide-users',
         paginas: [
             { id: 'campos-personalizados', etiqueta: 'Campos personalizados', descripcion: 'Datos extra de la ficha del cliente: tipo, obligatorio y orden', icono: 'i-lucide-text-cursor-input', ruta: '/campos-personalizados', permiso: 'campos_personalizados.editar', palabras: 'datos extra de la ficha' },
-            { id: 'portal-contrasena', etiqueta: 'Contraseña del portal', descripcion: 'Con qué contraseña entran al portal los clientes sin una propia', icono: 'i-lucide-key-round', ruta: '/configuracion/portal-contrasena', permiso: 'empresa.ver', palabras: 'clave de entrada del cliente' },
-            { id: 'nodos-portal', etiqueta: 'Nodos del portal', descripcion: 'Portales del cliente instalados en otro servidor', icono: 'i-lucide-server', ruta: '/configuracion/nodos-portal', permiso: 'nodos_portal.administrar', palabras: 'portal en otro servidor, token' },
+            // Ajustes agrupados (PM, 13 dic 2026): Contraseña del portal + Nodos del portal, cada pestaña con su permiso.
+            {
+                id: 'portal-cliente',
+                etiqueta: 'Portal del cliente',
+                descripcion: 'Con qué contraseña entran los clientes y los portales instalados en otros servidores',
+                frase: 'Contraseña · Nodos en otros servidores',
+                icono: 'i-lucide-monitor',
+                ruta: RUTA_PORTAL_CLIENTE,
+                permiso: ['empresa.ver', 'nodos_portal.administrar'],
+                palabras: 'Contraseña del portal, Nodos del portal, clave de entrada del cliente, portal en otro servidor, token',
+                destacada: 'Todo junto',
+                pestanas: [
+                    { id: 'contrasena', etiqueta: 'Contraseña del portal', permiso: 'empresa.ver', palabras: 'Contraseña del portal, clave de entrada del cliente' },
+                    { id: 'nodos', etiqueta: 'Nodos del portal', permiso: 'nodos_portal.administrar', palabras: 'Nodos del portal, portal en otro servidor, token' },
+                ],
+                idsAnteriores: ['portal-contrasena', 'nodos-portal'],
+            },
         ],
     },
     {
@@ -106,8 +162,6 @@ export const SECCIONES_CONFIGURACION: SeccionConfiguracion[] = [
             // Avisos (PM, 13 dic 2026): junta «Canales de aviso» y «Plantillas de avisos»; conserva el id de la primera.
             { id: 'notificaciones', etiqueta: 'Avisos', descripcion: 'Correo, Telegram y WhatsApp por Iris: canales, textos de cada aviso, recordatorios de pago y registro de envíos', icono: 'i-lucide-bell', ruta: '/configuracion/avisos', permiso: ['notificaciones.ver', 'notificaciones.ver_plantillas_iris'], palabras: 'correo, SMTP, Telegram, WhatsApp, plantillas, plantillas de WhatsApp, textos del correo, recordatorios, envíos, alertas, contabilidad', destacada: 'Nuevo', tambien: /^\/(configuracion\/(notificaciones|plantillas-whatsapp)|notificaciones)\/?$/ },
             { id: 'integraciones', etiqueta: 'Integraciones', descripcion: 'Iris, Horus Flow, SmartOLT (sus instancias y OLT) y el ACS de cada empresa: conexión y credenciales', icono: 'i-lucide-blocks', ruta: '/configuracion/integraciones', permiso: ['horus.ver', 'iris.ver', 'smartolt.ver', 'acs.ver'], palabras: 'Iris, Horus, SmartOLT, OLT, ONU, GenieACS, ACS, Wi-Fi', tambien: /^\/configuracion\/integraciones\// },
-            // Decisión 24 del PM: solo el admin. La API de la importación aún no tiene permiso propio.
-            { id: 'importar', etiqueta: 'Importar desde otro sistema', descripcion: 'Trae clientes, servicios, planes, facturas y pagos de Mikrowisp, SmartISP, WispHub u otro sistema por Excel o CSV', icono: 'i-lucide-upload', ruta: '/configuracion/importar', permiso: null, palabras: 'migrar, traer clientes, excel, csv, plantillas' },
         ],
     },
     {
@@ -134,10 +188,30 @@ export const SECCIONES_CONFIGURACION: SeccionConfiguracion[] = [
     {
         id: 'config-sistema',
         etiqueta: 'Sistema',
-        resumen: 'Cómo está el servidor',
+        resumen: 'Cómo está el servidor y sus copias',
         icono: 'i-lucide-activity',
         paginas: [
             { id: 'salud', etiqueta: 'Salud del sistema', descripcion: 'Estado del servidor, la base, Redis, colas, RADIUS y respaldos', icono: 'i-lucide-heart-pulse', ruta: '/sistema/salud', permiso: 'sistema.ver_salud', palabras: 'servidor, colas, RADIUS' },
+            // Ajustes agrupados (PM, 13 dic 2026): respaldos desde el panel, Importar (sale de Comunicación e
+            // integraciones; decisión 24: solo el rol admin) y Exportar (Próximamente: aún no hay API).
+            {
+                id: 'respaldos',
+                etiqueta: 'Respaldos e importación',
+                descripcion: 'Copias de la base para no perder nada, y traer datos de otro sistema',
+                frase: 'Respaldos · Importar · Exportar',
+                icono: 'i-lucide-archive',
+                ruta: RUTA_RESPALDOS,
+                permiso: 'respaldos.ver',
+                palabras: 'Importar desde otro sistema, migrar, traer clientes, excel, csv, plantillas, Mikrowisp, SmartISP, WispHub, respaldo, backup, copia de seguridad, descargar, exportar',
+                tambien: /^\/configuracion\/respaldos\//,
+                destacada: 'Todo junto',
+                pestanas: [
+                    { id: 'respaldos', etiqueta: 'Respaldos', permiso: 'respaldos.ver', palabras: 'respaldo, backup, copia de seguridad, descargar' },
+                    { id: 'importar', etiqueta: 'Importar', permiso: null, palabras: 'Importar desde otro sistema, migrar, traer clientes, excel, csv, plantillas, Mikrowisp, SmartISP, WispHub' },
+                    { id: 'exportar', etiqueta: 'Exportar', permiso: null, palabras: 'exportar, llevarme mis datos' },
+                ],
+                idsAnteriores: ['importar'],
+            },
             { id: 'registro', etiqueta: 'Registro de fallos', descripcion: 'Errores y avisos recientes de la API, la red, RADIUS, CoA y colas', icono: 'i-lucide-scroll-text', ruta: '/sistema/registro', permiso: 'sistema.ver_registro', palabras: 'errores y avisos' },
             { id: 'almacenamiento', etiqueta: 'Almacenamiento', descripcion: 'Qué ocupa espacio: disco, archivos, base de datos y Redis', icono: 'i-lucide-hard-drive', ruta: '/sistema/almacenamiento', permiso: 'sistema.ver_almacenamiento', palabras: 'disco, base, archivos' },
             { id: 'tareas', etiqueta: 'Tareas programadas', descripcion: 'Cuándo corrieron y cuándo corren las tareas automáticas', icono: 'i-lucide-calendar-clock', ruta: '/sistema/tareas', permiso: 'sistema.ver_crons', palabras: 'crons, cuándo corrieron' },
@@ -179,15 +253,63 @@ export function gruposAjustesNavegacion(grupos: SeccionConfiguracion[]): Seccion
         .filter(seccion => seccion.paginas.length > 0)
 }
 
-/** Grupos con sus pantallas permitidas; un grupo sin ninguna no aparece. */
-export function gruposAjustesVisibles(puedePagina: (pagina: PaginaConfiguracion) => boolean): SeccionConfiguracion[] {
+/** Lo que decide si se ve una pantalla o una pestaña: su `permiso` (`null` = solo el rol `admin`). */
+export type PuedeAjuste = (destino: { permiso: string | readonly string[] | null }) => boolean
+
+/**
+ * Grupos con sus pantallas permitidas; un grupo sin ninguna no aparece. Las pestañas sin permiso
+ * se quitan de su entrada (una pestaña sin permiso no aparece, ni en la pantalla ni en el buscador).
+ */
+export function gruposAjustesVisibles(puedePagina: PuedeAjuste): SeccionConfiguracion[] {
     return SECCIONES_CONFIGURACION
-        .map(seccion => ({ ...seccion, paginas: seccion.paginas.filter(puedePagina) }))
+        .map(seccion => ({
+            ...seccion,
+            paginas: seccion.paginas
+                .filter(puedePagina)
+                .map(pagina => (pagina.pestanas ? sinPestanasProhibidas(pagina, puedePagina) : pagina)),
+        }))
         .filter(seccion => seccion.paginas.length > 0)
 }
 
-/** Dónde coincidió la búsqueda: el nombre, la descripción, una de las palabras o el grupo. */
-export type CampoAjuste = 'etiqueta' | 'descripcion' | 'palabras' | 'grupo'
+/**
+ * La entrada sin las pestañas que el usuario no puede ver, ni sus palabras: «contraseña del portal»
+ * no lleva a Portal del cliente a quien solo ve los nodos.
+ */
+function sinPestanasProhibidas(pagina: PaginaConfiguracion, puede: PuedeAjuste): PaginaConfiguracion {
+    const prohibidas = (pagina.pestanas ?? []).filter(p => !puede(p))
+    if (!prohibidas.length) {
+        return pagina
+    }
+    const ajenas = new Set(prohibidas.flatMap(p => [p.etiqueta, ...p.palabras.split(',')]).map(t => normalizarBusqueda(t.trim())))
+    const propias = new Set((pagina.pestanas ?? []).filter(puede).flatMap(p => [p.etiqueta, ...p.palabras.split(',')]).map(t => normalizarBusqueda(t.trim())))
+    return {
+        ...pagina,
+        palabras: pagina.palabras.split(',').map(t => t.trim()).filter(t => !ajenas.has(normalizarBusqueda(t)) || propias.has(normalizarBusqueda(t))).join(', '),
+        pestanas: (pagina.pestanas ?? []).filter(puede),
+    }
+}
+
+/** La ruta de una pestaña: la de su entrada con `?pestana=<id>`. */
+export function rutaPestana(pagina: Pick<PaginaConfiguracion, 'ruta'>, pestana: Pick<PestanaAjuste, 'id'> | null): string {
+    return pestana ? `${pagina.ruta}?pestana=${encodeURIComponent(pestana.id)}` : pagina.ruta
+}
+
+/**
+ * El `id` vigente de una entrada de Ajustes: el de siempre, o el de la entrada que reemplazó a otra
+ * (`cuentas-bancarias` → `bancos`). Los accesos rápidos guardados con un `id` viejo no se rompen.
+ */
+export function idVigenteAjuste(id: string): string {
+    for (const seccion of SECCIONES_CONFIGURACION) {
+        const pagina = seccion.paginas.find(p => p.idsAnteriores?.includes(id))
+        if (pagina) {
+            return pagina.id
+        }
+    }
+    return id
+}
+
+/** Dónde coincidió la búsqueda: el nombre, la descripción, una de las palabras, el grupo o una pestaña. */
+export type CampoAjuste = 'etiqueta' | 'descripcion' | 'palabras' | 'grupo' | 'pestana'
 
 export interface ResultadoAjuste {
     seccion: SeccionConfiguracion
@@ -195,6 +317,10 @@ export interface ResultadoAjuste {
     campo: CampoAjuste
     /** Lo que coincidió, para mostrarlo debajo del nombre (una de las palabras, o `null`). */
     fragmento: string | null
+    /** La pestaña a la que lleva («Bancos › pestaña Bancos de origen»), o `null`. */
+    pestana: PestanaAjuste | null
+    /** A dónde lleva: la entrada, o su pestaña (`?pestana=`). */
+    ruta: string
 }
 
 /** Si `termino` (ya normalizado) aparece en `texto` al inicio de una palabra: «logo» no encuentra «catálogo». */
@@ -210,10 +336,29 @@ function inicioDePalabra(base: string, termino: string): number {
     return desde
 }
 
+function palabraQueCoincide(palabras: string, termino: string): string | null {
+    return palabras.split(',').map(p => p.trim()).find(p => contiene(p, termino)) ?? null
+}
+
+/** La pestaña que coincide: por su nombre o por sus palabras (con la palabra que coincidió). */
+function pestanaQueCoincide(pagina: PaginaConfiguracion, termino: string): { pestana: PestanaAjuste, fragmento: string } | null {
+    for (const pestana of pagina.pestanas ?? []) {
+        if (contiene(pestana.etiqueta, termino)) {
+            return { pestana, fragmento: pestana.etiqueta }
+        }
+        const palabra = palabraQueCoincide(pestana.palabras, termino)
+        if (palabra) {
+            return { pestana, fragmento: palabra }
+        }
+    }
+    return null
+}
+
 /**
  * Busca en las pantallas permitidas, sin tildes ni mayúsculas y por inicio de palabra: nombre,
- * descripción, palabras de lo que hay dentro y grupo. Primero lo que coincide por nombre; después,
- * lo que tiene justo esa palabra y el resto, en el orden del catálogo.
+ * descripción, palabras de lo que hay dentro, pestañas y grupo. Primero lo que coincide por nombre;
+ * después, lo que tiene justo esa palabra y el resto, en el orden del catálogo. Si la palabra es de
+ * una pestaña («origen», «contraseña», «importar»), el resultado lleva a esa pestaña.
  */
 export function buscarAjustes(grupos: SeccionConfiguracion[], texto: string): ResultadoAjuste[] {
     const termino = normalizarBusqueda(texto.trim())
@@ -223,21 +368,37 @@ export function buscarAjustes(grupos: SeccionConfiguracion[], texto: string): Re
     const resultados: ResultadoAjuste[] = []
     for (const seccion of grupos) {
         for (const pagina of seccion.paginas) {
-            const palabra = pagina.palabras.split(',').map(p => p.trim()).find(p => contiene(p, termino)) ?? null
+            const enPestana = pestanaQueCoincide(pagina, termino)
+            const palabra = palabraQueCoincide(pagina.palabras, termino)
             const campo: CampoAjuste | null = contiene(pagina.etiqueta, termino)
                 ? 'etiqueta'
-                : palabra
-                    ? 'palabras'
-                    : contiene(pagina.descripcion, termino)
-                        ? 'descripcion'
-                        : contiene(seccion.etiqueta, termino) ? 'grupo' : null
+                : enPestana
+                    ? 'pestana'
+                    : palabra
+                        ? 'palabras'
+                        : contiene(pagina.descripcion, termino)
+                            ? 'descripcion'
+                            : contiene(seccion.etiqueta, termino) ? 'grupo' : null
             if (campo) {
-                resultados.push({ seccion, pagina, campo, fragmento: campo === 'palabras' ? palabra : null })
+                const pestana = campo === 'etiqueta' ? null : enPestana?.pestana ?? null
+                resultados.push({
+                    seccion,
+                    pagina,
+                    campo,
+                    fragmento: campo === 'pestana' ? enPestana?.fragmento ?? null : campo === 'palabras' ? palabra : null,
+                    pestana,
+                    ruta: rutaPestana(pagina, pestana),
+                })
             }
         }
     }
-    // Primero por nombre; luego la que tiene justo esa palabra («correo» → Avisos); luego el resto.
-    const orden = (r: ResultadoAjuste) => (r.campo === 'etiqueta' ? 0 : r.fragmento !== null && normalizarBusqueda(r.fragmento) === termino ? 1 : 2)
+    // Primero por nombre; luego por el nombre de una pestaña («contraseña» → Portal del cliente › Contraseña
+    // del portal); luego la que tiene justo esa palabra («correo» → Avisos); luego el resto.
+    const orden = (r: ResultadoAjuste) => (r.campo === 'etiqueta'
+        ? 0
+        : r.campo === 'pestana' && r.pestana && contiene(r.pestana.etiqueta, termino)
+            ? 1
+            : r.fragmento !== null && normalizarBusqueda(r.fragmento) === termino ? 2 : 3)
     return resultados.map((r, i) => ({ r, i })).sort((a, b) => orden(a.r) - orden(b.r) || a.i - b.i).map(({ r }) => r)
 }
 

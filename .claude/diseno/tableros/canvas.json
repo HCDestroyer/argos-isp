@@ -1898,6 +1898,86 @@
       "w": 390,
       "x": 1360,
       "y": 0
+    },
+    "AjustesAgrupados.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "ajustes_1213",
+      "title": "Ajustes agrupados · la página de Ajustes con Bancos, Portal del cliente y Respaldos e importación como una sola entrada cada una («Todo junto»), Avisos de la otra rama y el buscador que lleva a la pestaña",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "Bancos.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "ajustes_1213",
+      "title": "Ajustes › Facturación y cobro › Bancos · una entrada con dos pestañas: Cuentas propias (de cada empresa, también desde Empresas) y Bancos de origen (catálogo para todas las empresas), con error y vacío (claro/oscuro)",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "PortalCliente.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "ajustes_1213",
+      "title": "Ajustes › Clientes y portal › Portal del cliente · Contraseña del portal (de cada empresa, empresa.ver) y Nodos del portal (de todo el sistema, nodos_portal.administrar); una pestaña sin permiso no aparece; revocar nodo nivel 1 (claro/oscuro)",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "Respaldos.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "ajustes_1213",
+      "title": "Ajustes › Sistema › Respaldos e importación · Respaldos (lista con estado, tamaño, fecha y quién; hacer ahora, descargar nivel 1, borrar nivel 3, el automático, error, vacío y cargando), Importar (sale de Comunicación) y Exportar (Próximamente) (claro/oscuro)",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "AjustesAgrupadosMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "ajustes_1213",
+      "title": "Ajustes agrupados · teléfono: la lista por grupo con las entradas nuevas y el buscador que abre la pestaña (estado {\"p\":\"lista|buscar\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "BancosMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "ajustes_1213",
+      "title": "Bancos · teléfono: pestañas Cuentas propias y Bancos de origen, con la acción fija abajo (estado {\"p\":\"cuentas|origen\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 1000
+    },
+    "PortalClienteMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "ajustes_1213",
+      "title": "Portal del cliente · teléfono: Contraseña y Nodos en pestañas, la acción fija abajo (estado {\"p\":\"contrasena|nodos\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 2000
+    },
+    "RespaldosMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "ajustes_1213",
+      "title": "Respaldos e importación · teléfono: lista con estado, detalle con descargar, borrar escribiendo la clave (nivel 3), importar y exportar (estado {\"p\":\"lista|detalle|borrar|imp|exp\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
     }
   },
   "createdOnFiles": {
@@ -2236,7 +2316,15 @@
     "GraficasConta.dc.html",
     "GraficasMovil.dc.html",
     "Avisos.dc.html",
-    "AvisosMovil.dc.html"
+    "AvisosMovil.dc.html",
+    "AjustesAgrupados.dc.html",
+    "Bancos.dc.html",
+    "PortalCliente.dc.html",
+    "Respaldos.dc.html",
+    "AjustesAgrupadosMovil.dc.html",
+    "BancosMovil.dc.html",
+    "PortalClienteMovil.dc.html",
+    "RespaldosMovil.dc.html"
   ],
   "pages": [
     {
@@ -2314,6 +2402,10 @@
     {
       "id": "avisos_1213",
       "name": "Avisos (canales, textos y WhatsApp de Iris): aprobada (13 dic)"
+    },
+    {
+      "id": "ajustes_1213",
+      "name": "Ajustes agrupados: aprobada (13 dic)"
     }
   ],
   "title": "Rediseño ArgosIsp"

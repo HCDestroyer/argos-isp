@@ -61,8 +61,9 @@ test('Telegram del cliente y nodo del portal', async ({ page }) => {
     await modal.locator('[data-prueba="telegram-vincular"]').click()
     await expect(telegram).toContainText('Vinculado')
 
-    await page.goto('/configuracion/nodos-portal')
-    await page.locator('[data-prueba="nuevo-nodo"]').click()
+    // Ajustes agrupados (PM, 13 dic 2026): Portal del cliente › Nodos del portal.
+    await page.goto('/configuracion/portal-cliente?pestana=nodos')
+    await page.locator('[data-prueba="nuevo-nodo"]:visible, [data-prueba="nuevo-nodo-movil"]:visible').first().click()
     const nodo = page.getByRole('dialog', { name: 'Nuevo nodo del portal' })
     await campo(nodo, 'nodo-nombre').fill('portal-norte')
     await nodo.locator('[data-prueba="nodo-crear"]').click()

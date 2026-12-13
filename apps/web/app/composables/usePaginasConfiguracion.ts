@@ -10,8 +10,18 @@ export function usePaginasConfiguracion() {
 
     const esAdmin = computed(() => usuario.value?.roles?.includes('admin') === true)
 
-    function puedePagina(pagina: PaginaConfiguracion): boolean {
-        return pagina.permiso === null ? esAdmin.value : puede(pagina.permiso)
+    /** Una pantalla o una pestaña: con su permiso; sin permiso propio (`null`), solo el rol `admin`. */
+    function puedePagina(destino: { permiso: string | readonly string[] | null }): boolean {
+        return destino.permiso === null ? esAdmin.value : puede(destino.permiso)
+    }
+
+    /**
+     * Las pestañas que el usuario puede ver de una entrada (Ajustes agrupados): una pestaña sin
+     * permiso no aparece y, si queda una sola, la pantalla no lleva barra de pestañas.
+     */
+    function pestanasDe(id: string): PestanaAjuste[] {
+        const pagina = SECCIONES_CONFIGURACION.flatMap(s => s.paginas).find(p => p.id === id)
+        return (pagina?.pestanas ?? []).filter(puedePagina)
     }
 
     /** Los grupos de Ajustes con sus pantallas permitidas (sin grupos vacíos). */
@@ -27,5 +37,5 @@ export function usePaginasConfiguracion() {
         return buscarAjustes(grupos.value, texto)
     }
 
-    return { esAdmin, puedePagina, grupos, gruposLista, hayAjustes, buscar }
+    return { esAdmin, puedePagina, pestanasDe, grupos, gruposLista, hayAjustes, buscar }
 }

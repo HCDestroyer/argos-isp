@@ -242,14 +242,27 @@ const gruposBusqueda = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() =>
     ...gruposVisibles.value.map(grupo => ({
         id: grupo.id,
         label: grupo.etiqueta,
-        items: seccionesDeGrupo(grupo).map(seccion => ({
-            label: seccion.etiqueta,
-            suffix: seccion.descripcion,
-            icon: seccion.icono,
-            to: seccion.ruta,
-        })),
+        items: seccionesDeGrupo(grupo).flatMap(seccion => [
+            {
+                label: seccion.etiqueta,
+                suffix: seccion.descripcion,
+                icon: seccion.icono,
+                to: seccion.ruta,
+                palabras: seccion.palabras,
+            },
+            // Ajustes agrupados: cada pestaña permitida aparte, para llegar directo («Bancos de origen»).
+            ...(seccion.pestanas ?? []).filter(puedeSeccion).map(pestana => ({
+                label: `${seccion.etiqueta} › ${pestana.etiqueta}`,
+                suffix: `Pestaña de ${seccion.etiqueta}`,
+                icon: seccion.icono,
+                to: pestana.ruta,
+                palabras: pestana.palabras,
+            })),
+        ]),
     })),
 ])
+/** Ctrl K busca también en las palabras de lo que hay dentro de cada ajuste («origen», «backup»). */
+const fuseBusqueda = { fuseOptions: { keys: ['palabras'] } }
 </script>
 
 <template>
@@ -479,6 +492,7 @@ const gruposBusqueda = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() =>
         <UDashboardSearch
             v-model:open="buscando"
             :groups="gruposBusqueda"
+            :fuse="fuseBusqueda"
             :color-mode="false"
             placeholder="Ir a una sección…"
             title="Buscar sección"

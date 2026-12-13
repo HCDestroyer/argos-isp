@@ -8,7 +8,7 @@ import { conectorIrisCanjeConfirmado, conectorIrisInicial, ORIGENES_IRIS_FIXTURE
 import { UApp } from '#components'
 import ComprobanteRevision from '~/components/ComprobanteRevision.vue'
 import CuentaBancariaFormulario from '~/components/CuentaBancariaFormulario.vue'
-import PaginaCuentas from '~/pages/configuracion/cuentas-bancarias.vue'
+import PaginaCuentas from '~/pages/configuracion/bancos.vue'
 import PaginaIris from '~/pages/configuracion/integraciones/iris.vue'
 import PaginaAutorizar from '~/pages/integraciones/iris/autorizar.vue'
 import PaginaPromesas from '~/pages/promesas/index.vue'
@@ -66,7 +66,7 @@ describe('iris 0.8.0 · cuentas bancarias', () => {
     })
 
     it('el formulario pide titular y tipo; la lista marca las cuentas viejas sin ellos', async () => {
-        const vista = await mountSuspended(PaginaCuentas)
+        const vista = await mountSuspended(PaginaCuentas, { route: '/configuracion/bancos?pestana=cuentas' })
         await esperar(() => expect(vista.findAll('[data-cuenta]')).toHaveLength(4))
         expect(vista.text()).toContain('ArgosNet, S.A.')
         expect(vista.findAll('[data-prueba="cuenta-sin-titular"]').length).toBeGreaterThan(0)

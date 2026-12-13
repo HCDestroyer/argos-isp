@@ -56,6 +56,7 @@ import { redAccesoInicial, sembrarServidoresServicios, type RedAccesoFixtures } 
 import { puntosAccesoInicial, type PuntosAccesoFixtures } from './puntosAcceso/datos'
 import { importacionInicial, type ImportacionFixtures } from './importacion/rutas'
 import { nodosPortal } from './nodosPortal/datos'
+import { respaldosIniciales, servicioRespaldosInicial } from './respaldos/datos'
 import { portalCorteInicial } from './portalCorte/datos'
 import { operacionPmInicial, type OperacionPmFixtures } from './operacionPm/datos'
 import { smartoltTraerInicial, type SmartoltTraerFixtures } from './smartoltTraer/datos'
@@ -235,6 +236,9 @@ export interface BaseFixtures {
     conciliacionesPasarela: Schema<'ConciliacionPasarela'>[]
     /** Nodos portal remotos (A5). */
     nodosPortal: Schema<'NodoPortal'>[]
+    /** Respaldos desde el panel (A6, fase E) y el servicio `backup` que los hace. */
+    respaldos: Schema<'Respaldo'>[]
+    servicioRespaldos: Schema<'ServicioRespaldos'>
     /** Portal de corte global (A5): destino del NAT de los routers y modo de suspensión. */
     portalCorte: Schema<'PortalCorte'>
     /** Ajustes y pantallas de «Pendientes del backend» (operación, cobro, reportes, equipos, inventario). */
@@ -467,6 +471,8 @@ function inicial(): BaseFixtures {
         promociones: promocionesYAsignaciones(),
         facturacionServicios,
         nodosPortal,
+        respaldos: respaldosIniciales(),
+        servicioRespaldos: servicioRespaldosInicial(),
         portalCorte: portalCorteInicial(),
         operacionPm: operacionPmInicial(),
         smartoltTraer: smartoltTraerInicial(),
