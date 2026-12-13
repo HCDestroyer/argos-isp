@@ -43,6 +43,8 @@ const ESCENARIOS_CANJE: Record<string, () => Conector> = {
     anterior: () => conectorIrisAnterior063(),
     // contrato Iris 0.8.0: Iris 0.7.1 con su sincronización informada (con errores en una etapa)
     sincronizacion: () => ({ ...conectorIrisCanjeConfirmado(new Date(Date.now() - 2 * 60 * 60_000)), contrato: '0.7.1', sincronizacion: sincronizacionIrisEjemplo('con_errores') }),
+    // contrato Iris 0.15.0: con la lectura de plantillas de WhatsApp (§6.7, A52) y la mensajería declarada
+    plantillas: () => ({ ...conectorIrisCanjeConfirmado(new Date(Date.now() - 2 * 60 * 60_000)), contrato: '0.15.0' }),
 }
 
 function escenarioCanje(): (() => Conector) | null {
@@ -56,7 +58,7 @@ function escenarioCanje(): (() => Conector) | null {
 }
 
 /** Lo que responde `GET /integraciones/iris`; con una clave, el conector de ese escenario (una vez). */
-function leerConector(): Conector {
+export function leerConector(): Conector {
     if (bd.iris.conector.version === 0) {
         const escenario = escenarioCanje()
         if (escenario) {

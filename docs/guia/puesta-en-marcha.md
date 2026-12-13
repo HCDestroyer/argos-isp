@@ -55,8 +55,8 @@ Si vienes de Mikrowisp, SmartISP u otro sistema, importa clientes, servicios, fa
 
 ## 8. Configurar las notificaciones y el portal de corte
 
-- Correo, bot de Telegram y qué avisos se mandan: [Configuración de notificaciones](../manual/notificaciones/configuracion.md). Usa «Enviar prueba» antes de seguir.
-- Textos de los avisos y recordatorios de pago: [Plantillas de avisos](../manual/notificaciones/plantillas-y-envios.md).
+- Correo, bot de Telegram, WhatsApp por Iris y qué avisos se mandan: [Avisos](../manual/notificaciones/avisos.md). Usa «Enviar prueba» antes de seguir.
+- Textos de los avisos y recordatorios de pago: [Avisos › Avisos y textos y Recordatorios](../manual/notificaciones/avisos.md#pestana-avisos-y-textos).
 - La página que ve un cliente suspendido y el portal del cliente: [Portal y corte](../manual/portal/).
 
 ## 9. Primera facturación

@@ -308,8 +308,12 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'RolFormulario.vue': { permisos: ['roles.crear', 'roles.editar'], desde: ['pages/usuarios/roles.vue'] },
     'TokenApiModal.vue': { permisos: ['tokens.crear'], desde: ['pages/usuarios/tokens.vue'] },
     // Pendientes de la prioridad 2: avisos, plan por router, router nuevo.
-    'PlantillaNotificacionModal.vue': { permisos: ['notificaciones.editar', 'notificaciones.ver'], desde: ['pages/notificaciones/index.vue'] },
-    'RecordatorioPagoModal.vue': { permisos: ['notificaciones.editar'], desde: ['pages/notificaciones/index.vue'] },
+    // Ajustes › Avisos (PM, 13 dic 2026): la página entra con `notificaciones.ver` o `notificaciones.ver_plantillas_iris`
+    // y solo monta las pestañas con `notificaciones.ver`; el texto y el recordatorio se editan con `notificaciones.editar`.
+    'AvisoTextoPanel.vue': { permisos: ['notificaciones.editar', 'notificaciones.ver'], desde: ['components/AvisosTextos.vue'] },
+    'RecordatorioPagoModal.vue': { permisos: ['notificaciones.editar'], desde: ['components/AvisosRecordatorios.vue'] },
+    'AvisosRecordatorios.vue': { permisos: ['notificaciones.ver'], desde: ['pages/configuracion/avisos.vue'] },
+    'AvisosEnvios.vue': { permisos: ['notificaciones.ver'], desde: ['pages/configuracion/avisos.vue'] },
     // Secciones de fichas: leen con el permiso de la ficha que las monta.
     // Eliminar sin historial (`contratos/eliminar.md`): cada ficha comprueba el suyo.
     'EliminarRegistroModal.vue': { permisos: ['servicios.eliminar', 'routers.eliminar'], desde: ['pages/servicios/[id]/index.vue', 'pages/routers/[id].vue'], exentos: { 'pages/servicios/[id]/index.vue': ['routers.eliminar'], 'pages/routers/[id].vue': ['servicios.eliminar'] } },

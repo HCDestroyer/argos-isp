@@ -103,8 +103,8 @@ export const SECCIONES_CONFIGURACION: SeccionConfiguracion[] = [
         resumen: 'Avisos al cliente y sistemas conectados',
         icono: 'i-lucide-bell',
         paginas: [
-            { id: 'notificaciones', etiqueta: 'Canales de aviso', descripcion: 'Correo, Telegram y WhatsApp (por Iris): servidor, bot e interruptores por aviso', icono: 'i-lucide-bell', ruta: '/configuracion/notificaciones', permiso: 'notificaciones.ver', palabras: 'correo, SMTP, Telegram, WhatsApp' },
-            { id: 'notificaciones-plantillas', etiqueta: 'Plantillas de avisos', descripcion: 'Texto de cada aviso, recordatorios de pago y registro de envíos', icono: 'i-lucide-message-square-text', ruta: '/notificaciones', permiso: 'notificaciones.ver', palabras: 'textos del correo, recordatorios, envíos' },
+            // Avisos (PM, 13 dic 2026): junta «Canales de aviso» y «Plantillas de avisos»; conserva el id de la primera.
+            { id: 'notificaciones', etiqueta: 'Avisos', descripcion: 'Correo, Telegram y WhatsApp por Iris: canales, textos de cada aviso, recordatorios de pago y registro de envíos', icono: 'i-lucide-bell', ruta: '/configuracion/avisos', permiso: ['notificaciones.ver', 'notificaciones.ver_plantillas_iris'], palabras: 'correo, SMTP, Telegram, WhatsApp, plantillas, plantillas de WhatsApp, textos del correo, recordatorios, envíos, alertas, contabilidad', destacada: 'Nuevo', tambien: /^\/(configuracion\/(notificaciones|plantillas-whatsapp)|notificaciones)\/?$/ },
             { id: 'integraciones', etiqueta: 'Integraciones', descripcion: 'Iris, Horus Flow, SmartOLT (sus instancias y OLT) y el ACS de cada empresa: conexión y credenciales', icono: 'i-lucide-blocks', ruta: '/configuracion/integraciones', permiso: ['horus.ver', 'iris.ver', 'smartolt.ver', 'acs.ver'], palabras: 'Iris, Horus, SmartOLT, OLT, ONU, GenieACS, ACS, Wi-Fi', tambien: /^\/configuracion\/integraciones\// },
             // Decisión 24 del PM: solo el admin. La API de la importación aún no tiene permiso propio.
             { id: 'importar', etiqueta: 'Importar desde otro sistema', descripcion: 'Trae clientes, servicios, planes, facturas y pagos de Mikrowisp, SmartISP, WispHub u otro sistema por Excel o CSV', icono: 'i-lucide-upload', ruta: '/configuracion/importar', permiso: null, palabras: 'migrar, traer clientes, excel, csv, plantillas' },
@@ -236,7 +236,7 @@ export function buscarAjustes(grupos: SeccionConfiguracion[], texto: string): Re
             }
         }
     }
-    // Primero por nombre; luego la que tiene justo esa palabra («correo» → Canales de aviso); luego el resto.
+    // Primero por nombre; luego la que tiene justo esa palabra («correo» → Avisos); luego el resto.
     const orden = (r: ResultadoAjuste) => (r.campo === 'etiqueta' ? 0 : r.fragmento !== null && normalizarBusqueda(r.fragmento) === termino ? 1 : 2)
     return resultados.map((r, i) => ({ r, i })).sort((a, b) => orden(a.r) - orden(b.r) || a.i - b.i).map(({ r }) => r)
 }

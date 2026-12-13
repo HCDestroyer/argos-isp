@@ -79,9 +79,9 @@ const sinProgramar = computed(() => activo.value && aviso.value?.envio === null 
                 <template v-if="puede('notificaciones.configurar') && puede('notificaciones.ver')">
                     Envío por WhatsApp: actívalo en
                     <ULink
-                        to="/configuracion/notificaciones"
+                        to="/configuracion/avisos?tab=canales&canal=whatsapp"
                         class="underline"
-                    >Ajustes → Canales de aviso</ULink>.
+                    >Ajustes → Avisos</ULink>.
                 </template>
             </p>
             <p

@@ -37,12 +37,20 @@ test('cambiar la empresa de un servicio con saldo explica qué hacer', async ({ 
 
 test('notificaciones: la prueba de correo muestra el error real y la empresa hereda la global', async ({ page }) => {
     await entrar(page, 'admin@argos.test')
-    await ir(page, 'Canales de aviso', /\/configuracion\/notificaciones/)
-    await expect(page.locator('[data-prueba="origen-notificaciones"]')).toContainText('Del entorno')
+    // Ajustes › Avisos (PM, 13 dic 2026): en el teléfono, la lista de canales; en escritorio, la fila.
+    await ir(page, 'Avisos', /\/configuracion\/avisos/)
+    const correo = page.locator('[data-prueba="canales-notificaciones"] [data-canal="correo"], [data-canal-movil="correo"]').filter({ visible: true })
+    await correo.first().click()
+    await expect(page.locator('[data-prueba="canal-correo"]')).toBeVisible()
     await page.getByLabel('Correo de destino de la prueba').fill('cobros@argosnet.gt')
     await page.locator('[data-prueba="probar-correo"]').click()
     await expect(page.locator('[data-prueba="resultado-prueba"]').first()).toContainText('Enviado a cobros@argosnet.gt')
 
+    // En el teléfono «Configuración de» está en la lista de canales.
+    const volver = page.locator('[data-prueba="volver-canales"]')
+    if (await volver.isVisible()) {
+        await volver.click()
+    }
     await page.locator('[data-prueba="ambito-notificaciones"]').click()
     await page.getByRole('option', { name: 'Fibra del Sur' }).click()
     await expect(page.locator('[data-prueba="origen-notificaciones"]')).toContainText('Hereda la global')
