@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.38.0](https://github.com/HCDestroyer/argos-isp/compare/v1.37.0...v1.38.0) (2026-12-13)
+
+
+### Funcionalidades
+
+* **infra:** argosisp limpiar y argosisp demo para el servidor de pruebas ([#419](https://github.com/HCDestroyer/argos-isp/issues/419)) ([aa1e80e](https://github.com/HCDestroyer/argos-isp/commit/aa1e80efe5370df6085918f0419cbe60664cb29d))
+* **integraciones:** A52 leer las plantillas de WhatsApp de Iris (backend) ([#417](https://github.com/HCDestroyer/argos-isp/issues/417)) ([8b48fbb](https://github.com/HCDestroyer/argos-isp/commit/8b48fbb41752981b8aafb933b1f9f015ebf4ca96))
+* **ledger,billing:** B5, B6, B7 y permisos de deshacer (B8) del plan de contabilidad ([#421](https://github.com/HCDestroyer/argos-isp/issues/421)) ([0d66be4](https://github.com/HCDestroyer/argos-isp/commit/0d66be499595a0eb7daed62f24b5be1ff9cf6152))
+
+
+### Correcciones
+
+* **pruebas:** orden fijo de archivos y estado que se filtraba entre archivos ([#411](https://github.com/HCDestroyer/argos-isp/issues/411)) ([8f2c46b](https://github.com/HCDestroyer/argos-isp/commit/8f2c46b8a65f4c0d6c0eb5ad4134c371f86de881))
+
 ## [1.37.0](https://github.com/HCDestroyer/argos-isp/compare/v1.36.0...v1.37.0) (2026-12-11)
 
 
