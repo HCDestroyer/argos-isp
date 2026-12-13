@@ -39,7 +39,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
-| Contabilidad: B8 (anticipo a proveedor) y B10 (retenciones al conciliar), backend | A3 + auditor | #424 | Hecho; auditor: 345 pruebas de contabilidad en verde; H80 encontrado y arreglado; H81 abierto (anular pago a proveedor en efectivo con turno cerrado, anterior a B8); CI corriendo | 90 % | Integrar #424; luego H81 y pantallas de B5–B10 (A4) |
+| Contabilidad: B8 (anticipo a proveedor) y B10 (retenciones al conciliar), backend | A3 + auditor | #424 | Integrada (111df0d); auditor: 345 pruebas de contabilidad en verde; H80 arreglado; H81 abierto (anular pago a proveedor en efectivo con turno cerrado, anterior a B8) | 100 % | H81 (A3) y pantallas de B5–B10 (A4); versión 1.39.0 en curso |
 | Respaldo desde el panel (E1–E4), backend | A6 | #422 | Integrada (13 dic) | 100 % | Diseño y pantalla `/configuracion/respaldos` (A4) |
 | Plantillas de WhatsApp de Iris (A52): diseño de la pantalla | A4 / Líder | #418 | Tableros listos (36 capturas); esperando aprobación del PM (4 preguntas en decisiones-pm.md) | 50 % | Aprobación; luego A4 construye |
 
