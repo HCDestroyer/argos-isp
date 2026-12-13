@@ -41,7 +41,7 @@ export default class MarcarConstanciaRecibida extends DomainAction<
         t: Transaccion,
     ): Promise<ConstanciaPorRecibirVista> {
         t.fijarEntidad('constancia_por_recibir', input.por_recibir_id)
-        const pendiente = (await t.trx
+        const porRecibir = (await t.trx
             .from('ledger.constancias_por_recibir')
             .where('id', input.por_recibir_id)
             .select('id', 'empresa_id', 'pago_id', 'cliente_id', 'impuesto', 'impuesto_codigo', 'monto')
@@ -54,8 +54,8 @@ export default class MarcarConstanciaRecibida extends DomainAction<
             impuesto_codigo: string
             monto: string
         } | null
-        if (!pendiente) throw new NoEncontrado(`La constancia por recibir ${input.por_recibir_id} no existe`)
-        const empresaId = Number(pendiente.empresa_id)
+        if (!porRecibir) throw new NoEncontrado(`La constancia por recibir ${input.por_recibir_id} no existe`)
+        const empresaId = Number(porRecibir.empresa_id)
         exigirAccesoEmpresa(t.ctx, empresaId)
         t.fijarEmpresa(empresaId)
 
@@ -73,7 +73,7 @@ export default class MarcarConstanciaRecibida extends DomainAction<
         // el pago no se anula mientras tanto (anular_pago bloquea la misma fila)
         const pago = (await t.trx
             .from('billing.pagos')
-            .where('id', pendiente.pago_id)
+            .where('id', porRecibir.pago_id)
             .forUpdate()
             .select('id', 'estado')
             .first()) as { id: number; estado: string }
@@ -86,18 +86,18 @@ export default class MarcarConstanciaRecibida extends DomainAction<
         }
         const previa = await t.trx
             .from('ledger.constancias_por_recibir_recepciones')
-            .where('por_recibir_id', pendiente.id)
+            .where('por_recibir_id', porRecibir.id)
             .select('constancia_id')
             .first()
         if (previa) {
             throw new Conflicto(
-                `La constancia por recibir ${pendiente.id} ya se recibió (constancia ${previa.constancia_id})`,
+                `La constancia por recibir ${porRecibir.id} ya se recibió (constancia ${previa.constancia_id})`,
                 'constancia_ya_recibida',
                 'Constancia ya recibida',
             )
         }
-        await exigirNumeroLibre(t.trx, empresaId, pendiente.impuesto, numero)
-        const vigente = await impuestoVigente(empresaId, pendiente.impuesto_codigo, hoy, t.trx)
+        await exigirNumeroLibre(t.trx, empresaId, porRecibir.impuesto, numero)
+        const vigente = await impuestoVigente(empresaId, porRecibir.impuesto_codigo, hoy, t.trx)
 
         const [constancia] = (await t.trx
             .insertQuery()
@@ -105,31 +105,31 @@ export default class MarcarConstanciaRecibida extends DomainAction<
             .insert({
                 empresa_id: empresaId,
                 direccion: 'recibida',
-                impuesto: pendiente.impuesto,
-                impuesto_codigo: pendiente.impuesto_codigo,
+                impuesto: porRecibir.impuesto,
+                impuesto_codigo: porRecibir.impuesto_codigo,
                 numero,
                 fecha,
-                monto: aTexto(pendiente.monto),
-                pago_id: pendiente.pago_id,
-                cliente_id: pendiente.cliente_id,
+                monto: aTexto(porRecibir.monto),
+                pago_id: porRecibir.pago_id,
+                cliente_id: porRecibir.cliente_id,
                 registrado_por: usuarioDelActor(t.ctx.actor),
             })
             .returning('id')) as Array<{ id: number }>
         const constanciaId = Number(constancia!.id)
 
-        const monto = aTexto(pendiente.monto)
+        const monto = aTexto(porRecibir.monto)
         const asiento = await new RegistrarAsiento().execute(
             {
                 empresa_id: empresaId,
                 fecha: hoy,
-                descripcion: `Constancia de ${pendiente.impuesto.toUpperCase()} ${numero} recibida · pago ${pendiente.pago_id}`,
+                descripcion: `Constancia de ${porRecibir.impuesto.toUpperCase()} ${numero} recibida · pago ${porRecibir.pago_id}`,
                 origen_tipo: 'constancia_recibida',
-                origen_id: Number(pendiente.id),
+                origen_id: Number(porRecibir.id),
                 movimientos: [
                     {
                         cuenta: vigente.cuenta_cuota,
                         debe: monto,
-                        impuesto_codigo: pendiente.impuesto_codigo,
+                        impuesto_codigo: porRecibir.impuesto_codigo,
                         cuadricula: `+${vigente.cuadricula_cuota}`,
                     },
                     { cuenta: vigente.cuenta_cuota, haber: monto },
@@ -142,22 +142,22 @@ export default class MarcarConstanciaRecibida extends DomainAction<
             .insertQuery()
             .table('ledger.constancias_por_recibir_recepciones')
             .insert({
-                por_recibir_id: pendiente.id,
+                por_recibir_id: porRecibir.id,
                 constancia_id: constanciaId,
                 asiento_id: asiento.id,
                 fecha: hoy,
                 recibido_por: usuarioDelActor(t.ctx.actor),
             })
         await t.emit('constancia.recibida', {
-            por_recibir_id: Number(pendiente.id),
+            por_recibir_id: Number(porRecibir.id),
             constancia_id: constanciaId,
             empresa_id: empresaId,
-            cliente_id: Number(pendiente.cliente_id),
-            pago_id: Number(pendiente.pago_id),
-            impuesto: pendiente.impuesto,
+            cliente_id: Number(porRecibir.cliente_id),
+            pago_id: Number(porRecibir.pago_id),
+            impuesto: porRecibir.impuesto,
             monto,
             asiento_id: asiento.id,
         })
-        return verPorRecibir(Number(pendiente.id), t.trx)
+        return verPorRecibir(Number(porRecibir.id), t.trx)
     }
 }
