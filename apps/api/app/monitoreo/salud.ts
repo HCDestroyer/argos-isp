@@ -460,12 +460,41 @@ function directorioRespaldos(): string | null {
     return process.env.BACKUP_DIR?.trim() || null
 }
 
+/** Último respaldo `listo` de `core.respaldos` (si la tabla existe y tiene alguno). */
+async function ultimoRespaldoRegistrado(): Promise<{ fecha: Date; archivo: string; tamano: number } | null> {
+    const fila = (await db
+        .from('core.respaldos')
+        .where('estado', 'listo')
+        .whereNotNull('fecha')
+        .orderBy('fecha', 'desc')
+        .first()) as { fecha: Date; archivo: string | null; tamano_bytes: string | null } | null
+    return fila
+        ? { fecha: new Date(fila.fecha), archivo: fila.archivo ?? '', tamano: Number(fila.tamano_bytes ?? 0) }
+        : null
+}
+
+function estadoRespaldo(fecha: Date, archivo: string, tamano: number) {
+    const horas = (Date.now() - fecha.getTime()) / 3_600_000
+    const estado: EstadoComponente =
+        horas >= UMBRALES.respaldoCaidoH ? 'caido' : horas >= UMBRALES.respaldoDegradadoH ? 'degradado' : 'ok'
+    return {
+        estado,
+        detalle: `Último respaldo ${hace(fecha)} (${bytesLegibles(tamano)})`,
+        desde: fecha.toISOString(),
+        metricas: { ultimo: fecha.toISOString(), archivo, tamano_bytes: tamano },
+    }
+}
+
 async function chequeoRespaldos(): Promise<Componente> {
     return chequear(
         { id: 'respaldos', grupo: 'procesos', nombre: 'Respaldos de la base' },
         async () => {
             const dir = directorioRespaldos()
             if (!dir) {
+                // La API en otra máquina que el servicio backup: el registro que sincroniza el cron
+                // `sistema.sincronizar_respaldos` con su agente (fase E de respaldos)
+                const registrado = await ultimoRespaldoRegistrado()
+                if (registrado) return estadoRespaldo(registrado.fecha, registrado.archivo, registrado.tamano)
                 return {
                     estado: 'desconocido',
                     detalle: 'La API no ve la carpeta de respaldos (BACKUP_DIR)',
@@ -488,23 +517,7 @@ async function chequeoRespaldos(): Promise<Componente> {
                     metricas: { ultimo: null, archivo: null, tamano_bytes: null },
                 }
             }
-            const horas = (Date.now() - ultimo.mtime.getTime()) / 3_600_000
-            const estado: EstadoComponente =
-                horas >= UMBRALES.respaldoCaidoH
-                    ? 'caido'
-                    : horas >= UMBRALES.respaldoDegradadoH
-                      ? 'degradado'
-                      : 'ok'
-            return {
-                estado,
-                detalle: `Último respaldo ${hace(ultimo.mtime)} (${bytesLegibles(ultimo.tamano)})`,
-                desde: ultimo.mtime.toISOString(),
-                metricas: {
-                    ultimo: ultimo.mtime.toISOString(),
-                    archivo: ultimo.nombre,
-                    tamano_bytes: ultimo.tamano,
-                },
-            }
+            return estadoRespaldo(ultimo.mtime, ultimo.nombre, ultimo.tamano)
         },
         'desconocido',
     )

@@ -13,6 +13,7 @@ import { programarCronRecordatorios } from '#notify/recordatorios'
 import { programarCronParticiones } from '#notify/particiones'
 import { programarCronVigilancia } from '#notify/vigilancia'
 import { programarCronAlmacenamiento } from '#monitoreo/cron_almacenamiento'
+import { programarCronRespaldos } from '#operacion/respaldos/cron'
 
 /**
  * El catálogo de tareas programadas (`app/monitoreo/crons/catalogo.ts`) tiene TODOS los crons:
@@ -34,6 +35,7 @@ const AGENDAN: Record<string, string> = {
     'app/notify/particiones.ts': 'notify-cron: particiones',
     'app/notify/vigilancia.ts': 'notify-cron: vigilancia-crons',
     'app/monitoreo/cron_almacenamiento.ts': 'notify-cron: almacenamiento',
+    'app/operacion/respaldos/cron.ts': 'notify-cron: respaldos',
     'commands/iris_worker.ts': 'iris.pendientes e iris.conciliar_avisos',
     'commands/horus_worker.ts': 'horus.pendientes',
     'app/integraciones/equipos/cola.ts': 'equipos.pendientes (equipos:worker)',
@@ -102,6 +104,7 @@ test.group('monitoreo · catálogo de crons', (group) => {
         await programarCronParticiones(notify)
         await programarCronVigilancia(notify)
         await programarCronAlmacenamiento(notify)
+        await programarCronRespaldos(notify)
         colas.push(notify)
 
         const agendados = new Set<string>()

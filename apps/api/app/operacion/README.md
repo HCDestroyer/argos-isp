@@ -94,9 +94,27 @@ node ace demo:operacion --router 3 --agregar --clientes 500  # suma a la demo qu
 
 `sudo argosisp limpiar` (servidor de pruebas) rehace la base con solo la configuración: `infra/backups/limpiar.sh` arma una base nueva aparte con las tablas que `infra/backups/limpiar-tablas.txt` manda conservar, la pone en lugar de la actual y la de antes queda solo en el respaldo previo. Así nunca se editan ni borran filas de `ledger.*` ni `audit.*` (regla 4). En la base nueva, `node ace operacion:base-limpiada --resumen=-` (lo llama `argosisp limpiar` con el resumen de `limpiar.sh`) deja la fila `sistema.base_limpiada` (acción `actions/registrar_base_limpiada.ts`, solo consola, sin permiso de panel ni eventos): respaldo previo, tablas conservadas, cuántas se vaciaron y las filas descartadas. `tests/operacion/limpiar_tablas.spec.ts` falla si una tabla nueva no está clasificada en `limpiar-tablas.txt`; `infra/ci/probar-limpiar.sh` prueba `limpiar.sh` sobre la base de la suite.
 
+## Respaldos desde el panel (fase E, `/respaldos`)
+
+E1–E4 de `.claude/integration/contratos/respaldos-y-migracion.md`. Runbook del operador: `docs/runbooks/respaldos.md`.
+
+**Diseño API ↔ servicio `backup`.** La API no tiene `pg_dump` ni ve la carpeta de respaldos (puede estar en otra máquina y correr en varias copias, regla 14). El servicio `backup` corre un **agente HTTP** (`infra/backups/agente.mjs`, con `BACKUP_AGENTE_TOKEN`), el único que toca los archivos; la API lo alcanza por `BACKUP_AGENTE_URL` (`respaldos/agente.ts`). La cola y el estado viven en Postgres (`core.respaldos`), no en memoria:
+
+1. `POST /respaldos` → `respaldos.crear` (`actions/solicitar_respaldo.ts`): comprueba que el agente responde (si no, 503 y nada pedido) e inserta `solicitado`. Un índice único parcial deja **un solo manual activo** en toda la instalación (409 `respaldo_en_curso` desde cualquier instancia). La ruta llama enseguida a `respaldos.sincronizar`, que lo despacha (`POST /trabajos m-<id>`, idempotente por id) → `en_curso`.
+2. El agente corre `respaldar.sh` con `BACKUP_ORIGEN=manual`, `BACKUP_BLOQUEO=no_esperar`: un `flock` sobre la carpeta hace que manual y diario nunca corran a la vez (el diario espera; el manual, si pierde la carrera, falla con «ya hay uno en curso»). El estado queda en `BACKUP_DIR/.trabajos/<id>.json`.
+3. `respaldos.sincronizar` (`actions/sincronizar_respaldos.ts`; cron `sistema.sincronizar_respaldos` cada minuto en `notify:worker`, y en cada `GET /respaldos`) lee `/respaldos` y `/trabajos` del agente y pone la tabla al día: `listo` + `respaldo.creado`, `fallido` + `respaldo.fallido` (también los diarios `p-*`), registra sin evento los archivos que ya estaban, pasa a `expirado` lo que borró la retención, actualiza la ubicación cuando la copia remota se reintentó, y vence pedidos que el agente no aceptó en 10 min (no responde) o 6 h (siempre ocupado). Advisory lock de transacción: varias instancias no se pisan. Solo audita si cambió algo.
+4. `GET /respaldos/:id/descarga` → `respaldos.descargar`: solo `listo` + cifrado con age + destinatarios configurados en el servicio; la API abre el archivo en el agente (con `Range`) y copia el flujo a la respuesta (`Readable.fromWeb`, sin buffer). Cada petición queda en `audit.acciones` con IP (`ipDelCliente`), navegador y rango; `respaldo.descargado` al empezar en el byte 0. `GET /respaldos/:id/sha256` da la línea de `sha256sum`.
+5. `POST /respaldos/:id/borrar` → `respaldos.borrar`: solo manuales `listo`, con `confirmacion` = la clave; borra local y remoto en el agente, fila `borrado` con `audit.cambios` y `respaldo.borrado`.
+
+**Limitación.** El agente es uno por carpeta de respaldos (el disco donde están los archivos): no escala horizontalmente porque los archivos no son compartidos, y no hace falta (solo él escribe ahí). Si la API está en otro servidor, `BACKUP_AGENTE_URL` apunta al agente por red privada o VPN. Los respaldos de `actualizaciones/` y `previos/` (de `argosisp actualizar` y R5) no salen en la lista.
+
+**Permisos** (solo `admin`; `respaldos.ver` excluido de `lectura`): `respaldos.ver`, `respaldos.crear`, `respaldos.descargar`, `respaldos.borrar`. **Emite:** `respaldo.creado`, `respaldo.fallido` (notify lo avisa al chat del equipo, `alerta.respaldo.fallido`), `respaldo.descargado`, `respaldo.borrado`. **No consume** eventos. Salud: sin `BACKUP_DIR` en la API, el componente `respaldos` usa el último `listo` de `core.respaldos`.
+
+Pruebas: `tests/operacion/respaldos.spec.ts` (agente simulado en el proceso) y `node --test infra/backups/agente.test.mjs` (agente y `respaldar.sh` reales con sustitutos de `pg_dump`, `age` y `rclone`).
+
 ## Eventos
 
-`emergencia:secrets-ppp` y `operacion:base-limpiada` no emiten ni consumen. `demo:operacion` (también con `--router`) no emite eventos propios: los emiten las acciones que llama.
+`emergencia:secrets-ppp` y `operacion:base-limpiada` no emiten ni consumen. Respaldos: ver arriba. `demo:operacion` (también con `--router`) no emite eventos propios: los emiten las acciones que llama.
 
 ## Archivos
 
@@ -113,3 +131,5 @@ node ace demo:operacion --router 3 --agregar --clientes 500  # suma a la demo qu
 | `tests/operacion/demo_operacion.spec.ts`                                    | 30 clientes: libro cuadrado, estados, 6 periodos, auditoría, guardas             |
 | `demo/router.ts`, `tests/operacion/demo_router.spec.ts`                     | Demo sobre un router ya agregado (`argosisp demo`) y sus pruebas                 |
 | `actions/registrar_base_limpiada.ts`, `commands/operacion_base_limpiada.ts` | Fila `sistema.base_limpiada` de `argosisp limpiar`                               |
+| `respaldos/` (`agente.ts`, `registro.ts`, `esquemas.ts`, `validators.ts`, `cron.ts`) | Respaldos desde el panel: cliente del agente, lectura, OpenAPI y cron |
+| `actions/{solicitar,sincronizar,descargar,borrar}_respaldo(s).ts`           | Acciones `respaldos.crear`, `.sincronizar`, `.descargar`, `.borrar`              |

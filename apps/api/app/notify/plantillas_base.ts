@@ -87,6 +87,15 @@ function alertaSorteo(fase: string, cuerpo: string): PlantillaBase {
  */
 export const PLANTILLAS_ALERTA: PlantillaBase[] = [
     {
+        evento: 'alerta.respaldo.fallido',
+        canal: 'telegram',
+        asunto: null,
+        cuerpo:
+            'ALERTA · Respaldo de la base fallido\nTipo: {{alerta.origen}}' +
+            '{{#alerta.causa}}\nCausa: {{alerta.causa}}{{/alerta.causa}}' +
+            '\nLos respaldos anteriores siguen ahí. Qué hacer: sudo argosisp logs backup y docs/runbooks/respaldos.md («Si algo falla»).',
+    },
+    {
         evento: 'alerta.aaa.caido',
         canal: 'telegram',
         asunto: null,
