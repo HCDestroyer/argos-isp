@@ -832,6 +832,8 @@ export interface CatalogoEventos {
         respaldo_id: number
         clave: string
         usuario_id: number | null
+        /** por qué se borró (5 a 500 caracteres, escrito en el panel) */
+        motivo: string
     }
     /** Desconexión manual pedida desde el panel o la API; la ejecuta `coa` (Disconnect-Request). */
     'sesion.desconexion_solicitada': {

@@ -232,7 +232,7 @@ El catálogo ejecutable es `apps/api/app/shared/eventos.ts` (`CatalogoEventos` +
 | `respaldo.creado` | A6 (`respaldos.sincronizar`, al terminar un respaldo del servicio `backup`) | `respaldo_id`, `clave` (`argosisp-<marca>[-manual]`), `tamano_bytes` (o null), `cifrado`, `origen` (`manual` \| `programado`), `ubicacion` (`local` \| `local_y_remoto` \| `solo_local`). Uno por respaldo; los que ya estaban en la carpeta antes de la fase E se registran sin evento | Ninguno por ahora (proyección futura del panel) |
 | `respaldo.fallido` | A6 (`respaldos.sincronizar`) | `respaldo_id`, `origen`, `causa` (en español, sin rutas ni secretos): el servicio falló, no aceptó el pedido en 10 min o 6 h ocupado, o perdió el trabajo | A6 (alertas internas, pendiente) |
 | `respaldo.descargado` | A6 (`respaldos.descargar`) | `respaldo_id`, `usuario_id`, `parte` (`dump` \| `comprobantes`). Solo cuando la descarga empieza en el byte 0; cada petición (también las reanudaciones) queda en `audit.acciones` con IP y navegador | Ninguno |
-| `respaldo.borrado` | A6 (`respaldos.borrar`; nombre propuesto, no está en §6 del contrato) | `respaldo_id`, `clave`, `usuario_id` | Ninguno |
+| `respaldo.borrado` | A6 (`respaldos.borrar`, §6 del contrato) | `respaldo_id`, `clave`, `usuario_id`, `motivo` (texto del operador, 5 a 500 caracteres; también en `audit.acciones` de `respaldos.borrar`). Solo manuales | Ninguno |
 
 Horus no decide cortes (ADR-0030): ningún consumidor cambia el estado de un servicio por un evento `horus.*`.
 

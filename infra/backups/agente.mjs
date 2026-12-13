@@ -4,7 +4,8 @@
 // este agente por URL con un token, y el agente es lo único que toca BACKUP_DIR.
 //
 //   GET    /vivo                               200 sin token (healthcheck del contenedor)
-//   GET    /salud                              versión, cifrado (hay destinatarios age), remoto, en curso
+//   GET    /salud                              versión, cifrado (hay destinatarios age), remoto, retención,
+//                                              hora del diario (HH:MM UTC), en curso
 //   GET    /respaldos                          respaldos completos en BACKUP_DIR (lo mismo que respaldar.sh)
 //   GET    /trabajos                           estado de los últimos trabajos (BACKUP_DIR/.trabajos)
 //   POST   /trabajos {"id":"m-<n>"}            arranca un respaldo manual: 202, 200 si ese id ya existe
@@ -19,7 +20,7 @@
 // bloqueo de respaldar.sh (flock) decide quién respalda, así que tampoco pisa al respaldo diario.
 //
 // Variables: BACKUP_AGENTE_TOKEN, BACKUP_AGENTE_PUERTO (8790), BACKUP_DIR, BACKUP_BASE,
-// BACKUP_AGE_RECIPIENTS, BACKUP_RCLONE_DESTINO, BACKUP_RETENCION_DIAS y ARGOSISP_VERSION (las del servicio).
+// BACKUP_AGE_RECIPIENTS, BACKUP_RCLONE_DESTINO, BACKUP_RETENCION_DIAS, BACKUP_HORA y ARGOSISP_VERSION (las del servicio).
 import { createServer } from 'node:http'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, timingSafeEqual } from 'node:crypto'
@@ -35,6 +36,15 @@ const RE_TRABAJO = /^[a-z0-9-]{1,64}$/
 const TOKEN_MINIMO = 32
 const TRABAJOS_GUARDADOS = 200
 
+/**
+ * Hora UTC del respaldo diario: la misma que usa `programar.sh` (BACKUP_HORA, por defecto 03:13). Si no es
+ * HH:MM válido, `programar.sh` no arranca el diario y aquí es null.
+ */
+export function horaDiaria(valor) {
+    const hora = (valor || '03:13').trim()
+    return /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(hora) ? hora : null
+}
+
 export function configuracion(env = process.env) {
     return {
         dir: env.BACKUP_DIR || '/backups',
@@ -46,6 +56,7 @@ export function configuracion(env = process.env) {
         cifrado: Boolean((env.BACKUP_AGE_RECIPIENTS || '').trim()),
         remoto: (env.BACKUP_RCLONE_DESTINO || '').trim(),
         retencionDias: Number(env.BACKUP_RETENCION_DIAS || 14),
+        hora: horaDiaria(env.BACKUP_HORA),
         version: env.ARGOSISP_VERSION || 'desarrollo',
         rclone: env.BACKUP_AGENTE_RCLONE || 'rclone',
         flock: env.BACKUP_AGENTE_FLOCK || 'flock',
@@ -303,6 +314,7 @@ export function crearServidor(cfg) {
                 cifrado: cfg.cifrado,
                 remoto: Boolean(cfg.remoto),
                 retencion_dias: cfg.retencionDias,
+                hora_diaria_utc: cfg.hora,
                 en_curso: actual ? actual.id : bloqueoOcupado(cfg) ? 'otro' : null,
             })
         }

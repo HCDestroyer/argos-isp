@@ -3,7 +3,7 @@
 # (procesar lo pendiente hasta ahora): si el contenedor estuvo apagado a esa hora, respalda al volver.
 # Un respaldo fallido se reintenta cada BACKUP_REINTENTO_MIN minutos.
 #
-#   BACKUP_HORA          HH:MM en UTC (03:13 = 21:13 de Guatemala)
+#   BACKUP_HORA          HH:MM en UTC (03:13 = 21:13 de Guatemala); el agente la informa en /salud
 #   BACKUP_AL_ARRANCAR   true = un respaldo al iniciar el contenedor, aunque ya haya uno de hoy
 #
 # Estado en BACKUP_DIR/.estado ("ok <instante> <archivo>" o "error <instante>"): lo usa el healthcheck.
@@ -21,7 +21,7 @@ REINTENTO="${BACKUP_REINTENTO_MIN:-15}"
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 
 case "$HORA" in
-    [0-2][0-9]:[0-5][0-9]) ;;
+    [01][0-9]:[0-5][0-9] | 2[0-3]:[0-5][0-9]) ;;
     *) echo "BACKUP_HORA debe ser HH:MM (UTC): $HORA" >&2; exit 2 ;;
 esac
 objetivo="$(echo "$HORA" | tr -d :)"

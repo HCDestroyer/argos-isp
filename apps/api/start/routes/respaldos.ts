@@ -22,7 +22,7 @@ import {
     parteRespaldoValidator,
 } from '#operacion/respaldos/validators'
 import { listarRespaldos, verRespaldo } from '#operacion/respaldos/registro'
-import { agenteConfigurado } from '#operacion/respaldos/agente'
+import { agenteConfigurado, horaGuatemala } from '#operacion/respaldos/agente'
 import SincronizarRespaldos, { type SalidaSincronizar } from '#operacion/actions/sincronizar_respaldos'
 import SolicitarRespaldo from '#operacion/actions/solicitar_respaldo'
 import DescargarRespaldo from '#operacion/actions/descargar_respaldo'
@@ -55,6 +55,7 @@ function servicio(s: SalidaSincronizar | null) {
         cifrado: s?.salud?.cifrado ?? null,
         remoto: s?.salud?.remoto ?? null,
         retencion_dias: s?.salud?.retencion_dias ?? null,
+        hora_diaria: horaGuatemala(s?.salud?.hora_diaria_utc),
         en_curso: s?.salud ? s.salud.en_curso !== null : null,
     }
 }
@@ -187,7 +188,8 @@ const respaldos: Ruta[] = [
         resumen: 'Borrar un respaldo manual',
         descripcion:
             'Solo manuales y listos (409 `respaldo_automatico` o `respaldo_no_disponible`): los automáticos los ' +
-            'borra la retención. `confirmacion` debe ser la `clave` del respaldo (422 si no). Borra el archivo ' +
+            'borra la retención. `confirmacion` debe ser la `clave` del respaldo (422 si no) y `motivo` (5 a 500 ' +
+            'caracteres) queda en la auditoría y en el evento. Borra el archivo ' +
             'local y la copia remota; si la remota falla, queda en `aviso`. Emite `respaldo.borrado`.',
         etiqueta: 'sistema',
         permiso: 'respaldos.borrar',
@@ -196,7 +198,7 @@ const respaldos: Ruta[] = [
         respuesta: { status: 200, descripcion: 'Respaldo borrado', esquema: Respaldo },
         handler: async (ctx, { params, cuerpo }) => {
             const { id } = await new BorrarRespaldo().execute(
-                { respaldo_id: Number(params.id), confirmacion: cuerpo.confirmacion },
+                { respaldo_id: Number(params.id), confirmacion: cuerpo.confirmacion, motivo: cuerpo.motivo },
                 ctx.contextoAccion(),
             )
             return verRespaldo(id)
