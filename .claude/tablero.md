@@ -39,8 +39,8 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
-| Contabilidad: B8 (anticipo a proveedor) y B10 (retenciones al conciliar), backend | A3 | — | Tomada (13 dic) | 0 % | Después, el auditor ajusta `tests/contabilidad`; pantallas de B5–B10 con A4 |
-| Respaldo desde el panel (E1–E4), backend | A6 | — | Tomada (13 dic) | 0 % | Endpoints y servicio `backup`; luego diseño y pantalla `/configuracion/respaldos` (A4) |
+| Contabilidad: B8 (anticipo a proveedor) y B10 (retenciones al conciliar), backend | A3 + auditor | — | Hecho por A3 (7 pruebas nuevas); el auditor ajusta `tests/contabilidad` | 70 % | Auditor; luego PR. Pantallas de B5–B10 con A4 |
+| Respaldo desde el panel (E1–E4), backend | A6 | #422 | Hecho (agente HTTP en el servicio backup, estado en Postgres, descarga solo cifrada, auditoría); suite completa en verde; CI corriendo | 90 % | Integrar #422; luego diseño y pantalla (A4) |
 | Plantillas de WhatsApp de Iris (A52): diseño de la pantalla | A4 / Líder | #418 | Tableros listos (36 capturas); esperando aprobación del PM (4 preguntas en decisiones-pm.md) | 50 % | Aprobación; luego A4 construye |
 
 ## En lista (sin dueño todavía)
