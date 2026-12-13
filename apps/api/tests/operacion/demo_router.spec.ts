@@ -60,10 +60,7 @@ async function routerDePrueba(conRed = true) {
         x = 200 + Math.floor(Math.random() * 50)
         y = Math.floor(Math.random() * 250)
         const red = `100.${64 + (x % 50)}.${y}.0/24`
-        const ocupada = await db
-            .from('network.redes_ipv4')
-            .whereRaw('cidr && ?::cidr', [red])
-            .first()
+        const ocupada = await db.from('network.redes_ipv4').whereRaw('cidr && ?::cidr', [red]).first()
         const nas = await db.from('network.routers').where('nas_ip', `10.${x}.${y}.1`).first()
         if (!ocupada && !nas) break
         if (intento > 200) throw new Error('No hay una red libre para el router de prueba')
