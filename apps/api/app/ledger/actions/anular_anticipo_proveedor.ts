@@ -11,7 +11,9 @@ import { LOCK_ANTICIPO } from '#ledger/actions/aplicar_anticipo_proveedor'
  * `compras.anular_anticipo` (`POST /anticipos-proveedores/:id/anular`, con motivo; B8): revierte el
  * asiento del anticipo (fecha de hoy) y deja la fila en `ledger.anticipos_proveedores_anulaciones`;
  * el dinero vuelve a la caja (su turno) o al banco. Solo sin aplicaciones vigentes (409
- * `anticipo_aplicado`: deshazlas antes). 409 `anticipo_anulado` si ya lo estaba. Evento
+ * `anticipo_aplicado`: deshazlas antes). 409 `anticipo_anulado` si ya lo estaba; 409 `turno_cerrado`
+ * si salió en efectivo de un turno que ya cerró (H80, como el depósito de B5). Deshacer una
+ * aplicación no mueve caja ni banco, así que no tiene esa regla. Evento
  * `anticipo_proveedor.anulado`.
  */
 
@@ -34,8 +36,14 @@ export default class AnularAnticipoProveedor extends DomainAction<
         const anticipo = (await t.trx
             .from('ledger.anticipos_proveedores')
             .where('id', input.anticipo_id)
-            .select('id', 'empresa_id', 'proveedor_id', 'monto')
-            .first()) as { id: number; empresa_id: number; proveedor_id: number; monto: string } | null
+            .select('id', 'empresa_id', 'proveedor_id', 'monto', 'turno_id')
+            .first()) as {
+            id: number
+            empresa_id: number
+            proveedor_id: number
+            monto: string
+            turno_id: number | null
+        } | null
         if (!anticipo) throw new NoEncontrado(`El anticipo a proveedor ${input.anticipo_id} no existe`)
         const empresaId = Number(anticipo.empresa_id)
         exigirAccesoEmpresa(t.ctx, empresaId)
@@ -68,6 +76,23 @@ export default class AnularAnticipoProveedor extends DomainAction<
                 'anticipo_aplicado',
                 'Anticipo aplicado',
             )
+        }
+        // H80: en efectivo, solo mientras su turno siga abierto (como el depósito de B5): con el turno
+        // cerrado el efectivo ya se contó y el reverso no tendría turno que lo espere
+        if (anticipo.turno_id !== null) {
+            const turno = await t.trx
+                .from('ledger.cajas_turnos')
+                .where('id', anticipo.turno_id)
+                .forUpdate()
+                .select('cerrado_en')
+                .firstOrFail()
+            if (turno.cerrado_en) {
+                throw new Conflicto(
+                    `El anticipo ${anticipo.id} salió del turno ${anticipo.turno_id}, que ya cerró: corrígelo con un asiento de ajuste`,
+                    'turno_cerrado',
+                    'Turno cerrado',
+                )
+            }
         }
         const asiento = await t.trx
             .from('ledger.asientos')

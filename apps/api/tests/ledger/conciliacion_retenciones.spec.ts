@@ -242,6 +242,16 @@ test.group('B10 · conciliación con retenciones y constancias por recibir', (gr
         const [aviso] = await avisosCierre(db.connection(), e.B, 'mensual', periodo)
         assert.deepInclude(aviso!, { clave: 'constancias_pendientes', cantidad: 1 })
         assert.deepInclude(aviso!.detalle, { iva: '45.00', isr: '0.00' })
+        // por la fecha contable del pago: el cierre del mes anterior no la ve
+        const anterior = new Date(`${periodo}T00:00:00Z`)
+        anterior.setUTCMonth(anterior.getUTCMonth() - 1)
+        const [avisoAnterior] = await avisosCierre(
+            db.connection(),
+            e.B,
+            'mensual',
+            anterior.toISOString().slice(0, 10),
+        )
+        assert.equal(avisoAnterior!.cantidad, 0)
         const evento = (await db
             .from('audit.outbox')
             .where('evento', 'constancia.por_recibir')

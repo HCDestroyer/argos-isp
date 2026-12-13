@@ -229,8 +229,8 @@ export async function empresaDePorRecibir(id: number): Promise<{ empresa_id: num
 }
 
 /**
- * Constancias por recibir de la empresa al cierre de `hasta` (pagos vigentes registrados hasta esa
- * fecha y sin recibir a hoy): cantidad, monto por impuesto. Lo usa la revisión del cierre de mes
+ * Constancias por recibir de la empresa al cierre de `hasta` (pagos vigentes con asiento hasta esa
+ * fecha contable y sin recibir a hoy): cantidad, monto por impuesto. Lo usa la revisión del cierre de mes
  * «constancias pendientes» (aviso: nunca bloquea).
  */
 export async function resumenPorRecibir(
@@ -243,7 +243,13 @@ export async function resumenPorRecibir(
         .join('billing.pagos as p', 'p.id', 'k.pago_id')
         .where('k.empresa_id', empresaId)
         .whereNot('p.estado', 'anulado')
-        .whereRaw(`(p.created_at AT TIME ZONE 'America/Guatemala')::date <= ?::date`, [hasta])
+        // fecha contable del pago: la de su asiento (no la de creación de la fila)
+        .whereExists((q) =>
+            q
+                .from('ledger.asientos as a')
+                .whereRaw(`a.origen_tipo = 'pago' AND a.origen_id = k.pago_id AND a.reversa_de IS NULL`)
+                .where('a.fecha', '<=', hasta),
+        )
         .whereNotExists((q) =>
             q.from('ledger.constancias_por_recibir_recepciones as r').whereRaw('r.por_recibir_id = k.id'),
         )

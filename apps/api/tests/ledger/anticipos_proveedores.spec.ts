@@ -6,7 +6,7 @@ import { CUENTAS_GT } from '#fiscal/l10n/gt/cuentas'
 import { saldoProveedor } from '#ledger/proveedores'
 import { estadoCuentaProveedor } from '#ledger/pagos_proveedores'
 import { verCompra } from '#ledger/compras'
-import { saldoAnticiposProveedor } from '#ledger/anticipos_proveedores'
+import { saldoAnticiposProveedor, verAnticipoProveedor } from '#ledger/anticipos_proveedores'
 import RegistrarCompra from '#ledger/actions/registrar_compra'
 import AnularCompra from '#ledger/actions/anular_compra'
 import CerrarCaja from '#ledger/actions/cerrar_caja'
@@ -259,6 +259,26 @@ test.group('B8 · anticipo a proveedor', (group) => {
         const turno = await new CerrarCaja().execute({ caja_id: cajaId, contado: '25.00' }, e.ctx)
         assert.equal(turno.esperado, '25.00')
         assert.equal(turno.diferencia, '0.00')
+        await cuadra(assert, e.B)
+    })
+
+    test('H80: un anticipo en efectivo de un turno cerrado no se anula (409 turno_cerrado)', async ({
+        assert,
+    }) => {
+        const e = await prepararEmpresasGt()
+        const proveedor = await proveedorEn(e.B, e.ctx)
+        const cajaId = e.cajas.get(e.B)!
+        const anticipo = await new RegistrarAnticipoProveedor().execute(
+            { proveedor_id: proveedor.id, monto: '30.00', metodo: 'caja', caja_id: cajaId },
+            e.ctx,
+        )
+        await new CerrarCaja().execute({ caja_id: cajaId, contado: '70.00' }, e.ctx)
+        const error = await errorDe(
+            new AnularAnticipoProveedor().execute({ anticipo_id: anticipo.id, motivo: 'devuelto' }, e.ctx),
+        )
+        assert.equal(error.codigo, 'turno_cerrado')
+        const visto = await verAnticipoProveedor(anticipo.id)
+        assert.equal(visto.estado, 'vigente')
         await cuadra(assert, e.B)
     })
 
