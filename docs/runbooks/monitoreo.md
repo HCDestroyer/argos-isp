@@ -15,7 +15,7 @@ Hay dos capas:
 
 ## 1. Alertas del sistema por Telegram
 
-Se configuran en el panel, **Configuración → Notificaciones** ([guía](../manual/notificaciones/configuracion.md)), en la configuración **global**: token del bot, «Chat del equipo» (el bot tiene que ser miembro del grupo) y el interruptor «Alertas al equipo». Usa «Enviar prueba» de Telegram con el destino vacío: va al chat del equipo.
+Se configuran en el panel, **Ajustes → Comunicación e integraciones → Avisos › Canales** ([guía](../manual/notificaciones/avisos.md)), en la configuración **global**: token del bot, «Chat del equipo» (el bot tiene que ser miembro del grupo) y el interruptor «Alertas al equipo». Usa «Enviar prueba» de Telegram con el destino vacío: va al chat del equipo.
 
 Cada problema es un **incidente**: llega **una** alerta al abrirse, y mientras sigue abierto las repeticiones solo se cuentan. Algunos avisan también cuando se resuelven («RESUELTO»).
 
@@ -31,7 +31,7 @@ Cada problema es un **incidente**: llega **una** alerta al abrirse, y mientras s
 
 La vigilancia de procesos atrasados corre cada 5 minutos en el proceso de notificaciones (`worker`); la tolerancia es `NOTIFY_CRON_TOLERANCIA_MIN` (30 min por defecto).
 
-Cada alerta queda en **Configuración → Plantillas de avisos → Envíos** con cliente «Equipo». Si el chat o el token faltan, la alerta queda «Fallido» con el motivo; con el interruptor apagado, «Omitido». El texto de cada alerta es una plantilla «Alerta al equipo · …» que puedes editar o apagar ([Plantillas de avisos](../manual/notificaciones/plantillas-y-envios.md)); apagada, el incidente se registra igual pero no avisa.
+Cada alerta queda en **Ajustes → Avisos → Envíos** con cliente «Equipo». Si el chat o el token faltan, la alerta queda «Fallido» con el motivo; con el interruptor apagado, «Omitido». El texto de cada alerta es una plantilla «Alerta al equipo · …» que puedes editar o apagar ([Avisos › Avisos y textos](../manual/notificaciones/avisos.md#pestana-avisos-y-textos)); apagada, el incidente se registra igual pero no avisa.
 
 ::: warning
 Estas alertas las manda el propio proceso de notificaciones. Si el `worker` o Redis están caídos, no salen. Para vigilar eso hace falta la capa de infraestructura (abajo) o, como mínimo, revisar `sudo argosisp estado`.

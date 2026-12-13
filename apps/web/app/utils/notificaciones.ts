@@ -186,3 +186,34 @@ export function etiquetaOrigen(config: Pick<Configuracion, 'origen' | 'hereda' |
     }
     return { etiqueta: 'Guardada', color: 'success', icono: 'i-lucide-circle-check' }
 }
+
+/**
+ * Cuántos campos cambió la persona en el formulario de canales (cada interruptor, cada campo y cada
+ * secreto cuenta uno), para «N cambios sin guardar» de la isla.
+ */
+export function contarCambiosNotificaciones(actual: FormularioNotificaciones, base: FormularioNotificaciones | null): number {
+    if (!base) {
+        return 0
+    }
+    const hojas = (valor: unknown, prefijo: string, salida: Map<string, string>) => {
+        if (valor !== null && typeof valor === 'object' && !Array.isArray(valor)) {
+            for (const [clave, interior] of Object.entries(valor)) {
+                hojas(interior, `${prefijo}.${clave}`, salida)
+            }
+            return
+        }
+        salida.set(prefijo, JSON.stringify(valor ?? null))
+    }
+    const a = new Map<string, string>()
+    const b = new Map<string, string>()
+    hojas(actual, '', a)
+    hojas(base, '', b)
+    // Un secreto es un cambio aunque toque dos hojas (acción y valor).
+    const cambiadas = new Set<string>()
+    for (const clave of new Set([...a.keys(), ...b.keys()])) {
+        if (a.get(clave) !== b.get(clave)) {
+            cambiadas.add(clave.replace(/^(\.secretos\.\w+)\..*$/, '$1'))
+        }
+    }
+    return cambiadas.size
+}

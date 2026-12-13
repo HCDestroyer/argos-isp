@@ -41,10 +41,10 @@ test('cliente y servicio importados: «Importado de Mikrowisp #id»', async ({ p
 
 test('plantilla de aviso: vista previa con datos de ejemplo y variables desconocidas', async ({ page }) => {
     await entrar(page, 'admin@argos.test')
-    await page.goto('/notificaciones')
-    const fila = page.locator('[data-aviso="factura.emitida/correo"]')
+    await page.goto('/configuracion/avisos?tab=textos')
+    const fila = page.locator('[data-aviso="factura.emitida"]')
     await expect(fila).toBeVisible({ timeout: 15_000 })
-    await page.locator('tr').filter({ has: fila }).getByRole('button', { name: /Editar Factura emitida por Correo/ }).click()
+    await fila.getByRole('button', { name: 'Editar Factura emitida' }).click()
     const editor = page.getByRole('dialog', { name: 'Factura emitida' })
     await expect(editor.locator('[data-prueba="aviso-variables"]')).toContainText('factura.total_q')
     await campo(editor, 'aviso-cuerpo').fill('Total {{factura.total_q}} {{cliente.apodo}}')

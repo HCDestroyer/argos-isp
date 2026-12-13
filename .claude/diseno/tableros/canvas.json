@@ -1878,6 +1878,26 @@
       "w": 390,
       "x": 1360,
       "y": 0
+    },
+    "Avisos.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "avisos_1213",
+      "title": "Avisos · escritorio: una sola entrada en Ajustes con su buscador; pestañas Canales, Avisos y textos, Recordatorios y Envíos; WhatsApp por Iris con su interruptor, un interruptor por aviso y las plantillas de Iris (normal, por revisar, solo lectura, Iris apagado, errores con «Reintentar» y cargando); panel de un aviso de WhatsApp, editar el texto de un aviso, recordatorio y detalle de un envío (estado {\"t\":\"can\"|\"tex\"|\"rec\"|\"env\"}, {\"c\":\"wa\"|\"co\"|\"te\"|\"eq\"}, {\"w\":\"ok\"|\"pro\"|\"lec\"|\"off\"|\"err\"|\"car\"}, {\"e\":\"504\"|\"502\"|\"ver\"|\"emp\"}, {\"d\":\"pla\"|\"plr\"|\"txt\"|\"env\"}, {\"m\":\"ley\"|\"rec\"}, {\"b\":\"bus\"}, {\"g\":\"cam\"}, {\"cap\":1})",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "AvisosMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "avisos_1213",
+      "title": "Avisos · teléfono: la entrada en Ajustes, Canales, WhatsApp por Iris con sus interruptores y plantillas (normal, por revisar, Iris apagado, error, cargando), el panel de un aviso, Avisos y textos, editar un texto, Recordatorios y Envíos (estado {\"p\":\"aj\"|\"can\"|\"wa\"|\"pro\"|\"det\"|\"off\"|\"err\"|\"car\"|\"tex\"|\"txt\"|\"rec\"|\"env\"}, {\"cap\":1})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -2214,7 +2234,9 @@
     "GraficasCobranza.dc.html",
     "GraficasIngresos.dc.html",
     "GraficasConta.dc.html",
-    "GraficasMovil.dc.html"
+    "GraficasMovil.dc.html",
+    "Avisos.dc.html",
+    "AvisosMovil.dc.html"
   ],
   "pages": [
     {
@@ -2288,6 +2310,10 @@
     {
       "id": "graficas_1211",
       "name": "Gráficas: aprobada (11 dic)"
+    },
+    {
+      "id": "avisos_1213",
+      "name": "Avisos (canales, textos y WhatsApp de Iris): aprobada (13 dic)"
     }
   ],
   "title": "Rediseño ArgosIsp"

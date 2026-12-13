@@ -8,7 +8,7 @@ import { bd } from '~~/fixtures/bd'
 import { permisosDelContrato } from '~~/herramientas/permisosContrato'
 import { UApp } from '#components'
 import ClienteFormulario from '~/components/ClienteFormulario.vue'
-import PlantillaNotificacionModal from '~/components/PlantillaNotificacionModal.vue'
+import AvisoTextoPanel from '~/components/AvisoTextoPanel.vue'
 import RolFormulario from '~/components/RolFormulario.vue'
 import PaginaCliente from '~/pages/clientes/[id]/index.vue'
 import PaginaTokens from '~/pages/usuarios/tokens.vue'
@@ -165,9 +165,9 @@ describe('A6: catálogo de eventos y vista previa', () => {
     })
 
     it('el editor muestra las variables del catálogo y la vista previa', async () => {
-        const plantilla = bd.plantillasNotificacion.find(p => p.evento === 'factura.emitida' && p.canal === 'correo')
+        const plantillas = bd.plantillasNotificacion.filter(p => p.evento === 'factura.emitida')
         const evento = bd.eventosNotificacion.find(e => e.evento === 'factura.emitida') ?? null
-        const vista = await mountSuspended(conApp(PlantillaNotificacionModal, { plantilla, evento, open: true }))
+        const vista = await mountSuspended(conApp(AvisoTextoPanel, { plantillas, evento, canal: 'correo', open: true }))
         await esperar(() => expect(document.body.querySelector('[data-prueba="aviso-variables"]')).not.toBeNull())
         expect(document.body.querySelector('[data-prueba="aviso-variables"]')?.textContent).toContain('factura.total_q')
         document.body.querySelector<HTMLButtonElement>('[data-prueba="aviso-ver-previa"]')?.click()

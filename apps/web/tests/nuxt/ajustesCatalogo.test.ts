@@ -32,12 +32,18 @@ describe('Ajustes · catálogo único', () => {
         useUsuarioActual().value = null
     })
 
-    it('ocho grupos con los nombres aprobados y 31 pantallas (Cajas y efectivo, B11; Empresas, PlanEmpresaConfig), cada una una sola vez', () => {
+    it('ocho grupos con los nombres aprobados y 30 pantallas (Cajas y efectivo, B11; Empresas, PlanEmpresaConfig; Avisos junta dos, 13 dic), cada una una sola vez', () => {
         expect(SECCIONES_CONFIGURACION.map(seccion => seccion.etiqueta)).toEqual(['Empresa y fiscal', 'Facturación y cobro', 'Clientes y portal', 'Red y equipos', 'Comunicación e integraciones', 'Usuarios y seguridad', 'Apariencia y reportes', 'Sistema'])
-        expect(PAGINAS_AJUSTES).toHaveLength(31)
-        expect(new Set(PAGINAS_AJUSTES.map(p => p.id)).size).toBe(31)
-        expect(new Set(PAGINAS_AJUSTES.map(p => p.ruta)).size).toBe(31)
-        expect(PAGINAS_AJUSTES.map(p => p.etiqueta)).toEqual(expect.arrayContaining(['Empresas', 'Datos de la empresa', 'Régimen e impuestos', 'Conceptos y adicionales', 'Corte, caídas y retiro', 'Canales de aviso', 'Registro de fallos']))
+        expect(PAGINAS_AJUSTES).toHaveLength(30)
+        expect(new Set(PAGINAS_AJUSTES.map(p => p.id)).size).toBe(30)
+        expect(new Set(PAGINAS_AJUSTES.map(p => p.ruta)).size).toBe(30)
+        expect(PAGINAS_AJUSTES.map(p => p.etiqueta)).toEqual(expect.arrayContaining(['Empresas', 'Datos de la empresa', 'Régimen e impuestos', 'Conceptos y adicionales', 'Corte, caídas y retiro', 'Avisos', 'Registro de fallos']))
+        // «Canales de aviso» y «Plantillas de avisos» ya no son entradas: sus rutas llevan a Avisos (PM, 13 dic 2026).
+        expect(PAGINAS_AJUSTES.map(p => p.etiqueta)).not.toContain('Canales de aviso')
+        expect(PAGINAS_AJUSTES.map(p => p.etiqueta)).not.toContain('Plantillas de avisos')
+        for (const vieja of ['/configuracion/notificaciones', '/notificaciones', '/configuracion/plantillas-whatsapp']) {
+            expect([vieja, ubicacionConfiguracion(vieja)?.pagina.ruta]).toEqual([vieja, '/configuracion/avisos'])
+        }
     })
 
     it('cada página de /configuracion y las 7 de fuera están en el catálogo con el permiso de su página', () => {
@@ -106,8 +112,11 @@ describe('Ajustes · catálogo único', () => {
     it('el buscador ignora tildes y mayúsculas y busca por lo que hay dentro', () => {
         const todos = SECCIONES_CONFIGURACION
         const ids = (texto: string) => buscarAjustes(todos, texto).map(r => r.pagina.id)
-        // Canales de aviso primero (tablero AjustesEscritorio: «Enter» lo abre).
-        expect(ids('correo')).toEqual(['notificaciones', 'empresas', 'empresa', 'notificaciones-plantillas'])
+        // Avisos primero (tablero AjustesEscritorio: «Enter» lo abre); junta las palabras de las dos entradas viejas.
+        expect(ids('correo')).toEqual(['notificaciones', 'empresas', 'empresa'])
+        expect(ids('plantillas de WhatsApp')).toEqual(['notificaciones'])
+        expect(ids('recordatorios')).toEqual(['notificaciones'])
+        expect(ids('envios')).toContain('notificaciones')
         expect(ids('mora')).toEqual(['plantillas'])
         expect(ids('LOGO').sort()).toEqual(['apariencia', 'empresas'])
         expect(ids('nit')).toContain('empresas')
