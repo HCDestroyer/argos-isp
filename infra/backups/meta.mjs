@@ -4,8 +4,11 @@
 // clave son 32 bytes al azar, no se adivina desde la huella).
 //
 //   meta.mjs escribir --base B --version V --migracion M --conteos ARCHIVO --salida OUT
+//                     [--origen programado|manual] [--trabajo ID]
 //       ARCHIVO = filas por tabla ("schema.tabla<TAB>filas", como conteos_dump.sh). La huella sale de
-//       AAA_PPP_KEY (variable de entorno); sin ella queda null.
+//       AAA_PPP_KEY (variable de entorno); sin ella queda null. `origen` (fase E): manual = pedido desde
+//       el panel (no lo borra la retención); `trabajo`: id del trabajo del agente (agente.mjs) o null.
+//       `verificado`: true siempre (el .meta se escribe después de que `pg_restore --list` leyó el dump).
 //   meta.mjs comprobar --meta ARCHIVO --version INSTALADA [--sin-clave]
 //       Antes de tocar la base. Sale con 0 (escribe `igual`, `anterior` o `sin-comparar` en stdout),
 //       10 si el respaldo es de una versión MÁS NUEVA que la instalada (no se restaura hacia atrás) u
@@ -40,12 +43,26 @@ export function filasPorSchema(texto) {
     return { porSchema, total }
 }
 
-export function construirMeta({ base, version, migracion, conteos, clave, ahora = new Date() }) {
+export const ORIGENES = ['programado', 'manual']
+
+export function construirMeta({
+    base,
+    version,
+    migracion,
+    conteos,
+    clave,
+    origen = 'programado',
+    trabajo = null,
+    ahora = new Date(),
+}) {
     const { porSchema, total } = filasPorSchema(conteos)
     return {
         formato: FORMATO,
         base,
         fecha: ahora.toISOString(),
+        origen: ORIGENES.includes(origen) ? origen : 'programado',
+        trabajo: trabajo || null,
+        verificado: true,
         version: version || 'desarrollo',
         ultima_migracion: migracion || null,
         filas_por_schema: porSchema,
@@ -138,6 +155,8 @@ function principal(argv) {
             migracion: o.migracion,
             conteos: readFileSync(o.conteos, 'utf8'),
             clave: process.env.AAA_PPP_KEY,
+            origen: typeof o.origen === 'string' ? o.origen : undefined,
+            trabajo: typeof o.trabajo === 'string' ? o.trabajo : null,
         })
         writeFileSync(o.salida, `${JSON.stringify(meta, null, 2)}\n`)
         return 0

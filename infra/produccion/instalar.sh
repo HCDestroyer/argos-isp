@@ -469,6 +469,8 @@ BACKUP_RETENCION_DIAS=14
 # Cifrado con age (claves públicas) y copia remota con rclone: opcionales
 BACKUP_AGE_RECIPIENTS=
 BACKUP_RCLONE_DESTINO=
+# Agente del servicio backup: la API le pide los respaldos del panel con este token (no lo compartas)
+BACKUP_AGENTE_TOKEN=$(aleatorio 48)
 
 # WireGuard de los routers (infra/wireguard/README.md): 1 = los MikroTik se conectan por el túnel
 # con el script de conexión del panel. Red del túnel (el servidor es la .1), puerto UDP público y

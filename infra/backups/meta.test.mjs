@@ -111,3 +111,19 @@ test('CLI: escribir y comprobar de punta a punta, sin la clave en el archivo', (
     })
     assert.equal(mala.status, 11)
 })
+
+test('origen y trabajo (fase E): manual con su trabajo; por defecto programado; verificado', () => {
+    const manual = construirMeta({
+        base: 'argosisp',
+        version: '1.38.0',
+        conteos: CONTEOS,
+        origen: 'manual',
+        trabajo: 'm-3',
+    })
+    assert.equal(manual.origen, 'manual')
+    assert.equal(manual.trabajo, 'm-3')
+    assert.equal(manual.verificado, true)
+    const defecto = construirMeta({ base: 'argosisp', version: '1.38.0', conteos: CONTEOS, origen: 'otro' })
+    assert.equal(defecto.origen, 'programado')
+    assert.equal(defecto.trabajo, null)
+})
