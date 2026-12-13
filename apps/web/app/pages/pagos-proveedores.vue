@@ -3,7 +3,7 @@ import type { SelectItem, TableColumn } from '@nuxt/ui'
 
 /**
  * Pagos a proveedores (A3, fase 5): de qué caja, banco o cuenta salieron, a qué compras se aplicaron y
- * su estado. Anular (`compras.pagar`) registra el reverso y devuelve el saldo a sus compras. Un pago se
+ * su estado. Anular (`compras.anular_pago`) registra el reverso y devuelve el saldo a sus compras. Un pago se
  * registra desde la ficha del proveedor, que muestra lo pendiente.
  */
 definePageMeta({ permiso: 'compras.ver' })
@@ -133,7 +133,7 @@ onMounted(() => void lista.recargar())
                             </template>
                             <template #acciones-cell="{ row }">
                                 <UButton
-                                    v-if="puede('compras.pagar') && row.original.estado === 'registrado'"
+                                    v-if="puede('compras.anular_pago') && row.original.estado === 'registrado'"
                                     icon="i-lucide-ban"
                                     color="error"
                                     variant="ghost"

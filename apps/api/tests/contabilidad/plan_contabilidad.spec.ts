@@ -5,27 +5,31 @@ import RegistrarPago from '#billing/actions/registrar_pago'
 import AbrirCaja from '#ledger/actions/abrir_caja'
 import CerrarCaja from '#ledger/actions/cerrar_caja'
 import DepositarCaja from '#ledger/actions/depositar_caja'
-import RegistrarAsiento from '#ledger/actions/registrar_asiento'
+import AnularDeposito from '#ledger/actions/anular_deposito'
+import ImportarFacturaPendiente from '#billing/actions/importar_factura_pendiente'
 import RevertirAsiento from '#ledger/actions/revertir_asiento'
 import { resumenFondosEnTransito } from '#ledger/transitos'
 import { esperadoDelTurno } from '#ledger/resumen_turno'
 import { saldoClientePorEmpresa } from '#ledger/consultas'
-import { CUENTAS_GT } from '#fiscal/l10n/gt/cuentas'
+import { dec } from '#ledger/dinero'
+import { unicoBd } from '#tests/billing/ayudas_billing'
 import { carteraVencida } from '#billing/reportes/reportes'
 import {
     codigoCaja,
     errorDe,
     pendientes,
     saldoCuenta,
+    servicioEn,
     servicioFacturado,
 } from '#tests/contabilidad/ayudas_contabilidad'
 import { EscenarioGenerativo } from '#tests/contabilidad/escenario_generativo'
-import type { Violacion } from '#tests/contabilidad/verificar_libro'
+import { afirmarLibro, type Violacion } from '#tests/contabilidad/verificar_libro'
 import { prepararEmpresasGt, type EmpresasGt } from '#tests/ledger/ayudas_bancos'
 
 /**
  * Auditor contable · AU1 del plan de contabilidad (`.claude/integration/contratos/plan-contabilidad.md`,
- * §4 y §7). Fija con pruebas el comportamiento de HOY de E1, E3, E5 y E8 antes de corregirlo.
+ * §4 y §7). Fijó con pruebas el comportamiento de E1, E3, E5 y E8 antes de corregirlo; AU2 quitó
+ * los `.fails` cuando B1 (E1), B5 (E3) y B6 (E5) los corrigieron.
  *
  * Convención (igual que los hallazgos de las fases):
  *  - «hoy (Ex): …» describe el defecto tal como existe; pasa mientras el defecto exista y se
@@ -139,94 +143,56 @@ async function depositoMalDigitado(e: EmpresasGt) {
     }
 }
 
-/** La salida que hoy ofrece el sistema: un asiento de ajuste que devuelve el dinero a la caja. */
-async function corregirConAjuste(e: EmpresasGt, caja: string, monto: string) {
-    await new RegistrarAsiento().execute(
-        {
-            empresa_id: e.B,
-            fecha: new Date().toISOString().slice(0, 10),
-            descripcion: 'auditoría E3: corrección del depósito mal digitado',
-            origen_tipo: 'ajuste',
-            movimientos: [
-                { cuenta: caja, debe: monto },
-                { cuenta: CUENTAS_GT.FONDOS_EN_TRANSITO, haber: monto },
-            ],
-        },
-        e.ctx,
-    )
-}
+test.group(
+    'Auditor contable · AU1 · AU2 · E3 · un depósito mal digitado se anula (corregido por B5)',
+    (group) => {
+        group.each.teardown(() => soloEmpresaPrincipal())
 
-test.group('Auditor contable · AU1 · E3 · un depósito de caja no se puede anular', (group) => {
-    group.each.teardown(() => soloEmpresaPrincipal())
+        test('AU2 (E3): el reverso directo del asiento del depósito se rechaza y remite a anular el depósito', async ({
+            assert,
+        }) => {
+            const e = await prepararEmpresasGt()
+            const { asientoId } = await depositoMalDigitado(e)
+            const error = await errorDe(
+                new RevertirAsiento().execute({ asiento_id: asientoId, motivo: 'auditoría E3' }, e.ctx),
+            )
+            assert.equal(error.codigo, 'reverso_por_documento')
+            assert.include(error.detalle, 'POST /depositos/:id/anular')
+        })
 
-    test('hoy (E3): el reverso directo del asiento del depósito se rechaza y remite a un asiento de ajuste', async ({
-        assert,
-    }) => {
-        const e = await prepararEmpresasGt()
-        const { asientoId } = await depositoMalDigitado(e)
-        const error = await errorDe(
-            new RevertirAsiento().execute({ asiento_id: asientoId, motivo: 'auditoría E3' }, e.ctx),
-        )
-        assert.equal(error.codigo, 'reverso_por_documento')
-        assert.include(error.detalle, 'asiento de ajuste')
-    })
+        test('esperado (E3): un depósito mal digitado, una vez anulado, vuelve a sumar en el efectivo del turno', async ({
+            assert,
+        }) => {
+            const e = await prepararEmpresasGt()
+            const { caja, deposito, turnoId } = await depositoMalDigitado(e)
+            await new AnularDeposito().execute({ deposito_id: deposito.id, motivo: 'auditoría E3' }, e.ctx)
+            // 100 fondo + 150 cobro, sin el depósito anulado
+            const esperado = await esperadoDelTurno(db.connection(), turnoId)
+            assert.equal(esperado.toFixed(2), '250.00')
+            assert.equal(await saldoCuenta(e.B, caja), '150.00')
+            await afirmarLibro(assert, [e.B, e.C])
+        })
 
-    test('hoy (E3): corregido con un ajuste, la fila del depósito sigue viva: en tránsito, restando del esperado y descuadrando 1.1.11', async ({
-        assert,
-    }) => {
-        const e = await prepararEmpresasGt()
-        const { caja, deposito, turnoId } = await depositoMalDigitado(e)
-        await corregirConAjuste(e, caja, '100.00')
-        // el libro quedó corregido: la caja recuperó los Q100 y 1.1.11 volvió a 0
-        assert.equal(await saldoCuenta(e.B, caja), '150.00')
-        assert.equal(Number(await saldoCuenta(e.B, CUENTAS_GT.FONDOS_EN_TRANSITO)), 0)
-        // pero la fila del documento no se enteró
-        const fila = await db.from('ledger.depositos').where('id', deposito.id).firstOrFail()
-        assert.equal(fila.monto, '100.00')
-        // sigue restando en el esperado del turno: 100 fondo + 150 cobro − 100 depósito
-        const esperado = await esperadoDelTurno(db.connection(), turnoId)
-        assert.equal(esperado.toFixed(2), '150.00')
-        // y sigue «en tránsito»: el check de fondos en tránsito ve 100 pendientes contra 0 en el libro
-        const [resumen] = await resumenFondosEnTransito([e.B])
-        assert.deepEqual(
-            { saldo_libro: resumen!.saldo_libro, pendiente: resumen!.pendiente, cuadra: resumen!.cuadra },
-            { saldo_libro: '0.00', pendiente: '100.00', cuadra: false },
-        )
-    })
-
-    test('esperado (E3): un depósito mal digitado, una vez corregido, vuelve a sumar en el efectivo del turno', async ({
-        assert,
-    }) => {
-        const e = await prepararEmpresasGt()
-        const { caja, turnoId } = await depositoMalDigitado(e)
-        // B5 trae `anular_deposito`; cuando exista, esta corrección pasa a ser esa acción (AU2)
-        await corregirConAjuste(e, caja, '100.00')
-        // 100 fondo + 150 cobro, sin el depósito corregido
-        const esperado = await esperadoDelTurno(db.connection(), turnoId)
-        assert.equal(esperado.toFixed(2), '250.00')
-    }).fails('E3 abierto hasta B5: el depósito corregido sigue restando en el esperado del turno')
-
-    test('esperado (E3): un depósito mal digitado, una vez corregido, deja de estar en tránsito y 1.1.11 cuadra', async ({
-        assert,
-    }) => {
-        const e = await prepararEmpresasGt()
-        const { caja } = await depositoMalDigitado(e)
-        await corregirConAjuste(e, caja, '100.00')
-        const [resumen] = await resumenFondosEnTransito([e.B])
-        assert.deepEqual(
-            { pendiente: resumen!.pendiente, cuadra: resumen!.cuadra },
-            { pendiente: '0.00', cuadra: true },
-        )
-    }).fails(
-        'E3 abierto hasta B5: la fila del depósito queda «en tránsito» y el check de fondos en tránsito no cuadra',
-    )
-})
+        test('esperado (E3): un depósito mal digitado, una vez anulado, deja de estar en tránsito y 1.1.11 cuadra', async ({
+            assert,
+        }) => {
+            const e = await prepararEmpresasGt()
+            const { deposito } = await depositoMalDigitado(e)
+            await new AnularDeposito().execute({ deposito_id: deposito.id, motivo: 'auditoría E3' }, e.ctx)
+            const [resumen] = await resumenFondosEnTransito([e.B])
+            assert.deepEqual(
+                { saldo_libro: resumen!.saldo_libro, pendiente: resumen!.pendiente, cuadra: resumen!.cuadra },
+                { saldo_libro: '0.00', pendiente: '0.00', cuadra: true },
+            )
+            await afirmarLibro(assert, [e.B, e.C])
+        })
+    },
+)
 
 /**
- * Lo que el cliente debía al corte: facturas con periodo hasta el corte, sin ningún pago anterior a
- * él (el cobro de la prueba es de hoy). Se calcula con las facturas y no con el libro porque el
- * generador de las pruebas emite las facturas atrasadas con el asiento de hoy; B6 leerá el auxiliar,
- * y su prueba debe emitir con fecha propia (AU2).
+ * Lo que el cliente debía al corte: facturas emitidas hasta el corte, sin ningún pago anterior a él
+ * (el cobro de la prueba es de hoy). Las facturas se importan con su fecha de emisión (su asiento
+ * lleva esa fecha), como la cartera de un cierre anterior.
  */
 async function debidoAlCorte(clienteId: number, corte: string): Promise<string> {
     const fila = await db
@@ -238,11 +204,28 @@ async function debidoAlCorte(clienteId: number, corte: string): Promise<string> 
     return Number(fila.total).toFixed(2)
 }
 
-/** Servicio con tres facturas de 2026 (ago–oct), todas cobradas HOY. El corte pedido es anterior al cobro. */
+/** Servicio de B con tres facturas de 2026 (ago–oct) emitidas en su fecha, todas cobradas HOY. */
 async function carteraPagadaDespuesDelCorte(e: EmpresasGt) {
-    const s = await servicioFacturado(e.B, '2026-10-01', { instalacion: '2026-08-01', precio: '200.00' })
+    const s = await servicioEn(e.B, { instalacion: '2026-08-01', precio: '200.00' })
+    for (const [periodo, vence] of [
+        ['2026-08-01', '2026-08-10'],
+        ['2026-09-01', '2026-09-10'],
+        ['2026-10-01', '2026-10-10'],
+    ] as const) {
+        await new ImportarFacturaPendiente().execute(
+            {
+                id_externo: await unicoBd('au1-e5'),
+                servicio_id: s.servicioId,
+                periodo,
+                emitida_en: periodo,
+                vence_en: vence,
+                total: '200.00',
+            },
+            e.ctx,
+        )
+    }
     const abiertas = await pendientes([e.B], s.clienteId)
-    const total = abiertas.reduce((a, f) => a + (Number(f.total) - Number(f.pagado)), 0)
+    const total = abiertas.reduce((a, f) => a.plus(f.total).minus(f.pagado), dec('0'))
     await new RegistrarPago().execute(
         { cliente_id: s.clienteId, metodo: 'caja', monto: total.toFixed(2), empresa_id: e.B },
         e.ctx,
@@ -253,36 +236,38 @@ async function carteraPagadaDespuesDelCorte(e: EmpresasGt) {
     return { s, total: total.toFixed(2), corte, alCorte }
 }
 
-test.group('Auditor contable · AU1 · E5 · cartera vencida a una fecha pasada', (group) => {
-    group.each.teardown(() => soloEmpresaPrincipal())
+test.group(
+    'Auditor contable · AU1 · AU2 · E5 · cartera vencida a una fecha pasada (corregida por B6)',
+    (group) => {
+        group.each.teardown(() => soloEmpresaPrincipal())
 
-    test('hoy (E5): con corte pasado usa el saldo de hoy: lo pagado después del corte desaparece de la cartera', async ({
-        assert,
-    }) => {
-        const e = await prepararEmpresasGt()
-        const { s, total, corte, alCorte } = await carteraPagadaDespuesDelCorte(e)
-        assert.isAbove(Number(total), 0, 'el cliente debía algo al corte')
-        // al corte el cliente debía `total` (ningún pago era anterior)
-        assert.equal(await debidoAlCorte(s.clienteId, corte), total)
-        // el reporte a esa fecha dice 0, igual que el reporte de hoy
-        const reporte = await alCorte()
-        assert.equal(reporte.totales.total, '0.00')
-        const hoy = await carteraVencida({ cliente_id: s.clienteId }, undefined, {
-            empresas: [e.B],
-            consolidado: false,
+        test('AU2 (E5): la cartera de hoy ya no tiene lo pagado; la del corte sale del auxiliar CxC', async ({
+            assert,
+        }) => {
+            const e = await prepararEmpresasGt()
+            const { s, alCorte } = await carteraPagadaDespuesDelCorte(e)
+            const hoy = await carteraVencida({ cliente_id: s.clienteId }, undefined, {
+                empresas: [e.B],
+                consolidado: false,
+            })
+            assert.equal(hoy.totales.total, '0.00')
+            const reporte = await alCorte()
+            assert.equal(reporte.filtros.fuente, 'libro')
+            await afirmarLibro(assert, [e.B, e.C])
         })
-        assert.equal(hoy.totales.total, reporte.totales.total)
-    })
 
-    test('esperado (E5): la cartera al corte es lo que se debía a esa fecha (aunque se haya pagado después)', async ({
-        assert,
-    }) => {
-        const e = await prepararEmpresasGt()
-        const { s, corte, alCorte } = await carteraPagadaDespuesDelCorte(e)
-        const reporte = await alCorte()
-        assert.equal(reporte.totales.total, await debidoAlCorte(s.clienteId, corte))
-    }).fails('E5 abierto hasta B6: el reporte usa total − pagado de hoy con la antigüedad del corte')
-})
+        test('esperado (E5): la cartera al corte es lo que se debía a esa fecha (aunque se haya pagado después)', async ({
+            assert,
+        }) => {
+            const e = await prepararEmpresasGt()
+            const { s, total, corte, alCorte } = await carteraPagadaDespuesDelCorte(e)
+            assert.equal(await debidoAlCorte(s.clienteId, corte), total)
+            const reporte = await alCorte()
+            assert.equal(reporte.totales.total, total)
+            assert.equal(reporte.totales.sin_factura, '0.00')
+        })
+    },
+)
 
 /**
  * E8: el saldo del cliente sale del libro (`saldoCliente`) y de las facturas (`total − pagado`).

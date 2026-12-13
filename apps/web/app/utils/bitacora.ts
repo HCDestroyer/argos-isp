@@ -173,6 +173,14 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'cajas.recibir_entrega': 'Efectivo recibido de una caja («Recibí»)',
     'cajas.rechazar_entrega': 'Entrega de efectivo rechazada («No lo recibí»)',
     'cajas.configurar': 'Ajustes de cajas y custodia cambiados',
+    // B5 del plan de contabilidad (A3): anular un depósito y devolver saldo a favor
+    'cajas.anular_deposito': 'Depósito de efectivo anulado',
+    'pagos.devolver_saldo': 'Saldo a favor devuelto al cliente',
+    'pagos.anular_devolucion': 'Devolución de saldo a favor anulada',
+    // B7 del plan de contabilidad (A3): subcuentas de gasto e ingreso
+    'libro.crear_cuenta': 'Subcuenta contable creada',
+    'libro.desactivar_cuenta': 'Subcuenta contable desactivada',
+    'libro.reactivar_cuenta': 'Subcuenta contable reactivada',
     // B9 del plan de contabilidad (A3): caja chica con fondo fijo
     'caja_chica.registrar_gasto': 'Gasto de caja chica registrado',
     'caja_chica.reponer': 'Caja chica repuesta',

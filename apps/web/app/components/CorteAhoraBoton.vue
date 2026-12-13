@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * «Correr corte ahora» (`POST /facturas/corte`, `facturas.generar`): vence lo pendiente y evalúa el
+ * «Correr corte ahora» (`POST /facturas/corte`, `servicios.corte`): vence lo pendiente y evalúa el
  * estado de los servicios cuya hora de corte ya pasó hoy, sin esperar al cron. Con `servicioId`,
  * solo ese servicio. El resultado (evaluados, cambiados, errores) va en un aviso.
  */

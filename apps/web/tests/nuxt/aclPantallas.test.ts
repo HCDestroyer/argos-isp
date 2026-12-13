@@ -181,7 +181,7 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'LineaRegistrarModal.vue': { permisos: ['bancos.conciliar'], desde: ['pages/bancos/extractos/[id].vue'] },
     'LiquidacionRegistrarModal.vue': { permisos: ['cobros.liquidar'], desde: ['pages/cobros/por-liquidar.vue'] },
     'ProveedorCobroModal.vue': { permisos: ['cobros.configurar'], desde: ['pages/configuracion/proveedores-cobro.vue'] },
-    'ReglaConciliacionModal.vue': { permisos: ['bancos.conciliar'], desde: ['pages/bancos/reglas.vue'] },
+    'ReglaConciliacionModal.vue': { permisos: ['bancos.crear_regla', 'bancos.editar_regla'], desde: ['pages/bancos/reglas.vue'] },
     'TrasladoModal.vue': { permisos: ['bancos.trasladar'], desde: ['pages/bancos/transito.vue'] },
     'ClientePuntos.vue': { permisos: ['lealtad.ver'], desde: ['pages/clientes/[id]/index.vue'] },
     'ClientePagos.vue': { permisos: ['pagos.ver'], desde: ['pages/clientes/[id]/index.vue'] },
@@ -296,7 +296,7 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'ProveedorModal.vue': { permisos: ['proveedores.editar'], desde: ['pages/proveedores/index.vue', 'pages/proveedores/[id].vue'] },
     'PagoProveedorModal.vue': { permisos: ['compras.pagar'], desde: ['pages/proveedores/[id].vue'] },
     'ConstanciaCompraModal.vue': { permisos: ['compras.registrar'], desde: ['pages/compras/[id].vue'] },
-    'DiferirLineaModal.vue': { permisos: ['libro.registrar_asiento'], desde: ['pages/compras/[id].vue'] },
+    'DiferirLineaModal.vue': { permisos: ['libro.registrar_diferimiento'], desde: ['pages/compras/[id].vue'] },
     'ActivoAltaModal.vue': { permisos: ['activos.registrar'], desde: ['pages/activos/index.vue'] },
     'BajaActivoModal.vue': { permisos: ['activos.dar_de_baja'], desde: ['pages/activos/[id].vue'] },
     // Tarea 8 y 9 (pantallas pendientes): plantillas, usuarios, roles y tokens de API. La página
@@ -331,7 +331,7 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'ServicioPlanesTemporales.vue': { permisos: ['servicios.ver'], desde: ['pages/servicios/[id]/index.vue'] },
     // Código de corte (`contratos/corte-identificacion.md`): lee con el `servicios.ver` de la ficha.
     'ServicioCodigoCorte.vue': { permisos: ['servicios.ver'], desde: ['pages/servicios/[id]/index.vue'] },
-    'CorteAhoraBoton.vue': { permisos: ['facturas.generar'], desde: ['pages/facturas/index.vue'] },
+    'CorteAhoraBoton.vue': { permisos: ['servicios.corte'], desde: ['pages/facturas/index.vue'] },
     'CertificarLoteModal.vue': { permisos: ['fel.certificar'], desde: ['pages/dte/index.vue'] },
     'PremioLealtadModal.vue': { permisos: ['lealtad.configurar'], desde: ['pages/lealtad/premios.vue'] },
     'BodegaFormulario.vue': { permisos: ['bodegas.crear', 'bodegas.editar'], desde: ['pages/inventario/bodegas.vue'] },

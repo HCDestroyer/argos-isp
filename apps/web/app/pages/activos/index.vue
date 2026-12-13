@@ -3,7 +3,7 @@ import type { SelectItem, TableColumn } from '@nuxt/ui'
 
 /**
  * Activos fijos (A3, fase 5): costo, depreciación acumulada y valor en libros por clase, vigentes o dados
- * de baja. «Alta de activo» y «Depreciar pendiente» (`activos.registrar`): la depreciación la hace el cron
+ * de baja. «Alta de activo» (`activos.registrar`) y «Depreciar pendiente» (`activos.depreciar`): la depreciación la hace el cron
  * cada día hasta el mes anterior; el botón hace lo mismo a mano (repetir no duplica).
  */
 definePageMeta({ permiso: 'activos.ver' })
@@ -127,7 +127,7 @@ onMounted(() => void lista.recargar())
                         <span class="text-xs text-muted">Cada mes desde el siguiente al alta, hasta el valor residual. Un activo comprado nace con su compra.</span>
                     </span>
                     <UButton
-                        v-if="puede('activos.registrar')"
+                        v-if="puede('activos.depreciar')"
                         label="Depreciar pendiente"
                         :aria-label="'Depreciar pendiente'"
                         :ui="{ label: 'hidden sm:inline' }"

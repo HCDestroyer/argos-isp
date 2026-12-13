@@ -91,6 +91,9 @@ export const ORIGENES_ASIENTO = [
     // plan de contabilidad B3 (§5.8): diferencia aceptada al conciliar el banco;
     // origen_id = `billing.diferencias_conciliacion.id`
     'diferencia_conciliacion',
+    // B5: devolución del saldo a favor de un cliente (Anticipos / Banco);
+    // origen_id = `billing.devoluciones_saldo.id`
+    'devolucion_saldo',
 ] as const
 
 /**

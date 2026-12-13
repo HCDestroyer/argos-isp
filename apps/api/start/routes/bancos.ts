@@ -47,7 +47,7 @@ import {
 } from '#ledger/esquemas_bancos'
 import { existeCaja } from '#ledger/cajas'
 import { autorizarLecturaDeCaja } from '#ledger/lectura_caja'
-import { listarDepositos, listarTraslados, resumenFondosEnTransito } from '#ledger/transitos'
+import { listarDepositos, listarTraslados, resumenFondosEnTransito, verDeposito } from '#ledger/transitos'
 import {
     empresaDe,
     lineasDeExtracto,
@@ -65,6 +65,7 @@ import RegistrarDesdeExtracto from '#ledger/actions/registrar_desde_extracto'
 import CrearReglaConciliacion from '#ledger/actions/crear_regla_conciliacion'
 import EditarReglaConciliacion from '#ledger/actions/editar_regla_conciliacion'
 import AplicarReglasConciliacion from '#ledger/actions/aplicar_reglas_conciliacion'
+import AnularDeposito from '#ledger/actions/anular_deposito'
 import DepositarCaja from '#ledger/actions/depositar_caja'
 import { listarCastigos, listarProvisiones } from '#ledger/cartera'
 import ProvisionarCartera from '#ledger/actions/provisionar_cartera'
@@ -277,6 +278,29 @@ const transitos: Ruta[] = [
     }),
     definirRuta({
         metodo: 'post',
+        ruta: '/depositos/:id/anular',
+        operacion: 'depositosAnular',
+        resumen:
+            'Anular un depósito que el banco aún no muestra (el efectivo vuelve a la custodia o al turno)',
+        etiqueta: 'cajas',
+        permiso: 'cajas.anular_deposito',
+        cuerpo: v.anularDepositoValidator,
+        idempotente: true,
+        descripcion:
+            'B5 (corrige E3): revierte 1.1.11 / 1.1.15 (o / Caja del turno) con fecha de hoy y deja el depósito anulado (anulado = true): deja de estar en camino, vuelve a la custodia de quien lo hizo (o al esperado de su turno abierto) y su boleta queda libre. 409 deposito_anulado; 409 deposito_acreditado si ya se concilió (anula antes la conciliación); 409 deposito_en_aprobacion si una diferencia por aprobar lo usa; 409 turno_cerrado si salió de un turno ya cerrado (asiento de ajuste). Emite caja.deposito_anulado.',
+        respuesta: { status: 200, descripcion: 'Depósito anulado', esquema: Deposito },
+        handler: async (ctx, { cuerpo, params }) => {
+            const id = Number(params.id)
+            const deposito = await verDeposito(id)
+            exigirAcceso(ctx, { caja: [deposito.caja_id], empresa_id: deposito.empresa_id })
+            return new AnularDeposito().execute(
+                { deposito_id: id, motivo: cuerpo.motivo },
+                ctx.contextoAccion(),
+            )
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
         ruta: '/bancos/trasladar',
         operacion: 'bancosTrasladar',
         resumen: 'Trasladar fondos entre cuentas propias de la empresa (1.1.11 / Banco A)',
@@ -447,7 +471,7 @@ const conciliacion: Ruta[] = [
         descripcion:
             'Solo inserción. Lo que la conciliación creó se revierte: la llegada de un depósito o traslado (vuelve a fondos en tránsito, fila en transitos_reatribuciones) y el asiento de su diferencia (libera el tope del día). Lo que ya estaba en el libro queda disponible para conciliar. 409 conciliacion_anulada.',
         etiqueta: 'bancos',
-        permiso: 'bancos.conciliar',
+        permiso: 'bancos.anular_conciliacion',
         cuerpo: v.anularConciliacionValidator,
         idempotente: true,
         respuesta: { status: 200, descripcion: 'Conciliación anulada', esquema: Conciliacion },
@@ -509,7 +533,7 @@ const conciliacion: Ruta[] = [
         operacion: 'bancosCrearRegla',
         resumen: 'Crear regla de conciliación',
         etiqueta: 'bancos',
-        permiso: 'bancos.conciliar',
+        permiso: 'bancos.crear_regla',
         cuerpo: v.crearReglaConciliacionValidator,
         idempotente: true,
         respuesta: { status: 201, descripcion: 'Regla', esquema: ReglaConciliacion },
@@ -521,7 +545,7 @@ const conciliacion: Ruta[] = [
         operacion: 'bancosEditarRegla',
         resumen: 'Editar regla de conciliación (con version)',
         etiqueta: 'bancos',
-        permiso: 'bancos.conciliar',
+        permiso: 'bancos.editar_regla',
         cuerpo: v.editarReglaConciliacionValidator,
         idempotente: true,
         respuesta: { status: 200, descripcion: 'Regla', esquema: ReglaConciliacion },

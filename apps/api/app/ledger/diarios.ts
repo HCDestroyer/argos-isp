@@ -153,6 +153,8 @@ const DIARIO_POR_ORIGEN: Record<string, string> = {
     inventario: 'VAR',
     // B3: diferencia al conciliar (toca el banco: cae en su BAN-n)
     diferencia_conciliacion: 'VAR',
+    // B5: devolución de saldo a favor (toca el banco: cae en su BAN-n)
+    devolucion_saldo: 'COB',
 }
 
 export interface DiarioAsiento {

@@ -175,6 +175,7 @@ Reglas que salen de los errores reales de los días 1 y 2. Son tan obligatorias 
 | `pago.reasignado` | billing | reasignacion_id, pago_id, empresa_id, cliente_id (pagador = dueño de las facturas), factura_origen_id, destino (`saldo_a_favor` \| `factura`), factura_destino_id (o null), facturas[], monto, motivo, origen (`manual` \| `anulacion_factura`), anulacion_factura_id (o null), servicios[]. El pago sigue `registrado`; uno por movimiento |
 | `pago.disputa_abierta` | billing | pago_id, empresa_id, cobro_id, cliente_id (pagador), monto, proveedor, motivo (contracargo de la pasarela; una vez por pago) |
 | `pago.diferencia_cerrada` | billing | pago_id, empresa_id, cliente_id (pagador), facturas[], monto (saldo pequeño cerrado como gasto 5.3.05) |
+| `pago.saldo_devuelto` / `pago.devolucion_anulada` | billing | devolucion_id, empresa_id, cliente_id, monto; devuelto: metodo (`transferencia` \| `cheque`), cuenta_bancaria_id, pagos[]; anulada: motivo |
 | `bonificacion.registrada` | billing | bonificacion_id, empresa_id, cliente_id, servicio_id, periodo, origen, bruto |
 | `nota_credito.emitida` | billing | nota_credito_id, empresa_id, factura_id, servicio_id (o null), cliente_id, monto, motivo; suscripcion_id (o null; en facturas de suscripción servicio_id va null) |
 | `nota_credito.anulada` | billing | nota_credito_id, empresa_id, factura_id, cliente_id, monto, motivo; suscripcion_id (o null; en facturas de suscripción servicio_id va null) |
@@ -219,6 +220,7 @@ Reglas que salen de los errores reales de los días 1 y 2. Son tan obligatorias 
 | `factura.sustituida` | billing | factura_id, nueva_factura_id, empresa_id, servicio_id, cliente_id, motivo |
 | `cobros.liquidados` | ledger | liquidacion_id, empresa_id, proveedor, bruto, comision, neto, pagos[] |
 | `caja.depositada` | ledger | deposito_id, empresa_id, caja_id (null si salió de la custodia), cuenta_bancaria_id, cuenta_id, monto; origen (`turno` \| `custodia`), custodio_id (o null) |
+| `caja.deposito_anulado` | ledger (cajas) | deposito_id, empresa_id, caja_id (o null), origen (`turno` \| `custodia`), custodio_id (o null), cuenta_bancaria_id (o null), cuenta_id, monto, motivo. El efectivo vuelve a la custodia o al turno |
 | `caja.entregada` / `caja.entrega_recibida` / `caja.entrega_rechazada` | ledger (cajas y custodia) | entrega_id, empresa_id, caja_id, entregado_por, monto; entregada: turno_id, recibe_id, autoentrega; recibida: recibido_por, contado, diferencia (a cargo de quien entregó), custodia, sobre_tope; rechazada: turno_id, recibe_id, motivo |
 | `cajas.ajustes_cambiados` | ledger (cajas) | empresa_id, campos[] (`fondo_cobros`, `custodia_plazo_dias`, `custodia_tope`, `autoentrega`; solo nombres) |
 | `banco.extracto_importado` / `banco.conciliado` | ledger | extracto_id o conciliacion_id, empresa_id, cuenta_bancaria_id, cuenta_id, lineas, monto; conciliado: linea_id |

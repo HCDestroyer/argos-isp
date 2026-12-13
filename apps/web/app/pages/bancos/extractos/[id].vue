@@ -218,16 +218,16 @@ function llegadaDe(l: LineaExtracto): MovimientoConciliado | null {
 }
 
 function accionesLinea(l: LineaExtracto): DropdownMenuItem[][] {
-    if (!puede('bancos.conciliar')) {
-        return []
-    }
     if (!l.conciliada) {
+        if (!puede('bancos.conciliar')) {
+            return []
+        }
         return [[{ label: new Decimal(l.monto).isNegative() ? 'Registrar gasto bancario' : 'Registrar pago recibido', icon: 'i-lucide-file-plus', onSelect: () => registrarLinea(l) }]]
     }
     const llegada = llegadaDe(l)
     return [
         ...(llegada && puede('bancos.reatribuir_llegada') ? [[{ label: 'Reatribuir la llegada', icon: 'i-lucide-arrow-left-right', onSelect: () => { aReatribuir.value = { linea: l, llegada } } }]] : []),
-        [{ label: 'Deshacer conciliación', icon: 'i-lucide-unlink', color: 'error' as const, onSelect: () => { aAnular.value = l } }],
+        ...(puede('bancos.anular_conciliacion') ? [[{ label: 'Deshacer conciliación', icon: 'i-lucide-unlink', color: 'error' as const, onSelect: () => { aAnular.value = l } }]] : []),
     ]
 }
 

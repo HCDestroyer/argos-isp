@@ -1,4 +1,5 @@
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { sqlDevueltoDe } from '#billing/devoluciones_saldo'
 import type { Transaccion } from '#shared/domain_action'
 import { Conflicto, ValidacionFallida } from '#shared/errores'
 import { aTexto, dec, type Dec } from '#ledger/dinero'
@@ -322,9 +323,14 @@ export async function aplicarAnticipos(
         .where('p.empresa_id', empresaId)
         .where('p.estado', 'registrado')
         .groupBy('p.id', 'p.monto')
-        .havingRaw('p.monto > coalesce(sum(a.monto), 0)')
+        .havingRaw(`p.monto > coalesce(sum(a.monto), 0) + ${sqlDevueltoDe('pago_id', 'p.id')}`)
         .orderBy('p.id', 'asc')
-        .select('p.id', t.trx.raw('(p.monto - coalesce(sum(a.monto), 0))::text as restante'))) as Array<{
+        .select(
+            'p.id',
+            t.trx.raw(
+                `(p.monto - coalesce(sum(a.monto), 0) - ${sqlDevueltoDe('pago_id', 'p.id')})::text as restante`,
+            ),
+        )) as Array<{
         id: number
         restante: string
     }>
@@ -365,9 +371,14 @@ export async function aplicarAnticipos(
         .where('s.monto', '<', 0)
         .whereNull('s.anulado_en')
         .groupBy('s.id', 's.monto')
-        .havingRaw('-s.monto > coalesce(sum(a.monto), 0)')
+        .havingRaw(`-s.monto > coalesce(sum(a.monto), 0) + ${sqlDevueltoDe('saldo_inicial_id', 's.id')}`)
         .orderBy('s.id', 'asc')
-        .select('s.id', t.trx.raw('(-s.monto - coalesce(sum(a.monto), 0))::text as restante'))) as Array<{
+        .select(
+            's.id',
+            t.trx.raw(
+                `(-s.monto - coalesce(sum(a.monto), 0) - ${sqlDevueltoDe('saldo_inicial_id', 's.id')})::text as restante`,
+            ),
+        )) as Array<{
         id: number
         restante: string
     }>
@@ -411,9 +422,14 @@ export async function aplicarAnticipos(
         .where('n.a_favor', '>', 0)
         .whereNotExists((q) => q.from('billing.notas_credito_anulaciones as x').whereRaw('x.nota_id = n.id'))
         .groupBy('n.id', 'n.a_favor')
-        .havingRaw('n.a_favor > coalesce(sum(a.monto), 0)')
+        .havingRaw(`n.a_favor > coalesce(sum(a.monto), 0) + ${sqlDevueltoDe('nota_credito_id', 'n.id')}`)
         .orderBy('n.id', 'asc')
-        .select('n.id', t.trx.raw('(n.a_favor - coalesce(sum(a.monto), 0))::text as restante'))) as Array<{
+        .select(
+            'n.id',
+            t.trx.raw(
+                `(n.a_favor - coalesce(sum(a.monto), 0) - ${sqlDevueltoDe('nota_credito_id', 'n.id')})::text as restante`,
+            ),
+        )) as Array<{
         id: number
         restante: string
     }>

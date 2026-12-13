@@ -138,10 +138,17 @@ export const Deposito = definirEsquema(
             boleta: texto,
             fecha,
             estado: estadoTransito,
+            anulado: {
+                ...booleano,
+                description:
+                    'B5: anulado antes de llegar al banco (el efectivo volvió a la custodia o al turno); ya no está en 1.1.11 aunque estado diga en_transito',
+            },
             acreditado_en: {
                 ...nulable(fecha),
                 description: 'Fecha de la línea del extracto que lo concilió',
             },
+            anulado_en: { ...nulable(instante), description: 'B5: cuándo se anuló (null si vigente)' },
+            motivo_anulacion: { ...nulable(texto), description: 'B5: por qué se anuló' },
             con_archivo: {
                 ...booleano,
                 description: 'Tiene la foto o el PDF de la boleta (GET /depositos/:id/archivo)',
@@ -164,6 +171,9 @@ export const Deposito = definirEsquema(
             'archivo_tipo',
             'archivo_tamano',
             'archivo_nombre',
+            'anulado',
+            'anulado_en',
+            'motivo_anulacion',
         ],
     ),
 )

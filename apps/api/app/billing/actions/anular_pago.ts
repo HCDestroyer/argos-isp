@@ -1,4 +1,5 @@
 import { extrasIrisPago } from '#billing/iris_eventos'
+import { exigirSinDevolucion } from '#billing/devoluciones_saldo'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { usuarioDelActor } from '#shared/contexto'
 import { Conflicto, NoEncontrado, ReglaNegocio } from '#shared/errores'
@@ -92,6 +93,8 @@ export default class AnularPago extends DomainAction<EntradaAnularPago, Resultad
         if (pago.estado === 'anulado') {
             throw new ReglaNegocio(`El pago ${pago.id} ya está anulado`, 'pago_anulado')
         }
+        // B5: su excedente ya se devolvió al cliente
+        await exigirSinDevolucion(t.trx, 'pago_id', Number(pago.id), `El pago ${pago.id}`)
 
         const aplicaciones = (await t.trx
             .from('billing.pagos_aplicaciones')

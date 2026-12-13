@@ -144,7 +144,8 @@ export async function saldoCustodia(
         `SELECT (SELECT coalesce(sum(r.contado), 0) FROM ledger.entregas_recepciones r
                   WHERE r.empresa_id = ? AND r.recibido_por = ? AND r.resultado = 'recibida')
               - (SELECT coalesce(sum(d.monto), 0) FROM ledger.depositos d
-                  WHERE d.empresa_id = ? AND d.custodio_id = ? AND d.origen = 'custodia')
+                  WHERE d.empresa_id = ? AND d.custodio_id = ? AND d.origen = 'custodia'
+                    AND NOT EXISTS (SELECT 1 FROM ledger.depositos_anulaciones xa WHERE xa.deposito_id = d.id))
               - (SELECT coalesce(sum(p.monto), 0) FROM ledger.reposiciones p
                   WHERE p.empresa_id = ? AND p.custodio_id = ? AND p.origen = 'custodia') AS saldo`,
         [empresaId, usuarioId, empresaId, usuarioId, empresaId, usuarioId],
@@ -343,6 +344,7 @@ export async function resumenCustodia(
         `SELECT s.custodio_id, sum(s.monto)::text AS total FROM (
              SELECT d.custodio_id, d.monto FROM ledger.depositos d
               WHERE d.empresa_id = ? AND d.origen = 'custodia'
+                AND NOT EXISTS (SELECT 1 FROM ledger.depositos_anulaciones xa WHERE xa.deposito_id = d.id)
              UNION ALL
              SELECT p.custodio_id, p.monto FROM ledger.reposiciones p
               WHERE p.empresa_id = ? AND p.origen = 'custodia') s
