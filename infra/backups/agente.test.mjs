@@ -19,7 +19,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { crearServidor, configuracion, listarRespaldos, recuperarTrabajos } from './agente.mjs'
+import { crearServidor, configuracion, horaDiaria, listarRespaldos, recuperarTrabajos } from './agente.mjs'
 
 const AQUI = dirname(fileURLToPath(import.meta.url))
 const RESPALDAR = join(AQUI, 'respaldar.sh')
@@ -233,7 +233,17 @@ test('agente: sin token 401, /vivo sin token, salud con cifrado', async () => {
         const salud = await (await pedir('/salud')).json()
         assert.equal(salud.cifrado, true)
         assert.equal(salud.en_curso, null)
+        assert.equal(salud.hora_diaria_utc, '03:13')
     })
+})
+
+test('agente: hora del diario igual que programar.sh (BACKUP_HORA, 03:13 por defecto)', () => {
+    assert.equal(horaDiaria(undefined), '03:13')
+    assert.equal(horaDiaria(''), '03:13')
+    assert.equal(horaDiaria('05:40'), '05:40')
+    assert.equal(horaDiaria('25:00'), null)
+    assert.equal(horaDiaria('3:13'), null)
+    assert.equal(configuracion({ BACKUP_HORA: '23:59' }).hora, '23:59')
 })
 
 test('agente: respaldo manual de punta a punta, idempotente, descarga por rango y borrado', async () => {

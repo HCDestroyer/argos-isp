@@ -99,7 +99,8 @@ Se mantiene la regla de que el respaldo **no lleva las claves** (§2). La descar
 - **E1** `POST /respaldos` → `respaldos.crear`: comprueba que el agente responde (si no, 503 visible y nada pedido), deja `solicitado` (índice único parcial: un manual activo a la vez, 409 `respaldo_en_curso`) y lo despacha (`POST /trabajos m-<id>`, idempotente). `respaldar.sh` toma un `flock`: manual y diario nunca corren a la vez (el diario espera; el manual espera en `solicitado` con aviso). El cron `sistema.sincronizar_respaldos` (cada minuto) registra el resultado: `respaldo.creado` / `respaldo.fallido`; un pedido no aceptado en 10 min (servicio caído) o 6 h (ocupado) falla visible.
 - **E2** `GET /respaldos`: sincroniza con el agente y lista fecha, tamaño, cifrado, verificado (`pg_restore --list` pasó), ubicación (`local`, `local_y_remoto`, `solo_local`), manual o automático, quién lo pidió y la causa si falló. Los diarios también se registran (trabajos `p-*`); lo que borró la retención pasa a `expirado`.
 - **E3** `GET /respaldos/:id/descarga`: en flujo desde el agente (con `Range`, 206) y `X-Sha256`; `GET /respaldos/:id/sha256`. Solo `.age` y con destinatarios configurados (409 `respaldo_sin_cifrar` / `respaldo_sin_destinatarios`). Cada petición en `audit.acciones` con quién, IP y navegador; `respaldo.descargado`.
-- **E4** `POST /respaldos/:id/borrar { confirmacion: <clave> }`: solo manuales (`argosisp-<marca>-manual.*`), local y remoto; `respaldo.borrado` (nombre propuesto por A6). Los automáticos: 409; la retención ya no toca los manuales.
+- **E4** `POST /respaldos/:id/borrar { confirmacion: <clave>, motivo }`: solo manuales (`argosisp-<marca>-manual.*`), local y remoto; `motivo` obligatorio (5 a 500 caracteres) queda en la auditoría y en `respaldo.borrado`. Los automáticos: 409; la retención ya no toca los manuales.
+- **Hora del diario** (13 dic, para «Respaldos e importación»): `servicio.hora_diaria` en `GET /respaldos` es `HH:MM` (24 h) en hora de Guatemala, convertida de `BACKUP_HORA` (UTC) que el agente informa en `/salud` (`hora_diaria_utc`, la misma que usa `programar.sh`); null si el servicio no respondió o la hora no es válida.
 - **§9 cubierto:** respaldo incompleto nunca cuenta (`.parcial`), dos a la vez (flock), la retención nunca borra los 3 automáticos más nuevos, la copia remota fallida deja «solo local» y se reintenta en la siguiente corrida, descarga reanudable con `.sha256`, `respaldo.fallido` avisa al chat del equipo (`alerta.respaldo.fallido`) y salud usa el registro cuando la API no ve `BACKUP_DIR`. **Pendiente:** comprobar el espacio libre antes de empezar y el ensayo semanal automático en producción.
 
 ### 5.2 Exportación portable (formato canónico)
@@ -116,7 +117,7 @@ Es el espejo del importador: el mismo `COLUMNAS` de `canonico.ts`, una tabla por
 
 Permisos nuevos (con `pnpm verificar:permisos`): `respaldos.ver`, `respaldos.crear`, `respaldos.descargar`, `respaldos.borrar`, `exportar.datos`. Rol base: solo `admin` los tiene al inicio.
 
-Eventos nuevos (catálogo): `respaldo.creado` (id, tamaño, cifrado, origen `programado` o `manual`), `respaldo.descargado` (id, usuario), `respaldo.fallido` (id, causa), `exportacion.generada` (empresa_id, entidades, filas). Nunca contenido.
+Eventos nuevos (catálogo): `respaldo.creado` (id, tamaño, cifrado, origen `programado` o `manual`), `respaldo.descargado` (id, usuario), `respaldo.fallido` (id, causa), `respaldo.borrado` (id, clave, usuario, motivo: el texto obligatorio que escribe quien borra, 5 a 500 caracteres, también en la auditoría de `respaldos.borrar`), `exportacion.generada` (empresa_id, entidades, filas). Nunca contenido.
 
 ## 7. Fases
 

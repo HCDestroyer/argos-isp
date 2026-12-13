@@ -56,8 +56,26 @@ export interface SaludAgente {
     cifrado: boolean
     remoto: boolean
     retencion_dias: number
+    /** BACKUP_HORA del servicio (HH:MM UTC); null si no es válida; ausente en agentes anteriores a 1.40 */
+    hora_diaria_utc?: string | null
     /** id del trabajo manual en curso, `otro` (respaldo diario o de consola) o null */
     en_curso: string | null
+}
+
+/**
+ * `HH:MM` UTC del respaldo diario → `HH:MM` en hora de Guatemala (UTC−6 todo el año, sin horario de verano),
+ * como lo muestra el panel. null si no viene o no es una hora válida.
+ */
+export function horaGuatemala(utc: string | null | undefined): string | null {
+    const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(utc ?? '')
+    if (!m) return null
+    const instante = new Date(Date.UTC(2026, 0, 1, Number(m[1]), Number(m[2])))
+    return new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'America/Guatemala',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+    }).format(instante)
 }
 
 /** Tiempo para que el agente conteste (el cuerpo de una descarga no tiene límite). */

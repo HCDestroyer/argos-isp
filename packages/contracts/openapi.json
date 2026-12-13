@@ -100391,7 +100391,7 @@
       "post": {
         "operationId": "respaldosBorrar",
         "summary": "Borrar un respaldo manual",
-        "description": "Solo manuales y listos (409 `respaldo_automatico` o `respaldo_no_disponible`): los automáticos los borra la retención. `confirmacion` debe ser la `clave` del respaldo (422 si no). Borra el archivo local y la copia remota; si la remota falla, queda en `aviso`. Emite `respaldo.borrado`.",
+        "description": "Solo manuales y listos (409 `respaldo_automatico` o `respaldo_no_disponible`): los automáticos los borra la retención. `confirmacion` debe ser la `clave` del respaldo (422 si no) y `motivo` (5 a 500 caracteres) queda en la auditoría y en el evento. Borra el archivo local y la copia remota; si la remota falla, queda en `aviso`. Emite `respaldo.borrado`.",
         "tags": [
           "sistema"
         ],
@@ -100436,10 +100436,17 @@
                     "type": "string",
                     "maxLength": 80,
                     "description": "La `clave` del respaldo, escrita para confirmar"
+                  },
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Por qué se borra (5 a 500 caracteres): queda en la auditoría de `respaldos.borrar` y en `respaldo.borrado`"
                   }
                 },
                 "required": [
-                  "confirmacion"
+                  "confirmacion",
+                  "motivo"
                 ],
                 "additionalProperties": false
               }
@@ -182193,6 +182200,7 @@
           "cifrado",
           "remoto",
           "retencion_dias",
+          "hora_diaria",
           "en_curso"
         ],
         "properties": {
@@ -182229,6 +182237,17 @@
             "type": [
               "integer",
               "null"
+            ]
+          },
+          "hora_diaria": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "description": "Hora del respaldo diario, `HH:MM` (24 h) en hora de Guatemala (UTC−6), convertida de BACKUP_HORA (UTC) del servicio backup. null si el servicio no respondió, no la informa o no es válida (sin respaldo automático).",
+            "examples": [
+              "21:13"
             ]
           },
           "en_curso": {

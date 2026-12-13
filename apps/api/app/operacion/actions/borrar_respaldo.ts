@@ -10,12 +10,14 @@ import type { FilaRespaldo } from '#operacion/respaldos/registro'
  * retención (409 `respaldo_automatico`).
  *
  * Confirmación: `confirmacion` debe ser la clave del respaldo (`argosisp-<marca>-manual`), como al
- * escribirla en el diálogo; si no, 422. Si el archivo ya no estaba en el servicio, igual queda borrado.
- * Emite `respaldo.borrado`.
+ * escribirla en el diálogo; si no, 422. `motivo` (5 a 500 caracteres, lo valida la ruta) queda en
+ * `audit.acciones` (entrada y anotación) y en el evento. Si el archivo ya no estaba en el servicio, igual
+ * queda borrado. Emite `respaldo.borrado`.
  */
 export interface EntradaBorrarRespaldo {
     respaldo_id: number
     confirmacion: string
+    motivo: string
 }
 
 export interface SalidaBorrarRespaldo {
@@ -82,8 +84,14 @@ export default class BorrarRespaldo extends DomainAction<EntradaBorrarRespaldo, 
             respaldo_id: Number(fila.id),
             clave: fila.clave,
             usuario_id: usuario,
+            motivo: input.motivo,
         })
-        t.anotarAuditoria({ clave: fila.clave, archivos: r.borrados.length, remoto: r.remoto })
+        t.anotarAuditoria({
+            clave: fila.clave,
+            motivo: input.motivo,
+            archivos: r.borrados.length,
+            remoto: r.remoto,
+        })
         return { id: Number(fila.id), remoto: r.remoto, archivos: r.borrados.length }
     }
 }

@@ -13822,7 +13822,7 @@ export interface paths {
         put?: never;
         /**
          * Borrar un respaldo manual
-         * @description Solo manuales y listos (409 `respaldo_automatico` o `respaldo_no_disponible`): los automáticos los borra la retención. `confirmacion` debe ser la `clave` del respaldo (422 si no). Borra el archivo local y la copia remota; si la remota falla, queda en `aviso`. Emite `respaldo.borrado`.
+         * @description Solo manuales y listos (409 `respaldo_automatico` o `respaldo_no_disponible`): los automáticos los borra la retención. `confirmacion` debe ser la `clave` del respaldo (422 si no) y `motivo` (5 a 500 caracteres) queda en la auditoría y en el evento. Borra el archivo local y la copia remota; si la remota falla, queda en `aviso`. Emite `respaldo.borrado`.
          */
         post: operations["respaldosBorrar"];
         delete?: never;
@@ -31152,6 +31152,11 @@ export interface components {
             /** @description Hay destino remoto (rclone) */
             remoto: boolean | null;
             retencion_dias: number | null;
+            /**
+             * @description Hora del respaldo diario, `HH:MM` (24 h) en hora de Guatemala (UTC−6), convertida de BACKUP_HORA (UTC) del servicio backup. null si el servicio no respondió, no la informa o no es válida (sin respaldo automático).
+             * @example 21:13
+             */
+            hora_diaria: string | null;
             /** @description Hay un respaldo corriendo ahora (manual o diario) */
             en_curso: boolean | null;
         };
@@ -87967,6 +87972,8 @@ export interface operations {
                 "application/json": {
                     /** @description La `clave` del respaldo, escrita para confirmar */
                     confirmacion: string;
+                    /** @description Por qué se borra (5 a 500 caracteres): queda en la auditoría de `respaldos.borrar` y en `respaldo.borrado` */
+                    motivo: string;
                 };
             };
         };
