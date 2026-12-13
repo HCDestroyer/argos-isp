@@ -109,6 +109,24 @@ export default class AnularCompra extends DomainAction<EntradaAnularCompra, Comp
                 'Compra con pagos',
             )
         }
+        // B8: un anticipo aplicado a la compra se deshace antes (vuelve al anticipo)
+        const anticipo = await t.trx
+            .from('ledger.anticipos_proveedores_aplicaciones as aa')
+            .where('aa.compra_id', compra.id)
+            .whereNotExists((q) =>
+                q
+                    .from('ledger.anticipos_proveedores_aplicaciones_anulaciones as x')
+                    .whereRaw('x.aplicacion_id = aa.id'),
+            )
+            .select('aa.id', 'aa.anticipo_id')
+            .first()
+        if (anticipo) {
+            throw new Conflicto(
+                `La compra ${compra.id} tiene aplicado el anticipo ${anticipo.anticipo_id} (aplicación ${anticipo.id}): deshaz la aplicación primero`,
+                'compra_con_anticipo',
+                'Compra con anticipo aplicado',
+            )
+        }
         const constancia = await t.trx
             .from('ledger.constancias_retencion')
             .where('compra_id', compra.id)

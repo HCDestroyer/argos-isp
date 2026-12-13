@@ -663,6 +663,18 @@ export const PERMISOS = {
     'pagos.devolver_saldo':
         'Devolver al cliente su saldo a favor por transferencia o cheque desde una cuenta bancaria de la empresa',
     'pagos.anular_devolucion': 'Anular una devolución de saldo a favor que el banco aún no muestra',
+    // B8 del plan de contabilidad: anticipo a proveedor (contabilidad lo recibe con compras.*)
+    'compras.registrar_anticipo':
+        'Registrar un anticipo a un proveedor (sale de caja o banco antes de su factura)',
+    'compras.aplicar_anticipo': 'Aplicar el anticipo de un proveedor a sus compras al crédito',
+    'compras.anular_anticipo': 'Anular un anticipo a proveedor sin aplicaciones, con asiento de reverso',
+    'compras.anular_aplicacion_anticipo':
+        'Deshacer la aplicación de un anticipo a una compra, con asiento de reverso',
+    // B10 del plan de contabilidad (N6): retenciones al conciliar y constancias por recibir
+    'bancos.conciliar_con_retencion':
+        'Aceptar una «pareja con retención» del extracto: registra el pago del cliente con su retención y concilia la línea',
+    'constancias.marcar_recibida':
+        'Marcar recibida la constancia de retención de un cliente que quedó «por recibir» (número y fecha)',
 } as const satisfies Record<string, string>
 
 export type Permiso = keyof typeof PERMISOS
@@ -1084,6 +1096,9 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'bancos.reatribuir_llegada',
             'bancos.configurar_diferencias',
             'bancos.aprobar_diferencia',
+            // B10: retenciones al conciliar y constancias por recibir
+            'bancos.conciliar_con_retencion',
+            'constancias.marcar_recibida',
             'cartera.provisionar',
             'cartera.castigar',
             'pagos.cerrar_diferencia',

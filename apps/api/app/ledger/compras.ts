@@ -578,12 +578,16 @@ export function sqlSaldoCompra(alias: string): string {
           END)`
 }
 
-/** Pagos a proveedores aplicados a la compra (fase 5, pieza 3: se completa con su tabla). */
+/** Pagos a proveedores y anticipos (B8) aplicados a la compra, vigentes. */
 function sqlPagadoCompra(alias: string): string {
     return `- coalesce((SELECT sum(ap.monto) FROM ledger.pagos_proveedores_aplicaciones ap
                          WHERE ap.compra_id = ${alias}.id
                            AND NOT EXISTS (SELECT 1 FROM ledger.pagos_proveedores_anulaciones xp
-                                            WHERE xp.pago_id = ap.pago_id)), 0)`
+                                            WHERE xp.pago_id = ap.pago_id)), 0)
+            - coalesce((SELECT sum(aa.monto) FROM ledger.anticipos_proveedores_aplicaciones aa
+                         WHERE aa.compra_id = ${alias}.id
+                           AND NOT EXISTS (SELECT 1 FROM ledger.anticipos_proveedores_aplicaciones_anulaciones xa
+                                            WHERE xa.aplicacion_id = aa.id)), 0)`
 }
 
 function consultaCompras(cliente: QueryClientContract) {

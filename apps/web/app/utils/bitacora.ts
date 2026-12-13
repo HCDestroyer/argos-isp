@@ -219,6 +219,11 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'compras.registrar_constancia': 'Constancia de retención emitida registrada',
     'compras.pagar': 'Pago a proveedor registrado',
     'compras.anular_pago': 'Pago a proveedor anulado',
+    // B8 del plan de contabilidad (A3): anticipo a proveedor
+    'compras.registrar_anticipo': 'Anticipo a proveedor registrado',
+    'compras.aplicar_anticipo': 'Anticipo aplicado a compras del proveedor',
+    'compras.anular_anticipo': 'Anticipo a proveedor anulado',
+    'compras.anular_aplicacion_anticipo': 'Aplicación de un anticipo deshecha',
     'activos.registrar': 'Activo fijo dado de alta',
     'activos.depreciar': 'Depreciación registrada',
     'activos.dar_de_baja': 'Activo fijo dado de baja',

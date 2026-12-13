@@ -3118,6 +3118,789 @@
         "x-implementado": true
       }
     },
+    "/api/v1/anticipos-proveedores": {
+      "get": {
+        "operationId": "anticiposProveedoresListar",
+        "summary": "Anticipos a proveedores con su saldo y sus aplicaciones a compras",
+        "tags": [
+          "compras"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "empresas",
+            "in": "query",
+            "required": false,
+            "description": "todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "proveedor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "vigente",
+                "anulado"
+              ]
+            }
+          },
+          {
+            "name": "con_saldo",
+            "in": "query",
+            "required": false,
+            "description": "Solo los vigentes con saldo por aplicar",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de anticipos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AnticipoProveedor"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso compras.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "compras.ver",
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "anticiposProveedoresRegistrar",
+        "summary": "Pagar por adelantado a un proveedor (Anticipos a proveedores / Caja | Banco)",
+        "description": "Asiento 1.1.16 Anticipos a proveedores (con el proveedor) / Caja | Banco. En efectivo sale del turno abierto de la caja (baja su esperado); la caja chica no paga proveedores. La cuenta es de la empresa del proveedor (422 cuenta_de_otra_empresa). Emite anticipo_proveedor.registrado.",
+        "tags": [
+          "compras"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "proveedor_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "monto": {
+                    "type": "string",
+                    "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+                    "description": "Monto con hasta 2 decimales, como string",
+                    "examples": [
+                      "150.00"
+                    ]
+                  },
+                  "metodo": {
+                    "type": "string",
+                    "enum": [
+                      "caja",
+                      "banco",
+                      "cuenta_bancaria"
+                    ],
+                    "description": "caja, banco (del libro) o cuenta_bancaria propia"
+                  },
+                  "caja_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
+                  },
+                  "banco_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
+                  },
+                  "cuenta_bancaria_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
+                  },
+                  "fecha": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                    "format": "date",
+                    "description": "Por defecto hoy; no futura"
+                  },
+                  "referencia": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100,
+                    "description": "Cheque, transferencia…"
+                  },
+                  "descripcion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "proveedor_id",
+                  "monto",
+                  "metodo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Anticipo registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnticipoProveedor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso compras.registrar_anticipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "compras.registrar_anticipo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/anticipos-proveedores/{id}": {
+      "get": {
+        "operationId": "anticiposProveedoresVer",
+        "summary": "Ver anticipo a proveedor",
+        "tags": [
+          "compras"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Anticipo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnticipoProveedor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso compras.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "compras.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/anticipos-proveedores/{id}/anular": {
+      "post": {
+        "operationId": "anticiposProveedoresAnular",
+        "summary": "Anular un anticipo a proveedor sin aplicaciones (asiento de reverso)",
+        "description": "Reverso con fecha de hoy; el dinero vuelve a la caja o al banco. 409 anticipo_aplicado (deshaz antes sus aplicaciones), anticipo_anulado. Emite anticipo_proveedor.anulado.",
+        "tags": [
+          "compras"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Anticipo anulado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnticipoProveedor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso compras.anular_anticipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "compras.anular_anticipo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/anticipos-proveedores/{id}/aplicar": {
+      "post": {
+        "operationId": "anticiposProveedoresAplicar",
+        "summary": "Aplicar un anticipo a compras al crédito del proveedor (total o parcial)",
+        "description": "Un asiento 2.1.03 Proveedores / 1.1.16 por compra (las pedidas primero, luego la más antigua). Sin monto aplica todo lo posible. 422 aplicacion_excede_anticipo, aplicacion_excede_pendiente, anticipo_sin_saldo, proveedor_sin_compras, aplicacion_anterior, compra_sin_saldo; 409 anticipo_anulado. Emite anticipo_proveedor.aplicado.",
+        "tags": [
+          "compras"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "monto": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+                    "description": "Cuánto aplicar; sin él, todo lo posible (el menor entre el saldo y lo pendiente)",
+                    "examples": [
+                      "150.00"
+                    ]
+                  },
+                  "compras": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "maxItems": 200,
+                    "description": "Compras a cubrir primero (en ese orden); luego la más antigua por vencimiento"
+                  },
+                  "fecha": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                    "format": "date",
+                    "description": "Por defecto hoy; no antes del anticipo ni de la compra"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Anticipo con sus aplicaciones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnticipoProveedor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso compras.aplicar_anticipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "compras.aplicar_anticipo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/anticipos-proveedores/aplicaciones/{id}/anular": {
+      "post": {
+        "operationId": "anticiposProveedoresAnularAplicacion",
+        "summary": "Deshacer la aplicación de un anticipo a una compra (asiento de reverso)",
+        "description": "Reverso con fecha de hoy; la compra vuelve a tener saldo y el anticipo lo recupera. 409 aplicacion_anulada. Emite anticipo_proveedor.aplicacion_anulada. Devuelve el anticipo.",
+        "tags": [
+          "compras"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Anticipo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnticipoProveedor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso compras.anular_aplicacion_anticipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "compras.anular_aplicacion_anticipo",
+        "x-implementado": true
+      }
+    },
     "/api/v1/anuncios": {
       "get": {
         "operationId": "anunciosListar",
@@ -99028,6 +99811,7 @@
                         "bancos.anular_conciliacion",
                         "bancos.aprobar_diferencia",
                         "bancos.conciliar",
+                        "bancos.conciliar_con_retencion",
                         "bancos.configurar_diferencias",
                         "bancos.crear_regla",
                         "bancos.editar_regla",
@@ -99086,13 +99870,17 @@
                         "cobros.configurar",
                         "cobros.liquidar",
                         "compras.anular",
+                        "compras.anular_anticipo",
+                        "compras.anular_aplicacion_anticipo",
                         "compras.anular_pago",
+                        "compras.aplicar_anticipo",
                         "compras.cargar_borrador",
                         "compras.confirmar_borrador",
                         "compras.descartar_borrador",
                         "compras.editar_borrador",
                         "compras.pagar",
                         "compras.registrar",
+                        "compras.registrar_anticipo",
                         "compras.ver",
                         "comprobantes.aprobar",
                         "comprobantes.rechazar",
@@ -99100,6 +99888,7 @@
                         "comprobantes.reconexion_temporal",
                         "comprobantes.registrar",
                         "comprobantes.ver",
+                        "constancias.marcar_recibida",
                         "contabilidad.ver_cuentas_internas",
                         "contabilidad.ver_inicio",
                         "contactos.buscar",
@@ -99582,6 +100371,7 @@
                         "bancos.anular_conciliacion",
                         "bancos.aprobar_diferencia",
                         "bancos.conciliar",
+                        "bancos.conciliar_con_retencion",
                         "bancos.configurar_diferencias",
                         "bancos.crear_regla",
                         "bancos.editar_regla",
@@ -99640,13 +100430,17 @@
                         "cobros.configurar",
                         "cobros.liquidar",
                         "compras.anular",
+                        "compras.anular_anticipo",
+                        "compras.anular_aplicacion_anticipo",
                         "compras.anular_pago",
+                        "compras.aplicar_anticipo",
                         "compras.cargar_borrador",
                         "compras.confirmar_borrador",
                         "compras.descartar_borrador",
                         "compras.editar_borrador",
                         "compras.pagar",
                         "compras.registrar",
+                        "compras.registrar_anticipo",
                         "compras.ver",
                         "comprobantes.aprobar",
                         "comprobantes.rechazar",
@@ -99654,6 +100448,7 @@
                         "comprobantes.reconexion_temporal",
                         "comprobantes.registrar",
                         "comprobantes.ver",
+                        "constancias.marcar_recibida",
                         "contabilidad.ver_cuentas_internas",
                         "contabilidad.ver_inicio",
                         "contactos.buscar",
@@ -119103,6 +119898,7 @@
                             "bancos.anular_conciliacion",
                             "bancos.aprobar_diferencia",
                             "bancos.conciliar",
+                            "bancos.conciliar_con_retencion",
                             "bancos.configurar_diferencias",
                             "bancos.crear_regla",
                             "bancos.editar_regla",
@@ -119161,13 +119957,17 @@
                             "cobros.configurar",
                             "cobros.liquidar",
                             "compras.anular",
+                            "compras.anular_anticipo",
+                            "compras.anular_aplicacion_anticipo",
                             "compras.anular_pago",
+                            "compras.aplicar_anticipo",
                             "compras.cargar_borrador",
                             "compras.confirmar_borrador",
                             "compras.descartar_borrador",
                             "compras.editar_borrador",
                             "compras.pagar",
                             "compras.registrar",
+                            "compras.registrar_anticipo",
                             "compras.ver",
                             "comprobantes.aprobar",
                             "comprobantes.rechazar",
@@ -119175,6 +119975,7 @@
                             "comprobantes.reconexion_temporal",
                             "comprobantes.registrar",
                             "comprobantes.ver",
+                            "constancias.marcar_recibida",
                             "contabilidad.ver_cuentas_internas",
                             "contabilidad.ver_inicio",
                             "contactos.buscar",
@@ -123160,6 +123961,241 @@
               }
             ],
             "description": "Último cálculo guardado (null si nunca)"
+          }
+        }
+      },
+      "AnticipoProveedor": {
+        "type": "object",
+        "required": [
+          "id",
+          "empresa_id",
+          "proveedor_id",
+          "proveedor_nombre",
+          "fecha",
+          "metodo",
+          "caja_id",
+          "turno_id",
+          "banco_id",
+          "cuenta_bancaria_id",
+          "cuenta_id",
+          "cuenta_codigo",
+          "monto",
+          "saldo",
+          "aplicado",
+          "referencia",
+          "descripcion",
+          "asiento_id",
+          "estado",
+          "anulado_en",
+          "motivo_anulacion",
+          "asiento_reverso_id",
+          "registrado_por",
+          "created_at",
+          "aplicaciones"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "proveedor_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "proveedor_nombre": {
+            "type": "string"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date"
+          },
+          "metodo": {
+            "type": "string",
+            "enum": [
+              "caja",
+              "banco",
+              "cuenta_bancaria"
+            ]
+          },
+          "caja_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "turno_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Turno de caja del que salió el efectivo (baja su esperado)"
+          },
+          "banco_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "cuenta_bancaria_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "cuenta_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cuenta_codigo": {
+            "type": "string"
+          },
+          "monto": {
+            "$ref": "#/components/schemas/Dinero"
+          },
+          "saldo": {
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Monto − aplicaciones vigentes (0 si está anulado)"
+          },
+          "aplicado": {
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Σ de las aplicaciones vigentes"
+          },
+          "referencia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "descripcion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "asiento_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "vigente",
+              "anulado"
+            ]
+          },
+          "anulado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "motivo_anulacion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "asiento_reverso_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "registrado_por": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "aplicaciones": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "compra_id",
+                "documento",
+                "fecha",
+                "monto",
+                "estado",
+                "anulado_en",
+                "motivo_anulacion",
+                "asiento_id",
+                "asiento_reverso_id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "compra_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "documento": {
+                  "type": "string"
+                },
+                "fecha": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "monto": {
+                  "$ref": "#/components/schemas/Dinero"
+                },
+                "estado": {
+                  "type": "string",
+                  "enum": [
+                    "vigente",
+                    "anulada"
+                  ]
+                },
+                "anulado_en": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "motivo_anulacion": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "asiento_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "asiento_reverso_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                }
+              }
+            }
           }
         }
       },
@@ -156233,6 +157269,7 @@
           "bancos.anular_conciliacion",
           "bancos.aprobar_diferencia",
           "bancos.conciliar",
+          "bancos.conciliar_con_retencion",
           "bancos.configurar_diferencias",
           "bancos.crear_regla",
           "bancos.editar_regla",
@@ -156291,13 +157328,17 @@
           "cobros.configurar",
           "cobros.liquidar",
           "compras.anular",
+          "compras.anular_anticipo",
+          "compras.anular_aplicacion_anticipo",
           "compras.anular_pago",
+          "compras.aplicar_anticipo",
           "compras.cargar_borrador",
           "compras.confirmar_borrador",
           "compras.descartar_borrador",
           "compras.editar_borrador",
           "compras.pagar",
           "compras.registrar",
+          "compras.registrar_anticipo",
           "compras.ver",
           "comprobantes.aprobar",
           "comprobantes.rechazar",
@@ -156305,6 +157346,7 @@
           "comprobantes.reconexion_temporal",
           "comprobantes.registrar",
           "comprobantes.ver",
+          "constancias.marcar_recibida",
           "contabilidad.ver_cuentas_internas",
           "contabilidad.ver_inicio",
           "contactos.buscar",
@@ -156679,6 +157721,7 @@
           "Anular una conciliación del extracto: deshace la llegada al banco y la diferencia aceptada",
           "Aprobar o rechazar una diferencia de conciliación que pasa del tope (nunca la propia)",
           "Conciliar líneas del extracto con el libro, registrar comisiones del extracto, deshacer conciliaciones y editar reglas",
+          "Aceptar una «pareja con retención» del extracto: registra el pago del cliente con su retención y concilia la línea",
           "Configurar las diferencias al conciliar: tope por línea y por día de quien concilia y motivos con su cuenta",
           "Crear reglas de conciliación automática del extracto",
           "Editar, activar o desactivar reglas de conciliación automática",
@@ -156737,13 +157780,17 @@
           "Dar de alta y editar proveedores de cobro (pasarela, agente, débito) con su cuenta puente 1.1.10.NN",
           "Registrar la liquidación de un proveedor de cobro (banco neto y comisión)",
           "Anular compras con asiento de reverso",
+          "Anular un anticipo a proveedor sin aplicaciones, con asiento de reverso",
+          "Deshacer la aplicación de un anticipo a una compra, con asiento de reverso",
           "Anular un pago a proveedor con asiento de reverso",
+          "Aplicar el anticipo de un proveedor a sus compras al crédito",
           "Cargar una factura de compra (XML FEL, PDF o imagen) como borrador",
           "Confirmar un borrador de compra (crea la compra y su entrada al inventario)",
           "Descartar un borrador de compra",
           "Corregir un borrador de compra",
           "Registrar pagos a proveedores (anularlos pide compras.anular_pago)",
           "Registrar compras, también desde un egreso",
+          "Registrar un anticipo a un proveedor (sale de caja o banco antes de su factura)",
           "Ver compras (libro de compras)",
           "Aprobar comprobantes de depósito (registra el pago)",
           "Rechazar comprobantes de depósito con motivo",
@@ -156751,6 +157798,7 @@
           "Pedir la reconexión temporal de un servicio cortado mientras caja revisa su comprobante (contrato Iris 0.6.0 §7.3)",
           "Registrar un comprobante de depósito para revisión de caja (contrato Iris 0.6.0 §7.2)",
           "Ver comprobantes de depósito y su archivo",
+          "Marcar recibida la constancia de retención de un cliente que quedó «por recibir» (número y fecha)",
           "Ver las cuentas internas (caja sin factura), sus asientos, todas las cajas y el reporte «Cobros en cajas sin factura»",
           "Ver el inicio de contabilidad: qué toca hoy, los pasos del mes y los indicadores (cada dato pide además su permiso)",
           "Buscar de quién es un número de teléfono y ver los contactos de un cliente, con su rol y permisos (contrato Iris 0.10.0 §3.5)",
@@ -177476,6 +178524,7 @@
               "bancos.anular_conciliacion",
               "bancos.aprobar_diferencia",
               "bancos.conciliar",
+              "bancos.conciliar_con_retencion",
               "bancos.configurar_diferencias",
               "bancos.crear_regla",
               "bancos.editar_regla",
@@ -177534,13 +178583,17 @@
               "cobros.configurar",
               "cobros.liquidar",
               "compras.anular",
+              "compras.anular_anticipo",
+              "compras.anular_aplicacion_anticipo",
               "compras.anular_pago",
+              "compras.aplicar_anticipo",
               "compras.cargar_borrador",
               "compras.confirmar_borrador",
               "compras.descartar_borrador",
               "compras.editar_borrador",
               "compras.pagar",
               "compras.registrar",
+              "compras.registrar_anticipo",
               "compras.ver",
               "comprobantes.aprobar",
               "comprobantes.rechazar",
@@ -177548,6 +178601,7 @@
               "comprobantes.reconexion_temporal",
               "comprobantes.registrar",
               "comprobantes.ver",
+              "constancias.marcar_recibida",
               "contabilidad.ver_cuentas_internas",
               "contabilidad.ver_inicio",
               "contactos.buscar",
@@ -178140,6 +179194,7 @@
               "bancos.anular_conciliacion",
               "bancos.aprobar_diferencia",
               "bancos.conciliar",
+              "bancos.conciliar_con_retencion",
               "bancos.configurar_diferencias",
               "bancos.crear_regla",
               "bancos.editar_regla",
@@ -178179,19 +179234,24 @@
               "cobros.configurar",
               "cobros.liquidar",
               "compras.anular",
+              "compras.anular_anticipo",
+              "compras.anular_aplicacion_anticipo",
               "compras.anular_pago",
+              "compras.aplicar_anticipo",
               "compras.cargar_borrador",
               "compras.confirmar_borrador",
               "compras.descartar_borrador",
               "compras.editar_borrador",
               "compras.pagar",
               "compras.registrar",
+              "compras.registrar_anticipo",
               "compras.ver",
               "comprobantes.aprobar",
               "comprobantes.rechazar",
               "comprobantes.reconectar",
               "comprobantes.registrar",
               "comprobantes.ver",
+              "constancias.marcar_recibida",
               "contabilidad.ver_cuentas_internas",
               "contabilidad.ver_inicio",
               "cuentas_bancarias.editar",

@@ -202,6 +202,53 @@ export const PagoProveedor = definirEsquema(
     }),
 )
 
+export const AnticipoProveedor = definirEsquema(
+    'AnticipoProveedor',
+    objeto({
+        id,
+        empresa_id: id,
+        proveedor_id: id,
+        proveedor_nombre: texto,
+        fecha,
+        metodo: enumerado(['caja', 'banco', 'cuenta_bancaria']),
+        caja_id: nulable(id),
+        turno_id: {
+            ...nulable(id),
+            description: 'Turno de caja del que salió el efectivo (baja su esperado)',
+        },
+        banco_id: nulable(id),
+        cuenta_bancaria_id: nulable(id),
+        cuenta_id: id,
+        cuenta_codigo: texto,
+        monto: Dinero,
+        saldo: { ...Dinero, description: 'Monto − aplicaciones vigentes (0 si está anulado)' },
+        aplicado: { ...Dinero, description: 'Σ de las aplicaciones vigentes' },
+        referencia: nulable(texto),
+        descripcion: nulable(texto),
+        asiento_id: nulable(id),
+        estado: enumerado(['vigente', 'anulado']),
+        anulado_en: nulable(instante),
+        motivo_anulacion: nulable(texto),
+        asiento_reverso_id: nulable(id),
+        registrado_por: nulable(id),
+        created_at: instante,
+        aplicaciones: lista(
+            objeto({
+                id,
+                compra_id: id,
+                documento: texto,
+                fecha,
+                monto: Dinero,
+                estado: enumerado(['vigente', 'anulada']),
+                anulado_en: nulable(instante),
+                motivo_anulacion: nulable(texto),
+                asiento_id: nulable(id),
+                asiento_reverso_id: nulable(id),
+            }),
+        ),
+    }),
+)
+
 export const EstadoCuentaProveedor = definirEsquema(
     'EstadoCuentaProveedor',
     objeto({
