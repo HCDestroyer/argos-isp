@@ -5,8 +5,8 @@ import type { Problem } from '@argosisp/contracts'
  * Procesos detenidos por un bloqueo del libro (A3, fase 6 PR B): la última corrida de facturar y de
  * vencer de cada empresa (`GET /facturas/corridas`, `facturas.ver`), con lo que no se contabilizó por un
  * bloqueo y se reintenta en la siguiente. Los contadores son solo de esa empresa; una corrida vieja de
- * varias empresas no los separa (`resultado: null`) y se ve «Sin detalle por empresa», nunca ceros. Leerla no corre nada; «Correr ahora» (`facturas.generar`) es
- * una acción aparte, con confirmación, y después se vuelve a leer.
+ * varias empresas no los separa (`resultado: null`) y se ve «Sin detalle por empresa», nunca ceros. Leerla no corre nada; «Correr ahora» (facturar con `facturas.generar`, vencer con
+ * `facturas.vencer_pendientes`) es una acción aparte, con confirmación, y después se vuelve a leer.
  */
 const { puede } = usePermisos()
 const toast = useToast()
@@ -28,7 +28,11 @@ function nombreEmpresa(id: number): string | null {
     return corridas.value.length > 1 || empresaActiva.eleccion.value === 'todas' ? empresaActiva.nombre(id) : null
 }
 
-/* «Correr ahora»: confirmación, corrida y volver a leer. */
+/* «Correr ahora»: cada proceso con el permiso de su acción; confirmación, corrida y volver a leer. */
+function puedeCorrer(proceso: ProcesoConBloqueo): boolean {
+    return proceso === 'facturar' ? puede('facturas.generar') : puede('facturas.vencer_pendientes')
+}
+
 const procesoAConfirmar = ref<ProcesoConBloqueo | null>(null)
 const confirmando = computed({
     get: () => procesoAConfirmar.value !== null,
@@ -125,7 +129,7 @@ onMounted(() => void cargar())
                                 {{ PROCESOS_CON_BLOQUEO[PROCESO_DE_CORRIDA[corrida.proceso]].etiqueta }}
                             </span>
                             <UButton
-                                v-if="puede('facturas.generar')"
+                                v-if="puedeCorrer(PROCESO_DE_CORRIDA[corrida.proceso])"
                                 label="Correr ahora"
                                 icon="i-lucide-play"
                                 color="neutral"
@@ -194,7 +198,7 @@ onMounted(() => void cargar())
         </div>
 
         <ConfirmacionModal
-            v-if="puede('facturas.generar')"
+            v-if="puedeCorrer('facturar') || puedeCorrer('vencer')"
             v-model:open="confirmando"
             :titulo="procesoAConfirmar ? PROCESOS_CON_BLOQUEO[procesoAConfirmar].etiqueta : 'Proceso'"
             efecto="Procesa todo lo pendiente hasta hoy, como la corrida automática. Lo que siga bajo un bloqueo queda pendiente y se ve aquí."

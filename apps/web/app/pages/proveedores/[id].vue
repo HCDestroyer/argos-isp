@@ -6,7 +6,7 @@ import Decimal from 'decimal.js'
 /**
  * Ficha del proveedor (A3, fase 5): datos (editar con `proveedores.editar`), estado de cuenta de su
  * auxiliar en 2.1.03 con lo pendiente y su antigüedad, sus compras y sus pagos (anular con
- * `compras.pagar`). «Registrar compra» (`compras.registrar`) y «Registrar pago» (`compras.pagar`).
+ * `compras.anular_pago`). «Registrar compra» (`compras.registrar`) y «Registrar pago» (`compras.pagar`).
  */
 definePageMeta({ permiso: 'proveedores.ver' })
 
@@ -427,7 +427,7 @@ onMounted(() => {
                                 </template>
                                 <template #acciones-cell="{ row }">
                                     <UButton
-                                        v-if="puede('compras.pagar') && row.original.estado === 'registrado'"
+                                        v-if="puede('compras.anular_pago') && row.original.estado === 'registrado'"
                                         icon="i-lucide-ban"
                                         color="error"
                                         variant="ghost"

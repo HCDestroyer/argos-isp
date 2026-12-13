@@ -6,8 +6,8 @@
 # Lo corre el servicio `backup` del compose (programar.sh, una vez al día) y se puede correr a mano:
 #   docker compose -f infra/docker-compose.yml exec backup respaldar.sh
 #
-# Produce en BACKUP_DIR:
-#   <base>-<AAAAMMDDTHHMMSSZ>.dump[.age]   pg_dump formato custom (comprimido), cifrado si hay destinatarios
+# Produce en BACKUP_DIR (<clave> = <base>-<AAAAMMDDTHHMMSSZ>, o <base>-<marca>-manual si BACKUP_ORIGEN=manual):
+#   <clave>.dump[.age]                     pg_dump formato custom (comprimido), cifrado si hay destinatarios
 #   ...dump[.age].sha256                   suma para verificar la copia
 #   ...dump.conteos                        filas por tabla según el propio dump (restaurar.sh las compara)
 #   ...dump.meta                           JSON (meta.mjs, R2): versión de ArgosIsp, última migración, fecha,
@@ -16,6 +16,11 @@
 #   <base>-<marca>.comprobantes.tar.gz[.age]  archivos de COMPROBANTES_DIR (tar comprimido, cifrado igual
 #                                          que el dump), con su .sha256
 #   ...comprobantes.conteo                 cantidad de archivos dentro del tar (restaurar.sh la compara)
+#   ...dump.remoto                         marca de que el juego ya está en BACKUP_RCLONE_DESTINO (si falta
+#                                          con destino configurado, el respaldo está «solo local» y la
+#                                          siguiente corrida reintenta la copia)
+#   .trabajos/<BACKUP_TRABAJO>.json        estado del trabajo (en_curso, listo, fallido) si BACKUP_TRABAJO
+#                                          tiene valor: lo lee el agente (agente.mjs) y de ahí la API
 #
 # Variables:
 #   PGHOST, PGPORT, PGUSER, PGPASSWORD   conexión (superusuario o el dueño de la base)
@@ -30,6 +35,17 @@
 #   COMPROBANTES_DIR       carpeta de los comprobantes de depósito (los archivos no están en Postgres).
 #                          Vacía = no se respaldan archivos; con valor, la carpeta debe existir.
 #                          El tar se hace DESPUÉS del dump: todo comprobante del dump tiene su archivo.
+#   BACKUP_ORIGEN          programado (por defecto) o manual (pedido desde el panel, fase E). Los manuales
+#                          llevan -manual en el nombre: la retención no los borra (se borran desde el panel)
+#   BACKUP_TRABAJO         id del trabajo ([a-z0-9-]); con valor se escribe .trabajos/<id>.json
+#   BACKUP_BLOQUEO         esperar (por defecto): si hay otro respaldo en curso en BACKUP_DIR, espera a que
+#                          termine; no_esperar: sale con 75 («ya hay un respaldo en curso»)
+#   BACKUP_RESULTADO       archivo donde dejar la clave del respaldo al terminar bien (lo usa el agente)
+#
+# Retención: los automáticos con más de BACKUP_RETENCION_DIAS días se borran, salvo los 3 más nuevos
+# (nunca se queda sin respaldos aunque el servicio haya estado parado). Los manuales no se tocan.
+# Salida: 0 bien (aunque la copia remota falle: queda «solo local» y se reintenta), 75 ocupado, otro
+# código si el respaldo falló (no deja nada a medias: los .parcial se borran).
 set -eu
 
 BASE="${BACKUP_BASE:-argosisp}"
@@ -38,17 +54,81 @@ RETENCION="${BACKUP_RETENCION_DIAS:-14}"
 RECIPIENTES="${BACKUP_AGE_RECIPIENTS:-}"
 REMOTO="${BACKUP_RCLONE_DESTINO:-}"
 COMPROBANTES="${COMPROBANTES_DIR:-}"
+ORIGEN="${BACKUP_ORIGEN:-programado}"
+TRABAJO="${BACKUP_TRABAJO:-}"
+BLOQUEO="${BACKUP_BLOQUEO:-esperar}"
+# Respaldos automáticos que la retención nunca borra (los más nuevos)
+CONSERVAR=3
 
 log() { printf '%s respaldar: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
+ahora() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 case "$RETENCION" in
     '' | *[!0-9]*) log "BACKUP_RETENCION_DIAS debe ser un número de días"; exit 2 ;;
 esac
+case "$BASE" in
+    '' | *[!a-z0-9_]*) log "BACKUP_BASE solo admite minúsculas, dígitos y _"; exit 2 ;;
+esac
+case "$ORIGEN" in
+    programado | manual) ;;
+    *) log "BACKUP_ORIGEN debe ser programado o manual"; exit 2 ;;
+esac
+case "$TRABAJO" in
+    *[!a-z0-9-]*) log "BACKUP_TRABAJO solo admite minúsculas, dígitos y -"; exit 2 ;;
+esac
 mkdir -p "$DIR"
+
+# Estado del trabajo para el agente (agente.mjs): JSON con valores que salen de este script (nunca
+# texto de un comando externo), así no hace falta escapar nada.
+inicio_trabajo="$(ahora)"
+fase="preparación"
+trabajo_json() { # estado clave causa
+    [ -n "$TRABAJO" ] || return 0
+    mkdir -p "$DIR/.trabajos"
+    {
+        printf '{"id":"%s","origen":"%s","estado":"%s","inicio":"%s",' "$TRABAJO" "$ORIGEN" "$1" "$inicio_trabajo"
+        if [ "$1" = en_curso ]; then printf '"fin":null,'; else printf '"fin":"%s",' "$(ahora)"; fi
+        if [ -n "$2" ]; then printf '"clave":"%s",' "$2"; else printf '"clave":null,'; fi
+        if [ -n "$3" ]; then printf '"causa":"%s",' "$3"; else printf '"causa":null,'; fi
+        printf '"aviso":%s}\n' "${aviso_json:-null}"
+    } > "$DIR/.trabajos/.$TRABAJO.json.tmp"
+    mv -f "$DIR/.trabajos/.$TRABAJO.json.tmp" "$DIR/.trabajos/$TRABAJO.json"
+}
+aviso_json=null
+terminado=false
+al_salir() {
+    rc=$?
+    rm -f "${parcial:-}" "${tarparcial:-}"
+    if ! $terminado; then
+        if [ "$rc" -eq 75 ]; then
+            trabajo_json fallido "" "Ya hay un respaldo en curso; intenta cuando termine"
+        else
+            trabajo_json fallido "" "Falló: $fase (código $rc). Detalle en el registro del servicio backup"
+        fi
+    fi
+}
+trap al_salir EXIT
+
 if [ -n "$COMPROBANTES" ] && [ ! -d "$COMPROBANTES" ]; then
+    fase="comprobantes: COMPROBANTES_DIR no existe"
     log "COMPROBANTES_DIR=$COMPROBANTES no existe (¿falta montar el volumen?)"
     exit 2
 fi
+
+# Un solo respaldo a la vez por carpeta (programado, manual o `argosisp respaldar`). flock suelta el
+# bloqueo solo si el proceso muere. Sin flock (otro sistema) se sigue como antes.
+if command -v flock > /dev/null; then
+    exec 9> "$DIR/.respaldo.bloqueo"
+    if ! flock -n 9; then
+        if [ "$BLOQUEO" = no_esperar ]; then
+            log "ya hay un respaldo en curso en $DIR"
+            exit 75
+        fi
+        log "hay otro respaldo en curso en $DIR: espero a que termine"
+        flock 9
+    fi
+fi
+trabajo_json en_curso "" ""
 
 # Cifra con age si hay destinatarios: cifrar <origen> <destino>. Borra el origen.
 cifrar() {
@@ -60,14 +140,17 @@ cifrar() {
 }
 
 marca="$(date -u +%Y%m%dT%H%M%SZ)"
-nombre="$BASE-$marca.dump"
+clave="$BASE-$marca"
+[ "$ORIGEN" = programado ] || clave="$clave-manual"
+nombre="$clave.dump"
 parcial="$DIR/.$nombre.parcial"
-tarparcial="$DIR/.$BASE-$marca.comprobantes.tar.gz.parcial"
-trap 'rm -f "$parcial" "$tarparcial"' EXIT
+tarparcial="$DIR/.$clave.comprobantes.tar.gz.parcial"
 
-log "pg_dump de $BASE"
+log "pg_dump de $BASE ($ORIGEN)"
+fase="pg_dump de la base"
 pg_dump --format=custom --compress=6 --no-password --dbname="$BASE" --file="$parcial"
 # El archivo debe poder leerse antes de darlo por bueno.
+fase="verificación del dump (pg_restore --list)"
 pg_restore --list "$parcial" > /dev/null
 
 # Filas por tabla tal como quedaron en el dump (los COPY de cada tabla, una fila por línea).
@@ -79,13 +162,15 @@ if command -v node > /dev/null; then
     migracion="$(psql -X --no-password -At -d "$BASE" \
         -c 'SELECT name FROM adonis_schema ORDER BY id DESC LIMIT 1' 2> /dev/null || true)"
     node "$(dirname "$0")/meta.mjs" escribir --base "$BASE" --version "${ARGOSISP_VERSION:-desarrollo}" \
-        --migracion "$migracion" --conteos "$DIR/$nombre.conteos" --salida "$DIR/$nombre.meta" ||
+        --migracion "$migracion" --conteos "$DIR/$nombre.conteos" --salida "$DIR/$nombre.meta" \
+        --origen "$ORIGEN" --trabajo "${TRABAJO:-}" ||
         log "aviso: no se pudo escribir $nombre.meta"
 else
     log "aviso: sin node no se escribe $nombre.meta"
 fi
 
 final="$DIR/$nombre"
+fase="cifrado con age"
 if [ -n "$RECIPIENTES" ]; then
     final="$final.age"
     cifrar "$parcial" "$final"
@@ -99,9 +184,10 @@ log "listo $(basename "$final") ($(du -h "$final" | cut -f1), $(wc -l < "$DIR/$n
 # api), contado desde el propio tar y cifrado igual que el dump.
 tarfinal=""
 if [ -n "$COMPROBANTES" ]; then
-    tarnombre="$BASE-$marca.comprobantes.tar.gz"
+    fase="tar de los comprobantes"
+    tarnombre="$clave.comprobantes.tar.gz"
     tar -czf "$tarparcial" -C "$COMPROBANTES" --numeric-owner .
-    tar -tzf "$tarparcial" | grep -vc '/$' > "$DIR/$BASE-$marca.comprobantes.conteo" || true
+    tar -tzf "$tarparcial" | grep -vc '/$' > "$DIR/$clave.comprobantes.conteo" || true
     tarfinal="$DIR/$tarnombre"
     if [ -n "$RECIPIENTES" ]; then
         tarfinal="$tarfinal.age"
@@ -110,24 +196,69 @@ if [ -n "$COMPROBANTES" ]; then
         mv "$tarparcial" "$tarfinal"
     fi
     (cd "$DIR" && sha256sum "$(basename "$tarfinal")" > "$(basename "$tarfinal").sha256")
-    log "listo $(basename "$tarfinal") ($(du -h "$tarfinal" | cut -f1), $(cat "$DIR/$BASE-$marca.comprobantes.conteo") archivos)"
+    log "listo $(basename "$tarfinal") ($(du -h "$tarfinal" | cut -f1), $(cat "$DIR/$clave.comprobantes.conteo") archivos)"
 fi
 
-# Retención local: respaldos, comprobantes, sumas y conteos más viejos que RETENCION días.
+# Desde aquí el respaldo está completo: lo que falle después (retención, copia remota) avisa y no lo
+# invalida.
+fase="retención"
+terminado=true
+[ -z "${BACKUP_RESULTADO:-}" ] || printf '%s\n' "$clave" > "$BACKUP_RESULTADO"
+
+# Respaldos completos en DIR (el dump final), uno por línea: `respaldos_en_dir automaticos|todos`
+respaldos_en_dir() {
+    for f in "$DIR/$BASE"-*.dump "$DIR/$BASE"-*.dump.age; do
+        [ -f "$f" ] && printf '%s\n' "${f##*/}"
+    done | if [ "$1" = automaticos ]; then
+        grep -E "^$BASE-[0-9]{8}T[0-9]{6}Z\.dump(\.age)?\$"
+    else
+        grep -E "^$BASE-[0-9]{8}T[0-9]{6}Z(-manual)?\.dump(\.age)?\$"
+    fi || true
+}
+
+# Retención local: automáticos (respaldos, comprobantes, sumas, conteos y marcas) más viejos que
+# RETENCION días, salvo los CONSERVAR más nuevos. Los manuales (-manual) no se tocan.
+set --
+for f in $(respaldos_en_dir automaticos | sort -r | head -n "$CONSERVAR"); do
+    set -- "$@" ! -name "${f%%.dump*}.*"
+done
 find "$DIR" -maxdepth 1 -type f \( -name "$BASE-*.dump*" -o -name "$BASE-*.comprobantes.*" \) \
-    -mtime "+$RETENCION" -print -delete |
-    sed 's/^/retención: borrado /'
+    ! -name "$BASE-*-manual.*" "$@" -mtime "+$RETENCION" -print -delete |
+    sed 's/^/retención: borrado /' || log "aviso: la retención local falló"
 
+# Copia remota del juego <clave>.*: si falla, el respaldo queda «solo local» (sin .dump.remoto) y la
+# siguiente corrida la reintenta junto con los demás que estén solo en local.
+copiar_remoto() { # clave
+    for f in "$DIR/$1".dump "$DIR/$1".dump.age "$DIR/$1".dump.sha256 "$DIR/$1".dump.age.sha256 \
+        "$DIR/$1".dump.conteos "$DIR/$1".dump.meta "$DIR/$1".comprobantes.*; do
+        [ -f "$f" ] || continue
+        rclone copy "$f" "$REMOTO" || return 1
+    done
+    printf '%s %s\n' "$(ahora)" "$REMOTO" > "$DIR/$1.dump.remoto"
+}
 if [ -n "$REMOTO" ]; then
+    fase="copia remota"
     log "copiando a $REMOTO"
-    rclone copy "$final" "$REMOTO"
-    rclone copy "$final.sha256" "$REMOTO"
-    rclone copy "$DIR/$nombre.conteos" "$REMOTO"
-    [ ! -f "$DIR/$nombre.meta" ] || rclone copy "$DIR/$nombre.meta" "$REMOTO"
-    if [ -n "$tarfinal" ]; then
-        rclone copy "$tarfinal" "$REMOTO"
-        rclone copy "$tarfinal.sha256" "$REMOTO"
-        rclone copy "$DIR/$BASE-$marca.comprobantes.conteo" "$REMOTO"
+    fallidas=0
+    for f in $(respaldos_en_dir todos); do
+        c="${f%%.dump*}"
+        [ ! -f "$DIR/$c.dump.remoto" ] || continue
+        if copiar_remoto "$c"; then
+            [ "$c" = "$clave" ] || log "copia remota reintentada: $c"
+        else
+            fallidas=$((fallidas + 1))
+            log "aviso: la copia remota de $c falló (queda solo local; se reintenta en la siguiente corrida)"
+        fi
+    done
+    if [ "$fallidas" -gt 0 ]; then
+        aviso_json='"La copia remota falló: el respaldo quedó solo local y se reintenta en la siguiente corrida"'
     fi
-    rclone delete "$REMOTO" --min-age "${RETENCION}d" --include "$BASE-*.dump*" --include "$BASE-*.comprobantes.*"
+    # Retención remota con las mismas reglas: ni los manuales ni los CONSERVAR más nuevos
+    set -- --filter "- $BASE-*-manual.*"
+    for f in $(respaldos_en_dir automaticos | sort -r | head -n "$CONSERVAR"); do
+        set -- "$@" --filter "- ${f%%.dump*}.*"
+    done
+    rclone delete "$REMOTO" --min-age "${RETENCION}d" "$@" --filter "+ $BASE-*.dump*" \
+        --filter "+ $BASE-*.comprobantes.*" --filter "- *" || log "aviso: la retención remota falló"
 fi
+trabajo_json listo "$clave" ""

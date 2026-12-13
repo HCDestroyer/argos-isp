@@ -3,7 +3,7 @@ import type { SelectItem, TableColumn } from '@nuxt/ui'
 
 /**
  * Diferidos (A3, fase 5; §10.10): gastos pagados por anticipado (1.1.13) e ingresos diferidos (2.1.12)
- * con lo amortizado y lo pendiente. «Amortizar pendiente» (`libro.registrar_asiento`) hace lo mismo que el
+ * con lo amortizado y lo pendiente. «Amortizar pendiente» (`libro.amortizar_diferidos`) hace lo mismo que el
  * cron diario: las cuotas hasta el mes anterior. Una línea de compra se difiere desde su compra.
  */
 definePageMeta({ permiso: 'libro.ver' })
@@ -74,7 +74,7 @@ onMounted(() => void lista.recargar())
                 </template>
                 <template #herramientas>
                     <UButton
-                        v-if="puede('libro.registrar_asiento')"
+                        v-if="puede('libro.amortizar_diferidos')"
                         class="rounded-full"
                         label="Amortizar pendiente"
                         icon="i-lucide-calendar-check"

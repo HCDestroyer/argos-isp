@@ -138,10 +138,17 @@ export const Deposito = definirEsquema(
             boleta: texto,
             fecha,
             estado: estadoTransito,
+            anulado: {
+                ...booleano,
+                description:
+                    'B5: anulado antes de llegar al banco (el efectivo volvió a la custodia o al turno); ya no está en 1.1.11 aunque estado diga en_transito',
+            },
             acreditado_en: {
                 ...nulable(fecha),
                 description: 'Fecha de la línea del extracto que lo concilió',
             },
+            anulado_en: { ...nulable(instante), description: 'B5: cuándo se anuló (null si vigente)' },
+            motivo_anulacion: { ...nulable(texto), description: 'B5: por qué se anuló' },
             con_archivo: {
                 ...booleano,
                 description: 'Tiene la foto o el PDF de la boleta (GET /depositos/:id/archivo)',
@@ -164,6 +171,9 @@ export const Deposito = definirEsquema(
             'archivo_tipo',
             'archivo_tamano',
             'archivo_nombre',
+            'anulado',
+            'anulado_en',
+            'motivo_anulacion',
         ],
     ),
 )
@@ -571,6 +581,7 @@ const NIVELES = [
     'segura',
     'para_decidir',
     'con_diferencia',
+    'con_retencion',
     'regla',
     'sin_pareja',
     'por_identificar',
@@ -627,6 +638,28 @@ export const SugerenciasExtracto = definirEsquema(
                 ),
                 por_identificar: nulable(PorIdentificar),
                 diferencia_pendiente_id: nulable(id),
+                con_retencion: {
+                    ...lista(
+                        objeto({
+                            factura_id: id,
+                            cliente_id: id,
+                            cliente_nombre: nulable(texto),
+                            vence_en: fecha,
+                            pendiente: { ...Dinero, description: 'Saldo de la factura (queda en cero)' },
+                            retencion_iva: Dinero,
+                            retencion_isr: Dinero,
+                            a_recibir: {
+                                ...Dinero,
+                                description: 'Pendiente − retenciones: lo que debe llegar (= la línea)',
+                            },
+                            retenciones: lista(
+                                objeto({ impuesto: enumerado(['iva', 'isr']), codigo: texto, monto: Dinero }),
+                            ),
+                        }),
+                    ),
+                    description:
+                        'B10 (nivel con_retencion): facturas de clientes que retienen cuyo «debe llegar» es el monto de la línea; la primera es la sugerida. Se acepta con POST /bancos/extractos/lineas/:id/conciliar-con-retencion',
+                },
             }),
         ),
         resumen: objeto({
@@ -644,5 +677,29 @@ export const ResultadoAceptarSugerencias = definirEsquema(
         extracto_id: id,
         conciliadas: lista(objeto({ linea_id: id, conciliacion_id: id })),
         omitidas: lista(objeto({ linea_id: id, nivel: enumerado([...NIVELES, 'conciliada']) })),
+    }),
+)
+
+/** B10: resultado de aceptar una «pareja con retención». */
+export const ResultadoConciliarConRetencion = definirEsquema(
+    'ResultadoConciliarConRetencion',
+    objeto({
+        conciliacion: Conciliacion,
+        pago_id: { ...id, description: 'Pago registrado (método deposito) con sus retenciones por recibir' },
+        pareja: objeto({
+            factura_id: id,
+            cliente_id: id,
+            cliente_nombre: nulable(texto),
+            vence_en: fecha,
+            pendiente: Dinero,
+            retencion_iva: Dinero,
+            retencion_isr: Dinero,
+            a_recibir: Dinero,
+            retenciones: lista(objeto({ impuesto: enumerado(['iva', 'isr']), codigo: texto, monto: Dinero })),
+        }),
+        por_recibir: {
+            ...lista(id),
+            description: 'Constancias que quedaron por recibir (GET /constancias/por-recibir)',
+        },
     }),
 )

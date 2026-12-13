@@ -803,7 +803,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso activos.registrar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso activos.depreciar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -823,7 +823,7 @@
             }
           }
         },
-        "x-permiso": "activos.registrar",
+        "x-permiso": "activos.depreciar",
         "x-implementado": true
       }
     },
@@ -3115,6 +3115,789 @@
           }
         },
         "x-permiso": "antenas.desactivar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/anticipos-proveedores": {
+      "get": {
+        "operationId": "anticiposProveedoresListar",
+        "summary": "Anticipos a proveedores con su saldo y sus aplicaciones a compras",
+        "tags": [
+          "compras"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "empresas",
+            "in": "query",
+            "required": false,
+            "description": "todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "proveedor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "vigente",
+                "anulado"
+              ]
+            }
+          },
+          {
+            "name": "con_saldo",
+            "in": "query",
+            "required": false,
+            "description": "Solo los vigentes con saldo por aplicar",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de anticipos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AnticipoProveedor"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso compras.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "compras.ver",
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "anticiposProveedoresRegistrar",
+        "summary": "Pagar por adelantado a un proveedor (Anticipos a proveedores / Caja | Banco)",
+        "description": "Asiento 1.1.16 Anticipos a proveedores (con el proveedor) / Caja | Banco. En efectivo sale del turno abierto de la caja (baja su esperado); la caja chica no paga proveedores. La cuenta es de la empresa del proveedor (422 cuenta_de_otra_empresa). Emite anticipo_proveedor.registrado.",
+        "tags": [
+          "compras"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "proveedor_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "monto": {
+                    "type": "string",
+                    "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+                    "description": "Monto con hasta 2 decimales, como string",
+                    "examples": [
+                      "150.00"
+                    ]
+                  },
+                  "metodo": {
+                    "type": "string",
+                    "enum": [
+                      "caja",
+                      "banco",
+                      "cuenta_bancaria"
+                    ],
+                    "description": "caja, banco (del libro) o cuenta_bancaria propia"
+                  },
+                  "caja_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
+                  },
+                  "banco_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
+                  },
+                  "cuenta_bancaria_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
+                  },
+                  "fecha": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                    "format": "date",
+                    "description": "Por defecto hoy; no futura"
+                  },
+                  "referencia": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100,
+                    "description": "Cheque, transferencia…"
+                  },
+                  "descripcion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "proveedor_id",
+                  "monto",
+                  "metodo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Anticipo registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnticipoProveedor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso compras.registrar_anticipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "compras.registrar_anticipo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/anticipos-proveedores/{id}": {
+      "get": {
+        "operationId": "anticiposProveedoresVer",
+        "summary": "Ver anticipo a proveedor",
+        "tags": [
+          "compras"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Anticipo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnticipoProveedor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso compras.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "compras.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/anticipos-proveedores/{id}/anular": {
+      "post": {
+        "operationId": "anticiposProveedoresAnular",
+        "summary": "Anular un anticipo a proveedor sin aplicaciones (asiento de reverso)",
+        "description": "Reverso con fecha de hoy; el dinero vuelve a la caja o al banco. 409 anticipo_aplicado (deshaz antes sus aplicaciones), anticipo_anulado. Emite anticipo_proveedor.anulado.",
+        "tags": [
+          "compras"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Anticipo anulado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnticipoProveedor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso compras.anular_anticipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "compras.anular_anticipo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/anticipos-proveedores/{id}/aplicar": {
+      "post": {
+        "operationId": "anticiposProveedoresAplicar",
+        "summary": "Aplicar un anticipo a compras al crédito del proveedor (total o parcial)",
+        "description": "Un asiento 2.1.03 Proveedores / 1.1.16 por compra (las pedidas primero, luego la más antigua). Sin monto aplica todo lo posible. 422 aplicacion_excede_anticipo, aplicacion_excede_pendiente, anticipo_sin_saldo, proveedor_sin_compras, aplicacion_anterior, compra_sin_saldo; 409 anticipo_anulado. Emite anticipo_proveedor.aplicado.",
+        "tags": [
+          "compras"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "monto": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+                    "description": "Cuánto aplicar; sin él, todo lo posible (el menor entre el saldo y lo pendiente)",
+                    "examples": [
+                      "150.00"
+                    ]
+                  },
+                  "compras": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "maxItems": 200,
+                    "description": "Compras a cubrir primero (en ese orden); luego la más antigua por vencimiento"
+                  },
+                  "fecha": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                    "format": "date",
+                    "description": "Por defecto hoy; no antes del anticipo ni de la compra"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Anticipo con sus aplicaciones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnticipoProveedor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso compras.aplicar_anticipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "compras.aplicar_anticipo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/anticipos-proveedores/aplicaciones/{id}/anular": {
+      "post": {
+        "operationId": "anticiposProveedoresAnularAplicacion",
+        "summary": "Deshacer la aplicación de un anticipo a una compra (asiento de reverso)",
+        "description": "Reverso con fecha de hoy; la compra vuelve a tener saldo y el anticipo lo recupera. 409 aplicacion_anulada. Emite anticipo_proveedor.aplicacion_anulada. Devuelve el anticipo.",
+        "tags": [
+          "compras"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Anticipo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnticipoProveedor"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso compras.anular_aplicacion_anticipo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "compras.anular_aplicacion_anticipo",
         "x-implementado": true
       }
     },
@@ -6415,7 +7198,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso bancos.conciliar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso bancos.anular_conciliacion; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6455,7 +7238,7 @@
             }
           }
         },
-        "x-permiso": "bancos.conciliar",
+        "x-permiso": "bancos.anular_conciliacion",
         "x-implementado": true
       }
     },
@@ -6825,6 +7608,19 @@
               "enum": [
                 "en_transito",
                 "acreditado"
+              ]
+            }
+          },
+          {
+            "name": "anulados",
+            "in": "query",
+            "required": false,
+            "description": "B5: sin el filtro solo los vigentes; incluir = también los anulados (anulado = true); solo = únicamente los anulados",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "incluir",
+                "solo"
               ]
             }
           },
@@ -8666,6 +9462,131 @@
         "x-implementado": true
       }
     },
+    "/api/v1/bancos/extractos/lineas/{id}/conciliar-con-retencion": {
+      "post": {
+        "operationId": "bancosConciliarConRetencion",
+        "summary": "Aceptar la «pareja con retención»: registrar el pago del cliente con su retención y conciliar",
+        "description": "B10 (§5.8, N6): la línea debe ser igual a pendiente − retención de IVA − retención de ISR de la factura (perfil fiscal del cliente). Registra el pago (deposito a la cuenta del extracto) con las retenciones como «por recibir» (factura pagada completa; emite pago.registrado y constancia.por_recibir) y concilia la línea (banco.conciliado). No usa el tope ni la cuenta de diferencias. 422 sin_pareja_con_retencion (no cuadra, o empresa pequeño contribuyente), cuenta_sin_cuenta_bancaria; 409 referencia repetida o línea ya conciliada.",
+        "tags": [
+          "bancos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "factura_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Factura de la sugerencia con_retencion (GET /bancos/extractos/:id/sugerencias)"
+                  }
+                },
+                "required": [
+                  "factura_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pago registrado y línea conciliada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoConciliarConRetencion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso bancos.conciliar_con_retencion; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "bancos.conciliar_con_retencion",
+        "x-implementado": true
+      }
+    },
     "/api/v1/bancos/extractos/lineas/{id}/por-identificar": {
       "post": {
         "operationId": "bancosMarcarPorIdentificar",
@@ -10031,7 +10952,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso bancos.conciliar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso bancos.crear_regla; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10061,7 +10982,7 @@
             }
           }
         },
-        "x-permiso": "bancos.conciliar",
+        "x-permiso": "bancos.crear_regla",
         "x-implementado": true
       }
     },
@@ -10219,7 +11140,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso bancos.conciliar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso bancos.editar_regla; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10259,7 +11180,7 @@
             }
           }
         },
-        "x-permiso": "bancos.conciliar",
+        "x-permiso": "bancos.editar_regla",
         "x-implementado": true
       }
     },
@@ -17462,6 +18383,178 @@
           }
         },
         "x-permiso": "clientes.desvincular_telegram",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/clientes/{id}/devolver-saldo": {
+      "post": {
+        "operationId": "clientesDevolverSaldo",
+        "summary": "Devolver al cliente su saldo a favor por transferencia o cheque (Anticipos / Banco)",
+        "description": "B5: sale de los remanentes de sus pagos con excedente, saldos iniciales a favor y notas de crédito (en ese orden, el más antiguo primero), que quedan en fuentes[]: no se vuelven a aplicar ni se anulan sin anular antes la devolución (409 con_devolucion). 422 devolucion_excede_saldo si pasa del saldo a favor en la empresa; 422 saldo_sin_documento si parte del saldo no sale de ningún documento; 409 devolucion_duplicada si la referencia ya se usó en esa cuenta y método. Emite pago.saldo_devuelto.",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "empresa_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Empresa del saldo a favor (por defecto la activa); el saldo es por empresa"
+                  },
+                  "monto": {
+                    "type": "string",
+                    "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+                    "description": "Monto con hasta 2 decimales, como string",
+                    "examples": [
+                      "150.00"
+                    ]
+                  },
+                  "metodo": {
+                    "type": "string",
+                    "enum": [
+                      "transferencia",
+                      "cheque"
+                    ]
+                  },
+                  "cuenta_bancaria_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Cuenta bancaria propia de la empresa de la que sale"
+                  },
+                  "referencia": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Número de transferencia o de cheque; único por cuenta y método entre las vigentes"
+                  },
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  },
+                  "fecha": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                    "format": "date",
+                    "description": "Fecha contable (hoy por defecto; no futura)"
+                  }
+                },
+                "required": [
+                  "monto",
+                  "metodo",
+                  "cuenta_bancaria_id",
+                  "referencia",
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Devolución registrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevolucionSaldo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.devolver_saldo; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.devolver_saldo",
         "x-implementado": true
       }
     },
@@ -25005,6 +26098,291 @@
         "x-implementado": true
       }
     },
+    "/api/v1/constancias/por-recibir": {
+      "get": {
+        "operationId": "constanciasPorRecibirListar",
+        "summary": "Constancias por recibir: retenciones de clientes cubiertas en un pago sin su constancia",
+        "description": "B10 (N6): la factura quedó pagada completa; la retención está en 1.1.05 o 1.1.06 sin etiqueta y no entra a la declaración hasta marcarla recibida. Por defecto solo las pendientes de pagos vigentes.",
+        "tags": [
+          "compras"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "empresas",
+            "in": "query",
+            "required": false,
+            "description": "todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "description": "Por defecto por_recibir (pagos vigentes sin constancia)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "por_recibir",
+                "recibida",
+                "anulada",
+                "todas"
+              ]
+            }
+          },
+          {
+            "name": "cliente_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "impuesto",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "iva",
+                "isr"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de constancias por recibir",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ConstanciaPorRecibir"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso compras.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "compras.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/constancias/por-recibir/{id}/recibir": {
+      "post": {
+        "operationId": "constanciasMarcarRecibida",
+        "summary": "Marcar recibida una constancia de retención que quedó por recibir",
+        "description": "Guarda la constancia (número y fecha; monto = el retenido en el pago) y registra el asiento constancia_recibida de hoy, que pasa la etiqueta +RET_IVA_REC / +RET_ISR_REC al mes de recepción (desde ahí cuenta en la declaración). 409 constancia_ya_recibida, pago_anulado, constancia_duplicada. Emite constancia.recibida.",
+        "tags": [
+          "compras"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "numero": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "fecha": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+                    "format": "date",
+                    "description": "Fecha de la constancia; por defecto hoy"
+                  }
+                },
+                "required": [
+                  "numero"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Constancia recibida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConstanciaPorRecibir"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso constancias.marcar_recibida; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "constancias.marcar_recibida",
+        "x-implementado": true
+      }
+    },
     "/api/v1/contabilidad/inicio": {
       "get": {
         "operationId": "contabilidadInicio",
@@ -27676,6 +29054,131 @@
         "x-implementado": true
       }
     },
+    "/api/v1/depositos/{id}/anular": {
+      "post": {
+        "operationId": "depositosAnular",
+        "summary": "Anular un depósito que el banco aún no muestra (el efectivo vuelve a la custodia o al turno)",
+        "description": "B5 (corrige E3): revierte 1.1.11 / 1.1.15 (o / Caja del turno) con fecha de hoy y deja el depósito anulado (anulado = true): deja de estar en camino, vuelve a la custodia de quien lo hizo (o al esperado de su turno abierto) y su boleta queda libre. 409 deposito_anulado; 409 deposito_acreditado si ya se concilió (anula antes la conciliación); 409 deposito_en_aprobacion si una diferencia por aprobar lo usa; 409 turno_cerrado si salió de un turno ya cerrado (asiento de ajuste). Emite caja.deposito_anulado.",
+        "tags": [
+          "cajas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Depósito anulado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deposito"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso cajas.anular_deposito; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "cajas.anular_deposito",
+        "x-implementado": true
+      }
+    },
     "/api/v1/depositos/{id}/archivo": {
       "get": {
         "operationId": "depositosArchivo",
@@ -27737,6 +29240,338 @@
             }
           }
         },
+        "x-implementado": true
+      }
+    },
+    "/api/v1/devoluciones-saldo": {
+      "get": {
+        "operationId": "devolucionesSaldoListar",
+        "summary": "Devoluciones de saldo a favor (la más reciente primero)",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "empresas",
+            "in": "query",
+            "required": false,
+            "description": "todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "cliente_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "vigente",
+                "anulada"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de devoluciones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DevolucionSaldo"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/devoluciones-saldo/{id}": {
+      "get": {
+        "operationId": "devolucionesSaldoVer",
+        "summary": "Una devolución de saldo a favor con sus fuentes",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Devolución",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevolucionSaldo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/devoluciones-saldo/{id}/anular": {
+      "post": {
+        "operationId": "devolucionesSaldoAnular",
+        "summary": "Anular una devolución de saldo a favor (asiento de reverso)",
+        "description": "B5: revierte Anticipos / Banco con fecha de hoy; el saldo vuelve al cliente y se aplica a sus facturas pendientes (re-evalúa sus servicios). 409 devolucion_anulada si ya lo estaba; 409 devolucion_conciliada si su movimiento del banco ya está conciliado (anula antes la conciliación). Emite pago.devolucion_anulada.",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Devolución anulada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevolucionSaldo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.anular_devolucion; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.anular_devolucion",
         "x-implementado": true
       }
     },
@@ -27992,7 +29827,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso libro.registrar_asiento; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso libro.registrar_diferimiento; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28022,7 +29857,7 @@
             }
           }
         },
-        "x-permiso": "libro.registrar_asiento",
+        "x-permiso": "libro.registrar_diferimiento",
         "x-implementado": true
       }
     },
@@ -28159,7 +29994,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso libro.registrar_asiento; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso libro.amortizar_diferidos; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28179,7 +30014,7 @@
             }
           }
         },
-        "x-permiso": "libro.registrar_asiento",
+        "x-permiso": "libro.amortizar_diferidos",
         "x-implementado": true
       }
     },
@@ -33466,7 +35301,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso facturas.generar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso servicios.corte; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -33496,7 +35331,7 @@
             }
           }
         },
-        "x-permiso": "facturas.generar",
+        "x-permiso": "servicios.corte",
         "x-implementado": true
       }
     },
@@ -33808,7 +35643,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso facturas.generar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso facturas.vencer_pendientes; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -33838,7 +35673,7 @@
             }
           }
         },
-        "x-permiso": "facturas.generar",
+        "x-permiso": "facturas.vencer_pendientes",
         "x-implementado": true
       }
     },
@@ -43661,6 +45496,58 @@
             }
           }
         },
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/iris/plantillas-whatsapp": {
+      "get": {
+        "operationId": "irisPlantillasWhatsapp",
+        "summary": "Plantillas de WhatsApp de Iris y qué avisos tienen plantilla aprobada (solo lectura)",
+        "description": "Contrato Iris 0.13.0 §6.7 (A52). De la empresa activa (`X-Empresa-Id`; sin ella y con varias empresas, 422 `empresa_requerida`). Se lee de Iris en cada petición (sin caché) con el token del conector y se combina con `capacidades.mensajeria` (C1, C8, C12): por cada código de §6.3 que pide Argos, si tiene plantilla aprobada, en qué canales lo declara Iris y si sale con `entrega_auto`. Las plantillas se editan solo en Iris. Errores: 422 `iris_apagado` (conector apagado o sin URL/token), 422 `iris_contrato_anterior` (contrato < 0.13.0), 422 `iris_empresa_no_permitida` (empresa fuera del alcance del conector), 504 `iris_sin_respuesta` (timeout de 5 s) y 502 `iris_error` (cualquier otro error de Iris). Nunca trae ids de WABA o Meta ni motivos de rechazo.",
+        "tags": [
+          "notificaciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plantillas y avisos de la empresa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlantillasWhatsappIris"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso notificaciones.ver_plantillas_iris",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "notificaciones.ver_plantillas_iris",
         "x-implementado": true
       }
     },
@@ -65158,6 +67045,409 @@
         },
         "x-permiso": "libro.ver",
         "x-implementado": true
+      },
+      "post": {
+        "operationId": "libroCuentasCrear",
+        "summary": "Crear una subcuenta de gasto o de ingreso de la empresa (B7)",
+        "description": "Dentro de un grupo (no imputable) de gastos o ingresos del plan: código = el del padre + el siguiente número libre de dos dígitos (sin 99). La cuenta es de la empresa activa (o `empresa_id`): solo ella la ve. 422 padre_no_admite_subcuentas, sin_numeros_libres; 409 cuenta_duplicada (mismo nombre en el grupo).",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "padre_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Grupo del plan (no imputable) de gastos o ingresos, p. ej. 5.2"
+                  },
+                  "nombre": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 120
+                  },
+                  "empresa_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Empresa dueña (por defecto la activa)"
+                  },
+                  "categoria_fiscal": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "deducible",
+                          "no_deducible",
+                          "limite_parientes",
+                          "limite_exterior",
+                          "limite_viaticos",
+                          "donacion_ong",
+                          "publicidad",
+                          "depreciacion"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Solo en gastos: cómo cuenta para el ISR"
+                  }
+                },
+                "required": [
+                  "padre_id",
+                  "nombre"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Cuenta creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cuenta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.crear_cuenta; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.crear_cuenta",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/libro/cuentas/{id}/desactivar": {
+      "post": {
+        "operationId": "libroCuentasDesactivar",
+        "summary": "Desactivar una subcuenta de la empresa (no se borra)",
+        "description": "B7: solo subcuentas de gasto o ingreso de una empresa (422 cuenta_del_sistema). Exige saldo cero (409 cuenta_con_saldo: se desactiva después del cierre del ejercicio). Inactiva no recibe asientos, pero sigue en el plan y en los reportes. 409 cuenta_inactiva, conflicto_version.",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cuenta desactivada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cuenta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.desactivar_cuenta; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.desactivar_cuenta",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/libro/cuentas/{id}/reactivar": {
+      "post": {
+        "operationId": "libroCuentasReactivar",
+        "summary": "Volver a activar una subcuenta de la empresa",
+        "description": "B7: la contraria de desactivar. 422 cuenta_del_sistema; 409 cuenta_activa, conflicto_version.",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cuenta activa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cuenta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.reactivar_cuenta; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.reactivar_cuenta",
+        "x-implementado": true
       }
     },
     "/api/v1/libro/diario": {
@@ -72205,6 +74495,38 @@
                     },
                     "maxItems": 10,
                     "description": "Constancias de retención que entrega el cliente: el pago aplica monto + Σ constancias; a caja o banco entra monto (1.1.05/1.1.06 por cada constancia)"
+                  },
+                  "retenciones_por_recibir": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "codigo": {
+                          "type": "string",
+                          "minLength": 3,
+                          "maxLength": 40,
+                          "description": "Retención recibida (RET_IVA_ESP, RET_ISR_OPC…)"
+                        },
+                        "monto": {
+                          "type": "string",
+                          "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+                          "description": "Monto con hasta 2 decimales, como string",
+                          "examples": [
+                            "150.00"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "codigo",
+                        "monto"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 2,
+                    "description": "B10 (N6): retenciones que el cliente hizo sin entregar aún la constancia (una por impuesto). Se aplican a la deuda como las constancias; quedan en «Constancias por recibir» y no entran a la declaración hasta marcarlas recibidas"
                   }
                 },
                 "required": [
@@ -72760,7 +75082,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso compras.pagar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso compras.anular_pago; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -72800,7 +75122,7 @@
             }
           }
         },
-        "x-permiso": "compras.pagar",
+        "x-permiso": "compras.anular_pago",
         "x-implementado": true
       }
     },
@@ -74366,7 +76688,7 @@
             }
           },
           "403": {
-            "description": "Sin el permiso facturas.generar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso pasarela.conciliar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -74396,7 +76718,7 @@
             }
           }
         },
-        "x-permiso": "facturas.generar",
+        "x-permiso": "pasarela.conciliar",
         "x-implementado": true
       }
     },
@@ -94206,7 +96528,7 @@
             "name": "corte",
             "in": "query",
             "required": false,
-            "description": "Día de referencia de la antigüedad (hoy por defecto)",
+            "description": "Día de corte (hoy por defecto). Antes de hoy, la cartera es lo que se debía a esa fecha: saldo del auxiliar CxC al corte repartido de la factura más nueva a la más vieja (filtros.fuente = libro)",
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
@@ -94224,6 +96546,19 @@
                 "zona",
                 "router",
                 "plan"
+              ]
+            }
+          },
+          {
+            "name": "saldo",
+            "in": "query",
+            "required": false,
+            "description": "al_corte (por defecto): con corte pasado, lo que se debía a esa fecha. actual: el saldo de hoy con la antigüedad vista desde el corte",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "al_corte",
+                "actual"
               ]
             }
           }
@@ -97794,6 +100129,583 @@
         "x-implementado": true
       }
     },
+    "/api/v1/respaldos": {
+      "get": {
+        "operationId": "respaldosListar",
+        "summary": "Respaldos de la base: fecha, tamaño, cifrado, verificación y dónde están",
+        "description": "Antes de leer se sincroniza con el servicio de respaldos (lo mismo que ve `respaldar.sh`); si no responde, `servicio.disponible` es false con su `error` y la lista es la última conocida. Sin filtro muestra solicitado, en_curso, listo y fallido, del más nuevo al más viejo.",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "description": "Sin filtro: solicitado, en_curso, listo y fallido",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "solicitado",
+                "en_curso",
+                "listo",
+                "fallido",
+                "borrado",
+                "expirado"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de respaldos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespaldosPagina"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso respaldos.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "respaldos.ver",
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "respaldosCrear",
+        "summary": "Respaldar ahora (lo hace el servicio de respaldos)",
+        "description": "Encola un respaldo manual y lo despacha al servicio `backup`; responde 202 con su estado (`en_curso`, o `solicitado` con `aviso` si el respaldo diario está corriendo: empieza al terminar). Al terminar sale `respaldo.creado` o `respaldo.fallido` y aparece en la lista. 409 `respaldo_en_curso` si ya hay uno manual pedido o corriendo; 503 `respaldos_no_configurado` o `respaldos_servicio_no_responde` (no queda nada pedido).",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Respaldo pedido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Respaldo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso respaldos.crear; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "respaldos.crear",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/respaldos/{id}": {
+      "get": {
+        "operationId": "respaldosVer",
+        "summary": "Un respaldo (para seguir uno pedido)",
+        "description": "Lee el registro sin preguntar al servicio; el estado lo actualiza el cron cada minuto o la lista.",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respaldo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Respaldo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso respaldos.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "respaldos.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/respaldos/{id}/borrar": {
+      "post": {
+        "operationId": "respaldosBorrar",
+        "summary": "Borrar un respaldo manual",
+        "description": "Solo manuales y listos (409 `respaldo_automatico` o `respaldo_no_disponible`): los automáticos los borra la retención. `confirmacion` debe ser la `clave` del respaldo (422 si no). Borra el archivo local y la copia remota; si la remota falla, queda en `aviso`. Emite `respaldo.borrado`.",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirmacion": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "description": "La `clave` del respaldo, escrita para confirmar"
+                  }
+                },
+                "required": [
+                  "confirmacion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Respaldo borrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Respaldo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso respaldos.borrar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "respaldos.borrar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/respaldos/{id}/descarga": {
+      "get": {
+        "operationId": "respaldosDescargar",
+        "summary": "Descargar un respaldo cifrado con age",
+        "description": "El archivo en flujo desde el servicio de respaldos (nunca entero en memoria), con `Content-Length`, `Accept-Ranges` y `X-Sha256`; con `Range: bytes=N-` responde 206 (descarga reanudable). Solo respaldos cifrados con age: 409 `respaldo_sin_cifrar`, o `respaldo_sin_destinatarios` si el servicio no tiene BACKUP_AGE_RECIPIENTS. Cada petición queda en la bitácora con quién, IP y navegador; `respaldo.descargado` cuando empieza desde el byte 0. Sin `AAA_PPP_KEY` el respaldo no sirve para leer contraseñas (no lleva el .env).",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "parte",
+            "in": "query",
+            "required": false,
+            "description": "`dump` (por defecto) o `comprobantes` (el tar de los comprobantes)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "dump",
+                "comprobantes"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Archivo .age",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso respaldos.descargar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "respaldos.descargar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/respaldos/{id}/sha256": {
+      "get": {
+        "operationId": "respaldosSha256",
+        "summary": "Suma SHA-256 de un respaldo (formato de sha256sum)",
+        "description": "`<sha256>  <archivo>` como el `.sha256` del servicio: `sha256sum -c` verifica la descarga. 404 si no está listo o no tiene esa parte.",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "parte",
+            "in": "query",
+            "required": false,
+            "description": "`dump` (por defecto) o `comprobantes` (el tar de los comprobantes)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "dump",
+                "comprobantes"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Suma",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso respaldos.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "respaldos.ver",
+        "x-implementado": true
+      }
+    },
     "/api/v1/roles": {
       "get": {
         "operationId": "rolesListar",
@@ -97889,6 +100801,7 @@
                         "acs.probar",
                         "acs.ver",
                         "activos.dar_de_baja",
+                        "activos.depreciar",
                         "activos.registrar",
                         "activos.ver",
                         "adicionales.crear",
@@ -97914,9 +100827,13 @@
                         "apariencia.subir_fondo_login",
                         "apariencia.subir_logo_login",
                         "apariencia.ver",
+                        "bancos.anular_conciliacion",
                         "bancos.aprobar_diferencia",
                         "bancos.conciliar",
+                        "bancos.conciliar_con_retencion",
                         "bancos.configurar_diferencias",
+                        "bancos.crear_regla",
+                        "bancos.editar_regla",
                         "bancos.guardar_mapeo_extracto",
                         "bancos.importar_extracto",
                         "bancos.importar_extracto_archivo",
@@ -97935,6 +100852,7 @@
                         "caja_chica.registrar_gasto",
                         "caja_chica.reponer",
                         "cajas.abrir",
+                        "cajas.anular_deposito",
                         "cajas.cerrar",
                         "cajas.configurar",
                         "cajas.configurar_impresion",
@@ -97971,12 +100889,17 @@
                         "cobros.configurar",
                         "cobros.liquidar",
                         "compras.anular",
+                        "compras.anular_anticipo",
+                        "compras.anular_aplicacion_anticipo",
+                        "compras.anular_pago",
+                        "compras.aplicar_anticipo",
                         "compras.cargar_borrador",
                         "compras.confirmar_borrador",
                         "compras.descartar_borrador",
                         "compras.editar_borrador",
                         "compras.pagar",
                         "compras.registrar",
+                        "compras.registrar_anticipo",
                         "compras.ver",
                         "comprobantes.aprobar",
                         "comprobantes.rechazar",
@@ -97984,6 +100907,7 @@
                         "comprobantes.reconexion_temporal",
                         "comprobantes.registrar",
                         "comprobantes.ver",
+                        "constancias.marcar_recibida",
                         "contabilidad.ver_cuentas_internas",
                         "contabilidad.ver_inicio",
                         "contactos.buscar",
@@ -98036,6 +100960,7 @@
                         "facturas.leer_origen_iris",
                         "facturas.nota_credito",
                         "facturas.sustituir",
+                        "facturas.vencer_pendientes",
                         "facturas.ver",
                         "fel.anular",
                         "fel.certificar",
@@ -98114,18 +101039,23 @@
                         "lealtad.entregar",
                         "lealtad.revertir_canje",
                         "lealtad.ver",
+                        "libro.amortizar_diferidos",
                         "libro.aprobar_asiento",
                         "libro.bloquear",
                         "libro.bloquear_duro",
                         "libro.cerrar_apertura",
                         "libro.cerrar_ejercicio",
                         "libro.cerrar_periodo",
+                        "libro.crear_cuenta",
+                        "libro.desactivar_cuenta",
                         "libro.desbloquear",
                         "libro.excepcion_bloqueo",
                         "libro.reabrir_ejercicio",
                         "libro.reabrir_periodo",
+                        "libro.reactivar_cuenta",
                         "libro.rechazar_asiento",
                         "libro.registrar_asiento",
+                        "libro.registrar_diferimiento",
                         "libro.revertir_asiento",
                         "libro.ver",
                         "libros.emitir",
@@ -98139,17 +101069,21 @@
                         "notificaciones.probar",
                         "notificaciones.registrar_consentimiento",
                         "notificaciones.ver",
+                        "notificaciones.ver_plantillas_iris",
                         "olts.crear",
                         "olts.editar",
                         "olts.eliminar",
                         "pagos.anular",
+                        "pagos.anular_devolucion",
                         "pagos.cerrar_diferencia",
                         "pagos.desaplicar",
+                        "pagos.devolver_saldo",
                         "pagos.reasignar",
                         "pagos.registrar",
                         "pagos.ver",
                         "panel_financiero.configurar",
                         "panel_financiero.ver",
+                        "pasarela.conciliar",
                         "pasarelas.configurar",
                         "pasarelas.probar",
                         "pasarelas.ver",
@@ -98207,6 +101141,10 @@
                         "reportes.programar_envio",
                         "reportes.retirar_correo_externo",
                         "reportes.ver",
+                        "respaldos.borrar",
+                        "respaldos.crear",
+                        "respaldos.descargar",
+                        "respaldos.ver",
                         "roles.crear",
                         "roles.editar",
                         "roles.ver",
@@ -98238,6 +101176,7 @@
                         "servicios.cambiar_wifi_equipo",
                         "servicios.cancelar_plan_temporal",
                         "servicios.completar_datos",
+                        "servicios.corte",
                         "servicios.crear",
                         "servicios.desaprovisionar_equipo",
                         "servicios.desconectar",
@@ -98426,6 +101365,7 @@
                         "acs.probar",
                         "acs.ver",
                         "activos.dar_de_baja",
+                        "activos.depreciar",
                         "activos.registrar",
                         "activos.ver",
                         "adicionales.crear",
@@ -98451,9 +101391,13 @@
                         "apariencia.subir_fondo_login",
                         "apariencia.subir_logo_login",
                         "apariencia.ver",
+                        "bancos.anular_conciliacion",
                         "bancos.aprobar_diferencia",
                         "bancos.conciliar",
+                        "bancos.conciliar_con_retencion",
                         "bancos.configurar_diferencias",
+                        "bancos.crear_regla",
+                        "bancos.editar_regla",
                         "bancos.guardar_mapeo_extracto",
                         "bancos.importar_extracto",
                         "bancos.importar_extracto_archivo",
@@ -98472,6 +101416,7 @@
                         "caja_chica.registrar_gasto",
                         "caja_chica.reponer",
                         "cajas.abrir",
+                        "cajas.anular_deposito",
                         "cajas.cerrar",
                         "cajas.configurar",
                         "cajas.configurar_impresion",
@@ -98508,12 +101453,17 @@
                         "cobros.configurar",
                         "cobros.liquidar",
                         "compras.anular",
+                        "compras.anular_anticipo",
+                        "compras.anular_aplicacion_anticipo",
+                        "compras.anular_pago",
+                        "compras.aplicar_anticipo",
                         "compras.cargar_borrador",
                         "compras.confirmar_borrador",
                         "compras.descartar_borrador",
                         "compras.editar_borrador",
                         "compras.pagar",
                         "compras.registrar",
+                        "compras.registrar_anticipo",
                         "compras.ver",
                         "comprobantes.aprobar",
                         "comprobantes.rechazar",
@@ -98521,6 +101471,7 @@
                         "comprobantes.reconexion_temporal",
                         "comprobantes.registrar",
                         "comprobantes.ver",
+                        "constancias.marcar_recibida",
                         "contabilidad.ver_cuentas_internas",
                         "contabilidad.ver_inicio",
                         "contactos.buscar",
@@ -98573,6 +101524,7 @@
                         "facturas.leer_origen_iris",
                         "facturas.nota_credito",
                         "facturas.sustituir",
+                        "facturas.vencer_pendientes",
                         "facturas.ver",
                         "fel.anular",
                         "fel.certificar",
@@ -98651,18 +101603,23 @@
                         "lealtad.entregar",
                         "lealtad.revertir_canje",
                         "lealtad.ver",
+                        "libro.amortizar_diferidos",
                         "libro.aprobar_asiento",
                         "libro.bloquear",
                         "libro.bloquear_duro",
                         "libro.cerrar_apertura",
                         "libro.cerrar_ejercicio",
                         "libro.cerrar_periodo",
+                        "libro.crear_cuenta",
+                        "libro.desactivar_cuenta",
                         "libro.desbloquear",
                         "libro.excepcion_bloqueo",
                         "libro.reabrir_ejercicio",
                         "libro.reabrir_periodo",
+                        "libro.reactivar_cuenta",
                         "libro.rechazar_asiento",
                         "libro.registrar_asiento",
+                        "libro.registrar_diferimiento",
                         "libro.revertir_asiento",
                         "libro.ver",
                         "libros.emitir",
@@ -98676,17 +101633,21 @@
                         "notificaciones.probar",
                         "notificaciones.registrar_consentimiento",
                         "notificaciones.ver",
+                        "notificaciones.ver_plantillas_iris",
                         "olts.crear",
                         "olts.editar",
                         "olts.eliminar",
                         "pagos.anular",
+                        "pagos.anular_devolucion",
                         "pagos.cerrar_diferencia",
                         "pagos.desaplicar",
+                        "pagos.devolver_saldo",
                         "pagos.reasignar",
                         "pagos.registrar",
                         "pagos.ver",
                         "panel_financiero.configurar",
                         "panel_financiero.ver",
+                        "pasarela.conciliar",
                         "pasarelas.configurar",
                         "pasarelas.probar",
                         "pasarelas.ver",
@@ -98744,6 +101705,10 @@
                         "reportes.programar_envio",
                         "reportes.retirar_correo_externo",
                         "reportes.ver",
+                        "respaldos.borrar",
+                        "respaldos.crear",
+                        "respaldos.descargar",
+                        "respaldos.ver",
                         "roles.crear",
                         "roles.editar",
                         "roles.ver",
@@ -98775,6 +101740,7 @@
                         "servicios.cambiar_wifi_equipo",
                         "servicios.cancelar_plan_temporal",
                         "servicios.completar_datos",
+                        "servicios.corte",
                         "servicios.crear",
                         "servicios.desaprovisionar_equipo",
                         "servicios.desconectar",
@@ -117930,6 +120896,7 @@
                             "acs.probar",
                             "acs.ver",
                             "activos.dar_de_baja",
+                            "activos.depreciar",
                             "activos.registrar",
                             "activos.ver",
                             "adicionales.crear",
@@ -117955,9 +120922,13 @@
                             "apariencia.subir_fondo_login",
                             "apariencia.subir_logo_login",
                             "apariencia.ver",
+                            "bancos.anular_conciliacion",
                             "bancos.aprobar_diferencia",
                             "bancos.conciliar",
+                            "bancos.conciliar_con_retencion",
                             "bancos.configurar_diferencias",
+                            "bancos.crear_regla",
+                            "bancos.editar_regla",
                             "bancos.guardar_mapeo_extracto",
                             "bancos.importar_extracto",
                             "bancos.importar_extracto_archivo",
@@ -117976,6 +120947,7 @@
                             "caja_chica.registrar_gasto",
                             "caja_chica.reponer",
                             "cajas.abrir",
+                            "cajas.anular_deposito",
                             "cajas.cerrar",
                             "cajas.configurar",
                             "cajas.configurar_impresion",
@@ -118012,12 +120984,17 @@
                             "cobros.configurar",
                             "cobros.liquidar",
                             "compras.anular",
+                            "compras.anular_anticipo",
+                            "compras.anular_aplicacion_anticipo",
+                            "compras.anular_pago",
+                            "compras.aplicar_anticipo",
                             "compras.cargar_borrador",
                             "compras.confirmar_borrador",
                             "compras.descartar_borrador",
                             "compras.editar_borrador",
                             "compras.pagar",
                             "compras.registrar",
+                            "compras.registrar_anticipo",
                             "compras.ver",
                             "comprobantes.aprobar",
                             "comprobantes.rechazar",
@@ -118025,6 +121002,7 @@
                             "comprobantes.reconexion_temporal",
                             "comprobantes.registrar",
                             "comprobantes.ver",
+                            "constancias.marcar_recibida",
                             "contabilidad.ver_cuentas_internas",
                             "contabilidad.ver_inicio",
                             "contactos.buscar",
@@ -118077,6 +121055,7 @@
                             "facturas.leer_origen_iris",
                             "facturas.nota_credito",
                             "facturas.sustituir",
+                            "facturas.vencer_pendientes",
                             "facturas.ver",
                             "fel.anular",
                             "fel.certificar",
@@ -118155,18 +121134,23 @@
                             "lealtad.entregar",
                             "lealtad.revertir_canje",
                             "lealtad.ver",
+                            "libro.amortizar_diferidos",
                             "libro.aprobar_asiento",
                             "libro.bloquear",
                             "libro.bloquear_duro",
                             "libro.cerrar_apertura",
                             "libro.cerrar_ejercicio",
                             "libro.cerrar_periodo",
+                            "libro.crear_cuenta",
+                            "libro.desactivar_cuenta",
                             "libro.desbloquear",
                             "libro.excepcion_bloqueo",
                             "libro.reabrir_ejercicio",
                             "libro.reabrir_periodo",
+                            "libro.reactivar_cuenta",
                             "libro.rechazar_asiento",
                             "libro.registrar_asiento",
+                            "libro.registrar_diferimiento",
                             "libro.revertir_asiento",
                             "libro.ver",
                             "libros.emitir",
@@ -118180,17 +121164,21 @@
                             "notificaciones.probar",
                             "notificaciones.registrar_consentimiento",
                             "notificaciones.ver",
+                            "notificaciones.ver_plantillas_iris",
                             "olts.crear",
                             "olts.editar",
                             "olts.eliminar",
                             "pagos.anular",
+                            "pagos.anular_devolucion",
                             "pagos.cerrar_diferencia",
                             "pagos.desaplicar",
+                            "pagos.devolver_saldo",
                             "pagos.reasignar",
                             "pagos.registrar",
                             "pagos.ver",
                             "panel_financiero.configurar",
                             "panel_financiero.ver",
+                            "pasarela.conciliar",
                             "pasarelas.configurar",
                             "pasarelas.probar",
                             "pasarelas.ver",
@@ -118248,6 +121236,10 @@
                             "reportes.programar_envio",
                             "reportes.retirar_correo_externo",
                             "reportes.ver",
+                            "respaldos.borrar",
+                            "respaldos.crear",
+                            "respaldos.descargar",
+                            "respaldos.ver",
                             "roles.crear",
                             "roles.editar",
                             "roles.ver",
@@ -118279,6 +121271,7 @@
                             "servicios.cambiar_wifi_equipo",
                             "servicios.cancelar_plan_temporal",
                             "servicios.completar_datos",
+                            "servicios.corte",
                             "servicios.crear",
                             "servicios.desaprovisionar_equipo",
                             "servicios.desconectar",
@@ -122002,6 +124995,241 @@
           }
         }
       },
+      "AnticipoProveedor": {
+        "type": "object",
+        "required": [
+          "id",
+          "empresa_id",
+          "proveedor_id",
+          "proveedor_nombre",
+          "fecha",
+          "metodo",
+          "caja_id",
+          "turno_id",
+          "banco_id",
+          "cuenta_bancaria_id",
+          "cuenta_id",
+          "cuenta_codigo",
+          "monto",
+          "saldo",
+          "aplicado",
+          "referencia",
+          "descripcion",
+          "asiento_id",
+          "estado",
+          "anulado_en",
+          "motivo_anulacion",
+          "asiento_reverso_id",
+          "registrado_por",
+          "created_at",
+          "aplicaciones"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "proveedor_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "proveedor_nombre": {
+            "type": "string"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date"
+          },
+          "metodo": {
+            "type": "string",
+            "enum": [
+              "caja",
+              "banco",
+              "cuenta_bancaria"
+            ]
+          },
+          "caja_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "turno_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Turno de caja del que salió el efectivo (baja su esperado)"
+          },
+          "banco_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "cuenta_bancaria_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "cuenta_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cuenta_codigo": {
+            "type": "string"
+          },
+          "monto": {
+            "$ref": "#/components/schemas/Dinero"
+          },
+          "saldo": {
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Monto − aplicaciones vigentes (0 si está anulado)"
+          },
+          "aplicado": {
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Σ de las aplicaciones vigentes"
+          },
+          "referencia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "descripcion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "asiento_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "vigente",
+              "anulado"
+            ]
+          },
+          "anulado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "motivo_anulacion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "asiento_reverso_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "registrado_por": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "aplicaciones": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "compra_id",
+                "documento",
+                "fecha",
+                "monto",
+                "estado",
+                "anulado_en",
+                "motivo_anulacion",
+                "asiento_id",
+                "asiento_reverso_id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "compra_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "documento": {
+                  "type": "string"
+                },
+                "fecha": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "monto": {
+                  "$ref": "#/components/schemas/Dinero"
+                },
+                "estado": {
+                  "type": "string",
+                  "enum": [
+                    "vigente",
+                    "anulada"
+                  ]
+                },
+                "anulado_en": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "motivo_anulacion": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "asiento_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "asiento_reverso_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      },
       "Anuncio": {
         "type": "object",
         "required": [
@@ -123368,6 +126596,63 @@
               }
             },
             "description": "Último envío por WhatsApp (Iris) de este pago; null si aún no se programa o no corresponde"
+          }
+        }
+      },
+      "AvisoWhatsappIris": {
+        "type": "object",
+        "required": [
+          "codigo",
+          "plantilla_aprobada",
+          "plantillas",
+          "canales",
+          "entrega_auto"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "description": "Código de aviso de §6.3 que pide Argos"
+          },
+          "plantilla_aprobada": {
+            "type": "boolean"
+          },
+          "plantillas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "nombre",
+                "idioma"
+              ],
+              "properties": {
+                "nombre": {
+                  "type": "string"
+                },
+                "idioma": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "description": "Plantillas aprobadas que atienden el código"
+          },
+          "canales": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "whatsapp",
+                "correo",
+                "telegram"
+              ]
+            },
+            "description": "Canales donde Iris declara el código (`capacidades.mensajeria`, C8); vacío = Argos usa su texto local"
+          },
+          "entrega_auto": {
+            "type": "boolean",
+            "description": "La empresa tiene `entrega_auto` (C12) y el código está en algún canal declarado"
           }
         }
       },
@@ -129348,6 +132633,34 @@
             "type": "boolean",
             "description": "true si todos están en ok o supervisados (el cierre no se bloquea)"
           },
+          "avisos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "clave",
+                "titulo",
+                "cantidad",
+                "detalle"
+              ],
+              "properties": {
+                "clave": {
+                  "type": "string"
+                },
+                "titulo": {
+                  "type": "string"
+                },
+                "cantidad": {
+                  "type": "integer"
+                },
+                "detalle": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            },
+            "description": "Avisos del cierre calculados al leer (no bloquean ni se guardan). B10: constancias_pendientes = constancias de retención por recibir de pagos hasta el fin del periodo (no entran a la declaración hasta tenerlas)"
+          },
           "historial": {
             "type": "array",
             "items": {
@@ -134239,6 +137552,120 @@
           }
         }
       },
+      "ConstanciaPorRecibir": {
+        "type": "object",
+        "required": [
+          "id",
+          "empresa_id",
+          "pago_id",
+          "cliente_id",
+          "cliente_nombre",
+          "factura_id",
+          "impuesto",
+          "impuesto_codigo",
+          "monto",
+          "fecha_pago",
+          "dias",
+          "estado",
+          "constancia_id",
+          "numero",
+          "recibida_en",
+          "registrado_por",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pago_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cliente_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cliente_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "factura_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "impuesto": {
+            "type": "string",
+            "enum": [
+              "iva",
+              "isr"
+            ]
+          },
+          "impuesto_codigo": {
+            "type": "string"
+          },
+          "monto": {
+            "$ref": "#/components/schemas/Dinero"
+          },
+          "fecha_pago": {
+            "type": "string",
+            "format": "date"
+          },
+          "dias": {
+            "type": "integer",
+            "description": "Días desde el pago"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "por_recibir",
+              "recibida",
+              "anulada"
+            ],
+            "description": "anulada: el pago se anuló sin que llegara la constancia"
+          },
+          "constancia_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "numero": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recibida_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "registrado_por": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ConstanciaRetencion": {
         "type": "object",
         "required": [
@@ -138748,6 +142175,10 @@
             ],
             "description": "en_transito = en 1.1.11; acreditado = conciliado con el extracto del banco de destino"
           },
+          "anulado": {
+            "type": "boolean",
+            "description": "B5: anulado antes de llegar al banco (el efectivo volvió a la custodia o al turno); ya no está en 1.1.11 aunque estado diga en_transito"
+          },
           "acreditado_en": {
             "type": [
               "string",
@@ -138755,6 +142186,21 @@
             ],
             "format": "date",
             "description": "Fecha de la línea del extracto que lo concilió"
+          },
+          "anulado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "B5: cuándo se anuló (null si vigente)"
+          },
+          "motivo_anulacion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "B5: por qué se anuló"
           },
           "con_archivo": {
             "type": "boolean",
@@ -139554,6 +143000,149 @@
           },
           "facturas_vencidas": {
             "type": "integer"
+          }
+        }
+      },
+      "DevolucionSaldo": {
+        "type": "object",
+        "required": [
+          "id",
+          "empresa_id",
+          "cliente_id",
+          "cliente_nombre",
+          "monto",
+          "metodo",
+          "cuenta_bancaria_id",
+          "cuenta_id",
+          "cuenta_codigo",
+          "cuenta_nombre",
+          "referencia",
+          "motivo",
+          "fecha",
+          "asiento_id",
+          "estado",
+          "anulada_en",
+          "motivo_anulacion",
+          "fuentes",
+          "registrado_por",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cliente_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cliente_nombre": {
+            "type": "string"
+          },
+          "monto": {
+            "$ref": "#/components/schemas/Dinero"
+          },
+          "metodo": {
+            "type": "string",
+            "enum": [
+              "transferencia",
+              "cheque"
+            ]
+          },
+          "cuenta_bancaria_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cuenta_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Subcuenta 1.1.02.NN de la que salió"
+          },
+          "cuenta_codigo": {
+            "type": "string"
+          },
+          "cuenta_nombre": {
+            "type": "string"
+          },
+          "referencia": {
+            "type": "string",
+            "description": "Número de transferencia o de cheque"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date"
+          },
+          "asiento_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Asiento Anticipos / Banco (origen devolucion_saldo)"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "vigente",
+              "anulada"
+            ]
+          },
+          "anulada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "motivo_anulacion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fuentes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "tipo",
+                "id",
+                "monto"
+              ],
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "pago",
+                    "saldo_inicial",
+                    "nota_credito"
+                  ]
+                },
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "monto": {
+                  "$ref": "#/components/schemas/Dinero"
+                }
+              }
+            },
+            "description": "De qué documentos salió el saldo devuelto (pagos con excedente primero)"
+          },
+          "registrado_por": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -154824,6 +158413,7 @@
           "acs.probar",
           "acs.ver",
           "activos.dar_de_baja",
+          "activos.depreciar",
           "activos.registrar",
           "activos.ver",
           "adicionales.crear",
@@ -154849,9 +158439,13 @@
           "apariencia.subir_fondo_login",
           "apariencia.subir_logo_login",
           "apariencia.ver",
+          "bancos.anular_conciliacion",
           "bancos.aprobar_diferencia",
           "bancos.conciliar",
+          "bancos.conciliar_con_retencion",
           "bancos.configurar_diferencias",
+          "bancos.crear_regla",
+          "bancos.editar_regla",
           "bancos.guardar_mapeo_extracto",
           "bancos.importar_extracto",
           "bancos.importar_extracto_archivo",
@@ -154870,6 +158464,7 @@
           "caja_chica.registrar_gasto",
           "caja_chica.reponer",
           "cajas.abrir",
+          "cajas.anular_deposito",
           "cajas.cerrar",
           "cajas.configurar",
           "cajas.configurar_impresion",
@@ -154906,12 +158501,17 @@
           "cobros.configurar",
           "cobros.liquidar",
           "compras.anular",
+          "compras.anular_anticipo",
+          "compras.anular_aplicacion_anticipo",
+          "compras.anular_pago",
+          "compras.aplicar_anticipo",
           "compras.cargar_borrador",
           "compras.confirmar_borrador",
           "compras.descartar_borrador",
           "compras.editar_borrador",
           "compras.pagar",
           "compras.registrar",
+          "compras.registrar_anticipo",
           "compras.ver",
           "comprobantes.aprobar",
           "comprobantes.rechazar",
@@ -154919,6 +158519,7 @@
           "comprobantes.reconexion_temporal",
           "comprobantes.registrar",
           "comprobantes.ver",
+          "constancias.marcar_recibida",
           "contabilidad.ver_cuentas_internas",
           "contabilidad.ver_inicio",
           "contactos.buscar",
@@ -154971,6 +158572,7 @@
           "facturas.leer_origen_iris",
           "facturas.nota_credito",
           "facturas.sustituir",
+          "facturas.vencer_pendientes",
           "facturas.ver",
           "fel.anular",
           "fel.certificar",
@@ -155049,18 +158651,23 @@
           "lealtad.entregar",
           "lealtad.revertir_canje",
           "lealtad.ver",
+          "libro.amortizar_diferidos",
           "libro.aprobar_asiento",
           "libro.bloquear",
           "libro.bloquear_duro",
           "libro.cerrar_apertura",
           "libro.cerrar_ejercicio",
           "libro.cerrar_periodo",
+          "libro.crear_cuenta",
+          "libro.desactivar_cuenta",
           "libro.desbloquear",
           "libro.excepcion_bloqueo",
           "libro.reabrir_ejercicio",
           "libro.reabrir_periodo",
+          "libro.reactivar_cuenta",
           "libro.rechazar_asiento",
           "libro.registrar_asiento",
+          "libro.registrar_diferimiento",
           "libro.revertir_asiento",
           "libro.ver",
           "libros.emitir",
@@ -155074,17 +158681,21 @@
           "notificaciones.probar",
           "notificaciones.registrar_consentimiento",
           "notificaciones.ver",
+          "notificaciones.ver_plantillas_iris",
           "olts.crear",
           "olts.editar",
           "olts.eliminar",
           "pagos.anular",
+          "pagos.anular_devolucion",
           "pagos.cerrar_diferencia",
           "pagos.desaplicar",
+          "pagos.devolver_saldo",
           "pagos.reasignar",
           "pagos.registrar",
           "pagos.ver",
           "panel_financiero.configurar",
           "panel_financiero.ver",
+          "pasarela.conciliar",
           "pasarelas.configurar",
           "pasarelas.probar",
           "pasarelas.ver",
@@ -155142,6 +158753,10 @@
           "reportes.programar_envio",
           "reportes.retirar_correo_externo",
           "reportes.ver",
+          "respaldos.borrar",
+          "respaldos.crear",
+          "respaldos.descargar",
+          "respaldos.ver",
           "roles.crear",
           "roles.editar",
           "roles.ver",
@@ -155173,6 +158788,7 @@
           "servicios.cambiar_wifi_equipo",
           "servicios.cancelar_plan_temporal",
           "servicios.completar_datos",
+          "servicios.corte",
           "servicios.crear",
           "servicios.desaprovisionar_equipo",
           "servicios.desconectar",
@@ -155253,7 +158869,8 @@
           "Probar la conexión con el ACS (GenieACS) de la empresa con la configuración guardada",
           "Ver la configuración del ACS (GenieACS) de la empresa (sin la clave)",
           "Dar de baja (venta o retiro) un activo fijo con su asiento",
-          "Dar de alta activos fijos sin compra y registrar la depreciación pendiente",
+          "Registrar la depreciación pendiente de los activos fijos",
+          "Dar de alta activos fijos sin compra (depreciar pide activos.depreciar)",
           "Ver activos fijos, su depreciación y sus bajas",
           "Crear servicios adicionales en el catálogo de la empresa",
           "Crear motivos de cortesía de la empresa",
@@ -155278,9 +158895,13 @@
           "Subir la imagen de fondo del inicio de sesión",
           "Subir el logo del inicio de sesión del panel y del portal",
           "Ver la apariencia de la instalación (tema, marca y archivos del inicio de sesión)",
+          "Anular una conciliación del extracto: deshace la llegada al banco y la diferencia aceptada",
           "Aprobar o rechazar una diferencia de conciliación que pasa del tope (nunca la propia)",
           "Conciliar líneas del extracto con el libro, registrar comisiones del extracto, deshacer conciliaciones y editar reglas",
+          "Aceptar una «pareja con retención» del extracto: registra el pago del cliente con su retención y concilia la línea",
           "Configurar las diferencias al conciliar: tope por línea y por día de quien concilia y motivos con su cuenta",
+          "Crear reglas de conciliación automática del extracto",
+          "Editar, activar o desactivar reglas de conciliación automática",
           "Guardar el mapeo de columnas del estado de cuenta de una cuenta bancaria",
           "Importar extractos bancarios (solo inserción, con detección de duplicados)",
           "Importar el estado de cuenta tal como lo descarga el banco (.xlsx, .xls o .csv) y ver su vista previa",
@@ -155299,6 +158920,7 @@
           "Registrar un gasto de la caja chica con su comprobante (foto o PDF); sin tope por gasto, hasta su efectivo",
           "Reponer la caja chica por lo gastado desde tu custodia o desde el banco (sella sus comprobantes)",
           "Abrir turno de caja",
+          "Anular un depósito que el banco aún no muestra: el efectivo vuelve a la custodia o al turno de donde salió",
           "Cerrar turno de caja",
           "Configurar el fondo de cambio, el plazo y el tope de custodia y «lo deposito yo» de la empresa",
           "Elegir el formato de impresión de recibos y facturas de una caja",
@@ -155335,12 +158957,17 @@
           "Dar de alta y editar proveedores de cobro (pasarela, agente, débito) con su cuenta puente 1.1.10.NN",
           "Registrar la liquidación de un proveedor de cobro (banco neto y comisión)",
           "Anular compras con asiento de reverso",
+          "Anular un anticipo a proveedor sin aplicaciones, con asiento de reverso",
+          "Deshacer la aplicación de un anticipo a una compra, con asiento de reverso",
+          "Anular un pago a proveedor con asiento de reverso",
+          "Aplicar el anticipo de un proveedor a sus compras al crédito",
           "Cargar una factura de compra (XML FEL, PDF o imagen) como borrador",
           "Confirmar un borrador de compra (crea la compra y su entrada al inventario)",
           "Descartar un borrador de compra",
           "Corregir un borrador de compra",
-          "Registrar y anular pagos a proveedores",
+          "Registrar pagos a proveedores (anularlos pide compras.anular_pago)",
           "Registrar compras, también desde un egreso",
+          "Registrar un anticipo a un proveedor (sale de caja o banco antes de su factura)",
           "Ver compras (libro de compras)",
           "Aprobar comprobantes de depósito (registra el pago)",
           "Rechazar comprobantes de depósito con motivo",
@@ -155348,6 +158975,7 @@
           "Pedir la reconexión temporal de un servicio cortado mientras caja revisa su comprobante (contrato Iris 0.6.0 §7.3)",
           "Registrar un comprobante de depósito para revisión de caja (contrato Iris 0.6.0 §7.2)",
           "Ver comprobantes de depósito y su archivo",
+          "Marcar recibida la constancia de retención de un cliente que quedó «por recibir» (número y fecha)",
           "Ver las cuentas internas (caja sin factura), sus asientos, todas las cajas y el reporte «Cobros en cajas sin factura»",
           "Ver el inicio de contabilidad: qué toca hoy, los pasos del mes y los indicadores (cada dato pide además su permiso)",
           "Buscar de quién es un número de teléfono y ver los contactos de un cliente, con su rol y permisos (contrato Iris 0.10.0 §3.5)",
@@ -155400,6 +159028,7 @@
           "Leer una factura de origen Iris por su número o su DTE, sin pagos ni datos del cliente (solo el token de Iris, contrato Iris 0.14.3 §3)",
           "Emitir notas de crédito (parcial o total) sobre el saldo de una factura",
           "Sustituir una factura mal emitida (anula o acredita la original y emite otra del mismo periodo)",
+          "Vencer a mano las facturas pasadas de gracia (lo hace el cron)",
           "Ver facturas",
           "Anular DTE certificados (junto con facturas.anular)",
           "Certificar facturas con FEL y reintentar DTE",
@@ -155478,18 +159107,23 @@
           "Registrar la entrega física de un premio en bienes (con constancia)",
           "Revertir un canje reservado o aplicado a una factura anulada (devuelve los puntos)",
           "Ver el programa de lealtad, reglas, premios, puntos de clientes, canjes y referidos",
+          "Amortizar las cuotas vencidas de los gastos pagados por adelantado",
           "Aprobar el borrador de asiento manual de otro usuario (lo registra en el libro; decisión del PM 10)",
           "Bloquear el libro hasta una fecha (global, ventas, compras o impuestos); solo avanza",
           "Bloqueo duro del libro (no retrocede); solo admin",
           "Cerrar los saldos de apertura de la importación (2.9.01 a patrimonio)",
           "Cerrar el ejercicio anual (resultados a cero y reserva legal)",
           "Cerrar un mes del libro (no admite más asientos con fecha en él)",
+          "Crear subcuentas de gasto o de ingreso de la empresa dentro de un grupo del plan",
+          "Desactivar una subcuenta de la empresa sin saldo (no se borra; no recibe asientos)",
           "Mover hacia atrás o quitar un bloqueo global, de ventas o de compras (con motivo)",
           "Crear y revocar excepciones de bloqueo con fecha de fin; solo admin",
           "Reabrir un ejercicio cerrado (con motivo); solo admin",
           "Reabrir un mes cerrado del libro (con motivo)",
+          "Volver a activar una subcuenta de la empresa desactivada",
           "Rechazar con motivo el borrador de asiento manual de otro usuario",
           "Registrar asientos manuales de ajuste",
+          "Registrar un gasto pagado por adelantado (diferimiento) y su calendario",
           "Revertir asientos con un asiento de reverso",
           "Ver libro diario, mayor y plan de cuentas",
           "Emitir libros legales con folio sobre un periodo bloqueado",
@@ -155503,17 +159137,21 @@
           "Enviar un mensaje de prueba por correo o Telegram con la configuración guardada",
           "Marcar o quitar «Acepta avisos por WhatsApp» de un cliente (el permiso de contacto vive en Iris)",
           "Ver plantillas y envíos de notificaciones",
+          "Ver las plantillas de WhatsApp de Iris y qué avisos tienen plantilla aprobada (solo lectura)",
           "Registrar OLT",
           "Editar OLT y sus puertos PON",
           "Eliminar una OLT sin VLAN asignadas",
           "Anular pagos",
+          "Anular una devolución de saldo a favor que el banco aún no muestra",
           "Cerrar el saldo pequeño que deja un pago (hasta diferencia_cobro_tope)",
           "Sacar una parte de un pago de una factura y dejarla como saldo a favor del cliente (también al anular una factura pagada)",
+          "Devolver al cliente su saldo a favor por transferencia o cheque desde una cuenta bancaria de la empresa",
           "Pasar una parte de un pago a otra factura del mismo cliente y empresa",
           "Registrar pagos",
           "Ver pagos",
           "Cambiar los ajustes del panel financiero de la empresa (días de suspensión para contar una baja y aviso de pequeño contribuyente)",
           "Ver el panel financiero: ingreso mensual recurrente, bajas, ingreso promedio, efectivo (con libro.ver) y alertas",
+          "Conciliar los cobros de la pasarela en línea con los pagos registrados",
           "Crear, editar, activar y desactivar cuentas de pasarela por empresa y proveedor (credenciales cifradas)",
           "Probar las credenciales de una cuenta de pasarela con el proveedor",
           "Ver las cuentas de pasarela de pago y los proveedores disponibles (nunca las credenciales)",
@@ -155571,6 +159209,10 @@
           "Programar el envío de un reporte por correo a usuarios con permiso o a correos externos aprobados",
           "Retirar un correo externo de la lista aprobada; solo admin",
           "Ver reportes (cartera, ingresos, IVA, cobranza…), exportarlos y el dashboard",
+          "Borrar un respaldo manual (los automáticos los borra la retención); solo admin",
+          "Pedir un respaldo de la base ahora (lo hace el servicio de respaldos); solo admin",
+          "Descargar un respaldo cifrado con age (cada descarga queda auditada con quién y desde dónde); solo admin",
+          "Ver los respaldos de la base: fecha, tamaño, cifrado, verificación y dónde están; solo admin",
           "Crear roles",
           "Editar roles y sus permisos",
           "Ver roles y permisos",
@@ -155602,6 +159244,7 @@
           "Cambiar desde el panel el nombre o la clave del Wi-Fi del equipo del cliente (TR-069 de SmartOLT o ACS)",
           "Cancelar un plan temporal programado o activo (el servicio vuelve a su plan base)",
           "Completar antes de activar los datos que faltan del titular (solo los vacíos) y corregir el lugar del servicio",
+          "Ejecutar a mano el corte por mora de los servicios (lo hace el cron)",
           "Crear servicios",
           "Quitar la ONU del servicio de SmartOLT con motivo (el cliente se queda sin internet)",
           "Desconectar la sesión PPPoE de un servicio",
@@ -157461,6 +161104,38 @@
               }
             },
             "description": "Constancias de retención recibidas con el pago (1.1.05 IVA, 1.1.06 ISR)"
+          },
+          "por_recibir": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "impuesto",
+                "impuesto_codigo",
+                "monto"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "impuesto": {
+                  "type": "string",
+                  "enum": [
+                    "iva",
+                    "isr"
+                  ]
+                },
+                "impuesto_codigo": {
+                  "type": "string"
+                },
+                "monto": {
+                  "$ref": "#/components/schemas/Dinero"
+                }
+              }
+            },
+            "description": "B10: retenciones del pago cuya constancia aún no llega (no entran a la declaración); al llegar pasan a constancias"
           },
           "referencia": {
             "type": [
@@ -160587,6 +164262,133 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "PlantillasWhatsappIris": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "leido_en",
+          "plantillas",
+          "mensajeria",
+          "avisos"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "leido_en": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Momento de la lectura (sin caché: se lee en cada petición)"
+          },
+          "plantillas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlantillaWhatsappIris"
+            }
+          },
+          "mensajeria": {
+            "type": "object",
+            "required": [
+              "declarada",
+              "entrega_auto",
+              "canales"
+            ],
+            "properties": {
+              "declarada": {
+                "type": "boolean",
+                "description": "Iris declara mensajería para la empresa (contrato ≥ 0.15.0)"
+              },
+              "entrega_auto": {
+                "type": "boolean"
+              },
+              "canales": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "canal",
+                    "codigos"
+                  ],
+                  "properties": {
+                    "canal": {
+                      "type": "string",
+                      "enum": [
+                        "whatsapp",
+                        "correo",
+                        "telegram"
+                      ]
+                    },
+                    "codigos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "avisos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AvisoWhatsappIris"
+            }
+          }
+        }
+      },
+      "PlantillaWhatsappIris": {
+        "type": "object",
+        "required": [
+          "nombre",
+          "idioma",
+          "categoria",
+          "estado",
+          "aprobada",
+          "codigos_aviso",
+          "vista_previa"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string"
+          },
+          "idioma": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "categoria": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "description": "Estado de Meta tal como lo da Iris (`APPROVED`, `FLAGGED`, `PENDING`, `REJECTED`, `PAUSED`, `DISABLED`, `IN_APPEAL`, `LIMIT_EXCEEDED`), sin motivo de rechazo"
+          },
+          "aprobada": {
+            "type": "boolean",
+            "description": "Utilizable: `estado` es exactamente `APPROVED` o `FLAGGED`; cualquier otro valor (también desconocido o en minúsculas) no"
+          },
+          "codigos_aviso": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Códigos de §6.3 que atiende"
+          },
+          "vista_previa": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Texto con las variables como `{{nombre}}`"
           }
         }
       },
@@ -168870,6 +172672,9 @@
                 },
                 "total": {
                   "$ref": "#/components/schemas/Dinero"
+                },
+                "sin_factura": {
+                  "$ref": "#/components/schemas/Dinero"
                 }
               }
             }
@@ -168980,6 +172785,16 @@
                 ]
               },
               "total": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Dinero"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sin_factura": {
                 "anyOf": [
                   {
                     "$ref": "#/components/schemas/Dinero"
@@ -172435,6 +176250,290 @@
           }
         }
       },
+      "Respaldo": {
+        "type": "object",
+        "required": [
+          "id",
+          "origen",
+          "estado",
+          "clave",
+          "fecha",
+          "solicitado_por",
+          "solicitado_en",
+          "iniciado_en",
+          "terminado_en",
+          "archivo",
+          "tamano_bytes",
+          "cifrado",
+          "sha256",
+          "verificado",
+          "ubicacion",
+          "version_argosisp",
+          "ultima_migracion",
+          "filas_total",
+          "comprobantes",
+          "causa",
+          "aviso",
+          "borrado_por",
+          "borrado_en",
+          "descargable",
+          "borrable"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "programado"
+            ],
+            "description": "manual = pedido desde el panel"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "solicitado",
+              "en_curso",
+              "listo",
+              "fallido",
+              "borrado",
+              "expirado"
+            ],
+            "description": "`solicitado` (esperando al servicio de respaldos), `en_curso`, `listo`, `fallido` (ver `causa`), `borrado` (manual borrado a mano) o `expirado` (lo borró la retención)"
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`argosisp-<AAAAMMDDTHHMMSSZ>[-manual]`; null mientras no termina. Se escribe para confirmar el borrado"
+          },
+          "fecha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Momento del pg_dump (UTC)"
+          },
+          "solicitado_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "nombre": {
+                "type": "string"
+              }
+            },
+            "description": "Quién lo pidió (null en los automáticos)"
+          },
+          "solicitado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "iniciado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "terminado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "archivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre del archivo del dump (`.dump` o `.dump.age`)"
+          },
+          "tamano_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cifrado": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Cifrado con age"
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SHA-256 del archivo, para verificar la descarga"
+          },
+          "verificado": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "El servicio leyó el dump completo (`pg_restore --list`) antes de darlo por bueno"
+          },
+          "ubicacion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "local",
+              "local_y_remoto",
+              "solo_local"
+            ],
+            "description": "`local` sin destino remoto configurado; `local_y_remoto` copiado con rclone; `solo_local` la copia remota falló (se reintenta en la siguiente corrida)"
+          },
+          "version_argosisp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ultima_migracion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filas_total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "comprobantes": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "archivo",
+              "tamano_bytes",
+              "cifrado",
+              "sha256",
+              "archivos"
+            ],
+            "properties": {
+              "archivo": {
+                "type": "string"
+              },
+              "tamano_bytes": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "cifrado": {
+                "type": "boolean"
+              },
+              "sha256": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "archivos": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Cantidad de archivos dentro del tar"
+              }
+            },
+            "description": "tar de los comprobantes del mismo respaldo"
+          },
+          "causa": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por qué falló (en español, sin rutas ni secretos)"
+          },
+          "aviso": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Aviso sin falla: en espera de otro respaldo, copia remota fallida…"
+          },
+          "borrado_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "nombre": {
+                "type": "string"
+              }
+            }
+          },
+          "borrado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "descargable": {
+            "type": "boolean",
+            "description": "listo y cifrado con age"
+          },
+          "borrable": {
+            "type": "boolean",
+            "description": "manual y listo (los automáticos los borra la retención)"
+          }
+        }
+      },
+      "RespaldosPagina": {
+        "type": "object",
+        "required": [
+          "data",
+          "nextCursor",
+          "servicio"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Respaldo"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servicio": {
+            "$ref": "#/components/schemas/ServicioRespaldos"
+          }
+        }
+      },
       "ResultadoAceptarSugerencias": {
         "type": "object",
         "required": [
@@ -172486,6 +176585,7 @@
                     "segura",
                     "para_decidir",
                     "con_diferencia",
+                    "con_retencion",
                     "regla",
                     "sin_pareja",
                     "por_identificar",
@@ -172677,6 +176777,105 @@
               "minimum": 1
             },
             "description": "Servicios que pasaron al tipo nuevo (cada uno con servicio.config_cambiada)"
+          }
+        }
+      },
+      "ResultadoConciliarConRetencion": {
+        "type": "object",
+        "required": [
+          "conciliacion",
+          "pago_id",
+          "pareja",
+          "por_recibir"
+        ],
+        "properties": {
+          "conciliacion": {
+            "$ref": "#/components/schemas/Conciliacion"
+          },
+          "pago_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Pago registrado (método deposito) con sus retenciones por recibir"
+          },
+          "pareja": {
+            "type": "object",
+            "required": [
+              "factura_id",
+              "cliente_id",
+              "cliente_nombre",
+              "vence_en",
+              "pendiente",
+              "retencion_iva",
+              "retencion_isr",
+              "a_recibir",
+              "retenciones"
+            ],
+            "properties": {
+              "factura_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "cliente_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "cliente_nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "vence_en": {
+                "type": "string",
+                "format": "date"
+              },
+              "pendiente": {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              "retencion_iva": {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              "retencion_isr": {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              "a_recibir": {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              "retenciones": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "impuesto",
+                    "codigo",
+                    "monto"
+                  ],
+                  "properties": {
+                    "impuesto": {
+                      "type": "string",
+                      "enum": [
+                        "iva",
+                        "isr"
+                      ]
+                    },
+                    "codigo": {
+                      "type": "string"
+                    },
+                    "monto": {
+                      "$ref": "#/components/schemas/Dinero"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "por_recibir": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Constancias que quedaron por recibir (GET /constancias/por-recibir)"
           }
         }
       },
@@ -175893,6 +180092,7 @@
               "acs.probar",
               "acs.ver",
               "activos.dar_de_baja",
+              "activos.depreciar",
               "activos.registrar",
               "activos.ver",
               "adicionales.crear",
@@ -175918,9 +180118,13 @@
               "apariencia.subir_fondo_login",
               "apariencia.subir_logo_login",
               "apariencia.ver",
+              "bancos.anular_conciliacion",
               "bancos.aprobar_diferencia",
               "bancos.conciliar",
+              "bancos.conciliar_con_retencion",
               "bancos.configurar_diferencias",
+              "bancos.crear_regla",
+              "bancos.editar_regla",
               "bancos.guardar_mapeo_extracto",
               "bancos.importar_extracto",
               "bancos.importar_extracto_archivo",
@@ -175939,6 +180143,7 @@
               "caja_chica.registrar_gasto",
               "caja_chica.reponer",
               "cajas.abrir",
+              "cajas.anular_deposito",
               "cajas.cerrar",
               "cajas.configurar",
               "cajas.configurar_impresion",
@@ -175975,12 +180180,17 @@
               "cobros.configurar",
               "cobros.liquidar",
               "compras.anular",
+              "compras.anular_anticipo",
+              "compras.anular_aplicacion_anticipo",
+              "compras.anular_pago",
+              "compras.aplicar_anticipo",
               "compras.cargar_borrador",
               "compras.confirmar_borrador",
               "compras.descartar_borrador",
               "compras.editar_borrador",
               "compras.pagar",
               "compras.registrar",
+              "compras.registrar_anticipo",
               "compras.ver",
               "comprobantes.aprobar",
               "comprobantes.rechazar",
@@ -175988,6 +180198,7 @@
               "comprobantes.reconexion_temporal",
               "comprobantes.registrar",
               "comprobantes.ver",
+              "constancias.marcar_recibida",
               "contabilidad.ver_cuentas_internas",
               "contabilidad.ver_inicio",
               "contactos.buscar",
@@ -176040,6 +180251,7 @@
               "facturas.leer_origen_iris",
               "facturas.nota_credito",
               "facturas.sustituir",
+              "facturas.vencer_pendientes",
               "facturas.ver",
               "fel.anular",
               "fel.certificar",
@@ -176118,18 +180330,23 @@
               "lealtad.entregar",
               "lealtad.revertir_canje",
               "lealtad.ver",
+              "libro.amortizar_diferidos",
               "libro.aprobar_asiento",
               "libro.bloquear",
               "libro.bloquear_duro",
               "libro.cerrar_apertura",
               "libro.cerrar_ejercicio",
               "libro.cerrar_periodo",
+              "libro.crear_cuenta",
+              "libro.desactivar_cuenta",
               "libro.desbloquear",
               "libro.excepcion_bloqueo",
               "libro.reabrir_ejercicio",
               "libro.reabrir_periodo",
+              "libro.reactivar_cuenta",
               "libro.rechazar_asiento",
               "libro.registrar_asiento",
+              "libro.registrar_diferimiento",
               "libro.revertir_asiento",
               "libro.ver",
               "libros.emitir",
@@ -176143,17 +180360,21 @@
               "notificaciones.probar",
               "notificaciones.registrar_consentimiento",
               "notificaciones.ver",
+              "notificaciones.ver_plantillas_iris",
               "olts.crear",
               "olts.editar",
               "olts.eliminar",
               "pagos.anular",
+              "pagos.anular_devolucion",
               "pagos.cerrar_diferencia",
               "pagos.desaplicar",
+              "pagos.devolver_saldo",
               "pagos.reasignar",
               "pagos.registrar",
               "pagos.ver",
               "panel_financiero.configurar",
               "panel_financiero.ver",
+              "pasarela.conciliar",
               "pasarelas.configurar",
               "pasarelas.probar",
               "pasarelas.ver",
@@ -176211,6 +180432,10 @@
               "reportes.programar_envio",
               "reportes.retirar_correo_externo",
               "reportes.ver",
+              "respaldos.borrar",
+              "respaldos.crear",
+              "respaldos.descargar",
+              "respaldos.ver",
               "roles.crear",
               "roles.editar",
               "roles.ver",
@@ -176242,6 +180467,7 @@
               "servicios.cambiar_wifi_equipo",
               "servicios.cancelar_plan_temporal",
               "servicios.completar_datos",
+              "servicios.corte",
               "servicios.crear",
               "servicios.desaprovisionar_equipo",
               "servicios.desconectar",
@@ -176400,6 +180626,7 @@
               "lealtad.ver",
               "notificaciones.registrar_consentimiento",
               "notificaciones.ver",
+              "notificaciones.ver_plantillas_iris",
               "pagos.ver",
               "planes.ver",
               "plantillas.ver",
@@ -176559,14 +180786,19 @@
             "descripcion": "Facturación, pagos, libro, cierres y localización fiscal (FEL, compras, libros, declaraciones)",
             "permisos": [
               "activos.dar_de_baja",
+              "activos.depreciar",
               "activos.registrar",
               "activos.ver",
               "adicionales.ver",
               "ajustes_cobro.editar",
               "ajustes_cobro.ver",
+              "bancos.anular_conciliacion",
               "bancos.aprobar_diferencia",
               "bancos.conciliar",
+              "bancos.conciliar_con_retencion",
               "bancos.configurar_diferencias",
+              "bancos.crear_regla",
+              "bancos.editar_regla",
               "bancos.guardar_mapeo_extracto",
               "bancos.importar_extracto",
               "bancos.importar_extracto_archivo",
@@ -176582,6 +180814,7 @@
               "caja_chica.contar",
               "caja_chica.registrar_gasto",
               "caja_chica.reponer",
+              "cajas.anular_deposito",
               "cajas.configurar",
               "cajas.configurar_impresion",
               "cajas.crear",
@@ -176602,18 +180835,24 @@
               "cobros.configurar",
               "cobros.liquidar",
               "compras.anular",
+              "compras.anular_anticipo",
+              "compras.anular_aplicacion_anticipo",
+              "compras.anular_pago",
+              "compras.aplicar_anticipo",
               "compras.cargar_borrador",
               "compras.confirmar_borrador",
               "compras.descartar_borrador",
               "compras.editar_borrador",
               "compras.pagar",
               "compras.registrar",
+              "compras.registrar_anticipo",
               "compras.ver",
               "comprobantes.aprobar",
               "comprobantes.rechazar",
               "comprobantes.reconectar",
               "comprobantes.registrar",
               "comprobantes.ver",
+              "constancias.marcar_recibida",
               "contabilidad.ver_cuentas_internas",
               "contabilidad.ver_inicio",
               "cuentas_bancarias.editar",
@@ -176645,6 +180884,7 @@
               "facturas.generar",
               "facturas.nota_credito",
               "facturas.sustituir",
+              "facturas.vencer_pendientes",
               "facturas.ver",
               "fel.anular",
               "fel.certificar",
@@ -176679,27 +180919,35 @@
               "lealtad.entregar",
               "lealtad.revertir_canje",
               "lealtad.ver",
+              "libro.amortizar_diferidos",
               "libro.aprobar_asiento",
               "libro.bloquear",
               "libro.cerrar_apertura",
               "libro.cerrar_ejercicio",
               "libro.cerrar_periodo",
+              "libro.crear_cuenta",
+              "libro.desactivar_cuenta",
               "libro.desbloquear",
+              "libro.reactivar_cuenta",
               "libro.rechazar_asiento",
               "libro.registrar_asiento",
+              "libro.registrar_diferimiento",
               "libro.revertir_asiento",
               "libro.ver",
               "libros.emitir",
               "libros.habilitar",
               "libros.ver",
               "pagos.anular",
+              "pagos.anular_devolucion",
               "pagos.cerrar_diferencia",
               "pagos.desaplicar",
+              "pagos.devolver_saldo",
               "pagos.reasignar",
               "pagos.registrar",
               "pagos.ver",
               "panel_financiero.configurar",
               "panel_financiero.ver",
+              "pasarela.conciliar",
               "pasarelas.ver",
               "planes.ver",
               "plantillas.asignar_sin_plantilla",
@@ -176720,6 +180968,7 @@
               "reportes.editar_envio",
               "reportes.programar_envio",
               "reportes.ver",
+              "servicios.corte",
               "servicios.ver",
               "sorteos.entregar",
               "sorteos.exportar",
@@ -176772,6 +181021,7 @@
               "libro.ver",
               "libros.ver",
               "notificaciones.ver",
+              "notificaciones.ver_plantillas_iris",
               "pagos.ver",
               "panel_financiero.ver",
               "pasarelas.ver",
@@ -177931,6 +182181,62 @@
           },
           "motivo": {
             "type": "string"
+          }
+        }
+      },
+      "ServicioRespaldos": {
+        "type": "object",
+        "required": [
+          "configurado",
+          "disponible",
+          "error",
+          "cifrado",
+          "remoto",
+          "retencion_dias",
+          "en_curso"
+        ],
+        "properties": {
+          "configurado": {
+            "type": "boolean",
+            "description": "La API tiene BACKUP_AGENTE_URL y BACKUP_AGENTE_TOKEN"
+          },
+          "disponible": {
+            "type": "boolean",
+            "description": "El agente del servicio backup respondió ahora"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por qué no respondió"
+          },
+          "cifrado": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hay destinatarios age: sin ellos los respaldos salen sin cifrar y no se descargan"
+          },
+          "remoto": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hay destino remoto (rclone)"
+          },
+          "retencion_dias": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "en_curso": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hay un respaldo corriendo ahora (manual o diario)"
           }
         }
       },
@@ -180854,7 +185160,8 @@
                 "regla_id",
                 "motivos",
                 "por_identificar",
-                "diferencia_pendiente_id"
+                "diferencia_pendiente_id",
+                "con_retencion"
               ],
               "properties": {
                 "linea_id": {
@@ -180883,6 +185190,7 @@
                     "segura",
                     "para_decidir",
                     "con_diferencia",
+                    "con_retencion",
                     "regla",
                     "sin_pareja",
                     "por_identificar",
@@ -181060,6 +185368,84 @@
                     "null"
                   ],
                   "minimum": 1
+                },
+                "con_retencion": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "factura_id",
+                      "cliente_id",
+                      "cliente_nombre",
+                      "vence_en",
+                      "pendiente",
+                      "retencion_iva",
+                      "retencion_isr",
+                      "a_recibir",
+                      "retenciones"
+                    ],
+                    "properties": {
+                      "factura_id": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "cliente_id": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "cliente_nombre": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "vence_en": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "pendiente": {
+                        "$ref": "#/components/schemas/Dinero",
+                        "description": "Saldo de la factura (queda en cero)"
+                      },
+                      "retencion_iva": {
+                        "$ref": "#/components/schemas/Dinero"
+                      },
+                      "retencion_isr": {
+                        "$ref": "#/components/schemas/Dinero"
+                      },
+                      "a_recibir": {
+                        "$ref": "#/components/schemas/Dinero",
+                        "description": "Pendiente − retenciones: lo que debe llegar (= la línea)"
+                      },
+                      "retenciones": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "impuesto",
+                            "codigo",
+                            "monto"
+                          ],
+                          "properties": {
+                            "impuesto": {
+                              "type": "string",
+                              "enum": [
+                                "iva",
+                                "isr"
+                              ]
+                            },
+                            "codigo": {
+                              "type": "string"
+                            },
+                            "monto": {
+                              "$ref": "#/components/schemas/Dinero"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "description": "B10 (nivel con_retencion): facturas de clientes que retienen cuyo «debe llegar» es el monto de la línea; la primera es la sugerida. Se acepta con POST /bancos/extractos/lineas/:id/conciliar-con-retencion"
                 }
               }
             }
@@ -181070,6 +185456,7 @@
               "segura",
               "para_decidir",
               "con_diferencia",
+              "con_retencion",
               "regla",
               "sin_pareja",
               "por_identificar",
@@ -181085,6 +185472,9 @@
                 "type": "integer"
               },
               "con_diferencia": {
+                "type": "integer"
+              },
+              "con_retencion": {
                 "type": "integer"
               },
               "regla": {

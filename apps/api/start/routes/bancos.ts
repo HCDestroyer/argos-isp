@@ -27,6 +27,7 @@ import {
     LineaPorIdentificar,
     MotivoDiferencia,
     ResultadoAceptarSugerencias,
+    ResultadoConciliarConRetencion,
     SugerenciasExtracto,
     CastigoCartera,
     Conciliacion,
@@ -47,7 +48,7 @@ import {
 } from '#ledger/esquemas_bancos'
 import { existeCaja } from '#ledger/cajas'
 import { autorizarLecturaDeCaja } from '#ledger/lectura_caja'
-import { listarDepositos, listarTraslados, resumenFondosEnTransito } from '#ledger/transitos'
+import { listarDepositos, listarTraslados, resumenFondosEnTransito, verDeposito } from '#ledger/transitos'
 import {
     empresaDe,
     lineasDeExtracto,
@@ -58,6 +59,7 @@ import {
     verExtracto,
 } from '#ledger/conciliacion'
 import ImportarExtracto from '#ledger/actions/importar_extracto'
+import ConciliarConRetencion from '#ledger/actions/conciliar_con_retencion'
 import ConciliarLinea from '#ledger/actions/conciliar_linea'
 import AnularConciliacion from '#ledger/actions/anular_conciliacion'
 import ReatribuirLlegada from '#ledger/actions/reatribuir_llegada'
@@ -65,6 +67,7 @@ import RegistrarDesdeExtracto from '#ledger/actions/registrar_desde_extracto'
 import CrearReglaConciliacion from '#ledger/actions/crear_regla_conciliacion'
 import EditarReglaConciliacion from '#ledger/actions/editar_regla_conciliacion'
 import AplicarReglasConciliacion from '#ledger/actions/aplicar_reglas_conciliacion'
+import AnularDeposito from '#ledger/actions/anular_deposito'
 import DepositarCaja from '#ledger/actions/depositar_caja'
 import { listarCastigos, listarProvisiones } from '#ledger/cartera'
 import ProvisionarCartera from '#ledger/actions/provisionar_cartera'
@@ -277,6 +280,29 @@ const transitos: Ruta[] = [
     }),
     definirRuta({
         metodo: 'post',
+        ruta: '/depositos/:id/anular',
+        operacion: 'depositosAnular',
+        resumen:
+            'Anular un depósito que el banco aún no muestra (el efectivo vuelve a la custodia o al turno)',
+        etiqueta: 'cajas',
+        permiso: 'cajas.anular_deposito',
+        cuerpo: v.anularDepositoValidator,
+        idempotente: true,
+        descripcion:
+            'B5 (corrige E3): revierte 1.1.11 / 1.1.15 (o / Caja del turno) con fecha de hoy y deja el depósito anulado (anulado = true): deja de estar en camino, vuelve a la custodia de quien lo hizo (o al esperado de su turno abierto) y su boleta queda libre. 409 deposito_anulado; 409 deposito_acreditado si ya se concilió (anula antes la conciliación); 409 deposito_en_aprobacion si una diferencia por aprobar lo usa; 409 turno_cerrado si salió de un turno ya cerrado (asiento de ajuste). Emite caja.deposito_anulado.',
+        respuesta: { status: 200, descripcion: 'Depósito anulado', esquema: Deposito },
+        handler: async (ctx, { cuerpo, params }) => {
+            const id = Number(params.id)
+            const deposito = await verDeposito(id)
+            exigirAcceso(ctx, { caja: [deposito.caja_id], empresa_id: deposito.empresa_id })
+            return new AnularDeposito().execute(
+                { deposito_id: id, motivo: cuerpo.motivo },
+                ctx.contextoAccion(),
+            )
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
         ruta: '/bancos/trasladar',
         operacion: 'bancosTrasladar',
         resumen: 'Trasladar fondos entre cuentas propias de la empresa (1.1.11 / Banco A)',
@@ -447,7 +473,7 @@ const conciliacion: Ruta[] = [
         descripcion:
             'Solo inserción. Lo que la conciliación creó se revierte: la llegada de un depósito o traslado (vuelve a fondos en tránsito, fila en transitos_reatribuciones) y el asiento de su diferencia (libera el tope del día). Lo que ya estaba en el libro queda disponible para conciliar. 409 conciliacion_anulada.',
         etiqueta: 'bancos',
-        permiso: 'bancos.conciliar',
+        permiso: 'bancos.anular_conciliacion',
         cuerpo: v.anularConciliacionValidator,
         idempotente: true,
         respuesta: { status: 200, descripcion: 'Conciliación anulada', esquema: Conciliacion },
@@ -473,6 +499,32 @@ const conciliacion: Ruta[] = [
             'Solo inserción: deshace la conciliación de la línea, revierte el asiento de llegada (el documento original vuelve a 1.1.11) y registra la llegada del documento correcto con la misma línea. 404 sin llegada vigente; 422 conciliacion_descuadrada si el monto no coincide.',
         respuesta: { status: 201, descripcion: 'Conciliación nueva', esquema: Conciliacion },
         handler: (ctx, { cuerpo }) => new ReatribuirLlegada().execute(cuerpo, ctx.contextoAccion()),
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/bancos/extractos/lineas/:id/conciliar-con-retencion',
+        operacion: 'bancosConciliarConRetencion',
+        resumen:
+            'Aceptar la «pareja con retención»: registrar el pago del cliente con su retención y conciliar',
+        etiqueta: 'bancos',
+        permiso: 'bancos.conciliar_con_retencion',
+        cuerpo: v.conciliarConRetencionValidator,
+        idempotente: true,
+        descripcion:
+            'B10 (§5.8, N6): la línea debe ser igual a pendiente − retención de IVA − retención de ISR de la factura (perfil fiscal del cliente). Registra el pago (deposito a la cuenta del extracto) con las retenciones como «por recibir» (factura pagada completa; emite pago.registrado y constancia.por_recibir) y concilia la línea (banco.conciliado). No usa el tope ni la cuenta de diferencias. 422 sin_pareja_con_retencion (no cuadra, o empresa pequeño contribuyente), cuenta_sin_cuenta_bancaria; 409 referencia repetida o línea ya conciliada.',
+        respuesta: {
+            status: 201,
+            descripcion: 'Pago registrado y línea conciliada',
+            esquema: ResultadoConciliarConRetencion,
+        },
+        handler: async (ctx, { cuerpo, params }) => {
+            const id = Number(params.id)
+            exigirAcceso(ctx, await empresaDe('extractos_lineas', id))
+            return new ConciliarConRetencion().execute(
+                { linea_id: id, factura_id: cuerpo.factura_id },
+                ctx.contextoAccion(),
+            )
+        },
     }),
     definirRuta({
         metodo: 'post',
@@ -509,7 +561,7 @@ const conciliacion: Ruta[] = [
         operacion: 'bancosCrearRegla',
         resumen: 'Crear regla de conciliación',
         etiqueta: 'bancos',
-        permiso: 'bancos.conciliar',
+        permiso: 'bancos.crear_regla',
         cuerpo: v.crearReglaConciliacionValidator,
         idempotente: true,
         respuesta: { status: 201, descripcion: 'Regla', esquema: ReglaConciliacion },
@@ -521,7 +573,7 @@ const conciliacion: Ruta[] = [
         operacion: 'bancosEditarRegla',
         resumen: 'Editar regla de conciliación (con version)',
         etiqueta: 'bancos',
-        permiso: 'bancos.conciliar',
+        permiso: 'bancos.editar_regla',
         cuerpo: v.editarReglaConciliacionValidator,
         idempotente: true,
         respuesta: { status: 200, descripcion: 'Regla', esquema: ReglaConciliacion },

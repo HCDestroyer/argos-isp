@@ -445,7 +445,18 @@ export default class ProcesarWebhookPasarela extends DomainAction<
                 monto: aTexto(dec(c.monto).times(factor)),
             }))
             .filter((c) => dec(c.monto).gt(0))
-        const retenidoReemplazo = retenciones.reduce((a, c) => a.plus(c.monto), dec('0'))
+        // B10: las retenciones aún sin constancia siguen «por recibir» en el pago de reemplazo
+        const pendientes = (await t.trx
+            .from('ledger.constancias_por_recibir as k')
+            .where('k.pago_id', pago.id)
+            .whereNotExists((q) =>
+                q.from('ledger.constancias_por_recibir_recepciones as r').whereRaw('r.por_recibir_id = k.id'),
+            )
+            .select('k.impuesto_codigo', 'k.monto')) as Array<{ impuesto_codigo: string; monto: string }>
+        const porRecibir = pendientes
+            .map((c) => ({ codigo: c.impuesto_codigo, monto: aTexto(dec(c.monto).times(factor)) }))
+            .filter((c) => dec(c.monto).gt(0))
+        const retenidoReemplazo = [...retenciones, ...porRecibir].reduce((a, c) => a.plus(c.monto), dec('0'))
         const reemplazo = await new RegistrarPago().execute(
             {
                 cliente_id: Number(pago.cliente_id),
@@ -459,6 +470,7 @@ export default class ProcesarWebhookPasarela extends DomainAction<
                 referencia: `${pago.referencia ?? aviso.id_proveedor}:reembolso:${refundId}`,
                 facturas: facturas.map((f) => Number(f.factura_id)),
                 retenciones: retenciones.length > 0 ? retenciones : undefined,
+                retenciones_por_recibir: porRecibir.length > 0 ? porRecibir : undefined,
                 nota: `Pago en línea (cobro ${cobro.id}) tras el reembolso parcial ${refundId} del pago ${pago.id}`,
                 empresa_id: Number(cobro.empresa_id),
             },

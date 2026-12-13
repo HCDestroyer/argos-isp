@@ -175,6 +175,7 @@ Reglas que salen de los errores reales de los días 1 y 2. Son tan obligatorias 
 | `pago.reasignado` | billing | reasignacion_id, pago_id, empresa_id, cliente_id (pagador = dueño de las facturas), factura_origen_id, destino (`saldo_a_favor` \| `factura`), factura_destino_id (o null), facturas[], monto, motivo, origen (`manual` \| `anulacion_factura`), anulacion_factura_id (o null), servicios[]. El pago sigue `registrado`; uno por movimiento |
 | `pago.disputa_abierta` | billing | pago_id, empresa_id, cobro_id, cliente_id (pagador), monto, proveedor, motivo (contracargo de la pasarela; una vez por pago) |
 | `pago.diferencia_cerrada` | billing | pago_id, empresa_id, cliente_id (pagador), facturas[], monto (saldo pequeño cerrado como gasto 5.3.05) |
+| `pago.saldo_devuelto` / `pago.devolucion_anulada` | billing | devolucion_id, empresa_id, cliente_id, monto; devuelto: metodo (`transferencia` \| `cheque`), cuenta_bancaria_id, pagos[]; anulada: motivo |
 | `bonificacion.registrada` | billing | bonificacion_id, empresa_id, cliente_id, servicio_id, periodo, origen, bruto |
 | `nota_credito.emitida` | billing | nota_credito_id, empresa_id, factura_id, servicio_id (o null), cliente_id, monto, motivo; suscripcion_id (o null; en facturas de suscripción servicio_id va null) |
 | `nota_credito.anulada` | billing | nota_credito_id, empresa_id, factura_id, cliente_id, monto, motivo; suscripcion_id (o null; en facturas de suscripción servicio_id va null) |
@@ -185,6 +186,7 @@ Reglas que salen de los errores reales de los días 1 y 2. Son tan obligatorias 
 | `portal.codigo_corte_emitido` | portal (routeros) | codigo_corte_id, servicio_id, empresa_id, cliente_id, router_id; nunca el código (`contratos/corte-identificacion.md`) |
 | `notificacion.enviada` | notify | cliente_id, canal, evento_origen, estado |
 | `notificaciones.config_cambiada` | notify | configuracion_id, empresa_id (null = global), campos[] |
+| `respaldo.creado` / `respaldo.fallido` / `respaldo.descargado` / `respaldo.borrado` | operación (respaldos) | respaldo_id; creado: clave, tamano_bytes, cifrado, origen (`manual` \| `programado`), ubicacion; fallido: origen, causa; descargado: usuario_id, parte (solo al empezar en el byte 0); borrado: clave, usuario_id (`contratos/respaldos-y-migracion.md` §6) |
 | `sesion.desconexion_solicitada` | network | sesion_id, servicio_id, nas_ip, acct_session_id, user_ppp, motivo |
 | `sesion.velocidad_solicitada` | network (sincronizar plan) | sesion_id, servicio_id, nas_ip, acct_session_id, user_ppp, estado, rate_limit, motivo (CoA de velocidad, nunca Disconnect) |
 | `coa.fallido` | coa | servicio_id (o null), nas_ip, tipo (coa/disconnect), error |
@@ -219,6 +221,7 @@ Reglas que salen de los errores reales de los días 1 y 2. Son tan obligatorias 
 | `factura.sustituida` | billing | factura_id, nueva_factura_id, empresa_id, servicio_id, cliente_id, motivo |
 | `cobros.liquidados` | ledger | liquidacion_id, empresa_id, proveedor, bruto, comision, neto, pagos[] |
 | `caja.depositada` | ledger | deposito_id, empresa_id, caja_id (null si salió de la custodia), cuenta_bancaria_id, cuenta_id, monto; origen (`turno` \| `custodia`), custodio_id (o null) |
+| `caja.deposito_anulado` | ledger (cajas) | deposito_id, empresa_id, caja_id (o null), origen (`turno` \| `custodia`), custodio_id (o null), cuenta_bancaria_id (o null), cuenta_id, monto, motivo. El efectivo vuelve a la custodia o al turno |
 | `caja.entregada` / `caja.entrega_recibida` / `caja.entrega_rechazada` | ledger (cajas y custodia) | entrega_id, empresa_id, caja_id, entregado_por, monto; entregada: turno_id, recibe_id, autoentrega; recibida: recibido_por, contado, diferencia (a cargo de quien entregó), custodia, sobre_tope; rechazada: turno_id, recibe_id, motivo |
 | `cajas.ajustes_cambiados` | ledger (cajas) | empresa_id, campos[] (`fondo_cobros`, `custodia_plazo_dias`, `custodia_tope`, `autoentrega`; solo nombres) |
 | `banco.extracto_importado` / `banco.conciliado` | ledger | extracto_id o conciliacion_id, empresa_id, cuenta_bancaria_id, cuenta_id, lineas, monto; conciliado: linea_id |
@@ -226,6 +229,8 @@ Reglas que salen de los errores reales de los días 1 y 2. Son tan obligatorias 
 | `banco.diferencias_config_cambiada` | ledger (conciliación) | empresa_id, motivo_id (null = cambió el tope), campos[] (solo nombres) |
 | `cartera.castigada` | ledger | castigo_id, empresa_id, cliente_id, facturas[], monto |
 | `compra.registrada` / `compra.anulada` | ledger | compra_id, empresa_id, proveedor_id, total, iva, periodo_iva |
+| `anticipo_proveedor.registrado` / `anticipo_proveedor.aplicado` / `anticipo_proveedor.anulado` / `anticipo_proveedor.aplicacion_anulada` | ledger (compras) | anticipo_id, empresa_id, proveedor_id, monto; registrado: metodo (`caja` \| `banco` \| `cuenta_bancaria`), cuenta_id; aplicado: aplicaciones[] (aplicacion_id, compra_id, monto), saldo; anulado: motivo; aplicacion_anulada: aplicacion_id, compra_id, motivo |
+| `constancia.por_recibir` / `constancia.recibida` | billing / ledger (retenciones, B10) | por_recibir_id, empresa_id, cliente_id, pago_id, impuesto (`iva` \| `isr`), monto; por_recibir: factura_id (o null), impuesto_codigo; recibida: constancia_id, asiento_id |
 | `activo.dado_de_baja` | ledger | activo_id, empresa_id, motivo, valor_libros |
 | `lealtad.programa_cambiado` | lealtad | programa_id, empresa_id, campos[] |
 | `lealtad.puntos_acumulados` | lealtad | movimiento_id, empresa_id, cliente_id, servicio_id, regla_id, puntos, vence_en |
@@ -262,6 +267,11 @@ Reglas que salen de los errores reales de los días 1 y 2. Son tan obligatorias 
 | `horus.router_estado_cambiado` | integraciones (Horus) | webhook_id, router (id, nombre, estado, estado_anterior, motivo) |
 | `horus.servicio_infra_cambiado` | integraciones (Horus) | webhook_id, servicio_infra (id, nombre, estado, estado_anterior, motivo) |
 | `smartolt.configuracion_traida` / `smartolt.traida_deshecha` | integraciones (equipos, traer de SmartOLT) | traida_id, instancia_id, empresa_id (null = compartido); traída: estado (`terminada` \| `con_fallos`), hechos, fallidos, omitidos; deshecha: deshechos, conservados. No van a Iris |
+| `equipos.config_cambiada` | integraciones (equipos) | sistema (`smartolt` \| `acs` \| `senal`), empresa_id (null = compartida), instancia_id (null en acs y senal), accion (creada, editada, eliminada, probada, olts_sincronizadas, olt_vinculada, tr069_detectada, limites_senal), campos[] (solo nombres), operativa; con `limites_senal` además tecnologia (`fibra` \| `inalambrico`). Nunca valores ni secretos. No va a Iris |
+| `equipo.accion_realizada` | integraciones (equipos) | servicio_id, empresa_id, cliente_id, accion (`cambiar_wifi` \| `reiniciar` \| `restaurar` \| `reaplicar` \| `cambiar_clave_onu` \| `reaprovisionar` \| `desaprovisionar`), fuente (`smartolt_tr069` \| `acs` \| `smartolt_omci`), encolada. Nunca SSID ni clave. No va a Iris |
+| `servicio.equipos_cliente_cambiado` | integraciones (equipos del cliente) | servicio_id, empresa_id, cliente_id, equipo_id, rol (`antena_cliente` \| `router_cliente` \| `onu`), accion (`agregado` \| `editado` \| `clave` \| `reemplazado`), campos[] (solo nombres), clave_cambiada, origen (`iris` \| `inventario` \| null). Nunca la clave ni el usuario. No va a Iris |
+| `punto_acceso.movido` | núcleo (antenas y puertos PON) | movimiento_id, punto_acceso_id, tipo (`pon` \| `antena`), empresa_id (o null), de_router_id (o null), a_router_id, estado (`terminado` \| `con_fallos`), total, movidos, fallidos, ip_publica_pendiente. Uno por cierre (`contratos/antenas.md` §6). No va a Iris |
+| `servicio.ip_publica_pendiente` | núcleo (servicios) | servicio_id, empresa_id, cliente_id, router_id (el nuevo), de_router_id, ipv4 (la que conserva o null), motivo (`sin_ip_publica_libre`). Una vez por marca (`contratos/antenas.md` §4). No va a Iris |
 | `catv.estado_cambiado` | network (CATV por SmartOLT) | servicio_id, empresa_id, cliente_id, de, a (`habilitado` \| `deshabilitado` \| `no_soportado` \| null), orden_id (`contratos/tipos-servicio.md`) |
 | `catv.fallido` | network (CATV por SmartOLT) | servicio_id, empresa_id, orden_id, accion (`cortar` \| `reconectar`), error |
 | `corte_manual.estado_aplicado` | integraciones (equipos, interno) | solicitud_id, servicio_id, empresa_id, cliente_id, accion (`corte` \| `reconexion`), de, a (`en_curso` \| `resuelta` \| `cancelada` \| `no_realizada`), motivo_codigo (solo con `no_realizada`), referencia, referencia_tipo. Argos aplicó un `corte_manual.estado_cambiado` de Iris; nunca sale a Iris |

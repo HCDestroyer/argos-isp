@@ -91,7 +91,7 @@ test.group('billing · reportes', (group) => {
         const respuesta = await estado(
             client
                 .get('/api/v1/reportes/cartera-vencida')
-                .qs({ cliente_id: datos.clienteId, corte: CORTE })
+                .qs({ cliente_id: datos.clienteId, corte: CORTE, saldo: 'actual' })
                 .bearerToken(token),
             200,
         )
@@ -128,7 +128,7 @@ test.group('billing · reportes', (group) => {
         const porZona = await estado(
             client
                 .get('/api/v1/reportes/cartera-vencida')
-                .qs({ zona_id: zonaId, agrupar: 'zona', corte: CORTE })
+                .qs({ zona_id: zonaId, agrupar: 'zona', corte: CORTE, saldo: 'actual' })
                 .bearerToken(token),
             200,
         )
@@ -140,14 +140,14 @@ test.group('billing · reportes', (group) => {
         const porRouter = await estado(
             client
                 .get('/api/v1/reportes/cartera-vencida')
-                .qs({ router_id: servicio.router_id, agrupar: 'router', corte: CORTE })
+                .qs({ router_id: servicio.router_id, agrupar: 'router', corte: CORTE, saldo: 'actual' })
                 .bearerToken(token),
             200,
         )
         assert.equal(porRouter.body().filas[0].dias_31_60, '150.00')
 
         // el total general de la cartera de la empresa es el saldo de su auxiliar CxC
-        const general = await carteraVencida({ corte: CORTE }, undefined, {
+        const general = await carteraVencida({ corte: CORTE, saldo: 'actual' }, undefined, {
             empresas: [empresaId],
             consolidado: false,
         })
@@ -392,7 +392,7 @@ test.group('billing · reportes', (group) => {
         const csv = await estado(
             client
                 .get('/api/v1/reportes/cartera-vencida')
-                .qs({ cliente_id: datos.clienteId, corte: CORTE, formato: 'csv' })
+                .qs({ cliente_id: datos.clienteId, corte: CORTE, saldo: 'actual', formato: 'csv' })
                 .bearerToken(token),
             200,
         )
@@ -405,17 +405,17 @@ test.group('billing · reportes', (group) => {
         const lineas = csv.text().slice(1).trim().split('\r\n')
         assert.equal(
             lineas[0],
-            'Id,Grupo,Facturas,Por vencer,0-30 días,31-60 días,61-90 días,Más de 90 días,Total vencido,Total pendiente',
+            'Id,Grupo,Facturas,Por vencer,0-30 días,31-60 días,61-90 días,Más de 90 días,Total vencido,Total pendiente,Sin factura',
         )
         assert.match(
             lineas[1]!,
-            new RegExp(`^${datos.clienteId},.*,2,0.00,150.00,150.00,0.00,0.00,300.00,300.00$`),
+            new RegExp(`^${datos.clienteId},.*,2,0.00,150.00,150.00,0.00,0.00,300.00,300.00,0.00$`),
         )
-        assert.equal(lineas[2], 'Total,,2,0.00,150.00,150.00,0.00,0.00,300.00,300.00')
+        assert.equal(lineas[2], 'Total,,2,0.00,150.00,150.00,0.00,0.00,300.00,300.00,0.00')
 
         const xlsx = await client
             .get('/api/v1/reportes/cartera-vencida')
-            .qs({ cliente_id: datos.clienteId, corte: CORTE, formato: 'xlsx' })
+            .qs({ cliente_id: datos.clienteId, corte: CORTE, saldo: 'actual', formato: 'xlsx' })
             .bearerToken(token)
         xlsx.assertStatus(200)
         assert.match(xlsx.header('content-type') ?? '', /spreadsheetml\.sheet/)

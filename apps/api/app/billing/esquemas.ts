@@ -1028,6 +1028,18 @@ export const Pago = definirEsquema(
                 ),
                 description: 'Constancias de retención recibidas con el pago (1.1.05 IVA, 1.1.06 ISR)',
             },
+            por_recibir: {
+                ...lista(
+                    objeto({
+                        id,
+                        impuesto: enumerado(['iva', 'isr']),
+                        impuesto_codigo: texto,
+                        monto: Dinero,
+                    }),
+                ),
+                description:
+                    'B10: retenciones del pago cuya constancia aún no llega (no entran a la declaración); al llegar pasan a constancias',
+            },
             referencia: nulable(texto),
             caja_id: nulable(id),
             pasarela: nulable(texto),
@@ -1081,6 +1093,7 @@ export const Pago = definirEsquema(
         [
             'retenido',
             'constancias',
+            'por_recibir',
             'proveedor_cobro_id',
             'proveedor_cobro_nombre',
             'liquidacion_id',
@@ -2242,5 +2255,41 @@ export const EnvioFactura = definirEsquema(
                 detalle: nulable(texto),
             }),
         ),
+    }),
+)
+
+/** B5: devolución del saldo a favor de un cliente por transferencia o cheque. */
+export const DevolucionSaldo = definirEsquema(
+    'DevolucionSaldo',
+    objeto({
+        id,
+        empresa_id: id,
+        cliente_id: id,
+        cliente_nombre: texto,
+        monto: Dinero,
+        metodo: enumerado(['transferencia', 'cheque']),
+        cuenta_bancaria_id: id,
+        cuenta_id: { ...id, description: 'Subcuenta 1.1.02.NN de la que salió' },
+        cuenta_codigo: texto,
+        cuenta_nombre: texto,
+        referencia: { ...texto, description: 'Número de transferencia o de cheque' },
+        motivo: texto,
+        fecha,
+        asiento_id: { ...id, description: 'Asiento Anticipos / Banco (origen devolucion_saldo)' },
+        estado: enumerado(['vigente', 'anulada']),
+        anulada_en: nulable(instante),
+        motivo_anulacion: nulable(texto),
+        fuentes: {
+            ...lista(
+                objeto({
+                    tipo: enumerado(['pago', 'saldo_inicial', 'nota_credito']),
+                    id,
+                    monto: Dinero,
+                }),
+            ),
+            description: 'De qué documentos salió el saldo devuelto (pagos con excedente primero)',
+        },
+        registrado_por: nulable(id),
+        created_at: instante,
     }),
 )

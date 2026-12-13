@@ -1,7 +1,14 @@
 import { randomInt } from 'node:crypto'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
-import { contextoPrueba, estado, soloEmpresaPrincipal, unico, usuarioConRoles } from '#tests/ayudas'
+import {
+    contextoPrueba,
+    estado,
+    soloEmpresaPrincipal,
+    unico,
+    usuarioConRoles,
+    quitarPermisoDeTokens,
+} from '#tests/ayudas'
 import { crearClienteFila, crearEmpresaFila, crearServicioFila } from '#tests/core/fabricas'
 import { redis } from '#shared/redis'
 import { MASCARA } from '#shared/enmascarar'
@@ -126,14 +133,7 @@ test.group('Iris 0.6.0 · usuario técnico y contrato', () => {
             .select('id')
         const ids = filasPermisos.map((f) => f.id)
         await db.from('core.roles_permisos').where('role_id', rol.id).whereIn('permiso_id', ids).delete()
-        for (const permiso of PERMISOS_IRIS_060) {
-            await db.rawQuery(
-                `UPDATE core.tokens_api
-                    SET alcances = jsonb_set(alcances, '{permisos}', (alcances -> 'permisos') - ?::text)
-                  WHERE usuario_id = ?`,
-                [permiso, usuarioId],
-            )
-        }
+        for (const permiso of PERMISOS_IRIS_060) await quitarPermisoDeTokens(usuarioId, permiso)
         const permisosToken = async (id: number): Promise<string[]> => {
             const fila = await db.from('core.tokens_api').where('id', id).firstOrFail()
             return fila.alcances.permisos

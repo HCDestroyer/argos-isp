@@ -803,6 +803,36 @@ export interface CatalogoEventos {
     'usuario.recuperacion_solicitada': { usuario_id: number }
     /** La contraseña se cambió con un enlace de recuperación: sus sesiones se cerraron. */
     'usuario.contrasena_restablecida': { usuario_id: number; sesiones_cerradas: number }
+    /**
+     * Respaldos (A6, fase E de `contratos/respaldos-y-migracion.md` §6): el servicio `backup` terminó un
+     * respaldo (manual o diario) y quedó en la lista. Nunca contenido ni rutas del servidor.
+     */
+    'respaldo.creado': {
+        respaldo_id: number
+        clave: string
+        tamano_bytes: number | null
+        cifrado: boolean
+        origen: 'manual' | 'programado'
+        ubicacion: 'local' | 'local_y_remoto' | 'solo_local'
+    }
+    /** El respaldo falló (o no se pudo pedir al servicio): `causa` en español, sin rutas ni secretos. */
+    'respaldo.fallido': {
+        respaldo_id: number
+        origen: 'manual' | 'programado'
+        causa: string
+    }
+    /** Alguien descargó un respaldo cifrado (también cada reanudación por rango que empieza en 0). */
+    'respaldo.descargado': {
+        respaldo_id: number
+        usuario_id: number | null
+        parte: 'dump' | 'comprobantes'
+    }
+    /** Se borró un respaldo manual (local y, si había, la copia remota). Nombre propuesto por A6. */
+    'respaldo.borrado': {
+        respaldo_id: number
+        clave: string
+        usuario_id: number | null
+    }
     /** Desconexión manual pedida desde el panel o la API; la ejecuta `coa` (Disconnect-Request). */
     'sesion.desconexion_solicitada': {
         sesion_id: number
@@ -1443,6 +1473,37 @@ export interface CatalogoEventos {
         cuenta_id: number
         monto: Dinero
     }
+    /** B5: depósito anulado antes de llegar al banco; el efectivo vuelve a la custodia o al turno */
+    'caja.deposito_anulado': {
+        deposito_id: number
+        empresa_id: number
+        caja_id: number | null
+        origen: 'turno' | 'custodia'
+        custodio_id: number | null
+        cuenta_bancaria_id: number | null
+        cuenta_id: number
+        monto: Dinero
+        motivo: string
+    }
+    /** B5: saldo a favor devuelto al cliente desde una cuenta bancaria (Anticipos / Banco) */
+    'pago.saldo_devuelto': {
+        devolucion_id: number
+        empresa_id: number
+        cliente_id: number
+        monto: Dinero
+        metodo: 'transferencia' | 'cheque'
+        cuenta_bancaria_id: number
+        /** pagos cuyo remanente se devolvió */
+        pagos: number[]
+    }
+    /** B5: devolución de saldo a favor anulada; el saldo vuelve al cliente */
+    'pago.devolucion_anulada': {
+        devolucion_id: number
+        empresa_id: number
+        cliente_id: number
+        monto: Dinero
+        motivo: string
+    }
     'banco.extracto_importado': {
         extracto_id: number
         empresa_id: number
@@ -1781,6 +1842,72 @@ export interface CatalogoEventos {
         total: Dinero
         iva: Dinero
         periodo_iva: string
+    }
+    /** B8: anticipo a un proveedor antes de su factura (1.1.16 Anticipos a proveedores / Caja | Banco) */
+    'anticipo_proveedor.registrado': {
+        anticipo_id: number
+        empresa_id: number
+        proveedor_id: number
+        monto: Dinero
+        metodo: 'caja' | 'banco' | 'cuenta_bancaria'
+        /** cuenta del libro de donde salió (caja o banco) */
+        cuenta_id: number
+    }
+    /** B8: anticipo aplicado a compras al crédito del proveedor (2.1.03 / 1.1.16); uno por aplicación pedida */
+    'anticipo_proveedor.aplicado': {
+        anticipo_id: number
+        empresa_id: number
+        proveedor_id: number
+        /** Σ de las aplicaciones */
+        monto: Dinero
+        aplicaciones: Array<{ aplicacion_id: number; compra_id: number; monto: Dinero }>
+        /** lo que le queda al anticipo después de aplicar */
+        saldo: Dinero
+    }
+    /** B8: anticipo anulado (sin aplicaciones vigentes); el dinero vuelve a la caja o al banco */
+    'anticipo_proveedor.anulado': {
+        anticipo_id: number
+        empresa_id: number
+        proveedor_id: number
+        monto: Dinero
+        motivo: string
+    }
+    /** B8: aplicación deshecha; la compra vuelve a quedar con saldo y el anticipo lo recupera */
+    'anticipo_proveedor.aplicacion_anulada': {
+        aplicacion_id: number
+        anticipo_id: number
+        empresa_id: number
+        proveedor_id: number
+        compra_id: number
+        monto: Dinero
+        motivo: string
+    }
+    /**
+     * B10 (N6 del PM): el pago cubrió una retención del cliente cuya constancia aún no llega; queda
+     * «por recibir» y no entra a la declaración hasta tenerla. Una por retención.
+     */
+    'constancia.por_recibir': {
+        por_recibir_id: number
+        empresa_id: number
+        cliente_id: number
+        pago_id: number
+        /** factura a la que se aplicó el pago (la primera; null si fue anticipo) */
+        factura_id: number | null
+        impuesto: 'iva' | 'isr'
+        impuesto_codigo: string
+        monto: Dinero
+    }
+    /** B10: llegó la constancia «por recibir»: entra a las constancias y a la declaración del mes en que llegó */
+    'constancia.recibida': {
+        por_recibir_id: number
+        constancia_id: number
+        empresa_id: number
+        cliente_id: number
+        pago_id: number
+        impuesto: 'iva' | 'isr'
+        monto: Dinero
+        /** asiento que pasa la etiqueta de la retención al mes de recepción */
+        asiento_id: number
     }
     /** Baja (venta, retiro o anulación de su compra) de un activo fijo; `valor_libros` al darlo de baja. */
     'activo.dado_de_baja': {
@@ -2526,6 +2653,9 @@ export const EVENTOS = [
     'factura.sustituida',
     'cobros.liquidados',
     'caja.depositada',
+    'caja.deposito_anulado',
+    'pago.saldo_devuelto',
+    'pago.devolucion_anulada',
     'banco.extracto_importado',
     'banco.conciliado',
     'banco.diferencia_pendiente',
@@ -2556,6 +2686,12 @@ export const EVENTOS = [
     'cartera.castigada',
     'compra.registrada',
     'compra.anulada',
+    'anticipo_proveedor.registrado',
+    'anticipo_proveedor.aplicado',
+    'anticipo_proveedor.anulado',
+    'anticipo_proveedor.aplicacion_anulada',
+    'constancia.por_recibir',
+    'constancia.recibida',
     'activo.dado_de_baja',
     'inventario.movimiento_registrado',
     'inventario.comodato_asignado',
@@ -2622,6 +2758,10 @@ export const EVENTOS = [
     'servicio.codigo_identificacion_emitido',
     'usuario.recuperacion_solicitada',
     'usuario.contrasena_restablecida',
+    'respaldo.creado',
+    'respaldo.fallido',
+    'respaldo.descargado',
+    'respaldo.borrado',
 ] as const satisfies readonly NombreEvento[]
 
 type Faltantes = Exclude<NombreEvento, (typeof EVENTOS)[number]>

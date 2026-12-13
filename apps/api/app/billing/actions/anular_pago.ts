@@ -1,4 +1,5 @@
 import { extrasIrisPago } from '#billing/iris_eventos'
+import { exigirSinDevolucion } from '#billing/devoluciones_saldo'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { usuarioDelActor } from '#shared/contexto'
 import { Conflicto, NoEncontrado, ReglaNegocio } from '#shared/errores'
@@ -92,6 +93,8 @@ export default class AnularPago extends DomainAction<EntradaAnularPago, Resultad
         if (pago.estado === 'anulado') {
             throw new ReglaNegocio(`El pago ${pago.id} ya está anulado`, 'pago_anulado')
         }
+        // B5: su excedente ya se devolvió al cliente
+        await exigirSinDevolucion(t.trx, 'pago_id', Number(pago.id), `El pago ${pago.id}`)
 
         const aplicaciones = (await t.trx
             .from('billing.pagos_aplicaciones')
@@ -153,6 +156,30 @@ export default class AnularPago extends DomainAction<EntradaAnularPago, Resultad
         for (const factura of facturas) {
             const aplicado = aplicaciones.find((a) => a.factura_id === factura.id)!
             await sumarAPagado(t.trx, factura, dec(aplicado.monto).negated())
+        }
+
+        // B10: las constancias por recibir que ya llegaron devuelven su etiqueta (el asiento
+        // `constancia_recibida` se revierte con el pago; la constancia queda no vigente)
+        const recibidas = (await t.trx
+            .from('ledger.asientos as a')
+            .join('ledger.constancias_por_recibir as k', (j) =>
+                j.on('k.id', '=', 'a.origen_id').andOnVal('a.origen_tipo', '=', 'constancia_recibida'),
+            )
+            .where('k.pago_id', pago.id)
+            .whereNull('a.reversa_de')
+            .whereNotExists((q) => q.from('ledger.asientos as r').whereRaw('r.reversa_de = a.id'))
+            .orderBy('a.id', 'asc')
+            .select('a.id')) as Array<{ id: number }>
+        for (const asiento of recibidas) {
+            await new RevertirAsiento().execute(
+                {
+                    asiento_id: asiento.id,
+                    motivo: `anulación del pago ${pago.id}: ${input.motivo}`,
+                    por_anulacion: true,
+                },
+                t.ctx,
+                { trx: t.trx },
+            )
         }
 
         const asientos = (await t.trx

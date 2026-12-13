@@ -133,6 +133,21 @@ const llegadaViva = (tipo: string, id: string) => `EXISTS (
      WHERE lv.origen_tipo = ${tipo} AND lv.origen_id = ${id} AND lv.reversa_de IS NULL
        AND lc.codigo = '${CUENTAS_GT.FONDOS_EN_TRANSITO}' AND lm.haber > 0
        AND NOT EXISTS (SELECT 1 FROM ledger.asientos lr WHERE lr.reversa_de = lv.id))`
+/** B5: el depósito `id` se anuló antes de llegar al banco (su asiento tiene reverso). */
+const depositoAnulado = (id: string) =>
+    `EXISTS (SELECT 1 FROM ledger.depositos_anulaciones dxa WHERE dxa.deposito_id = ${id})`
+/** B5: la devolución de saldo a favor `id` se anuló (su asiento tiene reverso). */
+const devolucionAnulada = (id: string) =>
+    `EXISTS (SELECT 1 FROM billing.devoluciones_saldo_anulaciones dva WHERE dva.devolucion_id = ${id})`
+/** B8: el anticipo a proveedor `id` se anuló (su asiento tiene reverso). */
+const anticipoProveedorAnulado = (id: string) =>
+    `EXISTS (SELECT 1 FROM ledger.anticipos_proveedores_anulaciones apx WHERE apx.anticipo_id = ${id})`
+/** B8: la aplicación de anticipo `id` se deshizo (su asiento tiene reverso). */
+const aplicacionAnticipoAnulada = (id: string) =>
+    `EXISTS (SELECT 1 FROM ledger.anticipos_proveedores_aplicaciones_anulaciones aax WHERE aax.aplicacion_id = ${id})`
+/** B10: la constancia por recibir `id` ya llegó (tiene su recepción con número y asiento). */
+const constanciaRecibida = (id: string) =>
+    `EXISTS (SELECT 1 FROM ledger.constancias_por_recibir_recepciones kpr WHERE kpr.por_recibir_id = ${id})`
 const CAJA_O_BANCO = (col: string) =>
     `(${col} LIKE '${CUENTAS.CAJAS}.%' OR ${col} LIKE '${CUENTAS.BANCOS}.%')`
 /** programa de lealtad (`contratos/lealtad.md` §6): pasivo y las dos cuentas de ingreso */
@@ -292,7 +307,7 @@ async function verificarLibroCon(
           WHERE coalesce(cxc.saldo, 0) <> coalesce(fac.pendiente, 0)`,
     )
     await revisar(
-        '3.anticipos_distintos_de_excedentes (Σ pago − aplicado − recuperado de castigos + saldos a favor sin aplicar + saldo a favor de notas de crédito sin aplicar)',
+        '3.anticipos_distintos_de_excedentes (Σ pago − aplicado − recuperado de castigos + saldos a favor sin aplicar + saldo a favor de notas de crédito sin aplicar; cada fuente sin lo devuelto por devoluciones vigentes, B5)',
         `WITH ant AS (
              SELECT a.empresa_id, m.cliente_id, sum(m.haber - m.debe) AS saldo
                FROM ledger.movimientos m
@@ -307,16 +322,31 @@ async function verificarLibroCon(
              -- 4.2.03 e IVA a 2.1.11); se lee del documento (recuperaciones_castigo) y su asiento lo revisa
              -- 13.recuperacion_mal_contabilizada
              SELECT pago_id, sum(monto) AS monto FROM ledger.recuperaciones_castigo GROUP BY 1
+         ), dev AS (
+             -- B5: lo devuelto al cliente (transferencia o cheque) sale del remanente de cada fuente mientras
+             -- la devolución esté vigente; anularla lo devuelve a Anticipos
+             SELECT f.pago_id, f.saldo_inicial_id, f.nota_credito_id, f.monto
+               FROM billing.devoluciones_saldo_fuentes f JOIN billing.devoluciones_saldo d ON d.id = f.devolucion_id
+              WHERE NOT EXISTS (SELECT 1 FROM billing.devoluciones_saldo_anulaciones x WHERE x.devolucion_id = d.id)
+         ), devp AS (
+             SELECT pago_id, sum(monto) AS monto FROM dev WHERE pago_id IS NOT NULL GROUP BY 1
+         ), devs AS (
+             SELECT saldo_inicial_id, sum(monto) AS monto FROM dev WHERE saldo_inicial_id IS NOT NULL GROUP BY 1
+         ), devn AS (
+             SELECT nota_credito_id, sum(monto) AS monto FROM dev WHERE nota_credito_id IS NOT NULL GROUP BY 1
          ), pag AS (
-             SELECT p.empresa_id, p.cliente_id, sum(p.monto - coalesce(apl.monto, 0) - coalesce(rec.monto, 0)) AS restante
+             SELECT p.empresa_id, p.cliente_id,
+                    sum(p.monto - coalesce(apl.monto, 0) - coalesce(rec.monto, 0) - coalesce(devp.monto, 0)) AS restante
                FROM billing.pagos p LEFT JOIN apl ON apl.pago_id = p.id LEFT JOIN rec ON rec.pago_id = p.id
+               LEFT JOIN devp ON devp.pago_id = p.id
               WHERE p.estado = 'registrado' AND ${E('p.empresa_id')} AND ${C('p.cliente_id')}
               GROUP BY 1, 2
          ), apls AS (
              SELECT saldo_inicial_id, sum(monto) AS monto FROM billing.saldos_iniciales_aplicaciones GROUP BY 1
          ), sal AS (
-             SELECT s.empresa_id, s.cliente_id, sum(-s.monto - coalesce(apls.monto, 0)) AS restante
+             SELECT s.empresa_id, s.cliente_id, sum(-s.monto - coalesce(apls.monto, 0) - coalesce(devs.monto, 0)) AS restante
                FROM billing.saldos_iniciales s LEFT JOIN apls ON apls.saldo_inicial_id = s.id
+               LEFT JOIN devs ON devs.saldo_inicial_id = s.id
               WHERE s.monto < 0 AND s.anulado_en IS NULL AND ${E('s.empresa_id')} AND ${C('s.cliente_id')}
               GROUP BY 1, 2
          ), apln AS (
@@ -324,8 +354,9 @@ async function verificarLibroCon(
          ), nfav AS (
              -- decisión del líder (lealtad §15.2): la nota que pasa el saldo de la factura deja el excedente
              -- (a_favor) en Anticipos; lo aplicado a otras facturas sale de ahí
-             SELECT n.empresa_id, n.cliente_id, sum(n.a_favor - coalesce(apln.monto, 0)) AS restante
+             SELECT n.empresa_id, n.cliente_id, sum(n.a_favor - coalesce(apln.monto, 0) - coalesce(devn.monto, 0)) AS restante
                FROM billing.notas_credito n LEFT JOIN apln ON apln.nota_credito_id = n.id
+               LEFT JOIN devn ON devn.nota_credito_id = n.id
               WHERE n.a_favor > 0 AND NOT ${anulada('n')} AND ${E('n.empresa_id')} AND ${C('n.cliente_id')}
               GROUP BY 1, 2
          ), docs AS (
@@ -543,7 +574,7 @@ async function verificarLibroCon(
           GROUP BY p.id HAVING sum(a.monto) > p.monto`,
     )
     await revisar(
-        '5.pago_vigente_mal_contabilizado (caja/banco = monto − comisión − retenido; 1.1.05 / 1.1.06 = sus constancias por impuesto; con proveedor de cobro, su 1.1.10.NN por monto − retenido (H61: la retención de la emisora va a 1.1.05 en el pago) y nada más)',
+        '5.pago_vigente_mal_contabilizado (caja/banco = monto − comisión − retenido; 1.1.05 / 1.1.06 = sus constancias por impuesto (con número o por recibir, B10); con proveedor de cobro, su 1.1.10.NN por monto − retenido (H61: la retención de la emisora va a 1.1.05 en el pago) y nada más)',
         `WITH mov AS (
              SELECT a.origen_id AS pago_id,
                     sum(CASE WHEN ${CAJA_O_BANCO('c.codigo')} THEN m.debe - m.haber ELSE 0 END) AS dinero,
@@ -563,8 +594,14 @@ async function verificarLibroCon(
               GROUP BY 1
          )
          , k AS (
+             -- B10 (§5.8): las constancias con número más las retenciones «por recibir» (sin número) del
+             -- pago; una por recibir que ya llegó está una sola vez: como constancia con número
              SELECT pago_id, sum(monto) FILTER (WHERE impuesto = 'iva') AS iva, sum(monto) FILTER (WHERE impuesto = 'isr') AS isr
-               FROM ledger.constancias_retencion WHERE direccion = 'recibida' GROUP BY 1
+               FROM (SELECT pago_id, impuesto, monto FROM ledger.constancias_retencion WHERE direccion = 'recibida'
+                     UNION ALL
+                     SELECT kp.pago_id, kp.impuesto, kp.monto FROM ledger.constancias_por_recibir kp
+                      WHERE NOT ${constanciaRecibida('kp.id')}) kk
+              GROUP BY 1
          )
          SELECT p.id, p.metodo, p.historico, p.monto::text, p.comision::text, p.retenido::text, p.proveedor_cobro_id,
                 mov.dinero::text, mov.puente::text, mov.comision::text AS comision_libro, mov.apertura::text, mov.revertido,
@@ -1116,7 +1153,98 @@ async function verificarLibroCon(
                                       -- B11: la factura cobrada solo en cajas sin factura pasa a 4.3.01 (inv. 28)
                                       'recibo_interno',
                                       -- B3 (§5.8): la diferencia aceptada al conciliar (Banco contra la cuenta del motivo)
-                                      'diferencia_conciliacion')`,
+                                      'diferencia_conciliacion',
+                                      -- B5: devolución del saldo a favor (Anticipos / Banco) y su reverso
+                                      'devolucion_saldo',
+                                      -- B8: anticipo a proveedor (1.1.16 / Caja | Banco) y su aplicación a una
+                                      -- compra (2.1.03 / 1.1.16), inv. 15.anticipo_*
+                                      'anticipo_proveedor', 'aplicacion_anticipo',
+                                      -- B10 (§5.8): llegó la constancia de una retención por recibir: pasa la
+                                      -- etiqueta en 1.1.05 / 1.1.06 (inv. 15.constancia_*)
+                                      'constancia_recibida')`,
+    )
+    await revisar(
+        '9.devolucion_saldo_mal_contabilizada (B5: cada devolución de saldo a favor tiene exactamente un asiento devolucion_saldo de su empresa y fecha: Anticipos debe = monto con su cliente y la cuenta de su banco haber = monto, nada más; anulada ⇔ ese asiento tiene reverso y la anulación apunta a él; ningún asiento devolucion_saldo sin su devolución)',
+        `WITH d AS (
+             SELECT d.*, ${devolucionAnulada('d.id')} AS anulada,
+                    (SELECT x.asiento_id FROM billing.devoluciones_saldo_anulaciones x WHERE x.devolucion_id = d.id) AS asiento_anulacion
+               FROM billing.devoluciones_saldo d WHERE ${E('d.empresa_id')} AND ${C('d.cliente_id')}
+         ), asi AS (
+             SELECT d.id, count(a.id) AS asientos, min(a.id) AS asiento_id,
+                    bool_and(a.empresa_id = d.empresa_id AND a.fecha = d.fecha) AS empresa_y_fecha
+               FROM d JOIN ledger.asientos a ON a.origen_tipo = 'devolucion_saldo' AND a.origen_id = d.id
+                     AND a.reversa_de IS NULL
+              GROUP BY d.id
+         ), mov AS (
+             SELECT asi.id,
+                    count(*) AS lineas,
+                    sum(CASE WHEN c.codigo = '${ANTICIPOS}' AND m.cliente_id = d.cliente_id THEN m.debe - m.haber ELSE 0 END) AS anticipos,
+                    sum(CASE WHEN m.cuenta_id = d.cuenta_id THEN m.haber - m.debe ELSE 0 END) AS banco
+               FROM asi JOIN d ON d.id = asi.id
+               JOIN ledger.movimientos m ON m.asiento_id = asi.asiento_id
+               JOIN ledger.cuentas c ON c.id = m.cuenta_id
+              GROUP BY asi.id
+         )
+         SELECT d.id AS devolucion_id, d.empresa_id, d.monto::text, coalesce(asi.asientos, 0)::int AS asientos,
+                asi.empresa_y_fecha, mov.lineas::int, mov.anticipos::text, mov.banco::text, d.anulada,
+                (SELECT r.id FROM ledger.asientos r WHERE r.reversa_de = asi.asiento_id) AS reverso,
+                d.asiento_anulacion
+           FROM d LEFT JOIN asi ON asi.id = d.id LEFT JOIN mov ON mov.id = d.id
+          WHERE coalesce(asi.asientos, 0) <> 1 OR NOT asi.empresa_y_fecha
+             OR mov.lineas <> 2 OR mov.anticipos <> d.monto OR mov.banco <> d.monto
+             OR d.anulada <> EXISTS (SELECT 1 FROM ledger.asientos r WHERE r.reversa_de = asi.asiento_id)
+             OR (d.anulada AND d.asiento_anulacion IS DISTINCT FROM
+                 (SELECT r.id FROM ledger.asientos r WHERE r.reversa_de = asi.asiento_id))
+         UNION ALL
+         SELECT NULL, a.empresa_id, NULL, NULL, NULL, NULL, NULL, NULL, NULL, a.id, NULL
+           FROM ledger.asientos a
+          WHERE a.origen_tipo = 'devolucion_saldo' AND ${E('a.empresa_id')}
+            AND NOT EXISTS (SELECT 1 FROM billing.devoluciones_saldo d WHERE d.id = a.origen_id AND d.empresa_id = a.empresa_id)`,
+    )
+    await revisar(
+        '5.devolucion_saldo_fuentes_inconsistentes (B5: Σ fuentes = monto de la devolución; cada fuente es un pago registrado, un saldo inicial a favor vigente o una nota de crédito vigente con saldo a favor, del mismo cliente y empresa; con las devoluciones vigentes ninguna fuente queda con remanente negativo)',
+        `WITH dev AS (
+             SELECT f.*, d.empresa_id, d.cliente_id, ${devolucionAnulada('d.id')} AS anulada
+               FROM billing.devoluciones_saldo_fuentes f JOIN billing.devoluciones_saldo d ON d.id = f.devolucion_id
+              WHERE ${E('d.empresa_id')} AND ${C('d.cliente_id')}
+         )
+         SELECT 'suma' AS problema, d.id AS devolucion_id, d.monto::text AS esperado,
+                coalesce((SELECT sum(f.monto) FROM billing.devoluciones_saldo_fuentes f WHERE f.devolucion_id = d.id), 0)::text AS obtenido
+           FROM billing.devoluciones_saldo d
+          WHERE ${E('d.empresa_id')} AND ${C('d.cliente_id')}
+            AND d.monto <> coalesce((SELECT sum(f.monto) FROM billing.devoluciones_saldo_fuentes f WHERE f.devolucion_id = d.id), 0)
+         UNION ALL
+         SELECT 'fuente_ajena_o_anulada', dev.devolucion_id, dev.id::text, NULL
+           FROM dev
+          WHERE NOT dev.anulada AND NOT (
+                EXISTS (SELECT 1 FROM billing.pagos p WHERE p.id = dev.pago_id AND p.estado = 'registrado'
+                         AND p.cliente_id = dev.cliente_id AND p.empresa_id = dev.empresa_id)
+             OR EXISTS (SELECT 1 FROM billing.saldos_iniciales s WHERE s.id = dev.saldo_inicial_id AND s.monto < 0
+                         AND s.anulado_en IS NULL AND s.cliente_id = dev.cliente_id AND s.empresa_id = dev.empresa_id)
+             OR EXISTS (SELECT 1 FROM billing.notas_credito n WHERE n.id = dev.nota_credito_id AND n.a_favor > 0
+                         AND NOT ${anulada('n')} AND n.cliente_id = dev.cliente_id AND n.empresa_id = dev.empresa_id))
+         UNION ALL
+         SELECT 'pago_sobregirado', NULL, p.id::text,
+                (p.monto - coalesce((SELECT sum(a.monto) FROM billing.pagos_aplicaciones a WHERE a.pago_id = p.id), 0)
+                   - coalesce((SELECT sum(r.monto) FROM ledger.recuperaciones_castigo r WHERE r.pago_id = p.id), 0)
+                   - (SELECT sum(dev.monto) FROM dev WHERE dev.pago_id = p.id AND NOT dev.anulada))::text
+           FROM billing.pagos p
+          WHERE EXISTS (SELECT 1 FROM dev WHERE dev.pago_id = p.id AND NOT dev.anulada)
+            AND p.monto - coalesce((SELECT sum(a.monto) FROM billing.pagos_aplicaciones a WHERE a.pago_id = p.id), 0)
+                - coalesce((SELECT sum(r.monto) FROM ledger.recuperaciones_castigo r WHERE r.pago_id = p.id), 0)
+                - (SELECT sum(dev.monto) FROM dev WHERE dev.pago_id = p.id AND NOT dev.anulada) < 0
+         UNION ALL
+         SELECT 'saldo_inicial_sobregirado', NULL, s.id::text, NULL
+           FROM billing.saldos_iniciales s
+          WHERE EXISTS (SELECT 1 FROM dev WHERE dev.saldo_inicial_id = s.id AND NOT dev.anulada)
+            AND -s.monto - coalesce((SELECT sum(a.monto) FROM billing.saldos_iniciales_aplicaciones a WHERE a.saldo_inicial_id = s.id), 0)
+                - (SELECT sum(dev.monto) FROM dev WHERE dev.saldo_inicial_id = s.id AND NOT dev.anulada) < 0
+         UNION ALL
+         SELECT 'nota_sobregirada', NULL, n.id::text, NULL
+           FROM billing.notas_credito n
+          WHERE EXISTS (SELECT 1 FROM dev WHERE dev.nota_credito_id = n.id AND NOT dev.anulada)
+            AND n.a_favor - coalesce((SELECT sum(a.monto) FROM billing.notas_credito_aplicaciones a WHERE a.nota_credito_id = n.id), 0)
+                - (SELECT sum(dev.monto) FROM dev WHERE dev.nota_credito_id = n.id AND NOT dev.anulada) < 0`,
     )
     await revisar(
         '9.entrega_de_caja_mal_contabilizada (B1, §5.7: cada «Recibí» tiene exactamente un asiento entrega_caja de su empresa, con la fecha de la recepción: 1.1.15 Efectivo en custodia por lo contado y la caja de la entrega por lo entregado, la diferencia (contado − entregado) a cargo de quien entregó en Faltantes o Sobrantes de caja y nada más; una entrega por recibir o rechazada no tiene asiento; la recepción es de su empresa, con diferencia = contado − monto y lo entregado no pasa de lo contado del turno; una entrega vigente por turno)',
@@ -1227,7 +1355,7 @@ async function verificarLibroCon(
     | 4 · Cajas y bancos
     */
     await revisar(
-        '4.caja_cerrada_no_cuadra (esperado = fondo + cobros (sin lo retenido) − egresos y compras al contado − pagos a proveedores − depósitos del turno; diferencia = contado − esperado)',
+        '4.caja_cerrada_no_cuadra (esperado = fondo + cobros (sin lo retenido) − egresos y compras al contado − pagos y anticipos (B8) a proveedores − depósitos del turno; diferencia = contado − esperado)',
         `WITH t AS (
              SELECT t.*, cj.cuenta_id, cj.empresa_id FROM ledger.cajas_turnos t JOIN ledger.cajas cj ON cj.id = t.caja_id
               WHERE t.cerrado_en IS NOT NULL AND ${E('cj.empresa_id')}
@@ -1245,7 +1373,11 @@ async function verificarLibroCon(
                       OR (a.origen_tipo = 'compra'
                           AND a.origen_id IN (SELECT compra_id FROM ledger.egresos WHERE turno_id = t.id AND compra_id IS NOT NULL))
                       OR (a.origen_tipo = 'pago_proveedor'
-                          AND a.origen_id IN (SELECT id FROM ledger.pagos_proveedores WHERE turno_id = t.id)))
+                          AND a.origen_id IN (SELECT id FROM ledger.pagos_proveedores WHERE turno_id = t.id))
+                      -- B8: el anticipo a un proveedor en efectivo sale del turno (su anulación antes del
+                      -- cierre lo devuelve: el reverso lleva el mismo origen)
+                      OR (a.origen_tipo = 'anticipo_proveedor'
+                          AND a.origen_id IN (SELECT id FROM ledger.anticipos_proveedores WHERE turno_id = t.id)))
                JOIN ledger.movimientos m ON m.asiento_id = a.id AND m.cuenta_id = t.cuenta_id
               GROUP BY t.id
          ), dif AS (
@@ -1312,7 +1444,7 @@ async function verificarLibroCon(
           WHERE t.cerrado_en IS NULL AND ${E('cj.empresa_id')} GROUP BY caja_id HAVING count(*) > 1`,
     )
     await revisar(
-        '4.saldo_de_caja_o_banco_distinto_de_sus_documentos (mayor = pagos (sin lo retenido) − egresos ± diferencias de cierre ± reposiciones y conteos de caja chica (B9) + liquidaciones − entregas recibidas (B1) ± depósitos, traslados, partidas del extracto y diferencias al conciliar (B3) − pagos a proveedores + ventas de activos − pagos de declaraciones)',
+        '4.saldo_de_caja_o_banco_distinto_de_sus_documentos (mayor = pagos (sin lo retenido) − egresos ± diferencias de cierre ± reposiciones y conteos de caja chica (B9) + liquidaciones − entregas recibidas (B1) ± depósitos (sin los anulados, B5), traslados, devoluciones de saldo a favor vigentes (B5), partidas del extracto y diferencias al conciliar (B3) − pagos y anticipos vigentes (B8) a proveedores + ventas de activos − pagos de declaraciones)',
         `WITH docs AS (
              SELECT empresa_id, cuenta_id, sum(monto) AS saldo FROM (
                  SELECT p.empresa_id, p.monto - p.comision - p.retenido AS monto,
@@ -1352,8 +1484,9 @@ async function verificarLibroCon(
                  UNION ALL
                  -- depósito: sale de la caja al depositar (el de la custodia, B1, sale de 1.1.15, no de una caja);
                  -- entra al banco del documento cuando llega (al conciliar)
+                 -- (B5: el depósito anulado devuelve el efectivo a su caja: no cuenta)
                  SELECT d.empresa_id, -d.monto, cj.cuenta_id FROM ledger.depositos d JOIN ledger.cajas cj ON cj.id = d.caja_id
-                  WHERE ${E('d.empresa_id')}
+                  WHERE ${E('d.empresa_id')} AND NOT ${depositoAnulado('d.id')}
                  UNION ALL
                  SELECT d.empresa_id, d.monto, d.cuenta_id FROM ledger.depositos d
                   WHERE ${E('d.empresa_id')}
@@ -1400,6 +1533,10 @@ async function verificarLibroCon(
                   WHERE ${E('pp.empresa_id')}
                     AND NOT EXISTS (SELECT 1 FROM ledger.pagos_proveedores_anulaciones x WHERE x.pago_id = pp.id)
                  UNION ALL
+                 -- B8: el anticipo a un proveedor (vigente) sale de su caja, banco o cuenta bancaria; anulado, vuelve
+                 SELECT ap.empresa_id, -ap.monto, ap.cuenta_id FROM ledger.anticipos_proveedores ap
+                  WHERE ${E('ap.empresa_id')} AND NOT ${anticipoProveedorAnulado('ap.id')}
+                 UNION ALL
                  -- fase 7 PR B: el pago de una declaración sale de su caja o banco por el total (impuesto, mora y multa)
                  SELECT a.empresa_id, m.debe - m.haber, m.cuenta_id
                    FROM fiscal.declaraciones_pagos dp JOIN ledger.asientos a ON a.id = dp.asiento_id
@@ -1411,6 +1548,10 @@ async function verificarLibroCon(
                    FROM fiscal.declaraciones_pagos_anulaciones x JOIN ledger.asientos a ON a.id = x.asiento_id
                    JOIN ledger.movimientos m ON m.asiento_id = a.id JOIN ledger.cuentas c ON c.id = m.cuenta_id
                   WHERE ${E('a.empresa_id')} AND ${CAJA_O_BANCO('c.codigo')}
+                 UNION ALL
+                 -- B5: la devolución de saldo a favor vigente sale del banco de su cuenta bancaria
+                 SELECT d.empresa_id, -d.monto, d.cuenta_id FROM billing.devoluciones_saldo d
+                  WHERE ${E('d.empresa_id')} AND NOT ${devolucionAnulada('d.id')}
                  UNION ALL
                  -- venta de un activo: su precio (sin IVA) a la cuenta bancaria de la baja
                  SELECT ac.empresa_id, b.precio_venta, b.cuenta_cobro_id
@@ -1870,12 +2011,12 @@ async function verificarLibroCon(
                  OR pc.empresa_id <> l.empresa_id)`,
     )
     await revisar(
-        '13.fondos_en_transito_distinto (1.1.11 = Σ depósitos y traslados sin acreditar)',
+        '13.fondos_en_transito_distinto (1.1.11 = Σ depósitos (sin los anulados, B5) y traslados sin acreditar)',
         `WITH esperado AS (
              SELECT empresa_id, sum(monto) AS monto FROM (
                  SELECT d.empresa_id, d.monto FROM ledger.depositos d
                   WHERE ${E('d.empresa_id')}
-                    AND NOT ${llegadaViva("'deposito'", 'd.id')}
+                    AND NOT ${llegadaViva("'deposito'", 'd.id')} AND NOT ${depositoAnulado('d.id')}
                  UNION ALL
                  SELECT t.empresa_id, t.monto FROM ledger.traslados t
                   WHERE ${E('t.empresa_id')}
@@ -1894,14 +2035,17 @@ async function verificarLibroCon(
           WHERE coalesce(e.monto, 0) <> coalesce(l.monto, 0)`,
     )
     await revisar(
-        '13.custodia_distinta (B1, §5.7: 1.1.15 Efectivo en custodia = Σ contado de lo recibido − Σ depósitos desde la custodia − Σ reposiciones de caja chica desde la custodia (B9), por empresa y por persona; ninguna persona en negativo; el asiento de 1.1.15 es de una recepción, de un depósito o de una reposición de su custodia)',
+        '13.custodia_distinta (B1, §5.7: 1.1.15 Efectivo en custodia = Σ contado de lo recibido − Σ depósitos vigentes desde la custodia (B5) − Σ reposiciones de caja chica desde la custodia (B9), por empresa y por persona; ninguna persona en negativo; el asiento de 1.1.15 es de una recepción, de un depósito o de una reposición de su custodia)',
         `WITH esperado AS (
              SELECT empresa_id, persona, sum(monto) AS monto FROM (
                  SELECT r.empresa_id, r.recibido_por AS persona, r.contado AS monto
                    FROM ledger.entregas_recepciones r WHERE r.resultado = 'recibida' AND ${E('r.empresa_id')}
                  UNION ALL
+                 -- B5: el depósito anulado devuelve el efectivo a la custodia de quien lo hizo (su reverso
+                 -- lleva el mismo origen, así que en el libro también suma cero)
                  SELECT d.empresa_id, d.custodio_id, -d.monto
-                   FROM ledger.depositos d WHERE d.origen = 'custodia' AND ${E('d.empresa_id')}
+                   FROM ledger.depositos d
+                  WHERE d.origen = 'custodia' AND ${E('d.empresa_id')} AND NOT ${depositoAnulado('d.id')}
                  UNION ALL
                  -- B9 (§5.7): la reposición de una caja chica desde la custodia baja la de quien repone
                  SELECT r.empresa_id, r.custodio_id, -r.monto
@@ -1928,7 +2072,7 @@ async function verificarLibroCon(
           WHERE coalesce(e.monto, 0) <> coalesce(l.monto, 0) OR coalesce(e.monto, 0) < 0`,
     )
     await revisar(
-        '13.transito_mal_contabilizado (depósito 1.1.11 / Caja del turno, o / 1.1.15 Efectivo en custodia de quien lo hace si sale de la custodia (B1); traslado 1.1.11 / Banco origen; llegada Banco destino / 1.1.11 en la cuenta de su línea, con su fecha o la del documento si es posterior)',
+        '13.transito_mal_contabilizado (depósito 1.1.11 / Caja del turno, o / 1.1.15 Efectivo en custodia de quien lo hace si sale de la custodia (B1); anulado (B5): su salida revertida, sin asientos vivos y la anulación apunta a ese reverso, con el turno abierto; traslado 1.1.11 / Banco origen; llegada Banco destino / 1.1.11 en la cuenta de su línea, con su fecha o la del documento si es posterior)',
         `WITH doc AS (
              -- B1 (§5.7): un depósito desde la custodia no tiene caja ni turno; sale de 1.1.15 de quien lo hace
              SELECT 'deposito' AS tipo, d.id, d.empresa_id, d.monto,
@@ -1941,12 +2085,27 @@ async function verificarLibroCon(
                     CASE WHEN d.origen = 'custodia'
                          THEN d.caja_id IS NULL AND d.turno_id IS NULL AND d.custodio_id IS NOT NULL
                               AND EXISTS (SELECT 1 FROM core.usuarios u WHERE u.id = d.custodio_id)
-                         ELSE tu.id IS NOT NULL END AS turno_ok
+                         ELSE tu.id IS NOT NULL END AS turno_ok,
+                    ${depositoAnulado('d.id')} AS anulado,
+                    -- B5: la anulación es de la empresa del depósito y apunta al reverso de su asiento de salida
+                    -- (no de una llegada), hecho mientras su turno seguía abierto
+                    (NOT ${depositoAnulado('d.id')} OR EXISTS (
+                        SELECT 1 FROM ledger.depositos_anulaciones xa
+                          JOIN ledger.asientos r ON r.id = xa.asiento_id
+                          JOIN ledger.asientos o ON o.id = r.reversa_de
+                         WHERE xa.deposito_id = d.id AND xa.empresa_id = d.empresa_id AND r.empresa_id = d.empresa_id
+                           AND r.origen_tipo = 'deposito' AND r.origen_id = d.id
+                           AND o.origen_tipo = 'deposito' AND o.origen_id = d.id
+                           AND NOT EXISTS (SELECT 1 FROM ledger.movimientos om JOIN ledger.cuentas oc ON oc.id = om.cuenta_id
+                                            WHERE om.asiento_id = o.id AND oc.codigo = '${TRANSITO}' AND om.haber > 0)
+                           AND (d.turno_id IS NULL OR NOT EXISTS (SELECT 1 FROM ledger.cajas_turnos t2
+                                                                   WHERE t2.id = d.turno_id AND t2.cerrado_en < r.created_at))
+                    )) AS anulacion_ok
                FROM ledger.depositos d LEFT JOIN ledger.cajas cj ON cj.id = d.caja_id
                LEFT JOIN ledger.cajas_turnos tu ON tu.id = d.turno_id AND tu.caja_id = d.caja_id
               WHERE ${E('d.empresa_id')}
              UNION ALL
-             SELECT 'traslado', t.id, t.empresa_id, t.monto, t.cuenta_origen_id, t.cuenta_destino_id, t.fecha, true
+             SELECT 'traslado', t.id, t.empresa_id, t.monto, t.cuenta_origen_id, t.cuenta_destino_id, t.fecha, true, false, true
                FROM ledger.traslados t WHERE ${E('t.empresa_id')}
          ), mov AS (
              -- por documento: lo que su(s) asiento(s) movieron en cada cuenta
@@ -1978,10 +2137,15 @@ async function verificarLibroCon(
                LEFT JOIN ledger.extractos_lineas el ON el.id = x.linea_id
          )
          SELECT tipo, id, monto::text, asientos::int, transito::text, salida::text, llegada::text, ajeno::text,
-                acreditada_en, cuenta_linea, fecha_llegada, fecha_linea
+                acreditada_en, cuenta_linea, fecha_llegada, fecha_linea, anulado, anulacion_ok
            FROM x
-          WHERE ajeno <> 0 OR salida <> -monto OR NOT turno_ok
-             OR (NOT llegada_viva AND (asientos <> 1 OR transito <> monto OR llegada <> 0))
+          WHERE ajeno <> 0 OR NOT turno_ok
+             OR (NOT anulado AND salida <> -monto)
+             -- B5: anulado = su salida revertida (y su llegada, si la tuvo y se anuló la conciliación): ningún
+             -- asiento vivo y todo en cero
+             OR (anulado AND (NOT anulacion_ok OR asientos <> 0 OR transito <> 0 OR salida <> 0 OR llegada <> 0
+                              OR llegada_viva))
+             OR (NOT anulado AND NOT llegada_viva AND (asientos <> 1 OR transito <> monto OR llegada <> 0))
              OR (llegada_viva AND acreditada_en IS NULL)
              OR (llegada_viva AND (asientos <> 2 OR transito <> 0 OR llegada <> monto
                  OR acreditada_en <> llega OR linea_id IS NULL OR cuenta_linea <> llega
@@ -2412,13 +2576,16 @@ async function verificarLibroCon(
     const pagoProveedorVivo = (pago: string) =>
         `NOT EXISTS (SELECT 1 FROM ledger.pagos_proveedores_anulaciones xp WHERE xp.pago_id = ${pago})`
     const signoCompra = (c: string) => `(CASE WHEN ${c}.tipo_documento = 'NCRE' THEN -1 ELSE 1 END)`
-    /** saldo pendiente de la compra `c` al crédito: neto − NCRE vigentes − pagos vigentes (0 si no es pagable) */
+    /** saldo pendiente de la compra `c` al crédito: neto − NCRE vigentes − pagos vigentes − anticipos aplicados vigentes (B8) (0 si no es pagable) */
     const SALDO_COMPRA = `(CASE WHEN c.condicion <> 'credito' OR c.tipo_documento = 'NCRE' OR ${compraAnulada('c')} THEN 0
                        ELSE c.total - c.retencion_iva - c.retencion_isr
                             - coalesce((SELECT sum(n.total) FROM ledger.compras n WHERE n.compra_referencia_id = c.id
                                          AND n.tipo_documento = 'NCRE' AND NOT ${compraAnulada('n')}), 0)
                             - coalesce((SELECT sum(ap.monto) FROM ledger.pagos_proveedores_aplicaciones ap
                                          WHERE ap.compra_id = c.id AND ${pagoProveedorVivo('ap.pago_id')}), 0)
+                            -- B8: las aplicaciones de anticipo vigentes pagan la compra igual que un pago
+                            - coalesce((SELECT sum(aa.monto) FROM ledger.anticipos_proveedores_aplicaciones aa
+                                         WHERE aa.compra_id = c.id AND NOT ${aplicacionAnticipoAnulada('aa.id')}), 0)
                   END)`
     await revisar(
         '15.auxiliar_sin_proveedor (2.1.03 sin proveedor_id o con un proveedor de otra empresa)',
@@ -2642,14 +2809,281 @@ async function verificarLibroCon(
                  OR coalesce(cj.empresa_id, cb.empresa_id, pp.empresa_id) <> pp.empresa_id
                  OR (pp.turno_id IS NOT NULL AND t.caja_id IS DISTINCT FROM pp.caja_id))`,
     )
+    /*
+    | 15 bis · Anticipos a proveedores (B8, plan de contabilidad §7): 1.1.16 con auxiliar por proveedor;
+    | el anticipo sale de caja o banco y se aplica a compras al crédito del mismo proveedor; se deshace
+    | o se anula solo con asiento de reverso.
+    */
+    const ANTICIPOS_PROV = CUENTAS_GT.ANTICIPOS_PROVEEDORES
     await revisar(
-        '15.retenciones_recibidas_distintas (1.1.05 y 1.1.06 sin la liquidación del IVA = Σ constancias recibidas de pagos vigentes, por impuesto; lo que la liquidación usa lo revisa el inv. 22)',
+        '15.anticipos_a_proveedores_distintos (B8: 1.1.16 por empresa y proveedor = Σ (monto − aplicaciones vigentes) de sus anticipos vigentes; un anticipo anulado no deja saldo)',
+        `WITH libro AS (
+             SELECT a.empresa_id, m.proveedor_id, sum(m.debe - m.haber) AS saldo
+               FROM ledger.movimientos m JOIN ledger.asientos a ON a.id = m.asiento_id
+               JOIN ledger.cuentas c ON c.id = m.cuenta_id
+              WHERE c.codigo = '${ANTICIPOS_PROV}' AND ${E('a.empresa_id')}
+              GROUP BY 1, 2
+         ), docs AS (
+             SELECT ap.empresa_id, ap.proveedor_id,
+                    sum(ap.monto - coalesce((SELECT sum(aa.monto) FROM ledger.anticipos_proveedores_aplicaciones aa
+                                              WHERE aa.anticipo_id = ap.id AND NOT ${aplicacionAnticipoAnulada('aa.id')}), 0)) AS saldo
+               FROM ledger.anticipos_proveedores ap
+              WHERE ${E('ap.empresa_id')} AND NOT ${anticipoProveedorAnulado('ap.id')}
+              GROUP BY 1, 2
+         )
+         SELECT coalesce(l.empresa_id, d.empresa_id) AS empresa_id, coalesce(l.proveedor_id, d.proveedor_id) AS proveedor_id,
+                coalesce(l.saldo, 0)::text AS libro, coalesce(d.saldo, 0)::text AS anticipos
+           FROM libro l FULL JOIN docs d ON d.empresa_id = l.empresa_id AND d.proveedor_id IS NOT DISTINCT FROM l.proveedor_id
+          WHERE coalesce(l.saldo, 0) <> coalesce(d.saldo, 0)`,
+    )
+    await revisar(
+        '15.movimiento_en_1.1.16_de_origen_inesperado (B8: 1.1.16 solo la mueven el anticipo, su aplicación y sus reversos)',
+        `SELECT m.id, m.asiento_id, a.origen_tipo, m.debe::text, m.haber::text
+           FROM ledger.movimientos m JOIN ledger.asientos a ON a.id = m.asiento_id
+           JOIN ledger.cuentas c ON c.id = m.cuenta_id
+          WHERE c.codigo = '${ANTICIPOS_PROV}' AND ${E('a.empresa_id')}
+            AND a.origen_tipo NOT IN ('anticipo_proveedor', 'aplicacion_anticipo')`,
+    )
+    await revisar(
+        '15.anticipo_proveedor_mal_contabilizado (B8: un asiento anticipo_proveedor original de su empresa con la fecha del anticipo: 1.1.16 debe = monto con su proveedor y la cuenta de su caja, banco o cuenta bancaria haber = monto, nada más; caja con su turno, banco sin turno; anulado ⇔ ese asiento tiene un reverso, uno, y la anulación apunta a él; nunca anulado con aplicaciones vigentes; ningún asiento anticipo_proveedor sin su anticipo)',
+        `WITH orig AS (
+             SELECT a.origen_id AS anticipo_id, count(*) AS asientos, min(a.id) AS asiento_id, min(a.fecha) AS fecha,
+                    bool_and(a.empresa_id = ap.empresa_id) AS misma_empresa
+               FROM ledger.asientos a JOIN ledger.anticipos_proveedores ap ON ap.id = a.origen_id
+              WHERE a.origen_tipo = 'anticipo_proveedor' AND a.reversa_de IS NULL
+              GROUP BY 1
+         ), mov AS (
+             SELECT o.anticipo_id,
+                    sum(CASE WHEN c.codigo = '${ANTICIPOS_PROV}' AND m.proveedor_id = ap.proveedor_id THEN m.debe - m.haber ELSE 0 END) AS anticipo,
+                    sum(CASE WHEN m.cuenta_id = ap.cuenta_id THEN m.haber - m.debe ELSE 0 END) AS dinero,
+                    count(*) AS lineas,
+                    (SELECT count(*) FROM ledger.asientos r WHERE r.reversa_de = o.asiento_id) AS reversos,
+                    (SELECT max(r.id) FROM ledger.asientos r WHERE r.reversa_de = o.asiento_id) AS reverso_id
+               FROM orig o JOIN ledger.anticipos_proveedores ap ON ap.id = o.anticipo_id
+               JOIN ledger.movimientos m ON m.asiento_id = o.asiento_id JOIN ledger.cuentas c ON c.id = m.cuenta_id
+              GROUP BY o.anticipo_id, o.asiento_id
+         )
+         SELECT 'anticipo' AS que, ap.id, ap.metodo, ap.monto::text, mov.anticipo::text, mov.dinero::text, mov.lineas, mov.reversos,
+                x.asiento_id AS asiento_anulacion, mov.reverso_id
+           FROM ledger.anticipos_proveedores ap
+           LEFT JOIN orig o ON o.anticipo_id = ap.id LEFT JOIN mov ON mov.anticipo_id = ap.id
+           LEFT JOIN ledger.anticipos_proveedores_anulaciones x ON x.anticipo_id = ap.id
+           LEFT JOIN ledger.cajas cj ON cj.id = ap.caja_id
+           LEFT JOIN ledger.cajas_turnos t ON t.id = ap.turno_id
+           LEFT JOIN ledger.bancos b ON b.id = ap.banco_id
+           LEFT JOIN billing.cuentas_bancarias cb ON cb.id = ap.cuenta_bancaria_id
+           LEFT JOIN ledger.proveedores pv ON pv.id = ap.proveedor_id
+          WHERE ${E('ap.empresa_id')}
+            AND (o.anticipo_id IS NULL OR o.asientos <> 1 OR NOT o.misma_empresa OR o.fecha <> ap.fecha
+                 OR mov.anticipo <> ap.monto OR mov.dinero <> ap.monto OR mov.lineas <> 2
+                 OR pv.empresa_id <> ap.empresa_id
+                 OR ap.cuenta_id IS DISTINCT FROM coalesce(cj.cuenta_id, b.cuenta_id, cb.cuenta_id)
+                 OR coalesce(cj.empresa_id, cb.empresa_id, ap.empresa_id) <> ap.empresa_id
+                 OR (ap.metodo = 'caja' AND (ap.turno_id IS NULL OR t.caja_id IS DISTINCT FROM ap.caja_id))
+                 OR (ap.metodo <> 'caja' AND ap.turno_id IS NOT NULL)
+                 OR (x.id IS NULL AND mov.reversos <> 0)
+                 OR (x.id IS NOT NULL AND (mov.reversos <> 1 OR x.asiento_id IS DISTINCT FROM mov.reverso_id))
+                 OR (x.id IS NOT NULL AND EXISTS (SELECT 1 FROM ledger.anticipos_proveedores_aplicaciones aa
+                                                   WHERE aa.anticipo_id = ap.id AND NOT ${aplicacionAnticipoAnulada('aa.id')})))
+         UNION ALL
+         SELECT 'asiento_sin_anticipo', a.id, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+           FROM ledger.asientos a LEFT JOIN ledger.anticipos_proveedores ap ON ap.id = a.origen_id
+          WHERE a.origen_tipo = 'anticipo_proveedor' AND ${E('a.empresa_id')}
+            AND (ap.id IS NULL OR ap.empresa_id <> a.empresa_id)`,
+    )
+    await revisar(
+        '15.aplicacion_anticipo_mal (B8: cada aplicación con un asiento aplicacion_anticipo original de su empresa y fecha: 2.1.03 debe = 1.1.16 haber = monto, los dos con el proveedor, nada más; deshecha ⇔ ese asiento tiene un reverso, uno, y la anulación apunta a él; solo a compras al crédito vigentes (no NCRE) del proveedor y la empresa del anticipo, nunca antes de la compra ni del anticipo; Σ aplicaciones vigentes ≤ monto del anticipo; ningún asiento aplicacion_anticipo sin su aplicación)',
+        `WITH orig AS (
+             SELECT a.origen_id AS aplicacion_id, count(*) AS asientos, min(a.id) AS asiento_id, min(a.fecha) AS fecha,
+                    bool_and(a.empresa_id = ap.empresa_id) AS misma_empresa
+               FROM ledger.asientos a
+               JOIN ledger.anticipos_proveedores_aplicaciones aa ON aa.id = a.origen_id
+               JOIN ledger.anticipos_proveedores ap ON ap.id = aa.anticipo_id
+              WHERE a.origen_tipo = 'aplicacion_anticipo' AND a.reversa_de IS NULL
+              GROUP BY 1
+         ), mov AS (
+             SELECT o.aplicacion_id,
+                    sum(CASE WHEN c.codigo = '${PROVEEDORES}' AND m.proveedor_id = ap.proveedor_id THEN m.debe - m.haber ELSE 0 END) AS cxp,
+                    sum(CASE WHEN c.codigo = '${ANTICIPOS_PROV}' AND m.proveedor_id = ap.proveedor_id THEN m.haber - m.debe ELSE 0 END) AS anticipo,
+                    count(*) AS lineas,
+                    (SELECT count(*) FROM ledger.asientos r WHERE r.reversa_de = o.asiento_id) AS reversos,
+                    (SELECT max(r.id) FROM ledger.asientos r WHERE r.reversa_de = o.asiento_id) AS reverso_id
+               FROM orig o JOIN ledger.anticipos_proveedores_aplicaciones aa ON aa.id = o.aplicacion_id
+               JOIN ledger.anticipos_proveedores ap ON ap.id = aa.anticipo_id
+               JOIN ledger.movimientos m ON m.asiento_id = o.asiento_id JOIN ledger.cuentas c ON c.id = m.cuenta_id
+              GROUP BY o.aplicacion_id, o.asiento_id
+         )
+         SELECT 'aplicacion' AS que, aa.id, aa.anticipo_id, aa.compra_id, aa.monto::text, mov.cxp::text, mov.anticipo::text,
+                mov.lineas, mov.reversos, x.asiento_id AS asiento_anulacion
+           FROM ledger.anticipos_proveedores_aplicaciones aa
+           JOIN ledger.anticipos_proveedores ap ON ap.id = aa.anticipo_id
+           JOIN ledger.compras c ON c.id = aa.compra_id
+           LEFT JOIN orig o ON o.aplicacion_id = aa.id LEFT JOIN mov ON mov.aplicacion_id = aa.id
+           LEFT JOIN ledger.anticipos_proveedores_aplicaciones_anulaciones x ON x.aplicacion_id = aa.id
+          WHERE ${E('ap.empresa_id')}
+            AND (o.aplicacion_id IS NULL OR o.asientos <> 1 OR NOT o.misma_empresa OR o.fecha <> aa.fecha
+                 OR mov.cxp <> aa.monto OR mov.anticipo <> aa.monto OR mov.lineas <> 2
+                 OR c.condicion <> 'credito' OR c.tipo_documento = 'NCRE'
+                 OR c.proveedor_id <> ap.proveedor_id OR c.empresa_id <> ap.empresa_id
+                 OR aa.fecha < c.fecha OR aa.fecha < ap.fecha
+                 OR (x.id IS NULL AND (mov.reversos <> 0 OR ${compraAnulada('c')} OR ${anticipoProveedorAnulado('ap.id')}))
+                 OR (x.id IS NOT NULL AND (mov.reversos <> 1 OR x.asiento_id IS DISTINCT FROM mov.reverso_id)))
+         UNION ALL
+         SELECT 'anticipo_aplicado_de_mas', ap.id, ap.id, NULL, ap.monto::text, sum(aa.monto)::text, NULL, NULL, NULL, NULL
+           FROM ledger.anticipos_proveedores ap JOIN ledger.anticipos_proveedores_aplicaciones aa ON aa.anticipo_id = ap.id
+          WHERE ${E('ap.empresa_id')} AND NOT ${aplicacionAnticipoAnulada('aa.id')}
+          GROUP BY ap.id, ap.monto HAVING sum(aa.monto) > ap.monto
+         UNION ALL
+         SELECT 'asiento_sin_aplicacion', a.id, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+           FROM ledger.asientos a
+          WHERE a.origen_tipo = 'aplicacion_anticipo' AND ${E('a.empresa_id')}
+            AND NOT EXISTS (SELECT 1 FROM ledger.anticipos_proveedores_aplicaciones aa
+                              JOIN ledger.anticipos_proveedores ap ON ap.id = aa.anticipo_id
+                             WHERE aa.id = a.origen_id AND ap.empresa_id = a.empresa_id)`,
+    )
+
+    /*
+    | 15 ter · Constancias por recibir (B10, plan de contabilidad §5.8, decisión N6 del PM): la retención
+    | que el cliente descontó sin entregar la constancia va a 1.1.05 / 1.1.06 sin etiqueta (fuera de la
+    | declaración); al llegar, el asiento constancia_recibida pasa la etiqueta al mes de la recepción y
+    | se revierte con el pago.
+    */
+    const [migracionB10] = await filas(
+        `SELECT coalesce(min(migration_time), now()) AS desde FROM adonis_schema WHERE name LIKE '%create_constancias_por_recibir_table'`,
+    )
+    const desdeB10 =
+        migracionB10?.desde instanceof Date ? migracionB10.desde.toISOString() : String(migracionB10?.desde)
+    const RET_IVA = CUENTAS_GT.IVA_RETENIDO_CLIENTES
+    const RET_ISR = CUENTAS_GT.ISR_RETENIDO_CLIENTES
+    const cuentaRetencion = (impuesto: string) =>
+        `(CASE ${impuesto} WHEN 'iva' THEN '${RET_IVA}' ELSE '${RET_ISR}' END)`
+    const etiquetaRetencion = (impuesto: string) =>
+        `(CASE ${impuesto} WHEN 'iva' THEN 'RET_IVA_REC' ELSE 'RET_ISR_REC' END)`
+    await revisar(
+        '15.constancia_por_recibir_mal (B10: la por recibir es de la empresa y el pagador de su pago, aplicado a su factura; recibida: su constancia con número es del mismo pago, empresa, cliente, impuesto, código y monto, y su asiento constancia_recibida de su empresa con la fecha de la recepción es 1.1.05|1.1.06 debe = monto con +RET_*_REC y la misma cuenta haber = monto sin etiqueta, nada más; su asiento se revierte ⇔ el pago está anulado; sin recepción, ningún asiento; ningún asiento constancia_recibida sin su recepción)',
+        `WITH r AS (
+             SELECT rr.*, kp.empresa_id, kp.impuesto, kp.monto, kp.pago_id,
+                    (SELECT count(*) FROM ledger.asientos a WHERE a.origen_tipo = 'constancia_recibida' AND a.origen_id = kp.id
+                        AND a.reversa_de IS NULL) AS originales,
+                    (SELECT count(*) FROM ledger.asientos x WHERE x.reversa_de = rr.asiento_id) AS reversos
+               FROM ledger.constancias_por_recibir_recepciones rr JOIN ledger.constancias_por_recibir kp ON kp.id = rr.por_recibir_id
+         ), mov AS (
+             SELECT r.id AS recepcion_id, count(*) AS lineas,
+                    sum(CASE WHEN c.codigo = ${cuentaRetencion('r.impuesto')} AND m.debe > 0
+                              AND m.cuadricula = '+' || ${etiquetaRetencion('r.impuesto')} AND m.impuesto_codigo IS NOT NULL
+                             THEN m.debe ELSE 0 END) AS con_etiqueta,
+                    sum(CASE WHEN c.codigo = ${cuentaRetencion('r.impuesto')} AND m.haber > 0 AND m.cuadricula IS NULL
+                              AND m.impuesto_codigo IS NULL THEN m.haber ELSE 0 END) AS sin_etiqueta
+               FROM r JOIN ledger.movimientos m ON m.asiento_id = r.asiento_id JOIN ledger.cuentas c ON c.id = m.cuenta_id
+              GROUP BY r.id
+         )
+         SELECT 'por_recibir' AS que, kp.id, kp.pago_id, kp.impuesto, kp.monto::text, NULL AS detalle
+           FROM ledger.constancias_por_recibir kp JOIN billing.pagos p ON p.id = kp.pago_id
+          WHERE ${E('kp.empresa_id')}
+            AND (p.empresa_id <> kp.empresa_id OR p.cliente_id <> kp.cliente_id
+                 OR (kp.factura_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM billing.pagos_aplicaciones pa
+                                                                 WHERE pa.pago_id = kp.pago_id AND pa.factura_id = kp.factura_id))
+                 OR (NOT ${constanciaRecibida('kp.id')}
+                     AND EXISTS (SELECT 1 FROM ledger.asientos a WHERE a.origen_tipo = 'constancia_recibida' AND a.origen_id = kp.id)))
+         UNION ALL
+         SELECT 'recepcion', r.por_recibir_id, r.pago_id, r.impuesto, r.monto::text,
+                json_build_object('lineas', mov.lineas, 'con_etiqueta', mov.con_etiqueta, 'sin_etiqueta', mov.sin_etiqueta,
+                                  'originales', r.originales, 'reversos', r.reversos)::text
+           FROM r JOIN ledger.constancias_retencion k ON k.id = r.constancia_id
+           JOIN ledger.constancias_por_recibir kp ON kp.id = r.por_recibir_id
+           JOIN ledger.asientos a ON a.id = r.asiento_id
+           JOIN billing.pagos p ON p.id = r.pago_id
+           LEFT JOIN mov ON mov.recepcion_id = r.id
+          WHERE ${E('r.empresa_id')}
+            AND (k.direccion <> 'recibida' OR k.pago_id <> kp.pago_id OR k.empresa_id <> kp.empresa_id
+                 OR k.cliente_id IS DISTINCT FROM kp.cliente_id OR k.impuesto <> kp.impuesto
+                 OR k.impuesto_codigo <> kp.impuesto_codigo OR k.monto <> kp.monto OR k.numero IS NULL
+                 OR a.origen_tipo <> 'constancia_recibida' OR a.origen_id <> kp.id OR a.reversa_de IS NOT NULL
+                 OR a.empresa_id <> kp.empresa_id OR a.fecha <> r.fecha OR r.originales <> 1
+                 OR mov.lineas <> 2 OR mov.con_etiqueta <> kp.monto OR mov.sin_etiqueta <> kp.monto
+                 OR (p.estado = 'anulado') <> (r.reversos = 1) OR r.reversos > 1)
+         UNION ALL
+         SELECT 'asiento_sin_recepcion', a.id, NULL, NULL, NULL, NULL
+           FROM ledger.asientos a
+          WHERE a.origen_tipo = 'constancia_recibida' AND ${E('a.empresa_id')}
+            AND NOT EXISTS (SELECT 1 FROM ledger.constancias_por_recibir_recepciones rr
+                              JOIN ledger.constancias_por_recibir kp ON kp.id = rr.por_recibir_id
+                             WHERE kp.id = a.origen_id AND kp.empresa_id = a.empresa_id
+                               AND (rr.asiento_id = a.id OR rr.asiento_id = a.reversa_de))`,
+    )
+    await revisar(
+        '5.pago_con_etiqueta_de_retencion_distinta (B10: en los asientos originales del pago, 1.1.05 / 1.1.06 con etiqueta +RET_*_REC = Σ constancias con número entregadas con el pago (no las que llegaron después) y sin etiqueta = Σ sus retenciones por recibir, por impuesto)',
+        `WITH mov AS (
+             SELECT a.origen_id AS pago_id,
+                    sum(CASE WHEN c.codigo = '${RET_IVA}' AND m.cuadricula = '+RET_IVA_REC' THEN m.debe - m.haber ELSE 0 END) AS iva_etiqueta,
+                    sum(CASE WHEN c.codigo = '${RET_IVA}' AND m.cuadricula IS NULL THEN m.debe - m.haber ELSE 0 END) AS iva_sin,
+                    sum(CASE WHEN c.codigo = '${RET_ISR}' AND m.cuadricula = '+RET_ISR_REC' THEN m.debe - m.haber ELSE 0 END) AS isr_etiqueta,
+                    sum(CASE WHEN c.codigo = '${RET_ISR}' AND m.cuadricula IS NULL THEN m.debe - m.haber ELSE 0 END) AS isr_sin
+               FROM ledger.asientos a JOIN ledger.movimientos m ON m.asiento_id = a.id JOIN ledger.cuentas c ON c.id = m.cuenta_id
+              WHERE a.origen_tipo = 'pago' AND a.reversa_de IS NULL AND a.created_at > '${desdeB10}'::timestamptz
+              GROUP BY 1
+         ), docs AS (
+             SELECT p.id AS pago_id,
+                    coalesce((SELECT sum(k.monto) FROM ledger.constancias_retencion k WHERE k.pago_id = p.id AND k.direccion = 'recibida'
+                                AND k.impuesto = 'iva'
+                                AND NOT EXISTS (SELECT 1 FROM ledger.constancias_por_recibir_recepciones rr WHERE rr.constancia_id = k.id)), 0) AS iva_etiqueta,
+                    coalesce((SELECT sum(kp.monto) FROM ledger.constancias_por_recibir kp WHERE kp.pago_id = p.id AND kp.impuesto = 'iva'), 0) AS iva_sin,
+                    coalesce((SELECT sum(k.monto) FROM ledger.constancias_retencion k WHERE k.pago_id = p.id AND k.direccion = 'recibida'
+                                AND k.impuesto = 'isr'
+                                AND NOT EXISTS (SELECT 1 FROM ledger.constancias_por_recibir_recepciones rr WHERE rr.constancia_id = k.id)), 0) AS isr_etiqueta,
+                    coalesce((SELECT sum(kp.monto) FROM ledger.constancias_por_recibir kp WHERE kp.pago_id = p.id AND kp.impuesto = 'isr'), 0) AS isr_sin
+               FROM billing.pagos p WHERE ${E('p.empresa_id')}
+         )
+         SELECT d.pago_id, mov.iva_etiqueta::text, d.iva_etiqueta::text AS docs_iva_etiqueta, mov.iva_sin::text, d.iva_sin::text AS docs_iva_sin,
+                mov.isr_etiqueta::text, d.isr_etiqueta::text AS docs_isr_etiqueta, mov.isr_sin::text, d.isr_sin::text AS docs_isr_sin
+           FROM docs d JOIN mov ON mov.pago_id = d.pago_id
+          WHERE mov.iva_etiqueta <> d.iva_etiqueta OR mov.iva_sin <> d.iva_sin
+             OR mov.isr_etiqueta <> d.isr_etiqueta OR mov.isr_sin <> d.isr_sin`,
+    )
+    await revisar(
+        '15.etiquetas_de_retencion_distintas_de_constancias (B10 y declaración: por empresa, mes e impuesto, Σ etiquetas RET_IVA_REC / RET_ISR_REC = Σ constancias recibidas con número en el mes de su asiento (el del pago o, si llegó después, el de constancia_recibida) − las del mes del reverso de ese asiento; las por recibir no suman)',
+        `WITH k AS (
+             SELECT k.empresa_id, k.impuesto, k.monto,
+                    coalesce((SELECT rr.asiento_id FROM ledger.constancias_por_recibir_recepciones rr WHERE rr.constancia_id = k.id),
+                             (SELECT min(a.id) FROM ledger.asientos a
+                               WHERE a.origen_tipo = 'pago' AND a.origen_id = k.pago_id AND a.reversa_de IS NULL)) AS asiento_id
+               FROM ledger.constancias_retencion k
+              WHERE k.direccion = 'recibida' AND ${E('k.empresa_id')}
+         ), docs AS (
+             SELECT empresa_id, impuesto, mes, sum(monto) AS monto FROM (
+                 SELECT k.empresa_id, k.impuesto, to_char(a.fecha, 'YYYY-MM') AS mes, k.monto
+                   FROM k JOIN ledger.asientos a ON a.id = k.asiento_id AND a.created_at > '${desdeB10}'::timestamptz
+                 UNION ALL
+                 SELECT k.empresa_id, k.impuesto, to_char(r.fecha, 'YYYY-MM'), -k.monto
+                   FROM k JOIN ledger.asientos r ON r.reversa_de = k.asiento_id AND r.created_at > '${desdeB10}'::timestamptz
+             ) x GROUP BY 1, 2, 3
+         ), libro AS (
+             SELECT a.empresa_id, CASE substr(m.cuadricula, 2) WHEN 'RET_IVA_REC' THEN 'iva' ELSE 'isr' END AS impuesto,
+                    to_char(a.fecha, 'YYYY-MM') AS mes,
+                    sum(CASE WHEN left(m.cuadricula, 1) = '+' THEN 1 ELSE -1 END * (m.debe + m.haber)) AS monto
+               FROM ledger.movimientos m JOIN ledger.asientos a ON a.id = m.asiento_id
+              WHERE substr(m.cuadricula, 2) IN ('RET_IVA_REC', 'RET_ISR_REC') AND ${E('a.empresa_id')}
+                AND a.created_at > '${desdeB10}'::timestamptz
+              GROUP BY 1, 2, 3
+         )
+         SELECT coalesce(d.empresa_id, l.empresa_id) AS empresa_id, coalesce(d.impuesto, l.impuesto) AS impuesto,
+                coalesce(d.mes, l.mes) AS mes, coalesce(d.monto, 0)::text AS constancias, coalesce(l.monto, 0)::text AS etiquetas
+           FROM docs d FULL JOIN libro l ON l.empresa_id = d.empresa_id AND l.impuesto = d.impuesto AND l.mes = d.mes
+          WHERE coalesce(d.monto, 0) <> coalesce(l.monto, 0)`,
+    )
+    await revisar(
+        '15.retenciones_recibidas_distintas (1.1.05 y 1.1.06 sin la liquidación del IVA = Σ constancias recibidas + por recibir sin recepción (B10) de pagos vigentes, por impuesto; lo que la liquidación usa lo revisa el inv. 22)',
         `WITH docs AS (
              SELECT k.empresa_id,
                     sum(CASE WHEN k.impuesto = 'iva' THEN k.monto ELSE 0 END) AS iva,
                     sum(CASE WHEN k.impuesto = 'isr' THEN k.monto ELSE 0 END) AS isr
-               FROM ledger.constancias_retencion k JOIN billing.pagos p ON p.id = k.pago_id
-              WHERE k.direccion = 'recibida' AND p.estado = 'registrado' AND ${E('k.empresa_id')}
+               FROM (SELECT empresa_id, pago_id, impuesto, monto FROM ledger.constancias_retencion WHERE direccion = 'recibida'
+                     UNION ALL
+                     -- B10: la retención por recibir está en 1.1.05 / 1.1.06 (sin etiqueta) hasta que llega
+                     SELECT kp.empresa_id, kp.pago_id, kp.impuesto, kp.monto FROM ledger.constancias_por_recibir kp
+                      WHERE NOT ${constanciaRecibida('kp.id')}) k
+               JOIN billing.pagos p ON p.id = k.pago_id
+              WHERE p.estado = 'registrado' AND ${E('k.empresa_id')}
               GROUP BY 1
          ), libro AS (
              SELECT a.empresa_id,
@@ -2970,9 +3404,12 @@ async function verificarLibroCon(
           WHERE coalesce(d.monto, 0) <> coalesce(l.monto, 0)`,
     )
     await revisar(
-        '15.retencion_iva_sin_dte (H19: constancia de IVA recibida en un pago cuyo IVA recuperado de un castigo vuelve a 2.1.11 sin documento fiscal)',
+        '15.retencion_iva_sin_dte (H19: constancia de IVA recibida, o por recibir (B10), en un pago cuyo IVA recuperado de un castigo vuelve a 2.1.11 sin documento fiscal)',
         `SELECT p.id AS pago_id, k.numero, k.monto::text AS constancia, rc.iva::text AS iva_recuperado_sin_dte
-           FROM billing.pagos p JOIN ledger.constancias_retencion k ON k.pago_id = p.id AND k.direccion = 'recibida' AND k.impuesto = 'iva'
+           FROM billing.pagos p
+           JOIN (SELECT pago_id, numero, monto FROM ledger.constancias_retencion WHERE direccion = 'recibida' AND impuesto = 'iva'
+                 UNION ALL
+                 SELECT pago_id, NULL, monto FROM ledger.constancias_por_recibir WHERE impuesto = 'iva') k ON k.pago_id = p.id
            JOIN (SELECT pago_id, sum(iva) AS iva FROM ledger.recuperaciones_castigo GROUP BY 1) rc ON rc.pago_id = p.id
           WHERE ${E('p.empresa_id')} AND p.estado = 'registrado' AND rc.iva > 0`,
     )
@@ -3426,6 +3863,12 @@ async function verificarLibroCon(
      */
     const CHECKS_CUSTODIA_EXIGIDOS = ['entregas_recibidas', 'custodia_cuadra']
     const CHECKS_CUSTODIA = [...CHECKS_CUSTODIA_EXIGIDOS, 'custodia_en_plazo']
+    /**
+     * B10 (§5.8, N6 del PM): `constancias_pendientes` es un aviso (nunca bloquea). Hoy A3 lo calcula al
+     * leer la lista (`avisos[]`) y no lo guarda; si se guarda en `ledger.cierres_checks`, es automático
+     * y siempre `ok` (como `custodia_en_plazo`), y no se exige para cerrar.
+     */
+    const CHECKS_AVISOS = ['constancias_pendientes']
     const CHECKS_ANUALES = ['incobrables', 'resultados_cero', 'comprobacion_cuadra']
     const CHECKS_IMPUESTOS = ['iva_cuadrado', 'iva_liquidado', 'retenciones_cuadradas']
     const listaSql = (claves: string[]) => `(${claves.map((c) => `'${c}'`).join(', ')})`
@@ -3475,12 +3918,13 @@ async function verificarLibroCon(
          SELECT k.id, k.empresa_id, k.tipo, to_char(k.periodo, 'YYYY-MM') AS periodo, k.clave, k.automatico, k.estado,
                 k.resultado, p.estado AS estado_previo
            FROM k LEFT JOIN ledger.cierres_checks p ON p.id = k.previa
-          WHERE (k.tipo = 'mensual' AND k.clave NOT IN ${listaSql([...CHECKS_MENSUALES, ...CHECKS_CUSTODIA])})
+          WHERE (k.tipo = 'mensual' AND k.clave NOT IN ${listaSql([...CHECKS_MENSUALES, ...CHECKS_CUSTODIA, ...CHECKS_AVISOS])})
              OR (k.tipo = 'anual' AND k.clave NOT IN ${listaSql(CHECKS_ANUALES)})
              OR (k.tipo = 'impuestos' AND k.clave NOT IN ${listaSql(CHECKS_IMPUESTOS)})
              OR (k.automatico AND (k.estado <> CASE WHEN k.resultado = 'ok' THEN 'revisado' ELSE 'anomalia' END
                                    OR k.nota IS NOT NULL OR k.revisado_por IS NOT NULL
-                                   OR (k.clave IN ('por_certificar', 'custodia_en_plazo') AND k.resultado <> 'ok')))
+                                   OR (k.clave IN ('por_certificar', 'custodia_en_plazo', ${CHECKS_AVISOS.map((c) => `'${c}'`).join(', ')})
+                                       AND k.resultado <> 'ok')))
              OR (NOT k.automatico AND (p.id IS NULL OR p.resultado <> 'anomalia' OR k.resultado <> 'anomalia'
                                        OR p.valor_esperado IS DISTINCT FROM k.valor_esperado
                                        OR p.valor_obtenido IS DISTINCT FROM k.valor_obtenido
@@ -5139,7 +5583,7 @@ async function verificarLibroCon(
                  OR mov.caja_haber <> greatest(-k.diferencia, 0) OR mov.caja_debe <> greatest(k.diferencia, 0)))`,
     )
     await revisar(
-        '27.caja_chica_con_turnos_cobros_o_pagos (la caja chica no abre turnos, no cobra, no entrega ni deposita, y de ella no sale un pago a proveedor ni un impuesto: solo gastos y compras al contado)',
+        '27.caja_chica_con_turnos_cobros_o_pagos (la caja chica no abre turnos, no cobra, no entrega ni deposita, y de ella no sale un pago ni un anticipo (B8) a proveedor ni un impuesto: solo gastos y compras al contado)',
         `SELECT 'turno' AS que, t.id::text AS id, cj.empresa_id FROM ledger.cajas_turnos t JOIN ledger.cajas cj ON cj.id = t.caja_id
           WHERE cj.tipo = 'gastos' AND ${E('cj.empresa_id')}
          UNION ALL
@@ -5155,6 +5599,11 @@ async function verificarLibroCon(
          SELECT 'pago_proveedor', pp.id::text, pp.empresa_id FROM ledger.pagos_proveedores pp
            JOIN ledger.cajas cj ON cj.cuenta_id = pp.cuenta_id
           WHERE cj.tipo = 'gastos' AND ${E('pp.empresa_id')}
+         UNION ALL
+         -- B8: tampoco un anticipo a proveedor
+         SELECT 'anticipo_proveedor', ap.id::text, ap.empresa_id FROM ledger.anticipos_proveedores ap
+           JOIN ledger.cajas cj ON cj.cuenta_id = ap.cuenta_id
+          WHERE cj.tipo = 'gastos' AND ${E('ap.empresa_id')}
          UNION ALL
          SELECT 'pago_impuesto', dp.id::text, a.empresa_id FROM fiscal.declaraciones_pagos dp
            JOIN ledger.asientos a ON a.id = dp.asiento_id JOIN ledger.movimientos m ON m.asiento_id = a.id

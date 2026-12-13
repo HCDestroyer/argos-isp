@@ -1,0 +1,162 @@
+# Qué hace `argosisp limpiar` (infra/backups/limpiar.sh) con cada tabla de la base.
+#
+#   conservar <patrón>          la tabla se copia entera a la base nueva (configuración y catálogos)
+#   vaciar <patrón>             la base nueva la deja vacía (la operación: clientes, servicios, dinero,
+#                               libro, auditoría, colas, historiales)
+#   filtrar <tabla> <condición> la tabla se copia, pero sin las filas que cumplen la condición SQL
+#                               (referencias sin llave foránea a datos que se vacían)
+#
+# Patrones: esquema.tabla, esquema.* o esquema.prefijo*. Manda la PRIMERA línea que coincide, así que
+# las tablas sueltas van antes que el comodín de su esquema. Las particiones (audit.acciones_2026_12…)
+# siguen a su tabla madre. Una tabla nueva sin clasificar se conserva (y limpiar.sh lo avisa); la
+# prueba tests/operacion/limpiar_tablas.spec.ts falla mientras haya una sin clasificar.
+#
+# Después de copiar, limpiar.sh revisa las llaves foráneas de lo conservado: una columna que apunta a
+# una fila vaciada y admite NULL queda en NULL; si no admite NULL, la limpieza se detiene sin tocar la
+# base (hay que clasificar mejor la tabla).
+
+# ── public: estado de las migraciones ────────────────────────────────────────────────────────────
+conservar public.*
+
+# ── audit: todo es historia de la operación (la base nueva empieza con sistema.base_limpiada) ──────
+vaciar audit.*
+
+# ── core ─────────────────────────────────────────────────────────────────────────────────────────
+conservar core.empresas
+conservar core.usuarios
+conservar core.usuarios_empresas
+conservar core.usuarios_roles
+conservar core.roles
+conservar core.roles_permisos
+conservar core.permisos
+conservar core.tokens_api
+conservar core.auth_access_tokens
+conservar core.vinculaciones_externas
+conservar core.nodos_portal
+conservar core.zonas
+conservar core.adicionales
+conservar core.ajustes_operacion
+conservar core.accesos_rapidos
+conservar core.apariencia
+conservar core.anuncios
+conservar core.campos_personalizados
+conservar core.motivos_cortesia
+conservar core.plantillas_documentos
+conservar core.portal_corte
+conservar core.portal_contrasenas_defecto
+conservar core.promociones_velocidad
+filtrar core.ids_externos entidad_tipo IN ('cliente', 'servicio')
+vaciar core.*
+
+# ── network: routers, redes, planes y WireGuard se conservan ─────────────────────────────────────
+conservar network.routers
+conservar network.routers_conexion
+conservar network.routers_migracion_aaa
+conservar network.wireguard_servidor
+conservar network.redes_ipv4
+conservar network.ipv6_bloques
+conservar network.ipv6_pools
+conservar network.servidores_pppoe
+conservar network.vlans
+conservar network.olts
+conservar network.puntos_acceso
+conservar network.puntos_acceso_antena
+conservar network.puntos_acceso_routers
+conservar network.planes
+conservar network.planes_adicionales
+conservar network.planes_routers
+conservar network.qos_perfiles
+conservar network.qos_clases
+vaciar network.*
+
+# ── billing ──────────────────────────────────────────────────────────────────────────────────────
+conservar billing.plantillas_facturacion
+conservar billing.bancos
+conservar billing.bancos_ocultos
+conservar billing.cuentas_bancarias
+conservar billing.pasarela_cuentas
+conservar billing.conceptos_cargo
+conservar billing.motivos_diferencia
+conservar billing.motivos_sin_costo
+conservar billing.ajustes_cobro
+conservar billing.ajustes_conciliacion
+conservar billing.panel_ajustes
+conservar billing.inicio_roles
+conservar billing.inicio_usuarios
+conservar billing.reportes_favoritos
+conservar billing.reportes_vistas
+conservar billing.reportes_correos_externos
+conservar billing.reportes_envios
+conservar billing.reportes_envios_destinatarios
+vaciar billing.*
+
+# ── ledger: el plan de cuentas, diarios, cajas y catálogos se conservan; asientos y movimientos no ─
+conservar ledger.cuentas
+conservar ledger.diarios
+conservar ledger.bancos
+conservar ledger.cajas
+conservar ledger.cajas_ajustes
+conservar ledger.egresos_categorias
+conservar ledger.proveedores
+conservar ledger.proveedores_cobro
+conservar ledger.reglas_conciliacion
+vaciar ledger.*
+
+# ── fiscal: configuración y FEL se conservan; DTE, declaraciones y calendario no ────────────────
+conservar fiscal.localizaciones
+conservar fiscal.instalaciones
+conservar fiscal.parametros
+conservar fiscal.parametros_valores
+conservar fiscal.impuestos
+conservar fiscal.impuestos_versiones
+conservar fiscal.ajustes_fiscales
+conservar fiscal.consejos_ocultos
+conservar fiscal.establecimientos
+conservar fiscal.fel_configuracion
+conservar fiscal.fel_credenciales
+conservar fiscal.feriados
+conservar fiscal.frases
+conservar fiscal.libros_habilitados
+vaciar fiscal.*
+
+# ── notify ───────────────────────────────────────────────────────────────────────────────────────
+conservar notify.configuracion_canales
+conservar notify.plantillas
+conservar notify.plantillas_recordatorio
+conservar notify.plantillas_recordatorio_pasos
+vaciar notify.*
+
+# ── integraciones: conectores y perfiles se conservan ───────────────────────────────────────────
+conservar integraciones.acs_config
+conservar integraciones.equipos_perfiles
+conservar integraciones.horus_conector
+conservar integraciones.iris_conector
+conservar integraciones.limites_senal
+conservar integraciones.smartolt_instancias
+conservar integraciones.smartolt_olts
+conservar integraciones.smartolt_planes_perfiles
+conservar integraciones.smartolt_tipos_onu
+vaciar integraciones.*
+
+# ── inventario: catálogo y bodegas se conservan; existencias y movimientos no ───────────────────
+conservar inventario.bodegas
+conservar inventario.configuracion
+conservar inventario.ia_configuracion
+conservar inventario.productos
+conservar inventario.productos_codigos_proveedor
+conservar inventario.tipos_producto
+conservar inventario.tecnicos_iris
+conservar inventario.cuadrilla_jefes
+conservar inventario.cuadrilla_miembros
+vaciar inventario.*
+
+# ── lealtad: programa, reglas y premios se conservan ────────────────────────────────────────────
+conservar lealtad.programas
+conservar lealtad.reglas
+conservar lealtad.premios
+vaciar lealtad.*
+
+# ── importacion: conexiones y mapeos guardados se conservan ─────────────────────────────────────
+conservar importacion.conexiones_origen
+conservar importacion.extractos_mapeos
+vaciar importacion.*

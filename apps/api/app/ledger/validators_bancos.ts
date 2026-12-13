@@ -154,6 +154,13 @@ export const listarDepositosValidator = vine.compile(
         empresas: empresasConsulta(),
         ...reglasPaginacion,
         estado: vine.enum(['en_transito', 'acreditado'] as const).optional(),
+        anulados: vine
+            .enum(['incluir', 'solo'] as const)
+            .optional()
+            .meta({
+                description:
+                    'B5: sin el filtro solo los vigentes; incluir = también los anulados (anulado = true); solo = únicamente los anulados',
+            }),
         caja_id: vine.number().withoutDecimals().positive().optional().meta({
             description: 'Solo los de esta caja (obligatoria sin bancos.ver: el cajero ve su caja)',
         }),
@@ -404,6 +411,15 @@ export const registrarDesdeExtractoValidator = vine.compile(
     }),
 )
 
+/** B10: aceptar la «pareja con retención» de una línea del extracto. */
+export const conciliarConRetencionValidator = vine.compile(
+    vine.object({
+        factura_id: idEntidad().meta({
+            description: 'Factura de la sugerencia con_retencion (GET /bancos/extractos/:id/sugerencias)',
+        }),
+    }),
+)
+
 export const movimientosSinConciliarValidator = vine.compile(
     vine.object({
         empresas: empresasConsulta(),
@@ -481,3 +497,6 @@ export const castigarCarteraValidator = vine.compile(
 export const listarCarteraValidator = vine.compile(
     vine.object({ empresas: empresasConsulta(), ...reglasPaginacion }),
 )
+
+/** B5: anular un depósito que el banco aún no muestra */
+export const anularDepositoValidator = vine.compile(vine.object({ motivo: motivo() }))

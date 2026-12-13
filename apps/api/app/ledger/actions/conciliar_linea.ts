@@ -432,6 +432,12 @@ async function enTransito(
                 `EXISTS (SELECT 1 FROM ledger.transitos_acreditados x WHERE x.tipo = ? AND x.documento_id = d.id AND NOT EXISTS (SELECT 1 FROM ledger.transitos_reatribuciones rr WHERE rr.acreditado_id = x.id)) as acreditado`,
                 [tipo],
             ),
+            // B5: un depósito anulado ya no está en camino
+            t.trx.raw(
+                tipo === 'deposito'
+                    ? 'EXISTS (SELECT 1 FROM ledger.depositos_anulaciones xa WHERE xa.deposito_id = d.id) as anulado'
+                    : 'false as anulado',
+            ),
         )) as Array<{
         id: number
         empresa_id: number
@@ -439,6 +445,7 @@ async function enTransito(
         monto: string
         fecha: string
         acreditado: boolean
+        anulado: boolean
     }>
     const porId = new Map(filas.map((f) => [Number(f.id), f]))
     const campo = tipo === 'deposito' ? 'depositos' : 'traslados'
@@ -454,6 +461,12 @@ async function enTransito(
                 field: `${campo}.${i}`,
                 message: `El ${tipo} ${id} no llega a la cuenta del extracto`,
                 rule: 'otra_cuenta',
+            })
+        } else if (f.anulado) {
+            errores.push({
+                field: `${campo}.${i}`,
+                message: `El ${tipo} ${id} está anulado`,
+                rule: 'anulado',
             })
         } else if (f.acreditado) {
             errores.push({

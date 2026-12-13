@@ -3,7 +3,7 @@ import type { Problem } from '@argosisp/contracts'
 import type { FormSubmitEvent, SelectItem } from '@nuxt/ui'
 
 /**
- * Alta y edición de una regla de conciliación (`POST`/`PUT /bancos/reglas`, `bancos.conciliar`).
+ * Alta y edición de una regla de conciliación (`POST /bancos/reglas`, `bancos.crear_regla`; `PUT`, `bancos.editar_regla`).
  * La edición manda la `version` leída: si otra persona la cambió, la API responde 409.
  */
 const props = withDefaults(defineProps<{

@@ -343,6 +343,8 @@ export const PERMISOS = {
         'Configurar los canales de notificación (correo SMTP, bot de Telegram, interruptores); solo admin',
     'notificaciones.probar':
         'Enviar un mensaje de prueba por correo o Telegram con la configuración guardada',
+    'notificaciones.ver_plantillas_iris':
+        'Ver las plantillas de WhatsApp de Iris y qué avisos tienen plantilla aprobada (solo lectura)',
     'notificaciones.registrar_consentimiento':
         'Marcar o quitar «Acepta avisos por WhatsApp» de un cliente (el permiso de contacto vive en Iris)',
     'recordatorios.ver':
@@ -448,9 +450,9 @@ export const PERMISOS = {
     'compras.ver': 'Ver compras (libro de compras)',
     'compras.registrar': 'Registrar compras, también desde un egreso',
     'compras.anular': 'Anular compras con asiento de reverso',
-    'compras.pagar': 'Registrar y anular pagos a proveedores',
+    'compras.pagar': 'Registrar pagos a proveedores (anularlos pide compras.anular_pago)',
     'activos.ver': 'Ver activos fijos, su depreciación y sus bajas',
-    'activos.registrar': 'Dar de alta activos fijos sin compra y registrar la depreciación pendiente',
+    'activos.registrar': 'Dar de alta activos fijos sin compra (depreciar pide activos.depreciar)',
     'activos.dar_de_baja': 'Dar de baja (venta o retiro) un activo fijo con su asiento',
 
     // Inventario interno (`contratos/inventario.md` §6, fase A); los endpoints son de A3
@@ -608,6 +610,13 @@ export const PERMISOS = {
         'Ver las tareas programadas: horario, última y próxima corrida, atrasos, quién las corre e historial',
     'sistema.ejecutar_cron':
         'Ejecutar ahora una tarea programada (respeta su lock; algunas piden además el permiso de lo que hacen)',
+    // Respaldos desde el panel (A6, fase E de `contratos/respaldos-y-migracion.md` §6); solo admin
+    'respaldos.ver':
+        'Ver los respaldos de la base: fecha, tamaño, cifrado, verificación y dónde están; solo admin',
+    'respaldos.crear': 'Pedir un respaldo de la base ahora (lo hace el servicio de respaldos); solo admin',
+    'respaldos.descargar':
+        'Descargar un respaldo cifrado con age (cada descarga queda auditada con quién y desde dónde); solo admin',
+    'respaldos.borrar': 'Borrar un respaldo manual (los automáticos los borra la retención); solo admin',
     'apariencia.ver': 'Ver la apariencia de la instalación (tema, marca y archivos del inicio de sesión)',
     'apariencia.editar': 'Cambiar el tema, el modo predeterminado, el nombre de la marca y el eslogan',
     'apariencia.subir_logo_login': 'Subir el logo del inicio de sesión del panel y del portal',
@@ -638,6 +647,41 @@ export const PERMISOS = {
     'sso.emitir':
         'Pedir un ticket de autologin para un usuario del otro sistema (solo el token de la integración Horus o Iris)',
     'vinculaciones.revocar': 'Revocar las vinculaciones de autologin de todos los usuarios o de uno',
+    // B8 del plan de contabilidad (E9): quien puede hacer no siempre puede deshacer; cada acción con su permiso
+    'bancos.anular_conciliacion':
+        'Anular una conciliación del extracto: deshace la llegada al banco y la diferencia aceptada',
+    'bancos.crear_regla': 'Crear reglas de conciliación automática del extracto',
+    'bancos.editar_regla': 'Editar, activar o desactivar reglas de conciliación automática',
+    'compras.anular_pago': 'Anular un pago a proveedor con asiento de reverso',
+    'libro.registrar_diferimiento': 'Registrar un gasto pagado por adelantado (diferimiento) y su calendario',
+    'libro.amortizar_diferidos': 'Amortizar las cuotas vencidas de los gastos pagados por adelantado',
+    'activos.depreciar': 'Registrar la depreciación pendiente de los activos fijos',
+    'facturas.vencer_pendientes': 'Vencer a mano las facturas pasadas de gracia (lo hace el cron)',
+    'servicios.corte': 'Ejecutar a mano el corte por mora de los servicios (lo hace el cron)',
+    'pasarela.conciliar': 'Conciliar los cobros de la pasarela en línea con los pagos registrados',
+    // B7 del plan de contabilidad (decisión 11 del PM): subcuentas de gasto e ingreso desde el panel
+    'libro.crear_cuenta': 'Crear subcuentas de gasto o de ingreso de la empresa dentro de un grupo del plan',
+    'libro.desactivar_cuenta':
+        'Desactivar una subcuenta de la empresa sin saldo (no se borra; no recibe asientos)',
+    'libro.reactivar_cuenta': 'Volver a activar una subcuenta de la empresa desactivada',
+    // B5 del plan de contabilidad: deshacer un depósito y devolver un saldo a favor
+    'cajas.anular_deposito':
+        'Anular un depósito que el banco aún no muestra: el efectivo vuelve a la custodia o al turno de donde salió',
+    'pagos.devolver_saldo':
+        'Devolver al cliente su saldo a favor por transferencia o cheque desde una cuenta bancaria de la empresa',
+    'pagos.anular_devolucion': 'Anular una devolución de saldo a favor que el banco aún no muestra',
+    // B8 del plan de contabilidad: anticipo a proveedor (contabilidad lo recibe con compras.*)
+    'compras.registrar_anticipo':
+        'Registrar un anticipo a un proveedor (sale de caja o banco antes de su factura)',
+    'compras.aplicar_anticipo': 'Aplicar el anticipo de un proveedor a sus compras al crédito',
+    'compras.anular_anticipo': 'Anular un anticipo a proveedor sin aplicaciones, con asiento de reverso',
+    'compras.anular_aplicacion_anticipo':
+        'Deshacer la aplicación de un anticipo a una compra, con asiento de reverso',
+    // B10 del plan de contabilidad (N6): retenciones al conciliar y constancias por recibir
+    'bancos.conciliar_con_retencion':
+        'Aceptar una «pareja con retención» del extracto: registra el pago del cliente con su retención y concilia la línea',
+    'constancias.marcar_recibida':
+        'Marcar recibida la constancia de retención de un cliente que quedó «por recibir» (número y fecha)',
 } as const satisfies Record<string, string>
 
 export type Permiso = keyof typeof PERMISOS
@@ -648,7 +692,10 @@ export function esPermiso(nombre: string): nombre is Permiso {
     return Object.hasOwn(PERMISOS, nombre)
 }
 
-const lectura = NOMBRES_PERMISOS.filter((p) => p.endsWith('.ver'))
+/** `.ver` que no van al rol `lectura`: solo `admin` (decisión del PM, respaldos §10.2). */
+const VER_SOLO_ADMIN: readonly Permiso[] = ['respaldos.ver']
+
+const lectura = NOMBRES_PERMISOS.filter((p) => p.endsWith('.ver') && !VER_SOLO_ADMIN.includes(p))
 
 /**
  * Permisos nuevos de la localización fiscal (§10.2) y los que `contabilidad` NO recibe (quedan para
@@ -815,6 +862,7 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'ip.resolver',
             'bitacora.ver',
             'notificaciones.ver',
+            'notificaciones.ver_plantillas_iris',
             // recordatorios por plantilla (contratos/recordatorios.md §8; P-N15, recomendado)
             'recordatorios.ver',
             'recordatorios.asignar',
@@ -953,6 +1001,10 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'plantillas.asignar_sin_plantilla',
             'facturas.ver',
             'facturas.generar',
+            // B8 (E9): cada proceso con su permiso
+            'facturas.vencer_pendientes',
+            'servicios.corte',
+            'pasarela.conciliar',
             'facturas.anular',
             'facturas.nota_credito',
             'facturas.sustituir',
@@ -995,6 +1047,12 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'contabilidad.ver_inicio',
             'libro.ver',
             'libro.registrar_asiento',
+            'libro.registrar_diferimiento',
+            // B7: subcuentas de gasto e ingreso
+            'libro.crear_cuenta',
+            'libro.desactivar_cuenta',
+            'libro.reactivar_cuenta',
+            'libro.amortizar_diferidos',
             'libro.revertir_asiento',
             'libro.aprobar_asiento',
             'libro.rechazar_asiento',
@@ -1017,6 +1075,10 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'pasarelas.ver',
             'cobros.liquidar',
             'cajas.depositar',
+            // B5: deshacer un depósito y devolver un saldo a favor (admin y contabilidad)
+            'cajas.anular_deposito',
+            'pagos.devolver_saldo',
+            'pagos.anular_devolucion',
             // B1 (decisión N4 del PM): recibir entregas de fábrica lo tienen admin y contabilidad
             'cajas.entregar',
             'cajas.recibir_entrega',
@@ -1038,9 +1100,15 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'bancos.importar_extracto_archivo',
             'bancos.guardar_mapeo_extracto',
             'bancos.conciliar',
+            'bancos.anular_conciliacion',
+            'bancos.crear_regla',
+            'bancos.editar_regla',
             'bancos.reatribuir_llegada',
             'bancos.configurar_diferencias',
             'bancos.aprobar_diferencia',
+            // B10: retenciones al conciliar y constancias por recibir
+            'bancos.conciliar_con_retencion',
+            'constancias.marcar_recibida',
             'cartera.provisionar',
             'cartera.castigar',
             'pagos.cerrar_diferencia',
@@ -1078,6 +1146,12 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
     },
     lectura: {
         descripcion: 'Solo lectura',
-        permisos: [...lectura, 'contabilidad.ver_inicio', 'clientes.estado_cuenta', 'incidentes_red.leer'],
+        permisos: [
+            ...lectura,
+            'contabilidad.ver_inicio',
+            'clientes.estado_cuenta',
+            'incidentes_red.leer',
+            'notificaciones.ver_plantillas_iris',
+        ],
     },
 }

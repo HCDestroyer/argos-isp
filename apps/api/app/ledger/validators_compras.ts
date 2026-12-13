@@ -287,6 +287,31 @@ export const listarConstanciasValidator = vine.compile(
     }),
 )
 
+/** B10: lista «Constancias por recibir». */
+export const listarPorRecibirValidator = vine.compile(
+    vine.object({
+        empresas: empresasConsulta(),
+        ...reglasPaginacion,
+        estado: vine
+            .enum(['por_recibir', 'recibida', 'anulada', 'todas'] as const)
+            .optional()
+            .meta({ description: 'Por defecto por_recibir (pagos vigentes sin constancia)' }),
+        cliente_id: idEntidad().optional(),
+        impuesto: vine.enum(['iva', 'isr'] as const).optional(),
+    }),
+)
+
+/** B10: marcar recibida una constancia por recibir. */
+export const marcarConstanciaRecibidaValidator = vine.compile(
+    vine.object({
+        numero: vine.string().trim().minLength(1).maxLength(60),
+        fecha: fechaIso()
+            .nullable()
+            .optional()
+            .meta({ description: 'Fecha de la constancia; por defecto hoy' }),
+    }),
+)
+
 /*
 | Pagos a proveedores y antigüedad
 */
@@ -320,6 +345,52 @@ export const listarPagosProveedoresValidator = vine.compile(
         desde: fechaIso().optional(),
         hasta: fechaIso().optional(),
         estado: vine.enum(['registrado', 'anulado'] as const).optional(),
+    }),
+)
+
+/*
+| Anticipos a proveedores (B8)
+*/
+
+export const registrarAnticipoProveedorValidator = vine.compile(
+    vine.object({
+        proveedor_id: idEntidad(),
+        monto: dinero(),
+        metodo: vine
+            .enum(METODOS_EGRESO)
+            .meta({ description: 'caja, banco (del libro) o cuenta_bancaria propia' }),
+        caja_id: idEntidad().nullable().optional(),
+        banco_id: idEntidad().nullable().optional(),
+        cuenta_bancaria_id: idEntidad().nullable().optional(),
+        fecha: fechaIso().nullable().optional().meta({ description: 'Por defecto hoy; no futura' }),
+        referencia: texto(100).nullable().optional().meta({ description: 'Cheque, transferencia…' }),
+        descripcion: texto(500).nullable().optional(),
+    }),
+)
+
+export const aplicarAnticipoProveedorValidator = vine.compile(
+    vine.object({
+        monto: dinero().nullable().optional().meta({
+            description: 'Cuánto aplicar; sin él, todo lo posible (el menor entre el saldo y lo pendiente)',
+        }),
+        compras: vine.array(idEntidad()).maxLength(200).nullable().optional().meta({
+            description: 'Compras a cubrir primero (en ese orden); luego la más antigua por vencimiento',
+        }),
+        fecha: fechaIso().nullable().optional().meta({
+            description: 'Por defecto hoy; no antes del anticipo ni de la compra',
+        }),
+    }),
+)
+
+export const anularAnticipoProveedorValidator = vine.compile(vine.object({ motivo: motivo() }))
+
+export const listarAnticiposProveedoresValidator = vine.compile(
+    vine.object({
+        empresas: empresasConsulta(),
+        ...reglasPaginacion,
+        proveedor_id: idEntidad().optional(),
+        estado: vine.enum(['vigente', 'anulado'] as const).optional(),
+        con_saldo: vine.boolean().optional().meta({ description: 'Solo los vigentes con saldo por aplicar' }),
     }),
 )
 

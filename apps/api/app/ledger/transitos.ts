@@ -38,7 +38,12 @@ export interface DepositoVista {
     boleta: string
     fecha: string
     estado: 'en_transito' | 'acreditado'
+    /** B5: se anuló antes de llegar al banco (`POST /depositos/:id/anular`) */
+    anulado: boolean
     acreditado_en: string | null
+    /** B5: cuándo se anuló y por qué (null si sigue vigente) */
+    anulado_en: Date | null
+    motivo_anulacion: string | null
     /** foto o PDF de la boleta (opcional): se lee en GET /depositos/:id/archivo */
     con_archivo: boolean
     archivo_tipo: string | null
@@ -96,6 +101,12 @@ function consultaDepositos(cliente: QueryClientContract) {
             'd.boleta',
             cliente.raw(`to_char(d.fecha, 'YYYY-MM-DD') as fecha`),
             acreditado(cliente, 'deposito', 'd'),
+            cliente.raw(
+                '(SELECT x.anulado_en FROM ledger.depositos_anulaciones x WHERE x.deposito_id = d.id) AS anulado_en',
+            ),
+            cliente.raw(
+                '(SELECT x.motivo FROM ledger.depositos_anulaciones x WHERE x.deposito_id = d.id) AS motivo_anulacion',
+            ),
             cliente.raw('(d.archivo IS NOT NULL) AS con_archivo'),
             'd.archivo_tipo',
             'd.archivo_tamano',
@@ -126,9 +137,18 @@ function consultaTraslados(cliente: QueryClientContract) {
         )
 }
 
-function conEstado<T extends { acreditado_en: string | null }>(fila: T) {
-    return { ...fila, estado: fila.acreditado_en ? ('acreditado' as const) : ('en_transito' as const) }
+function conEstado<T extends { acreditado_en: string | null; anulado_en?: Date | null }>(fila: T) {
+    return {
+        ...fila,
+        estado: fila.acreditado_en ? ('acreditado' as const) : ('en_transito' as const),
+        // B5: solo los depósitos se anulan (los traslados no traen anulado_en)
+        ...('anulado_en' in fila ? { anulado: fila.anulado_en !== null } : {}),
+    }
 }
+
+/** Condición SQL (B5): el depósito `alias` no está anulado. */
+export const SQL_DEPOSITO_VIGENTE = (alias: string) =>
+    `NOT EXISTS (SELECT 1 FROM ledger.depositos_anulaciones xa WHERE xa.deposito_id = ${alias}.id)`
 
 export async function verDeposito(id: number, cliente: QueryClientContract = db.connection()) {
     const fila = await consultaDepositos(cliente).where('d.id', id).first()
@@ -147,17 +167,22 @@ type FiltrosTransito = OpcionesPaginacion & { estado?: 'en_transito' | 'acredita
 function filtrarEstado(tipo: TipoTransito, alias: string, estado: FiltrosTransito['estado']) {
     return (q: { whereRaw: (sql: string) => unknown }) => {
         const existe = `EXISTS (SELECT 1 FROM ledger.transitos_acreditados x WHERE x.tipo = '${tipo}' AND x.documento_id = ${alias}.id AND NOT EXISTS (SELECT 1 FROM ledger.transitos_reatribuciones rr WHERE rr.acreditado_id = x.id))`
+        // B5: solo los depósitos se anulan; un traslado nunca está anulado
+        const vigente = tipo === 'deposito' ? SQL_DEPOSITO_VIGENTE(alias) : 'TRUE'
         if (estado === 'acreditado') q.whereRaw(existe)
-        if (estado === 'en_transito') q.whereRaw(`NOT ${existe}`)
+        if (estado === 'en_transito') q.whereRaw(`NOT ${existe} AND ${vigente}`)
     }
 }
 
 export async function listarDepositos(
-    filtros: FiltrosTransito & { caja_id?: number; turno_id?: number },
+    filtros: FiltrosTransito & { caja_id?: number; turno_id?: number; anulados?: 'incluir' | 'solo' },
     empresas: number[] | null,
 ) {
     const consulta = consultaDepositos(db.connection())
     filtrarEstado('deposito', 'd', filtros.estado)(consulta)
+    // B5: sin `anulados`, solo los vigentes; `incluir` los muestra con anulado = true; `solo`, únicamente esos
+    if (filtros.anulados === undefined) consulta.whereRaw(SQL_DEPOSITO_VIGENTE('d'))
+    if (filtros.anulados === 'solo') consulta.whereRaw(`NOT ${SQL_DEPOSITO_VIGENTE('d')}`)
     if (filtros.caja_id !== undefined) consulta.where('d.caja_id', filtros.caja_id)
     if (filtros.turno_id !== undefined) consulta.where('d.turno_id', filtros.turno_id)
     filtrarPorEmpresa(consulta, empresas, (q, ids) => q.whereIn('d.empresa_id', ids))
@@ -173,19 +198,23 @@ export async function listarTraslados(filtros: FiltrosTransito, empresas: number
     return { ...pagina, data: pagina.data.map(conEstado) }
 }
 
-/** Efectivo depositado al banco desde un turno; baja el esperado del cierre como un egreso. */
+/** Efectivo depositado al banco desde un turno; baja el esperado del cierre como un egreso (sin los anulados, B5). */
 export async function depositosDelTurno(cliente: QueryClientContract, turnoId: number): Promise<string> {
     const fila = (await cliente
-        .from('ledger.depositos')
-        .where('turno_id', turnoId)
+        .from('ledger.depositos as d')
+        .where('d.turno_id', turnoId)
+        .whereRaw(SQL_DEPOSITO_VIGENTE('d'))
         .select(cliente.raw('coalesce(sum(monto), 0)::text as total'))
         .first()) as { total: string }
     return fila.total
 }
 
-/** Condición SQL: el depósito `alias` aún no se acreditó en el banco (o su acreditación se reatribuyó). */
+/**
+ * Condición SQL: el depósito `alias` sigue en camino: no está anulado (B5) y aún no se acreditó en
+ * el banco (o su acreditación se reatribuyó).
+ */
 export const SQL_DEPOSITO_SIN_ACREDITAR = (alias: string) =>
-    `NOT EXISTS (SELECT 1 FROM ledger.transitos_acreditados x WHERE x.tipo = 'deposito' AND x.documento_id = ${alias}.id AND NOT EXISTS (SELECT 1 FROM ledger.transitos_reatribuciones rr WHERE rr.acreditado_id = x.id))`
+    `${SQL_DEPOSITO_VIGENTE(alias)} AND NOT EXISTS (SELECT 1 FROM ledger.transitos_acreditados x WHERE x.tipo = 'deposito' AND x.documento_id = ${alias}.id AND NOT EXISTS (SELECT 1 FROM ledger.transitos_reatribuciones rr WHERE rr.acreditado_id = x.id))`
 
 export interface DepositosEnCamino {
     cantidad: number

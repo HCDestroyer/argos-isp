@@ -153,19 +153,28 @@ export async function resumenDeTurno(
         .whereNotExists((q) => q.from('ledger.egresos_anulaciones as an').whereRaw('an.egreso_id = e.id'))
         .select(cliente.raw('count(*) as cantidad'), cliente.raw('sum(e.monto)::text as monto'))
         .first()) as FilaConteo
+    // B5: un depósito anulado devuelve su efectivo al turno
     const depositos = (await cliente
-        .from('ledger.depositos')
-        .where('turno_id', turno.id)
-        .select(cliente.raw('count(*) as cantidad'), cliente.raw('sum(monto)::text as monto'))
+        .from('ledger.depositos as d')
+        .where('d.turno_id', turno.id)
+        .whereNotExists((q) => q.from('ledger.depositos_anulaciones as xa').whereRaw('xa.deposito_id = d.id'))
+        .select(cliente.raw('count(*) as cantidad'), cliente.raw('sum(d.monto)::text as monto'))
         .first()) as FilaConteo
-    const proveedores = (await cliente
-        .from('ledger.pagos_proveedores as pp')
-        .where('pp.turno_id', turno.id)
-        .whereNotExists((q) =>
-            q.from('ledger.pagos_proveedores_anulaciones as x').whereRaw('x.pago_id = pp.id'),
-        )
-        .select(cliente.raw('count(*) as cantidad'), cliente.raw('sum(pp.monto)::text as monto'))
-        .first()) as FilaConteo
+    // pagos y anticipos (B8) a proveedores vigentes que salieron del turno
+    const proveedores = (
+        (await cliente.rawQuery(
+            `SELECT count(*) AS cantidad, sum(monto)::text AS monto FROM (
+                 SELECT pp.monto FROM ledger.pagos_proveedores pp
+                  WHERE pp.turno_id = ?
+                    AND NOT EXISTS (SELECT 1 FROM ledger.pagos_proveedores_anulaciones x WHERE x.pago_id = pp.id)
+                 UNION ALL
+                 SELECT ap.monto FROM ledger.anticipos_proveedores ap
+                  WHERE ap.turno_id = ?
+                    AND NOT EXISTS (SELECT 1 FROM ledger.anticipos_proveedores_anulaciones x WHERE x.anticipo_id = ap.id)
+             ) s`,
+            [turno.id, turno.id],
+        )) as { rows: FilaConteo[] }
+    ).rows[0]!
 
     const efectivoCobrado = conteo(efectivo)
     const porMetodo: CobroPorMetodo[] = []

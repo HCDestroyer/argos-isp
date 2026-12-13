@@ -91,6 +91,16 @@ export const ORIGENES_ASIENTO = [
     // plan de contabilidad B3 (§5.8): diferencia aceptada al conciliar el banco;
     // origen_id = `billing.diferencias_conciliacion.id`
     'diferencia_conciliacion',
+    // B5: devolución del saldo a favor de un cliente (Anticipos / Banco);
+    // origen_id = `billing.devoluciones_saldo.id`
+    'devolucion_saldo',
+    // B8: anticipo a proveedor (1.1.16 / Caja | Banco); origen_id = `ledger.anticipos_proveedores.id`
+    'anticipo_proveedor',
+    // B8: anticipo aplicado a una compra (2.1.03 / 1.1.16); origen_id = `ledger.anticipos_proveedores_aplicaciones.id`
+    'aplicacion_anticipo',
+    // B10 (N6): constancia «por recibir» que llegó; pasa la etiqueta de la retención al mes en que se
+    // recibió (1.1.05|1.1.06 / la misma cuenta); origen_id = `ledger.constancias_por_recibir.id`
+    'constancia_recibida',
 ] as const
 
 /**

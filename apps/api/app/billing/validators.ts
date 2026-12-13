@@ -362,6 +362,22 @@ export const registrarPagoValidator = vine.compile(
                 description:
                     'Constancias de retención que entrega el cliente: el pago aplica monto + Σ constancias; a caja o banco entra monto (1.1.05/1.1.06 por cada constancia)',
             }),
+        retenciones_por_recibir: vine
+            .array(
+                vine.object({
+                    codigo: vine.string().trim().minLength(3).maxLength(40).meta({
+                        description: 'Retención recibida (RET_IVA_ESP, RET_ISR_OPC…)',
+                    }),
+                    monto: dinero(),
+                }),
+            )
+            .maxLength(2)
+            .nullable()
+            .optional()
+            .meta({
+                description:
+                    'B10 (N6): retenciones que el cliente hizo sin entregar aún la constancia (una por impuesto). Se aplican a la deuda como las constancias; quedan en «Constancias por recibir» y no entran a la declaración hasta marcarlas recibidas',
+            }),
     }),
 )
 
@@ -635,10 +651,18 @@ export const reporteCarteraValidator = vine.compile(
         empresas: empresasConsulta(),
         formato,
         ...dimensiones,
-        corte: fechaIso()
-            .optional()
-            .meta({ description: 'Día de referencia de la antigüedad (hoy por defecto)' }),
+        corte: fechaIso().optional().meta({
+            description:
+                'Día de corte (hoy por defecto). Antes de hoy, la cartera es lo que se debía a esa fecha: saldo del auxiliar CxC al corte repartido de la factura más nueva a la más vieja (filtros.fuente = libro)',
+        }),
         agrupar: vine.enum(['cliente', 'zona', 'router', 'plan'] as const).optional(),
+        saldo: vine
+            .enum(['al_corte', 'actual'] as const)
+            .optional()
+            .meta({
+                description:
+                    'al_corte (por defecto): con corte pasado, lo que se debía a esa fecha. actual: el saldo de hoy con la antigüedad vista desde el corte',
+            }),
     }),
 )
 
@@ -1174,5 +1198,44 @@ export const listarRecibosValidator = vine.compile(
         caja_id: idEntidad().optional(),
         cliente_id: idEntidad().optional(),
         motivo: vine.enum(['caja_sin_factura', 'cargo_no_facturable'] as const).optional(),
+    }),
+)
+
+/*
+|--------------------------------------------------------------------------
+| Devolución de saldo a favor (B5 del plan de contabilidad)
+|--------------------------------------------------------------------------
+*/
+
+export const devolverSaldoValidator = vine.compile(
+    vine.object({
+        empresa_id: idEntidad().nullable().optional().meta({
+            description: 'Empresa del saldo a favor (por defecto la activa); el saldo es por empresa',
+        }),
+        // hasta el saldo a favor del cliente en la empresa (422 devolucion_excede_saldo)
+        monto: dinero(),
+        metodo: vine.enum(['transferencia', 'cheque'] as const),
+        cuenta_bancaria_id: idEntidad().meta({
+            description: 'Cuenta bancaria propia de la empresa de la que sale',
+        }),
+        referencia: vine.string().trim().minLength(1).maxLength(100).meta({
+            description: 'Número de transferencia o de cheque; único por cuenta y método entre las vigentes',
+        }),
+        motivo: motivo(),
+        fecha: fechaIso()
+            .nullable()
+            .optional()
+            .meta({ description: 'Fecha contable (hoy por defecto; no futura)' }),
+    }),
+)
+
+export const anularDevolucionValidator = vine.compile(vine.object({ motivo: motivo() }))
+
+export const listarDevolucionesValidator = vine.compile(
+    vine.object({
+        empresas: empresasConsulta(),
+        ...reglasPaginacion,
+        cliente_id: idEntidad().optional(),
+        estado: vine.enum(['vigente', 'anulada'] as const).optional(),
     }),
 )

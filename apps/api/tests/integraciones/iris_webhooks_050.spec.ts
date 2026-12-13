@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { cifrar } from '#shared/cifrado'
-import { contextoPrueba, estado, soloEmpresaPrincipal, unico } from '#tests/ayudas'
+import { contextoPrueba, estado, soloEmpresaPrincipal, unico, quitarPermisoDeTokens } from '#tests/ayudas'
 import { crearCliente, crearServicio, eventoOutbox } from '#tests/notify/ayudas_notify'
 import { crearEmpresaFila } from '#tests/core/fabricas'
 import { prepararEmpresasGt } from '#tests/ledger/ayudas_bancos'
@@ -414,6 +414,7 @@ test.group('integraciones · iris · webhooks del contrato 0.5.0', (group) => {
 
     test('migración de instalaciones conectadas: suma el permiso al rol y a los tokens vigentes, idempotente', async ({
         assert,
+        cleanup,
     }) => {
         const usuarioId = (await usuarioIris())!
         const vigente = await new GenerarTokenIris().execute({ nombre: unico('Iris') }, contextoPrueba())
@@ -423,17 +424,19 @@ test.group('integraciones · iris · webhooks del contrato 0.5.0', (group) => {
         const rol = await db.from('core.roles').where('nombre', ROL_IRIS).firstOrFail()
         const permiso = await db.from('core.permisos').where('nombre', PERMISO).firstOrFail()
         await db.from('core.roles_permisos').where({ role_id: rol.id, permiso_id: permiso.id }).delete()
-        await db.rawQuery(
-            `UPDATE core.tokens_api
-                SET alcances = jsonb_set(alcances, '{permisos}', (alcances -> 'permisos') - ?::text)
-              WHERE usuario_id = ?`,
-            [PERMISO, usuarioId],
-        )
+        await quitarPermisoDeTokens(usuarioId, PERMISO)
         // un token del usuario sin `permisos` (hereda el rol) no se toca
         const sinRecorte = await db
             .table('core.tokens_api')
             .insert({ usuario_id: usuarioId, nombre: 'sin recorte', hash: unicoHash(), alcances: {} })
             .returning('id')
+        // no queda para las demás pruebas del usuario Iris
+        cleanup(async () => {
+            await db
+                .from('core.tokens_api')
+                .where('id', Number(sinRecorte[0].id ?? sinRecorte[0]))
+                .delete()
+        })
         const permisosToken = async (id: number): Promise<string[] | undefined> => {
             const fila = await db.from('core.tokens_api').where('id', id).firstOrFail()
             return fila.alcances.permisos

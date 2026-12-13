@@ -19,6 +19,7 @@ import integraciones from '#start/routes/integraciones'
 import lealtad from '#start/routes/lealtad'
 import inventario from '#start/routes/inventario'
 import monitoreo from '#start/routes/monitoreo'
+import respaldos from '#start/routes/respaldos'
 import apariencia from '#start/routes/apariencia'
 import extractosBancarios from '#start/routes/extractos_bancarios'
 import importacion from '#start/routes/importacion'
@@ -47,5 +48,6 @@ export const registroRutas: Ruta[] = [
     ...smartoltTraer,
     ...facturasIris,
     ...monitoreo,
+    ...respaldos,
     ...apariencia,
 ]

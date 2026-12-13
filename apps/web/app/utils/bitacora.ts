@@ -173,6 +173,14 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'cajas.recibir_entrega': 'Efectivo recibido de una caja («Recibí»)',
     'cajas.rechazar_entrega': 'Entrega de efectivo rechazada («No lo recibí»)',
     'cajas.configurar': 'Ajustes de cajas y custodia cambiados',
+    // B5 del plan de contabilidad (A3): anular un depósito y devolver saldo a favor
+    'cajas.anular_deposito': 'Depósito de efectivo anulado',
+    'pagos.devolver_saldo': 'Saldo a favor devuelto al cliente',
+    'pagos.anular_devolucion': 'Devolución de saldo a favor anulada',
+    // B7 del plan de contabilidad (A3): subcuentas de gasto e ingreso
+    'libro.crear_cuenta': 'Subcuenta contable creada',
+    'libro.desactivar_cuenta': 'Subcuenta contable desactivada',
+    'libro.reactivar_cuenta': 'Subcuenta contable reactivada',
     // B9 del plan de contabilidad (A3): caja chica con fondo fijo
     'caja_chica.registrar_gasto': 'Gasto de caja chica registrado',
     'caja_chica.reponer': 'Caja chica repuesta',
@@ -199,6 +207,9 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'bancos.rechazar_diferencia': 'Diferencia de conciliación rechazada',
     'bancos.aceptar_sugerencias': 'Parejas seguras del banco aceptadas',
     'bancos.marcar_por_identificar': 'Línea del banco por identificar',
+    // B10 del plan de contabilidad (A3): retenciones al conciliar y constancias por recibir
+    'bancos.conciliar_con_retencion': 'Pago con retención registrado desde el banco',
+    'constancias.marcar_recibida': 'Constancia de retención recibida',
     'pagos.cerrar_diferencia': 'Diferencia de cobro cerrada',
     'cartera.provisionar': 'Estimación de incobrables registrada',
     'cartera.castigar': 'Cartera castigada',
@@ -211,6 +222,11 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'compras.registrar_constancia': 'Constancia de retención emitida registrada',
     'compras.pagar': 'Pago a proveedor registrado',
     'compras.anular_pago': 'Pago a proveedor anulado',
+    // B8 del plan de contabilidad (A3): anticipo a proveedor
+    'compras.registrar_anticipo': 'Anticipo a proveedor registrado',
+    'compras.aplicar_anticipo': 'Anticipo aplicado a compras del proveedor',
+    'compras.anular_anticipo': 'Anticipo a proveedor anulado',
+    'compras.anular_aplicacion_anticipo': 'Aplicación de un anticipo deshecha',
     'activos.registrar': 'Activo fijo dado de alta',
     'activos.depreciar': 'Depreciación registrada',
     'activos.dar_de_baja': 'Activo fijo dado de baja',
@@ -442,6 +458,11 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'routeros.sondear': 'Sondeo de routers con fallas',
     'sistema.recalcular_almacenamiento': 'Almacenamiento recalculado',
     'sistema.ejecutar_cron': 'Tarea programada ejecutada a mano',
+    'sistema.base_limpiada': 'Base vaciada para pruebas (argosisp limpiar)',
+    'respaldos.crear': 'Respaldo de la base pedido',
+    'respaldos.sincronizar': 'Respaldos sincronizados con el servicio de respaldos',
+    'respaldos.descargar': 'Respaldo descargado',
+    'respaldos.borrar': 'Respaldo manual borrado',
     'apariencia.editar': 'Apariencia del sistema cambiada',
     'inventario.aprobar_cobro_equipo': 'Cobro de equipo aprobado',
     'inventario.rechazar_cobro_equipo': 'Cobro de equipo rechazado',

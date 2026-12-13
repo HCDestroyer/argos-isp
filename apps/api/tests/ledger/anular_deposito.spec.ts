@@ -1,0 +1,230 @@
+import { test } from '@japa/runner'
+import db from '@adonisjs/lucid/services/db'
+import { estado, soloEmpresaPrincipal, usuarioConRoles } from '#tests/ayudas'
+import RegistrarPago from '#billing/actions/registrar_pago'
+import CerrarCaja from '#ledger/actions/cerrar_caja'
+import DepositarCaja from '#ledger/actions/depositar_caja'
+import AnularDeposito from '#ledger/actions/anular_deposito'
+import RevertirAsiento from '#ledger/actions/revertir_asiento'
+import { saldoCustodia } from '#ledger/custodia'
+import { esperadoDelTurno } from '#ledger/resumen_turno'
+import { resumenFondosEnTransito } from '#ledger/transitos'
+import { CUENTAS_GT } from '#fiscal/l10n/gt/cuentas'
+import { codigoCaja, errorDe, saldoCuenta, servicioFacturado } from '#tests/contabilidad/ayudas_contabilidad'
+import { prepararEmpresasGt, type EmpresasGt } from '#tests/ledger/ayudas_bancos'
+
+const dosDecimales = (valor: { toFixed: (n: number) => string }) => valor.toFixed(2)
+
+/**
+ * B5 del plan de contabilidad (corrige E3): anular un depósito que el banco aún no muestra. El
+ * efectivo vuelve a donde estaba (custodia o turno), deja de estar en camino y su boleta queda libre.
+ */
+
+const CUSTODIA = CUENTAS_GT.EFECTIVO_EN_CUSTODIA
+const TRANSITO = CUENTAS_GT.FONDOS_EN_TRANSITO
+
+async function cobrar(e: EmpresasGt, cobro: string) {
+    const cajaId = e.cajas.get(e.B)!
+    const s = await servicioFacturado(e.B, '2026-10-01', { instalacion: '2026-09-01' })
+    await new RegistrarPago().execute(
+        { cliente_id: s.clienteId, metodo: 'caja', monto: cobro, caja_id: cajaId, empresa_id: e.B },
+        e.ctx,
+    )
+    return { cajaId, caja: await codigoCaja(cajaId) }
+}
+
+/**
+ * 1.1.11 = depósitos y traslados en camino (sin los anulados). No usa `afirmarLibro`: sus invariantes
+ * 13 aún no conocen `ledger.depositos_anulaciones` (pedido al auditor en `integration/a3.md`).
+ */
+async function transitoCuadra(assert: { deepEqual: (a: unknown, b: unknown) => void }, empresaId: number) {
+    const [resumen] = await resumenFondosEnTransito([empresaId])
+    assert.deepEqual(
+        { diferencia: resumen!.diferencia, cuadra: resumen!.cuadra },
+        { diferencia: '0.00', cuadra: true },
+    )
+}
+
+async function turnoAbierto(cajaId: number): Promise<number> {
+    const fila = await db
+        .from('ledger.cajas_turnos')
+        .where('caja_id', cajaId)
+        .whereNull('cerrado_en')
+        .select('id')
+        .firstOrFail()
+    return Number(fila.id)
+}
+
+test.group('B5 · anular depósito', (group) => {
+    group.each.teardown(() => soloEmpresaPrincipal())
+
+    test('desde un turno abierto: vuelve al esperado, sale de tránsito, la boleta queda libre y el libro cuadra', async ({
+        assert,
+    }) => {
+        const e = await prepararEmpresasGt()
+        const { cajaId, caja } = await cobrar(e, '150.00')
+        const turnoId = await turnoAbierto(cajaId)
+        const banco = e.banco.get(e.B)!
+        const mal = await new DepositarCaja().execute(
+            {
+                caja_id: cajaId,
+                desde: 'turno',
+                monto: '100.00',
+                boleta: 'B5-1',
+                cuenta_bancaria_id: banco.id,
+            },
+            e.ctx,
+        )
+        assert.equal(dosDecimales(await esperadoDelTurno(db.connection(), turnoId)), '150.00')
+
+        // el reverso directo remite a la anulación del depósito
+        const asiento = await db
+            .from('ledger.asientos')
+            .where({ origen_tipo: 'deposito', origen_id: mal.id })
+            .select('id')
+            .firstOrFail()
+        const directo = await errorDe(
+            new RevertirAsiento().execute({ asiento_id: Number(asiento.id), motivo: 'prueba' }, e.ctx),
+        )
+        assert.equal(directo.codigo, 'reverso_por_documento')
+        assert.include(directo.detalle, 'POST /depositos/:id/anular')
+
+        const anulado = await new AnularDeposito().execute(
+            { deposito_id: mal.id, motivo: 'monto mal digitado' },
+            e.ctx,
+        )
+        assert.isTrue(anulado.anulado)
+        assert.equal(anulado.motivo_anulacion, 'monto mal digitado')
+        // 100 fondo + 150 cobro: el depósito anulado ya no resta
+        assert.equal(dosDecimales(await esperadoDelTurno(db.connection(), turnoId)), '250.00')
+        // la cuenta de la caja: 150 cobrados (el fondo de apertura no tiene asiento)
+        assert.equal(await saldoCuenta(e.B, caja), '150.00')
+        assert.equal(Number(await saldoCuenta(e.B, TRANSITO)), 0)
+        const [resumen] = await resumenFondosEnTransito([e.B])
+        assert.deepEqual(
+            { pendiente: resumen!.pendiente, cuadra: resumen!.cuadra },
+            { pendiente: '0.00', cuadra: true },
+        )
+        const evento = await db
+            .from('audit.outbox')
+            .where('evento', 'caja.deposito_anulado')
+            .whereRaw(`(payload->>'deposito_id')::bigint = ?`, [mal.id])
+            .firstOrFail()
+        assert.containSubset(evento.payload, {
+            origen: 'turno',
+            monto: '100.00',
+            motivo: 'monto mal digitado',
+        })
+
+        // otra vez: 409; y el correcto con la misma boleta
+        const otraVez = await errorDe(
+            new AnularDeposito().execute({ deposito_id: mal.id, motivo: 'x' }, e.ctx),
+        )
+        assert.deepEqual([otraVez.status, otraVez.codigo], [409, 'deposito_anulado'])
+        const bien = await new DepositarCaja().execute(
+            { caja_id: cajaId, desde: 'turno', monto: '80.00', boleta: 'B5-1', cuenta_bancaria_id: banco.id },
+            e.ctx,
+        )
+        assert.equal(bien.estado, 'en_transito')
+        const repetido = await errorDe(
+            new DepositarCaja().execute(
+                {
+                    caja_id: cajaId,
+                    desde: 'turno',
+                    monto: '10.00',
+                    boleta: 'B5-1',
+                    cuenta_bancaria_id: banco.id,
+                },
+                e.ctx,
+            ),
+        )
+        assert.deepEqual([repetido.status, repetido.codigo], [409, 'deposito_duplicado'])
+        assert.equal(dosDecimales(await esperadoDelTurno(db.connection(), turnoId)), '170.00')
+        await transitoCuadra(assert, e.B)
+    })
+
+    test('desde la custodia: el efectivo vuelve a la custodia de quien depositó; turno cerrado responde 409', async ({
+        assert,
+    }) => {
+        const e = await prepararEmpresasGt()
+        const { cajaId } = await cobrar(e, '150.00')
+        const banco = e.banco.get(e.B)!
+        // del turno abierto (antes de cerrar) para la prueba del turno cerrado
+        const delTurno = await new DepositarCaja().execute(
+            { caja_id: cajaId, desde: 'turno', monto: '20.00', boleta: 'B5-T', cuenta_bancaria_id: banco.id },
+            e.ctx,
+        )
+        // «lo deposito yo»: 100 fondo + 150 − 20 = 230; queda el fondo de 100, se entregan 130
+        await new CerrarCaja().execute(
+            { caja_id: cajaId, contado: '230.00', fondo_siguiente: '100.00', entregado_a: e.usuarioId },
+            e.ctx,
+        )
+        assert.equal(dosDecimales(await saldoCustodia(db.connection(), e.B, e.usuarioId)), '130.00')
+        const deposito = await new DepositarCaja().execute(
+            { monto: '130.00', boleta: 'B5-C', cuenta_bancaria_id: banco.id, empresa_id: e.B },
+            e.ctx,
+        )
+        assert.equal(dosDecimales(await saldoCustodia(db.connection(), e.B, e.usuarioId)), '0.00')
+        assert.equal(await saldoCuenta(e.B, CUSTODIA), '0.00')
+
+        const anulado = await new AnularDeposito().execute(
+            { deposito_id: deposito.id, motivo: 'el banco rechazó la boleta' },
+            e.ctx,
+        )
+        assert.isTrue(anulado.anulado)
+        assert.equal(dosDecimales(await saldoCustodia(db.connection(), e.B, e.usuarioId)), '130.00')
+        assert.equal(await saldoCuenta(e.B, CUSTODIA), '130.00')
+
+        const cerrado = await errorDe(
+            new AnularDeposito().execute({ deposito_id: delTurno.id, motivo: 'tarde' }, e.ctx),
+        )
+        assert.deepEqual([cerrado.status, cerrado.codigo], [409, 'turno_cerrado'])
+        await transitoCuadra(assert, e.B)
+    })
+
+    test('POST /depositos/:id/anular pide cajas.anular_deposito y es idempotente', async ({
+        client,
+        assert,
+    }) => {
+        const e = await prepararEmpresasGt()
+        const { cajaId } = await cobrar(e, '150.00')
+        const banco = e.banco.get(e.B)!
+        const deposito = await new DepositarCaja().execute(
+            { caja_id: cajaId, desde: 'turno', monto: '50.00', boleta: 'B5-H', cuenta_bancaria_id: banco.id },
+            e.ctx,
+        )
+        const { token: cajero } = await usuarioConRoles(['cajero'])
+        await estado(
+            client
+                .post(`/api/v1/depositos/${deposito.id}/anular`)
+                .header('X-Empresa-Id', String(e.B))
+                .json({ motivo: 'sin permiso' })
+                .bearerToken(cajero),
+            403,
+        )
+        const { token } = await usuarioConRoles(['contabilidad'])
+        const pedir = () =>
+            client
+                .post(`/api/v1/depositos/${deposito.id}/anular`)
+                .header('X-Empresa-Id', String(e.B))
+                .header('Idempotency-Key', `b5-dep-${deposito.id}`)
+                .json({ motivo: 'boleta equivocada' })
+                .bearerToken(token)
+        const primera = await estado(pedir(), 200)
+        assert.isTrue(primera.body().anulado)
+        const segunda = await estado(pedir(), 200)
+        assert.equal(segunda.body().id, deposito.id)
+        const lista = await estado(
+            client
+                .get('/api/v1/bancos/depositos')
+                .qs({ anulados: 'solo' })
+                .header('X-Empresa-Id', String(e.B))
+                .bearerToken(token),
+            200,
+        )
+        assert.include(
+            lista.body().data.map((d: { id: number }) => d.id),
+            deposito.id,
+        )
+    })
+})

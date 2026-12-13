@@ -131,6 +131,24 @@ export const INMUTABLES: Record<string, string> = {
     'billing.facturas_no_fiscales':
         'factura fuera de la SAT: cobrada solo en cajas sin factura o cargo no facturable (B11)',
     'billing.facturas_no_fiscales_anulaciones': 'la factura vuelve a ser aviso al anular el pago (B11)',
+    // B5 (plan de contabilidad §5.6 punto 5): anular depósito y devolver saldo a favor
+    'ledger.depositos_anulaciones':
+        'anulación de un depósito que el banco aún no muestra; el efectivo vuelve (B5)',
+    'billing.devoluciones_saldo': 'devolución del saldo a favor por transferencia o cheque (B5)',
+    'billing.devoluciones_saldo_fuentes':
+        'qué pago, saldo inicial o nota de crédito paga cada devolución (B5)',
+    'billing.devoluciones_saldo_anulaciones': 'anulación de una devolución de saldo a favor (B5)',
+    // B8 (plan de contabilidad §7): anticipo a proveedor y su aplicación a compras al crédito
+    'ledger.anticipos_proveedores': 'anticipo a un proveedor desde caja o banco (B8, 1.1.16)',
+    'ledger.anticipos_proveedores_anulaciones': 'anulación de un anticipo sin aplicaciones, con reverso (B8)',
+    'ledger.anticipos_proveedores_aplicaciones': 'aplicación de un anticipo a una compra al crédito (B8)',
+    'ledger.anticipos_proveedores_aplicaciones_anulaciones':
+        'deshacer la aplicación de un anticipo, con reverso (B8)',
+    // B10 (plan de contabilidad §5.8): retención del cliente sin constancia
+    'ledger.constancias_por_recibir':
+        'retención de IVA o ISR de un pago cuya constancia no llegó; 1.1.05/1.1.06 sin etiqueta (B10)',
+    'ledger.constancias_por_recibir_recepciones':
+        'llegó la constancia: su número y el asiento constancia_recibida que pasa la etiqueta (B10)',
     // servicios adicionales (`contratos/adicionales.md`, A1)
     'core.servicios_adicionales_bloqueos':
         'historial de bloqueos de adicionales por la suspensión del servicio',

@@ -211,10 +211,14 @@ export default class DepositarCaja extends DomainAction<EntradaDepositarCaja, De
         const boletaArchivo = validarArchivoBoleta(input.archivo)
         const custodia = turnoId === null
         const banco = (await resolverCuentaBanco(t.trx, input, { empresaId }))!
+        // B5: un depósito anulado libera su boleta (el correcto se registra con la misma)
         const repetido = await t.trx
-            .from('ledger.depositos')
-            .where({ empresa_id: empresaId, cuenta_id: banco.cuenta_id, boleta })
-            .select('id')
+            .from('ledger.depositos as d')
+            .where({ 'd.empresa_id': empresaId, 'd.cuenta_id': banco.cuenta_id, 'd.boleta': boleta })
+            .whereNotExists((q) =>
+                q.from('ledger.depositos_anulaciones as xa').whereRaw('xa.deposito_id = d.id'),
+            )
+            .select('d.id')
             .first()
         if (repetido) {
             throw new Conflicto(

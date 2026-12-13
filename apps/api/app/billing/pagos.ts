@@ -37,6 +37,16 @@ export interface PagoVista {
         fecha: string
         monto: string
     }>
+    /**
+     * B10 (N6): retenciones del pago cuya constancia aún no llega (fuera de la declaración). Al llegar
+     * pasan a `constancias`.
+     */
+    por_recibir: Array<{
+        id: number
+        impuesto: 'iva' | 'isr'
+        impuesto_codigo: string
+        monto: string
+    }>
     referencia: string | null
     caja_id: number | null
     pasarela: string | null
@@ -109,7 +119,7 @@ const COLUMNAS = [
 
 async function conAplicaciones(
     cliente: QueryClientContract,
-    pagos: Array<Omit<PagoVista, 'aplicaciones' | 'constancias'>>,
+    pagos: Array<Omit<PagoVista, 'aplicaciones' | 'constancias' | 'por_recibir'>>,
 ): Promise<PagoVista[]> {
     if (pagos.length === 0) return []
     const filas = (await cliente
@@ -153,8 +163,24 @@ async function conAplicaciones(
             cliente.raw(`to_char(fecha, 'YYYY-MM-DD') as fecha`),
             'monto',
         )) as Array<PagoVista['constancias'][number] & { pago_id: number }>
+    const porRecibir = (await cliente
+        .from('ledger.constancias_por_recibir as k')
+        .whereIn(
+            'k.pago_id',
+            pagos.map((p) => p.id),
+        )
+        .whereNotExists((q) =>
+            q.from('ledger.constancias_por_recibir_recepciones as r').whereRaw('r.por_recibir_id = k.id'),
+        )
+        .orderBy('k.id', 'asc')
+        .select('k.id', 'k.pago_id', 'k.impuesto', 'k.impuesto_codigo', 'k.monto')) as Array<
+        PagoVista['por_recibir'][number] & { pago_id: number }
+    >
     return pagos.map((pago) => ({
         ...pago,
+        por_recibir: porRecibir
+            .filter((c) => Number(c.pago_id) === Number(pago.id))
+            .map(({ pago_id: _p, ...c }) => ({ ...c, id: Number(c.id) })),
         constancias: constancias
             .filter((c) => Number(c.pago_id) === Number(pago.id))
             .map(({ pago_id: _p, ...c }) => c),

@@ -188,7 +188,7 @@ export async function comprasPendientes(cliente: QueryClientContract, proveedorI
     return filas.map((f) => ({ id: Number(f.id), vence_en: f.vence_en, fecha: f.fecha, saldo: dec(f.saldo) }))
 }
 
-/** Efectivo pagado a proveedores en un turno de caja (pagos vigentes); baja el esperado del cierre. */
+/** Efectivo pagado a proveedores en un turno de caja (pagos y anticipos vigentes); baja el esperado del cierre. */
 export async function pagosProveedoresDelTurno(
     cliente: QueryClientContract,
     turnoId: number,
@@ -201,7 +201,16 @@ export async function pagosProveedoresDelTurno(
         )
         .select(cliente.raw('coalesce(sum(pp.monto), 0)::text as total'))
         .first()) as { total: string }
-    return fila.total
+    // B8: los anticipos a proveedores en efectivo salen igual del turno
+    const anticipos = (await cliente
+        .from('ledger.anticipos_proveedores as ap')
+        .where('ap.turno_id', turnoId)
+        .whereNotExists((q) =>
+            q.from('ledger.anticipos_proveedores_anulaciones as x').whereRaw('x.anticipo_id = ap.id'),
+        )
+        .select(cliente.raw('coalesce(sum(ap.monto), 0)::text as total'))
+        .first()) as { total: string }
+    return aTexto(dec(fila.total).plus(anticipos.total))
 }
 
 /*
@@ -249,13 +258,14 @@ export async function estadoCuentaProveedor(
         `SELECT a.id AS asiento_id, to_char(a.fecha, 'YYYY-MM-DD') AS fecha, a.origen_tipo, a.reversa_de,
                 a.descripcion, co.tipo_documento,
                 coalesce(co.tipo_documento || ' ' || CASE WHEN co.serie = '' THEN '' ELSE co.serie || '-' END || co.numero,
-                         'Pago ' || pp.id::text, a.origen_tipo) AS documento,
+                         'Pago ' || pp.id::text, 'Anticipo ' || aa.anticipo_id::text || ' aplicado', a.origen_tipo) AS documento,
                 m.debe::text AS debe, m.haber::text AS haber
            FROM ledger.movimientos m
            JOIN ledger.asientos a ON a.id = m.asiento_id
            JOIN ledger.cuentas c ON c.id = m.cuenta_id
            LEFT JOIN ledger.compras co ON a.origen_tipo = 'compra' AND co.id = a.origen_id
            LEFT JOIN ledger.pagos_proveedores pp ON a.origen_tipo = 'pago_proveedor' AND pp.id = a.origen_id
+           LEFT JOIN ledger.anticipos_proveedores_aplicaciones aa ON a.origen_tipo = 'aplicacion_anticipo' AND aa.id = a.origen_id
           WHERE m.proveedor_id = ? AND c.codigo = ? AND a.fecha <= ?
           ORDER BY a.fecha, a.id, m.id`,
         [proveedorId, CUENTAS_GT.PROVEEDORES, hasta],
@@ -286,7 +296,7 @@ export async function estadoCuentaProveedor(
         const tipo: MovimientoProveedor['tipo'] =
             fila.reversa_de !== null
                 ? 'anulacion'
-                : fila.origen_tipo === 'pago_proveedor'
+                : fila.origen_tipo === 'pago_proveedor' || fila.origen_tipo === 'aplicacion_anticipo'
                   ? 'pago'
                   : fila.origen_tipo === 'compra'
                     ? fila.tipo_documento === 'NCRE'

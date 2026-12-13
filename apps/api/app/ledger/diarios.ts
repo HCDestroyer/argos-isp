@@ -153,6 +153,13 @@ const DIARIO_POR_ORIGEN: Record<string, string> = {
     inventario: 'VAR',
     // B3: diferencia al conciliar (toca el banco: cae en su BAN-n)
     diferencia_conciliacion: 'VAR',
+    // B5: devolución de saldo a favor (toca el banco: cae en su BAN-n)
+    devolucion_saldo: 'COB',
+    // B8: anticipo a proveedor y su aplicación al diario de compras (o al de su caja o banco)
+    anticipo_proveedor: 'COM',
+    aplicacion_anticipo: 'COM',
+    // B10: constancia de retención recibida después del pago
+    constancia_recibida: 'COB',
 }
 
 export interface DiarioAsiento {
