@@ -2,6 +2,9 @@
 orden: 1
 pantallas:
     - /configuracion/avisos
+    - /configuracion/notificaciones
+    - /configuracion/plantillas-whatsapp
+    - /notificaciones
 ---
 
 # Avisos

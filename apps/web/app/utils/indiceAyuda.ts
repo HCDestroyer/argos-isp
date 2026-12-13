@@ -740,6 +740,22 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
             'Relacionado',
         ],
     },
+    '/configuracion/notificaciones': {
+        titulo: 'Avisos',
+        resumen: 'Aquí decides qué les avisa ArgosIsp a tus clientes y a tu equipo, por qué canal y con qué texto: el servidor de correo, el bot de Telegram, WhatsApp (que sale por Iris), el texto de cada aviso, los recordatorios de pago y el registro de cada mensaje que salió (o que no salió, y por qué). Lo que guardes aquí rige desde ese momento, sin reiniciar nada.',
+        pagina: 'notificaciones/avisos',
+        ancla: null,
+        temas: [
+            'Quién la usa',
+            'Cómo sale un aviso',
+            'Guardar los cambios',
+            'Pestaña «Canales»',
+            'Pestaña «Avisos y textos»',
+            'Pestaña «Recordatorios»',
+            'Pestaña «Envíos»',
+            'Preguntas frecuentes y errores',
+        ],
+    },
     '/configuracion/plantillas-conceptos': {
         titulo: 'Conceptos y adicionales',
         resumen: 'Lo que se puede cobrar aparte de la mensualidad: los conceptos de cargo (instalación, reconexión, equipo…) con su cuenta de ingreso, si llevan IVA y si se facturan, y los adicionales del servicio (con el tipo «IP pública»).',
@@ -776,6 +792,22 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
             'Acciones',
             'Preguntas frecuentes y errores',
             'Relacionado',
+        ],
+    },
+    '/configuracion/plantillas-whatsapp': {
+        titulo: 'Avisos',
+        resumen: 'Aquí decides qué les avisa ArgosIsp a tus clientes y a tu equipo, por qué canal y con qué texto: el servidor de correo, el bot de Telegram, WhatsApp (que sale por Iris), el texto de cada aviso, los recordatorios de pago y el registro de cada mensaje que salió (o que no salió, y por qué). Lo que guardes aquí rige desde ese momento, sin reiniciar nada.',
+        pagina: 'notificaciones/avisos',
+        ancla: null,
+        temas: [
+            'Quién la usa',
+            'Cómo sale un aviso',
+            'Guardar los cambios',
+            'Pestaña «Canales»',
+            'Pestaña «Avisos y textos»',
+            'Pestaña «Recordatorios»',
+            'Pestaña «Envíos»',
+            'Preguntas frecuentes y errores',
         ],
     },
     '/configuracion/portal-contrasena': {
@@ -1402,6 +1434,22 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
         ancla: 'detalle-de-una-nota-de-credito',
         temas: [
             'Anular una nota',
+        ],
+    },
+    '/notificaciones': {
+        titulo: 'Avisos',
+        resumen: 'Aquí decides qué les avisa ArgosIsp a tus clientes y a tu equipo, por qué canal y con qué texto: el servidor de correo, el bot de Telegram, WhatsApp (que sale por Iris), el texto de cada aviso, los recordatorios de pago y el registro de cada mensaje que salió (o que no salió, y por qué). Lo que guardes aquí rige desde ese momento, sin reiniciar nada.',
+        pagina: 'notificaciones/avisos',
+        ancla: null,
+        temas: [
+            'Quién la usa',
+            'Cómo sale un aviso',
+            'Guardar los cambios',
+            'Pestaña «Canales»',
+            'Pestaña «Avisos y textos»',
+            'Pestaña «Recordatorios»',
+            'Pestaña «Envíos»',
+            'Preguntas frecuentes y errores',
         ],
     },
     '/pagos': {
