@@ -77,8 +77,9 @@ test('el cajero ve solo lo suyo: 2 grupos de 8, sin grupos vacíos', async ({ pa
     await abrirAjustes(page)
     const indice = page.locator('[data-prueba="indice-ajustes"]')
     await expect(indice.locator('[data-grupo-ajustes]')).toHaveCount(2)
-    // Con `cajas.ver` también ve Ajustes › Cajas y efectivo (B11), de solo lectura.
-    await expect(indice.locator('[data-ajuste]')).toHaveCount(6)
+    // Con `cajas.ver` también ve Ajustes › Cajas y efectivo (B11), de solo lectura; Cuentas bancarias y Bancos
+    // de origen son una sola entrada, «Bancos» (Ajustes agrupados, PM 13 dic 2026).
+    await expect(indice.locator('[data-ajuste]')).toHaveCount(5)
     await expect(indice.getByRole('link', { name: 'Usuarios', exact: true })).toHaveCount(0)
     await buscador(page).fill('logo')
     await expect(page.locator('[data-prueba="ajustes-sin-resultados"]')).toContainText('Nada coincide con «logo»')

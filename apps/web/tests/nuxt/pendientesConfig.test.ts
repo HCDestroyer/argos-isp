@@ -11,7 +11,7 @@ import { tableroEmpresa } from '~~/fixtures/tablero/rutas'
 import { CORREO_LIMITADO_FIXTURE, TOKEN_RECUPERACION_FIXTURE, UNIDAD_CON_INTENTOS, acsVacio } from '~~/fixtures/operacionPm/datos'
 import PaginaRedPortal from '~/pages/configuracion/portal-corte.vue'
 import PaginaReglasCobro from '~/pages/configuracion/reglas-cobro.vue'
-import PaginaBancosOrigen from '~/pages/configuracion/bancos-origen.vue'
+import PaginaBancosOrigen from '~/pages/configuracion/bancos.vue'
 import PaginaReportes from '~/pages/configuracion/reportes.vue'
 import PaginaFiscal from '~/pages/configuracion/fiscal.vue'
 import PaginaFinanzas from '~/pages/finanzas/index.vue'
@@ -240,7 +240,7 @@ describe('configuración · facturación y cobro', () => {
         useEmpresaActiva().elegir(1)
         const banrural = bd.bancos.find(b => b.nombre === 'Banrural')!
         bd.operacionPm.bancosOcultos[1] = [banrural.id]
-        await montar(PaginaBancosOrigen, '/configuracion/bancos-origen')
+        await montar(PaginaBancosOrigen, '/configuracion/bancos?pestana=origen')
         await esperar(() => expect(document.body.querySelector('[data-banco="Banrural"]')?.getAttribute('data-oculto')).toBe('true'))
         expect(enBody('agregar-banco')?.hasAttribute('disabled')).toBe(false)
     })

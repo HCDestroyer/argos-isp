@@ -221,7 +221,12 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'ComprobanteArchivo.vue': { permisos: ['comprobantes.ver'], desde: ['components/ComprobanteRevision.vue'], exentos: { 'components/ComprobanteRevision.vue': ['comprobantes.ver'] } },
     'FacturaImpresion.vue': { permisos: ['facturas.ver'], desde: ['pages/facturas/index.vue'] },
     'BitacoraDetalle.vue': { permisos: ['bitacora.ver'], desde: ['pages/bitacora/index.vue'] },
-    'CuentaBancariaFormulario.vue': { permisos: ['cuentas_bancarias.editar'], desde: ['pages/configuracion/cuentas-bancarias.vue'] },
+    'CuentaBancariaFormulario.vue': { permisos: ['cuentas_bancarias.editar'], desde: ['components/BancosCuentasPropias.vue'] },
+    // Ajustes agrupados (PM, 13 dic 2026): cada pestaña es un componente que lee con el permiso de su pantalla.
+    'BancosCuentasPropias.vue': { permisos: ['cuentas_bancarias.ver'], desde: ['pages/configuracion/bancos.vue'] },
+    'BancosOrigenCatalogo.vue': { permisos: ['cuentas_bancarias.ver'], desde: ['pages/configuracion/bancos.vue'] },
+    'PortalContrasenaDefecto.vue': { permisos: ['empresa.ver'], desde: ['pages/configuracion/portal-cliente.vue'] },
+    'NodosPortalLista.vue': { permisos: ['nodos_portal.administrar'], desde: ['pages/configuracion/portal-cliente.vue'] },
     'EgresoRegistrarModal.vue': { permisos: ['egresos.registrar'], desde: ['pages/egresos/index.vue'] },
     'EmpresaLogoModal.vue': { permisos: ['empresas.cambiar_logo'], desde: ['pages/configuracion/empresas/index.vue'] },
     'LibroCierres.vue': { permisos: ['libro.ver'], desde: ['pages/libro/cierres.vue'] },
@@ -357,7 +362,7 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'EquipoNoRecuperadoModal.vue': { permisos: ['inventario.cobrar_equipo'], desde: ['components/EquipoAcciones.vue', 'pages/inventario/por-recuperar/[id].vue'] },
     // Pendientes del backend (23 nov): cada ventana solo se abre con el permiso de su acción.
     'IntentoDecidirModal.vue': { permisos: ['inventario.decidir_intento_recuperacion'], desde: ['pages/inventario/por-recuperar/[id].vue'] },
-    'BancoOrigenModal.vue': { permisos: ['bancos_origen.crear', 'bancos_origen.editar'], desde: ['pages/configuracion/bancos-origen.vue'] },
+    'BancoOrigenModal.vue': { permisos: ['bancos_origen.crear', 'bancos_origen.editar'], desde: ['components/BancosOrigenCatalogo.vue'] },
     'CorreoExternoModal.vue': { permisos: ['reportes.aprobar_correo_externo'], desde: ['pages/reportes/envios.vue'] },
     // Plan de contabilidad P2: cada ventana se monta solo con el permiso de su acción.
     'AsientoManualSlideover.vue': { permisos: ['libro.registrar_asiento'], desde: ['pages/libro/index.vue'] },

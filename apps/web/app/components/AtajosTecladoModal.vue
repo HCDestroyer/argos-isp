@@ -4,7 +4,7 @@ const abierto = defineModel<boolean>('open', { default: false })
 const route = useRoute()
 const config = useRuntimeConfig()
 
-const clave = computed(() => claveAyudaDeRuta(route.matched))
+const clave = computed(() => claveAyudaDeRuta(route.matched, route.query))
 const urlManual = computed(() => (clave.value ? urlAyuda(String(config.public.docsUrl), clave.value) : String(config.public.docsUrl)))
 
 const ATAJOS: { teclas: string[], que: string }[] = [

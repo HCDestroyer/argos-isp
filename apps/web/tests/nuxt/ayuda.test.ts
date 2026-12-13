@@ -113,7 +113,8 @@ describe('AyudaBoton', () => {
 
     it('cada clave del índice de ayuda es una pantalla del panel', () => {
         const claves = ARCHIVOS.map(claveDeArchivo)
-        const sueltas = Object.keys(INDICE_AYUDA).filter(clave => !claves.includes(clave))
+        // Una pestaña de un ajuste agrupado (`/configuracion/bancos?pestana=origen`) cuenta como su pantalla.
+        const sueltas = Object.keys(INDICE_AYUDA).filter(clave => !claves.includes(clave.split('?')[0] ?? clave))
         expect(sueltas).toEqual([])
     })
 

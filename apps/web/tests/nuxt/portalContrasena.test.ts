@@ -8,7 +8,7 @@ import { reiniciarFixtures, sesionFixture, simularFalla } from '~~/fixtures'
 import { bd } from '~~/fixtures/bd'
 import * as comun from '~~/fixtures/comun'
 import { meAdmin, meCajero } from '~~/fixtures/auth/sesiones'
-import PaginaContrasena from '~/pages/configuracion/portal-contrasena.vue'
+import PaginaContrasena from '~/pages/configuracion/portal-cliente.vue'
 import ClientePortal from '~/components/ClientePortal.vue'
 import { esperar } from '../ayudas/esperar'
 
@@ -29,7 +29,7 @@ function enApp(componente: Component, props: Record<string, unknown> = {}) {
 const montadas: { unmount: () => void }[] = []
 
 async function montarPagina() {
-    const vista = await mountSuspended(enApp(PaginaContrasena), { route: '/configuracion/portal-contrasena', attachTo: document.body })
+    const vista = await mountSuspended(enApp(PaginaContrasena), { route: '/configuracion/portal-cliente?pestana=contrasena', attachTo: document.body })
     montadas.push(vista)
     return vista
 }
@@ -174,7 +174,7 @@ describe('contraseña del portal · configuración', () => {
     it('configurada: muestra la fecha, el aviso de cambio obligatorio y nunca la contraseña', async () => {
         await montarPagina()
         await esperar(() => expect(enBody('estado-contrasena-defecto')?.dataset.estado).toBe('configurada'))
-        expect(enBody('estado-contrasena-defecto')?.textContent).toContain(`Configurada el ${formatearFechaHora('2026-11-02T15:30:00.000Z')}`)
+        expect(enBody('estado-contrasena-defecto')?.textContent).toContain(`Desde el 2 nov 2026 · ${formatearHora('2026-11-02T15:30:00.000Z')}`)
         expect(enBody('aviso-cambio-obligatorio')?.textContent).toContain('El cliente debe cambiarla la primera vez que entre')
         const campo = document.body.querySelector<HTMLInputElement>('[data-prueba="contrasena-defecto"] input, input[data-prueba="contrasena-defecto"]')
         expect(campo?.value).toBe('')
@@ -185,7 +185,8 @@ describe('contraseña del portal · configuración', () => {
         useEmpresaActiva().eleccion.value = 2
         await montarPagina()
         await esperar(() => expect(enBody('estado-contrasena-defecto')?.dataset.estado).toBe('sin-configurar'))
-        expect(enBody('estado-contrasena-defecto')?.textContent).toContain('Sin configurar: los clientes sin contraseña propia solo pueden entrar con código')
+        expect(enBody('estado-contrasena-defecto')?.textContent).toContain('Sin configurar')
+        expect(enBody('estado-contrasena-defecto')?.textContent).toContain('Los clientes sin contraseña propia solo pueden entrar con código')
         await escribir('contrasena-defecto', 'FibraSur2026')
         await escribir('confirmacion-defecto', 'FibraSur2026')
         document.body.querySelector('form')!.requestSubmit()
@@ -215,7 +216,7 @@ describe('contraseña del portal · configuración', () => {
         await escribir('confirmacion-defecto', 'Bienvenido2026')
         document.body.querySelector('form')!.requestSubmit()
         await esperar(() => expect(enBody('conflicto-version')).not.toBeNull())
-        await esperar(() => expect(enBody('estado-contrasena-defecto')?.textContent).toContain(formatearFechaHora('2026-11-18T16:00:00.000Z')))
+        await esperar(() => expect(enBody('estado-contrasena-defecto')?.textContent).toContain(`18 nov 2026 · ${formatearHora('2026-11-18T16:00:00.000Z')}`))
         expect(bd.portalContrasenas.defecto[1]?.version).toBe(4)
         document.body.querySelector('form')!.requestSubmit()
         await esperar(() => expect(bd.portalContrasenas.defecto[1]?.version).toBe(5))
@@ -225,8 +226,8 @@ describe('contraseña del portal · configuración', () => {
     it('con «Todas las empresas» pide elegir una, con «Reintentar»', async () => {
         useEmpresaActiva().eleccion.value = 'todas'
         await montarPagina()
-        await esperar(() => expect(document.body.textContent).toContain('Elige una empresa'))
-        expect(document.body.textContent).toContain('elige una en el selector de empresa')
+        // Ajustes agrupados: la empresa se elige en la fila «Empresa» de la tarjeta.
+        await esperar(() => expect(document.body.textContent).toContain('La contraseña del portal es de cada empresa: elige una en «Empresa», arriba.'))
         expect(boton('Reintentar')).toBeDefined()
         expect(enBody('contrasena-defecto')).toBeNull()
     })
@@ -250,8 +251,10 @@ describe('contraseña del portal · configuración', () => {
     })
 
     it('la entrada del menú pide empresa.ver y vive en Configuración', () => {
-        expect(obtenerSeccion('portal-contrasena')).toMatchObject({ ruta: '/configuracion/portal-contrasena', permiso: 'empresa.ver', etiqueta: 'Contraseña del portal' })
-        expect(grupoDeRuta('/configuracion/portal-contrasena')?.id).toBe('configuracion')
+        // Ajustes agrupados (PM, 13 dic 2026): el id viejo abre «Portal del cliente», pestaña Contraseña (empresa.ver).
+        expect(obtenerSeccion('portal-contrasena')).toMatchObject({ ruta: '/configuracion/portal-cliente', etiqueta: 'Portal del cliente' })
+        expect(obtenerSeccion('portal-contrasena').pestanas?.find(p => p.etiqueta === 'Contraseña del portal')).toMatchObject({ ruta: '/configuracion/portal-cliente?pestana=contrasena', permiso: 'empresa.ver' })
+        expect(grupoDeRuta('/configuracion/portal-cliente')?.id).toBe('configuracion')
     })
 })
 

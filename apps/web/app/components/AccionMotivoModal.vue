@@ -1,6 +1,7 @@
 <script setup lang="ts" generic="T">
 import type { Problem } from '@argosisp/contracts'
 import type { ButtonProps, FormSubmitEvent } from '@nuxt/ui'
+import * as z from 'zod'
 
 /**
  * Confirmación con motivo de una acción explícita (`POST /facturas/:id/anular`,
@@ -23,11 +24,14 @@ const props = withDefaults(defineProps<{
     resumen?: ResumenConfirmacion[]
     /** Nivel 3: lo que hay que escribir para habilitar el botón (`RB-Centro`, `S-000412`). */
     escribir?: string
+    /** Mínimo de caracteres del motivo, espejo del validador de la API (por defecto 3). */
+    minimo?: number
     ejecutar: (motivo: string, claveIdempotencia: string) => Promise<Resultado<T>>
 }>(), {
     descripcion: undefined,
     resumen: () => [],
     escribir: undefined,
+    minimo: 3,
     icono: 'i-lucide-ban',
     color: 'error',
     placeholder: 'Ej.: se emitió con el plan equivocado',
@@ -41,6 +45,9 @@ const emit = defineEmits<{
 }>()
 
 const idFormulario = useId()
+const esquema = computed(() => (props.minimo === 3
+    ? esquemaMotivo
+    : z.object({ motivo: z.string().trim().min(props.minimo, `Escribe el motivo (al menos ${props.minimo} caracteres)`).max(500, 'Máximo 500 caracteres') })))
 const estado = reactive<{ motivo: string }>({ motivo: '' })
 const enviando = ref(false)
 const problema = ref<Problem | null>(null)
@@ -92,7 +99,7 @@ async function enviar(evento: FormSubmitEvent<DatosMotivo>) {
         <template #body>
             <UForm
                 :id="idFormulario"
-                :schema="esquemaMotivo"
+                :schema="esquema"
                 :state="estado"
                 class="flex flex-col gap-4"
                 @submit="enviar"

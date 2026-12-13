@@ -40,11 +40,11 @@ test('Iris 0.8.0: contrato, funciones apagadas, sincronización y vía de recupe
 
 test('Iris 0.8.0: cuentas bancarias con titular y tipo', async ({ page }) => {
     await entrar(page, 'admin@argos.test')
-    await page.goto('/configuracion/cuentas-bancarias')
+    await page.goto('/configuracion/bancos?pestana=cuentas')
     await expect(page.locator('[data-cuenta]')).toHaveCount(4)
     await sinDesborde(page)
     await capturar(page, 'cuentas')
-    await page.getByRole('button', { name: 'Nueva cuenta' }).click()
+    await page.getByRole('button', { name: 'Agregar cuenta' }).click()
     await expect(page.locator('[data-prueba="cuenta-titular"]')).toBeVisible()
     await expect(page.locator('[data-prueba="cuenta-tipo"]')).toBeVisible()
     await page.getByRole('button', { name: 'Crear cuenta' }).click()

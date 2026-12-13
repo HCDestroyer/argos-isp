@@ -78,7 +78,11 @@ describe('Ajustes · página de tarjetas', () => {
         expect(document.querySelector('h1')?.textContent).toContain('Ajustes')
         expect(todos('[data-grupo-ajustes]').map(g => g.dataset.grupoAjustes)).toEqual(SECCIONES_CONFIGURACION.map(s => s.id))
         // PlanEmpresaConfig (PM, 30 nov 2026): las 6 secciones de cada empresa quedan dentro de «Empresas».
-        expect(todos('[data-ajuste]')).toHaveLength(25)
+        // Ajustes agrupados (PM, 13 dic 2026): Bancos, Portal del cliente y Respaldos e importación.
+        expect(todos('[data-ajuste]')).toHaveLength(24)
+        expect(document.querySelector('[data-ajuste="bancos"]')?.getAttribute('href')).toBe('/configuracion/bancos')
+        expect(document.querySelector('[data-ajuste="bancos"]')?.textContent).toContain('Todo junto')
+        expect(document.querySelector('[data-ajuste="respaldos"]')?.textContent).toContain('Respaldos · Importar · Exportar')
         expect(document.querySelector('[data-ajuste="empresa-config"]')?.getAttribute('href')).toBe('/configuracion/empresas/resumen')
         expect(document.querySelector('[data-ajuste="fiscal"]')).toBeNull()
         expect(document.querySelector('[data-ajuste="reglas-cobro"]')?.getAttribute('href')).toBe('/configuracion/reglas-cobro')
@@ -89,7 +93,7 @@ describe('Ajustes · página de tarjetas', () => {
         useUsuarioActual().value = { ...meAdmin, roles: ['contabilidad'], permisos: ['fiscal.ver', 'fel.ver', 'cuentas_bancarias.ver', 'bancos.ver', 'ajustes_cobro.ver', 'reportes.ver'] }
         await montar(PaginaAjustes, '/configuracion')
         expect(todos('[data-grupo-ajustes]').map(g => g.dataset.grupoAjustes)).toEqual(['config-empresa', 'config-cobro', 'config-apariencia'])
-        expect(todos('[data-ajuste]').map(a => a.dataset.ajuste)).toEqual(['fiscal', 'fel', 'reglas-cobro', 'cuentas-bancarias', 'bancos-origen', 'proveedores-cobro', 'config-reportes'])
+        expect(todos('[data-ajuste]').map(a => a.dataset.ajuste)).toEqual(['fiscal', 'fel', 'reglas-cobro', 'bancos', 'proveedores-cobro', 'config-reportes'])
         await escribir('logo')
         expect(document.querySelector('[data-prueba="ajustes-sin-resultados"]')?.textContent).toContain('Nada coincide con «logo»')
     })
@@ -107,6 +111,21 @@ describe('Ajustes · página de tarjetas', () => {
         await flushPromises()
         expect(buscador().value).toBe('')
         expect(todos('[data-grupo-ajustes]')).toHaveLength(8)
+    })
+
+    it('las palabras de antes llevan a la pestaña: «origen» → Bancos › Bancos de origen, con Enter', async () => {
+        await montar(PaginaAjustes, '/configuracion')
+        await escribir('origen')
+        expect(document.querySelector('[data-prueba="resultados-ajustes"]')?.textContent).toContain('1 resultado para «origen»')
+        const fila = document.querySelector<HTMLElement>('[data-ajuste="bancos"]')
+        expect(fila?.getAttribute('href')).toBe('/configuracion/bancos?pestana=origen')
+        expect(fila?.querySelector('[data-prueba="resultado-pestana"]')?.textContent).toContain('pestaña «Bancos de origen»')
+        expect(fila?.textContent).toContain('coincide: Bancos de origen')
+        expect(document.body.textContent).toContain('Las palabras de antes siguen llevando al mismo lugar, ahora a su pestaña.')
+        await escribir('importar')
+        expect(document.querySelector('[data-ajuste="respaldos"]')?.getAttribute('href')).toBe('/configuracion/respaldos?pestana=importar')
+        await tecla('Enter')
+        await esperar(() => expect(useRoute().fullPath).toBe('/configuracion/respaldos?pestana=importar'))
     })
 
     it('teclado: flechas mueven, Enter abre el elegido y Esc borra', async () => {
@@ -134,7 +153,7 @@ describe('Ajustes · lista dentro de cada ajuste', () => {
         const lista = document.querySelector('[data-prueba="navegacion-ajustes"]')
         // Una sección de la empresa resalta «Empresas», que la reúne (PlanEmpresaConfig).
         expect(lista?.querySelector('[aria-current="page"]')?.getAttribute('data-ajuste')).toBe('empresa-config')
-        expect(lista?.querySelectorAll('[data-ajuste]')).toHaveLength(25)
+        expect(lista?.querySelectorAll('[data-ajuste]')).toHaveLength(24)
         expect(document.querySelector('[data-prueba="migas"]')?.textContent).toMatch(/Ajustes.*Empresa y fiscal.*Datos de la empresa/)
         expect(document.querySelector('h1')?.textContent?.trim()).toBe('Datos de la empresa')
         expect(document.querySelector('[data-prueba="grupo-ajuste"]')?.textContent?.trim()).toBe('Empresa y fiscal')

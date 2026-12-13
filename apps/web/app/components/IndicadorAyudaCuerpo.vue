@@ -19,7 +19,7 @@ const { puedeAbrir } = usePermisos()
 const ayuda = computed<AyudaIndicador>(() => AYUDA_INDICADORES[props.clave])
 const accion = computed(() => (ayuda.value.accion && puedeAbrir(ayuda.value.accion.to) ? ayuda.value.accion : null))
 const manual = computed(() => {
-    const clave = claveAyudaDeRuta(route.matched)
+    const clave = claveAyudaDeRuta(route.matched, route.query)
     return clave ? urlAyuda(String(config.public.docsUrl), clave) : null
 })
 

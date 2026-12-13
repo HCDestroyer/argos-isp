@@ -6,7 +6,7 @@ import { bd } from '~~/fixtures/bd'
 import { UApp } from '#components'
 import PaginaCanjes from '~/pages/lealtad/canjes.vue'
 import PaginaPremios from '~/pages/lealtad/premios.vue'
-import PaginaNodos from '~/pages/configuracion/nodos-portal.vue'
+import PaginaNodos from '~/pages/configuracion/portal-cliente.vue'
 import PaginaPasarela from '~/pages/cobros/pasarela.vue'
 import { esperar } from '../ayudas/esperar'
 
@@ -40,7 +40,7 @@ describe('nodos del portal y Telegram', () => {
         expect(!malo.ok && malo.problema.errors?.[0]?.field).toBe('nombre')
         const revocado = await useNodosPortal().revocar(creado.ok ? creado.data.datos.id : 0)
         expect(revocado.ok && revocado.data.revocado_en).not.toBeNull()
-        const pagina = await mountSuspended(conApp(PaginaNodos))
+        const pagina = await mountSuspended(conApp(PaginaNodos), { route: '/configuracion/portal-cliente?pestana=nodos' })
         await esperar(() => expect(pagina.find('[data-nodo="portal-mixco"]').exists()).toBe(true))
         expect(pagina.find('[data-prueba="tabla-nodos"]').text()).toContain('190.56.10.4')
     })

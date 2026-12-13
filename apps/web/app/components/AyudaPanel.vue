@@ -10,7 +10,7 @@ const abierto = defineModel<boolean>('open', { default: false })
 const route = useRoute()
 const config = useRuntimeConfig()
 
-const clave = computed(() => claveAyudaDeRuta(route.matched))
+const clave = computed(() => claveAyudaDeRuta(route.matched, route.query))
 const url = computed(() => clave.value ? urlAyuda(String(config.public.docsUrl), clave.value) : null)
 const entrada = computed(() => (clave.value ? INDICE_AYUDA[clave.value] ?? null : null))
 </script>

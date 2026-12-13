@@ -24,14 +24,22 @@ export function claveAyuda(rutaNuxt: string): string {
     return clave === '' ? '/' : clave
 }
 
-/** Clave de la pantalla actual desde `route.matched` (el último registro es la página). */
-export function claveAyudaDeRuta(matched: ReadonlyArray<{ path: string }>): string | null {
+/**
+ * Clave de la pantalla actual desde `route.matched` (el último registro es la página). En un ajuste
+ * agrupado (Bancos, Portal del cliente, Respaldos e importación), si el manual tiene la pestaña
+ * (`/configuracion/bancos?pestana=origen`), esa: la ayuda es la de lo que se ve.
+ */
+export function claveAyudaDeRuta(matched: ReadonlyArray<{ path: string }>, query: Record<string, unknown> = {}): string | null {
     const pagina = matched.at(-1)
     if (!pagina) {
         return null
     }
     const clave = claveAyuda(pagina.path)
-    return SIN_AYUDA.has(clave) ? null : clave
+    if (SIN_AYUDA.has(clave)) {
+        return null
+    }
+    const conPestana = typeof query.pestana === 'string' ? `${clave}?pestana=${query.pestana}` : null
+    return conPestana && INDICE_AYUDA[conPestana] ? conPestana : clave
 }
 
 /** URL de la ayuda de una pantalla en el sitio de documentación. */

@@ -2,7 +2,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { reiniciarFixtures, sesionFixture } from '~~/fixtures'
 import { meAdmin, meCajero } from '~~/fixtures/auth/sesiones'
-import PaginaCuentas from '~/pages/configuracion/cuentas-bancarias.vue'
+import PaginaCuentas from '~/pages/configuracion/bancos.vue'
 import { esperar } from '../ayudas/esperar'
 
 describe('configuración · cuentas bancarias', () => {
@@ -42,14 +42,14 @@ describe('configuración · cuentas bancarias', () => {
     })
 
     it('la pantalla lista, filtra inactivas y muestra el botón de crear solo con cuentas_bancarias.editar', async () => {
-        const vista = await mountSuspended(PaginaCuentas)
+        const vista = await mountSuspended(PaginaCuentas, { route: '/configuracion/bancos?pestana=cuentas' })
         await esperar(() => expect(vista.findAll('[data-cuenta]')).toHaveLength(4))
         expect(vista.text()).toContain('Agregar cuenta')
         expect(vista.text()).toContain('Inactiva')
 
         sesionFixture('fixture-cajero')
         useUsuarioActual().value = meCajero
-        const cajero = await mountSuspended(PaginaCuentas)
+        const cajero = await mountSuspended(PaginaCuentas, { route: '/configuracion/bancos?pestana=cuentas' })
         await esperar(() => expect(cajero.findAll('[data-cuenta]').length).toBeGreaterThan(0))
         expect(cajero.find('[aria-label^="Editar"]').exists()).toBe(false)
         expect(cajero.text()).not.toContain('Agregar cuenta')

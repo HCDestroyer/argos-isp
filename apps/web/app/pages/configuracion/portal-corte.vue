@@ -781,7 +781,7 @@ onMounted(() => {
                                 variant="link"
                                 size="sm"
                                 class="p-0"
-                                to="/configuracion/portal-contrasena"
+                                to="/configuracion/portal-cliente?pestana=contrasena"
                                 data-prueba="portal-contrasena-abrir"
                             />
                         </ConfiguracionFila>
@@ -820,7 +820,7 @@ onMounted(() => {
                         titulo="Nodos del portal"
                         icono="i-lucide-server"
                         accion="Agregar nodo"
-                        accion-a="/configuracion/nodos-portal"
+                        accion-a="/configuracion/portal-cliente?pestana=nodos"
                     >
                         <ProblemaAlerta
                             v-if="problemaNodos"

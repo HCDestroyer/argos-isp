@@ -1,7 +1,8 @@
 ---
 orden: 6
 pantallas:
-    - /configuracion/importar
+    - /configuracion/respaldos/importar
+    - /configuracion/respaldos?pestana=importar
 ---
 
 # Importar desde otro sistema
@@ -12,7 +13,7 @@ Trae a ArgosIsp los datos de tu sistema anterior (Mikrowisp, SmartISP, WispHub o
 
 - Solo usuarios con el rol `admin`.
 
-Se llega desde **Ajustes → Comunicación e integraciones → Importar desde otro sistema**.
+Se llega desde **Ajustes → Sistema → Respaldos e importación**, pestaña **Importar**: ahí están los orígenes, lo que conviene hacer antes (agregar los routers y hacer un respaldo) y las **corridas anteriores**. **Empezar importación** abre el asistente.
 
 ## Pasos
 

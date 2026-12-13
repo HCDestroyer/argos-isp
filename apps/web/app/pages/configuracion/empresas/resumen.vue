@@ -81,7 +81,7 @@ function abrir(seccion: SeccionEmpresa) {
     if (elegida.value !== null && elegida.value !== activaId.value) {
         elegir(elegida.value)
     }
-    void navigateTo(destino.ruta)
+    void navigateTo(destino.conEmpresa && elegida.value !== null ? `${destino.ruta}${destino.ruta.includes('?') ? '&' : '?'}empresa=${elegida.value}` : destino.ruta)
 }
 
 function completar() {

@@ -23,7 +23,7 @@ const config = useRuntimeConfig()
  * «Ayuda de esta pantalla»: con resumen en el manual, el panel de ayuda (`AyudaPanel`, en el layout);
  * sin él, el manual en otra pestaña; sin ninguno de los dos, la fila no aparece.
  */
-const claveAyuda = computed(() => claveAyudaDeRuta(route.matched))
+const claveAyuda = computed(() => claveAyudaDeRuta(route.matched, route.query))
 const conResumen = computed(() => claveAyuda.value !== null && INDICE_AYUDA[claveAyuda.value] !== undefined)
 const urlManual = computed(() => (claveAyuda.value ? urlAyuda(String(config.public.docsUrl), claveAyuda.value) : null))
 

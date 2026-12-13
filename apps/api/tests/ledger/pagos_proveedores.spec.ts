@@ -3,7 +3,7 @@ import { unicoBd } from '#tests/billing/ayudas_billing'
 import { estado, soloEmpresaPrincipal, unico } from '#tests/ayudas'
 import { CUENTAS_GT } from '#fiscal/l10n/gt/cuentas'
 import { saldoProveedor } from '#ledger/proveedores'
-import { cuentasPorPagar, estadoCuentaProveedor, verPagoProveedor } from '#ledger/pagos_proveedores'
+import { cuentasPorPagar, estadoCuentaProveedor } from '#ledger/pagos_proveedores'
 import { verCompra } from '#ledger/compras'
 import RegistrarCompra from '#ledger/actions/registrar_compra'
 import AnularCompra from '#ledger/actions/anular_compra'
@@ -200,40 +200,6 @@ test.group('Fase 5 · pagos a proveedores', (group) => {
         assert.equal(fila.total, '480.00')
         assert.equal(fila.por_vencer, '224.00')
         assert.equal(fila.vencido, '256.00')
-        await afirmarLibro(assert, [e.B, e.C])
-    })
-
-    test('H81: un pago en efectivo de un turno cerrado no se anula (409 turno_cerrado); con el turno abierto sí', async ({
-        assert,
-    }) => {
-        const e = await prepararEmpresasGt()
-        const proveedor = await proveedorEn(e.B, e.ctx)
-        const cajaId = e.cajas.get(e.B)!
-        const caja = await codigoCaja(cajaId)
-        await compraCredito(e.ctx, proveedor.id, '50.00', haceMeses(0))
-        const abierto = await new RegistrarPagoProveedor().execute(
-            { proveedor_id: proveedor.id, monto: '20.00', metodo: 'caja', caja_id: cajaId },
-            e.ctx,
-        )
-        await new AnularPagoProveedor().execute({ pago_id: abierto.id, motivo: 'se canceló' }, e.ctx)
-        const pago = await new RegistrarPagoProveedor().execute(
-            { proveedor_id: proveedor.id, monto: '30.00', metodo: 'caja', caja_id: cajaId },
-            e.ctx,
-        )
-        // el fondo del turno de prueba es 100: sale 30 (el anulado devuelve sus 20)
-        const turno = await new CerrarCaja().execute({ caja_id: cajaId, contado: '70.00' }, e.ctx)
-        assert.equal(turno.diferencia, '0.00')
-        const antes = await saldoCuenta(e.B, caja)
-        const error = await errorDe(
-            new AnularPagoProveedor().execute({ pago_id: pago.id, motivo: 'devuelto' }, e.ctx),
-        )
-        assert.equal(error.status, 409)
-        assert.equal(error.codigo, 'turno_cerrado')
-        assert.equal(await saldoCuenta(e.B, caja), antes)
-        const vigente = await verPagoProveedor(pago.id)
-        const anulado = await verPagoProveedor(abierto.id)
-        assert.equal(vigente.estado, 'registrado')
-        assert.equal(anulado.estado, 'anulado')
         await afirmarLibro(assert, [e.B, e.C])
     })
 

@@ -4,14 +4,14 @@ import type { FormSubmitEvent, TableColumn } from '@nuxt/ui'
 import * as z from 'zod'
 
 /**
- * Nodos portal remotos (A5, `.claude/integration/a5.md`): un portal del cliente instalado en otro
- * sitio que llama al central con su token (`NODO_PORTAL_TOKEN`, cabecera `X-Argos-Nodo-Token`).
- * Alta con el token una sola vez, último uso e IP, y revocar (401 desde su siguiente petición).
- * Todo con `nodos_portal.administrar`.
+ * Ajustes › Portal del cliente › Nodos del portal (A5, `.claude/integration/a5.md`; tablero
+ * PortalCliente, PM 13 dic 2026; antes `/configuracion/nodos-portal`): un portal del cliente
+ * instalado en otro sitio que llama al central con su token (`NODO_PORTAL_TOKEN`, cabecera
+ * `X-Argos-Nodo-Token`). Es de todo el sistema. Alta con el token una sola vez, último uso e IP, y
+ * revocar con resumen (nivel 1; 401 desde su siguiente petición). Todo con
+ * `nodos_portal.administrar`. «Agregar nodo» vive en la cabecera de la tarjeta: la página llama a
+ * `nuevo()`.
  */
-definePageMeta({ permiso: 'nodos_portal.administrar' })
-
-useHead({ title: 'Nodos del portal · ArgosIsp' })
 
 const toast = useToast()
 const lista = usePaginacionCursor(cursor => useNodosPortal().listar(cursor))
@@ -74,31 +74,44 @@ function revocar(): Promise<Resultado<NodoPortal>> {
     return nodo ? useNodosPortal().revocar(nodo.id) : Promise.resolve({ ok: false, problema: { type: 'about:blank', title: 'Elige un nodo', status: 400 } })
 }
 
+/** Resumen de la confirmación de revocar (nivel 1): nodo, último uso e IP, alta. */
+const resumenRevocar = computed<ResumenConfirmacion[]>(() => {
+    const nodo = aRevocar.value
+    if (!nodo) {
+        return []
+    }
+    return [
+        { etiqueta: 'Nodo', valor: nodo.nombre },
+        { etiqueta: 'Último uso', valor: nodo.ultimo_uso ? `${formatearFechaHora(nodo.ultimo_uso)}${nodo.ultima_ip ? ` · ${nodo.ultima_ip}` : ''}` : 'Sin usar' },
+        { etiqueta: 'Alta', valor: formatearFecha(nodo.created_at) },
+    ]
+})
+
 function alRevocar(nodo: NodoPortal) {
     lista.filas.value = lista.filas.value.map(n => (n.id === nodo.id ? nodo : n))
     toast.add({ title: `Nodo ${nodo.nombre} revocado`, color: 'success', icon: 'i-lucide-circle-check' })
 }
+defineExpose({ nuevo: abrirAlta })
 </script>
 
 <template>
-    <ConfiguracionMarco
-        id="nodos-portal"
+    <div
+        class="flex min-w-0 flex-col gap-4"
+        data-prueba="pestana-nodos"
     >
-        <template #accion-principal>
-            <UButton
-                label="Agregar nodo"
-                icon="i-lucide-plus"
-                class="glow-brand"
-                aria-label="Nuevo nodo"
-                data-prueba="nuevo-nodo"
-                @click="abrirAlta"
-            />
-        </template>
-
         <div class="flex flex-col gap-4">
-            <p class="text-sm text-muted">
-                Portales del cliente instalados en otro sitio (otra oficina o nube) que hablan con este servidor. Cada nodo usa su propio token; revócalo si el equipo se pierde o deja de usarse.
-            </p>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <UBadge
+                    label="De todo el sistema"
+                    icon="i-lucide-globe"
+                    color="neutral"
+                    variant="soft"
+                    class="rounded-full"
+                />
+                <p class="min-w-0 flex-1 text-sm text-muted sm:min-w-72">
+                    Portales del cliente instalados en otro sitio (otra oficina o una nube) que hablan con este servidor. Cada uno usa su token; revócalo si el equipo se pierde o deja de usarse.
+                </p>
+            </div>
             <ProblemaAlerta
                 v-if="lista.problema.value"
                 :problema="lista.problema.value"
@@ -111,6 +124,7 @@ function alRevocar(nodo: NodoPortal) {
                     :columns="columnas"
                     :loading="lista.cargando.value"
                     :ui="{ td: 'py-3' }"
+                    class="-mx-4 lg:-mx-5"
                     data-prueba="tabla-nodos"
                 >
                     <template #nombre-cell="{ row }">
@@ -135,6 +149,7 @@ function alRevocar(nodo: NodoPortal) {
                     <template #estado-cell="{ row }">
                         <UBadge
                             :label="row.original.revocado_en ? 'Revocado' : 'Activo'"
+                            :icon="row.original.revocado_en ? 'i-lucide-ban' : 'i-lucide-check'"
                             :color="row.original.revocado_en ? 'neutral' : 'success'"
                             variant="subtle"
                             size="sm"
@@ -146,7 +161,7 @@ function alRevocar(nodo: NodoPortal) {
                             label="Revocar"
                             icon="i-lucide-ban"
                             color="error"
-                            variant="ghost"
+                            variant="outline"
                             size="sm"
                             :aria-label="`Revocar el nodo ${row.original.nombre}`"
                             @click="pedirRevocar(row.original)"
@@ -236,11 +251,12 @@ function alRevocar(nodo: NodoPortal) {
         />
         <ConfirmacionModal
             v-model:open="revocarAbierto"
-            titulo="Revocar nodo del portal"
-            :efecto="`El portal «${aRevocar?.nombre ?? ''}» deja de funcionar desde su siguiente petición. Para volver a conectarlo, crea otro nodo.`"
-            confirmar="Revocar"
+            :titulo="`¿Revocar el nodo ${aRevocar?.nombre ?? ''}?`"
+            :resumen="resumenRevocar"
+            efecto="Ese portal deja de funcionar desde su siguiente petición (responde 401). No se puede deshacer: para volver a conectarlo, crea otro nodo y pon su token en el servidor."
+            confirmar="Revocar nodo"
             :ejecutar="revocar"
             @hecho="alRevocar"
         />
-    </ConfiguracionMarco>
+    </div>
 </template>

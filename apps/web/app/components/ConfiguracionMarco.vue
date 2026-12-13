@@ -15,6 +15,7 @@ import type { BreadcrumbItem } from '@nuxt/ui'
  *   (`PanelBarraAccion`) y su nota corta va arriba de los botones;
  * - `#accion-principal`: la acción principal de una pantalla sin pie (como en `PanelPagina`), en el
  *   encabezado en escritorio y en la isla fija en el teléfono.
+ * - `#nota`: una línea de contexto al pie de la tarjeta («El catálogo es uno para todas las empresas»).
  *
  * Título, frase y grupo salen del catálogo único (`configuracionSecciones.ts`). Una subpágina (la
  * edición de una plantilla, Iris dentro de Integraciones) pasa su `titulo` y `volver`: «‹ Atrás»
@@ -35,6 +36,8 @@ const props = withDefaults(defineProps<{
     volver?: string
     /** Subpágina dentro de otra (SmartOLT › Límites de señal): las migas entre la pantalla del catálogo y el título. */
     migasIntermedias?: BreadcrumbItem[]
+    /** Subpágina: la última miga, si es más corta que el título (el asistente «Importar»). */
+    miga?: string
 }>(), {
     titulo: undefined,
     descripcion: undefined,
@@ -42,6 +45,7 @@ const props = withDefaults(defineProps<{
     sinTarjeta: false,
     volver: undefined,
     migasIntermedias: () => [],
+    miga: undefined,
 })
 
 const route = useRoute()
@@ -65,7 +69,7 @@ const migas = computed<BreadcrumbItem[]>(() => {
     }
     if (!enPantalla.value) {
         lista.push(...props.migasIntermedias)
-        lista.push({ label: titulo.value })
+        lista.push({ label: props.miga ?? titulo.value })
     }
     return lista
 })
@@ -219,6 +223,14 @@ const conPastillas = computed(() => props.empresas && listaEmpresas.value.length
                     <!-- Lo de adentro no se encoge al desplazarse (una alerta quedaba recortada: auditoría 30 nov, P8). -->
                     <div class="flex min-w-0 flex-col gap-4 p-4 *:shrink-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-5">
                         <slot />
+                    </div>
+                    <!-- Nota al final de la tarjeta (una línea de contexto), fuera del desplazamiento. -->
+                    <div
+                        v-if="slots.nota"
+                        class="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-(--ax-borde) px-4 py-3 text-xs text-muted sm:px-5"
+                        data-prueba="nota-configuracion"
+                    >
+                        <slot name="nota" />
                     </div>
                     <!-- El pie («Descartar / Guardar»): en escritorio, fijo al final de la tarjeta; en el
                          teléfono, isla fija encima de la navegación y el contenido reserva su alto. -->
