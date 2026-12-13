@@ -39,7 +39,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
 | Servidor de pruebas: `argosisp limpiar` (vacía la base y conserva empresa, usuarios y routers) y `argosisp demo` (clientes de prueba sobre un router ya agregado, por escalones para medir cuántos aguanta el router) | A6 | #419 | Integrada (13 dic) | 100 % | Sale en la próxima versión |
-| Contabilidad pendiente: B5 (anular depósito, devolver saldo), B6 (cartera a una fecha), B7 (subcuentas), B8 parcial (permisos de deshacer) | A3 + auditor | #421 | Hecho; auditor: 353 pruebas de contabilidad en verde, sin hallazgos; CI corriendo | 90 % | Integrar #421. Faltan B8 (anticipo a proveedor), B10 y las pantallas (A4) |
+| Contabilidad pendiente: B5 (anular depósito, devolver saldo), B6 (cartera a una fecha), B7 (subcuentas), B8 parcial (permisos de deshacer) | A3 + auditor | #421 | Integrada (13 dic) | 100 % | Siguen B8 (anticipo a proveedor), B10 y las pantallas (A4) |
 | Plantillas de WhatsApp de Iris (A52): lectura en el backend | A6 | #417 | Integrada (12 dic); contrato §6.7 con la lista cerrada de estado (iris#403) | 100 % | — |
 | Plantillas de WhatsApp de Iris (A52): diseño de la pantalla | A4 / Líder | #418 | Tableros listos (36 capturas); esperando aprobación del PM (4 preguntas en decisiones-pm.md) | 50 % | Aprobación; luego A4 construye |
 
