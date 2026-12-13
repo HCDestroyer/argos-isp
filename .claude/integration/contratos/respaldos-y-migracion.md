@@ -10,7 +10,7 @@ Son tres cosas distintas y conviene no mezclarlas:
 | --- | --- | --- | --- |
 | **A. Importar desde otro sistema** | Datos de Mikrowisp, SmartISP, WispHub o CSV, traducidos al formato canónico y cargados **por las acciones** | Dejar otro sistema | Hecho (CLI `pnpm importar` y panel «Importar») |
 | **B. Restaurar un respaldo propio** | La base completa tal cual, con su libro contable | Recuperarse de un desastre o mudar de servidor | Hecho por línea de comandos (`restaurar.sh`); falta guía en el panel y control de versiones |
-| **C. Exportar** | Respaldo completo, o datos en formato portable | Llevarse los datos, auditar, mudar | Respaldo nocturno hecho; falta pedirlo y bajarlo desde el panel, y la exportación portable |
+| **C. Exportar** | Respaldo completo, o datos en formato portable | Llevarse los datos, auditar, mudar | Respaldo nocturno hecho; E1–E4 (pedirlo, listarlo, bajarlo y borrarlo por la API) hechos el 13 dic; falta la pantalla (A4) y la exportación portable |
 
 ## 1. Lo que ya existe (revisado en el repositorio)
 
@@ -92,6 +92,15 @@ Mezclar dos bases rompería lo que más cuidamos: libro inmutable, secuencias de
 | E4 | Borrar un respaldo manual (los automáticos los limpia la retención) | Pide confirmación; deja auditoría |
 
 Se mantiene la regla de que el respaldo **no lleva las claves** (§2). La descarga es de un archivo que sin `AAA_PPP_KEY` no sirve para sacar contraseñas.
+
+**Hecho (E1–E4, backend, 2026-12-13; la pantalla `/configuracion/respaldos` es de A4 y espera tablero):**
+
+- **API ↔ `backup`.** La API no ve la carpeta ni tiene `pg_dump`: el servicio `backup` corre un agente HTTP (`infra/backups/agente.mjs`, red interna, `BACKUP_AGENTE_TOKEN`) que es lo único que toca los archivos; la API lo alcanza por `BACKUP_AGENTE_URL`. Pedidos y estado viven en `core.respaldos` (Postgres), nunca en memoria: varias instancias de API piden y leen igual (regla 14).
+- **E1** `POST /respaldos` → `respaldos.crear`: comprueba que el agente responde (si no, 503 visible y nada pedido), deja `solicitado` (índice único parcial: un manual activo a la vez, 409 `respaldo_en_curso`) y lo despacha (`POST /trabajos m-<id>`, idempotente). `respaldar.sh` toma un `flock`: manual y diario nunca corren a la vez (el diario espera; el manual espera en `solicitado` con aviso). El cron `sistema.sincronizar_respaldos` (cada minuto) registra el resultado: `respaldo.creado` / `respaldo.fallido`; un pedido no aceptado en 10 min (servicio caído) o 6 h (ocupado) falla visible.
+- **E2** `GET /respaldos`: sincroniza con el agente y lista fecha, tamaño, cifrado, verificado (`pg_restore --list` pasó), ubicación (`local`, `local_y_remoto`, `solo_local`), manual o automático, quién lo pidió y la causa si falló. Los diarios también se registran (trabajos `p-*`); lo que borró la retención pasa a `expirado`.
+- **E3** `GET /respaldos/:id/descarga`: en flujo desde el agente (con `Range`, 206) y `X-Sha256`; `GET /respaldos/:id/sha256`. Solo `.age` y con destinatarios configurados (409 `respaldo_sin_cifrar` / `respaldo_sin_destinatarios`). Cada petición en `audit.acciones` con quién, IP y navegador; `respaldo.descargado`.
+- **E4** `POST /respaldos/:id/borrar { confirmacion: <clave> }`: solo manuales (`argosisp-<marca>-manual.*`), local y remoto; `respaldo.borrado` (nombre propuesto por A6). Los automáticos: 409; la retención ya no toca los manuales.
+- **§9 cubierto:** respaldo incompleto nunca cuenta (`.parcial`), dos a la vez (flock), la retención nunca borra los 3 automáticos más nuevos, la copia remota fallida deja «solo local» y se reintenta en la siguiente corrida, descarga reanudable con `.sha256`, `respaldo.fallido` avisa al chat del equipo (`alerta.respaldo.fallido`) y salud usa el registro cuando la API no ve `BACKUP_DIR`. **Pendiente:** comprobar el espacio libre antes de empezar y el ensayo semanal automático en producción.
 
 ### 5.2 Exportación portable (formato canónico)
 

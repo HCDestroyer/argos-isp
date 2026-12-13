@@ -610,6 +610,13 @@ export const PERMISOS = {
         'Ver las tareas programadas: horario, última y próxima corrida, atrasos, quién las corre e historial',
     'sistema.ejecutar_cron':
         'Ejecutar ahora una tarea programada (respeta su lock; algunas piden además el permiso de lo que hacen)',
+    // Respaldos desde el panel (A6, fase E de `contratos/respaldos-y-migracion.md` §6); solo admin
+    'respaldos.ver':
+        'Ver los respaldos de la base: fecha, tamaño, cifrado, verificación y dónde están; solo admin',
+    'respaldos.crear': 'Pedir un respaldo de la base ahora (lo hace el servicio de respaldos); solo admin',
+    'respaldos.descargar':
+        'Descargar un respaldo cifrado con age (cada descarga queda auditada con quién y desde dónde); solo admin',
+    'respaldos.borrar': 'Borrar un respaldo manual (los automáticos los borra la retención); solo admin',
     'apariencia.ver': 'Ver la apariencia de la instalación (tema, marca y archivos del inicio de sesión)',
     'apariencia.editar': 'Cambiar el tema, el modo predeterminado, el nombre de la marca y el eslogan',
     'apariencia.subir_logo_login': 'Subir el logo del inicio de sesión del panel y del portal',
@@ -673,7 +680,10 @@ export function esPermiso(nombre: string): nombre is Permiso {
     return Object.hasOwn(PERMISOS, nombre)
 }
 
-const lectura = NOMBRES_PERMISOS.filter((p) => p.endsWith('.ver'))
+/** `.ver` que no van al rol `lectura`: solo `admin` (decisión del PM, respaldos §10.2). */
+const VER_SOLO_ADMIN: readonly Permiso[] = ['respaldos.ver']
+
+const lectura = NOMBRES_PERMISOS.filter((p) => p.endsWith('.ver') && !VER_SOLO_ADMIN.includes(p))
 
 /**
  * Permisos nuevos de la localización fiscal (§10.2) y los que `contabilidad` NO recibe (quedan para

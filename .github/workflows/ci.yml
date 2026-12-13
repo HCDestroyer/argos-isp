@@ -159,8 +159,9 @@ jobs:
           DB_OWNER_USER: argosisp
         run: infra/ci/probar-limpiar.sh argosisp_test
 
-      - name: Comprobación de AAA_PPP_KEY al restaurar
-        run: node --test infra/backups/verificar_clave.test.mjs infra/backups/meta.test.mjs
+      # + agente de respaldos del panel (fase E) y respaldar.sh con sustitutos de pg_dump, age y rclone
+      - name: Comprobación de AAA_PPP_KEY al restaurar y agente de respaldos
+        run: node --test infra/backups/verificar_clave.test.mjs infra/backups/meta.test.mjs infra/backups/agente.test.mjs
 
       - name: Build
         run: pnpm build
@@ -320,7 +321,7 @@ jobs:
             bash -n "$s"
           done
           shellcheck -x infra/produccion/argosisp infra/produccion/instalar.sh infra/produccion/empaquetar.sh infra/ci/probar-distribucion.sh infra/ci/e2e-final.sh infra/ci/probar-limpiar.sh
-          shellcheck -s sh infra/backups/limpiar.sh
+          shellcheck -s sh infra/backups/limpiar.sh infra/backups/respaldar.sh infra/backups/programar.sh
 
       - uses: docker/setup-buildx-action@v3
 

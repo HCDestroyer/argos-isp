@@ -291,7 +291,10 @@ export async function despachar(ruta: Ruta, ctx: HttpContext) {
         ctx.response.status(304)
         return ctx.response.send('')
     }
-    ctx.response.status(status)
+    // una descarga binaria por rango (206, `Range`) la decide el handler (`/respaldos/:id/descarga`)
+    const parcial =
+        status === 200 && ruta.respuesta.contenido !== undefined && ctx.response.getStatus() === 206
+    if (!parcial) ctx.response.status(status)
     if (status === 204) return ctx.response.send('')
     // contrato Iris 0.6.0 §1.1: el usuario técnico Iris nunca recibe el documento del cliente
     if (!ruta.respuesta.contenido && esRespuestaJson(resultado) && esTokenIris(ctx)) {

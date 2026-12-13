@@ -36,6 +36,8 @@ export const EVENTOS_ALERTA = [
     'coa.fallido',
     'routeros.fallido',
     'caja.cerrada',
+    // Respaldos (fase E, contrato respaldos §9): un respaldo que falla avisa al equipo
+    'respaldo.fallido',
     // Fiscales (contrato de localización fiscal §14): al equipo (Telegram) y a contabilidad (correo)
     'libro.integridad_rota',
     'dte.rechazado',
@@ -152,6 +154,7 @@ function texto(valor: unknown): string {
  * | `ejercicio.reabierto` | `ejercicio-reabierto:<cierre_id>`, puntual, una vez | Telegram y correo |
  * | `sorteo.*` (bases, corte, ejecutado, cancelado, entrega anulada, no reclamado, acta) | `sorteo-<fase>:<sorteo_id>[:<posicion>]`, puntual, una vez | Telegram al chat del equipo de la empresa |
  * | `pago.disputa_abierta` | `pago-disputa:<pago_id>`, puntual, una vez por pago | Telegram y correo a contabilidad |
+ * | `respaldo.fallido` | `respaldo:<respaldo_id>`, puntual, una vez por respaldo | Telegram al equipo |
  * | `servicio.corte_manual_solicitado` con `estado_argos: sin_iris` | `corte-manual-sin-iris:<solicitud_id>`, puntual | Telegram al equipo de la empresa (sin Iris: hay que cortar o reconectar a mano) |
  * | `corte_manual.estado_aplicado` con `a: no_realizada` | `corte-manual-no-realizada:<solicitud_id>`, puntual | Telegram al equipo de la empresa |
  *
@@ -663,6 +666,21 @@ export default class RegistrarAlerta extends DomainAction<EntradaAlerta, Resulta
                     nodo,
                     desde: instanteLocal(desde),
                     ultimo_error: texto(p.ultimo_error),
+                })
+            }
+            case 'respaldo.fallido': {
+                const { incidente, nuevo } = await unaVez(`respaldo:${texto(p.respaldo_id)}`, 'respaldo', {
+                    respaldo_id: p.respaldo_id ?? null,
+                    origen: texto(p.origen) || null,
+                    causa: texto(p.causa) || null,
+                })
+                if (!nuevo) return sinAlerta(incidente)
+                return avisar(incidente, 'abierto', 'alerta.respaldo.fallido', {
+                    origen:
+                        texto(p.origen) === 'manual'
+                            ? 'manual (pedido desde el panel)'
+                            : 'automático (diario)',
+                    causa: texto(p.causa),
                 })
             }
             case 'aaa.recuperado': {

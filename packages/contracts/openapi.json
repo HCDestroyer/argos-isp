@@ -98904,6 +98904,583 @@
         "x-implementado": true
       }
     },
+    "/api/v1/respaldos": {
+      "get": {
+        "operationId": "respaldosListar",
+        "summary": "Respaldos de la base: fecha, tamaño, cifrado, verificación y dónde están",
+        "description": "Antes de leer se sincroniza con el servicio de respaldos (lo mismo que ve `respaldar.sh`); si no responde, `servicio.disponible` es false con su `error` y la lista es la última conocida. Sin filtro muestra solicitado, en_curso, listo y fallido, del más nuevo al más viejo.",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "description": "Sin filtro: solicitado, en_curso, listo y fallido",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "solicitado",
+                "en_curso",
+                "listo",
+                "fallido",
+                "borrado",
+                "expirado"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de respaldos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespaldosPagina"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso respaldos.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "respaldos.ver",
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "respaldosCrear",
+        "summary": "Respaldar ahora (lo hace el servicio de respaldos)",
+        "description": "Encola un respaldo manual y lo despacha al servicio `backup`; responde 202 con su estado (`en_curso`, o `solicitado` con `aviso` si el respaldo diario está corriendo: empieza al terminar). Al terminar sale `respaldo.creado` o `respaldo.fallido` y aparece en la lista. 409 `respaldo_en_curso` si ya hay uno manual pedido o corriendo; 503 `respaldos_no_configurado` o `respaldos_servicio_no_responde` (no queda nada pedido).",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Respaldo pedido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Respaldo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso respaldos.crear; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "respaldos.crear",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/respaldos/{id}": {
+      "get": {
+        "operationId": "respaldosVer",
+        "summary": "Un respaldo (para seguir uno pedido)",
+        "description": "Lee el registro sin preguntar al servicio; el estado lo actualiza el cron cada minuto o la lista.",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respaldo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Respaldo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso respaldos.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "respaldos.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/respaldos/{id}/borrar": {
+      "post": {
+        "operationId": "respaldosBorrar",
+        "summary": "Borrar un respaldo manual",
+        "description": "Solo manuales y listos (409 `respaldo_automatico` o `respaldo_no_disponible`): los automáticos los borra la retención. `confirmacion` debe ser la `clave` del respaldo (422 si no). Borra el archivo local y la copia remota; si la remota falla, queda en `aviso`. Emite `respaldo.borrado`.",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirmacion": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "description": "La `clave` del respaldo, escrita para confirmar"
+                  }
+                },
+                "required": [
+                  "confirmacion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Respaldo borrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Respaldo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso respaldos.borrar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "respaldos.borrar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/respaldos/{id}/descarga": {
+      "get": {
+        "operationId": "respaldosDescargar",
+        "summary": "Descargar un respaldo cifrado con age",
+        "description": "El archivo en flujo desde el servicio de respaldos (nunca entero en memoria), con `Content-Length`, `Accept-Ranges` y `X-Sha256`; con `Range: bytes=N-` responde 206 (descarga reanudable). Solo respaldos cifrados con age: 409 `respaldo_sin_cifrar`, o `respaldo_sin_destinatarios` si el servicio no tiene BACKUP_AGE_RECIPIENTS. Cada petición queda en la bitácora con quién, IP y navegador; `respaldo.descargado` cuando empieza desde el byte 0. Sin `AAA_PPP_KEY` el respaldo no sirve para leer contraseñas (no lleva el .env).",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "parte",
+            "in": "query",
+            "required": false,
+            "description": "`dump` (por defecto) o `comprobantes` (el tar de los comprobantes)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "dump",
+                "comprobantes"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Archivo .age",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso respaldos.descargar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "respaldos.descargar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/respaldos/{id}/sha256": {
+      "get": {
+        "operationId": "respaldosSha256",
+        "summary": "Suma SHA-256 de un respaldo (formato de sha256sum)",
+        "description": "`<sha256>  <archivo>` como el `.sha256` del servicio: `sha256sum -c` verifica la descarga. 404 si no está listo o no tiene esa parte.",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "parte",
+            "in": "query",
+            "required": false,
+            "description": "`dump` (por defecto) o `comprobantes` (el tar de los comprobantes)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "dump",
+                "comprobantes"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Suma",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso respaldos.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "respaldos.ver",
+        "x-implementado": true
+      }
+    },
     "/api/v1/roles": {
       "get": {
         "operationId": "rolesListar",
@@ -99333,6 +99910,10 @@
                         "reportes.programar_envio",
                         "reportes.retirar_correo_externo",
                         "reportes.ver",
+                        "respaldos.borrar",
+                        "respaldos.crear",
+                        "respaldos.descargar",
+                        "respaldos.ver",
                         "roles.crear",
                         "roles.editar",
                         "roles.ver",
@@ -99887,6 +100468,10 @@
                         "reportes.programar_envio",
                         "reportes.retirar_correo_externo",
                         "reportes.ver",
+                        "respaldos.borrar",
+                        "respaldos.crear",
+                        "respaldos.descargar",
+                        "respaldos.ver",
                         "roles.crear",
                         "roles.editar",
                         "roles.ver",
@@ -119408,6 +119993,10 @@
                             "reportes.programar_envio",
                             "reportes.retirar_correo_externo",
                             "reportes.ver",
+                            "respaldos.borrar",
+                            "respaldos.crear",
+                            "respaldos.descargar",
+                            "respaldos.ver",
                             "roles.crear",
                             "roles.editar",
                             "roles.ver",
@@ -156538,6 +157127,10 @@
           "reportes.programar_envio",
           "reportes.retirar_correo_externo",
           "reportes.ver",
+          "respaldos.borrar",
+          "respaldos.crear",
+          "respaldos.descargar",
+          "respaldos.ver",
           "roles.crear",
           "roles.editar",
           "roles.ver",
@@ -156984,6 +157577,10 @@
           "Programar el envío de un reporte por correo a usuarios con permiso o a correos externos aprobados",
           "Retirar un correo externo de la lista aprobada; solo admin",
           "Ver reportes (cartera, ingresos, IVA, cobranza…), exportarlos y el dashboard",
+          "Borrar un respaldo manual (los automáticos los borra la retención); solo admin",
+          "Pedir un respaldo de la base ahora (lo hace el servicio de respaldos); solo admin",
+          "Descargar un respaldo cifrado con age (cada descarga queda auditada con quién y desde dónde); solo admin",
+          "Ver los respaldos de la base: fecha, tamaño, cifrado, verificación y dónde están; solo admin",
           "Crear roles",
           "Editar roles y sus permisos",
           "Ver roles y permisos",
@@ -173989,6 +174586,290 @@
           }
         }
       },
+      "Respaldo": {
+        "type": "object",
+        "required": [
+          "id",
+          "origen",
+          "estado",
+          "clave",
+          "fecha",
+          "solicitado_por",
+          "solicitado_en",
+          "iniciado_en",
+          "terminado_en",
+          "archivo",
+          "tamano_bytes",
+          "cifrado",
+          "sha256",
+          "verificado",
+          "ubicacion",
+          "version_argosisp",
+          "ultima_migracion",
+          "filas_total",
+          "comprobantes",
+          "causa",
+          "aviso",
+          "borrado_por",
+          "borrado_en",
+          "descargable",
+          "borrable"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "programado"
+            ],
+            "description": "manual = pedido desde el panel"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "solicitado",
+              "en_curso",
+              "listo",
+              "fallido",
+              "borrado",
+              "expirado"
+            ],
+            "description": "`solicitado` (esperando al servicio de respaldos), `en_curso`, `listo`, `fallido` (ver `causa`), `borrado` (manual borrado a mano) o `expirado` (lo borró la retención)"
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`argosisp-<AAAAMMDDTHHMMSSZ>[-manual]`; null mientras no termina. Se escribe para confirmar el borrado"
+          },
+          "fecha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Momento del pg_dump (UTC)"
+          },
+          "solicitado_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "nombre": {
+                "type": "string"
+              }
+            },
+            "description": "Quién lo pidió (null en los automáticos)"
+          },
+          "solicitado_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "iniciado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "terminado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "archivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre del archivo del dump (`.dump` o `.dump.age`)"
+          },
+          "tamano_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cifrado": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Cifrado con age"
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SHA-256 del archivo, para verificar la descarga"
+          },
+          "verificado": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "El servicio leyó el dump completo (`pg_restore --list`) antes de darlo por bueno"
+          },
+          "ubicacion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "local",
+              "local_y_remoto",
+              "solo_local"
+            ],
+            "description": "`local` sin destino remoto configurado; `local_y_remoto` copiado con rclone; `solo_local` la copia remota falló (se reintenta en la siguiente corrida)"
+          },
+          "version_argosisp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ultima_migracion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filas_total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "comprobantes": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "archivo",
+              "tamano_bytes",
+              "cifrado",
+              "sha256",
+              "archivos"
+            ],
+            "properties": {
+              "archivo": {
+                "type": "string"
+              },
+              "tamano_bytes": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "cifrado": {
+                "type": "boolean"
+              },
+              "sha256": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "archivos": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Cantidad de archivos dentro del tar"
+              }
+            },
+            "description": "tar de los comprobantes del mismo respaldo"
+          },
+          "causa": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por qué falló (en español, sin rutas ni secretos)"
+          },
+          "aviso": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Aviso sin falla: en espera de otro respaldo, copia remota fallida…"
+          },
+          "borrado_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "nombre": {
+                "type": "string"
+              }
+            }
+          },
+          "borrado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "descargable": {
+            "type": "boolean",
+            "description": "listo y cifrado con age"
+          },
+          "borrable": {
+            "type": "boolean",
+            "description": "manual y listo (los automáticos los borra la retención)"
+          }
+        }
+      },
+      "RespaldosPagina": {
+        "type": "object",
+        "required": [
+          "data",
+          "nextCursor",
+          "servicio"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Respaldo"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servicio": {
+            "$ref": "#/components/schemas/ServicioRespaldos"
+          }
+        }
+      },
       "ResultadoAceptarSugerencias": {
         "type": "object",
         "required": [
@@ -177781,6 +178662,10 @@
               "reportes.programar_envio",
               "reportes.retirar_correo_externo",
               "reportes.ver",
+              "respaldos.borrar",
+              "respaldos.crear",
+              "respaldos.descargar",
+              "respaldos.ver",
               "roles.crear",
               "roles.editar",
               "roles.ver",
@@ -179520,6 +180405,62 @@
           },
           "motivo": {
             "type": "string"
+          }
+        }
+      },
+      "ServicioRespaldos": {
+        "type": "object",
+        "required": [
+          "configurado",
+          "disponible",
+          "error",
+          "cifrado",
+          "remoto",
+          "retencion_dias",
+          "en_curso"
+        ],
+        "properties": {
+          "configurado": {
+            "type": "boolean",
+            "description": "La API tiene BACKUP_AGENTE_URL y BACKUP_AGENTE_TOKEN"
+          },
+          "disponible": {
+            "type": "boolean",
+            "description": "El agente del servicio backup respondió ahora"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por qué no respondió"
+          },
+          "cifrado": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hay destinatarios age: sin ellos los respaldos salen sin cifrar y no se descargan"
+          },
+          "remoto": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hay destino remoto (rclone)"
+          },
+          "retencion_dias": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "en_curso": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Hay un respaldo corriendo ahora (manual o diario)"
           }
         }
       },

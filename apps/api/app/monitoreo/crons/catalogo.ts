@@ -585,6 +585,24 @@ export const CATALOGO_CRONS: readonly CronCatalogo[] = [
         accion: 'sistema.recalcular_almacenamiento',
         contadores: [c('medición guardada', 'mediciones guardadas', '$')],
     },
+    {
+        clave: 'sistema.sincronizar_respaldos',
+        nombre: 'Sincronizar respaldos',
+        modulo: 'sistema',
+        descripcion:
+            'Despacha el respaldo pedido desde el panel al servicio de respaldos y registra los que terminaron.',
+        horario: cada(MIN),
+        proceso: 'notify:worker',
+        bullmq: { cola: 'notify-cron', job: 'respaldos' },
+        lock: { tipo: 'postgres', espacio: null, nombre: 'respaldos:sincronizar' },
+        manual: true,
+        permisos: [EJECUTAR],
+        accion: 'respaldos.sincronizar',
+        contadores: [
+            c('respaldo nuevo', 'respaldos nuevos', 'creados'),
+            c('respaldo fallido', 'respaldos fallidos', 'fallidos'),
+        ],
+    },
     // ── Procesos continuos (no son jobs de BullMQ; no se ejecutan a mano) ─────────────────────
     {
         clave: 'sistema.relay_outbox',
