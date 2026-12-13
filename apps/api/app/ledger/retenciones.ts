@@ -194,7 +194,8 @@ export interface PedidoConstancia {
 export interface ConstanciaRecibida {
     impuesto_codigo: string
     impuesto: 'iva' | 'isr'
-    numero: string
+    /** null = constancia «por recibir» (B10, N6): la retención no lleva etiqueta hasta que llegue */
+    numero: string | null
     fecha: string
     monto: Dec
     cuenta: string
@@ -295,30 +296,42 @@ export async function validarRetencionesRecibidas(
     }
     if (errores.length > 0) throw new ValidacionFallida(errores, 'Constancias inválidas')
     for (const constancia of salida) {
-        // dos pagos simultáneos con la misma constancia: el segundo espera y ve el primero
-        await trx.rawQuery('SELECT pg_advisory_xact_lock(?, hashtext(?))', [
-            3014,
-            `${empresaId}:${constancia.impuesto}:${constancia.numero}`,
-        ])
-        const usada = await trx
-            .from('ledger.constancias_retencion as k')
-            .join('billing.pagos as p', 'p.id', 'k.pago_id')
-            .where('k.empresa_id', empresaId)
-            .where('k.direccion', 'recibida')
-            .where('k.impuesto', constancia.impuesto)
-            .where('k.numero', constancia.numero)
-            .whereNot('p.estado', 'anulado')
-            .select('k.pago_id')
-            .first()
-        if (usada) {
-            throw new Conflicto(
-                `La constancia de ${constancia.impuesto.toUpperCase()} ${constancia.numero} ya está en el pago ${usada.pago_id}`,
-                'constancia_duplicada',
-                'Constancia duplicada',
-            )
-        }
+        await exigirNumeroLibre(trx, empresaId, constancia.impuesto, constancia.numero!)
     }
     return salida
+}
+
+/**
+ * El número de una constancia recibida no está en otro pago vigente de la empresa (409
+ * `constancia_duplicada`). Dos pagos simultáneos con la misma constancia: el segundo espera.
+ */
+export async function exigirNumeroLibre(
+    trx: QueryClientContract,
+    empresaId: number,
+    impuesto: 'iva' | 'isr',
+    numero: string,
+): Promise<void> {
+    await trx.rawQuery('SELECT pg_advisory_xact_lock(?, hashtext(?))', [
+        3014,
+        `${empresaId}:${impuesto}:${numero}`,
+    ])
+    const usada = await trx
+        .from('ledger.constancias_retencion as k')
+        .join('billing.pagos as p', 'p.id', 'k.pago_id')
+        .where('k.empresa_id', empresaId)
+        .where('k.direccion', 'recibida')
+        .where('k.impuesto', impuesto)
+        .where('k.numero', numero)
+        .whereNot('p.estado', 'anulado')
+        .select('k.pago_id')
+        .first()
+    if (usada) {
+        throw new Conflicto(
+            `La constancia de ${impuesto.toUpperCase()} ${numero} ya está en el pago ${usada.pago_id}`,
+            'constancia_duplicada',
+            'Constancia duplicada',
+        )
+    }
 }
 
 /**
@@ -348,14 +361,121 @@ export function exigirDocumentoDeRetencionIva(constancias: ConstanciaRecibida[],
     )
 }
 
-/** Filas de `ledger.constancias_retencion` (recibidas) del pago. */
+/*
+|--------------------------------------------------------------------------
+| Retenciones sin constancia: «por recibir» (B10, decisión N6 del PM)
+|--------------------------------------------------------------------------
+*/
+
+export interface PedidoPorRecibir {
+    /** impuesto de retención recibida (`RET_IVA_ESP`, `RET_ISR_OPC`…) */
+    codigo: string
+    monto: string
+}
+
+/**
+ * Valida las retenciones que el cliente hizo sin entregar todavía su constancia: impuesto de
+ * retención recibida vigente hoy, monto positivo con 2 decimales, una por impuesto (422 por campo
+ * `retenciones_por_recibir.N.*`). Devuelve constancias sin número (`numero: null`).
+ */
+export async function validarRetencionesPorRecibir(
+    trx: QueryClientContract,
+    empresaId: number,
+    pedidos: PedidoPorRecibir[],
+): Promise<ConstanciaRecibida[]> {
+    const hoy = hoyGuatemala()
+    const errores: ErrorCampo[] = []
+    const salida: ConstanciaRecibida[] = []
+    for (const [i, pedido] of pedidos.entries()) {
+        const campo = `retenciones_por_recibir.${i}`
+        const monto = dec(pedido.monto)
+        if (monto.lte(0) || monto.decimalPlaces() > 2) {
+            errores.push({
+                field: `${campo}.monto`,
+                message: 'El monto retenido es mayor que 0 con hasta 2 decimales',
+                rule: 'monto',
+            })
+            continue
+        }
+        const codigo = pedido.codigo.trim().toUpperCase()
+        let vigente: ImpuestoVigente
+        try {
+            vigente = await impuestoVigente(empresaId, codigo, hoy, trx)
+        } catch {
+            errores.push({
+                field: `${campo}.codigo`,
+                message: `El impuesto ${codigo} no existe o no tiene tasa vigente al ${hoy}`,
+                rule: 'exists',
+            })
+            continue
+        }
+        const impuesto = impuestoDe(vigente.grupo)
+        if (!impuesto || vigente.uso !== 'venta' || vigente.signo !== -1) {
+            errores.push({
+                field: `${campo}.codigo`,
+                message: `${codigo} no es una retención recibida de un cliente (las emitidas llevan _C)`,
+                rule: 'retencion',
+            })
+            continue
+        }
+        if (salida.some((c) => c.impuesto === impuesto)) {
+            errores.push({
+                field: `${campo}.codigo`,
+                message: `Una sola retención de ${impuesto.toUpperCase()} por recibir por pago`,
+                rule: 'repetido',
+            })
+            continue
+        }
+        salida.push({
+            impuesto_codigo: codigo,
+            impuesto,
+            numero: null,
+            fecha: hoy,
+            monto,
+            cuenta: vigente.cuenta_cuota,
+            cuadricula: vigente.cuadricula_cuota,
+        })
+    }
+    if (errores.length > 0) throw new ValidacionFallida(errores, 'Retenciones por recibir inválidas')
+    return salida
+}
+
+/** Filas de `ledger.constancias_por_recibir` del pago; devuelve sus ids en el mismo orden. */
+export async function insertarPorRecibir(
+    t: Transaccion,
+    datos: { pago_id: number; empresa_id: number; cliente_id: number; factura_id: number | null },
+    constancias: ConstanciaRecibida[],
+): Promise<number[]> {
+    const ids: number[] = []
+    for (const c of constancias.filter((x) => x.numero === null)) {
+        const [fila] = (await t.trx
+            .insertQuery()
+            .table('ledger.constancias_por_recibir')
+            .insert({
+                empresa_id: datos.empresa_id,
+                pago_id: datos.pago_id,
+                cliente_id: datos.cliente_id,
+                factura_id: datos.factura_id,
+                impuesto: c.impuesto,
+                impuesto_codigo: c.impuesto_codigo,
+                monto: aTexto(c.monto),
+                registrado_por: usuarioDelActor(t.ctx.actor),
+            })
+            .returning('id')) as Array<{ id: number }>
+        ids.push(Number(fila!.id))
+    }
+    return ids
+}
+
+/** Filas de `ledger.constancias_retencion` (recibidas, con número) del pago. */
 export async function insertarConstanciasRecibidas(
     t: Transaccion,
     pagoId: number,
     empresaId: number,
     clienteId: number,
-    constancias: ConstanciaRecibida[],
+    todas: ConstanciaRecibida[],
 ): Promise<void> {
+    const constancias = todas.filter((c) => c.numero !== null)
     if (constancias.length === 0) return
     await t.trx
         .insertQuery()

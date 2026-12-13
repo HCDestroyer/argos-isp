@@ -362,6 +362,22 @@ export const registrarPagoValidator = vine.compile(
                 description:
                     'Constancias de retención que entrega el cliente: el pago aplica monto + Σ constancias; a caja o banco entra monto (1.1.05/1.1.06 por cada constancia)',
             }),
+        retenciones_por_recibir: vine
+            .array(
+                vine.object({
+                    codigo: vine.string().trim().minLength(3).maxLength(40).meta({
+                        description: 'Retención recibida (RET_IVA_ESP, RET_ISR_OPC…)',
+                    }),
+                    monto: dinero(),
+                }),
+            )
+            .maxLength(2)
+            .nullable()
+            .optional()
+            .meta({
+                description:
+                    'B10 (N6): retenciones que el cliente hizo sin entregar aún la constancia (una por impuesto). Se aplican a la deuda como las constancias; quedan en «Constancias por recibir» y no entran a la declaración hasta marcarlas recibidas',
+            }),
     }),
 )
 

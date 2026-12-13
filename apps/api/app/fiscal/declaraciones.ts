@@ -216,7 +216,10 @@ export function hash(datos: unknown): string {
     return createHash('sha256').update(canonico(datos)).digest('hex')
 }
 
-/** Constancias de retención recibidas: + en el mes del asiento del pago, − en el de su reverso. */
+/**
+ * Constancias de retención recibidas: + en el mes del asiento del pago (o, si llegó después, del
+ * asiento `constancia_recibida`, B10), − en el de su reverso. Las «por recibir» no entran (N6).
+ */
 export async function retencionesDelMes(
     c: QueryClientContract,
     empresaId: number,
@@ -227,8 +230,10 @@ export async function retencionesDelMes(
     const { rows } = (await c.rawQuery(
         `WITH k AS (
              SELECT cr.id, cr.numero, cr.monto, cr.pago_id, cl.nit_cui AS nit,
-                    (SELECT min(a.id) FROM ledger.asientos a
-                      WHERE a.origen_tipo = 'pago' AND a.origen_id = cr.pago_id AND a.reversa_de IS NULL) AS asiento_id
+                    -- B10 (N6): la que llegó después del pago cuenta en el mes de su recepción
+                    coalesce((SELECT rr.asiento_id FROM ledger.constancias_por_recibir_recepciones rr WHERE rr.constancia_id = cr.id),
+                             (SELECT min(a.id) FROM ledger.asientos a
+                               WHERE a.origen_tipo = 'pago' AND a.origen_id = cr.pago_id AND a.reversa_de IS NULL)) AS asiento_id
                FROM ledger.constancias_retencion cr LEFT JOIN core.clientes cl ON cl.id = cr.cliente_id
               WHERE cr.empresa_id = ? AND cr.direccion = 'recibida' AND cr.impuesto = ?
          )

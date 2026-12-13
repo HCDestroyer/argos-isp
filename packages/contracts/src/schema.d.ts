@@ -1282,6 +1282,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bancos/extractos/lineas/{id}/conciliar-con-retencion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aceptar la «pareja con retención»: registrar el pago del cliente con su retención y conciliar
+         * @description B10 (§5.8, N6): la línea debe ser igual a pendiente − retención de IVA − retención de ISR de la factura (perfil fiscal del cliente). Registra el pago (deposito a la cuenta del extracto) con las retenciones como «por recibir» (factura pagada completa; emite pago.registrado y constancia.por_recibir) y concilia la línea (banco.conciliado). No usa el tope ni la cuenta de diferencias. 422 sin_pareja_con_retencion (no cuadra, o empresa pequeño contribuyente), cuenta_sin_cuenta_bancaria; 409 referencia repetida o línea ya conciliada.
+         */
+        post: operations["bancosConciliarConRetencion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bancos/extractos/lineas/{id}/por-identificar": {
         parameters: {
             query?: never;
@@ -3176,6 +3196,46 @@ export interface paths {
         get: operations["constanciasListar"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/constancias/por-recibir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Constancias por recibir: retenciones de clientes cubiertas en un pago sin su constancia
+         * @description B10 (N6): la factura quedó pagada completa; la retención está en 1.1.05 o 1.1.06 sin etiqueta y no entra a la declaración hasta marcarla recibida. Por defecto solo las pendientes de pagos vigentes.
+         */
+        get: operations["constanciasPorRecibirListar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/constancias/por-recibir/{id}/recibir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marcar recibida una constancia de retención que quedó por recibir
+         * @description Guarda la constancia (número y fecha; monto = el retenido en el pago) y registra el asiento constancia_recibida de hoy, que pasa la etiqueta +RET_IVA_REC / +RET_ISR_REC al mes de recepción (desde ahí cuenta en la declaración). 409 constancia_ya_recibida, pago_anulado, constancia_duplicada. Emite constancia.recibida.
+         */
+        post: operations["constanciasMarcarRecibida"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18921,6 +18981,15 @@ export interface components {
             }[];
             /** @description true si todos están en ok o supervisados (el cierre no se bloquea) */
             pasan: boolean;
+            /** @description Avisos del cierre calculados al leer (no bloquean ni se guardan). B10: constancias_pendientes = constancias de retención por recibir de pagos hasta el fin del periodo (no entran a la declaración hasta tenerlas) */
+            avisos?: {
+                clave: string;
+                titulo: string;
+                cantidad: number;
+                detalle: {
+                    [key: string]: unknown;
+                };
+            }[];
             /** @description Con historial=true: todas las filas, la más reciente primero */
             historial?: components["schemas"]["CheckCierre"][];
         };
@@ -20220,6 +20289,34 @@ export interface components {
              * @enum {string|null}
              */
             estado_vigente: "acepta" | "baja" | null;
+        };
+        ConstanciaPorRecibir: {
+            id: number;
+            empresa_id: number;
+            pago_id: number;
+            cliente_id: number;
+            cliente_nombre: string | null;
+            factura_id: number | null;
+            /** @enum {string} */
+            impuesto: "iva" | "isr";
+            impuesto_codigo: string;
+            monto: components["schemas"]["Dinero"];
+            /** Format: date */
+            fecha_pago: string;
+            /** @description Días desde el pago */
+            dias: number;
+            /**
+             * @description anulada: el pago se anuló sin que llegara la constancia
+             * @enum {string}
+             */
+            estado: "por_recibir" | "recibida" | "anulada";
+            constancia_id: number | null;
+            numero: string | null;
+            /** Format: date */
+            recibida_en: string | null;
+            registrado_por: number | null;
+            /** Format: date-time */
+            created_at: string;
         };
         ConstanciaRetencion: {
             id: number;
@@ -25842,6 +25939,14 @@ export interface components {
                 fecha: string;
                 monto: components["schemas"]["Dinero"];
             }[];
+            /** @description B10: retenciones del pago cuya constancia aún no llega (no entran a la declaración); al llegar pasan a constancias */
+            por_recibir?: {
+                id: number;
+                /** @enum {string} */
+                impuesto: "iva" | "isr";
+                impuesto_codigo: string;
+                monto: components["schemas"]["Dinero"];
+            }[];
             referencia: string | null;
             caja_id: number | null;
             pasarela: string | null;
@@ -29597,7 +29702,7 @@ export interface components {
             omitidas: {
                 linea_id: number;
                 /** @enum {string} */
-                nivel: "segura" | "para_decidir" | "con_diferencia" | "regla" | "sin_pareja" | "por_identificar" | "esperando_aprobacion" | "conciliada";
+                nivel: "segura" | "para_decidir" | "con_diferencia" | "con_retencion" | "regla" | "sin_pareja" | "por_identificar" | "esperando_aprobacion" | "conciliada";
             }[];
         };
         ResultadoAdopcion: {
@@ -29640,6 +29745,30 @@ export interface components {
             a: "pppoe" | "ip_estatica" | "dhcp_fija";
             /** @description Servicios que pasaron al tipo nuevo (cada uno con servicio.config_cambiada) */
             servicios: number[];
+        };
+        ResultadoConciliarConRetencion: {
+            conciliacion: components["schemas"]["Conciliacion"];
+            /** @description Pago registrado (método deposito) con sus retenciones por recibir */
+            pago_id: number;
+            pareja: {
+                factura_id: number;
+                cliente_id: number;
+                cliente_nombre: string | null;
+                /** Format: date */
+                vence_en: string;
+                pendiente: components["schemas"]["Dinero"];
+                retencion_iva: components["schemas"]["Dinero"];
+                retencion_isr: components["schemas"]["Dinero"];
+                a_recibir: components["schemas"]["Dinero"];
+                retenciones: {
+                    /** @enum {string} */
+                    impuesto: "iva" | "isr";
+                    codigo: string;
+                    monto: components["schemas"]["Dinero"];
+                }[];
+            };
+            /** @description Constancias que quedaron por recibir (GET /constancias/por-recibir) */
+            por_recibir: number[];
         };
         ResultadoCorte: {
             /** @description Horas de corte procesadas (HH:MM; * = corte manual) */
@@ -31542,7 +31671,7 @@ export interface components {
                 referencia: string | null;
                 monto: components["schemas"]["Dinero"];
                 /** @enum {string} */
-                nivel: "segura" | "para_decidir" | "con_diferencia" | "regla" | "sin_pareja" | "por_identificar" | "esperando_aprobacion";
+                nivel: "segura" | "para_decidir" | "con_diferencia" | "con_retencion" | "regla" | "sin_pareja" | "por_identificar" | "esperando_aprobacion";
                 candidatos: {
                     /** @enum {string} */
                     tipo: "movimiento" | "deposito" | "traslado";
@@ -31580,11 +31709,32 @@ export interface components {
                     marcado_en: string;
                 } | null;
                 diferencia_pendiente_id: number | null;
+                /** @description B10 (nivel con_retencion): facturas de clientes que retienen cuyo «debe llegar» es el monto de la línea; la primera es la sugerida. Se acepta con POST /bancos/extractos/lineas/:id/conciliar-con-retencion */
+                con_retencion: {
+                    factura_id: number;
+                    cliente_id: number;
+                    cliente_nombre: string | null;
+                    /** Format: date */
+                    vence_en: string;
+                    /** @description Saldo de la factura (queda en cero) */
+                    pendiente: components["schemas"]["Dinero"];
+                    retencion_iva: components["schemas"]["Dinero"];
+                    retencion_isr: components["schemas"]["Dinero"];
+                    /** @description Pendiente − retenciones: lo que debe llegar (= la línea) */
+                    a_recibir: components["schemas"]["Dinero"];
+                    retenciones: {
+                        /** @enum {string} */
+                        impuesto: "iva" | "isr";
+                        codigo: string;
+                        monto: components["schemas"]["Dinero"];
+                    }[];
+                }[];
             }[];
             resumen: {
                 segura: number;
                 para_decidir: number;
                 con_diferencia: number;
+                con_retencion: number;
                 regla: number;
                 sin_pareja: number;
                 por_identificar: number;
@@ -38442,6 +38592,83 @@ export interface operations {
             };
             /** @description Sin el permiso bancos.importar_extracto_archivo; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Petición idempotente en curso */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    bancosConciliarConRetencion: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave única por intento lógico; repetirla devuelve la misma respuesta */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Factura de la sugerencia con_retencion (GET /bancos/extractos/:id/sugerencias) */
+                    factura_id: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Pago registrado y línea conciliada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultadoConciliarConRetencion"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso bancos.conciliar_con_retencion; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -47015,6 +47242,148 @@ export interface operations {
             };
             /** @description Sin el permiso compras.ver */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    constanciasPorRecibirListar: {
+        parameters: {
+            query?: {
+                /** @description todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa */
+                empresas?: "todas";
+                /** @description Cursor opaco de la página anterior */
+                cursor?: string;
+                /** @description Tamaño de página (por defecto 50) */
+                limit?: number;
+                /** @description Por defecto por_recibir (pagos vigentes sin constancia) */
+                estado?: "por_recibir" | "recibida" | "anulada" | "todas";
+                cliente_id?: number;
+                impuesto?: "iva" | "isr";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de constancias por recibir */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ConstanciaPorRecibir"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso compras.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    constanciasMarcarRecibida: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave única por intento lógico; repetirla devuelve la misma respuesta */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    numero: string;
+                    /**
+                     * Format: date
+                     * @description Fecha de la constancia; por defecto hoy
+                     */
+                    fecha?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Constancia recibida */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstanciaPorRecibir"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso constancias.marcar_recibida; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Petición idempotente en curso */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -73482,6 +73851,16 @@ export interface operations {
                         numero: string;
                         /** Format: date */
                         fecha?: string | null;
+                        /**
+                         * @description Monto con hasta 2 decimales, como string
+                         * @example 150.00
+                         */
+                        monto: string;
+                    }[] | null;
+                    /** @description B10 (N6): retenciones que el cliente hizo sin entregar aún la constancia (una por impuesto). Se aplican a la deuda como las constancias; quedan en «Constancias por recibir» y no entran a la declaración hasta marcarlas recibidas */
+                    retenciones_por_recibir?: {
+                        /** @description Retención recibida (RET_IVA_ESP, RET_ISR_OPC…) */
+                        codigo: string;
                         /**
                          * @description Monto con hasta 2 decimales, como string
                          * @example 150.00

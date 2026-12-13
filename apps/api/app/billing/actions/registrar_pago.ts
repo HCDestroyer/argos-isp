@@ -33,10 +33,13 @@ import { hoyGuatemala } from '#ledger/fechas'
 import {
     exigirDocumentoDeRetencionIva,
     insertarConstanciasRecibidas,
+    insertarPorRecibir,
     leerRetencionesRecibidas,
+    validarRetencionesPorRecibir,
     validarRetencionesRecibidas,
     type ConstanciaRecibida,
     type PedidoConstancia,
+    type PedidoPorRecibir,
 } from '#ledger/retenciones'
 
 export { DATOS_POR_METODO } from '#billing/datos_bancarios'
@@ -79,6 +82,10 @@ export { DATOS_POR_METODO } from '#billing/datos_bancarios'
  *   `constancia_duplicada`. Una constancia de IVA en un pago que recupera (total o parcialmente)
  *   un aviso castigado sin DTE: 422 `retencion_sin_documento_fiscal` (H19; no hay DTE que la
  *   respalde).
+ * - **Retenciones sin constancia** (B10, decisión N6 del PM): `retenciones_por_recibir[]` (impuesto y
+ *   monto, sin número). La factura queda pagada completa; la retención va a 1.1.05 o 1.1.06 **sin**
+ *   etiqueta de cuadrícula y queda en `ledger.constancias_por_recibir` (evento `constancia.por_recibir`).
+ *   Al llegar la constancia, `constancias.marcar_recibida` pasa la etiqueta al mes en que llegó.
  * - Evento `pago.registrado` por pago (con `empresa_id` y `cobro_id`) y, **en la misma
  *   transacción**, `evaluarEstadoServicio` de cada servicio cuyas facturas tocó: la reactivación
  *   sale con el pago (evento `servicio.estado_cambiado`), sin esperar al cron.
@@ -107,6 +114,12 @@ export interface EntradaRegistrarPago {
     empresa_id?: number | null
     /** constancias de retención que entrega el cliente (fase 5): se suman al monto que se aplica */
     retenciones?: PedidoConstancia[] | null
+    /**
+     * B10 (N6 del PM): retenciones que el cliente hizo sin entregar todavía la constancia. Se suman al
+     * monto que se aplica como `retenciones`; van a 1.1.05 o 1.1.06 sin etiqueta (fuera de la
+     * declaración) y quedan en «Constancias por recibir» hasta `constancias.marcar_recibida`.
+     */
+    retenciones_por_recibir?: PedidoPorRecibir[] | null
     /** interno (ruta): alcance ACL del cajero para elegir y validar la caja de cada empresa */
     alcance?: Alcance
     /**
@@ -186,7 +199,13 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
 
         // fase 5: las constancias se suman a lo que entra para aplicar a la deuda
         const constancias = leerRetencionesRecibidas(input.retenciones ?? [])
-        const monto = efectivo.plus(constancias.total)
+        // B10: las retenciones sin constancia también se aplican a la deuda
+        const pedidasPorRecibir = input.retenciones_por_recibir ?? []
+        const porRecibirTotal = pedidasPorRecibir.reduce((s, r) => {
+            const valor = dec(r.monto)
+            return valor.gt(0) ? s.plus(valor) : s
+        }, CERO)
+        const monto = efectivo.plus(constancias.total).plus(porRecibirTotal)
         const comision = dec(input.comision ?? '0')
         if (
             comision.isNegative() ||
@@ -237,7 +256,7 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
 
         const plan = await this.planear(t, input, monto, fija, preferidas)
         let recibidas: ConstanciaRecibida[] = []
-        if (constancias.pedidos.length > 0) {
+        if (constancias.pedidos.length > 0 || pedidasPorRecibir.length > 0) {
             if (plan.length > 1) {
                 throw new ReglaNegocio(
                     `El cobro se reparte entre las empresas ${plan.map((p) => p.empresaId).join(', ')}: un pago con constancias de retención es de una sola empresa (indica empresa_id o facturas)`,
@@ -245,6 +264,22 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
                 )
             }
             recibidas = await validarRetencionesRecibidas(t.trx, plan[0]!.empresaId, constancias.pedidos)
+            const porRecibir = await validarRetencionesPorRecibir(
+                t.trx,
+                plan[0]!.empresaId,
+                pedidasPorRecibir,
+            )
+            const repetida = porRecibir.findIndex((p) => recibidas.some((r) => r.impuesto === p.impuesto))
+            if (repetida >= 0) {
+                throw new ValidacionFallida([
+                    {
+                        field: `retenciones_por_recibir.${repetida}.codigo`,
+                        message: `La retención de ${porRecibir[repetida]!.impuesto.toUpperCase()} ya viene con su constancia`,
+                        rule: 'repetido',
+                    },
+                ])
+            }
+            recibidas = [...recibidas, ...porRecibir]
         }
         const cajas = await this.cajasDelCobro(t, input, plan)
 
@@ -706,14 +741,19 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
         if (comision.gt(0)) {
             movimientos.push({ cuenta: CUENTAS.COMISIONES_PASARELAS, debe: aTexto(comision) })
         }
-        // fase 5: cada constancia de retención recibida, a 1.1.05 o 1.1.06 con su etiqueta
+        // fase 5: cada constancia de retención recibida, a 1.1.05 o 1.1.06 con su etiqueta; B10: la que
+        // está por recibir va a la misma cuenta sin etiqueta (no entra a la declaración hasta tenerla)
         for (const constancia of constancias) {
-            movimientos.push({
-                cuenta: constancia.cuenta,
-                debe: aTexto(constancia.monto),
-                impuesto_codigo: constancia.impuesto_codigo,
-                cuadricula: `+${constancia.cuadricula}`,
-            })
+            movimientos.push(
+                constancia.numero === null
+                    ? { cuenta: constancia.cuenta, debe: aTexto(constancia.monto) }
+                    : {
+                          cuenta: constancia.cuenta,
+                          debe: aTexto(constancia.monto),
+                          impuesto_codigo: constancia.impuesto_codigo,
+                          cuadricula: `+${constancia.cuadricula}`,
+                      },
+            )
         }
         const porCliente = new Map<number, Dec>()
         for (const a of aplicaciones) {
@@ -761,6 +801,30 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
             { trx: t.trx },
         )
         await guardarRecuperacion(t.trx, parte.empresaId, pagoId, recuperacion)
+        // B10: las retenciones sin constancia quedan «por recibir» (con la primera factura del pago)
+        const porRecibir = constancias.filter((c) => c.numero === null)
+        const idsPorRecibir = await insertarPorRecibir(
+            t,
+            {
+                pago_id: pagoId,
+                empresa_id: parte.empresaId,
+                cliente_id: input.cliente_id,
+                factura_id: aplicaciones[0]?.factura_id ?? null,
+            },
+            porRecibir,
+        )
+        for (const [i, c] of porRecibir.entries()) {
+            await t.emit('constancia.por_recibir', {
+                por_recibir_id: idsPorRecibir[i]!,
+                empresa_id: parte.empresaId,
+                cliente_id: input.cliente_id,
+                pago_id: pagoId,
+                factura_id: aplicaciones[0]?.factura_id ?? null,
+                impuesto: c.impuesto,
+                impuesto_codigo: c.impuesto_codigo,
+                monto: aTexto(c.monto),
+            })
+        }
         await this.reciboNoFiscal(t, {
             empresaId: parte.empresaId,
             pagoId,

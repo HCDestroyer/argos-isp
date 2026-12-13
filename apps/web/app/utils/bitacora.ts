@@ -207,6 +207,9 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'bancos.rechazar_diferencia': 'Diferencia de conciliación rechazada',
     'bancos.aceptar_sugerencias': 'Parejas seguras del banco aceptadas',
     'bancos.marcar_por_identificar': 'Línea del banco por identificar',
+    // B10 del plan de contabilidad (A3): retenciones al conciliar y constancias por recibir
+    'bancos.conciliar_con_retencion': 'Pago con retención registrado desde el banco',
+    'constancias.marcar_recibida': 'Constancia de retención recibida',
     'pagos.cerrar_diferencia': 'Diferencia de cobro cerrada',
     'cartera.provisionar': 'Estimación de incobrables registrada',
     'cartera.castigar': 'Cartera castigada',

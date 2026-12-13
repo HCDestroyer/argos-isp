@@ -22,6 +22,7 @@ import {
     VerificacionCierre,
 } from '#ledger/esquemas_bloqueos'
 import {
+    avisosCierre,
     checkPasa,
     checksDelTipo,
     checksVigentes,
@@ -69,6 +70,7 @@ async function armarChecks(empresaId: number, tipo: TipoCheck, periodo: string, 
         checks,
         sin_verificar: sinVerificar,
         pasan: sinVerificar.length === 0 && checks.every(checkPasa),
+        avisos: await avisosCierre(db.connection(), empresaId, tipo, periodo),
         ...(conHistorial ? { historial: await historialChecks(empresaId, tipo, periodo) } : {}),
     }
 }

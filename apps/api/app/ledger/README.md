@@ -83,6 +83,22 @@ Dinero: `dinero.ts` (`dec`, `redondear`, `aTexto`) sobre decimal.js; fechas cont
 
 Cada ruta pide el permiso con el nombre de su acción: `bancos.anular_conciliacion`, `bancos.crear_regla`, `bancos.editar_regla`, `compras.anular_pago`, `libro.registrar_diferimiento`, `libro.amortizar_diferidos`, `activos.depreciar`, `facturas.vencer_pendientes`, `servicios.corte`, `pasarela.conciliar`. La migración `1797105172269_permisos_deshacer_e9` da cada permiso nuevo a los roles y tokens que tenían el de antes, así nadie pierde acceso.
 
+### Anticipo a proveedor (B8 del plan de contabilidad, `anticipos_proveedores.ts`)
+
+- `compras.registrar_anticipo` (`POST /anticipos-proveedores`): dinero que sale de una caja (su turno: baja el esperado), un banco del libro o una cuenta bancaria propia antes de la factura del proveedor. Asiento `anticipo_proveedor`: `1.1.16 Anticipos a proveedores (proveedor) / Caja | Banco`. La cuenta `1.1.16` llega con `gt-2026.8` (auxiliar por proveedor).
+- `compras.aplicar_anticipo` (`POST /anticipos-proveedores/:id/aplicar`, `monto` opcional, `compras[]`): total o parcial, las compras pedidas primero y luego la más antigua. Un asiento `aplicacion_anticipo` por compra: `2.1.03 Proveedores / 1.1.16`, los dos con el proveedor. El saldo de la compra (`sqlSaldoCompra`) resta las aplicaciones vigentes.
+- `compras.anular_aplicacion_anticipo` (`POST /anticipos-proveedores/aplicaciones/:id/anular`) y `compras.anular_anticipo` (`POST /anticipos-proveedores/:id/anular`, solo sin aplicaciones vigentes): reverso con fecha de hoy. Una compra con anticipo aplicado no se anula (409 `compra_con_anticipo`).
+- Lectura: `GET /anticipos-proveedores` (`?proveedor_id&estado&con_saldo`, consolidable) y `GET /anticipos-proveedores/:id`. Tablas de solo inserción: `ledger.anticipos_proveedores`, `_anulaciones`, `_aplicaciones`, `_aplicaciones_anulaciones`.
+- Emite `anticipo_proveedor.registrado`, `.aplicado`, `.anulado` y `.aplicacion_anulada`.
+
+### Conciliación con retenciones y constancias por recibir (B10, §5.8 y N6)
+
+- Sugerencia `con_retencion` (`GET /bancos/extractos/:id/sugerencias`): un abono sin pareja igual a `pendiente − retención de IVA − retención de ISR` de una factura de un cliente que retiene (perfil fiscal, B4). Con empresa pequeño contribuyente no aparece.
+- `bancos.conciliar_con_retencion` (`POST /bancos/extractos/lineas/:id/conciliar-con-retencion`, `factura_id`): registra el pago (`deposito` a la cuenta del extracto) con las retenciones esperadas como «por recibir» y concilia la línea. No usa el tope ni la cuenta de diferencias.
+- `POST /pagos` acepta `retenciones_por_recibir[]` (impuesto y monto): la factura queda pagada completa y la retención va a 1.1.05/1.1.06 **sin** etiqueta (no entra a la declaración). Fila en `ledger.constancias_por_recibir`; evento `constancia.por_recibir`.
+- `GET /constancias/por-recibir` y `constancias.marcar_recibida` (`POST /constancias/por-recibir/:id/recibir`, número y fecha): guarda la constancia en `ledger.constancias_retencion` y registra el asiento `constancia_recibida` de hoy (`1.1.05|1.1.06` con `+RET_*_REC` / la misma cuenta sin etiqueta), que lleva la retención a la declaración del mes de recepción; evento `constancia.recibida`. Anular el pago revierte ese asiento.
+- Cierre de mes: `avisos[]` en `GET /libro/cierres/mensual/:periodo/checks` con `constancias_pendientes` (aviso, no bloquea ni se guarda en `cierres_checks` mientras la suite del auditor no conozca la clave).
+
 ## Consultas (`consultas.ts`)
 
 - `saldoCliente(cliente_id)`: suma del auxiliar CxC (debe − haber). Positivo = el cliente debe.

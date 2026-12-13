@@ -19,6 +19,7 @@ import {
     AnticipoProveedor,
     Compra,
     Constancia,
+    ConstanciaPorRecibir,
     CuadreCompras,
     EstadoCuentaProveedor,
     PagoProveedor,
@@ -46,7 +47,8 @@ import {
     listarAnticiposProveedores,
     verAnticipoProveedor,
 } from '#ledger/anticipos_proveedores'
-import { listarConstancias } from '#ledger/constancias'
+import { empresaDePorRecibir, listarConstancias, listarPorRecibir } from '#ledger/constancias'
+import MarcarConstanciaRecibida from '#ledger/actions/marcar_constancia_recibida'
 import RegistrarConstanciaEmitida from '#ledger/actions/registrar_constancia_emitida'
 import { empresaDeProveedor, listarProveedores, verProveedor } from '#ledger/proveedores'
 import { empresaDeCompra, listarCompras, verCompra } from '#ledger/compras'
@@ -239,6 +241,44 @@ const constancias: Ruta[] = [
         query: v.listarConstanciasValidator,
         respuesta: { status: 200, descripcion: 'Página de constancias', esquema: pagina(Constancia) },
         handler: (ctx, { query }) => listarConstancias(query, empresasDeLaLista(ctx.empresa, query.empresas)),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/constancias/por-recibir',
+        operacion: 'constanciasPorRecibirListar',
+        resumen: 'Constancias por recibir: retenciones de clientes cubiertas en un pago sin su constancia',
+        etiqueta: 'compras',
+        permiso: 'compras.ver',
+        query: v.listarPorRecibirValidator,
+        descripcion:
+            'B10 (N6): la factura quedó pagada completa; la retención está en 1.1.05 o 1.1.06 sin etiqueta y no entra a la declaración hasta marcarla recibida. Por defecto solo las pendientes de pagos vigentes.',
+        respuesta: {
+            status: 200,
+            descripcion: 'Página de constancias por recibir',
+            esquema: pagina(ConstanciaPorRecibir),
+        },
+        handler: (ctx, { query }) => listarPorRecibir(query, empresasDeLaLista(ctx.empresa, query.empresas)),
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/constancias/por-recibir/:id/recibir',
+        operacion: 'constanciasMarcarRecibida',
+        resumen: 'Marcar recibida una constancia de retención que quedó por recibir',
+        etiqueta: 'compras',
+        permiso: 'constancias.marcar_recibida',
+        cuerpo: v.marcarConstanciaRecibidaValidator,
+        idempotente: true,
+        descripcion:
+            'Guarda la constancia (número y fecha; monto = el retenido en el pago) y registra el asiento constancia_recibida de hoy, que pasa la etiqueta +RET_IVA_REC / +RET_ISR_REC al mes de recepción (desde ahí cuenta en la declaración). 409 constancia_ya_recibida, pago_anulado, constancia_duplicada. Emite constancia.recibida.',
+        respuesta: { status: 200, descripcion: 'Constancia recibida', esquema: ConstanciaPorRecibir },
+        handler: async (ctx, { cuerpo, params }) => {
+            const id = Number(params.id)
+            exigirAcceso(ctx, await empresaDePorRecibir(id))
+            return new MarcarConstanciaRecibida().execute(
+                { por_recibir_id: id, numero: cuerpo.numero, fecha: cuerpo.fecha },
+                ctx.contextoAccion(),
+            )
+        },
     }),
     definirRuta({
         metodo: 'post',

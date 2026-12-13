@@ -287,6 +287,31 @@ export const listarConstanciasValidator = vine.compile(
     }),
 )
 
+/** B10: lista «Constancias por recibir». */
+export const listarPorRecibirValidator = vine.compile(
+    vine.object({
+        empresas: empresasConsulta(),
+        ...reglasPaginacion,
+        estado: vine
+            .enum(['por_recibir', 'recibida', 'anulada', 'todas'] as const)
+            .optional()
+            .meta({ description: 'Por defecto por_recibir (pagos vigentes sin constancia)' }),
+        cliente_id: idEntidad().optional(),
+        impuesto: vine.enum(['iva', 'isr'] as const).optional(),
+    }),
+)
+
+/** B10: marcar recibida una constancia por recibir. */
+export const marcarConstanciaRecibidaValidator = vine.compile(
+    vine.object({
+        numero: vine.string().trim().minLength(1).maxLength(60),
+        fecha: fechaIso()
+            .nullable()
+            .optional()
+            .meta({ description: 'Fecha de la constancia; por defecto hoy' }),
+    }),
+)
+
 /*
 | Pagos a proveedores y antigüedad
 */

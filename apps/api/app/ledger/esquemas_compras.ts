@@ -170,6 +170,32 @@ export const Constancia = definirEsquema(
     }),
 )
 
+export const ConstanciaPorRecibir = definirEsquema(
+    'ConstanciaPorRecibir',
+    objeto({
+        id,
+        empresa_id: id,
+        pago_id: id,
+        cliente_id: id,
+        cliente_nombre: nulable(texto),
+        factura_id: nulable(id),
+        impuesto: enumerado(['iva', 'isr']),
+        impuesto_codigo: texto,
+        monto: Dinero,
+        fecha_pago: fecha,
+        dias: { ...entero, description: 'Días desde el pago' },
+        estado: {
+            ...enumerado(['por_recibir', 'recibida', 'anulada']),
+            description: 'anulada: el pago se anuló sin que llegara la constancia',
+        },
+        constancia_id: nulable(id),
+        numero: nulable(texto),
+        recibida_en: nulable(fecha),
+        registrado_por: nulable(id),
+        created_at: instante,
+    }),
+)
+
 export const PagoProveedor = definirEsquema(
     'PagoProveedor',
     objeto({
