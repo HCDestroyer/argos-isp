@@ -40,10 +40,10 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Tarea | Dueño | PR | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
 | Contabilidad: B8 (anticipo a proveedor) y B10 (retenciones al conciliar), backend | A3 + auditor | #424 | Integrada (111df0d); auditor: 345 pruebas de contabilidad en verde; H80 arreglado; H81 abierto (anular pago a proveedor en efectivo con turno cerrado, anterior a B8) | 100 % | H81 (A3) y pantallas de B5–B10 (A4); publicada en 1.39.0 (paquete verificado) |
-| Contabilidad: H81 (anular pago a proveedor en efectivo con turno cerrado → 409) | A3 + auditor | #425 | Integrada; auditor cerró H81 (8/8 en verde) | 100 % | Entra en la próxima versión |
+| Contabilidad: H81 (anular pago a proveedor en efectivo con turno cerrado → 409) | A3 + auditor | #425 | Integrada; auditor cerró H81 (8/8 en verde); publicada en 1.40.0 | 100 % | — |
 | Respaldo desde el panel (E1–E4), backend | A6 | #422 | Integrada (13 dic) | 100 % | Diseño y pantalla `/configuracion/respaldos` (A4) |
-| Avisos en una sola entrada (canales, textos, recordatorios, envíos) con las plantillas de WhatsApp de Iris dentro del canal WhatsApp (A52) | A4 / Líder | #428 | Integrada (2d50611) | 100 % | Entra en la próxima versión |
-| Ajustes agrupados: «Bancos» (cuentas + bancos de origen), «Portal del cliente» (contraseña + nodos), «Respaldos e importación» en Sistema (importar + respaldos E1–E4 + exportar) | A4 / Líder | #429 | PM aprobó (13 dic); tableros listos (44 imágenes, `lider/diseno-ajustes-agrupar`); A4 construye en `agente/a4-ajustes-agrupar`; A6: hora del respaldo diario y motivo al borrar integrados (#426); integrada (7e202d7) | 100 % | Entra en 1.40.0 |
+| Avisos en una sola entrada (canales, textos, recordatorios, envíos) con las plantillas de WhatsApp de Iris dentro del canal WhatsApp (A52) | A4 / Líder | #428 | Integrada (2d50611); publicada en 1.40.0 (paquete verificado) | 100 % | — |
+| Ajustes agrupados: «Bancos» (cuentas + bancos de origen), «Portal del cliente» (contraseña + nodos), «Respaldos e importación» en Sistema (importar + respaldos E1–E4 + exportar) | A4 / Líder | #429 | PM aprobó (13 dic); tableros listos (44 imágenes, `lider/diseno-ajustes-agrupar`); A4 construye en `agente/a4-ajustes-agrupar`; A6: hora del respaldo diario y motivo al borrar integrados (#426); integrada (7e202d7); publicada en 1.40.0 (paquete verificado) | 100 % | — |
 
 ## En lista (sin dueño todavía)
 
