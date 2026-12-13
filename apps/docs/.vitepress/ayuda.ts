@@ -81,8 +81,12 @@ export function generarAyuda(opciones: {
 }): void {
     const mapa = mapaDeAyuda(opciones.raiz)
     const pantallas = pantallasDelPanel(opciones.paginas)
-    const faltan = pantallas.filter((p) => !mapa.has(p))
-    const sobran = [...mapa.keys()].filter((p) => !pantallas.includes(p) && !SIN_AYUDA.has(p))
+    // Una clave puede llevar la pestaña (`/configuracion/bancos?pestana=origen`): la ayuda sigue a la
+    // pestaña elegida. Cuenta como ayuda de su pantalla y la pantalla es la ruta sin `?…`.
+    const base = (clave: string) => clave.split('?')[0] ?? clave
+    const cubiertas = new Set([...mapa.keys()].map(base))
+    const faltan = pantallas.filter((p) => !cubiertas.has(p))
+    const sobran = [...mapa.keys()].filter((p) => !pantallas.includes(base(p)) && !SIN_AYUDA.has(base(p)))
     const problemas = [
         ...faltan.map((p) => `sin ayuda: ${p}`),
         ...sobran.map((p) => `la pantalla ${p} no existe en apps/web/app/pages`),
