@@ -26,11 +26,12 @@ test('el admin ve los 8 grupos, busca «correo» y abre el primero con Enter', a
     await expect(page.getByText('Configuración', { exact: true })).toHaveCount(0)
 
     await buscador(page).fill('correo')
-    await expect(indice.locator('[data-prueba="resultados-ajustes"]')).toContainText('4 resultados')
-    await expect(indice.locator('[data-activo="true"]')).toContainText('Canales de aviso')
+    await expect(indice.locator('[data-prueba="resultados-ajustes"]')).toContainText('3 resultados')
+    // Avisos (PM, 13 dic 2026): junta «Canales de aviso» y «Plantillas de avisos».
+    await expect(indice.locator('[data-activo="true"]')).toContainText('Avisos')
     await buscador(page).press('Enter')
-    await expect(page).toHaveURL(/\/configuracion\/notificaciones$/)
-    await expect(page.getByRole('heading', { name: 'Canales de aviso', level: 1 })).toBeVisible()
+    await expect(page).toHaveURL(/\/configuracion\/avisos$/)
+    await expect(page.getByRole('heading', { name: 'Avisos', level: 1 })).toBeVisible()
 })
 
 test('de un ajuste a otro con un clic, con la lista a la izquierda o «‹ Ajustes» en el teléfono', async ({ page }) => {

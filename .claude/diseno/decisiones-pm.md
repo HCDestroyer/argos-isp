@@ -752,3 +752,84 @@ Lo comprobé en `packages/contracts` y `apps/api/start/routes/respaldos.ts`.
 1. **¿Bancos sale en la lista también para quien entra por Empresas?** Recomendación: sí; es una sola pantalla para cuentas y catálogo, y Empresas sigue llevando a «Cuentas propias» con la empresa elegida.
 2. **Siguen en otros apartados cosas del portal** (color y logo en Apariencia, página de corte en Red y equipos, cómo pagar en Empresas). Recomendación: dejarlas donde están (cada una vive con lo que la cambia) y unirlas con los enlaces «Relacionado»; si prefiere moverlas, sería otro cambio.
 3. **¿«Hacer respaldo ahora» sin confirmar?** Recomendación: sí (nivel 0): no borra ni cambia nada y solo puede haber uno manual a la vez.
+
+## Avisos: canales, textos y WhatsApp de Iris (aprobada, 13 dic)
+
+**Aprobada por el PM el 13 dic 2026.** Reemplaza a la propuesta del 12 dic «Plantillas de WhatsApp de Iris» (pantalla propia `/configuracion/plantillas-whatsapp`, tableros `PlantillasIris*`, ya quitados del canvas). Generador `generadores/avisos.py`, tableros `Avisos` y `AvisosMovil` (página «Avisos (canales, textos y WhatsApp de Iris): aprobada (13 dic)»), imágenes en `capturas/avisos/` (claro y oscuro, 1280 y 390). Datos de las plantillas de Iris: `GET /api/v1/integraciones/iris/plantillas-whatsapp` (PR #417, A52).
+
+### Respuestas del PM (13 dic)
+
+1. **No como pantalla propia.** Todo lo de WhatsApp va junto y, de paso, se junta en Ajustes lo que estaba en dos apartados: «Canales de aviso» (`/configuracion/notificaciones`) y «Plantillas de avisos» (`/notificaciones`) pasan a ser **una sola entrada «Avisos»** en Ajustes › Comunicación e integraciones, donde cada canal tiene dentro lo suyo. En «WhatsApp por Iris» se ve si está encendido, sus interruptores por aviso y ahí mismo las plantillas de Iris. Correo y Telegram conservan lo que tienen hoy.
+2. **Sí:** «aprobada, con aviso de calidad» (`FLAGGED`) cuenta como «por revisar», en ámbar (sigue saliendo por WhatsApp).
+3. **Sí:** el código de Meta pequeño en gris debajo del estado en español.
+4. **Sí:** soporte y lectura pueden verlas (solo lectura), con el permiso `notificaciones.ver_plantillas_iris`.
+
+### Cómo queda
+
+**Ruta nueva `/configuracion/avisos`**, entrada «Avisos» (ícono campana) con la descripción «Correo, Telegram y WhatsApp por Iris: canales, textos de cada aviso, recordatorios de pago y registro de envíos». Se ve con `notificaciones.ver` o `notificaciones.ver_plantillas_iris`. Las palabras del buscador de Ajustes y de Ctrl K son la suma de las dos entradas viejas: `correo, SMTP, Telegram, WhatsApp, plantillas, plantillas de WhatsApp, textos del correo, recordatorios, envíos, alertas, contabilidad`. El manual (`indiceAyuda`) junta sus dos páginas en una («Avisos»).
+
+**Una sola tarjeta con pestañas segmentadas** (regla de `auditoria-2026-11-30.md`: barra gris, activa blanca, dentro de la misma tarjeta), la pestaña en `?tab=`:
+
+| Pestaña | Qué tiene |
+| --- | --- |
+| **Canales** (`?tab=canales&canal=whatsapp\|correo\|telegram\|equipo`) | Fila de 4 canales elegibles (WhatsApp por Iris, Correo, Telegram, Alertas al equipo) con su estado en palabras; debajo, lo del canal elegido. Arriba a la derecha «Configuración de: Global / empresa»; con una empresa, «Usar la configuración global». Pie: «Si el hecho nació en Iris, Argos no avisa». |
+| **Avisos y textos** (`?tab=textos`) | Por tipo de aviso (Facturas, Vencimiento, Corte y reactivación, Pagos, Promesas, Comprobantes, Lealtad) su interruptor «Se envía» (apagado = no sale por ningún canal); debajo, cada aviso con su estado por canal (Correo y Telegram: Activa o Apagada; WhatsApp: el estado de la plantilla de Iris) y «Editar». Filtros Avisos al cliente · Recordatorios de pago · Alertas al equipo, canal y buscador. «Editar» abre un panel lateral con pestañas Correo · Telegram · WhatsApp (Iris): Activa, Asunto, Mensaje con variables, «Insertar» y vista previa; la pestaña WhatsApp lleva a Canales › WhatsApp por Iris. |
+| **Recordatorios** (`?tab=recordatorios`) | Los 3 recordatorios (cuándo, hora de Guatemala, Activo/Apagado, «Editar» en ventana corta de 3 campos). Su texto es el aviso «Recordatorio de pago n» de Avisos y textos. |
+| **Envíos** (`?tab=envios`) | Filtros cliente, aviso, canal y estado; lista con fecha, cliente, aviso, canal, destino y estado (Enviado, Omitido, Fallido, En cola); paginación por cursor; el detalle en panel lateral con el motivo («Omitido: ya salió por WhatsApp»). |
+
+**Canal «WhatsApp por Iris»:**
+
+- Interruptor «Avisos a clientes por WhatsApp» y el estado de la conexión («Iris conectado · contrato 0.15.0», o «Iris no está conectado» con el interruptor bloqueado).
+- «Plantillas de Iris · se aprueban en Iris; aquí solo se ven», «Leído de Iris hoy 10:42», «Leer otra vez» (se lee en cada visita, sin caché) y «¿Qué significa cada estado?».
+- Tres números: salen por WhatsApp (de 13, Iris elige el canal), con el texto de Argos y plantillas por revisar (ámbar si hay).
+- Con plantillas por revisar, alerta ámbar «5 plantillas por revisar y 5 avisos salen hoy sin WhatsApp. Nadie se queda sin aviso» con «Abrir en Iris».
+- Lista por aviso (Cobro y corte, Instalación, Débito automático y suscripciones): cómo sale (Sale por WhatsApp · WhatsApp apagado · Sale con el texto de Argos), la plantilla con su estado y **el interruptor «WhatsApp» de ese aviso**. Filtros Todos, Por WhatsApp, Con el texto de Argos y Por revisar.
+- Al tocar un aviso, panel lateral (teléfono: pantalla completa): qué pasa con ese aviso, «Avisar por WhatsApp», la vista previa como burbuja de chat con los datos que llena Argos, «Lo que llena Argos» y la plantilla (nombre, idioma, tipo, estado en palabras con «Meta: REJECTED» en gris debajo). «Abrir en Iris».
+- Estados de Meta en palabras: Aprobada · Aprobada, con aviso de calidad (por revisar, ámbar) · En revisión de Meta · Rechazada por Meta · Pausada por Meta · Desactivada por Meta · En apelación · Sin cupo en Meta · Estado desconocido (no se usa).
+- Errores sin números ni lista: Iris no está conectado, no respondió a tiempo (504), error de Iris (502, con «Registro de fallos»), Iris necesita actualizarse, Iris no tiene permiso para esta empresa; todos con «Reintentar» o el botón que resuelve y el código técnico pequeño debajo. Cargando: «Leyendo las plantillas de Iris…» con la lista en gris.
+- **Solo lectura** (rol `lectura`, que solo tiene `notificaciones.ver_plantillas_iris`): no ve las pestañas ni los otros canales; ve «WhatsApp por Iris · Solo lectura», los números y la lista sin interruptores. Soporte, con `notificaciones.ver` sin `notificaciones.configurar`, ve todo con los controles deshabilitados.
+- Los cambios de interruptores y formularios usan la isla dinámica («2 cambios sin guardar · Descartar · Guardar»), no un pie fijo.
+
+**Rutas viejas** (siguen funcionando con `navigateTo(..., { redirectCode: 301, replace: true })` en su página, o `routeRules` de Nuxt):
+
+| Ruta vieja | Va a |
+| --- | --- |
+| `/configuracion/notificaciones` | `/configuracion/avisos?tab=canales` |
+| `/configuracion/notificaciones?canal=whatsapp` (y `correo`, `telegram`) | `/configuracion/avisos?tab=canales&canal=…` |
+| `/notificaciones` y `/notificaciones?tab=plantillas` | `/configuracion/avisos?tab=textos` |
+| `/notificaciones?tab=recordatorios` | `/configuracion/avisos?tab=recordatorios` |
+| `/notificaciones?tab=envios` (con sus filtros) | `/configuracion/avisos?tab=envios` (conserva los filtros) |
+| `/configuracion/plantillas-whatsapp` (de la propuesta del 12 dic, por si quedó en algún enlace) | `/configuracion/avisos?tab=canales&canal=whatsapp` |
+
+Los enlaces internos se cambian a la ruta nueva: `ReciboWhatsapp` («Configurar WhatsApp»), Integraciones › Iris, la ficha del cliente (consentimiento de WhatsApp) y el aviso de envíos recientes.
+
+### Inventario: qué había y dónde queda
+
+| Hoy | Dónde está hoy | Dónde queda |
+| --- | --- | --- |
+| Tarjetas de canal WhatsApp por Iris · Correo · Telegram con su estado | Canales de aviso, arriba | Canales: fila de canales (más «Alertas al equipo») |
+| Botón «Envíos recientes» | Canales de aviso, encabezado | Pestaña Envíos |
+| Selector «Configuración de» (Global / empresa), insignia de origen, «Usar la configuración global», «Rigen las variables de entorno», conflicto 409 con «Recargar», error al guardar | Canales de aviso, tarjeta | Canales y Avisos y textos (a la derecha de las pestañas y arriba del contenido); el 409 y el error, en la isla dinámica |
+| Pestaña «Avisos a clientes»: interruptor por tipo de aviso (8) | Canales de aviso | Avisos y textos: «Se envía» en la cabecera de cada tipo |
+| Pestaña «Alertas al equipo»: alertas por Telegram y correo de contabilidad | Canales de aviso | Canales › Alertas al equipo |
+| Pestaña «Recordatorios» (solo enlaces) | Canales de aviso | Desaparece: es la pestaña Recordatorios |
+| WhatsApp por Iris: interruptor, aviso de Meta, requisito de contrato 0.6.0, «Ver el conector con Iris» | Canales de aviso, panel derecho | Canales › WhatsApp por Iris (el requisito, como «Iris conectado · contrato» y el estado «Iris necesita actualizarse») |
+| Correo (SMTP): Enviar correos, servidor, puerto, cifrado, usuario, contraseña, remitente, nombre visible, prueba | Canales de aviso, panel derecho | Canales › Correo, igual |
+| Telegram: token, nombre del bot, avisos a clientes, chat del equipo, prueba | Canales de aviso, panel derecho | Canales › Telegram, igual |
+| Pie «Si el hecho nació en Iris…» | Canales de aviso | Pie de la pestaña Canales |
+| Guardar | Canales de aviso | Isla dinámica |
+| Pestaña «Plantillas»: tabla por evento y canal, filtros por grupo y canal, «Apagada», editar (ventana), WhatsApp «Se edita en Iris» | Plantillas de avisos | Avisos y textos: cada aviso con sus canales; editar en panel lateral; WhatsApp lleva a Canales › WhatsApp por Iris |
+| Ventana de plantilla: Activa, Asunto, Mensaje, variables para insertar, vista previa, variables desconocidas, catálogo que no cargó | Plantillas de avisos | Panel «Editar» de Avisos y textos, con pestañas por canal |
+| Pestaña «Recordatorios»: 3 recordatorios, editar (días, hora, activo) | Plantillas de avisos | Pestaña Recordatorios (lista; editar en ventana corta) |
+| Pestaña «Envíos»: filtros cliente, evento, canal, estado; tabla; detalle del envío; paginación | Plantillas de avisos | Pestaña Envíos; el detalle pasa a panel lateral |
+| Interruptor de WhatsApp por aviso (el `activa` de la plantilla evento × WhatsApp) | Plantillas de avisos, dentro de cada fila de WhatsApp | Canales › WhatsApp por Iris, columna «WhatsApp» y «Avisar por WhatsApp» en el panel del aviso |
+| Plantillas de Iris con su estado de Meta (A52) | No existía (propuesta del 12 dic) | Canales › WhatsApp por Iris |
+| Entradas «Canales de aviso» y «Plantillas de avisos» en Ajustes, Ctrl K y manual | `configuracionSecciones.ts`, `indiceAyuda.ts` | Una entrada «Avisos» con las palabras de las dos |
+
+### API que falta (marca «◆»)
+
+| Para | Dueño | Qué falta |
+| --- | --- | --- |
+| «Abrir en Iris» en la plantilla | A6 (con Iris) | La respuesta no trae a dónde llevar. Hace falta la dirección de la pantalla de plantillas en Iris (por ejemplo `url_iris` en la respuesta, o la ruta acordada en el contrato) para abrirla con el autologin. Mientras tanto el botón abre Iris en su inicio |
+
+Todo lo demás ya existe: la configuración (`/notificaciones/configuracion`), las plantillas por evento y canal con su `activa` (`/notificaciones/plantillas`), los recordatorios, los envíos y la lectura de las plantillas de Iris. Juntar las pantallas es solo del panel (A4).

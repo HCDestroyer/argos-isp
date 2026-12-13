@@ -162,16 +162,19 @@ test('WhatsApp: la baja de Iris en la ficha, la casilla al editar y el interrupt
     await expect(tarjeta.locator('[data-prueba="whatsapp-contacto"]')).toHaveText('Acepta avisos por WhatsApp')
     await expect(tarjeta.locator('[data-prueba="whatsapp-entrega"]')).toHaveText('En cola hacia Iris')
 
-    await abrir(page, '/configuracion/notificaciones')
-    // Rediseño: cada canal se abre con su tarjeta de arriba; de entrada se ve el correo.
-    await page.locator('[data-prueba="canales-notificaciones"] [data-canal="whatsapp"]').click()
-    const interruptor = page.locator('[data-prueba="seccion-whatsapp"]').getByRole('switch', { name: /Avisos a clientes por WhatsApp/ })
+    // Ajustes › Avisos › Canales › WhatsApp por Iris (PM, 13 dic 2026). Sin Iris conectado el
+    // interruptor no se enciende: el conector de los fixtures pasa a uno con contrato 0.15.0.
+    await page.evaluate(() => localStorage.setItem('argos_fixtures_iris_canje', 'plantillas'))
+    await abrir(page, '/configuracion/notificaciones?canal=whatsapp')
+    await expect(page).toHaveURL(/\/configuracion\/avisos\?tab=canales&canal=whatsapp/)
+    const interruptor = page.locator('[data-prueba="canal-whatsapp-iris"]').getByRole('switch', { name: /Avisos a clientes por WhatsApp/ })
     await expect(interruptor).not.toBeChecked()
     await interruptor.click()
     await sinDesborde(page)
     await capturar(page, 'config-whatsapp')
-    await page.locator('[data-prueba="guardar-notificaciones"]').click()
-    await expect(page.getByText('Configuración guardada', { exact: true })).toBeVisible()
+    // Sin pie fijo: se guarda con la isla dinámica.
+    await page.locator('[data-prueba="isla-guardar"]').click()
+    await expect(page.locator('[data-prueba="isla-dinamica"][data-estado="aviso"]')).toContainText('Guardado')
     await expect(interruptor).toBeChecked()
 })
 

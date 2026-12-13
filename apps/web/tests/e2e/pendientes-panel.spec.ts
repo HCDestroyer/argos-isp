@@ -18,10 +18,12 @@ async function elegir(page: Page, contenedor: Locator, prueba: string, opcion: s
 
 test('plantilla de aviso: insertar una variable y guardar', async ({ page }) => {
     await entrar(page, 'admin@argos.test')
+    // La ruta vieja lleva a Ajustes › Avisos › Avisos y textos (PM, 13 dic 2026).
     await page.goto('/notificaciones')
-    const fila = page.locator('[data-aviso="factura.emitida/correo"]')
+    await expect(page).toHaveURL(/\/configuracion\/avisos\?tab=textos/)
+    const fila = page.locator('[data-aviso="factura.emitida"]')
     await expect(fila).toBeVisible({ timeout: 15_000 })
-    await page.locator('tr').filter({ has: fila }).getByRole('button', { name: /Editar Factura emitida por Correo/ }).click()
+    await fila.getByRole('button', { name: 'Editar Factura emitida' }).click()
     const editor = page.getByRole('dialog', { name: 'Factura emitida' })
     const cuerpo = campo(editor, 'aviso-cuerpo')
     await cuerpo.fill('Hola ')
@@ -29,7 +31,7 @@ test('plantilla de aviso: insertar una variable y guardar', async ({ page }) => 
     await expect(cuerpo).toHaveValue('Hola {{cliente.nombre}}')
     await editor.locator('[data-prueba="aviso-guardar"]').click()
     await expect(editor).toBeHidden()
-    await expect(page.getByText('Plantilla guardada', { exact: true })).toBeVisible()
+    await expect(page.getByText('Aviso guardado', { exact: true })).toBeVisible()
 
     await page.getByRole('tab', { name: 'Recordatorios' }).click()
     await expect(page.locator('[data-recordatorio="1"]')).toContainText('3 días antes del vencimiento')

@@ -78,8 +78,10 @@ describe('Ajustes · página de tarjetas', () => {
         expect(document.querySelector('h1')?.textContent).toContain('Ajustes')
         expect(todos('[data-grupo-ajustes]').map(g => g.dataset.grupoAjustes)).toEqual(SECCIONES_CONFIGURACION.map(s => s.id))
         // PlanEmpresaConfig (PM, 30 nov 2026): las 6 secciones de cada empresa quedan dentro de «Empresas».
-        // Ajustes agrupados (PM, 13 dic 2026): Bancos, Portal del cliente y Respaldos e importación.
-        expect(todos('[data-ajuste]')).toHaveLength(24)
+        // Avisos y Ajustes agrupados (PM, 13 dic 2026): Avisos junta dos; Bancos, Portal del cliente y Respaldos e importación.
+        expect(todos('[data-ajuste]')).toHaveLength(23)
+        expect(document.querySelector('[data-ajuste="notificaciones"]')?.getAttribute('href')).toBe('/configuracion/avisos')
+        expect(document.querySelector('[data-ajuste="notificaciones-plantillas"]')).toBeNull()
         expect(document.querySelector('[data-ajuste="bancos"]')?.getAttribute('href')).toBe('/configuracion/bancos')
         expect(document.querySelector('[data-ajuste="bancos"]')?.textContent).toContain('Todo junto')
         expect(document.querySelector('[data-ajuste="respaldos"]')?.textContent).toContain('Respaldos · Importar · Exportar')
@@ -98,11 +100,11 @@ describe('Ajustes · página de tarjetas', () => {
         expect(document.querySelector('[data-prueba="ajustes-sin-resultados"]')?.textContent).toContain('Nada coincide con «logo»')
     })
 
-    it('buscar «correo»: 4 resultados con su grupo; sin resultados, «Borrar búsqueda»', async () => {
+    it('buscar «correo»: 3 resultados con su grupo; sin resultados, «Borrar búsqueda»', async () => {
         await montar(PaginaAjustes, '/configuracion')
         await escribir('correo')
-        expect(document.querySelector('[data-prueba="resultados-ajustes"]')?.textContent).toContain('4 resultados para «correo»')
-        expect(todos('[data-ajuste]').map(a => a.dataset.ajuste).sort()).toEqual(['empresa', 'empresas', 'notificaciones', 'notificaciones-plantillas'])
+        expect(document.querySelector('[data-prueba="resultados-ajustes"]')?.textContent).toContain('3 resultados para «correo»')
+        expect(todos('[data-ajuste]').map(a => a.dataset.ajuste).sort()).toEqual(['empresa', 'empresas', 'notificaciones'])
         expect(todos('[data-grupo-ajustes]')).toHaveLength(0)
         await escribir('xyz')
         const vacio = document.querySelector<HTMLElement>('[data-prueba="ajustes-sin-resultados"]')
@@ -153,7 +155,7 @@ describe('Ajustes · lista dentro de cada ajuste', () => {
         const lista = document.querySelector('[data-prueba="navegacion-ajustes"]')
         // Una sección de la empresa resalta «Empresas», que la reúne (PlanEmpresaConfig).
         expect(lista?.querySelector('[aria-current="page"]')?.getAttribute('data-ajuste')).toBe('empresa-config')
-        expect(lista?.querySelectorAll('[data-ajuste]')).toHaveLength(24)
+        expect(lista?.querySelectorAll('[data-ajuste]')).toHaveLength(23)
         expect(document.querySelector('[data-prueba="migas"]')?.textContent).toMatch(/Ajustes.*Empresa y fiscal.*Datos de la empresa/)
         expect(document.querySelector('h1')?.textContent?.trim()).toBe('Datos de la empresa')
         expect(document.querySelector('[data-prueba="grupo-ajuste"]')?.textContent?.trim()).toBe('Empresa y fiscal')

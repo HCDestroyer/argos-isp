@@ -56,6 +56,7 @@ import { empresaActivaDe, empresaNoPermitida, problemaTipado, sinSesion, usuario
 import { CANJES_SIN_VINCULAR, TICKET_SIN_VINCULAR, TICKET_VINCULADO } from './horus/datos'
 import { rutasHorus } from './horus/rutas'
 import { rutasIris } from './iris/rutas'
+import { rutasPlantillasIris } from './iris/plantillasWhatsapp'
 import { rutasImplementacionesPlan } from './planes/implementaciones'
 import { rutasPlanes } from './planes/rutas'
 import { rutasNodosPortal } from './nodosPortal/rutas'
@@ -624,6 +625,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasEgresos,
     ...rutasHorus,
     ...rutasIris,
+    ...rutasPlantillasIris,
     ...rutasSmartoltTraer,
     ...rutasOperacionPm,
     ...rutasEquiposTr069,

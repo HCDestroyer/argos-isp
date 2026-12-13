@@ -5,10 +5,10 @@ import { reiniciarFixtures, sesionFixture } from '~~/fixtures'
 import { bd } from '~~/fixtures/bd'
 import { configuracionGlobal } from '~~/fixtures/notificaciones/datos'
 import { meAdmin } from '~~/fixtures/auth/sesiones'
-import PaginaNotificaciones from '~/pages/configuracion/notificaciones.vue'
+import PaginaAvisos from '~/pages/configuracion/avisos.vue'
 import { esperar } from '../ayudas/esperar'
 
-/** Ajustes → Canales de aviso (A6): global y por empresa, secretos `***`, prueba con el error real. */
+/** Ajustes › Avisos › Canales (A6; antes «Canales de aviso»): global y por empresa, secretos `***`, prueba con el error real. */
 describe('notificaciones · cuerpo del PUT', () => {
     it('un secreto sin tocar no viaja; reemplazar manda el texto; borrar manda null; nunca ***', () => {
         const form = formularioNotificaciones(configuracionGlobal)
@@ -54,14 +54,16 @@ describe('notificaciones · pantalla', () => {
         localStorage.clear()
     })
 
-    it('guardar la global reemplaza la contraseña sin mostrarla y pasa a "Guardada"', async () => {
-        const vista = await mountSuspended(PaginaNotificaciones, { route: '/configuracion/notificaciones' })
-        await esperar(() => expect(vista.find('[data-prueba="origen-notificaciones"]').text()).toContain('Del entorno'))
+    it('guardar la global (isla) reemplaza la contraseña sin mostrarla y pasa a "Guardada"', async () => {
+        const vista = await mountSuspended(PaginaAvisos, { route: '/configuracion/avisos?tab=canales&canal=correo' })
+        await esperar(() => expect(vista.text()).toContain('Rigen las variables de entorno'))
         const reemplazar = vista.findAll('button').find(b => b.text() === 'Reemplazar')
         await reemplazar?.trigger('click')
         await vista.get('input[data-prueba="secreto-correo.password"], [data-prueba="secreto-correo.password"] input').setValue('clave-smtp-nueva')
-        await vista.get('[data-prueba="guardar-notificaciones"]').trigger('click')
-        await esperar(() => expect(vista.get('[data-prueba="origen-notificaciones"]').text()).toContain('Guardada'))
+        // Sin pie fijo: se guarda con la isla dinámica («N cambios sin guardar · Guardar»).
+        await useIsla().estado.cambios?.guardar()
+        await esperar(() => expect(bd.notificaciones.global.origen).toBe('guardada'))
+        await esperar(() => expect(vista.text()).not.toContain('Rigen las variables de entorno'))
         expect(bd.notificaciones.global.version).toBe(1)
         expect(bd.notificaciones.global.correo.password).toBe('***')
         expect(vista.html()).not.toContain('clave-smtp-nueva')
@@ -71,23 +73,23 @@ describe('notificaciones · pantalla', () => {
 
     it('"Enviar prueba" muestra el error real del servidor, y sin destino el 422', async () => {
         bd.notificaciones.global = { ...structuredClone(configuracionGlobal), correo: { ...configuracionGlobal.correo, host: 'smtp.falla.test' } }
-        const vista = await mountSuspended(PaginaNotificaciones, { route: '/configuracion/notificaciones' })
+        const vista = await mountSuspended(PaginaAvisos, { route: '/configuracion/avisos?tab=canales&canal=correo' })
         await esperar(() => expect(vista.find('[data-prueba="probar-correo"]').exists()).toBe(true))
         await vista.get('[data-prueba="probar-correo"]').trigger('click')
         await esperar(() => expect(vista.text()).toContain('Escribe el correo de destino'))
-        await vista.get('input[aria-label="Correo de destino de la prueba"]').setValue('cobros@argosnet.gt')
+        await vista.get('input[placeholder="correo@destino.gt"]').setValue('cobros@argosnet.gt')
         await vista.get('[data-prueba="probar-correo"]').trigger('click')
         await esperar(() => expect(vista.find('[data-prueba="error-prueba"]').exists()).toBe(true))
         expect(vista.get('[data-prueba="error-prueba"]').text()).toContain('getaddrinfo ENOTFOUND smtp.falla.test')
     })
 
     it('una empresa que hereda la global: su formulario queda bloqueado hasta apagar "Usar la configuración global"', async () => {
-        const vista = await mountSuspended(PaginaNotificaciones, { route: '/configuracion/notificaciones?empresa=2' })
+        const vista = await mountSuspended(PaginaAvisos, { route: '/configuracion/avisos?tab=canales&canal=correo&empresa=2' })
         await esperar(() => expect(vista.find('[data-prueba="origen-notificaciones"]').text()).toContain('Hereda la global'))
         expect(vista.get('input[placeholder="smtp.dominio.gt"]').attributes('disabled')).toBeDefined()
         await vista.get('button[role="switch"][data-prueba="hereda"], [data-prueba="hereda"] button[role="switch"]').trigger('click')
         await esperar(() => expect(vista.get('input[placeholder="smtp.dominio.gt"]').attributes('disabled')).toBeUndefined())
-        await vista.get('[data-prueba="guardar-notificaciones"]').trigger('click')
+        await useIsla().estado.cambios?.guardar()
         await esperar(() => expect(bd.notificaciones.empresas[2]?.hereda).toBe(false))
     })
 })

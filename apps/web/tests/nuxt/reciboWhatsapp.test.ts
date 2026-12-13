@@ -34,13 +34,13 @@ describe('recibo · comprobante por WhatsApp', () => {
         wrapper.unmount()
     })
 
-    it('canal apagado y quien configura: texto discreto hacia Ajustes → Canales de aviso', async () => {
+    it('canal apagado y quien configura: texto discreto hacia Ajustes → Avisos (WhatsApp por Iris)', async () => {
         sesionFixture('fixture-admin')
         useUsuarioActual().value = meAdmin
         const wrapper = await mountSuspended(ReciboWhatsapp, { props: { pagoId: pagoId() } })
         await esperar(() => expect(wrapper.text()).toContain('Envío por WhatsApp: actívalo en'))
-        expect(wrapper.text()).toContain('Ajustes → Canales de aviso')
-        expect(wrapper.find('a[href="/configuracion/notificaciones"]').exists()).toBe(true)
+        expect(wrapper.text()).toContain('Ajustes → Avisos')
+        expect(wrapper.find('a[href="/configuracion/avisos?tab=canales&canal=whatsapp"]').exists()).toBe(true)
         expect(wrapper.find('button').exists()).toBe(false)
         wrapper.unmount()
     })

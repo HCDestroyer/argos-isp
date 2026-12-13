@@ -4,7 +4,7 @@ import { reiniciarFixtures, sesionFixture } from '~~/fixtures'
 import { meAdmin } from '~~/fixtures/auth/sesiones'
 import { bd } from '~~/fixtures/bd'
 import { UApp } from '#components'
-import PaginaAvisos from '~/pages/notificaciones/index.vue'
+import PaginaAvisos from '~/pages/configuracion/avisos.vue'
 import PaginaPlan from '~/pages/planes/[id]/index.vue'
 import PaginaRouter from '~/pages/routers/[id].vue'
 import PaginaServicio from '~/pages/servicios/[id]/index.vue'
@@ -55,11 +55,16 @@ describe('avisos: plantillas, recordatorios y envíos', () => {
     })
 
     it('la pantalla muestra plantillas, recordatorios y envíos con su estado', async () => {
-        const pagina = await mountSuspended(conApp(PaginaAvisos), { route: '/notificaciones' })
-        await esperar(() => expect(pagina.find('[data-aviso="factura.emitida/correo"]').exists()).toBe(true))
-        expect(pagina.find('[data-aviso="alerta.aaa.caido/telegram"]').exists()).toBe(false)
+        // Ajustes › Avisos (PM, 13 dic 2026): una fila por aviso con su estado en cada canal.
+        const pagina = await mountSuspended(conApp(PaginaAvisos), { route: '/configuracion/avisos?tab=textos' })
+        await esperar(() => expect(pagina.find('[data-aviso="factura.emitida"]').exists()).toBe(true))
+        expect(pagina.find('[data-aviso="factura.emitida"] [data-canal="correo"]').text()).toBe('Activa')
+        expect(pagina.find('[data-aviso="alerta.aaa.caido"]').exists()).toBe(false)
         pagina.unmount()
-        const envios = await mountSuspended(conApp(PaginaAvisos), { route: '/notificaciones?tab=envios' })
+        const recordatorios = await mountSuspended(conApp(PaginaAvisos), { route: '/configuracion/avisos?tab=recordatorios' })
+        await esperar(() => expect(recordatorios.findAll('[data-recordatorio]')).toHaveLength(3))
+        recordatorios.unmount()
+        const envios = await mountSuspended(conApp(PaginaAvisos), { route: '/configuracion/avisos?tab=envios' })
         await esperar(() => expect(envios.find('[data-envio="3"]').exists()).toBe(true))
         expect(envios.find('[data-prueba="tabla-envios"]').text()).toContain('Fallido')
     })
