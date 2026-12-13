@@ -132,7 +132,7 @@ Cada pantalla aparece **una vez**. Las rutas no cambian.
 | **Facturación y cobro** | Plantillas de facturación (`plantillas.ver`) · Plantillas de documentos (`documentos.ver`) · Conceptos y adicionales (`plantillas.ver` o `documentos.ver`) · Reglas de cobro y libro (`ajustes_cobro.ver`) · Cuentas bancarias (`cuentas_bancarias.ver`) · Bancos de origen (`cuentas_bancarias.ver`) · Proveedores de cobro (`bancos.ver`) |
 | **Clientes y portal** | Campos personalizados (`campos_personalizados.editar`) · Contraseña del portal (`empresa.ver`) · Nodos del portal (`nodos_portal.administrar`) |
 | **Red y equipos** | Corte, caídas y retiro (`portal_corte.ver`) · Inventario (`inventario.configurar`) |
-| **Comunicación e integraciones** | Canales de aviso (`notificaciones.ver`) · Plantillas de avisos (`notificaciones.ver`) · Integraciones (`horus.ver`, `iris.ver` o `equipos.ver`) · Importar desde Mikrowisp (rol `admin`) |
+| **Comunicación e integraciones** | Canales de aviso (`notificaciones.ver`) · Plantillas de avisos (`notificaciones.ver`) (13 dic: juntas en «Avisos», ver `decisiones-pm.md`) · Integraciones (`horus.ver`, `iris.ver` o `equipos.ver`) · Importar desde Mikrowisp (rol `admin`) |
 | **Usuarios y seguridad** | Usuarios (`usuarios.ver`) · Roles y permisos (`roles.ver`) · Tokens de API (`tokens.ver`) |
 | **Apariencia y reportes** | Apariencia (`apariencia.ver`) · Ajustes de reportes (`reportes.ver`) |
 | **Sistema** | Salud del sistema (`sistema.ver_salud`) · Registro de fallos (`sistema.ver_registro`) · Almacenamiento (`sistema.ver_almacenamiento`) · Tareas programadas (`sistema.ver_crons`) |
