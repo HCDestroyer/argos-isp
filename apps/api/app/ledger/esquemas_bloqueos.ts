@@ -118,12 +118,24 @@ export const ChecksCierre = definirEsquema(
                 ...booleano,
                 description: 'true si todos están en ok o supervisados (el cierre no se bloquea)',
             },
+            avisos: {
+                ...lista(
+                    objeto({
+                        clave: texto,
+                        titulo: texto,
+                        cantidad: entero,
+                        detalle: { type: 'object', additionalProperties: true },
+                    }),
+                ),
+                description:
+                    'Avisos del cierre calculados al leer (no bloquean ni se guardan). B10: constancias_pendientes = constancias de retención por recibir de pagos hasta el fin del periodo (no entran a la declaración hasta tenerlas)',
+            },
             historial: {
                 ...lista(CheckCierre),
                 description: 'Con historial=true: todas las filas, la más reciente primero',
             },
         },
-        ['historial'],
+        ['historial', 'avisos'],
     ),
 )
 

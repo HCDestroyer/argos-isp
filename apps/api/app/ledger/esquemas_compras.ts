@@ -170,6 +170,32 @@ export const Constancia = definirEsquema(
     }),
 )
 
+export const ConstanciaPorRecibir = definirEsquema(
+    'ConstanciaPorRecibir',
+    objeto({
+        id,
+        empresa_id: id,
+        pago_id: id,
+        cliente_id: id,
+        cliente_nombre: nulable(texto),
+        factura_id: nulable(id),
+        impuesto: enumerado(['iva', 'isr']),
+        impuesto_codigo: texto,
+        monto: Dinero,
+        fecha_pago: fecha,
+        dias: { ...entero, description: 'Días desde el pago' },
+        estado: {
+            ...enumerado(['por_recibir', 'recibida', 'anulada']),
+            description: 'anulada: el pago se anuló sin que llegara la constancia',
+        },
+        constancia_id: nulable(id),
+        numero: nulable(texto),
+        recibida_en: nulable(fecha),
+        registrado_por: nulable(id),
+        created_at: instante,
+    }),
+)
+
 export const PagoProveedor = definirEsquema(
     'PagoProveedor',
     objeto({
@@ -199,6 +225,53 @@ export const PagoProveedor = definirEsquema(
         registrado_por: nulable(id),
         created_at: instante,
         aplicaciones: lista(objeto({ compra_id: id, documento: texto, monto: Dinero })),
+    }),
+)
+
+export const AnticipoProveedor = definirEsquema(
+    'AnticipoProveedor',
+    objeto({
+        id,
+        empresa_id: id,
+        proveedor_id: id,
+        proveedor_nombre: texto,
+        fecha,
+        metodo: enumerado(['caja', 'banco', 'cuenta_bancaria']),
+        caja_id: nulable(id),
+        turno_id: {
+            ...nulable(id),
+            description: 'Turno de caja del que salió el efectivo (baja su esperado)',
+        },
+        banco_id: nulable(id),
+        cuenta_bancaria_id: nulable(id),
+        cuenta_id: id,
+        cuenta_codigo: texto,
+        monto: Dinero,
+        saldo: { ...Dinero, description: 'Monto − aplicaciones vigentes (0 si está anulado)' },
+        aplicado: { ...Dinero, description: 'Σ de las aplicaciones vigentes' },
+        referencia: nulable(texto),
+        descripcion: nulable(texto),
+        asiento_id: nulable(id),
+        estado: enumerado(['vigente', 'anulado']),
+        anulado_en: nulable(instante),
+        motivo_anulacion: nulable(texto),
+        asiento_reverso_id: nulable(id),
+        registrado_por: nulable(id),
+        created_at: instante,
+        aplicaciones: lista(
+            objeto({
+                id,
+                compra_id: id,
+                documento: texto,
+                fecha,
+                monto: Dinero,
+                estado: enumerado(['vigente', 'anulada']),
+                anulado_en: nulable(instante),
+                motivo_anulacion: nulable(texto),
+                asiento_id: nulable(id),
+                asiento_reverso_id: nulable(id),
+            }),
+        ),
     }),
 )
 

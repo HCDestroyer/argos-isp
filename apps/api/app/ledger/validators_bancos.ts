@@ -411,6 +411,15 @@ export const registrarDesdeExtractoValidator = vine.compile(
     }),
 )
 
+/** B10: aceptar la «pareja con retención» de una línea del extracto. */
+export const conciliarConRetencionValidator = vine.compile(
+    vine.object({
+        factura_id: idEntidad().meta({
+            description: 'Factura de la sugerencia con_retencion (GET /bancos/extractos/:id/sugerencias)',
+        }),
+    }),
+)
+
 export const movimientosSinConciliarValidator = vine.compile(
     vine.object({
         empresas: empresasConsulta(),

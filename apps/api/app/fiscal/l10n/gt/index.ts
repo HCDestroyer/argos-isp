@@ -5,6 +5,7 @@ import {
     CUENTAS_PAQUETE_GT_2026_4,
     CUENTAS_PAQUETE_GT_2026_6,
     CUENTAS_PAQUETE_GT_2026_7,
+    CUENTAS_PAQUETE_GT_2026_8,
 } from '#fiscal/l10n/gt/cuentas'
 import {
     PARAMETROS_GT,
@@ -228,4 +229,16 @@ export const PAQUETE_GT_2026_7: PaqueteLocalizacion = {
     version: '2026.7.0',
     publicada_en: '2026-11-26',
     cuentas: CUENTAS_PAQUETE_GT_2026_7,
+}
+
+/**
+ * `gt-2026.8` (B8 del plan de contabilidad, anticipo a proveedor): igual que 2026.7 más `1.1.16
+ * Anticipos a proveedores`. Instalarla sobre 2026.7 solo agrega esa cuenta.
+ */
+export const PAQUETE_GT_2026_8: PaqueteLocalizacion = {
+    ...PAQUETE_GT_2026_7,
+    codigo: 'gt-2026.8',
+    version: '2026.8.0',
+    publicada_en: '2026-12-13',
+    cuentas: CUENTAS_PAQUETE_GT_2026_8,
 }

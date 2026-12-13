@@ -229,6 +229,8 @@ Reglas que salen de los errores reales de los días 1 y 2. Son tan obligatorias 
 | `banco.diferencias_config_cambiada` | ledger (conciliación) | empresa_id, motivo_id (null = cambió el tope), campos[] (solo nombres) |
 | `cartera.castigada` | ledger | castigo_id, empresa_id, cliente_id, facturas[], monto |
 | `compra.registrada` / `compra.anulada` | ledger | compra_id, empresa_id, proveedor_id, total, iva, periodo_iva |
+| `anticipo_proveedor.registrado` / `anticipo_proveedor.aplicado` / `anticipo_proveedor.anulado` / `anticipo_proveedor.aplicacion_anulada` | ledger (compras) | anticipo_id, empresa_id, proveedor_id, monto; registrado: metodo (`caja` \| `banco` \| `cuenta_bancaria`), cuenta_id; aplicado: aplicaciones[] (aplicacion_id, compra_id, monto), saldo; anulado: motivo; aplicacion_anulada: aplicacion_id, compra_id, motivo |
+| `constancia.por_recibir` / `constancia.recibida` | billing / ledger (retenciones, B10) | por_recibir_id, empresa_id, cliente_id, pago_id, impuesto (`iva` \| `isr`), monto; por_recibir: factura_id (o null), impuesto_codigo; recibida: constancia_id, asiento_id |
 | `activo.dado_de_baja` | ledger | activo_id, empresa_id, motivo, valor_libros |
 | `lealtad.programa_cambiado` | lealtad | programa_id, empresa_id, campos[] |
 | `lealtad.puntos_acumulados` | lealtad | movimiento_id, empresa_id, cliente_id, servicio_id, regla_id, puntos, vence_en |

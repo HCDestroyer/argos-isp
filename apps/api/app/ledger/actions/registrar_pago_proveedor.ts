@@ -20,7 +20,8 @@ import RegistrarAsiento from '#ledger/actions/registrar_asiento'
  *   `cuenta_de_otra_empresa`).
  * - Se aplica primero a las `compras` pedidas (en ese orden) y luego a la más antigua por
  *   vencimiento. No se paga de más: el monto no puede pasar del saldo pendiente (422
- *   `pago_excede_saldo`); un anticipo a proveedor no existe todavía (confirmar con contador).
+ *   `pago_excede_saldo`); lo que se paga antes de la factura es un anticipo (B8,
+ *   `compras.registrar_anticipo`), que luego se aplica a sus compras.
  * - Asiento `pago_proveedor`: `2.1.03 Proveedores (auxiliar) / Caja | Banco`. Solo inserción.
  */
 
@@ -116,7 +117,7 @@ export default class RegistrarPagoProveedor extends DomainAction<EntradaPagoProv
                 422,
                 'pago_excede_saldo',
                 'Pago mayor que lo pendiente',
-                `${proveedor.nombre} tiene Q${aTexto(total)} pendientes; no se le pagan Q${aTexto(monto)}`,
+                `${proveedor.nombre} tiene Q${aTexto(total)} pendientes; no se le pagan Q${aTexto(monto)} (para pagar antes de su factura, registra un anticipo)`,
                 [{ field: 'monto', message: `Pendiente: Q${aTexto(total)}`, rule: 'pago_excede_saldo' }],
             )
         }

@@ -29,6 +29,11 @@ export const CUENTAS_GT = {
      */
     EFECTIVO_EN_CUSTODIA: '1.1.15',
     /**
+     * gt-2026.8 (B8 del plan de contabilidad): lo pagado a un proveedor antes de su factura, con
+     * auxiliar por proveedor; se aplica a sus compras al crédito. Código por confirmar con el contador.
+     */
+    ANTICIPOS_PROVEEDORES: '1.1.16',
+    /**
      * gt-2026.7 (B11, caja sin factura; decisión del PM del 25 nov 2026): cuentas **internas**
      * (`interna = true`): fuera de los libros fiscales y de las declaraciones; las ve quien tiene
      * `contabilidad.ver_cuentas_internas`. Códigos por confirmar con el contador.
@@ -329,3 +334,20 @@ export const CUENTAS_PAQUETE_GT_2026_7: readonly DefinicionCuentaPaquete[] = [
 
 /** Códigos de las cuentas internas de Guatemala (las que marca `interna`). */
 export const CODIGOS_INTERNOS_GT: readonly string[] = CUENTAS_INTERNAS_GT.map((c) => c.codigo)
+
+/**
+ * gt-2026.8 (B8 del plan de contabilidad, decisión 8 del PM): `1.1.16 Anticipos a proveedores`, con
+ * auxiliar por proveedor (`ledger.anticipos_proveedores`). Instalarla sobre 2026.7 solo agrega esa
+ * cuenta.
+ */
+export const CUENTAS_ANTICIPOS_PROVEEDORES_GT: readonly DefinicionCuentaPaquete[] = [
+    hoja(C.ANTICIPOS_PROVEEDORES, 'Anticipos a proveedores', 'activo', '1.1', { auxiliar_proveedor: true }),
+].map((cuenta) => {
+    const flujo = categoriaFlujoGt(cuenta.codigo)
+    return flujo ? { ...cuenta, categoria_flujo: flujo } : cuenta
+})
+
+export const CUENTAS_PAQUETE_GT_2026_8: readonly DefinicionCuentaPaquete[] = [
+    ...CUENTAS_PAQUETE_GT_2026_7,
+    ...CUENTAS_ANTICIPOS_PROVEEDORES_GT,
+]

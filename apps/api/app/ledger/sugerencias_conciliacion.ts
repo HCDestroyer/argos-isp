@@ -4,6 +4,9 @@ import { NoEncontrado } from '#shared/errores'
 import { aTexto, dec, type Dec } from '#ledger/dinero'
 import { hoyGuatemala } from '#ledger/fechas'
 import { listarReglas, reglaCoincide, sinParAnulado } from '#ledger/conciliacion'
+import { valorParametro } from '#fiscal/parametros'
+import { ESTADOS_PENDIENTES } from '#billing/facturas'
+import { retencionesDeFacturas, type PerfilFiscalFactura } from '#billing/perfil_fiscal'
 import {
     evaluarMotivo,
     leerTopes,
@@ -27,6 +30,12 @@ import {
  *   (ordenados por cercanía de fecha).
  * - `con_diferencia`: monto distinto pero cercano (misma referencia hasta 20 %, o fecha a 10 días o
  *   menos y hasta 5 %); trae los motivos con su cuenta y si aplican (y por qué no).
+ * - `con_retencion` (B10, §5.8): sin pareja en el libro, pero un abono igual a lo que debe llegar de
+ *   una factura pendiente de un cliente que retiene (`total − retención de IVA − retención de ISR`,
+ *   perfil fiscal B4). Trae la cuenta (`retencion`) y se acepta con
+ *   `POST /bancos/extractos/lineas/:id/conciliar-con-retencion`: registra el pago con su retención
+ *   (constancia «por recibir») y concilia. No usa el tope ni la cuenta de diferencias. Con empresa
+ *   pequeño contribuyente no aparece.
  * - `regla`: sin pareja, pero una regla de contrapartida la reconoce (se registra y concilia).
  * - `sin_pareja`, o `por_identificar` si alguien la marcó con una nota.
  * - `esperando_aprobacion`: tiene una diferencia pedida para aprobación.
@@ -36,6 +45,7 @@ export const NIVELES_SUGERENCIA = [
     'segura',
     'para_decidir',
     'con_diferencia',
+    'con_retencion',
     'regla',
     'sin_pareja',
     'por_identificar',
@@ -69,6 +79,22 @@ export interface MotivoSugerido {
     siempre_aprobacion: boolean
 }
 
+/** B10: factura cuyo cobro con retención coincide con la línea. */
+export interface ParejaConRetencion {
+    factura_id: number
+    cliente_id: number
+    cliente_nombre: string | null
+    vence_en: string
+    /** saldo pendiente de la factura (lo que el pago deja en cero) */
+    pendiente: string
+    retencion_iva: string
+    retencion_isr: string
+    /** pendiente − retenciones: lo que debe llegar al banco (= monto de la línea) */
+    a_recibir: string
+    /** códigos de las retenciones esperadas (`RET_IVA_ESP`, `RET_ISR_OPC`) con su monto */
+    retenciones: Array<{ impuesto: 'iva' | 'isr'; codigo: string; monto: string }>
+}
+
 export interface SugerenciaLinea {
     linea_id: number
     fecha: string
@@ -81,6 +107,8 @@ export interface SugerenciaLinea {
     motivos: MotivoSugerido[]
     por_identificar: PorIdentificar | null
     diferencia_pendiente_id: number | null
+    /** B10: facturas que cuadran con retención (con nivel `con_retencion`; la primera es la sugerida) */
+    con_retencion: ParejaConRetencion[]
 }
 
 export interface SugerenciasExtracto {
@@ -91,6 +119,102 @@ export interface SugerenciasExtracto {
     resumen: Record<NivelSugerencia, number> & { conciliadas: number; en_extracto: number }
     /** tope de quien pregunta: por línea, por día, lo usado hoy y lo que le queda */
     tope: { tope_linea: string; tope_dia: string; usado_hoy: string; disponible_hoy: string }
+}
+
+interface FacturaRetenible {
+    id: number
+    empresa_id: number
+    cliente_id: number
+    cliente_nombre: string | null
+    emitida_en: Date | string
+    vence_en: string
+    total: string
+    iva: string
+    pagado: string
+    perfil_fiscal: PerfilFiscalFactura | null
+}
+
+/**
+ * B10: facturas pendientes de la empresa de clientes que retienen (perfil fiscal o instantánea con
+ * retenciones), con lo que debe llegar al banco. Vacío con empresa pequeño contribuyente (sin
+ * retención de IVA, plan §5.8) o sin localización.
+ */
+export async function parejasConRetencion(
+    cliente: QueryClientContract,
+    empresaId: number,
+): Promise<ParejaConRetencion[]> {
+    const regimen = await valorParametro<string>(empresaId, 'regimen', hoyGuatemala(), cliente).catch(
+        () => null,
+    )
+    if (regimen === null || regimen === 'pequeno_contribuyente') return []
+    const facturas = (await cliente
+        .from('billing.facturas as f')
+        .leftJoin('billing.perfiles_fiscales_cliente as pf', 'pf.cliente_id', 'f.cliente_id')
+        .leftJoin('core.clientes as cl', 'cl.id', 'f.cliente_id')
+        .where('f.empresa_id', empresaId)
+        .whereIn('f.estado', [...ESTADOS_PENDIENTES])
+        .whereRaw('f.total > f.pagado')
+        .where((q) =>
+            q
+                .whereRaw(`coalesce((f.perfil_fiscal->>'total_retenciones')::numeric, 0) > 0`)
+                .orWhere((r) =>
+                    r
+                        .whereNull('f.perfil_fiscal')
+                        .where((x) =>
+                            x
+                                .where('pf.tipo_impuesto', 'agente_retenedor_iva')
+                                .orWhere('pf.retiene_isr', true),
+                        ),
+                ),
+        )
+        .orderBy('f.vence_en')
+        .orderBy('f.id')
+        .select(
+            'f.id',
+            'f.empresa_id',
+            'f.cliente_id',
+            'cl.nombre as cliente_nombre',
+            'f.emitida_en',
+            cliente.raw(`to_char(f.vence_en, 'YYYY-MM-DD') as vence_en`),
+            'f.total',
+            'f.iva',
+            'f.pagado',
+            'f.perfil_fiscal',
+        )) as FacturaRetenible[]
+    if (facturas.length === 0) return []
+    const retenciones = await retencionesDeFacturas(facturas, cliente)
+    const salida: ParejaConRetencion[] = []
+    for (const f of facturas) {
+        const r = retenciones.find((x) => x.factura_id === Number(f.id))!
+        if (!dec(r.total_retenciones).gt(0) || !dec(r.a_recibir).gt(0)) continue
+        const codigos = (f.perfil_fiscal?.retenciones ?? []).map((x) => ({
+            impuesto: x.impuesto,
+            codigo: x.codigo,
+            monto: aTexto(x.monto),
+        }))
+        salida.push({
+            factura_id: Number(f.id),
+            cliente_id: Number(f.cliente_id),
+            cliente_nombre: f.cliente_nombre,
+            vence_en: f.vence_en,
+            pendiente: r.pendiente,
+            retencion_iva: r.retencion_iva,
+            retencion_isr: r.retencion_isr,
+            a_recibir: r.a_recibir,
+            retenciones:
+                codigos.length > 0
+                    ? codigos
+                    : [
+                          ...(dec(r.retencion_iva).gt(0)
+                              ? [{ impuesto: 'iva' as const, codigo: 'RET_IVA_ESP', monto: r.retencion_iva }]
+                              : []),
+                          ...(dec(r.retencion_isr).gt(0)
+                              ? [{ impuesto: 'isr' as const, codigo: 'RET_ISR_OPC', monto: r.retencion_isr }]
+                              : []),
+                      ],
+        })
+    }
+    return salida
 }
 
 const normal = (texto: string | null | undefined) => (texto ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
@@ -237,6 +361,7 @@ export async function sugerenciasDeExtracto(
     const reglas = todasLasReglas.filter((r) => r.activa && r.accion === 'contrapartida')
     const todosLosMotivos = await motivosEfectivos(empresaId, cliente)
     const motivos = todosLosMotivos.filter((m) => m.clase === 'diferencia')
+    const conRetencion = await parejasConRetencion(cliente, empresaId)
     const notas = await porIdentificarDe(
         lineas.map((l) => Number(l.id)),
         cliente,
@@ -260,6 +385,11 @@ export async function sugerenciasDeExtracto(
         let elegidos: Candidato[] = []
         let reglaId: number | null = null
         let sugeridos: MotivoSugerido[] = []
+        // B10: un abono sin pareja igual a lo que debe llegar de una factura con retención
+        const retenidas =
+            monto.gt(0) && iguales.length === 0
+                ? conRetencion.filter((r) => dec(r.a_recibir).equals(monto))
+                : []
         if (confirmados.length === 1) {
             nivel = 'segura'
             elegidos = confirmados
@@ -268,6 +398,8 @@ export async function sugerenciasDeExtracto(
         } else if (iguales.length > 0) {
             nivel = 'para_decidir'
             elegidos = [...iguales].sort(porCercania).slice(0, 5)
+        } else if (retenidas.length > 0) {
+            nivel = 'con_retencion'
         } else {
             const cercanos = candidatos
                 .filter((c) => {
@@ -335,6 +467,7 @@ export async function sugerenciasDeExtracto(
             motivos: sugeridos,
             por_identificar: nota,
             diferencia_pendiente_id: l.abierta_id === null ? null : Number(l.abierta_id),
+            con_retencion: nivel === 'con_retencion' ? retenidas.slice(0, 5) : [],
         })
     }
     // una misma pareja reclamada como segura por dos líneas: las dos pasan a «para decidir»

@@ -1028,6 +1028,18 @@ export const Pago = definirEsquema(
                 ),
                 description: 'Constancias de retención recibidas con el pago (1.1.05 IVA, 1.1.06 ISR)',
             },
+            por_recibir: {
+                ...lista(
+                    objeto({
+                        id,
+                        impuesto: enumerado(['iva', 'isr']),
+                        impuesto_codigo: texto,
+                        monto: Dinero,
+                    }),
+                ),
+                description:
+                    'B10: retenciones del pago cuya constancia aún no llega (no entran a la declaración); al llegar pasan a constancias',
+            },
             referencia: nulable(texto),
             caja_id: nulable(id),
             pasarela: nulable(texto),
@@ -1081,6 +1093,7 @@ export const Pago = definirEsquema(
         [
             'retenido',
             'constancias',
+            'por_recibir',
             'proveedor_cobro_id',
             'proveedor_cobro_nombre',
             'liquidacion_id',

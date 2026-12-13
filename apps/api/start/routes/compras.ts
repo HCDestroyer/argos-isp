@@ -16,8 +16,10 @@ import { resolverEmpresaActiva } from '#core/empresas'
 import { DESCRIPCION_EXPORTACION as DESCRIPCION_ARCHIVOS, responderReporte } from '#billing/reportes/http'
 import * as v from '#ledger/validators_compras'
 import {
+    AnticipoProveedor,
     Compra,
     Constancia,
+    ConstanciaPorRecibir,
     CuadreCompras,
     EstadoCuentaProveedor,
     PagoProveedor,
@@ -35,7 +37,18 @@ import {
 import { existeCaja } from '#ledger/cajas'
 import RegistrarPagoProveedor from '#ledger/actions/registrar_pago_proveedor'
 import AnularPagoProveedor from '#ledger/actions/anular_pago_proveedor'
-import { listarConstancias } from '#ledger/constancias'
+import RegistrarAnticipoProveedor from '#ledger/actions/registrar_anticipo_proveedor'
+import AplicarAnticipoProveedor from '#ledger/actions/aplicar_anticipo_proveedor'
+import AnularAnticipoProveedor from '#ledger/actions/anular_anticipo_proveedor'
+import AnularAplicacionAnticipo from '#ledger/actions/anular_aplicacion_anticipo'
+import {
+    empresaDeAnticipo,
+    empresaDeAplicacionAnticipo,
+    listarAnticiposProveedores,
+    verAnticipoProveedor,
+} from '#ledger/anticipos_proveedores'
+import { empresaDePorRecibir, listarConstancias, listarPorRecibir } from '#ledger/constancias'
+import MarcarConstanciaRecibida from '#ledger/actions/marcar_constancia_recibida'
 import RegistrarConstanciaEmitida from '#ledger/actions/registrar_constancia_emitida'
 import { empresaDeProveedor, listarProveedores, verProveedor } from '#ledger/proveedores'
 import { empresaDeCompra, listarCompras, verCompra } from '#ledger/compras'
@@ -230,6 +243,44 @@ const constancias: Ruta[] = [
         handler: (ctx, { query }) => listarConstancias(query, empresasDeLaLista(ctx.empresa, query.empresas)),
     }),
     definirRuta({
+        metodo: 'get',
+        ruta: '/constancias/por-recibir',
+        operacion: 'constanciasPorRecibirListar',
+        resumen: 'Constancias por recibir: retenciones de clientes cubiertas en un pago sin su constancia',
+        etiqueta: 'compras',
+        permiso: 'compras.ver',
+        query: v.listarPorRecibirValidator,
+        descripcion:
+            'B10 (N6): la factura quedó pagada completa; la retención está en 1.1.05 o 1.1.06 sin etiqueta y no entra a la declaración hasta marcarla recibida. Por defecto solo las pendientes de pagos vigentes.',
+        respuesta: {
+            status: 200,
+            descripcion: 'Página de constancias por recibir',
+            esquema: pagina(ConstanciaPorRecibir),
+        },
+        handler: (ctx, { query }) => listarPorRecibir(query, empresasDeLaLista(ctx.empresa, query.empresas)),
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/constancias/por-recibir/:id/recibir',
+        operacion: 'constanciasMarcarRecibida',
+        resumen: 'Marcar recibida una constancia de retención que quedó por recibir',
+        etiqueta: 'compras',
+        permiso: 'constancias.marcar_recibida',
+        cuerpo: v.marcarConstanciaRecibidaValidator,
+        idempotente: true,
+        descripcion:
+            'Guarda la constancia (número y fecha; monto = el retenido en el pago) y registra el asiento constancia_recibida de hoy, que pasa la etiqueta +RET_IVA_REC / +RET_ISR_REC al mes de recepción (desde ahí cuenta en la declaración). 409 constancia_ya_recibida, pago_anulado, constancia_duplicada. Emite constancia.recibida.',
+        respuesta: { status: 200, descripcion: 'Constancia recibida', esquema: ConstanciaPorRecibir },
+        handler: async (ctx, { cuerpo, params }) => {
+            const id = Number(params.id)
+            exigirAcceso(ctx, await empresaDePorRecibir(id))
+            return new MarcarConstanciaRecibida().execute(
+                { por_recibir_id: id, numero: cuerpo.numero, fecha: cuerpo.fecha },
+                ctx.contextoAccion(),
+            )
+        },
+    }),
+    definirRuta({
         metodo: 'post',
         ruta: '/compras/:id/constancias',
         operacion: 'comprasRegistrarConstancia',
@@ -389,4 +440,123 @@ const libros: Ruta[] = [
     }),
 ]
 
-export default [...proveedores, ...compras, ...constancias, ...pagosProveedores, ...libros]
+const anticiposProveedores: Ruta[] = [
+    definirRuta({
+        metodo: 'get',
+        ruta: '/anticipos-proveedores',
+        operacion: 'anticiposProveedoresListar',
+        resumen: 'Anticipos a proveedores con su saldo y sus aplicaciones a compras',
+        etiqueta: 'compras',
+        permiso: 'compras.ver',
+        query: v.listarAnticiposProveedoresValidator,
+        respuesta: { status: 200, descripcion: 'Página de anticipos', esquema: pagina(AnticipoProveedor) },
+        handler: (ctx, { query }) =>
+            listarAnticiposProveedores(query, empresasDeLaLista(ctx.empresa, query.empresas)),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/anticipos-proveedores/:id',
+        operacion: 'anticiposProveedoresVer',
+        resumen: 'Ver anticipo a proveedor',
+        etiqueta: 'compras',
+        permiso: 'compras.ver',
+        respuesta: { status: 200, descripcion: 'Anticipo', esquema: AnticipoProveedor },
+        handler: async (ctx, { params }) => {
+            const id = Number(params.id)
+            exigirAcceso(ctx, await empresaDeAnticipo(id))
+            return verAnticipoProveedor(id)
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/anticipos-proveedores',
+        operacion: 'anticiposProveedoresRegistrar',
+        resumen: 'Pagar por adelantado a un proveedor (Anticipos a proveedores / Caja | Banco)',
+        etiqueta: 'compras',
+        permiso: 'compras.registrar_anticipo',
+        cuerpo: v.registrarAnticipoProveedorValidator,
+        idempotente: true,
+        descripcion:
+            'Asiento 1.1.16 Anticipos a proveedores (con el proveedor) / Caja | Banco. En efectivo sale del turno abierto de la caja (baja su esperado); la caja chica no paga proveedores. La cuenta es de la empresa del proveedor (422 cuenta_de_otra_empresa). Emite anticipo_proveedor.registrado.',
+        respuesta: { status: 201, descripcion: 'Anticipo registrado', esquema: AnticipoProveedor },
+        handler: async (ctx, { cuerpo }) => {
+            exigirAcceso(ctx, await empresaDeProveedor(cuerpo.proveedor_id))
+            if (cuerpo.metodo === 'caja' && cuerpo.caja_id) {
+                exigirAcceso(ctx, await existeCaja(cuerpo.caja_id))
+            }
+            return new RegistrarAnticipoProveedor().execute(cuerpo, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/anticipos-proveedores/:id/aplicar',
+        operacion: 'anticiposProveedoresAplicar',
+        resumen: 'Aplicar un anticipo a compras al crédito del proveedor (total o parcial)',
+        etiqueta: 'compras',
+        permiso: 'compras.aplicar_anticipo',
+        cuerpo: v.aplicarAnticipoProveedorValidator,
+        idempotente: true,
+        descripcion:
+            'Un asiento 2.1.03 Proveedores / 1.1.16 por compra (las pedidas primero, luego la más antigua). Sin monto aplica todo lo posible. 422 aplicacion_excede_anticipo, aplicacion_excede_pendiente, anticipo_sin_saldo, proveedor_sin_compras, aplicacion_anterior, compra_sin_saldo; 409 anticipo_anulado. Emite anticipo_proveedor.aplicado.',
+        respuesta: { status: 200, descripcion: 'Anticipo con sus aplicaciones', esquema: AnticipoProveedor },
+        handler: async (ctx, { cuerpo, params }) => {
+            const id = Number(params.id)
+            exigirAcceso(ctx, await empresaDeAnticipo(id))
+            return new AplicarAnticipoProveedor().execute(
+                { ...cuerpo, anticipo_id: id },
+                ctx.contextoAccion(),
+            )
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/anticipos-proveedores/:id/anular',
+        operacion: 'anticiposProveedoresAnular',
+        resumen: 'Anular un anticipo a proveedor sin aplicaciones (asiento de reverso)',
+        etiqueta: 'compras',
+        permiso: 'compras.anular_anticipo',
+        cuerpo: v.anularAnticipoProveedorValidator,
+        idempotente: true,
+        descripcion:
+            'Reverso con fecha de hoy; el dinero vuelve a la caja o al banco. 409 anticipo_aplicado (deshaz antes sus aplicaciones), anticipo_anulado. Emite anticipo_proveedor.anulado.',
+        respuesta: { status: 200, descripcion: 'Anticipo anulado', esquema: AnticipoProveedor },
+        handler: async (ctx, { cuerpo, params }) => {
+            const id = Number(params.id)
+            exigirAcceso(ctx, await empresaDeAnticipo(id))
+            return new AnularAnticipoProveedor().execute(
+                { anticipo_id: id, motivo: cuerpo.motivo },
+                ctx.contextoAccion(),
+            )
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/anticipos-proveedores/aplicaciones/:id/anular',
+        operacion: 'anticiposProveedoresAnularAplicacion',
+        resumen: 'Deshacer la aplicación de un anticipo a una compra (asiento de reverso)',
+        etiqueta: 'compras',
+        permiso: 'compras.anular_aplicacion_anticipo',
+        cuerpo: v.anularAnticipoProveedorValidator,
+        idempotente: true,
+        descripcion:
+            'Reverso con fecha de hoy; la compra vuelve a tener saldo y el anticipo lo recupera. 409 aplicacion_anulada. Emite anticipo_proveedor.aplicacion_anulada. Devuelve el anticipo.',
+        respuesta: { status: 200, descripcion: 'Anticipo', esquema: AnticipoProveedor },
+        handler: async (ctx, { cuerpo, params }) => {
+            const id = Number(params.id)
+            exigirAcceso(ctx, await empresaDeAplicacionAnticipo(id))
+            return new AnularAplicacionAnticipo().execute(
+                { aplicacion_id: id, motivo: cuerpo.motivo },
+                ctx.contextoAccion(),
+            )
+        },
+    }),
+]
+
+export default [
+    ...proveedores,
+    ...compras,
+    ...constancias,
+    ...pagosProveedores,
+    ...anticiposProveedores,
+    ...libros,
+]

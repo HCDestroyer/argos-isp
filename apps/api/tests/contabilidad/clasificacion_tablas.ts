@@ -138,6 +138,17 @@ export const INMUTABLES: Record<string, string> = {
     'billing.devoluciones_saldo_fuentes':
         'qué pago, saldo inicial o nota de crédito paga cada devolución (B5)',
     'billing.devoluciones_saldo_anulaciones': 'anulación de una devolución de saldo a favor (B5)',
+    // B8 (plan de contabilidad §7): anticipo a proveedor y su aplicación a compras al crédito
+    'ledger.anticipos_proveedores': 'anticipo a un proveedor desde caja o banco (B8, 1.1.16)',
+    'ledger.anticipos_proveedores_anulaciones': 'anulación de un anticipo sin aplicaciones, con reverso (B8)',
+    'ledger.anticipos_proveedores_aplicaciones': 'aplicación de un anticipo a una compra al crédito (B8)',
+    'ledger.anticipos_proveedores_aplicaciones_anulaciones':
+        'deshacer la aplicación de un anticipo, con reverso (B8)',
+    // B10 (plan de contabilidad §5.8): retención del cliente sin constancia
+    'ledger.constancias_por_recibir':
+        'retención de IVA o ISR de un pago cuya constancia no llegó; 1.1.05/1.1.06 sin etiqueta (B10)',
+    'ledger.constancias_por_recibir_recepciones':
+        'llegó la constancia: su número y el asiento constancia_recibida que pasa la etiqueta (B10)',
     // servicios adicionales (`contratos/adicionales.md`, A1)
     'core.servicios_adicionales_bloqueos':
         'historial de bloqueos de adicionales por la suspensión del servicio',

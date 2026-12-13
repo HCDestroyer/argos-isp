@@ -15,6 +15,7 @@ import { resumenCobrosPorLiquidar } from '#ledger/cobros_liquidar'
 import { verificarCadena } from '#ledger/sellos'
 import { ivaPorCertificarDe } from '#billing/fel_facturas'
 import { balanceComprobacion } from '#ledger/comprobacion'
+import { resumenPorRecibir } from '#ledger/constancias'
 
 /**
  * Lista de verificación de cierre (contrato de localización fiscal §10.5). Cada check automático
@@ -152,6 +153,38 @@ export const CHECKS_CUSTODIA: readonly DefinicionCheck[] = [
         aviso: true,
     },
 ]
+
+/**
+ * B10 (decisión N6 del PM): «constancias pendientes», el aviso del cierre de mes con las retenciones
+ * de clientes cuya constancia aún no llega (no entran a la declaración hasta tenerla). Nunca bloquea y
+ * no se guarda en `ledger.cierres_checks`: se calcula al leer la lista (`avisos` de
+ * `GET /libro/cierres/:tipo/:periodo/checks`). Se suma a `CHECKS` (aviso) cuando la suite del auditor
+ * conozca la clave (`.claude/integration/a3.md`).
+ */
+export interface AvisoCierre {
+    clave: string
+    titulo: string
+    cantidad: number
+    detalle: Record<string, unknown>
+}
+
+export async function avisosCierre(
+    c: QueryClientContract,
+    empresaId: number,
+    tipo: TipoCheck,
+    periodo: string,
+): Promise<AvisoCierre[]> {
+    if (tipo !== 'mensual') return []
+    const resumen = await resumenPorRecibir(c, empresaId, finDePeriodo(tipo, periodo))
+    return [
+        {
+            clave: 'constancias_pendientes',
+            titulo: 'Constancias de retención por recibir (aviso: no entran a la declaración hasta tenerlas)',
+            cantidad: resumen.cantidad,
+            detalle: { iva: resumen.iva, isr: resumen.isr, por_recibir: resumen.ids },
+        },
+    ]
+}
 
 /** Las revisiones de B1 de un periodo (sin escribir). */
 export async function calcularChecksCustodia(

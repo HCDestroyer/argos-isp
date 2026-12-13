@@ -27,6 +27,7 @@ import {
     LineaPorIdentificar,
     MotivoDiferencia,
     ResultadoAceptarSugerencias,
+    ResultadoConciliarConRetencion,
     SugerenciasExtracto,
     CastigoCartera,
     Conciliacion,
@@ -58,6 +59,7 @@ import {
     verExtracto,
 } from '#ledger/conciliacion'
 import ImportarExtracto from '#ledger/actions/importar_extracto'
+import ConciliarConRetencion from '#ledger/actions/conciliar_con_retencion'
 import ConciliarLinea from '#ledger/actions/conciliar_linea'
 import AnularConciliacion from '#ledger/actions/anular_conciliacion'
 import ReatribuirLlegada from '#ledger/actions/reatribuir_llegada'
@@ -497,6 +499,32 @@ const conciliacion: Ruta[] = [
             'Solo inserción: deshace la conciliación de la línea, revierte el asiento de llegada (el documento original vuelve a 1.1.11) y registra la llegada del documento correcto con la misma línea. 404 sin llegada vigente; 422 conciliacion_descuadrada si el monto no coincide.',
         respuesta: { status: 201, descripcion: 'Conciliación nueva', esquema: Conciliacion },
         handler: (ctx, { cuerpo }) => new ReatribuirLlegada().execute(cuerpo, ctx.contextoAccion()),
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/bancos/extractos/lineas/:id/conciliar-con-retencion',
+        operacion: 'bancosConciliarConRetencion',
+        resumen:
+            'Aceptar la «pareja con retención»: registrar el pago del cliente con su retención y conciliar',
+        etiqueta: 'bancos',
+        permiso: 'bancos.conciliar_con_retencion',
+        cuerpo: v.conciliarConRetencionValidator,
+        idempotente: true,
+        descripcion:
+            'B10 (§5.8, N6): la línea debe ser igual a pendiente − retención de IVA − retención de ISR de la factura (perfil fiscal del cliente). Registra el pago (deposito a la cuenta del extracto) con las retenciones como «por recibir» (factura pagada completa; emite pago.registrado y constancia.por_recibir) y concilia la línea (banco.conciliado). No usa el tope ni la cuenta de diferencias. 422 sin_pareja_con_retencion (no cuadra, o empresa pequeño contribuyente), cuenta_sin_cuenta_bancaria; 409 referencia repetida o línea ya conciliada.',
+        respuesta: {
+            status: 201,
+            descripcion: 'Pago registrado y línea conciliada',
+            esquema: ResultadoConciliarConRetencion,
+        },
+        handler: async (ctx, { cuerpo, params }) => {
+            const id = Number(params.id)
+            exigirAcceso(ctx, await empresaDe('extractos_lineas', id))
+            return new ConciliarConRetencion().execute(
+                { linea_id: id, factura_id: cuerpo.factura_id },
+                ctx.contextoAccion(),
+            )
+        },
     }),
     definirRuta({
         metodo: 'post',

@@ -80,6 +80,17 @@ const POR_DOCUMENTO: Record<string, { accion: string; documento: string }> = {
         accion: 'compras.pagar',
         documento: 'el pago al proveedor (POST /pagos-proveedores/:id/anular)',
     },
+    // B8: el anticipo y su aplicación se anulan con su documento
+    anticipo_proveedor: {
+        accion: 'compras.anular_anticipo',
+        documento: 'el anticipo (POST /anticipos-proveedores/:id/anular)',
+    },
+    aplicacion_anticipo: {
+        accion: 'compras.anular_aplicacion_anticipo',
+        documento: 'la aplicación del anticipo (POST /anticipos-proveedores/aplicaciones/:id/anular)',
+    },
+    // B10: la constancia recibida se revierte al anular su pago
+    constancia_recibida: { accion: 'pagos.anular', documento: 'el pago (POST /pagos/:id/anular)' },
     depreciacion: {
         accion: 'activos.dar_de_baja',
         documento: 'la cuota con un asiento de ajuste (las cuotas de depreciación no se anulan)',

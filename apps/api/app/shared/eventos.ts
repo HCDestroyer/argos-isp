@@ -1843,6 +1843,72 @@ export interface CatalogoEventos {
         iva: Dinero
         periodo_iva: string
     }
+    /** B8: anticipo a un proveedor antes de su factura (1.1.16 Anticipos a proveedores / Caja | Banco) */
+    'anticipo_proveedor.registrado': {
+        anticipo_id: number
+        empresa_id: number
+        proveedor_id: number
+        monto: Dinero
+        metodo: 'caja' | 'banco' | 'cuenta_bancaria'
+        /** cuenta del libro de donde salió (caja o banco) */
+        cuenta_id: number
+    }
+    /** B8: anticipo aplicado a compras al crédito del proveedor (2.1.03 / 1.1.16); uno por aplicación pedida */
+    'anticipo_proveedor.aplicado': {
+        anticipo_id: number
+        empresa_id: number
+        proveedor_id: number
+        /** Σ de las aplicaciones */
+        monto: Dinero
+        aplicaciones: Array<{ aplicacion_id: number; compra_id: number; monto: Dinero }>
+        /** lo que le queda al anticipo después de aplicar */
+        saldo: Dinero
+    }
+    /** B8: anticipo anulado (sin aplicaciones vigentes); el dinero vuelve a la caja o al banco */
+    'anticipo_proveedor.anulado': {
+        anticipo_id: number
+        empresa_id: number
+        proveedor_id: number
+        monto: Dinero
+        motivo: string
+    }
+    /** B8: aplicación deshecha; la compra vuelve a quedar con saldo y el anticipo lo recupera */
+    'anticipo_proveedor.aplicacion_anulada': {
+        aplicacion_id: number
+        anticipo_id: number
+        empresa_id: number
+        proveedor_id: number
+        compra_id: number
+        monto: Dinero
+        motivo: string
+    }
+    /**
+     * B10 (N6 del PM): el pago cubrió una retención del cliente cuya constancia aún no llega; queda
+     * «por recibir» y no entra a la declaración hasta tenerla. Una por retención.
+     */
+    'constancia.por_recibir': {
+        por_recibir_id: number
+        empresa_id: number
+        cliente_id: number
+        pago_id: number
+        /** factura a la que se aplicó el pago (la primera; null si fue anticipo) */
+        factura_id: number | null
+        impuesto: 'iva' | 'isr'
+        impuesto_codigo: string
+        monto: Dinero
+    }
+    /** B10: llegó la constancia «por recibir»: entra a las constancias y a la declaración del mes en que llegó */
+    'constancia.recibida': {
+        por_recibir_id: number
+        constancia_id: number
+        empresa_id: number
+        cliente_id: number
+        pago_id: number
+        impuesto: 'iva' | 'isr'
+        monto: Dinero
+        /** asiento que pasa la etiqueta de la retención al mes de recepción */
+        asiento_id: number
+    }
     /** Baja (venta, retiro o anulación de su compra) de un activo fijo; `valor_libros` al darlo de baja. */
     'activo.dado_de_baja': {
         activo_id: number
@@ -2620,6 +2686,12 @@ export const EVENTOS = [
     'cartera.castigada',
     'compra.registrada',
     'compra.anulada',
+    'anticipo_proveedor.registrado',
+    'anticipo_proveedor.aplicado',
+    'anticipo_proveedor.anulado',
+    'anticipo_proveedor.aplicacion_anulada',
+    'constancia.por_recibir',
+    'constancia.recibida',
     'activo.dado_de_baja',
     'inventario.movimiento_registrado',
     'inventario.comodato_asignado',
