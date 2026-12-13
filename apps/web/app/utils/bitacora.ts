@@ -450,6 +450,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'routeros.sondear': 'Sondeo de routers con fallas',
     'sistema.recalcular_almacenamiento': 'Almacenamiento recalculado',
     'sistema.ejecutar_cron': 'Tarea programada ejecutada a mano',
+    'sistema.base_limpiada': 'Base vaciada para pruebas (argosisp limpiar)',
     'apariencia.editar': 'Apariencia del sistema cambiada',
     'inventario.aprobar_cobro_equipo': 'Cobro de equipo aprobado',
     'inventario.rechazar_cobro_equipo': 'Cobro de equipo rechazado',

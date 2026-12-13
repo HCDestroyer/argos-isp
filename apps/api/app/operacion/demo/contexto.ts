@@ -28,8 +28,9 @@ export class Errores {
     anotar(accion: string, error: unknown) {
         this.porAccion.set(accion, (this.porAccion.get(accion) ?? 0) + 1)
         if (this.ejemplos.length < 25) {
-            const e = error as { message?: string; codigo?: string; errors?: unknown }
-            const detalle = e.errors ? ` ${JSON.stringify(e.errors).slice(0, 300)}` : ''
+            const e = error as { message?: string; codigo?: string; errors?: unknown; errores?: unknown }
+            const campos = e.errors ?? e.errores
+            const detalle = campos ? ` ${JSON.stringify(campos).slice(0, 300)}` : ''
             this.ejemplos.push(
                 `${accion}: ${e.codigo ? `[${e.codigo}] ` : ''}${e.message ?? String(error)}${detalle}`,
             )

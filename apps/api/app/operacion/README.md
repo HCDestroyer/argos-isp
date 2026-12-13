@@ -74,20 +74,42 @@ Ninguna escritura directa: todo lo que se escribe pasa por una acción de domini
 4. **Reloj simulado**: el comando cambia `Date` y el reloj de Luxon del proceso mientras corre la historia y los restaura al final.
 5. **Outbox sin publicar**: los eventos de los 6 meses quedan en `audit.outbox`. Si después levantas el relay, notify, coa y routeros los procesan (correos a mailpit por cada factura y pago, CoA a NAS de documentación que fallan). Carga con los workers apagados y, si no quieres ese aluvión, no levantes el relay sobre esa base (los avisos recientes ya los programó la fase de notificaciones).
 
+## Demo sobre un router ya agregado (`demo:operacion --router`, `argosisp demo`)
+
+Para un servidor de pruebas con un MikroTik de verdad (guía: `docs/runbooks/servidor-de-pruebas.md`), y para medir cuántos clientes aguanta el router subiendo por escalones. Lógica en `demo/router.ts`; en un servidor instalado lo corre `sudo argosisp demo`, que pone `--permitir-produccion`.
+
+```sh
+node ace demo:operacion --router <id|nombre>                 # 50 clientes, 3 meses
+node ace demo:operacion --router 3 --clientes 500 --meses 2
+node ace demo:operacion --router 3 --agregar --clientes 500  # suma a la demo que ya hay
+```
+
+- **No crea** empresas, zonas, routers, cajas ni inventario, y no cambia el router (modo, control de velocidad, RADIUS). Usa los planes de internet que el router ya tiene implementados; si no tiene, crea e implementa «Demo 10 Mb» y «Demo 25 Mb» (`planes.crear`, `planes.implementar`). Empresa: la sugerida del router si está activa, si no la primera activa.
+- Por cliente: `clientes.crear` (persona CF **sin correo ni teléfono**: notify no escribe a nadie real) y `servicios.crear` con la plantilla por defecto, instalado el día 1 de hace `meses - 1` meses, usuario PPPoE `demo-0001`… (sigue la numeración de las corridas anteriores) y contraseña al azar. Ids externos `demo_router` (`c-<n>`, `s-<n>`): así se reconoce lo de la demo.
+- Historia corta con el reloj real: `facturas.generar` del servicio, `pagos.registrar` por pasarela según el número (14 de cada 20 pagan todo, 3 deben el último periodo, 3 los dos últimos), `facturas.vencer` de lo que quedó y `servicios.evaluar_estado` (limitados y suspendidos de verdad en el router).
+- **Guardas**: con `NODE_ENV=production` solo con `--permitir-produccion`; se niega si hay clientes o servicios que no son de la demo; si ya hay demo, solo con `--agregar`; se niega si la empresa factura con FEL en producción o si el router no tiene redes IPv4 (ni pool en sus planes). Router: el de `--router` (id o nombre); sin él, el único activo, o error con la lista.
+- Imprime clientes, servicios, facturas, pagos, estados, el total de servicios de la demo en el router y la duración; sale con 2 si alguna acción falló, 3 si no hay router elegido. Pruebas: `tests/operacion/demo_router.spec.ts`.
+
+## Base limpiada (`operacion:base-limpiada`, `argosisp limpiar`)
+
+`sudo argosisp limpiar` (servidor de pruebas) rehace la base con solo la configuración: `infra/backups/limpiar.sh` arma una base nueva aparte con las tablas que `infra/backups/limpiar-tablas.txt` manda conservar, la pone en lugar de la actual y la de antes queda solo en el respaldo previo. Así nunca se editan ni borran filas de `ledger.*` ni `audit.*` (regla 4). En la base nueva, `node ace operacion:base-limpiada --resumen=-` (lo llama `argosisp limpiar` con el resumen de `limpiar.sh`) deja la fila `sistema.base_limpiada` (acción `actions/registrar_base_limpiada.ts`, solo consola, sin permiso de panel ni eventos): respaldo previo, tablas conservadas, cuántas se vaciaron y las filas descartadas. `tests/operacion/limpiar_tablas.spec.ts` falla si una tabla nueva no está clasificada en `limpiar-tablas.txt`; `infra/ci/probar-limpiar.sh` prueba `limpiar.sh` sobre la base de la suite.
+
 ## Eventos
 
-`emergencia:secrets-ppp` no emite ni consume. `demo:operacion` no emite eventos propios: los emiten las acciones que llama.
+`emergencia:secrets-ppp` y `operacion:base-limpiada` no emiten ni consumen. `demo:operacion` (también con `--router`) no emite eventos propios: los emiten las acciones que llama.
 
 ## Archivos
 
-| Archivo                                            | Qué es                                                                           |
-| -------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `secrets_emergencia.ts`                            | Arma el `.rsc` y el resumen (sin contraseñas)                                    |
-| `actions/exportar_secrets_emergencia.ts`           | Acción auditada: lee los registros de `aaa` y descifra                           |
-| `commands/emergencia_secrets_ppp.ts`               | `node ace emergencia:secrets-ppp` (archivo 0600)                                 |
-| `tests/operacion/secrets_emergencia.spec.ts`       | Contenido del `.rsc`, auditoría y comando sin fugas                              |
-| `demo/plan.ts`, `demo/datos_gt.ts`, `demo/azar.ts` | El mundo de la demo (determinista por semilla): red, planes, clientes y perfiles |
-| `demo/preparacion.ts`, `demo/altas.ts`             | Fases de catálogo y altas de clientes y servicios                                |
-| `demo/historia.ts`, `demo/reloj.ts`                | La historia día por día con el reloj simulado                                    |
-| `demo/operacion.ts`, `commands/demo_operacion.ts`  | Orquestación, guardas, avance, resumen y `node ace demo:operacion`               |
-| `tests/operacion/demo_operacion.spec.ts`           | 30 clientes: libro cuadrado, estados, 6 periodos, auditoría, guardas             |
+| Archivo                                                                     | Qué es                                                                           |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `secrets_emergencia.ts`                                                     | Arma el `.rsc` y el resumen (sin contraseñas)                                    |
+| `actions/exportar_secrets_emergencia.ts`                                    | Acción auditada: lee los registros de `aaa` y descifra                           |
+| `commands/emergencia_secrets_ppp.ts`                                        | `node ace emergencia:secrets-ppp` (archivo 0600)                                 |
+| `tests/operacion/secrets_emergencia.spec.ts`                                | Contenido del `.rsc`, auditoría y comando sin fugas                              |
+| `demo/plan.ts`, `demo/datos_gt.ts`, `demo/azar.ts`                          | El mundo de la demo (determinista por semilla): red, planes, clientes y perfiles |
+| `demo/preparacion.ts`, `demo/altas.ts`                                      | Fases de catálogo y altas de clientes y servicios                                |
+| `demo/historia.ts`, `demo/reloj.ts`                                         | La historia día por día con el reloj simulado                                    |
+| `demo/operacion.ts`, `commands/demo_operacion.ts`                           | Orquestación, guardas, avance, resumen y `node ace demo:operacion`               |
+| `tests/operacion/demo_operacion.spec.ts`                                    | 30 clientes: libro cuadrado, estados, 6 periodos, auditoría, guardas             |
+| `demo/router.ts`, `tests/operacion/demo_router.spec.ts`                     | Demo sobre un router ya agregado (`argosisp demo`) y sus pruebas                 |
+| `actions/registrar_base_limpiada.ts`, `commands/operacion_base_limpiada.ts` | Fila `sistema.base_limpiada` de `argosisp limpiar`                               |
