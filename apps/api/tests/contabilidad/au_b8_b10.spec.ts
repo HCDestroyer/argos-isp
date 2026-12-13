@@ -4,7 +4,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { soloEmpresaPrincipal, unico } from '#tests/ayudas'
 import { generar, unicoBd } from '#tests/billing/ayudas_billing'
 import { crearClienteFila } from '#tests/core/fabricas'
-import { errorDe, saldoCuenta, servicioEn } from '#tests/contabilidad/ayudas_contabilidad'
+import { codigoCaja, errorDe, saldoCuenta, servicioEn } from '#tests/contabilidad/ayudas_contabilidad'
 import { afirmarLibro, verificarLibro, type Violacion } from '#tests/contabilidad/verificar_libro'
 import { prepararEmpresasGt, type EmpresasGt } from '#tests/ledger/ayudas_bancos'
 import { haceMeses, proveedorEn } from '#tests/ledger/ayudas_compras'
@@ -18,6 +18,8 @@ import RegistrarAnticipoProveedor from '#ledger/actions/registrar_anticipo_prove
 import AplicarAnticipoProveedor from '#ledger/actions/aplicar_anticipo_proveedor'
 import AnularAnticipoProveedor from '#ledger/actions/anular_anticipo_proveedor'
 import AnularAplicacionAnticipo from '#ledger/actions/anular_aplicacion_anticipo'
+import RegistrarPagoProveedor from '#ledger/actions/registrar_pago_proveedor'
+import AnularPagoProveedor from '#ledger/actions/anular_pago_proveedor'
 import AsignarPerfilFiscal from '#billing/actions/asignar_perfil_fiscal'
 import CambiarRegimen from '#fiscal/actions/cambiar_regimen'
 import RegistrarPago from '#billing/actions/registrar_pago'
@@ -29,6 +31,7 @@ import { perfilFiscalDe } from '#billing/perfil_fiscal'
 import { lineasDeExtracto } from '#ledger/conciliacion'
 import { sugerenciasDeExtracto } from '#ledger/sugerencias_conciliacion'
 import { retencionesDelMes } from '#fiscal/declaraciones'
+import { avisosCierre } from '#ledger/checks'
 import { hoyGuatemala } from '#ledger/fechas'
 import { dec } from '#ledger/dinero'
 import { CUENTAS_GT } from '#fiscal/l10n/gt/cuentas'
@@ -318,26 +321,66 @@ test.group('Auditor contable · AU · B8 · anticipo a proveedor', (group) => {
         ])
     })
 
-    test('H80 · anular un anticipo en efectivo de un turno ya cerrado responde 409 turno_cerrado (como el depósito en B5)', async ({
+    test('H80 (arreglado) · anular un anticipo en efectivo de un turno ya cerrado responde 409 turno_cerrado (como el depósito en B5)', async ({
         assert,
     }) => {
         const e = await prepararEmpresasGt()
         const proveedor = await proveedorEn(e.B, e.ctx)
         const cajaId = e.cajas.get(e.B)!
+        const caja = await codigoCaja(cajaId)
         const anticipo = await new RegistrarAnticipoProveedor().execute(
             { proveedor_id: proveedor.id, monto: '30.00', metodo: 'caja', caja_id: cajaId },
             e.ctx,
         )
         await new CerrarCaja().execute({ caja_id: cajaId, contado: '70.00', fondo_siguiente: '70.00' }, e.ctx)
         await new AbrirCaja().execute({ caja_id: cajaId, fondo_inicial: '70.00' }, e.ctx)
-        // hoy pasa: el reverso devuelve 30 a la cuenta de la caja fuera de todo turno; el turno
-        // abierto no los espera y el arqueo los verá como sobrante (o la caja del libro queda 30 arriba)
+        await afirmarLibro(assert, [e.B, e.C])
+        const antes = await texto(e.B, caja)
+        // el efectivo ya salió con el turno cerrado: devolverlo a la caja sin turno la dejaría arriba
         const error = await errorDe(
             new AnularAnticipoProveedor().execute({ anticipo_id: anticipo.id, motivo: 'devuelto' }, e.ctx),
         )
+        assert.equal(error.status, 409)
         assert.equal(error.codigo, 'turno_cerrado')
+        assert.equal(await texto(e.B, caja), antes)
+        assert.equal(await texto(e.B, ANTICIPOS, proveedor.id), '30.00')
+        assert.isNull(
+            await db
+                .from('ledger.anticipos_proveedores_anulaciones')
+                .where('anticipo_id', anticipo.id)
+                .first(),
+        )
+        // el turno nuevo cierra con su fondo, sin sobrante
+        const nuevo = await new CerrarCaja().execute({ caja_id: cajaId, contado: '70.00' }, e.ctx)
+        assert.equal(nuevo.diferencia, '0.00')
+        await afirmarLibro(assert, [e.B, e.C])
+    })
+
+    test('H81 · anular un pago a proveedor en efectivo de un turno ya cerrado responde 409 turno_cerrado (anterior a B8, como H80)', async ({
+        assert,
+    }) => {
+        const e = await prepararEmpresasGt()
+        const proveedor = await proveedorEn(e.B, e.ctx)
+        const cajaId = e.cajas.get(e.B)!
+        const caja = await codigoCaja(cajaId)
+        await compraCredito(e.ctx, proveedor.id, '30.00', haceMeses(0))
+        const pago = await new RegistrarPagoProveedor().execute(
+            { proveedor_id: proveedor.id, monto: '30.00', metodo: 'caja', caja_id: cajaId },
+            e.ctx,
+        )
+        await new CerrarCaja().execute({ caja_id: cajaId, contado: '70.00', fondo_siguiente: '70.00' }, e.ctx)
+        await new AbrirCaja().execute({ caja_id: cajaId, fondo_inicial: '70.00' }, e.ctx)
+        await afirmarLibro(assert, [e.B, e.C])
+        const antes = await texto(e.B, caja)
+        // hoy pasa: el reverso devuelve 30 a la cuenta de la caja fuera de todo turno (la caja del libro
+        // queda 30 por encima de lo que hay; el turno abierto no los espera)
+        const error = await errorDe(
+            new AnularPagoProveedor().execute({ pago_id: pago.id, motivo: 'devuelto' }, e.ctx),
+        )
+        assert.equal(error.codigo, 'turno_cerrado')
+        assert.equal(await texto(e.B, caja), antes)
     }).fails(
-        'H80 abierto: el reverso devuelve el efectivo a la cuenta de la caja fuera de todo turno; el turno abierto no lo espera y la caja del libro queda por encima de lo que hay',
+        'H81 abierto: AnularPagoProveedor revierte un pago en efectivo de un turno ya cerrado; el efectivo vuelve a la cuenta de la caja fuera de todo turno',
     )
 })
 
@@ -483,6 +526,13 @@ test.group('Auditor contable · AU · B10 · retenciones por recibir', (group) =
             '5.pago_con_etiqueta_de_retencion_distinta',
         ])
 
+        // aviso del cierre del mes del pago (por la fecha contable del pago, no por created_at)
+        const avisoDelMes = async () => {
+            const [aviso] = await avisosCierre(db.connection(), e.B, 'mensual', `${mesPago.slice(0, 7)}-01`)
+            return [aviso!.clave, aviso!.cantidad, (aviso!.detalle as { iva: string }).iva]
+        }
+        assert.deepEqual(await avisoDelMes(), ['constancias_pendientes', 1, '45.00'])
+
         // llega la constancia este mes: la etiqueta cae en el mes de la recepción
         const [porRecibir] = pago.por_recibir
         const recibida = await new MarcarConstanciaRecibida().execute(
@@ -495,6 +545,8 @@ test.group('Auditor contable · AU · B10 · retenciones por recibir', (group) =
         const esteMes = hoyGuatemala().slice(0, 7)
         assert.deepEqual(await declaradas(e.B, mesAnterior, 'iva'), [])
         assert.deepEqual(await declaradas(e.B, esteMes, 'iva'), [['registro', '45.00']])
+        // el aviso se calcula al leer (lo pendiente hoy): el del mes del pago ya no la cuenta
+        assert.deepEqual(await avisoDelMes(), ['constancias_pendientes', 0, '0.00'])
         await afirmarLibro(assert, [e.B, e.C])
 
         // negativas de la recepción: el asiento en el mes del pago, sin su etiqueta, o revertido con el pago vigente
