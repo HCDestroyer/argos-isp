@@ -32,5 +32,15 @@ export const borrarRespaldoValidator = vine.compile(
             .trim()
             .maxLength(80)
             .meta({ description: 'La `clave` del respaldo, escrita para confirmar' }),
+        motivo: vine
+            .string()
+            .trim()
+            .minLength(5)
+            .maxLength(500)
+            .meta({
+                description:
+                    'Por qué se borra (5 a 500 caracteres): queda en la auditoría de `respaldos.borrar` y en ' +
+                    '`respaldo.borrado`',
+            }),
     }),
 )

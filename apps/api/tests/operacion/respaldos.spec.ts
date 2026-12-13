@@ -30,6 +30,8 @@ class AgenteSimulado {
     trabajos: TrabajoAgente[] = []
     cifrado = true
     ocupado = false
+    /** BACKUP_HORA que informa el agente; undefined = agente anterior al campo */
+    horaUtc: string | null | undefined = '03:13'
     contenido = Buffer.alloc(0)
     peticiones: string[] = []
 
@@ -52,6 +54,7 @@ class AgenteSimulado {
         this.trabajos = []
         this.cifrado = true
         this.ocupado = false
+        this.horaUtc = '03:13'
         this.peticiones = []
         this.contenido = Buffer.from('age-encryption.org/v1\n' + 'x'.repeat(200_000))
     }
@@ -103,6 +106,7 @@ class AgenteSimulado {
                 cifrado: this.cifrado,
                 remoto: false,
                 retencion_dias: 14,
+                ...(this.horaUtc === undefined ? {} : { hora_diaria_utc: this.horaUtc }),
                 en_curso: this.ocupado ? 'otro' : null,
             })
         }
@@ -268,6 +272,7 @@ test.group('operacion · respaldos desde el panel (fase E)', (group) => {
             const lista = await estado(client.get('/api/v1/respaldos').bearerToken(admin), 200)
             assert.isFalse(lista.body().servicio.disponible)
             assert.match(lista.body().servicio.error, /no respondió|no contestó|ECONNREFUSED|sin conexión/)
+            assert.isNull(lista.body().servicio.hora_diaria)
         } finally {
             await simulado.iniciar()
             process.env.BACKUP_AGENTE_URL = simulado.url()
@@ -302,7 +307,12 @@ test.group('operacion · respaldos desde el panel (fase E)', (group) => {
 
         simulado.terminar(`m-${pedido.id}`, 'argosisp-20261213T150000Z-manual')
         const lista = await estado(client.get('/api/v1/respaldos').bearerToken(admin), 200)
-        assert.deepInclude(lista.body().servicio, { configurado: true, disponible: true, cifrado: true })
+        assert.deepInclude(lista.body().servicio, {
+            configurado: true,
+            disponible: true,
+            cifrado: true,
+            hora_diaria: '21:13',
+        })
         const listo = lista.body().data.find((x: { id: number }) => x.id === pedido.id)
         assert.include(listo, {
             estado: 'listo',
@@ -580,6 +590,26 @@ test.group('operacion · respaldos desde el panel (fase E)', (group) => {
         assert.equal(intento.resultado, 'error')
     })
 
+    test('hora del diario: BACKUP_HORA (UTC) del agente en hora de Guatemala; null si no la informa', async ({
+        client,
+        assert,
+    }) => {
+        const hora = async () => {
+            const r = await estado(client.get('/api/v1/respaldos').bearerToken(admin), 200)
+            return r.body().servicio.hora_diaria
+        }
+        simulado.horaUtc = '05:40'
+        assert.equal(await hora(), '23:40')
+        simulado.horaUtc = '23:59'
+        assert.equal(await hora(), '17:59')
+        simulado.horaUtc = null
+        assert.isNull(await hora())
+        simulado.horaUtc = undefined
+        assert.isNull(await hora())
+        simulado.horaUtc = '25:00'
+        assert.isNull(await hora())
+    })
+
     test('E4: borrar solo manuales y con la clave escrita; los automáticos no', async ({
         client,
         assert,
@@ -595,7 +625,7 @@ test.group('operacion · respaldos desde el panel (fase E)', (group) => {
             client
                 .post(`/api/v1/respaldos/${auto.id}/borrar`)
                 .bearerToken(admin)
-                .json({ confirmacion: auto.clave }),
+                .json({ confirmacion: auto.clave, motivo: 'Respaldo de prueba antes de migrar' }),
             409,
         )
         assert.equal(r1.body().type.split(':').at(-1), 'respaldo_automatico')
@@ -603,15 +633,41 @@ test.group('operacion · respaldos desde el panel (fase E)', (group) => {
             client
                 .post(`/api/v1/respaldos/${manual.id}/borrar`)
                 .bearerToken(admin)
-                .json({ confirmacion: 'si' }),
+                .json({ confirmacion: 'si', motivo: 'Respaldo de prueba antes de migrar' }),
             422,
         )
         await estado(
             client
                 .post(`/api/v1/respaldos/${manual.id}/borrar`)
                 .bearerToken(lectura)
-                .json({ confirmacion: manual.clave }),
+                .json({ confirmacion: manual.clave, motivo: 'Respaldo de prueba antes de migrar' }),
             403,
+        )
+        // sin motivo, o con menos de 5 caracteres: 422 y nada borrado
+        const sinMotivo = await estado(
+            client
+                .post(`/api/v1/respaldos/${manual.id}/borrar`)
+                .bearerToken(admin)
+                .json({ confirmacion: manual.clave }),
+            422,
+        )
+        assert.include(
+            sinMotivo.body().errors.map((e: { field: string }) => e.field),
+            'motivo',
+        )
+        await estado(
+            client
+                .post(`/api/v1/respaldos/${manual.id}/borrar`)
+                .bearerToken(admin)
+                .json({ confirmacion: manual.clave, motivo: '  abc  ' }),
+            422,
+        )
+        await estado(
+            client
+                .post(`/api/v1/respaldos/${manual.id}/borrar`)
+                .bearerToken(admin)
+                .json({ confirmacion: manual.clave, motivo: 'x'.repeat(501) }),
+            422,
         )
         assert.lengthOf(simulado.respaldos, 2)
 
@@ -619,7 +675,7 @@ test.group('operacion · respaldos desde el panel (fase E)', (group) => {
             client
                 .post(`/api/v1/respaldos/${manual.id}/borrar`)
                 .bearerToken(admin)
-                .json({ confirmacion: manual.clave }),
+                .json({ confirmacion: manual.clave, motivo: 'Respaldo de prueba antes de migrar' }),
             200,
         )
         assert.include(ok.body(), { estado: 'borrado', borrable: false, descargable: false })
@@ -632,7 +688,16 @@ test.group('operacion · respaldos desde el panel (fase E)', (group) => {
             respaldo_id: manual.id,
             clave: manual.clave,
             usuario_id: adminId,
+            motivo: 'Respaldo de prueba antes de migrar',
         })
+        const auditada = await db
+            .from('audit.acciones')
+            .where('accion', 'respaldos.borrar')
+            .where('resultado', 'ok')
+            .orderBy('id', 'desc')
+            .first()
+        assert.equal(auditada.entrada.motivo, 'Respaldo de prueba antes de migrar')
+        assert.equal(auditada.entrada.auditoria.motivo, 'Respaldo de prueba antes de migrar')
         const cambio = await db
             .from('audit.cambios')
             .where('entidad_tipo', 'respaldo')
@@ -645,7 +710,7 @@ test.group('operacion · respaldos desde el panel (fase E)', (group) => {
             client
                 .post(`/api/v1/respaldos/${manual.id}/borrar`)
                 .bearerToken(admin)
-                .json({ confirmacion: manual.clave }),
+                .json({ confirmacion: manual.clave, motivo: 'Respaldo de prueba antes de migrar' }),
             409,
         )
         await ejecutarSincronizarRespaldos()

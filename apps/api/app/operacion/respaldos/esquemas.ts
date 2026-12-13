@@ -88,6 +88,15 @@ export const ServicioRespaldos = definirEsquema(
         },
         remoto: { ...nulable(booleano), description: 'Hay destino remoto (rclone)' },
         retencion_dias: nulable(entero),
+        hora_diaria: {
+            ...nulable(texto),
+            pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$',
+            description:
+                'Hora del respaldo diario, `HH:MM` (24 h) en hora de Guatemala (UTC−6), convertida de BACKUP_HORA ' +
+                '(UTC) del servicio backup. null si el servicio no respondió, no la informa o no es válida ' +
+                '(sin respaldo automático).',
+            examples: ['21:13'],
+        },
         en_curso: { ...nulable(booleano), description: 'Hay un respaldo corriendo ahora (manual o diario)' },
     }),
 )
