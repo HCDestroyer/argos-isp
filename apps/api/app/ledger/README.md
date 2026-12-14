@@ -357,7 +357,7 @@ Detalle y desvíos en §19 del contrato. Todo de solo inserción (trigger y `REV
 | `compras.registrar_desde_egreso` (`compras.registrar`) | `POST /compras/desde-egreso/:egresoId` | Origen `compra` (reclasificación): `líneas + 1.1.04 / cuenta del egreso + retenciones`; el asiento del egreso no se toca |
 | `compras.anular` | `POST /compras/:id/anular` | Reverso con etiquetas en signo contrario; al contado anula su egreso con el mismo reverso |
 | `compras.registrar_constancia` (`compras.registrar`) | `POST /compras/:id/constancias` | Ninguno (la retención ya está en 2.1.04/2.1.05) |
-| `compras.pagar` / `compras.anular_pago` (`compras.pagar`) | `POST /pagos-proveedores`, `POST /pagos-proveedores/:id/anular` | Origen `pago_proveedor`: `2.1.03 / Caja·Banco`; la compra más antigua primero |
+| `compras.pagar` / `compras.anular_pago` (`compras.pagar`) | `POST /pagos-proveedores`, `POST /pagos-proveedores/:id/anular` | Origen `pago_proveedor`: `2.1.03 / Caja·Banco`; la compra más antigua primero. Anular uno en efectivo de un turno ya cerrado: 409 `turno_cerrado` (H81) |
 | `activos.registrar` | `POST /activos` | Origen `alta_activo`: `1.2.01.NN / 1.2.02.NN (inicial) + 2.9.01·3.1.01·3.3.01` |
 | `activos.depreciar` (`activos.registrar`; cron `depreciar`) | `POST /activos/depreciar` | Origen `depreciacion`: `5.3.01 / 1.2.02.NN`, una cuota por activo y mes |
 | `activos.dar_de_baja` | `POST /activos/:id/dar-de-baja` | Origen `baja_activo`: `1.2.02 + Banco (precio) + 5.3.06 / 1.2.01 + 4.2.02` |
