@@ -439,6 +439,67 @@ const PLANTILLAS_WHATSAPP: PlantillaBase[] = [
             '{{#estado.reactivado}}servicio_reactivado{{/estado.reactivado}}',
     },
     { evento: 'servicio.instalacion_activada', canal: 'whatsapp', asunto: null, cuerpo: 'bienvenida' },
+    // Códigos del contrato Iris 0.15.0 (§6.3, bloque C): cada uno con su plantilla evento × WhatsApp,
+    // que es su interruptor en Ajustes › Avisos. Las variables las arman R2 y R5 (`whatsapp.ts`).
+    { evento: 'recordatorio.corte_proximo', canal: 'whatsapp', asunto: null, cuerpo: 'corte_proximo' },
+    {
+        evento: 'recordatorio.promesa_por_vencer',
+        canal: 'whatsapp',
+        asunto: null,
+        cuerpo: 'promesa_por_vencer',
+    },
+    { evento: 'debito.fallido', canal: 'whatsapp', asunto: null, cuerpo: 'debito_fallido' },
+    { evento: 'debito.desactivado', canal: 'whatsapp', asunto: null, cuerpo: 'debito_desactivado' },
+    {
+        evento: 'suscripcion.estado_cambiada',
+        canal: 'whatsapp',
+        asunto: null,
+        cuerpo:
+            '{{#suscripcion.suspendida}}suscripcion_suspendida{{/suscripcion.suspendida}}' +
+            '{{#suscripcion.reactivada}}suscripcion_reactivada{{/suscripcion.reactivada}}',
+    },
+]
+
+/**
+ * Texto de Argos de los avisos del bloque C (contrato Iris 0.15.0): sale por correo o Telegram cuando
+ * Iris no tiene la plantilla aprobada o el canal está apagado, igual que los demás avisos. Los
+ * disparadores son de R2 (`recordatorio.corte_proximo`, `recordatorio.promesa_por_vencer`) y R5
+ * (`debito.*`, `suscripcion.estado_cambiada`); las variables, las del catálogo (`catalogo.ts`).
+ */
+const PLANTILLAS_BLOQUE_C: PlantillaBase[] = [
+    ...ambos(
+        'recordatorio.corte_proximo',
+        'Tu servicio se suspenderá el {{corte.fecha}}',
+        'Tu servicio{{#servicio.plan}} {{servicio.plan}}{{/servicio.plan}} se suspenderá el {{corte.fecha}} por un saldo pendiente de {{corte.monto_q}}. Paga antes de esa fecha para evitar el corte. Si ya pagaste, ignora este mensaje.' +
+            portal,
+    ),
+    ...ambos(
+        'recordatorio.promesa_por_vencer',
+        'Tu promesa de pago vence el {{promesa.vence}}',
+        'Tu promesa de pago por {{promesa.monto_q}} vence el {{promesa.vence}}. Paga a tiempo para mantener tu servicio activo.' +
+            portal,
+    ),
+    ...ambos(
+        'debito.fallido',
+        'No pudimos cobrar tu débito automático',
+        'No pudimos cobrar {{debito.monto_q}} con tu débito automático.' +
+            '{{#debito.reintenta}} Lo intentaremos de nuevo el {{debito.reintenta_fecha}}.{{/debito.reintenta}}' +
+            ' Revisa tu medio de pago o paga por otro canal.' +
+            portal,
+    ),
+    ...ambos(
+        'debito.desactivado',
+        'Desactivamos tu débito automático',
+        'Desactivamos tu débito automático. Tus próximas facturas deberás pagarlas por otro medio.' + portal,
+    ),
+    ...ambos(
+        'suscripcion.estado_cambiada',
+        '{{#suscripcion.suspendida}}Suscripción suspendida: {{suscripcion.concepto}}{{/suscripcion.suspendida}}' +
+            '{{#suscripcion.reactivada}}Suscripción reactivada: {{suscripcion.concepto}}{{/suscripcion.reactivada}}',
+        '{{#suscripcion.suspendida}}Suspendimos tu suscripción a {{suscripcion.concepto}} por saldo pendiente. Al ponerte al día se reactiva.{{/suscripcion.suspendida}}' +
+            '{{#suscripcion.reactivada}}Tu suscripción a {{suscripcion.concepto}} está activa de nuevo. ¡Gracias!{{/suscripcion.reactivada}}' +
+            portal,
+    ),
 ]
 
 export const PLANTILLAS_BASE: PlantillaBase[] = [
@@ -507,6 +568,7 @@ export const PLANTILLAS_BASE: PlantillaBase[] = [
         'Tu promesa de pago por {{promesa.monto_q}} venció el {{promesa.vence}} sin completarse. Tu servicio puede ser suspendido.' +
             portal,
     ),
+    ...PLANTILLAS_BLOQUE_C,
     // Pago de terceros: a cada dueño de factura distinto del pagador (avisos_pago.ts)
     ...ambos(
         'pago.registrado.tercero',

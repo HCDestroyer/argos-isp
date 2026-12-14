@@ -136,9 +136,17 @@ export const AVISOS_WHATSAPP: AvisoWhatsappCatalogo[] = [
     { codigo: 'suscripcion_reactivada', nombre: 'Suscripción reactivada', cuando: 'Cuando vuelve a estar activa', grupo: 'deb', variables: ['concepto'] },
 ]
 
+/**
+ * Códigos que Argos pide en lugar de otro (sin plantilla propia): con un Iris ≥ 0.9.0 la bienvenida
+ * sale como `bienvenida_servicio` desde la misma plantilla `bienvenida` (A6, `programar_notificacion`).
+ */
+const CODIGO_DE_PLANTILLA: Record<string, string> = {
+    bienvenida_servicio: 'bienvenida',
+}
+
 /** Las plantillas evento × WhatsApp de Argos que piden ese código (su cuerpo es el código, a veces dentro de Mustache). */
 export function plantillasArgosDeCodigo(codigo: string, plantillas: readonly PlantillaArgos[]): PlantillaArgos[] {
-    const patron = new RegExp(`(^|[^\\w])${codigo}([^\\w]|$)`)
+    const patron = new RegExp(`(^|[^\\w])${CODIGO_DE_PLANTILLA[codigo] ?? codigo}([^\\w]|$)`)
     return plantillas.filter(p => p.canal === 'whatsapp' && patron.test(p.cuerpo))
 }
 

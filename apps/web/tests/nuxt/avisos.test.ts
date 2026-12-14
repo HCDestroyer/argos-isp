@@ -59,7 +59,21 @@ describe('avisos · estados de Meta y lista por aviso', () => {
         const pago = resumen.filas.find(f => f.codigo === 'pago_recibido')
         expect(pago?.plantillasArgos).toHaveLength(2)
         expect(pago?.whatsapp).toBe(true)
-        expect(resumen.filas.find(f => f.codigo === 'corte_proximo')?.whatsapp).toBeNull()
+        // Cada aviso de Argos tiene su interruptor: los seis del bloque C (0.15.0) con su plantilla
+        // evento × WhatsApp y `bienvenida_servicio` con la de `bienvenida`.
+        expect(resumen.filas.filter(f => f.whatsapp === null).map(f => f.codigo)).toEqual([])
+        for (const codigo of ['corte_proximo', 'promesa_por_vencer', 'debito_fallido', 'debito_desactivado', 'suscripcion_suspendida', 'suscripcion_reactivada']) {
+            expect(resumen.filas.find(f => f.codigo === codigo)?.plantillasArgos, codigo).toHaveLength(1)
+        }
+        const bienvenida = plantillasArgosDeCodigo('bienvenida', plantillasNotificacion).map(p => p.id)
+        expect(resumen.filas.find(f => f.codigo === 'bienvenida_servicio')?.plantillasArgos).toEqual(bienvenida)
+        // Suspendida y reactivada comparten la plantilla de `suscripcion.estado_cambiada` (como corte y reactivado del servicio).
+        const suspendida = resumen.filas.find(f => f.codigo === 'suscripcion_suspendida')!
+        expect(resumen.filas.find(f => f.codigo === 'suscripcion_reactivada')?.plantillasArgos).toEqual(suspendida.plantillasArgos)
+        const apagada = resumenAvisosWhatsapp(respuestaPlantillasIris(1, plantillasAprobadas()), plantillasNotificacion, { [suspendida.plantillasArgos[0]!]: false }, true)
+        expect(apagada.filas.find(f => f.codigo === 'suscripcion_suspendida')).toMatchObject({ whatsapp: false, comoSale: 'apagado' })
+        // Un código que Iris trae y Argos no pide sigue sin interruptor propio.
+        expect(plantillasArgosDeCodigo('corte_programado', plantillasNotificacion)).toEqual([])
     })
 
     it('por revisar: FLAGGED sale por WhatsApp vigilada; las demás salen con el texto de Argos; apagar el aviso o el canal', () => {
@@ -142,7 +156,7 @@ describe('avisos · rutas viejas, cambios y textos', () => {
         const alertas = gruposTextos(plantillasNotificacion, bd.eventosNotificacion, null, { grupo: 'alerta', canal: 'todos', buscar: 'aaa' })
         expect(alertas.map(g => g.id)).toEqual(['alerta'])
         expect(gruposTextos(plantillasNotificacion, bd.eventosNotificacion, null, { grupo: 'cliente', canal: 'whatsapp', buscar: '' }).flatMap(g => g.filas).every(f => f.plantillas.whatsapp)).toBe(true)
-        expect(contarTextosPorGrupo(plantillasNotificacion, bd.eventosNotificacion).recordatorio).toBe(3)
+        expect(contarTextosPorGrupo(plantillasNotificacion, bd.eventosNotificacion).recordatorio).toBe(5)
     })
 })
 
@@ -225,6 +239,19 @@ describe('avisos · pantalla', () => {
         await useIsla().estado.cambios?.guardar()
         await esperar(() => expect(bd.plantillasNotificacion.filter(p => p.canal === 'whatsapp' && p.cuerpo === 'pago_recibido').every(p => !p.activa)).toBe(true))
         expect(bd.acciones.filter(a => a.accion === 'notificaciones.editar')).toHaveLength(2)
+    })
+
+    it('los avisos del bloque C (0.15.0) tienen su interruptor de WhatsApp y se apagan como los demás', async () => {
+        const vista = await mountSuspended(conApp(PaginaAvisos), { route: '/configuracion/avisos' })
+        await esperar(() => expect(vista.find('[data-prueba="whatsapp-aviso-corte_proximo"]').exists()).toBe(true))
+        for (const codigo of ['corte_proximo', 'promesa_por_vencer', 'debito_fallido', 'debito_desactivado', 'suscripcion_suspendida', 'suscripcion_reactivada', 'bienvenida_servicio']) {
+            expect(vista.get(`[data-prueba="whatsapp-aviso-${codigo}"]`).attributes('disabled'), codigo).toBeUndefined()
+        }
+        await vista.get('[data-prueba="whatsapp-aviso-debito_fallido"]').trigger('click')
+        await esperar(() => expect(vista.get('[data-prueba="whatsapp-aviso-debito_fallido"]').attributes('aria-checked')).toBe('false'))
+        await useIsla().estado.cambios?.guardar()
+        await esperar(() => expect(bd.plantillasNotificacion.find(p => p.canal === 'whatsapp' && p.evento === 'debito.fallido')?.activa).toBe(false))
+        expect(bd.plantillasNotificacion.find(p => p.canal === 'whatsapp' && p.evento === 'debito.desactivado')?.activa).toBe(true)
     })
 
     it('solo las plantillas de Iris: sin pestañas, ni otros canales, ni interruptores', async () => {

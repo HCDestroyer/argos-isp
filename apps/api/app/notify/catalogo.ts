@@ -94,6 +94,11 @@ const NOMBRES: Record<string, string> = {
     'soporte.ticket_cerrado': 'Ticket de soporte cerrado (Iris)',
     'soporte.ticket_respondido': 'Respuesta en un ticket de soporte (Iris)',
     'soporte.solicitud_estado_cambiado': 'Solicitud de servicio con estado nuevo (Iris)',
+    'recordatorio.corte_proximo': 'Recordatorio de corte próximo',
+    'recordatorio.promesa_por_vencer': 'Recordatorio de promesa de pago por vencer',
+    'debito.fallido': 'Débito automático rechazado',
+    'debito.desactivado': 'Débito automático desactivado',
+    'suscripcion.estado_cambiada': 'Suscripción suspendida o reactivada',
 }
 
 const ETIQUETAS_GRUPO: Record<string, string> = {
@@ -119,6 +124,9 @@ const ETIQUETAS_GRUPO: Record<string, string> = {
     titular: 'Titular',
     ticket: 'Ticket de soporte',
     solicitud: 'Solicitud de servicio',
+    corte: 'Corte próximo',
+    debito: 'Débito automático',
+    suscripcion: 'Suscripción',
     alerta: 'Alerta',
 }
 
@@ -219,6 +227,65 @@ function ejemploDelEvento(evento: string, ahora: DateTime): Variables {
         v.servicio = SERVICIO
         v.factura = facturaEjemplo(-dias, ahora)
         v.recordatorio = { orden, dias }
+        return v
+    }
+    // Bloque C (contrato Iris 0.15.0): las variables que leen `whatsapp.ts` y los textos de Argos
+    if (evento === 'recordatorio.corte_proximo') {
+        const corte = ahora.setZone(ZONA).startOf('day').plus({ days: 3 })
+        v.servicio = SERVICIO
+        v.factura = facturaEjemplo(-12, ahora)
+        v.corte = {
+            fecha: fechaCorta(corte),
+            fecha_iso: isoFecha(corte),
+            monto: '200.00',
+            monto_q: 'Q 200.00',
+        }
+        v.recordatorio = { orden: 1, dias: -3 }
+        return v
+    }
+    if (evento === 'recordatorio.promesa_por_vencer') {
+        const vence = ahora
+            .setZone(ZONA)
+            .plus({ days: 1 })
+            .set({ hour: 23, minute: 59, second: 0, millisecond: 0 })
+        v.servicio = SERVICIO
+        v.promesa = {
+            id: 61,
+            monto: '200.00',
+            monto_q: 'Q 200.00',
+            vence: fechaHora(vence.toJSDate()),
+            vence_iso: vence.toUTC().toISO(),
+        }
+        v.recordatorio = { orden: 1, dias: -1 }
+        return v
+    }
+    if (evento === 'debito.fallido' || evento === 'debito.desactivado') {
+        const reintenta = ahora.setZone(ZONA).startOf('day').plus({ days: 3 })
+        v.servicio = SERVICIO
+        v.debito =
+            evento === 'debito.fallido'
+                ? {
+                      id: 31,
+                      intento: 1,
+                      monto: '200.00',
+                      monto_q: 'Q 200.00',
+                      reintenta: true,
+                      reintenta_el: isoFecha(reintenta),
+                      reintenta_fecha: fechaCorta(reintenta),
+                  }
+                : { id: 31, motivo: 'rechazos' }
+        if (evento === 'debito.fallido') v.factura = facturaEjemplo(0, ahora)
+        return v
+    }
+    if (evento === 'suscripcion.estado_cambiada') {
+        v.suscripcion = {
+            id: 44,
+            concepto: 'TV Premium',
+            de: 'activa',
+            a: 'suspendida',
+            suspendida: true,
+            reactivada: false,
+        }
         return v
     }
     if (evento === 'factura.emitida' || evento === 'factura.vencida') {
