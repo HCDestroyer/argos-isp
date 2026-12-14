@@ -834,9 +834,9 @@ Los enlaces internos se cambian a la ruta nueva: `ReciboWhatsapp` («Configurar 
 
 Todo lo demás ya existe: la configuración (`/notificaciones/configuracion`), las plantillas por evento y canal con su `activa` (`/notificaciones/plantillas`), los recordatorios, los envíos y la lectura de las plantillas de Iris. Juntar las pantallas es solo del panel (A4).
 
-## Contabilidad B5–B10 (propuesta, pendiente de aprobar)
+## Contabilidad B5–B10 (aprobado 14 dic)
 
-Propuesta del 14 dic 2026. Nada de esto es regla hasta que el PM la apruebe. Son las pantallas de contabilidad que ya tienen la API en `main` y no tenían tablero (plan de contabilidad P11 y P13; entradas de A4 del 12 y 13 dic en `.claude/integration/a3.md`). Generador `generadores/conta_b5b10.py`, página «Contabilidad B5–B10 (propuesta, pendiente de aprobar)» de `canvas.json`, imágenes en `capturas/conta-b5b10/`. Todas siguen `auditoria-2026-11-30.md` y traen los estados con datos, vacío, error con «Reintentar» (sin totales), cargando y solo lectura (sin permiso), además de su versión de teléfono.
+Aprobado por el PM el 14 dic 2026 tal como se recomendó en las 8 preguntas (respuesta: «apruebo los diseños de contabilidad como recomiendas»). Son las pantallas de contabilidad que ya tienen la API en `main` y no tenían tablero (plan de contabilidad P11 y P13; entradas de A4 del 12 y 13 dic en `.claude/integration/a3.md`). Generador `generadores/conta_b5b10.py`, página «Contabilidad B5–B10 (aprobado 14 dic)» de `canvas.json`, imágenes en `capturas/conta-b5b10/`. Todas siguen `auditoria-2026-11-30.md` y traen los estados con datos, vacío, error con «Reintentar» (sin totales), cargando y solo lectura (sin permiso), además de su versión de teléfono.
 
 ### Tableros y API que usan
 

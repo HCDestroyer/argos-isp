@@ -959,7 +959,7 @@ tablero_b('ContaB10ConstanciasMovil.dc.html', 'B10 · Constancias por recibir en
 
 
 # =====================================================================================
-# canvas.json: página «Contabilidad B5–B10 (propuesta, pendiente de aprobar)»
+# canvas.json: página «Contabilidad B5–B10 (aprobado 14 dic)»
 # =====================================================================================
 def registrar_canvas():
     ruta = os.path.join(SALIDA, 'canvas.json')
@@ -969,8 +969,8 @@ def registrar_canvas():
         d = json.load(f)
     pid = 'conta_b5b10'
     if not any(p_.get('id') == pid for p_ in d['pages']):
-        d['pages'].append({'id': pid, 'name': 'Contabilidad B5–B10 (propuesta, pendiente de aprobar)'})
-    d['notes']['tituloContaB5B10'] = {'kind': 'title1', 'maxW': 1800, 'page': pid, 'text': 'Contabilidad B5–B10 · propuesta pendiente de aprobar (14 dic)', 'w': 240, 'x': 0, 'y': -300}
+        d['pages'].append({'id': pid, 'name': 'Contabilidad B5–B10 (aprobado 14 dic)'})
+    d['notes']['tituloContaB5B10'] = {'kind': 'title1', 'maxW': 1800, 'page': pid, 'text': 'Contabilidad B5–B10 · aprobado (14 dic)', 'w': 240, 'x': 0, 'y': -300}
     if 'tituloContaB5B10' not in d['noteOrder']:
         d['noteOrder'].append('tituloContaB5B10')
     escritorio = [b for b in BOARDS if not b[2]]

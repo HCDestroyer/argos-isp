@@ -2264,7 +2264,7 @@
       "kind": "title1",
       "maxW": 1800,
       "page": "conta_b5b10",
-      "text": "Contabilidad B5–B10 · propuesta pendiente de aprobar (14 dic)",
+      "text": "Contabilidad B5–B10 · aprobado (14 dic)",
       "w": 240,
       "x": 0,
       "y": -300
@@ -2573,7 +2573,7 @@
     },
     {
       "id": "conta_b5b10",
-      "name": "Contabilidad B5–B10 (propuesta, pendiente de aprobar)"
+      "name": "Contabilidad B5–B10 (aprobado 14 dic)"
     }
   ],
   "title": "Rediseño ArgosIsp"
