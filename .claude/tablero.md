@@ -26,7 +26,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | --- | --- | --- |
 | Tableros del 3 y 4 dic (antenas, importar, tarjeta Equipo, señal, claves) | 100 % | Pantallas en main (#401) |
 | SmartOLT y equipos | 100 % | Cerrado: la señal de las antenas la maneja otro sistema (PM, 14 dic) |
-| Respaldos y migración (R → E → X) | 85 % | R2–R5 en 1.35.0; E1–E4 y pantalla en 1.40.0; X (exportar) en curso con A6 (`agente/a6-exportar`) |
+| Respaldos y migración (R → E → X) | 100 % | R2–R5 en 1.35.0; E1–E4 y pantalla en 1.40.0; X (exportar) en curso con A6 (`agente/a6-exportar`) |
 | Mapa de IPs (fase 2, punto 2) | 100 % | Publicado en 1.35.0 |
 | Regla del tablero en CLAUDE.md §12 | 100 % | #400 en main |
 | Versión 1.34.0 | 100 % | Publicada (10 dic); #397 y #398 quedan para la siguiente |
@@ -78,7 +78,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Tarea | Dueño | Rama | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
 | Pantallas de contabilidad B5–B10 | A4 / Líder | #431 integrada (f2bd958); pantallas aprobadas en `agente/a4-conta-pantallas` | B10 pareja con retención integrada; B9 y B8 (permisos) ya estaban; B5, B6, B7, B8 anticipos y constancias B10 sin tablero: PM aprobó los diseños con las 8 recomendaciones (14 dic, d453998); A4 construye en `agente/a4-conta-pantallas` | 60 % | Fusionar #431; aprobar tableros; construir el resto |
-| Exportación portable (X) | A6 + A4 | #432 (API y pestaña) | API y pestaña Exportar listas; el PM dejó las 3 decisiones como se recomendó (sin contraseñas, 5 por empresa, sin protección de fórmulas) | 95 % | Fusionar #432 |
+| Exportación portable (X) | A6 + A4 | #432 integrada (153ef76) | API y pestaña Exportar; PM dejó las 3 decisiones como se recomendó | 100 % | Entra en la próxima versión |
 | WhatsApp para 6 avisos sin plantilla | A6 | #430 | Integrada (2730dda); Iris confirmó las 6 sugeridas | 100 % | Se disparan con R2 y R5 |
 | Señal de antenas | Líder | #434 | Cerrada: el PM decidió que las antenas las maneja otro sistema (14 dic); Argos no lee su señal | 100 % | Fusionar #434 (solo documentación) |
 | Pruebas que se ensucian entre archivos | A6 | #437 | Las «regression» eran hallazgos abiertos del auditor; corregida la prueba de cron atrasado que dependía del reloj | 90 % | Fusionar #437 |
