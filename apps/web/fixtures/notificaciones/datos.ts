@@ -90,6 +90,17 @@ const plantillasWhatsapp: Omit<Schema<'PlantillaNotificacion'>, 'id' | 'version'
         cuerpo: '{{#estado.por_falta_de_pago}}corte_por_falta_de_pago{{/estado.por_falta_de_pago}}{{#estado.reactivado}}servicio_reactivado{{/estado.reactivado}}',
     },
     { evento: 'servicio.instalacion_activada', canal: 'whatsapp', asunto: null, cuerpo: 'bienvenida' },
+    // Códigos del contrato Iris 0.15.0 (bloque C), cada uno con su interruptor
+    { evento: 'recordatorio.corte_proximo', canal: 'whatsapp', asunto: null, cuerpo: 'corte_proximo' },
+    { evento: 'recordatorio.promesa_por_vencer', canal: 'whatsapp', asunto: null, cuerpo: 'promesa_por_vencer' },
+    { evento: 'debito.fallido', canal: 'whatsapp', asunto: null, cuerpo: 'debito_fallido' },
+    { evento: 'debito.desactivado', canal: 'whatsapp', asunto: null, cuerpo: 'debito_desactivado' },
+    {
+        evento: 'suscripcion.estado_cambiada',
+        canal: 'whatsapp',
+        asunto: null,
+        cuerpo: '{{#suscripcion.suspendida}}suscripcion_suspendida{{/suscripcion.suspendida}}{{#suscripcion.reactivada}}suscripcion_reactivada{{/suscripcion.reactivada}}',
+    },
 ]
 
 export const plantillasNotificacion: Schema<'PlantillaNotificacion'>[] = [
