@@ -24,6 +24,7 @@ import { rutasGestionesCobro } from './cartera/gestiones'
 import { rutasCobros } from './cobros/rutas'
 import { rutasArchivoExtracto } from './conciliacion/archivo'
 import { rutasConciliacion } from './conciliacion/rutas'
+import { rutasRetencionesConciliacion } from './conciliacion/retenciones'
 import { rutasLealtad } from './lealtad/rutas'
 import { rutasCanjesLealtad } from './lealtad/canjes'
 import { rutasSorteos } from './sorteos/rutas'
@@ -543,6 +544,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     // `GET /reportes/conciliacion-bancaria` antes que los reportes genéricos.
     ...rutasCobros,
     ...rutasConciliacion,
+    ...rutasRetencionesConciliacion,
     ...rutasArchivoExtracto,
     ...rutasCartera,
     ...rutasGestionesCobro,
