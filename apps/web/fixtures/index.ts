@@ -25,6 +25,7 @@ import { rutasCobros } from './cobros/rutas'
 import { rutasArchivoExtracto } from './conciliacion/archivo'
 import { rutasConciliacion } from './conciliacion/rutas'
 import { rutasContaB5b10 } from './contaB5b10/rutas'
+import { rutasRetencionesConciliacion } from './conciliacion/retenciones'
 import { rutasLealtad } from './lealtad/rutas'
 import { rutasCanjesLealtad } from './lealtad/canjes'
 import { rutasSorteos } from './sorteos/rutas'
@@ -62,6 +63,7 @@ import { rutasImplementacionesPlan } from './planes/implementaciones'
 import { rutasPlanes } from './planes/rutas'
 import { rutasNodosPortal } from './nodosPortal/rutas'
 import { rutasRespaldos } from './respaldos/rutas'
+import { rutasExportaciones } from './exportaciones/rutas'
 import { rutasPortalCorte } from './portalCorte/rutas'
 import { rutasOperacionPm } from './operacionPm/rutas'
 import { rutasEquiposTr069 } from './equiposTr069/rutas'
@@ -544,6 +546,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     // `GET /reportes/conciliacion-bancaria` antes que los reportes genéricos.
     ...rutasCobros,
     ...rutasConciliacion,
+    ...rutasRetencionesConciliacion,
     ...rutasArchivoExtracto,
     ...rutasCartera,
     ...rutasGestionesCobro,
@@ -612,6 +615,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasImplementacionesPlan,
     ...rutasNodosPortal,
     ...rutasRespaldos,
+    ...rutasExportaciones,
     ...rutasPortalCorte,
     ...rutasCamposPersonalizados,
     ...rutasInventario,

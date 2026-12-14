@@ -152,7 +152,8 @@ describe('Respaldos e importación', () => {
     it('el servicio, el automático con su hora y la lista con estado, tamaño y dónde está', async () => {
         await montar(PaginaRespaldos, '/configuracion/respaldos')
         await esperar(() => expect(enBody('tabla-respaldos')).not.toBeNull())
-        expect(enBody('pestanas-ajuste')?.textContent).toMatch(/Respaldos.*Importar.*Exportar.*Pronto/)
+        expect(enBody('pestanas-ajuste')?.textContent).toMatch(/Respaldos.*Importar.*Exportar/)
+        expect(enBody('pestanas-ajuste')?.textContent).not.toContain('Pronto')
         const servicio = enBody('servicio-respaldos')?.textContent ?? ''
         expect(servicio).toContain('Responde')
         expect(servicio).toContain('Cifrado con age')
@@ -258,13 +259,6 @@ describe('Respaldos e importación', () => {
         expect(document.body.textContent).toContain('Haz un respaldo')
         expect(enBody('corridas-lista')).not.toBeNull()
         expect(enBody('nota-configuracion')?.textContent).toContain('Una importación en curso sigue en la isla')
-    })
-
-    it('Exportar: «Próximamente», el botón apagado y ningún dato', async () => {
-        await montar(PaginaRespaldos, '/configuracion/respaldos?pestana=exportar')
-        await esperar(() => expect(enBody('pestana-exportar')).not.toBeNull())
-        expect(document.body.textContent).toContain('Próximamente')
-        expect(enBody('exportar-deshabilitado')?.hasAttribute('disabled')).toBe(true)
     })
 })
 

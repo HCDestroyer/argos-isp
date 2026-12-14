@@ -27,6 +27,7 @@ import { decimalDe, FORMATO_PUNTO } from '#importacion/montos'
 import { ARCHIVOS, fuenteDeTablas, type TablaLeida } from '#importacion/origenes/csv'
 import IniciarCorrida from '#importacion/actions/iniciar_corrida'
 import TerminarCorrida from '#importacion/actions/terminar_corrida'
+import { exportacionesPendientes, procesarExportacion } from '#importacion/exportacion/procesar'
 
 /**
  * Cola BullMQ `importacion` (`node ace importacion:worker`, contenedor `importacion-worker`):
@@ -34,7 +35,8 @@ import TerminarCorrida from '#importacion/actions/terminar_corrida'
  * | Job | Cuándo | Qué hace |
  * | --- | --- | --- |
  * | `corrida` | al pedirla (`POST /importacion/corridas`) | `IniciarCorrida` → importador (en seco o real) → `TerminarCorrida` |
- * | `pendientes` | cada 30 s (`IMPORTACION_PENDIENTES_CADA_MS`) | corridas `en_cola` que Redis perdió y `corriendo` cuyo worker murió |
+ * | `exportacion` | al pedirla (`POST /exportaciones`, fase X) | `procesarExportacion`: genera el .zip portable de una empresa |
+ * | `pendientes` | cada 30 s (`IMPORTACION_PENDIENTES_CADA_MS`) | corridas y exportaciones `en_cola` que Redis perdió y `corriendo`/`generando` cuyo worker murió |
  *
  * Lock: cada corrida toma un advisory lock de Postgres (`LOCK_CORRIDA`, id) mientras corre; si otra
  * instancia lo tiene, el disparo se omite (CLAUDE.md §6 y §14). Una corrida `corriendo` sin dueño del
@@ -251,7 +253,28 @@ export async function procesarCorrida(
     })
 }
 
-/** «Todo lo pendiente hasta ahora» (regla 6): corridas en cola y corriendo sin dueño, la más vieja primero. */
+/** Despierta al worker para una exportación recién pedida. Si Redis falla, el barrido la toma igual. */
+export async function encolarExportacion(id: number): Promise<void> {
+    if (process.env.IMPORTACION_SIN_COLA === 'true') return
+    try {
+        await colaImportacion().add(
+            'exportacion',
+            { id },
+            {
+                jobId: `exportacion-${id}-${randomUUID()}`,
+                removeOnComplete: { count: 100 },
+                removeOnFail: { count: 200 },
+            },
+        )
+    } catch (error) {
+        logger.warn({ err: error, exportacion: id }, 'exportaciones: no se pudo encolar; la toma el barrido')
+    }
+}
+
+/**
+ * «Todo lo pendiente hasta ahora» (regla 6): corridas en cola y corriendo sin dueño, la más vieja
+ * primero, y después las exportaciones en cola o generándose sin dueño.
+ */
 export async function procesarPendientesImportacion(): Promise<number> {
     const r = await conLock(LOCK_CRON, 0, async () => {
         const filas = (await db
@@ -261,7 +284,9 @@ export async function procesarPendientesImportacion(): Promise<number> {
             .limit(20)
             .select('id')) as Array<{ id: number }>
         for (const f of filas) await procesarCorrida(Number(f.id))
-        return filas.length
+        const exportaciones = await exportacionesPendientes()
+        for (const id of exportaciones) await procesarExportacion(id)
+        return filas.length + exportaciones.length
     })
     return r ?? 0
 }
@@ -277,6 +302,7 @@ export function crearWorkerImportacion(): Worker {
             if (job.name === 'pendientes') return procesarPendientesImportacion()
             const id = Number((job.data as { id?: unknown }).id)
             if (!Number.isSafeInteger(id) || id <= 0) return null
+            if (job.name === 'exportacion') return procesarExportacion(id)
             return procesarCorrida(id)
         },
         // una corrida a la vez por instancia: pesa en memoria

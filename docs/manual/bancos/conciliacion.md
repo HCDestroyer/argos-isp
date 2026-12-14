@@ -17,6 +17,7 @@ Conciliar **nunca reescribe asientos**: solo liga la línea del banco con lo que
 - **Importar extractos:** `bancos.importar_extracto` (`admin`, `contabilidad`).
 - **Conciliar, registrar, deshacer y aplicar reglas:** `bancos.conciliar` (`admin`, `contabilidad`).
 - **Reatribuir una llegada:** `bancos.reatribuir_llegada` (`admin`, `contabilidad`).
+- **Aceptar una pareja con retención:** `bancos.conciliar_con_retencion` (`admin`, `contabilidad`).
 
 Se llega desde **Finanzas → Bancos → Conciliación bancaria**. Desde ahí, «Reglas» abre las [reglas de conciliación](./reglas.md) y «Reporte» el [reporte de conciliación](./cuadre-por-cuenta.md).
 
@@ -53,6 +54,17 @@ Al abrir un extracto ves su cuenta, fechas, saldos, cuántas líneas están conc
 - **Dónde:** «Conciliar» en la línea.
 - **Qué pasa:** eliges los movimientos que corresponden: movimientos del libro sin conciliar de esa cuenta, depósitos de caja en tránsito hacia ella o traslados que llegan a ella. Lo elegido debe sumar el monto de la línea (el panel muestra «Cuadra» o la diferencia). Se propone el de igual monto y referencia.
 - Si la línea es un depósito de caja o un traslado, al conciliarla **se registra su llegada al banco** y sale de fondos en tránsito.
+
+### Pareja con retención
+
+Algunos clientes retienen parte del pago: un **agente retenedor de IVA** se queda con el 15 % del IVA de la factura, y un cliente que **retiene ISR** con su parte del ISR (lo dice su tipo de impuesto en la ficha). Al banco llega el total menos lo retenido, y por eso la línea no coincide con la factura.
+
+- **Permiso:** `bancos.conciliar_con_retencion`.
+- **Cómo se ve:** la línea del banco dice «Pareja con retención». Al elegirla, a la derecha sale «Coincide: el cliente retuvo IVA» con la factura y **cómo se llega al monto del banco**: saldo de la factura, menos la retención («por su tipo de impuesto»), igual a lo que **debe llegar al banco** («cuadra»). Si hay más de una factura que cuadra, eliges cuál.
+- **Registrar el pago y conciliar:** registra el pago del cliente con su retención, deja la factura **pagada completa** y concilia la línea en un solo paso. Lo retenido no es una pérdida: queda como IVA (o ISR) retenido por cobrar a la SAT. Falta la **constancia** del cliente, que se anota en «Constancias por recibir»; no se usa en la declaración hasta tenerla.
+- No cuenta contra tu tope de diferencias.
+- **No es esta:** vuelve a la lista de lo registrado en Argos para elegir otra pareja a mano.
+- Con empresa pequeño contribuyente no hay retención de IVA y esta pareja no aparece.
 
 ### Registrar una línea sin documento
 
@@ -92,6 +104,8 @@ Al abrir un extracto ves su cuenta, fechas, saldos, cuántas líneas están conc
 | Lo elegido no suma el monto de la línea        | Marca los movimientos que completan el monto.                                 |
 | «Nada que conciliar en esta cuenta»            | Si es una comisión o un interés, usa «Registrar».                             |
 | La línea ya está conciliada                    | Deshaz la conciliación primero si estaba mal.                                 |
+| «Sin pareja con retención»                     | La factura ya no cuadra con la línea (se cobró o cambió); recarga y elige otra. |
+| «No se pudieron leer las parejas sugeridas»    | Usa «Reintentar». Mientras, puedes conciliar a mano.                          |
 
 ## Relacionado
 

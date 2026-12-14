@@ -193,7 +193,7 @@ export const SECCIONES_CONFIGURACION: SeccionConfiguracion[] = [
         paginas: [
             { id: 'salud', etiqueta: 'Salud del sistema', descripcion: 'Estado del servidor, la base, Redis, colas, RADIUS y respaldos', icono: 'i-lucide-heart-pulse', ruta: '/sistema/salud', permiso: 'sistema.ver_salud', palabras: 'servidor, colas, RADIUS' },
             // Ajustes agrupados (PM, 13 dic 2026): respaldos desde el panel, Importar (sale de Comunicación e
-            // integraciones; decisión 24: solo el rol admin) y Exportar (Próximamente: aún no hay API).
+            // integraciones; decisión 24: solo el rol admin) y Exportar (la exportación portable de A6, `exportar.datos`).
             {
                 id: 'respaldos',
                 etiqueta: 'Respaldos e importación',
@@ -208,7 +208,7 @@ export const SECCIONES_CONFIGURACION: SeccionConfiguracion[] = [
                 pestanas: [
                     { id: 'respaldos', etiqueta: 'Respaldos', permiso: 'respaldos.ver', palabras: 'respaldo, backup, copia de seguridad, descargar' },
                     { id: 'importar', etiqueta: 'Importar', permiso: null, palabras: 'Importar desde otro sistema, migrar, traer clientes, excel, csv, plantillas, Mikrowisp, SmartISP, WispHub' },
-                    { id: 'exportar', etiqueta: 'Exportar', permiso: null, palabras: 'exportar, llevarme mis datos' },
+                    { id: 'exportar', etiqueta: 'Exportar', permiso: 'exportar.datos', palabras: 'exportar, llevarme mis datos, csv, excel, mudar de sistema' },
                 ],
                 idsAnteriores: ['importar'],
             },

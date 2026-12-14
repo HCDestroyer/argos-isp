@@ -213,7 +213,7 @@ function fondosEnTransito(solicitud: SolicitudFixture): Schema<'ResumenFondosEnT
 
 /* Extractos y conciliación. */
 
-function vigentes(): Conciliacion[] {
+export function vigentes(): Conciliacion[] {
     return bd.conciliaciones.filter(c => !c.anulada)
 }
 
@@ -231,7 +231,7 @@ function conciliado(movimientoId: number): boolean {
     return vigentes().some(c => c.movimientos.some(m => m.movimiento_id === movimientoId))
 }
 
-function sinConciliar(cuentaId: number, hasta?: string | null): MovimientoBancoFixture[] {
+export function sinConciliar(cuentaId: number, hasta?: string | null): MovimientoBancoFixture[] {
     return bd.movimientosBanco.filter(m => m.cuenta_id === cuentaId && !conciliado(m.movimiento_id) && (!hasta || m.fecha <= hasta))
 }
 
@@ -339,7 +339,7 @@ export function importar(solicitud: SolicitudFixture): RespuestaFixture {
     return { status: 201, cuerpo: extracto }
 }
 
-function nuevaConciliacion(linea: LineaGuardada, movimientos: MovimientoBancoFixture[], reglaId: number | null, solicitud: SolicitudFixture): Conciliacion {
+export function nuevaConciliacion(linea: LineaGuardada, movimientos: MovimientoBancoFixture[], reglaId: number | null, solicitud: SolicitudFixture): Conciliacion {
     const id = siguienteId(bd.conciliaciones)
     const conciliacion: Conciliacion = {
         id,

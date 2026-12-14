@@ -8,6 +8,10 @@ export type VistaPreviaExtracto = Schema<'VistaPreviaExtracto'>
 export type MapeoExtracto = Schema<'MapeoExtracto'>
 export type ExtractoDesdeArchivo = Schema<'ExtractoDesdeArchivo'>
 export type MapeoExtractoGuardado = Schema<'MapeoExtractoGuardado'>
+export type SugerenciasExtracto = Schema<'SugerenciasExtracto'>
+export type SugerenciaLinea = SugerenciasExtracto['lineas'][number]
+export type ParejaConRetencion = SugerenciaLinea['con_retencion'][number]
+export type ResultadoConciliarConRetencion = Schema<'ResultadoConciliarConRetencion'>
 export type DatosRegistrarLinea = paths['/api/v1/bancos/extractos/lineas/{id}/registrar']['post']['requestBody']['content']['application/json']
 
 /** Estado de cuenta del banco para la vista previa o la importación (multipart). */
@@ -118,5 +122,26 @@ export function useExtractos() {
         }))
     }
 
-    return { listar, ver, lineas, importar, aplicarReglas, registrarLinea, vistaPrevia, importarArchivo }
+    /**
+     * `GET /bancos/extractos/:id/sugerencias` (`bancos.ver`, B3 y B10): nivel de cada línea sin
+     * conciliar; con `con_retencion`, las facturas de clientes que retienen cuyo «debe llegar» es el
+     * monto de la línea (la primera es la sugerida).
+     */
+    function sugerencias(id: number): Promise<Resultado<SugerenciasExtracto>> {
+        return resolver(api.GET('/api/v1/bancos/extractos/{id}/sugerencias', { params: { path: { id } } }))
+    }
+
+    /**
+     * `POST /bancos/extractos/lineas/:id/conciliar-con-retencion` (`bancos.conciliar_con_retencion`,
+     * B10): registra el pago con su retención «por recibir» y concilia la línea. 422
+     * `sin_pareja_con_retencion`, `cuenta_sin_cuenta_bancaria`; 409 si la línea ya está conciliada.
+     */
+    function conciliarConRetencion(lineaId: number, facturaId: number, claveIdempotencia: string): Promise<Resultado<ResultadoConciliarConRetencion>> {
+        return resolver(api.POST('/api/v1/bancos/extractos/lineas/{id}/conciliar-con-retencion', {
+            params: { path: { id: lineaId }, header: { 'Idempotency-Key': claveIdempotencia } },
+            body: { factura_id: facturaId },
+        }))
+    }
+
+    return { listar, ver, lineas, importar, aplicarReglas, registrarLinea, vistaPrevia, importarArchivo, sugerencias, conciliarConRetencion }
 }

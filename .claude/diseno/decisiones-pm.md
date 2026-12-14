@@ -541,7 +541,7 @@ Texto del PM: «los limites pueden ser configurables, ademas como base es segun 
 - **Límites por tecnología (4 dic 2026).** Texto del PM: «pero en antenas es otros estandar» y «por ahora dejalo sin lectura, pero preparado». Los límites se guardan por empresa y por tecnología:
     - `fibra`: GPON B+ de fábrica, C+ o personalizado, más temperatura y CATV.
     - `inalambrico`: señal del cliente (RSSI), SNR y calidad del enlace (CCQ), con valores de fábrica de uso común y editables.
-  El servidor elige la tecnología por el punto de acceso del servicio (puerto PON o antena). La señal de las antenas todavía no se lee: modelo y pantallas preparados, todo en null con el aviso «Sin fuente de lectura para esta antena». La fuente se decide cuando el PM diga qué marcas usa.
+  El servidor elige la tecnología por el punto de acceso del servicio (puerto PON o antena). La señal de las antenas todavía no se lee: modelo y pantallas preparados, todo en null con el aviso «Sin fuente de lectura para esta antena». **Decisión del PM (14 dic 2026): las antenas las maneja otro sistema; Argos no lee su señal.** El frente queda cerrado sin fuente de lectura en Argos.
 
 ### Pantalla «Límites de señal» (pendiente de aprobación, 4 dic 2026)
 

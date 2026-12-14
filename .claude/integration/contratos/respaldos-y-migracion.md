@@ -10,7 +10,7 @@ Son tres cosas distintas y conviene no mezclarlas:
 | --- | --- | --- | --- |
 | **A. Importar desde otro sistema** | Datos de Mikrowisp, SmartISP, WispHub o CSV, traducidos al formato canónico y cargados **por las acciones** | Dejar otro sistema | Hecho (CLI `pnpm importar` y panel «Importar») |
 | **B. Restaurar un respaldo propio** | La base completa tal cual, con su libro contable | Recuperarse de un desastre o mudar de servidor | Hecho por línea de comandos (`restaurar.sh`); falta guía en el panel y control de versiones |
-| **C. Exportar** | Respaldo completo, o datos en formato portable | Llevarse los datos, auditar, mudar | Respaldo nocturno hecho; E1–E4 (pedirlo, listarlo, bajarlo y borrarlo por la API) hechos el 13 dic; falta la pantalla (A4) y la exportación portable |
+| **C. Exportar** | Respaldo completo, o datos en formato portable | Llevarse los datos, auditar, mudar | Respaldo nocturno hecho; E1–E4 (pedirlo, listarlo, bajarlo y borrarlo por la API) hechos el 13 dic; exportación portable (X) por la API y consola el 14 dic; falta su pantalla (A4) |
 
 ## 1. Lo que ya existe (revisado en el repositorio)
 
@@ -113,11 +113,22 @@ Es el espejo del importador: el mismo `COLUMNAS` de `canonico.ts`, una tabla por
 - Sirve para: mudar una empresa a otra instalación (§4.3), entregar los datos a un cliente que se va (derecho a llevárselos), y como copia legible fuera de Postgres.
 - La contabilidad completa (libro, balance) sigue por los reportes y libros legales de la fase fiscal; esto es de gestión, no sustituye el libro.
 
+**Hecho (X, backend, 2026-12-14; rama `agente/a6-exportar`; la pestaña Exportar de `/configuracion/respaldos` es de A4).** Lo que el diseño no decía, decidido lo más simple y seguro:
+
+- **API** (permiso `exportar.datos`, empresa activa por `X-Empresa-Id`): `POST /exportaciones` `{ formato?: 'csv' }` → 202 `Exportacion` `en_cola` (con `Idempotency-Key`); `GET /exportaciones?estado=&cursor=&limit=` → `ExportacionesPagina`; `GET /exportaciones/:id`; `GET /exportaciones/:id/descarga` (.zip en flujo con `Content-Length` y `X-Sha256`). Otra empresa: 404. Consola: `pnpm exportar --empresa=<id|nit> [--salida=<archivo.zip>]`, por la misma acción (canal `consola`).
+- **Quién la genera**: `importacion-worker` (cola `importacion`, job `exportacion`, que ya monta el almacenamiento compartido); el barrido de 30 s recoge las que Redis perdió y cierra `fallida` (`interrumpida`) la que se quedó `generando` sin worker. Advisory lock por exportación (regla 14).
+- **Estados**: `en_cola` → `generando` → `lista` | `fallida` (`error_codigo`: `interrumpida`, `sin_espacio`, `exportacion_muy_grande`, `error`); `expirada` cuando su archivo se borró. **Una a la vez por empresa** (índice único parcial; 409 `exportacion_en_curso`). **Retención**: se conservan las 5 listas más nuevas por empresa; al terminar otra, las más viejas pasan a `expirada` y su archivo se borra (no hay borrado a mano ni cron).
+- **Archivo** (`COMPROBANTES_DIR/exportaciones/<empresa>/argosisp-e<empresa>-<AAAAMMDDTHHMMSSZ>-<id>.zip`): los nueve CSV del formato (`routers`, `redes`, `planes`, `clientes`, `servicios`, `facturas`, `saldos`, `pagos`, `promesas`; vacíos con su encabezado), UTF-8 con BOM, coma, CRLF; `LEEME.md` y `manifiesto.json` (`formato: argosisp-exportacion-csv`, `version: 1`, empresa, `sistema_sugerido: argosisp_e<id>`, filas, totales de dinero y SHA-256 de cada archivo). Escrito en flujo como `.parcial` y renombrado al terminar (§9); sin ZIP64, tope 4 GiB. Lectura en una sola transacción `REPEATABLE READ READ ONLY`, por páginas.
+- **Contenido**: routers que usan sus servicios o sugeridos a la empresa y sus redes IPv4; los planes de sus servicios; clientes con servicios, facturas, pagos, promesas o movimientos de CxC o anticipos en la empresa; todos sus servicios (estado `limitado` → `suspendido`, `pendiente_instalacion` → `activo`; la IPv4 asignada hoy); facturas no anuladas con `total` y `pagado` (`periodo` solo en la mensualidad, lo demás cargo único); pagos registrados (un pago con varias facturas sale en una fila por factura, `<id>-n`, y lo que quedó a favor en `<id>-a`); `saldos.csv` con el saldo de cada cliente en la empresa (CxC 1.1.03 − anticipos 2.1.01, lo que manda al importar); promesas vigentes con su factura más antigua (el formato lleva una).
+- **Sin secretos**: `pass_ppp`, `api_password` y `radius_secret` vacíos; nada de tokens ni credenciales. El usuario de la API de RouterOS (`api_usuario`) sí va: no es un secreto.
+- **Ida y vuelta** (criterio de hecho): `tests/importacion/exportacion.spec.ts` importa un Mikrowisp sintético en una empresa, la exporta, importa el .zip con `--origen=csv --sistema=argosisp_e<id>` en la base sin esos datos y comprueba el mismo saldo por cliente, el cuadre del importador y los mismos totales y filas al volver a exportar. Corre en CI con el resto de las pruebas de la API.
+- **Evento** `exportacion.generada` (§6) al quedar lista; sin evento al fallar (el estado lo dice). Cada descarga queda en `audit.acciones` (`exportaciones.descargar`, IP y navegador).
+
 ## 6. Permisos y eventos
 
 Permisos nuevos (con `pnpm verificar:permisos`): `respaldos.ver`, `respaldos.crear`, `respaldos.descargar`, `respaldos.borrar`, `exportar.datos`. Rol base: solo `admin` los tiene al inicio.
 
-Eventos nuevos (catálogo): `respaldo.creado` (id, tamaño, cifrado, origen `programado` o `manual`), `respaldo.descargado` (id, usuario), `respaldo.fallido` (id, causa), `respaldo.borrado` (id, clave, usuario, motivo: el texto obligatorio que escribe quien borra, 5 a 500 caracteres, también en la auditoría de `respaldos.borrar`), `exportacion.generada` (empresa_id, entidades, filas). Nunca contenido.
+Eventos nuevos (catálogo): `respaldo.creado` (id, tamaño, cifrado, origen `programado` o `manual`), `respaldo.descargado` (id, usuario), `respaldo.fallido` (id, causa), `respaldo.borrado` (id, clave, usuario, motivo: el texto obligatorio que escribe quien borra, 5 a 500 caracteres, también en la auditoría de `respaldos.borrar`), `exportacion.generada` (exportacion_id, empresa_id, formato, entidades, filas por entidad, tamano_bytes, usuario_id). Nunca contenido.
 
 ## 7. Fases
 
@@ -125,7 +136,7 @@ Eventos nuevos (catálogo): `respaldo.creado` (id, tamaño, cifrado, origen `pro
 | --- | --- | --- |
 | **R** | R1 a R5 (restaurar con comprobación de claves, versión y consistencia) | A6 (infra) + A3 (verificación contable) |
 | **E** | E1 a E4 (respaldo bajo demanda y descarga) + pantalla en `/configuracion/respaldos` | A6 + A4 |
-| **X** | Exportación portable e ida y vuelta | A6 + A3 |
+| **X** | Exportación portable e ida y vuelta (backend hecho el 14 dic; falta la pestaña Exportar de A4) | A6 + A3 |
 | **A+** | Adaptadores nuevos, cuando haya un cliente real con datos | A6 |
 
 Orden recomendado: **R primero** (es lo que protege contra perder el negocio y hoy el hueco más serio es el de las claves), luego E, luego X.
