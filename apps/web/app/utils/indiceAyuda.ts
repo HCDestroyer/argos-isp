@@ -127,6 +127,7 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
         ancla: 'conciliar-un-extracto',
         temas: [
             'Conciliar una línea',
+            'Pareja con retención',
             'Registrar una línea sin documento',
             'Aplicar reglas',
             'Deshacer una conciliación',
