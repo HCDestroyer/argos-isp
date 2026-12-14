@@ -893,7 +893,7 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
     },
     '/configuracion/respaldos': {
         titulo: 'Respaldos e importación',
-        resumen: 'Las copias de la base de datos para no perder nada, y la entrada para traer datos de otro sistema. Tiene tres pestañas: Respaldos, Importar (Importar desde otro sistema) y Exportar (próximamente).',
+        resumen: 'Las copias de la base de datos para no perder nada, y la entrada para traer datos de otro sistema. Tiene tres pestañas: Respaldos, Importar (Importar desde otro sistema) y Exportar (tus datos de una empresa en archivos que se abren en Excel).',
         pagina: 'configuracion/respaldos',
         ancla: null,
         temas: [
@@ -907,7 +907,7 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
     },
     '/configuracion/respaldos?pestana=exportar': {
         titulo: 'Respaldos e importación',
-        resumen: 'Las copias de la base de datos para no perder nada, y la entrada para traer datos de otro sistema. Tiene tres pestañas: Respaldos, Importar (Importar desde otro sistema) y Exportar (próximamente).',
+        resumen: 'Las copias de la base de datos para no perder nada, y la entrada para traer datos de otro sistema. Tiene tres pestañas: Respaldos, Importar (Importar desde otro sistema) y Exportar (tus datos de una empresa en archivos que se abren en Excel).',
         pagina: 'configuracion/respaldos',
         ancla: null,
         temas: [
@@ -933,7 +933,7 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
     },
     '/configuracion/respaldos?pestana=respaldos': {
         titulo: 'Respaldos e importación',
-        resumen: 'Las copias de la base de datos para no perder nada, y la entrada para traer datos de otro sistema. Tiene tres pestañas: Respaldos, Importar (Importar desde otro sistema) y Exportar (próximamente).',
+        resumen: 'Las copias de la base de datos para no perder nada, y la entrada para traer datos de otro sistema. Tiene tres pestañas: Respaldos, Importar (Importar desde otro sistema) y Exportar (tus datos de una empresa en archivos que se abren en Excel).',
         pagina: 'configuracion/respaldos',
         ancla: null,
         temas: [

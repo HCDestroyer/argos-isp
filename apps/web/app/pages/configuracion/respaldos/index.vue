@@ -3,15 +3,18 @@
  * Ajustes › Sistema › Respaldos e importación (tableros `Respaldos` y `RespaldosMovil`, aprobados por
  * el PM el 13 dic 2026; ruta del contrato `respaldos-y-migracion.md` §7): pestañas Respaldos (la API
  * de A6), Importar (antes `/configuracion/importar`, la entrada y las corridas; el asistente sigue en
- * `/configuracion/respaldos/importar`) y Exportar («Pronto», sin datos). Todo es solo del admin:
- * `respaldos.*` son de ver solo el admin e Importar es del rol admin (decisión 24).
- * «Hacer respaldo ahora» es nivel 0 (sin confirmar: no borra ni cambia nada; pregunta 3 al PM).
+ * `/configuracion/respaldos/importar`) y Exportar (la exportación portable de la empresa activa, API
+ * de A6 fase X, permiso `exportar.datos`). Todo es solo del admin: `respaldos.*` son de ver solo el
+ * admin, Importar es del rol admin (decisión 24) y `exportar.datos` solo lo tiene el admin.
+ * «Hacer respaldo ahora» y «Exportar datos de esta empresa» son nivel 0 (sin confirmar: no borran ni
+ * cambian nada; pregunta 3 al PM).
  */
 definePageMeta({ permiso: 'respaldos.ver' })
 
 const { puede } = usePermisos()
 const { pestanas, conBarra, pestana, actual } = usePestanaAjuste('respaldos')
 const lista = useListaRespaldos()
+const exportaciones = useListaExportaciones()
 
 useHead(() => ({ title: `${actual.value?.etiqueta ?? 'Respaldos'} · Respaldos e importación · ArgosIsp` }))
 
@@ -20,7 +23,6 @@ const itemsPestanas = computed(() => pestanas.value.map(p => ({
     id: p.id,
     etiqueta: p.etiqueta,
     icono: ICONOS_PESTANA[p.id] ?? 'i-lucide-circle',
-    ...(p.id === 'exportar' ? { insignia: 'Pronto' } : {}),
 })))
 
 /** La lista se lee al abrir la pestaña Respaldos (no al entrar por Importar). */
@@ -28,10 +30,15 @@ watch(pestana, (valor) => {
     if (valor === 'respaldos' && !lista.servicio.value && !lista.problema.value) {
         void lista.cargar()
     }
+    if (valor === 'exportar' && !exportaciones.leida.value && !exportaciones.problema.value) {
+        void exportaciones.cargar()
+    }
 }, { immediate: true })
 
 /** El motivo junto al botón apagado (uno manual en curso o el servicio caído). */
 const motivoBoton = computed(() => (lista.servicio.value ? lista.motivoSinRespaldar.value : null))
+/** Lo mismo en Exportar: sin empresa, una en curso o la lista sin leer. */
+const motivoExportar = computed(() => (exportaciones.cargando.value ? null : exportaciones.motivoSinExportar.value))
 </script>
 
 <template>
@@ -67,6 +74,25 @@ const motivoBoton = computed(() => (lista.servicio.value ? lista.motivoSinRespal
                     @click="lista.respaldarAhora()"
                 />
             </div>
+            <div
+                v-else-if="pestana === 'exportar' && puede('exportar.datos')"
+                class="flex items-center gap-2 max-lg:hidden"
+            >
+                <span
+                    v-if="motivoExportar"
+                    class="text-xs text-muted"
+                    data-prueba="motivo-sin-exportar"
+                >{{ motivoExportar }}</span>
+                <UButton
+                    label="Exportar datos de esta empresa"
+                    icon="i-lucide-upload"
+                    class="glow-brand"
+                    :disabled="!exportaciones.puedeExportar.value"
+                    :loading="exportaciones.pidiendo.value"
+                    data-prueba="exportar-ahora"
+                    @click="exportaciones.exportar()"
+                />
+            </div>
         </template>
 
         <RespaldosLista
@@ -74,18 +100,25 @@ const motivoBoton = computed(() => (lista.servicio.value ? lista.motivoSinRespal
             :lista="lista"
         />
         <ImportarEntrada v-else-if="pestana === 'importar'" />
-        <ExportarProximamente v-else-if="pestana === 'exportar'" />
+        <ExportarDatos
+            v-else-if="pestana === 'exportar'"
+            :lista="exportaciones"
+        />
 
-        <template
-            v-if="pestana !== 'exportar'"
-            #nota
-        >
+        <template #nota>
             <template v-if="pestana === 'respaldos'">
                 <UIcon
                     name="i-lucide-shield-check"
                     class="size-3.5"
                 />
                 Solo el admin ve, pide, descarga y borra respaldos. Cada descarga queda en la bitácora con quién, desde dónde y con qué navegador.
+            </template>
+            <template v-else-if="pestana === 'exportar'">
+                <UIcon
+                    name="i-lucide-shield-check"
+                    class="size-3.5"
+                />
+                Solo el admin exporta y descarga. Cada descarga queda en la bitácora con quién, desde dónde y con qué navegador.
             </template>
             <template v-else>
                 <UIcon
@@ -109,6 +142,20 @@ const motivoBoton = computed(() => (lista.servicio.value ? lista.motivoSinRespal
                 :loading="lista.pidiendo.value"
                 data-prueba="respaldar-ahora-movil"
                 @click="lista.respaldarAhora()"
+            />
+        </PanelBarraAccion>
+        <PanelBarraAccion
+            v-else-if="pestana === 'exportar' && puede('exportar.datos')"
+            estirar
+            class="lg:hidden"
+        >
+            <UButton
+                label="Exportar datos de esta empresa"
+                icon="i-lucide-upload"
+                :disabled="!exportaciones.puedeExportar.value"
+                :loading="exportaciones.pidiendo.value"
+                data-prueba="exportar-ahora-movil"
+                @click="exportaciones.exportar()"
             />
         </PanelBarraAccion>
         <PanelBarraAccion

@@ -57,6 +57,7 @@ import { puntosAccesoInicial, type PuntosAccesoFixtures } from './puntosAcceso/d
 import { importacionInicial, type ImportacionFixtures } from './importacion/rutas'
 import { nodosPortal } from './nodosPortal/datos'
 import { respaldosIniciales, servicioRespaldosInicial } from './respaldos/datos'
+import { exportacionesIniciales } from './exportaciones/datos'
 import { portalCorteInicial } from './portalCorte/datos'
 import { operacionPmInicial, type OperacionPmFixtures } from './operacionPm/datos'
 import { smartoltTraerInicial, type SmartoltTraerFixtures } from './smartoltTraer/datos'
@@ -239,6 +240,8 @@ export interface BaseFixtures {
     /** Respaldos desde el panel (A6, fase E) y el servicio `backup` que los hace. */
     respaldos: Schema<'Respaldo'>[]
     servicioRespaldos: Schema<'ServicioRespaldos'>
+    /** Exportación portable de cada empresa (A6, fase X). */
+    exportaciones: Schema<'Exportacion'>[]
     /** Portal de corte global (A5): destino del NAT de los routers y modo de suspensión. */
     portalCorte: Schema<'PortalCorte'>
     /** Ajustes y pantallas de «Pendientes del backend» (operación, cobro, reportes, equipos, inventario). */
@@ -473,6 +476,7 @@ function inicial(): BaseFixtures {
         nodosPortal,
         respaldos: respaldosIniciales(),
         servicioRespaldos: servicioRespaldosInicial(),
+        exportaciones: exportacionesIniciales(),
         portalCorte: portalCorteInicial(),
         operacionPm: operacionPmInicial(),
         smartoltTraer: smartoltTraerInicial(),
