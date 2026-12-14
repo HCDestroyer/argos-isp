@@ -37,6 +37,7 @@ const PLANTILLAS = [
         estado: 'APPROVED',
         codigos_aviso: ['factura_vencida', 'factura_por_vencer'],
         vista_previa: 'Hola, tu factura de {{monto}} {{moneda}} venció el {{vence_en}}.',
+        ruta: '/administracion/plantillas-whatsapp/482?empresa=3',
         // lo que el contrato prohíbe: si llegara, no pasa
         waba_id: '1234567890',
         meta_id: 'meta-999',
@@ -89,6 +90,7 @@ test.group('notify · plantillas de WhatsApp de Iris (§6.7, A52)', (group) => {
             aprobada: true,
             codigos_aviso: ['factura_vencida', 'factura_por_vencer'],
             vista_previa: 'Hola, tu factura de {{monto}} {{moneda}} venció el {{vence_en}}.',
+            ruta: '/administracion/plantillas-whatsapp/482?empresa=3',
         })
         const utilizable = (valor: string) =>
             normalizarPlantillaIris({ nombre: 'p', estado: valor, codigos_aviso: [] })!.aprobada
@@ -263,6 +265,73 @@ test.group('notify · plantillas de WhatsApp de Iris (§6.7, A52)', (group) => {
         irisFalso([new TypeError('fetch failed')])
         r = await estado(client.get(RUTA).bearerToken(token), 502)
         assert.equal(tipo(r), 'iris_error')
+    })
+
+    test('ruta (0.16.1, A58): tal cual con el patrón; sin ruta (Iris < 0.16.1) o fuera del patrón, null', async ({
+        client,
+        assert,
+    }) => {
+        const ruta = (valor: unknown) =>
+            normalizarPlantillaIris({ nombre: 'p', estado: 'APPROVED', codigos_aviso: [], ruta: valor })!.ruta
+        // válidas: con y sin ?empresa= (instalación de Iris sin empresas)
+        assert.equal(
+            ruta('/administracion/plantillas-whatsapp/482?empresa=3'),
+            '/administracion/plantillas-whatsapp/482?empresa=3',
+        )
+        assert.equal(ruta('/administracion/plantillas-whatsapp/1'), '/administracion/plantillas-whatsapp/1')
+        assert.equal(
+            ruta(`/administracion/plantillas-whatsapp/${'9'.repeat(18)}?empresa=${'9'.repeat(18)}`),
+            `/administracion/plantillas-whatsapp/${'9'.repeat(18)}?empresa=${'9'.repeat(18)}`,
+        )
+        // ausente (Iris < 0.16.1) o de otro tipo
+        assert.isNull(normalizarPlantillaIris({ nombre: 'p', estado: 'APPROVED', codigos_aviso: [] })!.ruta)
+        for (const valor of [null, 482, {}, ['x']]) assert.isNull(ruta(valor), JSON.stringify(valor))
+        // fuera del patrón exacto: no se arregla ni se recorta, pasa null
+        for (const valor of [
+            '',
+            'administracion/plantillas-whatsapp/482',
+            'https://iris.example/administracion/plantillas-whatsapp/482',
+            '//iris.example/administracion/plantillas-whatsapp/482',
+            '/administracion/plantillas-whatsapp/0',
+            '/administracion/plantillas-whatsapp/012',
+            '/administracion/plantillas-whatsapp/482/',
+            '/administracion/plantillas-whatsapp/482?empresa=0',
+            '/administracion/plantillas-whatsapp/482?empresa=3&x=1',
+            '/administracion/plantillas-whatsapp/482#x',
+            '/administracion/plantillas-whatsapp/../usuarios',
+            '/administracion//plantillas-whatsapp/482',
+            ' /administracion/plantillas-whatsapp/482',
+            '/administracion/plantillas-whatsapp/482\n',
+            `/administracion/plantillas-whatsapp/${'9'.repeat(19)}`,
+            '/administracion/usuarios/482',
+        ]) {
+            assert.isNull(ruta(valor), valor)
+        }
+
+        // por la API: con ruta, sin ruta e inválida
+        await conectorIris('0.16.1')
+        irisFalso([
+            {
+                status: 200,
+                cuerpo: {
+                    data: [
+                        { ...PLANTILLAS[0], ruta: '/administracion/plantillas-whatsapp/482?empresa=3' },
+                        { ...PLANTILLAS[1], ruta: 'https://otro.example/x' },
+                        { ...PLANTILLAS[2] },
+                    ],
+                },
+            },
+        ])
+        const { token } = await usuarioConRoles(['soporte'])
+        const r = await estado(client.get(RUTA).bearerToken(token), 200)
+        const rutas = Object.fromEntries(r.body().plantillas.map((p: any) => [p.nombre, p.ruta]))
+        assert.deepEqual(rutas, {
+            argos_factura_vencida: '/administracion/plantillas-whatsapp/482?empresa=3',
+            argos_pago_recibido: null,
+            argos_corte_proximo: null,
+        })
+        // la clave existe siempre (string o null)
+        assert.isTrue(r.body().plantillas.every((p: any) => 'ruta' in p))
     })
 
     test('permiso propio: cajero no lo tiene', async ({ client }) => {

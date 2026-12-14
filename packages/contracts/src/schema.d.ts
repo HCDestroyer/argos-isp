@@ -6057,7 +6057,7 @@ export interface paths {
         put?: never;
         /**
          * Ver en Iris: URL de autologin con ticket de un solo uso
-         * @description Contrato Iris §1.3. El servidor de Argos pide el ticket a Iris con el `iris_pat_` y devuelve solo la URL. Destinos `ticket`, `orden` y `prospecto` (ids de Iris). 422 `iris_apagado` con el conector apagado o sin configurar; 502 `iris_error` con el error real si Iris falla.
+         * @description Contrato Iris §1.3. El servidor de Argos pide el ticket a Iris con el `iris_pat_` y devuelve solo la URL. Destinos `ticket`, `orden` y `prospecto` (con `id_externo`, ids de Iris) y, desde Iris 0.16.1, `plantilla_whatsapp` (con la `ruta` de la plantilla tal como la dio Iris; 422 `validacion` en `destino.ruta` si falta o no cumple el patrón). 422 `iris_apagado` con el conector apagado o sin configurar; 422 `iris_destino_rechazado` con el `detail` y los `errors[]` de Iris si Iris responde 422 (p. ej. la plantilla ya no existe); 502 `iris_error` con el error real si Iris falla.
          */
         post: operations["irisAbrir"];
         delete?: never;
@@ -27078,6 +27078,8 @@ export interface components {
             codigos_aviso: string[];
             /** @description Texto con las variables como `{{nombre}}` */
             vista_previa: string | null;
+            /** @description Ficha de la plantilla en el panel de Iris (contrato 0.16.1 §6.7), tal como la dio Iris, p. ej. `/administracion/plantillas-whatsapp/482?empresa=3`: destino `plantilla_whatsapp` de `POST /integraciones/iris/abrir`. `null` con Iris < 0.16.1 o si no cumple el patrón: sin «Abrir en Iris» */
+            ruta: string | null;
         };
         PortalACargo: {
             contacto_id: number;
@@ -58220,9 +58222,11 @@ export interface operations {
                 "application/json": {
                     destino: {
                         /** @enum {string} */
-                        tipo: "ticket" | "orden" | "prospecto";
-                        /** @description Id en Iris */
-                        id_externo: string;
+                        tipo: "ticket" | "orden" | "prospecto" | "plantilla_whatsapp";
+                        /** @description Id en Iris; obligatorio con `ticket`, `orden` y `prospecto`, se ignora con `plantilla_whatsapp` */
+                        id_externo?: string;
+                        /** @description Solo y obligatoria con `plantilla_whatsapp` (contrato Iris 0.16.1): la `ruta` de la plantilla tal como la dio Iris (`GET /integraciones/iris/plantillas-whatsapp`), p. ej. `/administracion/plantillas-whatsapp/482?empresa=3` */
+                        ruta?: string;
                     };
                 };
             };

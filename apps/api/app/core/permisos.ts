@@ -419,7 +419,8 @@ export const PERMISOS = {
     'iris.ver': 'Ver el conector con Iris (sin secretos) y los tokens de su usuario técnico (sin el valor)',
     'iris.configurar':
         'Configurar el conector con Iris (URL, token iris_pat_, encendido, enlace de conexión); solo admin',
-    'iris.abrir': 'Abrir un ticket, orden o prospecto en Iris sin volver a iniciar sesión',
+    'iris.abrir':
+        'Abrir un ticket, orden, prospecto o plantilla de WhatsApp en Iris sin volver a iniciar sesión',
     'prospectos.registrar':
         'Registrar en Iris a alguien interesado en un servicio y ver los prospectos registrados desde Argos (contrato Iris 0.10.0 §3.6)',
     'iris.generar_token':

@@ -1,7 +1,7 @@
 import type { Schema } from '@argosisp/contracts'
 import type { RespuestaFixture, RutasFixture } from '~/utils/fetchFixtures'
 import { bd } from '../bd'
-import { conPermiso, empresaActivaDe, problemaTipado } from '../comun'
+import { conPermiso, datosInvalidos, empresaActivaDe, problemaTipado } from '../comun'
 import { leerConector } from './rutas'
 
 type Respuesta = Schema<'PlantillasWhatsappIris'>
@@ -14,21 +14,48 @@ type Plantilla = Schema<'PlantillaWhatsappIris'>
  *
  * Con `localStorage.argos_fixtures_iris_canje = 'plantillas'` el conector está encendido con
  * contrato 0.15.0 (como en `iris/rutas.ts`). Para Playwright y las pruebas, `localStorage.argos_fixtures_plantillas_iris` fuerza un caso:
- * `ok` (todas aprobadas), `revisar` (5 por revisar), `apagado`, `504`, `502`, `version`, `empresa`
- * o `lento` (tarda 30 s, para ver «Leyendo…»).
+ * `ok` (todas aprobadas), `revisar` (5 por revisar), `sin_ruta` (5 por revisar, de un Iris 0.16.0: sin
+ * `ruta`), `apagado`, `504`, `502`, `version`, `empresa` o `lento` (tarda 30 s, para ver «Leyendo…»).
+ *
+ * Cada plantilla trae `ruta` (contrato 0.16.1 §6.7) con su id de Iris y la empresa 1, dueña de la cuenta
+ * de WhatsApp: `/administracion/plantillas-whatsapp/<id>?empresa=1`.
  */
 export const CLAVE_PLANTILLAS_IRIS = 'argos_fixtures_plantillas_iris'
 
-export type CasoPlantillasIris = 'ok' | 'revisar' | 'apagado' | '504' | '502' | 'version' | 'empresa' | 'lento'
+/**
+ * «Abrir en Iris» de una plantilla (`POST /integraciones/iris/abrir`, destino `plantilla_whatsapp`):
+ * `rechazada` = Iris responde 422 (la plantilla ya no existe) y la API, `422 iris_destino_rechazado`;
+ * `502` = Iris falla. Sin valor, el ticket sale bien.
+ */
+export const CLAVE_ABRIR_PLANTILLA_IRIS = 'argos_fixtures_abrir_plantilla_iris'
 
-function forzado(): CasoPlantillasIris | null {
+export type CasoPlantillasIris = 'ok' | 'revisar' | 'sin_ruta' | 'apagado' | '504' | '502' | 'version' | 'empresa' | 'lento'
+
+const CASOS: readonly CasoPlantillasIris[] = ['ok', 'revisar', 'sin_ruta', 'apagado', '504', '502', 'version', 'empresa', 'lento']
+
+function leerClave(clave: string): string | null {
     try {
-        const valor = globalThis.localStorage?.getItem(CLAVE_PLANTILLAS_IRIS)
-        return valor === 'ok' || valor === 'revisar' || valor === 'apagado' || valor === '504' || valor === '502' || valor === 'version' || valor === 'empresa' || valor === 'lento' ? valor : null
+        return globalThis.localStorage?.getItem(clave) ?? null
     }
     catch {
         return null
     }
+}
+
+function forzado(): CasoPlantillasIris | null {
+    const valor = leerClave(CLAVE_PLANTILLAS_IRIS)
+    return CASOS.find(c => c === valor) ?? null
+}
+
+/** Patrón de `ruta` (contrato 0.16.1 §6.7 y §1.3), el mismo que valida la API. */
+export const PATRON_RUTA_PLANTILLA_IRIS = /^\/administracion\/plantillas-whatsapp\/[1-9][0-9]{0,17}(\?empresa=[1-9][0-9]{0,17})?$/
+
+/** Id de Iris de cada plantilla de los fixtures (fijo por nombre: 480, 481…). */
+const NOMBRES_IRIS = ['aviso_factura_por_vencer', 'factura_vencida_v2', 'corte_proximo', 'corte_falta_de_pago', 'servicio_reactivado', 'pago_recibido', 'promesa_por_vencer', 'bienvenida_servicio', 'debito_desactivado', 'suscripcion_cambio', 'corte_proximo_v2', 'debito_rechazado', 'suscripcion_suspendida', 'suscripcion_reactivada']
+
+function idIris(nombre: string): number {
+    const i = NOMBRES_IRIS.indexOf(nombre)
+    return 480 + (i === -1 ? NOMBRES_IRIS.length : i)
 }
 
 const VISTA: Record<string, string> = {
@@ -47,6 +74,7 @@ function plantilla(nombre: string, estado: string, codigos: string[], categoria 
         aprobada: estado === 'APPROVED' || estado === 'FLAGGED',
         codigos_aviso: codigos,
         vista_previa: VISTA[codigos[0] ?? ''] ?? null,
+        ruta: `/administracion/plantillas-whatsapp/${idIris(nombre)}?empresa=1`,
     }
 }
 
@@ -132,7 +160,35 @@ async function responder(empresaId: number): Promise<RespuestaFixture> {
     if (caso === 'lento') {
         await new Promise(listo => setTimeout(listo, 30_000))
     }
+    if (caso === 'sin_ruta') {
+        return { status: 200, cuerpo: respuestaPlantillasIris(empresaId, plantillasPorRevisar().map(p => ({ ...p, ruta: null }))) }
+    }
     return { status: 200, cuerpo: respuestaPlantillasIris(empresaId, caso === 'revisar' ? plantillasPorRevisar() : plantillasAprobadas()) }
+}
+
+/**
+ * «Abrir en Iris» de una plantilla, como `POST /integraciones/iris/abrir` con destino
+ * `plantilla_whatsapp` (contrato 0.16.1 §1.3): sin `ruta` o fuera del patrón, `422 validacion` en
+ * `destino.ruta`; conector apagado, `422 iris_apagado`; luego el caso forzado de
+ * `CLAVE_ABRIR_PLANTILLA_IRIS` o la URL de entrada de Iris.
+ */
+export function abrirPlantillaIris(ruta: unknown): RespuestaFixture {
+    if (typeof ruta !== 'string' || !PATRON_RUTA_PLANTILLA_IRIS.test(ruta)) {
+        return datosInvalidos([{ field: 'destino.ruta', message: 'La ruta de la plantilla no es /administracion/plantillas-whatsapp/<id>?empresa=<id>', rule: 'regex' }])
+    }
+    const conector = leerConector()
+    if (!conector.activo || !conector.url_base) {
+        return problemaTipado(422, 'iris_apagado', 'Conector Iris no disponible', 'El conector con Iris está apagado o sin configurar')
+    }
+    const caso = leerClave(CLAVE_ABRIR_PLANTILLA_IRIS)
+    if (caso === 'rechazada') {
+        return problemaTipado(422, 'iris_destino_rechazado', 'Iris no aceptó el destino', 'La plantilla no existe en Iris', [{ field: 'destino.ruta', message: 'La plantilla no existe' }])
+    }
+    if (caso === '502') {
+        return problemaTipado(502, 'iris_error', 'Error de Iris', 'Iris respondió 500: Iris en mantenimiento')
+    }
+    const ticket: Schema<'TicketIris'> = { url: `${conector.url_base}/sso/entrar#ticket-plantilla-${ruta.split('/').at(-1)?.split('?')[0]}`, expira_en: new Date(Date.now() + 60_000).toISOString() }
+    return { status: 200, cuerpo: ticket }
 }
 
 export const rutasPlantillasIris: RutasFixture = {

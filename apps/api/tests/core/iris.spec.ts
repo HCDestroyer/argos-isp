@@ -416,6 +416,113 @@ test.group('integraciones · iris', (group) => {
         }
     })
 
+    test('Abrir en Iris una plantilla de WhatsApp (0.16.1, A58): ruta tal cual; sin ruta o inválida 422; 422 de Iris', async ({
+        client,
+        assert,
+    }) => {
+        process.env.IRIS_PERMITIR_HTTP = 'true'
+        const { token: admin } = await usuarioConRoles(['admin'])
+        const RUTA = '/administracion/plantillas-whatsapp/482?empresa=3'
+        const URL_ENTRADA = `https://iris-panel.isp.example/sso/entrar#${'p'.repeat(43)}`
+        const simulado = new HorusSimulado()
+        await simulado.iniciar()
+        try {
+            await fijarConectorIris({ url_base: simulado.url })
+            simulado.responder(RUTA_TICKETS_IRIS, () => ({
+                status: 201,
+                cuerpo: { url: URL_ENTRADA, expira_en: '2026-12-14T20:00:00Z' },
+            }))
+            const abrir = (destino: Record<string, unknown>) =>
+                client.post(`${BASE}/abrir`).bearerToken(admin).json({ destino })
+
+            // con ruta: viaja tal cual, sin id_externo
+            const r = await estado(abrir({ tipo: 'plantilla_whatsapp', ruta: RUTA }), 200)
+            assert.equal(r.body().url, URL_ENTRADA)
+            assert.deepEqual(simulado.de(RUTA_TICKETS_IRIS).at(-1)!.json.destino, {
+                tipo: 'plantilla_whatsapp',
+                ruta: RUTA,
+            })
+            // sin ?empresa= (Iris sin empresas) también vale; un id_externo de más no viaja
+            await estado(
+                abrir({
+                    tipo: 'plantilla_whatsapp',
+                    ruta: '/administracion/plantillas-whatsapp/7',
+                    id_externo: '7',
+                }),
+                200,
+            )
+            assert.deepEqual(simulado.de(RUTA_TICKETS_IRIS).at(-1)!.json.destino, {
+                tipo: 'plantilla_whatsapp',
+                ruta: '/administracion/plantillas-whatsapp/7',
+            })
+            const pedidosValidos = simulado.de(RUTA_TICKETS_IRIS).length
+
+            // sin ruta (plantilla de un Iris < 0.16.1) o fuera del patrón: 422 sin llamar a Iris
+            const campo = (resp: any) => resp.body().errors?.map((e: any) => e.field)
+            let malo = await estado(abrir({ tipo: 'plantilla_whatsapp' }), 422)
+            assert.include(campo(malo), 'destino.ruta')
+            malo = await estado(abrir({ tipo: 'plantilla_whatsapp', id_externo: '482' }), 422)
+            assert.include(campo(malo), 'destino.ruta')
+            for (const ruta of [
+                'https://iris.example/administracion/plantillas-whatsapp/482',
+                '/administracion/plantillas-whatsapp/482?empresa=3&x=1',
+                '/administracion/plantillas-whatsapp/../usuarios',
+                '/administracion/plantillas-whatsapp/0',
+                '/administracion/usuarios/1',
+            ]) {
+                malo = await estado(abrir({ tipo: 'plantilla_whatsapp', ruta }), 422)
+                assert.include(campo(malo), 'destino.ruta', ruta)
+            }
+            // ruta con otro tipo, u orden sin id_externo: 422
+            malo = await estado(abrir({ tipo: 'orden', id_externo: 'ord-1', ruta: RUTA }), 422)
+            assert.include(campo(malo), 'destino.ruta')
+            malo = await estado(abrir({ tipo: 'orden' }), 422)
+            assert.include(campo(malo), 'destino.id_externo')
+            assert.lengthOf(simulado.de(RUTA_TICKETS_IRIS), pedidosValidos)
+
+            // Iris responde 422 (la plantilla ya no existe o cambió de empresa): 422 con su detalle
+            simulado.responder(RUTA_TICKETS_IRIS, () => ({
+                status: 422,
+                cuerpo: {
+                    type: 'https://iris.example/problemas/validacion',
+                    title: 'Datos inválidos',
+                    status: 422,
+                    detail: 'La plantilla no existe en Iris',
+                    errors: [
+                        { field: 'destino.ruta', message: 'La plantilla no existe', rule: 'existe' },
+                        'basura',
+                    ],
+                },
+            }))
+            const rechazo = await estado(abrir({ tipo: 'plantilla_whatsapp', ruta: RUTA }), 422)
+            assert.equal(rechazo.body().type, 'urn:argosisp:problema:iris_destino_rechazado')
+            assert.equal(rechazo.body().detail, 'La plantilla no existe en Iris')
+            assert.deepEqual(rechazo.body().errors, [
+                { field: 'destino.ruta', message: 'La plantilla no existe' },
+            ])
+
+            // los destinos de siempre siguen igual
+            simulado.responder(RUTA_TICKETS_IRIS, () => ({ status: 201, cuerpo: { url: URL_ENTRADA } }))
+            await estado(abrir({ tipo: 'ticket', id_externo: 't-9' }), 200)
+            assert.deepEqual(simulado.de(RUTA_TICKETS_IRIS).at(-1)!.json.destino, {
+                tipo: 'ticket',
+                id_externo: 't-9',
+            })
+
+            // mismo permiso que «Ver en Iris»
+            const { token: cajero } = await usuarioConRoles(['cajero'])
+            await estado(
+                client
+                    .post(`${BASE}/abrir`)
+                    .bearerToken(cajero)
+                    .json({ destino: { tipo: 'plantilla_whatsapp', ruta: RUTA } }),
+                403,
+            )
+        } finally {
+            await simulado.detener()
+        }
+    })
+
     test('destinoWebhooksIris (interfaz para A6): null apagado o sin receptor; url, secreto y conector_id encendido', async ({
         assert,
     }) => {

@@ -47,7 +47,7 @@ validador (`canjearEnlaceIrisValidator`: el de Horus más `code_verifier`); el c
 | `POST /integraciones/iris/autorizar`                               | `iris.configurar`                                      | `iris.autorizar`                                       |
 | `POST /integraciones/iris/conexion/canjear`                        | público (código del enlace)                            | `iris.canjear_enlace`                                  |
 | `POST /integraciones/iris/conexion/revocar`                        | `sso.emitir` (solo el `atk_` de Iris, que se revoca)   | `iris.revocar_conexion` (204; repetido → 401, 0.6.3)   |
-| `POST /integraciones/iris/abrir`                                   | `iris.abrir`                                           | `iris.abrir` (destinos `ticket`, `orden`, `prospecto`) |
+| `POST /integraciones/iris/abrir`                                   | `iris.abrir`                                           | `iris.abrir` (destinos `ticket`, `orden`, `prospecto` con `id_externo`; `plantilla_whatsapp` con `ruta`, 0.16.1) |
 | `POST /integraciones/iris/sso/tickets`                             | `sso.emitir` (solo el `atk_` de Iris)                  | `sso.emitir` (destinos `cliente`, `servicio`)          |
 | `POST /integraciones/iris/resolver`                                | `ip.resolver`                                          | `ip.resolver` (pedido A8, igual que Horus)             |
 | `GET/POST /integraciones/iris/tokens`, `POST …/tokens/:id/revocar` | `iris.ver`, `iris.generar_token`, `iris.revocar_token` | tokens del usuario técnico                             |
@@ -548,3 +548,19 @@ conector que informó ≥ 0.15.0 **y** la marca del bloque (§4.6), leída de `G
 Fuera de esta versión: la 0.15.1 (`cambiar-tipo`, `aviso.bloqueado`, motivo `baja`,
 `contactos_registrados`) y A52 (lectura de las plantillas de WhatsApp de Iris para el panel), que no
 bloquea la versión. Prueba: `tests/integraciones/iris_contrato_0150.spec.ts`.
+
+## Contrato 0.16.1: «Abrir en Iris» de una plantilla de WhatsApp (A58, A6)
+
+- **Lectura** (§6.7): cada plantilla de `GET /integraciones/iris/plantillas-whatsapp` trae `ruta` (string o
+  `null`), la de Iris tal cual si cumple `PATRON_RUTA_PLANTILLA_IRIS`
+  (`^/administracion/plantillas-whatsapp/[1-9][0-9]{0,17}(\?empresa=[1-9][0-9]{0,17})?$`); si no viene
+  (Iris < 0.16.1) o no lo cumple, `null` (README de notify).
+- **Autologin** (§1.3, `actions/abrir_en_iris.ts`): `POST /integraciones/iris/abrir` acepta
+  `destino: { tipo: "plantilla_whatsapp", ruta }`; a Iris viaja `{ tipo, ruta }` sin `id_externo`. Sin
+  `ruta` o fuera del patrón, `422 validacion` en `destino.ruta` sin llamar a Iris; `ruta` con otro tipo,
+  también; `ticket`, `orden` y `prospecto` siguen pidiendo `id_externo`. Si Iris responde `422` (la
+  plantilla ya no existe o cambió de empresa), Argos responde `422 iris_destino_rechazado` con el `detail`
+  y los `errors[]` (`field`, `message`) de Iris. Mismo permiso `iris.abrir`; el panel además pide `iris.ver`.
+- `CONTRATO_IRIS` no cambia: el parche es aditivo y la presencia de `ruta` ya dice que Iris lo soporta.
+- Pruebas: `tests/core/iris.spec.ts` («Abrir en Iris una plantilla de WhatsApp») y
+  `tests/notify/plantillas_whatsapp_iris.spec.ts` («ruta (0.16.1, A58)»).
