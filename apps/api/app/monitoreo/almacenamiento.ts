@@ -46,6 +46,7 @@ const SUBCARPETAS: Array<{ id: string; carpeta: string; nombre: string }> = [
     { id: 'inventario', carpeta: 'inventario', nombre: 'Adjuntos de inventario y facturas de compra' },
     { id: 'libros', carpeta: 'libros', nombre: 'Libros legales emitidos (PDF)' },
     { id: 'sorteos', carpeta: 'sorteos', nombre: 'Documentos de sorteos' },
+    { id: 'exportaciones', carpeta: 'exportaciones', nombre: 'Exportaciones portables de datos (.zip)' },
 ]
 
 export interface ArchivoMayor {

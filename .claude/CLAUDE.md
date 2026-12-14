@@ -187,6 +187,7 @@ Reglas que salen de los errores reales de los días 1 y 2. Son tan obligatorias 
 | `notificacion.enviada` | notify | cliente_id, canal, evento_origen, estado |
 | `notificaciones.config_cambiada` | notify | configuracion_id, empresa_id (null = global), campos[] |
 | `respaldo.creado` / `respaldo.fallido` / `respaldo.descargado` / `respaldo.borrado` | operación (respaldos) | respaldo_id; creado: clave, tamano_bytes, cifrado, origen (`manual` \| `programado`), ubicacion; fallido: origen, causa; descargado: usuario_id, parte (solo al empezar en el byte 0); borrado: clave, usuario_id, motivo (texto obligatorio de quien borra, 5 a 500 caracteres; también en la auditoría de `respaldos.borrar`) (`contratos/respaldos-y-migracion.md` §6) |
+| `exportacion.generada` | importación (exportación portable) | exportacion_id, empresa_id, formato (`csv`), entidades[] (las nueve del formato canónico), filas (por entidad), tamano_bytes, usuario_id (o null por consola). Una por exportación lista; nunca contenido, rutas ni montos (`contratos/respaldos-y-migracion.md` §5.2) |
 | `sesion.desconexion_solicitada` | network | sesion_id, servicio_id, nas_ip, acct_session_id, user_ppp, motivo |
 | `sesion.velocidad_solicitada` | network (sincronizar plan) | sesion_id, servicio_id, nas_ip, acct_session_id, user_ppp, estado, rate_limit, motivo (CoA de velocidad, nunca Disconnect) |
 | `coa.fallido` | coa | servicio_id (o null), nas_ip, tipo (coa/disconnect), error |

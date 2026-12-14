@@ -18,6 +18,7 @@
         "demo:operacion": "pnpm --filter @argosisp/api exec node ace demo:operacion",
         "importar": "pnpm --filter @argosisp/api importar",
         "importar:plantillas": "pnpm --filter @argosisp/api importar:plantillas",
+        "exportar": "pnpm --filter @argosisp/api exportar",
         "emergencia:secrets-ppp": "pnpm --filter @argosisp/api exec node ace emergencia:secrets-ppp",
         "contabilidad:verificar": "pnpm --filter @argosisp/api exec node ace contabilidad:verificar",
         "aaa:verificar-router": "pnpm --filter @argosisp/api exec node ace aaa:verificar-router",

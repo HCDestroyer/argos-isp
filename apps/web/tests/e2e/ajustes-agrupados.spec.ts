@@ -5,7 +5,8 @@ import { abrirAjustes, entrar, irAjuste } from './ayudas'
  * Ajustes agrupados (tableros AjustesAgrupados, Bancos, PortalCliente y Respaldos; PM 13 dic 2026),
  * en modo fixtures, a 1280 y 390 px, claro y oscuro: el buscador lleva a la pestaña, las rutas
  * viejas redirigen, Bancos y Portal del cliente con sus pestañas y Respaldos e importación con
- * «Hacer respaldo ahora», el detalle y borrar (motivo y clave). Las capturas quedan en
+ * «Hacer respaldo ahora», el detalle y borrar (motivo y clave). Exportar tiene su prueba en
+ * `exportar.spec.ts`. Las capturas quedan en
  * `test-results/capturas-ajustes-agrupados/` para compararlas con `.claude/diseno/capturas/ajustes-agrupados/`.
  */
 const esTelefono = (page: Page) => (page.viewportSize()?.width ?? 1280) < 1024
@@ -114,7 +115,8 @@ test('Respaldos: lista, hacer uno ahora, detalle, borrar con motivo y clave; Imp
     await expect(page.locator('[data-prueba="pestana-importar"]')).toBeVisible()
     await enAmbosTemas(page, 'respaldos-importar')
     await page.locator('[data-prueba="pestanas-ajuste"]').getByRole('tab', { name: /Exportar/ }).click()
-    await expect(page.locator('[data-prueba="exportar-deshabilitado"]')).toBeDisabled()
+    await expect(page.locator('[data-prueba="pestana-exportar"]')).toBeVisible()
+    await expect(page.locator('[data-prueba="exportar-incluye"]')).toContainText('Qué no lleva')
     await enAmbosTemas(page, 'respaldos-exportar')
 
     // La ruta vieja de Importar con una corrida va al asistente.

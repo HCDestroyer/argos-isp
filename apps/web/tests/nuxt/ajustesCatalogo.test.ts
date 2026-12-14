@@ -167,8 +167,11 @@ describe('Ajustes · catálogo único', () => {
         useUsuarioActual().value = meAdmin
         expect(usePaginasConfiguracion().pestanasDe('portal-cliente').map(p => p.id)).toEqual(['contrasena', 'nodos'])
         expect(usePaginasConfiguracion().pestanasDe('respaldos').map(p => p.id)).toEqual(['respaldos', 'importar', 'exportar'])
-        // Importar y Exportar son del rol admin: un usuario con respaldos.ver sin el rol solo ve Respaldos.
+        // Importar es del rol admin: un usuario con respaldos.ver sin el rol no la ve. Exportar va por
+        // `exportar.datos` (solo admin en el catálogo): sin ese permiso tampoco aparece.
         useUsuarioActual().value = { ...meAdmin, roles: ['soporte'] }
+        expect(usePaginasConfiguracion().pestanasDe('respaldos').map(p => p.id)).toEqual(['respaldos', 'exportar'])
+        useUsuarioActual().value = { ...meAdmin, roles: ['soporte'], permisos: meAdmin.permisos.filter(p => p !== 'exportar.datos') }
         expect(usePaginasConfiguracion().pestanasDe('respaldos').map(p => p.id)).toEqual(['respaldos'])
     })
 

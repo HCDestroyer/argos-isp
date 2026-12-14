@@ -22,7 +22,8 @@
     "seed": "node ace db:seed",
     "openapi:generate": "node ace openapi:generate",
     "importar": "node ace importar",
-    "importar:plantillas": "node ace importar:plantillas"
+    "importar:plantillas": "node ace importar:plantillas",
+    "exportar": "node ace exportar"
   },
   "imports": {
     "#shared/*": "./app/shared/*.js",
