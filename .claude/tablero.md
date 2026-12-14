@@ -82,4 +82,4 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | WhatsApp para 6 avisos sin plantilla | A6 | `agente/a6-avisos-wa` | En curso | 10 % | Mapeo en Argos; plantillas del lado de Iris |
 | Señal de antenas | A6 | `agente/a6-senal-antenas` | En curso | 10 % | Fuente según contrato; puede requerir decisión del PM |
 | Pruebas que se ensucian entre archivos | A6 | `agente/a6-pruebas-limpias` | En curso | 10 % | Causa y corrección |
-| «Abrir en Iris» directo a la plantilla | Líder / Iris | — | Pedido a Iris | 0 % | Campo con la ruta en el contrato (Iris) |
+| «Abrir en Iris» directo a la plantilla | Líder / Iris → A4 | — | Iris acordó campo `ruta` (contrato 0.16.1) y lo implementa | 20 % | PR de Iris con el texto del contrato; espejo y pantalla A4 |
