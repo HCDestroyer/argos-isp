@@ -25,7 +25,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Frente | Avance | Falta |
 | --- | --- | --- |
 | Tableros del 3 y 4 dic (antenas, importar, tarjeta Equipo, señal, claves) | 100 % | Pantallas en main (#401) |
-| SmartOLT y equipos | 95 % | e2e con simulador en main (#396); falta lectura de señal de antenas |
+| SmartOLT y equipos | 100 % | Cerrado: la señal de las antenas la maneja otro sistema (PM, 14 dic) |
 | Respaldos y migración (R → E → X) | 85 % | R2–R5 en 1.35.0; E1–E4 y pantalla en 1.40.0; X (exportar) en curso con A6 (`agente/a6-exportar`) |
 | Mapa de IPs (fase 2, punto 2) | 100 % | Publicado en 1.35.0 |
 | Regla del tablero en CLAUDE.md §12 | 100 % | #400 en main |
@@ -80,6 +80,6 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Pantallas de contabilidad B5–B10 | A4 / Líder | #431 (B10 pareja con retención) | B10 lista; B9 y B8 (permisos) ya estaban; B5, B6, B7, B8 anticipos y constancias B10 sin tablero: PM aprobó los diseños con las 8 recomendaciones (14 dic, d453998); A4 construye en `agente/a4-conta-pantallas` | 60 % | Fusionar #431; aprobar tableros; construir el resto |
 | Exportación portable (X) | A6 + A4 | #432 (API y pestaña) | API y pestaña Exportar listas | 90 % | Fusionar #432; pantalla; 3 preguntas al PM (contraseñas PPPoE al reimportar, retención, protección de fórmulas) |
 | WhatsApp para 6 avisos sin plantilla | A6 | #430 | Integrada (2730dda); Iris confirmó las 6 sugeridas | 100 % | Se disparan con R2 y R5 |
-| Señal de antenas | A6 | `agente/a6-senal-antenas` | Bloqueada: pregunta al PM (14 dic) | 10 % | El contrato no define la fuente; ¿la lee otro sistema o Argos (MikroTik, Ubiquiti, Horus)? |
+| Señal de antenas | Líder | #434 | Cerrada: el PM decidió que las antenas las maneja otro sistema (14 dic); Argos no lee su señal | 100 % | Fusionar #434 (solo documentación) |
 | Pruebas que se ensucian entre archivos | A6 | `agente/a6-pruebas-limpias` | En curso | 10 % | Causa y corrección |
 | «Abrir en Iris» directo a la plantilla | Líder / Iris → A4 | — | Iris acordó campo `ruta` (contrato 0.16.1) y lo implementa | 20 % | PR de Iris con el texto del contrato; espejo y pantalla A4 |
