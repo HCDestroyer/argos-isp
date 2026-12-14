@@ -835,6 +835,22 @@ export interface CatalogoEventos {
         /** por qué se borró (5 a 500 caracteres, escrito en el panel) */
         motivo: string
     }
+    /**
+     * Terminó una exportación portable de una empresa (fase X de `contratos/respaldos-y-migracion.md`
+     * §5.2): el .zip con un CSV por entidad está listo para descargar. Nunca contenido ni rutas.
+     */
+    'exportacion.generada': {
+        exportacion_id: number
+        empresa_id: number
+        formato: 'csv'
+        /** entidades que lleva el archivo (todas las del formato canónico, también las vacías) */
+        entidades: string[]
+        /** filas por entidad (`clientes`, `servicios`, `facturas`…) */
+        filas: Record<string, number>
+        tamano_bytes: number
+        /** quien la pidió (null: consola o sistema) */
+        usuario_id: number | null
+    }
     /** Desconexión manual pedida desde el panel o la API; la ejecuta `coa` (Disconnect-Request). */
     'sesion.desconexion_solicitada': {
         sesion_id: number
@@ -2764,6 +2780,7 @@ export const EVENTOS = [
     'respaldo.fallido',
     'respaldo.descargado',
     'respaldo.borrado',
+    'exportacion.generada',
 ] as const satisfies readonly NombreEvento[]
 
 type Faltantes = Exclude<NombreEvento, (typeof EVENTOS)[number]>
