@@ -350,6 +350,25 @@ export const ERRORES_IRIS: Record<Exclude<ErrorIris, 'apagado' | 'otro'>, { titu
     },
 }
 
+/**
+ * Qué dice el aviso de error de «Abrir en Iris» de una plantilla (ticket de autologin, contrato Iris
+ * 0.16.1): el motivo en palabras y el código de la API entre paréntesis.
+ */
+export function errorAbrirPlantillaIris(problema: Problem): { titulo: string, texto: string } {
+    const codigo = problema.type.startsWith('urn:argosisp:problema:') ? problema.type.slice('urn:argosisp:problema:'.length) : null
+    const detalle = problema.detail ? ` ${problema.detail.replace(/\.?$/, '.')}` : ''
+    switch (codigo) {
+        case 'iris_destino_rechazado':
+            return { titulo: 'Iris no encontró la plantilla', texto: `Puede que la hayan borrado o pasado a otra empresa. Pulsa «Leer otra vez» y vuelve a intentar.${detalle} (iris_destino_rechazado · 422)` }
+        case 'iris_apagado':
+            return { titulo: 'Iris no está conectado', texto: `No se pudo abrir Iris porque la conexión está apagada.${detalle} (iris_apagado · 422)` }
+        case 'iris_error':
+            return { titulo: 'No se pudo abrir Iris', texto: `Iris respondió con un error. Vuelve a intentar en un momento.${detalle} (iris_error · 502)` }
+        default:
+            return { titulo: problema.title || 'No se pudo abrir Iris', texto: `${problema.detail ?? 'Vuelve a intentar en un momento.'} (${codigo ?? 'error'} · ${problema.status})` }
+    }
+}
+
 /** «hoy 10:42» o «12 dic, 10:42» (hora de Guatemala), para «Leído de Iris …». */
 export function textoLeidoIris(leidoEn: string, hoy: Date = new Date()): string {
     const fecha = formatearFechaCorta(leidoEn, hoy)

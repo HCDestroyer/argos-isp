@@ -10,7 +10,10 @@ import type { Problem } from '@argosisp/contracts'
  *   conector, cada uno con «Reintentar» o el botón que lo resuelve y el código pequeño debajo.
  * - Solo lectura (rol con `notificaciones.ver_plantillas_iris` sin `notificaciones.ver`): sin
  *   interruptores; soporte (sin `notificaciones.configurar`) los ve deshabilitados.
- * - «Abrir en Iris» abre Iris en su inicio (la API todavía no da la dirección de la plantilla).
+ * - «Abrir en Iris» (contrato Iris 0.16.1, A58) abre la ficha de la plantilla en Iris con autologin
+ *   (`POST /integraciones/iris/abrir`, destino `plantilla_whatsapp` con la `ruta` tal cual vino). Solo
+ *   con `iris.ver` y `iris.abrir`, y solo si la plantilla trae `ruta` (un Iris < 0.16.1 no la da: sin
+ *   botón). Si el ticket falla, aviso de error con el motivo de la API.
  */
 const props = withDefaults(defineProps<{
     /** Lectura de Iris (`GET /integraciones/iris/plantillas-whatsapp`), la hace la página en cada visita. */
@@ -41,7 +44,7 @@ const emit = defineEmits<{ leer: [] }>()
 const { puede } = usePermisos()
 const { empresas, elegir } = useEmpresaActiva()
 
-/** Contrato y dirección de Iris (`iris.ver`): «contrato 0.15.0» y «Abrir en Iris». */
+/** Contrato de Iris (`iris.ver`): «contrato 0.15.0». */
 const conector = shallowRef<ConectorIris | null>(null)
 
 function leer() {
@@ -77,12 +80,26 @@ const vacio = computed(() => {
     return ERRORES_IRIS[e]
 })
 const contrato = computed(() => conector.value?.contrato ?? null)
-const urlIris = computed(() => conector.value?.url_base ?? null)
 
-function abrirIris() {
-    if (urlIris.value) {
-        window.open(urlIris.value, '_blank', 'noopener')
+/* «Abrir en Iris» una plantilla con autologin (A58) */
+const toast = useToast()
+const puedeAbrirIris = computed(() => puede('iris.ver') && puede('iris.abrir'))
+/** `ruta` de la plantilla que se está abriendo (para el «cargando» de su botón). */
+const abriendo = ref<string | null>(null)
+
+async function abrirEnIris(ruta: string | null | undefined) {
+    if (!ruta || !puedeAbrirIris.value || abriendo.value) {
+        return
     }
+    abriendo.value = ruta
+    const r = await useIris().abrirPlantillaWhatsapp(ruta)
+    abriendo.value = null
+    if (!r.ok) {
+        const { titulo, texto } = errorAbrirPlantillaIris(r.problema)
+        toast.add({ title: titulo, description: texto, icon: 'i-lucide-circle-alert', color: 'error' })
+        return
+    }
+    window.open(r.data.url, '_blank', 'noopener')
 }
 
 const resumen = computed(() => (props.datos
@@ -120,6 +137,39 @@ const grupos = computed(() => {
 })
 
 const conInterruptores = computed(() => !props.soloLectura)
+
+/**
+ * Acción de la alerta «por revisar»: con una sola plantilla por revisar (con `ruta`), «Abrir en Iris»
+ * la abre; con varias, «Ver las por revisar» filtra la lista (cada fila tiene su «Abrir en Iris»).
+ */
+function verPorRevisar() {
+    filtro.value = 'revisar'
+}
+
+interface AccionAlerta {
+    label: string
+    icon: string
+    color: 'neutral'
+    variant: 'outline'
+    loading?: boolean
+    onClick: () => void
+}
+
+const accionesPorRevisar = computed<AccionAlerta[] | undefined>(() => {
+    const r = resumen.value
+    if (!r?.plantillasPorRevisar) {
+        return undefined
+    }
+    const rutas = [...new Set(r.filas.filter(f => f.revisar).map(f => f.plantilla?.ruta ?? null))]
+    if (rutas.length === 1 && rutas[0] && puedeAbrirIris.value) {
+        const ruta = rutas[0]
+        return [{ label: 'Abrir en Iris', icon: 'i-lucide-external-link', color: 'neutral', variant: 'outline', loading: abriendo.value === ruta, onClick: () => void abrirEnIris(ruta) }]
+    }
+    if (r.plantillasPorRevisar > 1 && filtro.value !== 'revisar') {
+        return [{ label: 'Ver las por revisar', icon: 'i-lucide-list-filter', color: 'neutral', variant: 'outline', onClick: verPorRevisar }]
+    }
+    return undefined
+})
 
 function cambiarAviso(fila: FilaAvisoWhatsapp, valor: boolean) {
     const siguiente = { ...activas.value }
@@ -320,7 +370,7 @@ const itemsEmpresas = computed(() => [empresas.value.map(e => ({ label: e.nombre
                     icon="i-lucide-triangle-alert"
                     :title="textoPorRevisar(resumen)"
                     description="Mientras Meta no las apruebe, esos avisos llegan por correo y Telegram con el texto de Argos. Nadie se queda sin aviso. Se corrigen en Iris."
-                    :actions="urlIris ? [{ label: 'Abrir en Iris', icon: 'i-lucide-external-link', color: 'neutral', variant: 'outline', onClick: abrirIris }] : undefined"
+                    :actions="accionesPorRevisar"
                     orientation="horizontal"
                     data-prueba="alerta-por-revisar"
                 />
@@ -331,7 +381,7 @@ const itemsEmpresas = computed(() => [empresas.value.map(e => ({ label: e.nombre
                     icon="i-lucide-triangle-alert"
                     :title="textoPorRevisar(resumen)"
                     description="Mientras Meta no las apruebe, esos avisos llegan por correo y Telegram con el texto de Argos. Nadie se queda sin aviso. Se corrigen en Iris."
-                    :actions="urlIris ? [{ label: 'Abrir en Iris', icon: 'i-lucide-external-link', color: 'neutral', variant: 'outline', onClick: abrirIris }] : undefined"
+                    :actions="accionesPorRevisar"
                     orientation="vertical"
                     class="sm:hidden"
                     data-prueba="alerta-por-revisar-movil"
@@ -483,7 +533,25 @@ const itemsEmpresas = computed(() => [empresas.value.map(e => ({ label: e.nombre
                     </div>
                     <div class="col-start-1 flex min-w-0 flex-col items-start gap-1 sm:col-start-auto">
                         <template v-if="fila.plantilla && fila.estado">
-                            <span class="max-w-full truncate font-mono text-xs text-default">{{ fila.plantilla.nombre }}</span>
+                            <span class="flex max-w-full min-w-0 items-center gap-1">
+                                <span class="truncate font-mono text-xs text-default">{{ fila.plantilla.nombre }}</span>
+                                <UTooltip
+                                    v-if="puedeAbrirIris && fila.plantilla.ruta"
+                                    text="Abrir en Iris"
+                                >
+                                    <UButton
+                                        icon="i-lucide-external-link"
+                                        color="neutral"
+                                        variant="ghost"
+                                        size="xs"
+                                        class="-my-1 shrink-0"
+                                        :loading="abriendo === fila.plantilla.ruta"
+                                        :aria-label="`Abrir ${fila.plantilla.nombre} en Iris`"
+                                        :data-prueba="`abrir-en-iris-${fila.codigo}`"
+                                        @click.stop="abrirEnIris(fila.plantilla.ruta)"
+                                    />
+                                </UTooltip>
+                            </span>
                             <UBadge
                                 :label="fila.estado.etiqueta"
                                 :icon="fila.estado.icono"
@@ -542,8 +610,10 @@ const itemsEmpresas = computed(() => [empresas.value.map(e => ({ label: e.nombre
             :fila="filaElegida"
             :canal-activo="activo"
             :editable="editableAvisos && !soloLectura"
-            :url-iris="urlIris"
+            :puede-abrir="puedeAbrirIris"
+            :abriendo="abriendo !== null && abriendo === filaElegida?.plantilla?.ruta"
             @cambiar="cambiarAviso"
+            @abrir="abrirEnIris"
         />
         <EstadosMetaModal v-model:open="leyendaAbierta" />
     </div>

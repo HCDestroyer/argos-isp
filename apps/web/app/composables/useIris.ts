@@ -85,5 +85,14 @@ export function useIris() {
         return resolver(api.POST('/api/v1/integraciones/iris/abrir', { body: { destino: { tipo, id_externo: idExterno } } }))
     }
 
-    return { conector, estado, guardar, generarEnlace, abrir, tokens, generarToken, revocarToken, envios, resumenEnvios, vistaPreviaAutorizacion, autorizar }
+    /**
+     * `POST /integraciones/iris/abrir` (`iris.abrir`) con destino `plantilla_whatsapp` (contrato Iris
+     * 0.16.1): URL de autologin a la ficha de la plantilla. `ruta` va tal cual la dio Iris en
+     * `GET /integraciones/iris/plantillas-whatsapp`; nunca se arma aquí.
+     */
+    function abrirPlantillaWhatsapp(ruta: string): Promise<Resultado<Schema<'TicketIris'>>> {
+        return resolver(api.POST('/api/v1/integraciones/iris/abrir', { body: { destino: { tipo: 'plantilla_whatsapp', ruta } } }))
+    }
+
+    return { conector, estado, guardar, generarEnlace, abrir, abrirPlantillaWhatsapp, tokens, generarToken, revocarToken, envios, resumenEnvios, vistaPreviaAutorizacion, autorizar }
 }

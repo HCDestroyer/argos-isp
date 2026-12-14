@@ -2,6 +2,7 @@ import type { Schema } from '@argosisp/contracts'
 import type { RutasFixture, SolicitudFixture } from '~/utils/fetchFixtures'
 import { bd } from '../bd'
 import { ahora, conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, idDe, noEncontrado, problemaTipado, registrarAccion, usuariosPorToken } from '../comun'
+import { abrirPlantillaIris } from '../iris/plantillasWhatsapp'
 import { texto } from './comun'
 import type { VerificacionIntento } from './datos'
 
@@ -61,10 +62,19 @@ function unidadDe(solicitud: SolicitudFixture) {
 }
 
 export const rutasIntentosRecuperacion: RutasFixture = {
-    /** «Ver en Iris» (A1, contrato Iris §1.3): URL de autologin de un solo uso; 422 `iris_apagado`. */
+    /**
+     * «Ver en Iris» (A1, contrato Iris §1.3): URL de autologin de un solo uso; 422 `iris_apagado`.
+     * Destino `plantilla_whatsapp` con `ruta` (0.16.1): `abrirPlantillaIris`.
+     */
     'POST /api/v1/integraciones/iris/abrir': conPermiso('iris.abrir', (solicitud) => {
         const destino = cuerpoObjeto(solicitud).destino
         const tipo = typeof destino === 'object' && destino !== null && 'tipo' in destino ? String(destino.tipo) : ''
+        if (tipo === 'plantilla_whatsapp') {
+            return abrirPlantillaIris('ruta' in (destino as object) ? (destino as { ruta?: unknown }).ruta : undefined)
+        }
+        if (typeof destino === 'object' && destino !== null && 'ruta' in destino && destino.ruta != null) {
+            return datosInvalidos([{ field: 'destino.ruta', message: 'La ruta solo va con el destino plantilla_whatsapp', rule: 'prohibido' }])
+        }
         const id = typeof destino === 'object' && destino !== null && 'id_externo' in destino ? String(destino.id_externo) : ''
         if (!['ticket', 'orden', 'prospecto'].includes(tipo) || !id) {
             return datosInvalidos([{ field: 'destino', message: 'El destino no es válido', rule: 'enum' }])

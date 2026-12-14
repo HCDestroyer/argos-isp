@@ -3,19 +3,22 @@
  * Panel de un aviso de WhatsApp por Iris (tablero `Avisos`, estados `pla` y `plr`; teléfono, pantalla
  * completa): qué pasa con ese aviso, «Avisar por WhatsApp», la vista previa como burbuja de chat con
  * lo que llena Argos resaltado y la plantilla de Iris (nombre, idioma, tipo y estado de Meta en
- * palabras con el código en gris debajo). El texto se cambia solo en Iris.
+ * palabras con el código en gris debajo). El texto se cambia solo en Iris; «Abrir en Iris» abre la
+ * plantilla con autologin (contrato Iris 0.16.1) y solo aparece si trae `ruta` y se puede abrir.
  */
 const props = defineProps<{
     fila: FilaAvisoWhatsapp | null
     /** «Avisos a clientes por WhatsApp»; `null` si no se pudo leer la configuración. */
     canalActivo: boolean | null
     editable: boolean
-    /** Dirección de Iris (`iris.ver`); sin ella no hay «Abrir en Iris». */
-    urlIris: string | null
+    /** `iris.ver` e `iris.abrir`: sin ellos no hay «Abrir en Iris». */
+    puedeAbrir: boolean
+    /** Se está pidiendo el ticket de autologin de esta plantilla. */
+    abriendo?: boolean
 }>()
 
 const abierto = defineModel<boolean>('open', { default: false })
-const emit = defineEmits<{ cambiar: [fila: FilaAvisoWhatsapp, valor: boolean] }>()
+const emit = defineEmits<{ cambiar: [fila: FilaAvisoWhatsapp, valor: boolean], abrir: [ruta: string] }>()
 
 const explicacion = computed(() => {
     const fila = props.fila
@@ -42,9 +45,12 @@ const explicacion = computed(() => {
 
 const partes = computed(() => partesVistaPrevia(props.fila?.plantilla?.vista_previa ?? ''))
 
+/** `ruta` de la plantilla en Iris (0.16.1) si se puede abrir; sin ella, no hay botón. */
+const rutaIris = computed(() => (props.puedeAbrir ? props.fila?.plantilla?.ruta ?? null : null))
+
 function abrirIris() {
-    if (props.urlIris) {
-        window.open(props.urlIris, '_blank', 'noopener')
+    if (rutaIris.value) {
+        emit('abrir', rutaIris.value)
     }
 }
 </script>
@@ -205,14 +211,15 @@ function abrirIris() {
         <template #footer>
             <div class="flex w-full items-center gap-3">
                 <p class="flex-1 text-xs text-muted">
-                    El texto se cambia solo en Iris. «Abrir en Iris» abre Iris en su inicio.
+                    {{ rutaIris ? 'El texto se cambia solo en Iris. «Abrir en Iris» abre esta plantilla con tu usuario de Iris.' : 'El texto se cambia solo en Iris.' }}
                 </p>
                 <UButton
-                    v-if="urlIris"
+                    v-if="rutaIris"
                     label="Abrir en Iris"
                     icon="i-lucide-external-link"
                     color="neutral"
                     variant="outline"
+                    :loading="abriendo"
                     data-prueba="abrir-en-iris"
                     @click="abrirIris"
                 />

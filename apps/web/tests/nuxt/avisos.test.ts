@@ -1,12 +1,12 @@
 import type { Schema } from '@argosisp/contracts'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reiniciarFixtures, sesionFixture } from '~~/fixtures'
 import { meAdmin } from '~~/fixtures/auth/sesiones'
 import { bd } from '~~/fixtures/bd'
 import { CLAVE_IRIS_CANJE } from '~~/fixtures/iris/rutas'
-import { CLAVE_PLANTILLAS_IRIS, plantillasAprobadas, plantillasPorRevisar, respuestaPlantillasIris } from '~~/fixtures/iris/plantillasWhatsapp'
+import { CLAVE_ABRIR_PLANTILLA_IRIS, CLAVE_PLANTILLAS_IRIS, plantillasAprobadas, plantillasPorRevisar, respuestaPlantillasIris } from '~~/fixtures/iris/plantillasWhatsapp'
 import { configuracionGlobal, plantillasNotificacion } from '~~/fixtures/notificaciones/datos'
 import { UApp } from '#components'
 import PaginaAvisos from '~/pages/configuracion/avisos.vue'
@@ -160,6 +160,27 @@ describe('avisos · rutas viejas, cambios y textos', () => {
     })
 })
 
+describe('avisos · «Abrir en Iris» de una plantilla (contrato Iris 0.16.1, A58)', () => {
+    it('cada plantilla de los fixtures trae su ruta con el patrón de §6.7', () => {
+        const patron = /^\/administracion\/plantillas-whatsapp\/[1-9][0-9]{0,17}(\?empresa=[1-9][0-9]{0,17})?$/
+        for (const p of [...plantillasAprobadas(), ...plantillasPorRevisar()]) {
+            expect(p.ruta, p.nombre).toMatch(patron)
+        }
+        expect(plantillasPorRevisar().find(p => p.nombre === 'promesa_por_vencer')?.ruta).toBe('/administracion/plantillas-whatsapp/486?empresa=1')
+    })
+
+    it('el error del ticket en palabras, con el código de la API', () => {
+        const problema = (codigo: string, status: number, detail?: string) => ({ type: `urn:argosisp:problema:${codigo}`, title: 'Título', status, detail })
+        expect(errorAbrirPlantillaIris(problema('iris_destino_rechazado', 422, 'La plantilla no existe en Iris'))).toEqual({
+            titulo: 'Iris no encontró la plantilla',
+            texto: 'Puede que la hayan borrado o pasado a otra empresa. Pulsa «Leer otra vez» y vuelve a intentar. La plantilla no existe en Iris. (iris_destino_rechazado · 422)',
+        })
+        expect(errorAbrirPlantillaIris(problema('iris_error', 502, 'Iris respondió 500')).titulo).toBe('No se pudo abrir Iris')
+        expect(errorAbrirPlantillaIris(problema('iris_apagado', 422)).texto).toContain('(iris_apagado · 422)')
+        expect(errorAbrirPlantillaIris(problema('prohibido', 403, 'No tienes permiso'))).toEqual({ titulo: 'Título', texto: 'No tienes permiso (prohibido · 403)' })
+    })
+})
+
 describe('avisos · pantalla', () => {
     beforeEach(async () => {
         reiniciarFixtures()
@@ -206,6 +227,90 @@ describe('avisos · pantalla', () => {
         expect(document.body.querySelector('[data-prueba="vista-previa-whatsapp"]')?.textContent).toContain('vence_en')
         expect(document.body.querySelector('[data-prueba="abrir-en-iris"]')).not.toBeNull()
         vista.unmount()
+    })
+
+    it('«Abrir en Iris» abre la plantilla con autologin desde la fila y desde el panel', async () => {
+        localStorage.setItem(CLAVE_PLANTILLAS_IRIS, 'revisar')
+        const ventana = vi.spyOn(window, 'open').mockReturnValue(null)
+        try {
+            const vista = await mountSuspended(conApp(PaginaAvisos), { route: '/configuracion/avisos?tab=canales&canal=whatsapp' })
+            await esperar(() => expect(vista.find('[data-prueba="lista-avisos-whatsapp"]').exists()).toBe(true))
+            // un botón por fila con plantilla; sin plantilla en Iris, no hay
+            expect(vista.find('[data-prueba="abrir-en-iris-promesa_por_vencer"]').attributes('aria-label')).toBe('Abrir promesa_por_vencer en Iris')
+            expect(vista.find('[data-prueba="abrir-en-iris-bienvenida"]').exists()).toBe(false)
+            await vista.get('[data-prueba="abrir-en-iris-promesa_por_vencer"]').trigger('click')
+            await esperar(() => expect(ventana).toHaveBeenCalledWith('https://iris.argosnet.gt/sso/entrar#ticket-plantilla-486', '_blank', 'noopener'))
+            // el clic del botón no abre el panel de la fila
+            expect(document.body.querySelector('[data-prueba="explicacion-aviso"]')).toBeNull()
+
+            // panel: el mismo destino, con la ruta tal cual
+            await vista.get('[data-aviso-whatsapp="debito_fallido"]').trigger('click')
+            await esperar(() => expect(document.body.querySelector('[data-prueba="abrir-en-iris"]')).not.toBeNull())
+            expect(document.body.querySelector('[data-prueba="abrir-en-iris"]')?.closest('[role="dialog"]')?.textContent).toContain('abre esta plantilla con tu usuario de Iris')
+            ;(document.body.querySelector('[data-prueba="abrir-en-iris"]') as HTMLElement).click()
+            await esperar(() => expect(ventana).toHaveBeenLastCalledWith('https://iris.argosnet.gt/sso/entrar#ticket-plantilla-491', '_blank', 'noopener'))
+            vista.unmount()
+        }
+        finally {
+            ventana.mockRestore()
+        }
+    })
+
+    it('«Abrir en Iris»: si Iris rechaza el destino, aviso de error y no se abre nada', async () => {
+        localStorage.setItem(CLAVE_PLANTILLAS_IRIS, 'revisar')
+        localStorage.setItem(CLAVE_ABRIR_PLANTILLA_IRIS, 'rechazada')
+        const ventana = vi.spyOn(window, 'open').mockReturnValue(null)
+        try {
+            const vista = await mountSuspended(conApp(PaginaAvisos), { route: '/configuracion/avisos?tab=canales&canal=whatsapp' })
+            await esperar(() => expect(vista.find('[data-prueba="abrir-en-iris-promesa_por_vencer"]').exists()).toBe(true))
+            await vista.get('[data-prueba="abrir-en-iris-promesa_por_vencer"]').trigger('click')
+            await esperar(() => expect(document.body.textContent).toContain('Iris no encontró la plantilla'))
+            expect(document.body.textContent).toContain('iris_destino_rechazado · 422')
+            expect(ventana).not.toHaveBeenCalled()
+
+            localStorage.setItem(CLAVE_ABRIR_PLANTILLA_IRIS, '502')
+            await vista.get('[data-prueba="abrir-en-iris-promesa_por_vencer"]').trigger('click')
+            await esperar(() => expect(document.body.textContent).toContain('Iris respondió 500: Iris en mantenimiento'))
+            expect(ventana).not.toHaveBeenCalled()
+            vista.unmount()
+        }
+        finally {
+            ventana.mockRestore()
+        }
+    })
+
+    it('«Abrir en Iris»: sin ruta (Iris < 0.16.1) o sin iris.abrir no aparece; con varias por revisar, la alerta filtra', async () => {
+        localStorage.setItem(CLAVE_PLANTILLAS_IRIS, 'sin_ruta')
+        const vista = await mountSuspended(conApp(PaginaAvisos), { route: '/configuracion/avisos?tab=canales&canal=whatsapp' })
+        await esperar(() => expect(vista.find('[data-prueba="alerta-por-revisar"]').exists()).toBe(true))
+        expect(vista.find('[data-prueba^="abrir-en-iris"]').exists()).toBe(false)
+        // la alerta ya no lleva a Iris en su inicio: con varias plantillas por revisar, filtra la lista
+        const alerta = vista.get('[data-prueba="alerta-por-revisar"]')
+        expect(alerta.text()).not.toContain('Abrir en Iris')
+        const ver = alerta.findAll('button').find(b => b.text().includes('Ver las por revisar'))!
+        await ver.trigger('click')
+        await esperar(() => expect(vista.findAll('[data-aviso-whatsapp]')).toHaveLength(5))
+        await vista.get('[data-aviso-whatsapp="promesa_por_vencer"]').trigger('click')
+        await esperar(() => expect(document.body.querySelector('[data-prueba="codigo-meta"]')).not.toBeNull())
+        expect(document.body.querySelector('[data-prueba="abrir-en-iris"]')).toBeNull()
+        vista.unmount()
+
+        // con ruta pero sin iris.abrir (solo iris.ver): tampoco
+        localStorage.setItem(CLAVE_PLANTILLAS_IRIS, 'revisar')
+        useUsuarioActual().value = { ...SOPORTE, permisos: [...SOPORTE.permisos, 'iris.ver'] }
+        useEmpresaActiva().elegir(1)
+        const sinAbrir = await mountSuspended(conApp(PaginaAvisos), { route: '/configuracion/avisos?tab=canales&canal=whatsapp' })
+        await esperar(() => expect(sinAbrir.find('[data-prueba="lista-avisos-whatsapp"]').exists()).toBe(true))
+        expect(sinAbrir.find('[data-prueba^="abrir-en-iris"]').exists()).toBe(false)
+        sinAbrir.unmount()
+
+        // con iris.abrir pero sin iris.ver: tampoco (el botón sigue pidiendo iris.ver)
+        useUsuarioActual().value = { ...SOPORTE, permisos: [...SOPORTE.permisos, 'iris.abrir'] }
+        useEmpresaActiva().elegir(1)
+        const sinVer = await mountSuspended(conApp(PaginaAvisos), { route: '/configuracion/avisos?tab=canales&canal=whatsapp' })
+        await esperar(() => expect(sinVer.find('[data-prueba="lista-avisos-whatsapp"]').exists()).toBe(true))
+        expect(sinVer.find('[data-prueba^="abrir-en-iris"]').exists()).toBe(false)
+        sinVer.unmount()
     })
 
     it('errores sin números ni lista: 504 con «Reintentar» y su código; Iris apagado con el interruptor bloqueado', async () => {

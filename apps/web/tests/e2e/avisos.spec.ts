@@ -56,3 +56,51 @@ test('WhatsApp por Iris: Iris no respondió, sin números y con «Reintentar»',
     await expect(error.getByRole('button', { name: 'Reintentar' })).toBeVisible()
     await sinDesborde(page)
 })
+
+test('WhatsApp por Iris: «Abrir en Iris» abre la plantilla con autologin, desde la fila y el panel', async ({ page }) => {
+    await preparar(page, 'revisar')
+    // La pestaña de Iris no sale a la red: basta con ver a dónde lleva.
+    await page.context().route('https://iris.argosnet.gt/**', ruta => ruta.fulfill({ status: 200, contentType: 'text/html', body: '<title>Iris</title>' }))
+    await page.goto('/configuracion/avisos?tab=canales&canal=whatsapp')
+    const canal = page.locator('[data-prueba="canal-whatsapp-iris"]')
+    await expect(canal.locator('[data-prueba="lista-avisos-whatsapp"]')).toBeVisible({ timeout: 15_000 })
+    // con varias por revisar, la alerta filtra en lugar de abrir Iris en su inicio
+    await canal.locator('[data-prueba="alerta-por-revisar"]:visible, [data-prueba="alerta-por-revisar-movil"]:visible').getByRole('button', { name: 'Ver las por revisar' }).click()
+    await expect(canal.locator('[data-aviso-whatsapp]')).toHaveCount(5)
+
+    const desdeFila = page.waitForEvent('popup')
+    await canal.getByRole('button', { name: 'Abrir promesa_por_vencer en Iris' }).click()
+    await expect(await desdeFila).toHaveURL('https://iris.argosnet.gt/sso/entrar#ticket-plantilla-486')
+    await expect(page.getByRole('dialog', { name: 'Promesa de pago por vencer' })).toHaveCount(0)
+
+    await canal.locator('[data-aviso-whatsapp="debito_fallido"]').click()
+    const panel = page.getByRole('dialog')
+    await expect(panel.locator('[data-prueba="codigo-meta"]')).toHaveText('Meta: PAUSED')
+    const desdePanel = page.waitForEvent('popup')
+    await panel.locator('[data-prueba="abrir-en-iris"]').click()
+    await expect(await desdePanel).toHaveURL('https://iris.argosnet.gt/sso/entrar#ticket-plantilla-491')
+    await sinDesborde(page)
+})
+
+test('WhatsApp por Iris: si el ticket falla se ve el error; sin ruta no hay «Abrir en Iris»', async ({ page }) => {
+    await preparar(page, 'revisar')
+    await page.evaluate(() => localStorage.setItem('argos_fixtures_abrir_plantilla_iris', 'rechazada'))
+    await page.goto('/configuracion/avisos?tab=canales&canal=whatsapp')
+    const canal = page.locator('[data-prueba="canal-whatsapp-iris"]')
+    await expect(canal.locator('[data-prueba="lista-avisos-whatsapp"]')).toBeVisible({ timeout: 15_000 })
+    await canal.getByRole('button', { name: 'Abrir promesa_por_vencer en Iris' }).click()
+    const aviso = page.getByLabel('Notifications (F8)')
+    await expect(aviso.getByText('Iris no encontró la plantilla')).toBeVisible()
+    await expect(aviso.getByText(/iris_destino_rechazado · 422/)).toBeVisible()
+    await sinDesborde(page)
+
+    // Iris 0.16.0: las plantillas vienen sin `ruta` y el botón no aparece ni en la fila ni en el panel
+    await page.evaluate(() => localStorage.setItem('argos_fixtures_plantillas_iris', 'sin_ruta'))
+    await page.reload()
+    await expect(canal.locator('[data-prueba="lista-avisos-whatsapp"]')).toBeVisible({ timeout: 15_000 })
+    await expect(canal.getByRole('button', { name: /en Iris$/ })).toHaveCount(0)
+    await canal.locator('[data-aviso-whatsapp="promesa_por_vencer"]').click()
+    const panel = page.getByRole('dialog', { name: 'Promesa de pago por vencer' })
+    await expect(panel.locator('[data-prueba="codigo-meta"]')).toHaveText('Meta: REJECTED')
+    await expect(panel.locator('[data-prueba="abrir-en-iris"]')).toHaveCount(0)
+})
