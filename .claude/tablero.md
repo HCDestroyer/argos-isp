@@ -82,4 +82,4 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | WhatsApp para 6 avisos sin plantilla | A6 | #430 | Integrada (2730dda); Iris confirmó las 6 sugeridas | 100 % | Se disparan con R2 y R5 |
 | Señal de antenas | Líder | #434 | Cerrada: el PM decidió que las antenas las maneja otro sistema (14 dic); Argos no lee su señal | 100 % | Fusionar #434 (solo documentación) |
 | Pruebas que se ensucian entre archivos | A6 | `agente/a6-pruebas-limpias` | En curso | 10 % | Causa y corrección |
-| «Abrir en Iris» directo a la plantilla | Líder / Iris → A4 | — | Iris acordó campo `ruta` (contrato 0.16.1) y lo implementa | 20 % | PR de Iris con el texto del contrato; espejo y pantalla A4 |
+| «Abrir en Iris» directo a la plantilla | Líder / A6 | #435 (espejo 0.16.1) | Iris integró 0.16.1 (iris#405); espejo en #435; A6 lo construye en `agente/a6-abrir-iris` | 50 % | Fusionar #435; API y botón; PR |
