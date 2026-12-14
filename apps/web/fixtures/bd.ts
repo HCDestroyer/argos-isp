@@ -47,6 +47,7 @@ import { whatsappInicial, type WhatsappFixtures } from './notificaciones/datosWh
 import { roles, tokensApi, usuarios } from './usuarios/datos'
 import { sembrarNotasCredito } from './facturacion/aplicarNotaCredito'
 import { cajas, facturas, pagos, turnos } from './facturacion/datos'
+import { extractoRetencion, facturaRetencion, lineasRetencion, movimientoAperturaRecaudacion } from './conciliacion/datosRetencion'
 import { asientos, cuentas } from './libro/datos'
 import { borradoresIniciales } from './libro/borradores'
 import { promesas } from './promesas/datos'
@@ -436,7 +437,8 @@ function inicial(): BaseFixtures {
         acciones: [...acciones, ...accionesCorridas.map((a, i) => ({ ...a, id: siguienteId(acciones) + i, request_id: `req-cron-${siguienteId(acciones) + i}` }))],
         cambios,
         sesiones,
-        facturas,
+        // B10: la factura del cliente agente retenedor de IVA (pareja con retención del extracto 2).
+        facturas: [...facturas, facturaRetencion],
         pagos,
         comprobantes,
         cajas,
@@ -521,9 +523,9 @@ function inicial(): BaseFixtures {
         contracargosLiquidados: [],
         depositos,
         traslados,
-        movimientosBanco,
-        extractos,
-        lineasExtracto,
+        movimientosBanco: [...movimientosBanco, movimientoAperturaRecaudacion],
+        extractos: [...extractos, extractoRetencion],
+        lineasExtracto: [...lineasExtracto, ...lineasRetencion],
         conciliaciones,
         reglasConciliacion,
         provisiones,

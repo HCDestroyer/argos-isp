@@ -10,6 +10,10 @@ import Decimal from 'decimal.js'
  * su pareja (igual monto y referencia, en ámbar para confirmar) y «Conciliar» la liga
  * (`POST /bancos/conciliaciones`). «Automático» aplica las reglas. Abajo, lo que queda sin pareja
  * y las acciones para registrar un gasto bancario o un ingreso sin documento.
+ *
+ * B10 (tablero `PlanContaConciliar`): con las sugerencias del extracto, la línea que cuadra con una
+ * factura de un cliente que retiene dice «Pareja con retención»; al elegirla, la columna de Argos
+ * muestra la cuenta (saldo − retención = lo que debe llegar) y «Registrar el pago y conciliar».
  */
 definePageMeta({ permiso: 'bancos.ver' })
 
@@ -30,6 +34,10 @@ const reporte = shallowRef<ResumenConciliacionBancaria | null>(null)
 const problemaReporte = ref<Problem | null>(null)
 const otros = shallowRef<Extracto[]>([])
 const cuentasBanco = shallowRef<CuentaBancaria[]>([])
+const sugerencias = shallowRef<SugerenciasExtracto | null>(null)
+const problemaSugerencias = ref<Problem | null>(null)
+/** Líneas en las que se eligió «No es esta»: vuelven a la lista de lo registrado. */
+const descartadas = ref<number[]>([])
 
 const lineaElegida = ref<number | null>(null)
 const elegidas = ref<string[]>([])
@@ -45,6 +53,19 @@ const seleccion = computed(() => partidas.value.filter(p => elegidas.value.inclu
 const sugeridas = computed(() => (linea.value && !linea.value.conciliada ? sugerenciaConciliacion(linea.value, partidas.value).map(p => p.clave) : []))
 const diferencia = computed(() => (linea.value ? diferenciaConciliacion(linea.value, seleccion.value) : null))
 const conciliadas = computed(() => lineas.value.filter(l => l.conciliada).length)
+const sugerenciaPorLinea = computed(() => new Map((sugerencias.value?.lineas ?? []).map(s => [s.linea_id, s])))
+const parejasRetencion = computed<ParejaConRetencion[]>(() => {
+    const l = linea.value
+    if (!l || l.conciliada || descartadas.value.includes(l.id)) {
+        return []
+    }
+    const sugerencia = sugerenciaPorLinea.value.get(l.id)
+    return sugerencia?.nivel === 'con_retencion' ? sugerencia.con_retencion : []
+})
+
+function conRetencion(l: LineaExtracto): boolean {
+    return !l.conciliada && sugerenciaPorLinea.value.get(l.id)?.nivel === 'con_retencion'
+}
 const sinPareja = computed(() => lineas.value.filter(l => !l.conciliada))
 
 /** Lo de Argos ya conciliado con alguna línea del extracto (se pinta en verde). */
@@ -108,6 +129,12 @@ async function cargarReporte(datos: Extracto) {
     problemaReporte.value = resultado.ok ? null : resultado.problema
 }
 
+async function cargarSugerencias() {
+    const resultado = await useExtractos().sugerencias(extractoId.value)
+    sugerencias.value = resultado.ok ? resultado.data : null
+    problemaSugerencias.value = resultado.ok ? null : resultado.problema
+}
+
 async function cargar() {
     cargando.value = true
     problema.value = null
@@ -125,6 +152,7 @@ async function cargar() {
         lineaElegida.value = lineas.value.find(l => !l.conciliada)?.id ?? null
     }
     await Promise.all([
+        cargarSugerencias(),
         cargarPartidas(rExtracto.data.cuenta_id),
         cargarReporte(rExtracto.data),
         useExtractos().listar(rExtracto.data.cuenta_id).then((r) => {
@@ -253,6 +281,24 @@ function alAnular() {
     void cargar()
 }
 
+function alConciliarConRetencion(resultado: ResultadoConciliarConRetencion) {
+    const constancias = resultado.por_recibir.length
+    toast.add({
+        title: 'Pago registrado y línea conciliada',
+        description: `Pago #${resultado.pago_id} · factura #${resultado.pareja.factura_id} pagada · ${constancias} ${constancias === 1 ? 'constancia por recibir' : 'constancias por recibir'}`,
+        icon: 'i-lucide-shield-check',
+        color: 'success',
+    })
+    lineaElegida.value = null
+    void cargar()
+}
+
+function descartarRetencion() {
+    if (linea.value) {
+        descartadas.value = [...descartadas.value, linea.value.id]
+    }
+}
+
 function alReatribuir() {
     toast.add({ title: 'Llegada reatribuida', description: 'El documento anterior volvió a tránsito y la línea quedó con el correcto.', icon: 'i-lucide-arrow-left-right', color: 'success' })
     void cargar()
@@ -272,6 +318,7 @@ const resumenSinPareja = computed(() => {
 
 watch(extractoId, () => {
     lineaElegida.value = null
+    descartadas.value = []
     resultadoReglas.value = null
     void cargar()
 })
@@ -396,6 +443,19 @@ onMounted(cargar)
                 </div>
             </div>
             <p
+                v-if="problemaSugerencias"
+                class="text-xs text-muted"
+                data-prueba="problema-sugerencias"
+            >
+                No se pudieron leer las parejas sugeridas ({{ problemaSugerencias.title }}).
+                <UButton
+                    label="Reintentar"
+                    variant="link"
+                    size="xs"
+                    @click="cargarSugerencias"
+                />
+            </p>
+            <p
                 v-if="problemaReporte"
                 class="text-xs text-muted"
             >
@@ -468,6 +528,16 @@ onMounted(cargar)
                                         v-if="l.referencia"
                                         class="block truncate text-xs text-muted"
                                     >ref. {{ l.referencia }}</span>
+                                    <UBadge
+                                        v-if="conRetencion(l)"
+                                        label="Pareja con retención"
+                                        icon="i-lucide-shield-check"
+                                        color="success"
+                                        variant="subtle"
+                                        size="sm"
+                                        class="mt-1 rounded-full"
+                                        :data-con-retencion="l.id"
+                                    />
                                 </span>
                                 <span
                                     class="shrink-0 font-bold tabular-nums"
@@ -573,8 +643,15 @@ onMounted(cargar)
                         <span class="font-bold text-highlighted">Registrado en Argos</span>
                         <span class="truncate text-xs font-normal text-muted">depósitos, transferencias y movimientos</span>
                     </h2>
+                    <ConciliarRetencionTarjeta
+                        v-if="linea && parejasRetencion.length"
+                        :linea="linea"
+                        :parejas="parejasRetencion"
+                        @hecho="alConciliarConRetencion"
+                        @descartar="descartarRetencion"
+                    />
                     <div
-                        v-if="problemaPartidas"
+                        v-else-if="problemaPartidas"
                         class="p-3"
                     >
                         <ProblemaAlerta
