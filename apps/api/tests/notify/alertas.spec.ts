@@ -6,7 +6,7 @@ import { contextoSistema } from '#shared/contexto'
 import { registrarCanal, reiniciarCanales } from '#notify/canales/registro'
 import { fijarChatEquipo } from '#notify/alertas'
 import { ConsumidorAlertas } from '#notify/consumidor_alertas'
-import VigilarCrons from '#notify/actions/vigilar_crons'
+import VigilarCrons, { ultimoDespliegue } from '#notify/actions/vigilar_crons'
 import RegistrarCorrida from '#billing/actions/registrar_corrida'
 import { ejecutarVigilancia } from '#notify/vigilancia'
 import {
@@ -290,8 +290,12 @@ test.group('notify · vigilancia de crons', (group) => {
 
     test('cron horario atrasado: avisa una vez y avisa al volver a correr', async ({ assert }) => {
         const cola = new ColaFalsa()
-        // Recién desplegado (migraciones de esta corrida): un cron que no corrió aún no es una falla
-        const r0 = await ejecutarVigilancia(cola, DateTime.utc().plus({ minutes: 5 }).toISO()!)
+        // Recién desplegado: un cron que no corrió aún no es una falla. Se mide 5 min después de las
+        // migraciones de esta corrida, no desde el reloj: en una máquina lenta la suite tarda más de
+        // 85 min (60 de periodo + 30 de tolerancia) en llegar aquí y «ahora» ya no es «recién».
+        const despliegue = await ultimoDespliegue(db.connection())
+        assert.isNotNull(despliegue)
+        const r0 = await ejecutarVigilancia(cola, despliegue!.plus({ minutes: 5 }).toUTC().toISO()!)
         assert.notInclude(r0.atrasados, 'cron:facturas.vencer_pendientes')
         // Tres horas en el futuro: la última corrida real (si hubo) quedó atrás del límite.
         const tarde = DateTime.utc().plus({ hours: 3 }).toISO()!
