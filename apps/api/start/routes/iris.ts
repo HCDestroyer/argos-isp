@@ -313,8 +313,12 @@ const iris: Ruta[] = [
         resumen: 'Ver en Iris: URL de autologin con ticket de un solo uso',
         descripcion:
             'Contrato Iris §1.3. El servidor de Argos pide el ticket a Iris con el `iris_pat_` y devuelve ' +
-            'solo la URL. Destinos `ticket`, `orden` y `prospecto` (ids de Iris). 422 `iris_apagado` con el ' +
-            'conector apagado o sin configurar; 502 `iris_error` con el error real si Iris falla.',
+            'solo la URL. Destinos `ticket`, `orden` y `prospecto` (con `id_externo`, ids de Iris) y, desde ' +
+            'Iris 0.16.1, `plantilla_whatsapp` (con la `ruta` de la plantilla tal como la dio Iris; 422 ' +
+            '`validacion` en `destino.ruta` si falta o no cumple el patrón). 422 `iris_apagado` con el ' +
+            'conector apagado o sin configurar; 422 `iris_destino_rechazado` con el `detail` y los `errors[]` de ' +
+            'Iris si Iris responde 422 (p. ej. la plantilla ya no existe); 502 `iris_error` con el error real si ' +
+            'Iris falla.',
         etiqueta: 'integraciones',
         permiso: 'iris.abrir',
         cuerpo: vi.abrirEnIrisValidator,

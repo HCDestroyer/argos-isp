@@ -1,5 +1,5 @@
 import vine from '@vinejs/vine'
-import { TIPOS_DESTINO_IRIS } from '#integraciones/iris/actions/abrir_en_iris'
+import { PATRON_RUTA_PLANTILLA_IRIS, TIPOS_DESTINO_IRIS } from '#integraciones/iris/actions/abrir_en_iris'
 import { FORMATO_SEMVER } from '#integraciones/iris/configuracion'
 import { METODOS_VERIFICACION } from '#core/actions/verificar_identidad_cliente'
 import { instanteIso } from '#shared/validadores'
@@ -40,7 +40,21 @@ export const abrirEnIrisValidator = vine.compile(
     vine.object({
         destino: vine.object({
             tipo: vine.enum(TIPOS_DESTINO_IRIS),
-            id_externo: vine.string().trim().minLength(1).maxLength(100).meta({ description: 'Id en Iris' }),
+            id_externo: vine.string().trim().minLength(1).maxLength(100).optional().meta({
+                description:
+                    'Id en Iris; obligatorio con `ticket`, `orden` y `prospecto`, se ignora con `plantilla_whatsapp`',
+            }),
+            ruta: vine
+                .string()
+                .maxLength(64)
+                .regex(PATRON_RUTA_PLANTILLA_IRIS)
+                .optional()
+                .meta({
+                    description:
+                        'Solo y obligatoria con `plantilla_whatsapp` (contrato Iris 0.16.1): la `ruta` de la plantilla tal ' +
+                        'como la dio Iris (`GET /integraciones/iris/plantillas-whatsapp`), p. ej. ' +
+                        '`/administracion/plantillas-whatsapp/482?empresa=3`',
+                }),
         }),
     }),
 )

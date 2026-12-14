@@ -442,6 +442,13 @@ export const PlantillaWhatsappIris = definirEsquema(
         },
         codigos_aviso: { type: 'array', items: texto, description: 'Códigos de §6.3 que atiende' },
         vista_previa: { ...nulable(texto), description: 'Texto con las variables como `{{nombre}}`' },
+        ruta: {
+            ...nulable(texto),
+            description:
+                'Ficha de la plantilla en el panel de Iris (contrato 0.16.1 §6.7), tal como la dio Iris, p. ej. ' +
+                '`/administracion/plantillas-whatsapp/482?empresa=3`: destino `plantilla_whatsapp` de ' +
+                '`POST /integraciones/iris/abrir`. `null` con Iris < 0.16.1 o si no cumple el patrón: sin «Abrir en Iris»',
+        },
     }),
 )
 

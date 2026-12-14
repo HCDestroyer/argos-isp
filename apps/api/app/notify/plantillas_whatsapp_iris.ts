@@ -2,6 +2,7 @@ import logger from '@adonisjs/core/services/logger'
 import { configIris, contratoAdmite, leerFilaIris } from '#integraciones/iris/configuracion'
 import { mensajeriaIrisDe, type CanalMensajeriaIris } from '#integraciones/iris/capacidades_iris'
 import { ConectorIrisNoDisponible, IrisRespondioError } from '#integraciones/iris/errores'
+import { rutaPlantillaIrisValida } from '#integraciones/iris/actions/abrir_en_iris'
 import { VARIABLES_IRIS } from '#notify/whatsapp'
 import { Problema } from '#shared/errores'
 
@@ -23,8 +24,12 @@ import { Problema } from '#shared/errores'
  *   cualquier otro estado o un cuerpo inválido → `502 iris_error`. El panel muestra el error con
  *   «Reintentar» y no pinta la tabla de avisos.
  * - **Lista cerrada de campos:** de cada plantilla solo pasan `nombre`, `idioma`, `categoria`, `estado`,
- *   `codigos_aviso[]` y `vista_previa`. Si Iris mandara más (id de WABA, id de Meta, motivo de
+ *   `codigos_aviso[]`, `vista_previa` y `ruta`. Si Iris mandara más (id de WABA, id de Meta, motivo de
  *   rechazo), se descarta.
+ * - **`ruta` (0.16.1, A58):** la ficha de la plantilla en el panel de Iris, tal cual (Argos no la arma
+ *   ni la modifica), para «Abrir en Iris» con autologin (`POST /integraciones/iris/abrir`, destino
+ *   `plantilla_whatsapp`). Se valida con el patrón de §6.7 (`PATRON_RUTA_PLANTILLA_IRIS`); si no viene
+ *   (Iris < 0.16.1) o no lo cumple, pasa `null` y el panel no muestra «Abrir en Iris».
  */
 
 /** Versión del contrato desde la que Iris expone la lectura de plantillas (§6.7). */
@@ -68,6 +73,8 @@ export interface PlantillaWhatsappIris {
     aprobada: boolean
     codigos_aviso: string[]
     vista_previa: string | null
+    /** Ficha de la plantilla en el panel de Iris (§6.7, 0.16.1), o `null` sin ella o fuera del patrón. */
+    ruta: string | null
 }
 
 export interface AvisoWhatsappIris {
@@ -156,6 +163,8 @@ export function normalizarPlantillaIris(valor: unknown): PlantillaWhatsappIris |
         aprobada: ESTADOS_UTILIZABLES.has(estado),
         codigos_aviso: codigos,
         vista_previa: typeof p.vista_previa === 'string' ? p.vista_previa.slice(0, 4096) : null,
+        // tal cual, sin recortar: o cumple el patrón exacto o no pasa
+        ruta: rutaPlantillaIrisValida(p.ruta) ? p.ruta : null,
     }
 }
 

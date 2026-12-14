@@ -92,8 +92,13 @@ Las plantillas de WhatsApp se editan y se aprueban **solo en Iris**. El panel la
   código está en algún canal). Sin contrato ≥ 0.15.0, `mensajeria.declarada: false` y ningún canal.
 - **Lista cerrada de campos** por plantilla: `nombre`, `idioma`, `categoria`, `estado` (tal cual),
   `aprobada` (utilizable: solo `APPROVED` y `FLAGGED`, comparación exacta; `PENDING`, `REJECTED`, `PAUSED`,
-  `DISABLED`, `IN_APPEAL`, `LIMIT_EXCEEDED`, un valor desconocido o en minúsculas no), `codigos_aviso[]` y
-  `vista_previa`. Ids de WABA o de Meta y motivos de rechazo se descartan si llegaran.
+  `DISABLED`, `IN_APPEAL`, `LIMIT_EXCEEDED`, un valor desconocido o en minúsculas no), `codigos_aviso[]`,
+  `vista_previa` y `ruta`. Ids de WABA o de Meta y motivos de rechazo se descartan si llegaran.
+- **`ruta` (0.16.1, A58):** la ficha de la plantilla en el panel de Iris, tal cual
+  (`/administracion/plantillas-whatsapp/482?empresa=3`). Se valida con el patrón exacto de §6.7
+  (`PATRON_RUTA_PLANTILLA_IRIS` de `#integraciones/iris/actions/abrir_en_iris`, sin recortar); sin ella
+  (Iris < 0.16.1) o fuera del patrón, `null`. El panel la usa como destino `plantilla_whatsapp` de
+  `POST /integraciones/iris/abrir` («Abrir en Iris» con autologin) y sin ella no muestra el botón.
 - **Errores visibles, sin datos inventados:** `422 iris_apagado` (conector apagado o sin URL/token), `422
   iris_contrato_anterior` (< 0.13.0), `422 iris_empresa_no_permitida` (Iris respondió `403
   empresa_no_permitida`), `504 iris_sin_respuesta` (timeout), `502 iris_error` (cualquier otro estado, `404`
