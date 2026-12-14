@@ -320,7 +320,7 @@ function saldoCustodia(empresaId: number, usuarioId: number): Decimal {
         .filter(e => e.empresa_id === empresaId && e.estado === 'recibida' && e.recibe_id === usuarioId)
         .reduce((suma, e) => suma.plus(e.contado ?? e.monto), new Decimal(0))
     const depositado = bd.depositos
-        .filter(d => d.empresa_id === empresaId && d.origen === 'custodia' && d.custodio_id === usuarioId)
+        .filter(d => d.empresa_id === empresaId && d.origen === 'custodia' && d.custodio_id === usuarioId && !d.anulado)
         .reduce((suma, d) => suma.plus(d.monto), new Decimal(0))
     return bd.efectivo.reposiciones
         .filter(r => r.empresa_id === empresaId && r.origen === 'custodia' && r.custodio_id === usuarioId)

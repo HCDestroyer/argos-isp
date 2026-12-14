@@ -2,6 +2,7 @@
 orden: 2
 pantallas:
     - /pagos
+    - /pagos?pestana=devoluciones#devoluciones-de-saldo
     - /pagos/[id]#detalle-de-un-pago
     - /pagos/[id]/mover#mover-un-pago-a-saldo-a-favor-o-a-otra-factura
 ---
@@ -17,6 +18,7 @@ Los pagos se registran en [Cobrar](./cobrar.md), al aprobar un comprobante o sol
 - **Ver:** `pagos.ver` (`admin`, `cajero`, `soporte`, `contabilidad`, `lectura`).
 - **Anular:** `pagos.anular` (`admin`, `contabilidad`).
 - **Cerrar diferencia:** `pagos.cerrar_diferencia` (`admin`, `contabilidad`).
+- **Devolver saldo a favor:** `pagos.devolver_saldo`; **anular una devolución:** `pagos.anular_devolucion` (`admin`, `contabilidad`).
 
 Se llega desde **Facturación → Pagos**. Con `pagos.registrar`, el botón «Cobrar» lleva a la pantalla de cobro (con el cliente ya elegido si filtraste por uno).
 
@@ -78,6 +80,25 @@ Cuando un cliente paga unos centavos de menos (por redondeo, por ejemplo) y la f
 - **Qué pasa:** pide el motivo. El saldo pequeño de cada factura se cierra como gasto (diferencias de cobro). No toca el IVA ni el DTE, y las facturas quedan pagadas. El sistema vuelve a evaluar los servicios (puede reactivarlos).
 - **Tope:** solo se cierra hasta el tope de la empresa (por defecto Q 1.00; es un parámetro fiscal de la empresa). Si el saldo es mayor, el sistema no lo cierra: cóbralo o emite una nota de crédito.
 - Se hace una vez por pago y factura. Anular el pago revierte la diferencia.
+
+## Devoluciones de saldo
+
+La pestaña **Devoluciones de saldo** junta el dinero que se le regresó a los clientes por su saldo a favor, para que contabilidad las vea todas y las anule. Se filtran por **Vigentes**, **Anuladas** o **Todas** y se buscan por cliente o por el número de la transferencia o del cheque; arriba a la derecha está lo devuelto en el mes. Cada fila muestra la fecha, el cliente, cómo se devolvió (transferencia o cheque, con su número), la cuenta de la que salió, el monto y el estado. Al tocar una, la vista rápida muestra de dónde salió (el pago, el saldo inicial o la nota de crédito), el motivo y «Anular devolución».
+
+### Devolver saldo a favor
+
+Desde la ficha del cliente: junto a **Saldo a favor** (o en «Más»), **Devolver**. Se devuelve solo lo de la empresa activa. En el panel:
+
+1. **Monto a devolver:** hasta el saldo a favor («Todo» lo llena). Sale primero del excedente más antiguo: pagos, saldos iniciales y notas de crédito.
+2. **Cómo se devuelve:** transferencia o cheque.
+3. **Cuenta de la que sale:** una cuenta propia de la empresa.
+4. **Número** de la transferencia o del cheque, **fecha** (hoy o antes) y **motivo** (obligatorio).
+
+Al revisar, confirma con el resumen («¿Devolver Q 350.00 a …?»). Queda un asiento que baja el anticipo del cliente y sale del banco; los pagos y notas de donde salió ya no se pueden anular sin anular antes la devolución. Si el número ya está registrado en esa cuenta, sale marcado en el campo y no se guarda nada. En el teléfono el formulario va a pantalla completa.
+
+### Anular una devolución
+
+En el menú «⋯» de la devolución (ficha del cliente) o en la vista rápida, **Anular devolución**, con motivo. El dinero vuelve a ser saldo a favor del cliente y se aplica solo a sus facturas pendientes (si tenía un servicio cortado, puede reactivarse). En el libro queda un reverso de hoy. Si el estado de cuenta del banco ya la muestra (conciliada), primero se anula esa conciliación.
 
 ## Preguntas frecuentes y errores
 

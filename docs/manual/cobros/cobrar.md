@@ -66,6 +66,17 @@ Abre tu caja (ver [Caja](./caja.md)). Si no la abriste, al elegir «Efectivo en 
 - Si las notificaciones están configuradas, el cliente recibe el aviso del pago.
 - Aparece el **comprobante de cobro** con «Imprimir», «Recibo en PDF» y «Nuevo cobro». En una caja sin factura (o con un cargo que no se factura) aparece en su lugar el **Recibo de pago N.º …** («No es factura»), ver abajo.
 
+### Cobrar a un cliente que retiene
+
+Si el cliente es agente retenedor (de IVA o de ISR), con **Pago completo** aparece lo que retiene y **lo que debe llegar en dinero**, que es lo que se cobra. La retención la paga el cliente a la SAT: la factura queda pagada completa con el dinero y la constancia.
+
+Elige siempre **¿Trae la constancia de retención?** (ninguna opción viene marcada):
+
+- **La trae ahora:** escribe el número de la constancia y su fecha.
+- **La entrega después:** la constancia queda «por recibir» en **Constancias de retención** y no entra a la declaración hasta marcarla recibida.
+
+Sin elegir, el cobro no se registra.
+
 ### Imprimir el recibo en PDF (carta o impresora POS)
 
 - **Permiso:** `pagos.ver`; para elegir la plantilla, `documentos.ver` (lo tienen `cajero`, `soporte`, `contabilidad`, `lectura` y `admin`).

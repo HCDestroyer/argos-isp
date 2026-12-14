@@ -18,6 +18,17 @@ Está en **Finanzas → Cartera**.
 
 ## Qué ves
 
+### Antigüedad y cartera a una fecha
+
+La pestaña **Antigüedad** muestra lo que debe cada cliente por tramo: por vencer, 1–30 días, 31–60, 61–90 y más de 90, con el total de cada columna. La antigüedad se cuenta desde el vencimiento de cada factura hasta el día elegido.
+
+El botón **Al día** elige el día de la cartera: **hoy**, el **fin del mes pasado** (para el cierre), el **fin del año pasado** u **otra fecha** anterior a hoy.
+
+- **Hoy:** sale de las facturas de hoy.
+- **Un día pasado:** sale del libro: es lo que se debía ese día. Los pagos y facturas de después no cuentan. Aparece la columna **Sin factura**: saldo que ninguna factura explica (saldos iniciales o ajustes); suma en el total pero no tiene antigüedad. El total cuadra con «Clientes» (1.1.03) del libro a esa fecha.
+
+Con un día pasado no se eligen clientes para registrar gestiones: eso es con la cartera de hoy.
+
 ### Estimación de incobrables (1.1.12)
 
 Una fila por estimación registrada: año, fecha de corte, porcentaje, **Saldos deudores** de los clientes al corte, **Tope**, **Ya estimado** y lo **Registrado**.

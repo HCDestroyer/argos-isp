@@ -966,7 +966,17 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
             'Quién la usa',
             'Qué ves',
             'Acciones',
+            'Constancias por recibir',
             'Relacionado',
+        ],
+    },
+    '/constancias?pestana=por-recibir': {
+        titulo: 'Constancias de retención · Constancias por recibir',
+        resumen: 'La pestaña Por recibir (con su contador en rojo) muestra las retenciones de clientes que pagaron sin traer su constancia. La factura ya está pagada completa; mientras no llegue la constancia, esa retención no se usa en la declaración. Cuenta en el mes en que la marcas recibida.',
+        pagina: 'fiscal/constancias',
+        ancla: 'constancias-por-recibir',
+        temas: [
+            'Marcar una constancia recibida',
         ],
     },
     '/declaraciones': {
@@ -1543,6 +1553,7 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
             'Qué ves',
             'Detalle de un pago',
             'Acciones',
+            'Devoluciones de saldo',
             'Preguntas frecuentes y errores',
             'Relacionado',
         ],
@@ -1554,6 +1565,27 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
         ancla: 'pagos-a-proveedores',
         temas: [
             'Anular un pago',
+        ],
+    },
+    '/pagos-proveedores?pestana=anticipos': {
+        titulo: 'Proveedores y pagos · Anticipos a proveedores',
+        resumen: 'En Pagos a proveedores, la pestaña Anticipos muestra lo que se le pagó a un proveedor antes de que llegara su factura: fecha, proveedor, de dónde salió el dinero, monto, lo que falta por aplicar y el estado (Por aplicar, Aplicado o Anulado). Se filtra por Por aplicar, Vigentes, Anulados o Todos. Al tocar uno, la vista rápida muestra lo aplicado, lo que falta y a qué compras se aplicó.',
+        pagina: 'compras-y-activos/proveedores',
+        ancla: 'anticipos-a-proveedores',
+        temas: [
+            'Pagar por adelantado',
+            'Aplicar a compras',
+            'Deshacer una aplicación o anular un anticipo',
+        ],
+    },
+    '/pagos?pestana=devoluciones': {
+        titulo: 'Pagos · Devoluciones de saldo',
+        resumen: 'La pestaña Devoluciones de saldo junta el dinero que se le regresó a los clientes por su saldo a favor, para que contabilidad las vea todas y las anule. Se filtran por Vigentes, Anuladas o Todas y se buscan por cliente o por el número de la transferencia o del cheque; arriba a la derecha está lo devuelto en el mes. Cada fila muestra la fecha, el cliente, cómo se devolvió (transferencia o cheque, con su número),…',
+        pagina: 'cobros/pagos',
+        ancla: 'devoluciones-de-saldo',
+        temas: [
+            'Devolver saldo a favor',
+            'Anular una devolución',
         ],
     },
     '/pagos/[id]': {
@@ -1698,6 +1730,7 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
             'Acciones',
             'Ficha del proveedor',
             'Pagos a proveedores',
+            'Anticipos a proveedores',
             'Preguntas frecuentes y errores',
             'Relacionado',
         ],

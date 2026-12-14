@@ -76,6 +76,8 @@ export interface AvisoIsla {
     tipo: 'guardado' | 'error'
     texto: string
     deshacer?: () => Promise<void>
+    /** Un paso siguiente junto al aviso («Ver anulados», «Volver a cargar»). */
+    accion?: AccionIsla
     hasta: number
 }
 
@@ -436,6 +438,16 @@ export function useIsla() {
     return {
         estado,
         avisarGuardado: (texto = 'Guardado') => avisar({ tipo: 'guardado', texto }, 2000),
+        /**
+         * Hecho de una acción de dominio (tableros de contabilidad B5–B10): «Depósito anulado · …»
+         * con un paso siguiente o «Deshacer», o un error con su acción («Volver a cargar»).
+         */
+        avisarHecho: (texto: string, opciones: { accion?: AccionIsla, deshacer?: () => Promise<void>, error?: boolean } = {}) => avisar({
+            tipo: opciones.error ? 'error' : 'guardado',
+            texto,
+            accion: opciones.accion,
+            deshacer: opciones.deshacer,
+        }, opciones.deshacer || opciones.accion ? 6000 : 3000),
         cerrarAviso: () => {
             estado.aviso = null
         },

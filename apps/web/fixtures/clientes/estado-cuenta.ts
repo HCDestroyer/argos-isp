@@ -4,6 +4,7 @@ import { bd } from '../bd'
 import { clavesHistoricas, dinero } from '../facturacion/datos'
 import { fechaGuatemala } from '../libro/datos'
 import { conDatosB11 } from '../cajas/recibos'
+import { devueltoA } from '../contaB5b10/datos'
 
 type Movimiento = Schema<'MovimientoEstadoCuenta'>
 
@@ -143,6 +144,8 @@ function cuentaDe(clienteId: number, empresaId: number | null): Omit<Schema<'Est
     const aFavor = bd.pagos
         .filter(p => p.cliente_id === clienteId && p.estado === 'registrado' && deEmpresa(p.empresa_id))
         .reduce((total, p) => total.plus(p.monto).minus(p.aplicaciones.reduce((suma, a) => suma.plus(a.monto), new Decimal(0))), new Decimal(0))
+        // B5: lo que ya se le devolvió (devoluciones vigentes) deja de estar a favor.
+        .minus(devueltoA(bd.devolucionesSaldo, clienteId, id => deEmpresa(id)))
 
     return {
         cliente_id: clienteId,

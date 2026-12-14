@@ -5,6 +5,7 @@
 import type { Schema } from '@argosisp/contracts'
 import type { RespuestaFixture } from '~/utils/fetchFixtures'
 import { bancos, cuentasBancarias } from './bancos/datos'
+import { anticiposIniciales, constanciasPorRecibirIniciales, cuentasB7, depositosB5, devolucionesIniciales, pagoConExcedente } from './contaB5b10/datos'
 import { cambios } from './bitacora/cambios'
 import { comprobantes } from './comprobantes/datos'
 import { versionFixture } from './version/rutas'
@@ -329,6 +330,10 @@ export interface BaseFixtures {
     /** Contracargos ya descontados en una liquidación (id de pago). */
     contracargosLiquidados: number[]
     depositos: Schema<'Deposito'>[]
+    /** Contabilidad B5–B10 (diseño del 14 dic): devoluciones de saldo, anticipos a proveedores y constancias por recibir. */
+    devolucionesSaldo: Schema<'DevolucionSaldo'>[]
+    anticiposProveedores: Schema<'AnticipoProveedor'>[]
+    constanciasPorRecibir: Schema<'ConstanciaPorRecibir'>[]
     traslados: Schema<'Traslado'>[]
     /** Movimientos del libro en cuentas bancarias que se pueden conciliar. */
     movimientosBanco: MovimientoBancoFixture[]
@@ -516,6 +521,9 @@ function inicial(): BaseFixtures {
         liquidaciones,
         contracargosLiquidados: [],
         depositos,
+        devolucionesSaldo: devolucionesIniciales(),
+        anticiposProveedores: anticiposIniciales(),
+        constanciasPorRecibir: constanciasPorRecibirIniciales(),
         traslados,
         movimientosBanco,
         extractos,
@@ -580,6 +588,10 @@ function inicial(): BaseFixtures {
     datos.asientos.push(...asientosBonificaciones())
     sembrarEfectivo(datos)
     sembrarRecibos(datos)
+    // Contabilidad B5–B10: depósitos anulado y ya en el banco, el pago con saldo a favor y las subcuentas.
+    datos.depositos.push(...depositosB5())
+    datos.pagos.push(pagoConExcedente())
+    datos.cuentas.push(...cuentasB7())
     return datos
 }
 

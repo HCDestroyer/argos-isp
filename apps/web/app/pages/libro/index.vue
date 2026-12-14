@@ -10,6 +10,7 @@ useHead({ title: 'Libro · ArgosIsp' })
 const route = useRoute()
 const router = useRouter()
 const nombres = useNombresClientes()
+const telefono = useTelefono()
 const { puede } = usePermisos()
 
 const TODOS = 'todos'
@@ -228,14 +229,31 @@ watch(() => route.query.tab, (tab) => {
 
 /* Detalle del asiento en el panel lateral (tablero ContaLibro). */
 const elegido = shallowRef<Asiento | null>(null)
+/** Abierto por `?asiento=<id>` (desde una devolución o un anticipo, B5–B10): no depende de la página del diario. */
+let asientoPedido = false
 watch(() => diario.filas.value, (filas) => {
-    if (elegido.value && !filas.some(a => a.id === elegido.value?.id)) {
+    if (elegido.value && !asientoPedido && !filas.some(a => a.id === elegido.value?.id)) {
         elegido.value = null
     }
 })
 
 function elegirAsiento(_evento: Event, fila: { original: Asiento }) {
+    asientoPedido = false
     elegido.value = fila.original
+}
+
+async function abrirAsientoPedido() {
+    const id = idQuery(route.query.asiento)
+    if (!id || pestana.value !== 'diario') {
+        return
+    }
+    const resultado = await useLibro().asiento(id)
+    if (resultado.ok) {
+        asientoPedido = true
+        elegido.value = resultado.data
+        return
+    }
+    useToast().add({ title: `No se pudo abrir el asiento #${id}`, description: resultado.problema.detail ?? resultado.problema.title, icon: 'i-lucide-circle-alert', color: 'error' })
 }
 
 function alRevertir() {
@@ -293,16 +311,6 @@ const ultimoSello = computed(() => (integridad.value?.length ? Math.max(...integ
 
 /* Plan de cuentas. */
 const busquedaCuenta = ref('')
-const cuentasVisibles = computed(() => {
-    const q = busquedaCuenta.value.trim().toLowerCase()
-    return q ? cuentas.value.filter(c => `${c.codigo} ${c.nombre}`.toLowerCase().includes(q)) : cuentas.value
-})
-const columnasCuentas: TableColumn<Cuenta>[] = [
-    { accessorKey: 'codigo', header: 'Código' },
-    { accessorKey: 'nombre', header: 'Cuenta' },
-    { accessorKey: 'tipo', header: 'Tipo', meta: SOLO_ANCHO },
-    { id: 'uso', header: 'Uso', meta: SOLO_ESCRITORIO },
-]
 
 const { eleccion, empresas } = useEmpresaActiva()
 const descripcion = computed(() => {
@@ -329,6 +337,7 @@ onMounted(async () => {
     }
     void cargarIntegridad()
     void cargarPendientes()
+    void abrirAsientoPedido()
     // Sin `clientes.ver` el filtro por cliente sigue por id, sin pedir su nombre (revisión de ACL).
     if (clienteId.value && puede('clientes.ver')) {
         const resultado = await useClientes().ver(clienteId.value)
@@ -716,28 +725,14 @@ onMounted(async () => {
                         :problema="problemaCuentas"
                         :reintentar="cargarCuentas"
                     />
-                    <UTable
+                    <LibroPlanCuentas
                         v-else
-                        :data="cuentasVisibles"
-                        :columns="columnasCuentas"
-                        sticky
-                        class="max-h-[28rem] rounded-xl border border-(--ax-borde)"
-                        :ui="{ td: 'py-2' }"
-                        data-prueba="plan-cuentas"
-                    >
-                        <template #codigo-cell="{ row }">
-                            <span class="font-mono text-meta">{{ row.original.codigo }}</span>
-                        </template>
-                        <template #nombre-cell="{ row }">
-                            <span :class="row.original.imputable ? '' : 'font-semibold text-highlighted'">{{ row.original.nombre }}</span>
-                        </template>
-                        <template #tipo-cell="{ row }">
-                            {{ TIPOS_CUENTA[row.original.tipo] }}
-                        </template>
-                        <template #uso-cell="{ row }">
-                            <span class="text-xs text-muted">{{ row.original.imputable ? (row.original.auxiliar_cliente ? 'Recibe movimientos · auxiliar por cliente' : 'Recibe movimientos') : 'Agrupa cuentas' }}</span>
-                        </template>
-                    </UTable>
+                        class="-mx-3 -mt-3 sm:-mx-4 sm:-mt-4"
+                        :cuentas="cuentas"
+                        :busqueda="busquedaCuenta"
+                        :telefono="telefono"
+                        @recargar="cargarCuentas"
+                    />
                     <section class="flex flex-col gap-2">
                         <h2 class="text-base font-semibold text-highlighted">
                             Diarios y su numeración

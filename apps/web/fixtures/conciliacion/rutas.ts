@@ -191,12 +191,16 @@ function listarDepositos(solicitud: SolicitudFixture): RespuestaFixture {
     else if (!usuario?.permisos.includes('bancos.ver')) {
         return invalido([{ field: 'caja_id', message: 'Sin bancos.ver indica la caja (caja_id) o el turno (turno_id)', rule: 'required' }])
     }
-    const filas = deLaEmpresa(bd.depositos, solicitud).filter(d => cajaId === undefined || d.caja_id === cajaId)
+    // B5: sin `anulados` solo los vigentes; `incluir` todos; `solo` los anulados.
+    const anulados = solicitud.query.get('anulados')
+    const filas = deLaEmpresa(bd.depositos, solicitud)
+        .filter(d => cajaId === undefined || d.caja_id === cajaId)
+        .filter(d => (anulados === 'incluir' ? true : anulados === 'solo' ? d.anulado === true : !d.anulado))
     return porEstado(filas, solicitud)
 }
 
 function fondosEnTransito(solicitud: SolicitudFixture): Schema<'ResumenFondosEnTransito'>[] {
-    const depositos = deLaEmpresa(bd.depositos, solicitud).filter(d => d.estado === 'en_transito')
+    const depositos = deLaEmpresa(bd.depositos, solicitud).filter(d => d.estado === 'en_transito' && !d.anulado)
     const traslados = deLaEmpresa(bd.traslados, solicitud).filter(t => t.estado === 'en_transito')
     const empresas = [...new Set([...depositos, ...traslados].map(f => f.empresa_id))].sort()
     return empresas.map((empresaId) => {
@@ -415,7 +419,7 @@ function conciliar(solicitud: SolicitudFixture): RespuestaFixture {
         }
         movimientos.push(movimiento)
     }
-    const depositos = idsDep.map(id => bd.depositos.find(d => d.id === id && d.cuenta_id === linea.cuenta_id && d.estado === 'en_transito'))
+    const depositos = idsDep.map(id => bd.depositos.find(d => d.id === id && d.cuenta_id === linea.cuenta_id && d.estado === 'en_transito' && !d.anulado))
     const traslados = idsTra.map(id => bd.traslados.find(t => t.id === id && t.cuenta_destino_id === linea.cuenta_id && t.estado === 'en_transito'))
     const faltaDep = depositos.findIndex(d => !d)
     if (faltaDep >= 0) {

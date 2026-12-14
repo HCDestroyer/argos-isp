@@ -15,6 +15,18 @@ const router = useRouter()
 const toast = useToast()
 const { puede } = usePermisos()
 
+/**
+ * Pestañas de la tarjeta (tablero ContaB8Anticipos): Pagos y Anticipos (B8). `?pestana=anticipos`
+ * abre los anticipos.
+ */
+const telefono = useTelefono()
+const vista = ref<'pagos' | 'anticipos'>(route.query.pestana === 'anticipos' ? 'anticipos' : 'pagos')
+const pestanasPagos: PestanaItem[] = [
+    { label: 'Pagos', value: 'pagos', icon: 'i-lucide-landmark' },
+    { label: 'Anticipos', value: 'anticipos', icon: 'i-lucide-clock-arrow-up' },
+]
+watch(vista, valor => void router.replace({ query: { ...route.query, pestana: valor === 'anticipos' ? 'anticipos' : undefined } }))
+
 const TODOS = 'todos'
 const estado = ref<'registrado' | 'anulado' | typeof TODOS>(route.query.estado === 'registrado' || route.query.estado === 'anulado' ? route.query.estado : TODOS)
 const itemsEstado: SelectItem[] = [{ label: 'Todos', value: TODOS }, { label: 'Registrados', value: 'registrado' }, { label: 'Anulados', value: 'anulado' }]
@@ -56,7 +68,16 @@ function alAnular(pago: PagoProveedor) {
     void lista.recargar()
 }
 
-onMounted(() => void lista.recargar())
+onMounted(() => {
+    if (vista.value === 'pagos') {
+        void lista.recargar()
+    }
+})
+watch(vista, (valor) => {
+    if (valor === 'pagos' && !lista.filas.value.length) {
+        void lista.recargar()
+    }
+})
 </script>
 
 <template>
@@ -73,9 +94,24 @@ onMounted(() => void lista.recargar())
         <ContaCuerpo>
             <ContaIsla llenar>
                 <template #cabecera>
-                    <ContaComprasPestanas />
+                    <div class="flex flex-col gap-3">
+                        <ContaComprasPestanas />
+                        <Pestanas
+                            v-model="vista"
+                            :items="pestanasPagos"
+                            etiqueta="Pagos y anticipos a proveedores"
+                            data-prueba="pestanas-pagos-proveedores"
+                        />
+                    </div>
                 </template>
-                <div class="flex flex-col gap-4 p-3 sm:p-4">
+                <AnticiposProveedores
+                    v-if="vista === 'anticipos'"
+                    :telefono="telefono"
+                />
+                <div
+                    v-else
+                    class="flex flex-col gap-4 p-3 sm:p-4"
+                >
                     <USelect
                         v-model="estado"
                         :items="itemsEstado"
@@ -162,7 +198,10 @@ onMounted(() => void lista.recargar())
                         />
                     </template>
                 </div>
-                <template #pie>
+                <template
+                    v-if="vista === 'pagos'"
+                    #pie
+                >
                     Un pago no se edita: se anula con su reverso y la compra vuelve a quedar por pagar.
                 </template>
             </ContaIsla>

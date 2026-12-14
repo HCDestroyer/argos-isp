@@ -416,6 +416,47 @@ function problemaEmpresa(codigo: string, titulo: string, detalle: string, errore
     return { status: 422, cuerpo }
 }
 
+interface RetencionCobro {
+    codigo: string
+    monto: string
+    /** Sin número: la constancia queda «por recibir» (B10). */
+    numero: string | null
+}
+
+/** `retenciones[]` (con su constancia) y `retenciones_por_recibir[]` del cuerpo de `POST /pagos`. */
+function retencionesDelCuerpo(cuerpo: Record<string, unknown>): RetencionCobro[] {
+    const leer = (valor: unknown, conNumero: boolean): RetencionCobro[] => (Array.isArray(valor) ? valor : [])
+        .filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null)
+        .filter(r => typeof r.codigo === 'string' && typeof r.monto === 'string' && MONTO.test(r.monto))
+        .map(r => ({ codigo: String(r.codigo), monto: String(r.monto), numero: conNumero && typeof r.numero === 'string' ? r.numero : null }))
+    return [...leer(cuerpo.retenciones, true), ...leer(cuerpo.retenciones_por_recibir, false)]
+}
+
+/** Las retenciones sin constancia quedan en «Constancias por recibir» con el pago (evento `constancia.por_recibir`). */
+function registrarPorRecibir(pago: Pago, retenciones: RetencionCobro[]): void {
+    for (const retencion of retenciones.filter(r => r.numero === null)) {
+        bd.constanciasPorRecibir.push({
+            id: siguienteId(bd.constanciasPorRecibir),
+            empresa_id: pago.empresa_id,
+            pago_id: pago.id,
+            cliente_id: pago.cliente_id,
+            cliente_nombre: bd.clientes.find(c => c.id === pago.cliente_id)?.nombre ?? null,
+            factura_id: pago.aplicaciones[0]?.factura_id ?? null,
+            impuesto: retencion.codigo.includes('ISR') ? 'isr' : 'iva',
+            impuesto_codigo: retencion.codigo,
+            monto: new Decimal(retencion.monto).toFixed(2),
+            fecha_pago: pago.created_at.slice(0, 10),
+            dias: 0,
+            estado: 'por_recibir',
+            constancia_id: null,
+            numero: null,
+            recibida_en: null,
+            registrado_por: pago.registrado_por,
+            created_at: pago.created_at,
+        })
+    }
+}
+
 /**
  * Todo `POST /pagos` después del ACL: validar, 409 por referencia, repartir por empresa (un pago
  * por empresa con el mismo `cobro_id`), aplicar, asiento, bitácora y `servicios[]`. Lo reutiliza
@@ -451,7 +492,13 @@ export function procesarPago(solicitud: SolicitudFixture): RespuestaFixture {
         ordenadas = ordenadas.filter(f => (f.empresa_id ?? 1) === fija)
     }
     const porDefecto = fija ?? empresaActivaDe(solicitud) ?? ordenadas[0]?.empresa_id ?? 1
-    const partes = repartir(ordenadas, monto, porDefecto)
+    // B10: las retenciones (con la constancia o «por recibir») pagan la factura junto con el dinero.
+    const retenciones = retencionesDelCuerpo(cuerpo)
+    const retenido = retenciones.reduce((suma, r) => suma.plus(r.monto), new Decimal(0))
+    const partes = repartir(ordenadas, monto.plus(retenido), porDefecto)
+    if (retenido.gt(0) && partes.length > 1) {
+        return problemaEmpresa('pago_de_varias_empresas', 'Regla de negocio', 'Un cobro con retenciones es de una sola empresa')
+    }
     if (partes.length > 1 && metodo !== 'caja') {
         return problemaEmpresa('pago_de_varias_empresas', 'Regla de negocio', `Las facturas pedidas son de varias empresas (${partes.map(p => p.empresaId).join(', ')}): un pago por ${metodo} es de una sola empresa`)
     }
@@ -488,7 +535,7 @@ export function procesarPago(solicitud: SolicitudFixture): RespuestaFixture {
             cobro_id: cobroId,
             cliente_id: clienteId,
             metodo,
-            monto: dinero(parte.monto),
+            monto: dinero(parte.monto.minus(retenido)),
             comision: '0.00',
             referencia: textoOpcional(cuerpo.referencia),
             caja_id: metodo === 'caja' ? (cajasPorEmpresa.get(parte.empresaId) ?? null) : null,
@@ -512,6 +559,7 @@ export function procesarPago(solicitud: SolicitudFixture): RespuestaFixture {
             updated_at: momento,
         }
         bd.pagos.push(pago)
+        registrarPorRecibir(pago, retenciones)
         bd.asientos.push(asientoPago(siguienteId(bd.asientos), pago))
         emitirReciboSiToca(pago)
         registrarAccion(solicitud, 'pagos.registrar', { tipo: 'pago', id: pago.id }, cuerpo)
