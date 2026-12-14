@@ -78,7 +78,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Tarea | Dueño | Rama | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
 | Pantallas de contabilidad B5–B10 | A4 / Líder | #431 (B10 pareja con retención) | B10 lista; B9 y B8 (permisos) ya estaban; B5, B6, B7, B8 anticipos y constancias B10 sin tablero: diseño en `lider/diseno-conta-b5b10` | 40 % | Fusionar #431; aprobar tableros; construir el resto |
-| Exportación portable (X) | A6 | `agente/a6-exportar` | En curso | 10 % | API, evento `exportacion.generada`; luego pantalla A4 |
+| Exportación portable (X) | A6 → A4 | #432 (API) | API lista (ida y vuelta probada); A4 construye la pestaña en `agente/a4-exportar` | 60 % | Fusionar #432; pantalla; 3 preguntas al PM (contraseñas PPPoE al reimportar, retención, protección de fórmulas) |
 | WhatsApp para 6 avisos sin plantilla | A6 | #430 | Interruptor y texto de respaldo listos; Iris ya tiene las 6 sugeridas | 90 % | Fusionar #430; los disparadores son R2 y R5 |
 | Señal de antenas | A6 | `agente/a6-senal-antenas` | Bloqueada: pregunta al PM (14 dic) | 10 % | El contrato no define la fuente; ¿la lee otro sistema o Argos (MikroTik, Ubiquiti, Horus)? |
 | Pruebas que se ensucian entre archivos | A6 | `agente/a6-pruebas-limpias` | En curso | 10 % | Causa y corrección |
