@@ -78,7 +78,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Tarea | Dueño | Rama | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
 | Pantallas de contabilidad B5–B10 | A4 / Líder | #431 (B10 pareja con retención) | B10 lista; B9 y B8 (permisos) ya estaban; B5, B6, B7, B8 anticipos y constancias B10 sin tablero: PM aprobó los diseños con las 8 recomendaciones (14 dic, d453998); A4 construye en `agente/a4-conta-pantallas` | 60 % | Fusionar #431; aprobar tableros; construir el resto |
-| Exportación portable (X) | A6 + A4 | #432 (API y pestaña) | API y pestaña Exportar listas | 90 % | Fusionar #432; pantalla; 3 preguntas al PM (contraseñas PPPoE al reimportar, retención, protección de fórmulas) |
+| Exportación portable (X) | A6 + A4 | #432 (API y pestaña) | API y pestaña Exportar listas; el PM dejó las 3 decisiones como se recomendó (sin contraseñas, 5 por empresa, sin protección de fórmulas) | 95 % | Fusionar #432 |
 | WhatsApp para 6 avisos sin plantilla | A6 | #430 | Integrada (2730dda); Iris confirmó las 6 sugeridas | 100 % | Se disparan con R2 y R5 |
 | Señal de antenas | Líder | #434 | Cerrada: el PM decidió que las antenas las maneja otro sistema (14 dic); Argos no lee su señal | 100 % | Fusionar #434 (solo documentación) |
 | Pruebas que se ensucian entre archivos | A6 | `agente/a6-pruebas-limpias` | En curso | 10 % | Causa y corrección |
