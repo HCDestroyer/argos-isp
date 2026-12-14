@@ -648,7 +648,7 @@ Las dos escrituras dejan el diff por campo en `audit.cambios` (`entidad_tipo: li
 **Diagnóstico:**
 
 - Fibra (`GET /servicios/:id/equipo/tr069`): `senal.estados { rx_onu, rx_olt, tx, temperatura, catv_rx }` (`bien` \| `aviso` \| `mal` \| `saturada` \| null sin valor) y `senal.limites { tecnologia, perfil, origen, valores }`. Problemas: con algún nivel de recepción en dBm, por los límites (`senal_critica`, `senal_baja`, `senal_saturada`, y en vivo `tx_fuera_de_rango`, `temperatura_alta`/`temperatura_critica`, `catv_baja`/`catv_alta`); sin dBm, por la calidad de SmartOLT (`Critical`/`Warning`).
-- Inalámbrico (`GET /servicios/:id/equipo/inalambrico`, `DiagnosticoInalambrico`): **sin fuente de lectura todavía** (el PM elige las marcas). `senal { rssi_dbm, snr_db, ccq_pct, ruido_dbm, estados { rssi, snr, ccq }, limites, lectura, leido_en, aviso }` con los niveles en null y `aviso: «Sin fuente de lectura para esta antena»`. Un servicio sin equipo inalámbrico: `409 equipo_sin_gestion`.
+- Inalámbrico (`GET /servicios/:id/equipo/inalambrico`, `DiagnosticoInalambrico`): **Argos no lee la señal de las antenas**: las antenas las maneja otro sistema (decisión del PM, 14 dic 2026). El endpoint queda como está: `senal { rssi_dbm, snr_db, ccq_pct, ruido_dbm, estados { rssi, snr, ccq }, limites, lectura, leido_en, aviso }` con los niveles en null y `aviso: «Sin fuente de lectura para esta antena»`. Un servicio sin equipo inalámbrico: `409 equipo_sin_gestion`.
 
 
 ### 10.15 Equipos en casa del cliente y sus claves (PM, 4 dic 2026)

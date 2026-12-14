@@ -33679,6 +33679,358 @@
         "x-implementado": true
       }
     },
+    "/api/v1/exportaciones": {
+      "get": {
+        "operationId": "exportacionesListar",
+        "summary": "Exportaciones de la empresa activa",
+        "description": "De la más nueva a la más vieja, con su estado, tamaño, filas por archivo y totales.",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "description": "Sin filtro: todas",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "en_cola",
+                "generando",
+                "lista",
+                "fallida",
+                "expirada"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de exportaciones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportacionesPagina"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso exportar.datos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "exportar.datos",
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "exportacionesCrear",
+        "summary": "Exportar los datos de la empresa activa en formato portable",
+        "description": "Encola la exportación de la empresa activa (`X-Empresa-Id`) y responde 202 `en_cola`; la genera `importacion-worker` y se sigue con `GET /exportaciones/:id`. El archivo es un .zip con un CSV por entidad en el formato del importador (routers, redes, planes, clientes, servicios, facturas, saldos, pagos y promesas), LEEME.md y manifiesto.json; contraseñas PPPoE, claves de la API de RouterOS y secretos RADIUS salen vacíos y no lleva tokens ni credenciales. Al terminar sale `exportacion.generada`. Una a la vez por empresa: 409 `exportacion_en_curso`. Solo admin.",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "formato": {
+                    "type": "string",
+                    "enum": [
+                      "csv"
+                    ],
+                    "description": "Hoy solo `csv` (por defecto): el formato canónico del importador"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Exportación en cola",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exportacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso exportar.datos; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "exportar.datos",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/exportaciones/{id}": {
+      "get": {
+        "operationId": "exportacionesVer",
+        "summary": "Una exportación (para seguir una pedida)",
+        "description": "404 si es de otra empresa.",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exportación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exportacion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso exportar.datos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "exportar.datos",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/exportaciones/{id}/descarga": {
+      "get": {
+        "operationId": "exportacionesDescargar",
+        "summary": "Descargar el .zip de una exportación lista",
+        "description": "En flujo desde el almacenamiento compartido, con `Content-Length` y `X-Sha256`. Cada descarga queda en la bitácora (`exportaciones.descargar`: quién, IP y navegador). 404 si es de otra empresa o el archivo ya no está; 409 `exportacion_no_disponible` si no está lista (en cola, generándose, fallida o expirada).",
+        "tags": [
+          "sistema"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Archivo .zip",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso exportar.datos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "exportar.datos",
+        "x-implementado": true
+      }
+    },
     "/api/v1/facturas": {
       "get": {
         "operationId": "facturasListar",
@@ -100958,6 +101310,7 @@
                         "equipos_cliente.fijar_clave",
                         "equipos_cliente.ver",
                         "equipos_cliente.ver_clave",
+                        "exportar.datos",
                         "facturas.anular",
                         "facturas.anular_nota_credito",
                         "facturas.cargo_no_facturable",
@@ -101522,6 +101875,7 @@
                         "equipos_cliente.fijar_clave",
                         "equipos_cliente.ver",
                         "equipos_cliente.ver_clave",
+                        "exportar.datos",
                         "facturas.anular",
                         "facturas.anular_nota_credito",
                         "facturas.cargo_no_facturable",
@@ -121053,6 +121407,7 @@
                             "equipos_cliente.fijar_clave",
                             "equipos_cliente.ver",
                             "equipos_cliente.ver_clave",
+                            "exportar.datos",
                             "facturas.anular",
                             "facturas.anular_nota_credito",
                             "facturas.cargo_no_facturable",
@@ -149638,6 +149993,238 @@
           }
         }
       },
+      "Exportacion": {
+        "type": "object",
+        "required": [
+          "id",
+          "empresa_id",
+          "formato",
+          "estado",
+          "archivo",
+          "tamano_bytes",
+          "sha256",
+          "filas",
+          "totales",
+          "error_codigo",
+          "error",
+          "solicitada_por",
+          "solicitada_en",
+          "iniciada_en",
+          "terminada_en",
+          "expirada_en",
+          "descargable"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "empresa_id": {
+            "type": "integer"
+          },
+          "formato": {
+            "type": "string",
+            "enum": [
+              "csv"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "en_cola",
+              "generando",
+              "lista",
+              "fallida",
+              "expirada"
+            ],
+            "description": "`en_cola` (esperando al worker), `generando`, `lista` (se descarga), `fallida` (ver `error`) o `expirada` (su archivo se borró: se conservan las 5 más nuevas listas por empresa)"
+          },
+          "archivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre del .zip (`argosisp-e<empresa>-<marca>-<id>.zip`)"
+          },
+          "tamano_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SHA-256 del .zip, para verificar la descarga"
+          },
+          "filas": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "routers",
+              "redes",
+              "planes",
+              "clientes",
+              "servicios",
+              "facturas",
+              "saldos",
+              "pagos",
+              "promesas"
+            ],
+            "properties": {
+              "routers": {
+                "type": "integer"
+              },
+              "redes": {
+                "type": "integer"
+              },
+              "planes": {
+                "type": "integer"
+              },
+              "clientes": {
+                "type": "integer"
+              },
+              "servicios": {
+                "type": "integer"
+              },
+              "facturas": {
+                "type": "integer"
+              },
+              "saldos": {
+                "type": "integer"
+              },
+              "pagos": {
+                "type": "integer"
+              },
+              "promesas": {
+                "type": "integer"
+              }
+            },
+            "description": "Filas de cada CSV"
+          },
+          "totales": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "saldo_total",
+              "facturado",
+              "pagado_en_facturas",
+              "pagos",
+              "promesas"
+            ],
+            "properties": {
+              "saldo_total": {
+                "$ref": "#/components/schemas/Dinero",
+                "description": "Suma de saldos.csv (positivo: le deben a la empresa)"
+              },
+              "facturado": {
+                "$ref": "#/components/schemas/Dinero",
+                "description": "Suma de `total` de facturas.csv (no anuladas)"
+              },
+              "pagado_en_facturas": {
+                "$ref": "#/components/schemas/Dinero",
+                "description": "Suma de `pagado` de facturas.csv"
+              },
+              "pagos": {
+                "$ref": "#/components/schemas/Dinero",
+                "description": "Suma de `monto` de pagos.csv (registrados, no anulados)"
+              },
+              "promesas": {
+                "$ref": "#/components/schemas/Dinero",
+                "description": "Suma de `monto` de promesas.csv (vigentes)"
+              }
+            },
+            "description": "Totales de dinero del archivo (los mismos del LEEME y del manifiesto)"
+          },
+          "error_codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`interrumpida`, `sin_espacio`, `exportacion_muy_grande` o `error`"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por qué falló, en español"
+          },
+          "solicitada_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "nombre": {
+                "type": "string"
+              }
+            }
+          },
+          "solicitada_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "iniciada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "terminada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expirada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "descargable": {
+            "type": "boolean",
+            "description": "Está `lista`"
+          }
+        }
+      },
+      "ExportacionesPagina": {
+        "type": "object",
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Exportacion"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ExtraccionCompra": {
         "type": "object",
         "required": [
@@ -158570,6 +159157,7 @@
           "equipos_cliente.fijar_clave",
           "equipos_cliente.ver",
           "equipos_cliente.ver_clave",
+          "exportar.datos",
           "facturas.anular",
           "facturas.anular_nota_credito",
           "facturas.cargo_no_facturable",
@@ -159026,6 +159614,7 @@
           "Anotar o cambiar el usuario y la clave de un equipo en casa del cliente (sin verla)",
           "Ver los equipos en casa del cliente (antena, router, ONU) sin sus claves",
           "Ver y copiar la clave de un equipo en casa del cliente (queda en la auditoría); se puede dar a cualquier rol",
+          "Exportar los datos de la empresa activa en formato portable (CSV del importador, sin contraseñas ni secretos) y descargarlos; solo admin",
           "Anular facturas",
           "Anular una nota de crédito cuya NCRE rechazó la SAT en definitivo (con el reverso de su asiento)",
           "Decidir al emitir un cargo único si se factura o es un cobro de control (recibo)",
@@ -180257,6 +180846,7 @@
               "equipos_cliente.fijar_clave",
               "equipos_cliente.ver",
               "equipos_cliente.ver_clave",
+              "exportar.datos",
               "facturas.anular",
               "facturas.anular_nota_credito",
               "facturas.cargo_no_facturable",

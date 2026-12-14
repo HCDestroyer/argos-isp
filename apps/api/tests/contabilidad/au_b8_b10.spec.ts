@@ -372,16 +372,14 @@ test.group('Auditor contable · AU · B8 · anticipo a proveedor', (group) => {
         await new AbrirCaja().execute({ caja_id: cajaId, fondo_inicial: '70.00' }, e.ctx)
         await afirmarLibro(assert, [e.B, e.C])
         const antes = await texto(e.B, caja)
-        // hoy pasa: el reverso devuelve 30 a la cuenta de la caja fuera de todo turno (la caja del libro
-        // queda 30 por encima de lo que hay; el turno abierto no los espera)
+        // H81 cerrado (A3, 1f5b283e): antes el reverso devolvía 30 a la cuenta de la caja fuera de todo
+        // turno; ahora la anulación responde 409 turno_cerrado y el libro no se mueve
         const error = await errorDe(
             new AnularPagoProveedor().execute({ pago_id: pago.id, motivo: 'devuelto' }, e.ctx),
         )
         assert.equal(error.codigo, 'turno_cerrado')
         assert.equal(await texto(e.B, caja), antes)
-    }).fails(
-        'H81 abierto: AnularPagoProveedor revierte un pago en efectivo de un turno ya cerrado; el efectivo vuelve a la cuenta de la caja fuera de todo turno',
-    )
+    })
 })
 
 /* ---------------------------------------------------------------------------------------------- */

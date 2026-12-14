@@ -618,6 +618,9 @@ export const PERMISOS = {
     'respaldos.descargar':
         'Descargar un respaldo cifrado con age (cada descarga queda auditada con quién y desde dónde); solo admin',
     'respaldos.borrar': 'Borrar un respaldo manual (los automáticos los borra la retención); solo admin',
+    // Exportación portable (A6, fase X de `contratos/respaldos-y-migracion.md` §5.2); solo admin
+    'exportar.datos':
+        'Exportar los datos de la empresa activa en formato portable (CSV del importador, sin contraseñas ni secretos) y descargarlos; solo admin',
     'apariencia.ver': 'Ver la apariencia de la instalación (tema, marca y archivos del inicio de sesión)',
     'apariencia.editar': 'Cambiar el tema, el modo predeterminado, el nombre de la marca y el eslogan',
     'apariencia.subir_logo_login': 'Subir el logo del inicio de sesión del panel y del portal',

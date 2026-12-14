@@ -246,6 +246,24 @@ Contrato `importar-otros.md` §7; tableros `Pend1203Importar*` (PM, 3 dic 2026).
 - Sin eventos nuevos: la corrida no la consume nadie; lo importado emite lo de siempre por las acciones que llama.
 - Pruebas: `tests/importacion/corridas.spec.ts` (volcado sintético de SmartISP, `RouterOSFalso` y el simulado de WispHub) y `tests/importacion/csv_panel.spec.ts` (CSV y Excel, columna que falta, monto ambiguo, en seco y real dos veces con el mismo sistema, tope de 50 MB, plantillas).
 
+## Exportación portable (`exportacion/`, fase X de `contratos/respaldos-y-migracion.md` §5.2)
+
+El espejo del importador: los datos de **una empresa** en el mismo formato canónico (`COLUMNAS` de `canonico.ts`), para mudarla a otra instalación, entregárselos a un cliente que se va o tener una copia legible fuera de Postgres.
+
+```sh
+pnpm exportar --empresa=<id|nit> [--salida=/ruta/exportacion.zip]   # consola: genera aquí mismo
+```
+
+- **API** (permiso `exportar.datos`, solo admin, empresa activa por `X-Empresa-Id`): `POST /exportaciones` (202 `en_cola`; 409 `exportacion_en_curso` si la empresa ya tiene una en cola o generándose), `GET /exportaciones`, `GET /exportaciones/:id` y `GET /exportaciones/:id/descarga` (en flujo, `X-Sha256`, cada descarga auditada como `exportaciones.descargar` con IP y navegador; 409 `exportacion_no_disponible` si no está lista; otra empresa, 404).
+- **Quién la genera**: `importacion-worker` (job `exportacion` de la cola `importacion`; el barrido `pendientes` toma las que Redis perdió y cierra `fallida` (`interrumpida`) una `generando` sin dueño). Advisory lock por exportación. `pnpm exportar` la genera en la misma consola.
+- **Archivo** (`COMPROBANTES_DIR/exportaciones/<empresa>/argosisp-e<empresa>-<marca>-<id>.zip`, almacenamiento compartido): `routers.csv` … `promesas.csv` (los nueve, también vacíos, con BOM y CRLF), `LEEME.md` (qué lleva, qué no, cómo importarlo y los totales para cuadrar) y `manifiesto.json` (formato `argosisp-exportacion-csv` v1, empresa, `sistema_sugerido` = `argosisp_e<id>`, filas, totales y SHA-256 de cada archivo). Se escribe en flujo (`zip.ts`, deflate con descriptor de datos, sin ZIP64: tope 4 GiB) como `.parcial` y se renombra solo al terminar bien. Se conservan las **5** listas más nuevas por empresa; al terminar otra, las viejas pasan a `expirada` y su archivo se borra.
+- **Una sola foto**: la lectura va en una transacción `REPEATABLE READ READ ONLY`, por páginas de 1000 filas.
+- **Sin secretos**: `pass_ppp`, `api_password` y `radius_secret` salen vacíos; no van tokens, credenciales (FEL, pasarelas, SmartOLT, ACS) ni claves del portal. Al importar, los PPPoE reciben clave nueva o la del `/ppp secret` del router.
+- **Qué entra**: routers que usan sus servicios o sugeridos a la empresa y sus redes; los planes de sus servicios (perfil y pool del primer router que los implementa); clientes con servicios, facturas, pagos, promesas o movimientos de CxC/anticipos en la empresa; todos sus servicios (`limitado` → `suspendido`, `pendiente_instalacion` → `activo`; IPv4 asignada hoy); facturas no anuladas (`periodo` solo en la mensualidad `<servicio>-<periodo>`, lo demás cargo único; `nota` con el estado); pagos registrados (uno con varias facturas sale en una fila por factura `<id>-n` y lo que quedó a favor en `<id>-a`); `saldos.csv` con el saldo de **cada** cliente (CxC 1.1.03 − anticipos 2.1.01 de la empresa, lo que compara el cuadre del importador); promesas vigentes con su factura más antigua.
+- **Ida y vuelta** (prueba `tests/importacion/exportacion.spec.ts`, criterio de «hecho» del contrato): exportar una empresa importada de Mikrowisp e importar el .zip con `--origen=csv --sistema=argosisp_e<id>` en una base sin ella deja el mismo saldo por cliente, el cuadre en verde y los mismos totales y filas al volver a exportar.
+- Acciones: `exportar.datos` (`SolicitarExportacion`), `exportaciones.iniciar`, `exportaciones.terminar` (emite **`exportacion.generada`**: `exportacion_id`, `empresa_id`, `formato`, `entidades`, `filas` por entidad, `tamano_bytes`, `usuario_id`; nunca contenido) y `exportaciones.descargar` (solo auditoría). Tabla `importacion.exportaciones` (migración `1797271183844`).
+- No lleva el libro contable, cajas, bancos, auditoría, documentos FEL ni adjuntos: la contabilidad sale por sus reportes y libros legales.
+
 ## Pendiente
 
 - Aplicar el estado suspendido del origen: con las facturas, por `evaluarEstadoServicio` en la siguiente evaluación.
@@ -254,7 +272,7 @@ Contrato `importar-otros.md` §7; tableros `Pend1203Importar*` (PM, 3 dic 2026).
 
 ## Eventos
 
-No consume. Emite, por las acciones que llama, `servicio.creado` y `asignacion.cambiada` por servicio. Las acciones de facturas, pagos, saldos y promesas de A3 no emiten eventos (no notifican: es carga histórica), ni `ArchivarFilasOrigen` ni `FijarFacturarDesde`.
+No consume. La exportación portable emite `exportacion.generada` (arriba). El importador emite, por las acciones que llama, `servicio.creado` y `asignacion.cambiada` por servicio. Las acciones de facturas, pagos, saldos y promesas de A3 no emiten eventos (no notifican: es carga histórica), ni `ArchivarFilasOrigen` ni `FijarFacturarDesde`.
 
 ## Archivos
 
