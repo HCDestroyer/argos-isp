@@ -233,6 +233,7 @@ El catálogo ejecutable es `apps/api/app/shared/eventos.ts` (`CatalogoEventos` +
 | `respaldo.fallido` | A6 (`respaldos.sincronizar`) | `respaldo_id`, `origen`, `causa` (en español, sin rutas ni secretos): el servicio falló, no aceptó el pedido en 10 min o 6 h ocupado, o perdió el trabajo | A6 (alertas internas, pendiente) |
 | `respaldo.descargado` | A6 (`respaldos.descargar`) | `respaldo_id`, `usuario_id`, `parte` (`dump` \| `comprobantes`). Solo cuando la descarga empieza en el byte 0; cada petición (también las reanudaciones) queda en `audit.acciones` con IP y navegador | Ninguno |
 | `respaldo.borrado` | A6 (`respaldos.borrar`, §6 del contrato) | `respaldo_id`, `clave`, `usuario_id`, `motivo` (texto del operador, 5 a 500 caracteres; también en `audit.acciones` de `respaldos.borrar`). Solo manuales | Ninguno |
+| `exportacion.generada` | A6 (`exportaciones.terminar`, al quedar lista una exportación portable; `contratos/respaldos-y-migracion.md` §5.2) | `exportacion_id`, `empresa_id`, `formato` (`csv`), `entidades` (las nueve del formato canónico, también las vacías), `filas` (por entidad: `{ routers, redes, planes, clientes, servicios, facturas, saldos, pagos, promesas }`), `tamano_bytes`, `usuario_id` (quien la pidió; null por consola). Una por exportación; nunca contenido, rutas ni montos | Ninguno por ahora |
 
 Horus no decide cortes (ADR-0030): ningún consumidor cambia el estado de un servicio por un evento `horus.*`.
 
