@@ -79,7 +79,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | --- | --- | --- | --- | --- | --- |
 | Pantallas de contabilidad B5–B10 | A4 | `agente/a4-conta-b5b10` | En curso | 10 % | Pantallas con tablero; PR |
 | Exportación portable (X) | A6 | `agente/a6-exportar` | En curso | 10 % | API, evento `exportacion.generada`; luego pantalla A4 |
-| WhatsApp para 6 avisos sin plantilla | A6 | `agente/a6-avisos-wa` | En curso | 10 % | Mapeo en Argos; plantillas del lado de Iris |
+| WhatsApp para 6 avisos sin plantilla | A6 | #430 | Interruptor y texto de respaldo listos; Iris ya tiene las 6 sugeridas | 90 % | Fusionar #430; los disparadores son R2 y R5 |
 | Señal de antenas | A6 | `agente/a6-senal-antenas` | Bloqueada: pregunta al PM (14 dic) | 10 % | El contrato no define la fuente; ¿la lee otro sistema o Argos (MikroTik, Ubiquiti, Horus)? |
 | Pruebas que se ensucian entre archivos | A6 | `agente/a6-pruebas-limpias` | En curso | 10 % | Causa y corrección |
 | «Abrir en Iris» directo a la plantilla | Líder / Iris → A4 | — | Iris acordó campo `ruta` (contrato 0.16.1) y lo implementa | 20 % | PR de Iris con el texto del contrato; espejo y pantalla A4 |
