@@ -833,3 +833,34 @@ Los enlaces internos se cambian a la ruta nueva: `ReciboWhatsapp` («Configurar 
 | «Abrir en Iris» en la plantilla | A6 (con Iris) | La respuesta no trae a dónde llevar. Hace falta la dirección de la pantalla de plantillas en Iris (por ejemplo `url_iris` en la respuesta, o la ruta acordada en el contrato) para abrirla con el autologin. Mientras tanto el botón abre Iris en su inicio |
 
 Todo lo demás ya existe: la configuración (`/notificaciones/configuracion`), las plantillas por evento y canal con su `activa` (`/notificaciones/plantillas`), los recordatorios, los envíos y la lectura de las plantillas de Iris. Juntar las pantallas es solo del panel (A4).
+
+## Contabilidad B5–B10 (propuesta, pendiente de aprobar)
+
+Propuesta del 14 dic 2026. Nada de esto es regla hasta que el PM la apruebe. Son las pantallas de contabilidad que ya tienen la API en `main` y no tenían tablero (plan de contabilidad P11 y P13; entradas de A4 del 12 y 13 dic en `.claude/integration/a3.md`). Generador `generadores/conta_b5b10.py`, página «Contabilidad B5–B10 (propuesta, pendiente de aprobar)» de `canvas.json`, imágenes en `capturas/conta-b5b10/`. Todas siguen `auditoria-2026-11-30.md` y traen los estados con datos, vacío, error con «Reintentar» (sin totales), cargando y solo lectura (sin permiso), además de su versión de teléfono.
+
+### Tableros y API que usan
+
+| Tablero | Dónde vive | API (en `main`) | Permiso |
+| --- | --- | --- | --- |
+| `ContaB5Depositos` (+`Movil`) | Finanzas › Bancos › Cajas y efectivo › Custodia y depósitos | `GET /bancos/depositos?anulados=incluir\|solo`, `POST /depositos/:id/anular` (motivo; 409 `deposito_acreditado`, `deposito_en_aprobacion`, `turno_cerrado`) | `cajas.anular_deposito` |
+| `ContaB5DevolverFicha` | Ficha del cliente: botón junto al saldo a favor y pestaña Pagos | `POST /clientes/:id/devolver-saldo` (monto, metodo, cuenta_bancaria_id, referencia, motivo, fecha; 422 `devolucion_excede_saldo`, `saldo_sin_documento`; 409 `devolucion_duplicada`), `POST /devoluciones-saldo/:id/anular` (409 `devolucion_conciliada`) | `pagos.devolver_saldo`, `pagos.anular_devolucion` |
+| `ContaB5Devoluciones` | Facturación › Pagos › Devoluciones de saldo | `GET /devoluciones-saldo?estado=`, `GET /devoluciones-saldo/:id` (fuentes) | `pagos.ver`, `pagos.anular_devolucion` |
+| `ContaB5DevolverMovil` | Teléfono de las dos anteriores | las mismas | las mismas |
+| `ContaB6Cartera` (+`Movil`) | Finanzas › Cartera › Antigüedad, control «Al día» | `GET /reportes/cartera-vencida?corte=` (`sin_factura`, `filtros.fuente`) | `reportes.ver` |
+| `ContaB7Cuentas` (+`Movil`) | Finanzas › Libro contable › Plan de cuentas | `POST /libro/cuentas` (422 `padre_no_admite_subcuentas`, `sin_numeros_libres`; 409 `cuenta_duplicada`), `POST /libro/cuentas/:id/desactivar\|reactivar` (409 `cuenta_con_saldo`, `conflicto_version`) | `libro.crear_cuenta`, `libro.desactivar_cuenta`, `libro.reactivar_cuenta` |
+| `ContaB8Anticipos` (+`Movil`) | Finanzas › Compras › Pagos a proveedores › Anticipos | `GET/POST /anticipos-proveedores`, `/:id/aplicar`, `/:id/anular`, `/aplicaciones/:id/anular` (422 `proveedor_sin_compras`, `aplicacion_anterior`, `cuenta_de_otra_empresa`…; 409 `anticipo_aplicado`) | `compras.registrar_anticipo`, `compras.aplicar_anticipo`, `compras.anular_anticipo`, `compras.anular_aplicacion_anticipo` |
+| `ContaB10Constancias` (+`Movil`) | Finanzas › Compras › Constancias de retención › Por recibir | `GET /constancias/por-recibir?estado=&impuesto=`, `POST /constancias/por-recibir/:id/recibir` (numero, fecha; 409 `constancia_duplicada`, `constancia_ya_recibida`, `pago_anulado`) | `compras.ver`, `constancias.marcar_recibida` |
+| `ContaB10Cobrar` | Cobrar, con un cliente que retiene | `POST /pagos` con `retenciones_por_recibir[]` | `pagos.registrar` |
+
+Confirmaciones (regla de 4 niveles): anular depósito, anular devolución, anular anticipo y deshacer una aplicación piden motivo (nivel 2, como pide el contrato); devolver saldo y desactivar una subcuenta confirman con resumen (nivel 1; motivo obligatorio en la devolución porque lo pide la API, opcional al desactivar); reactivar una subcuenta no confirma y ofrece «Deshacer» (nivel 0); marcar una constancia recibida confirma con resumen (nivel 1).
+
+### Preguntas para el PM (cada una con su recomendación)
+
+1. **Dónde vive «Devolver saldo a favor».** Recomiendo los dos lugares: el botón junto al saldo a favor de la ficha del cliente (y en «Más») y la lista completa en Facturación › Pagos › «Devoluciones de saldo», para que contabilidad las vea todas y las anule.
+2. **Depósitos anulados a la vista.** Recomiendo verlos aparte con el filtro «Anulados» (la API trae solo los vigentes de fábrica); la lista diaria queda limpia y nada se pierde.
+3. **Cartera: opción «saldo de hoy con la antigüedad de ese día».** Recomiendo no ponerla en pantalla: mezcla dos fechas en un mismo número. Con un día pasado se ve siempre lo que se debía ese día, y «Sin factura» solo aparece entonces.
+4. **«Cómo cuenta para el ISR» en las subcuentas de gasto.** La API la deja opcional. Recomiendo pedirla siempre en gastos, con «Deducible» ya elegido, y que el contador revise las que no lo sean.
+5. **Anticipo a proveedor en efectivo desde la caja.** La API lo permite desde el turno abierto de una caja de cobros, pero el PM decidió que el cajero no saca gastos de su caja (N2). Recomiendo dejar «Caja» apagado y pagar anticipos solo por banco o cuenta bancaria.
+6. **Constancias que nunca llegan.** Hoy solo se anulan si se anula el pago. Recomiendo avisar en Inicio de contabilidad desde los 30 días (en ámbar, como en el tablero) y decidir con el contador qué hacer después de 60 días (◆ API nueva: pasarla a gasto con motivo).
+7. **Cobrar a un cliente que retiene: qué se elige de fábrica.** Recomiendo que el cajero elija siempre «La trae ahora» o «La entrega después» (ninguna marcada al abrir), para no dejar una constancia «por recibir» sin querer.
+8. **Estas acciones en el teléfono.** La decisión 9 deja en el teléfono la consulta y las aprobaciones. Los tableros dibujan todo en el teléfono; recomiendo construir en el teléfono consultar, anular depósito, marcar constancia recibida y devolver saldo, y dejar «Nueva subcuenta», «Pagar por adelantado» y «Aplicar a compras» solo en la computadora hasta que se pidan.

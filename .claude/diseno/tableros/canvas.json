@@ -1978,6 +1978,146 @@
       "w": 390,
       "x": 1360,
       "y": 3000
+    },
+    "ContaB5Depositos.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "conta_b5b10",
+      "title": "B5 · Anular depósito: Cajas y efectivo › Custodia y depósitos, con vigentes, anulados y todos; menú por fila, anular con motivo (nivel 2), 409 del banco, isla, vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "ContaB5DepositosMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "conta_b5b10",
+      "title": "B5 · Anular depósito en el teléfono: lista con Vigentes y Anulados, detalle con «Anular depósito» fijo abajo, confirmar con motivo, isla, vacío, error y cargando (estado {\"p\":\"lista|detalle|anular|hecho|anulados|vacio|error|cargando\"}, {\"pm\":\"lectura\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "ContaB5DevolverFicha.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "conta_b5b10",
+      "title": "B5 · Devolver saldo a favor desde la ficha del cliente: botón junto al saldo, panel con monto, transferencia o cheque, cuenta, número, fecha y motivo; 409 en el campo, confirmación, isla, anular con motivo y su 409, vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "ContaB5DevolverMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "conta_b5b10",
+      "title": "B5 · Devolver saldo a favor en el teléfono: la ficha con el saldo a favor, el formulario a pantalla completa, confirmar, isla y la lista de devoluciones (estado {\"p\":\"ficha|form|conf|hecho|lista|vacio|error|cargando\"}, {\"pm\":\"lectura\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 1000
+    },
+    "ContaB5Devoluciones.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "conta_b5b10",
+      "title": "B5 · Todas las devoluciones de saldo: Facturación › Pagos › «Devoluciones de saldo», con Vigentes, Anuladas y Todas, vista rápida con de dónde salió y «Anular devolución», vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "ContaB6Cartera.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "conta_b5b10",
+      "title": "B6 · Cartera a una fecha: Finanzas › Cartera › Antigüedad con «Al día» (hoy, fin del mes pasado, otra fecha); con un día pasado sale del libro, avisa y suma la columna «Sin factura»; gráfica en naranjas, total que cuadra con el libro, vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "ContaB6CarteraMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "conta_b5b10",
+      "title": "B6 · Cartera a una fecha en el teléfono: el día arriba, total, barra de antigüedad y clientes; hoja para elegir el día (estado {\"p\":\"hoy|elegir|fecha|vacio|error|cargando\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
+    },
+    "ContaB7Cuentas.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "conta_b5b10",
+      "title": "B7 · Subcuentas de gasto e ingreso: Libro contable › Plan de cuentas con las del plan (candado) y las de la empresa; nueva subcuenta (3 campos, código automático), nombre repetido, desactivar (sin saldo, motivo opcional) o no (con saldo), reactivar con «Deshacer», conflicto de versión, vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 4000
+    },
+    "ContaB7CuentasMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "conta_b5b10",
+      "title": "B7 · Subcuentas en el teléfono: plan por grupo con las de la empresa, nueva subcuenta a pantalla completa, desactivar con resumen e isla (estado {\"p\":\"lista|crear|hecho|desact|vacio|error|cargando\"}, {\"pm\":\"lectura\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 4000
+    },
+    "ContaB8Anticipos.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "conta_b5b10",
+      "title": "B8 · Anticipos a proveedores: Compras › Pagos a proveedores › Anticipos, con lo aplicado y lo que falta, vista rápida con sus aplicaciones, pagar por adelantado, aplicar a compras (o sin compras), anular con motivo (o no, si está aplicado), deshacer una aplicación, isla, vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 5000
+    },
+    "ContaB8AnticiposMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "conta_b5b10",
+      "title": "B8 · Anticipos a proveedores en el teléfono: lista por aplicar, detalle con sus aplicaciones, pagar por adelantado y aplicar a pantalla completa, anular con motivo e isla (estado {\"p\":\"lista|detalle|nuevo|aplicar|hecho|anular|vacio|error|cargando\"}, {\"pm\":\"lectura\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 5000
+    },
+    "ContaB10Constancias.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "conta_b5b10",
+      "title": "B10 · Constancias por recibir: Compras › Constancias de retención › «Por recibir», con filtros por estado e impuesto, días en ámbar desde 30, marcar recibida (número y fecha) y su 409, isla, vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 6000
+    },
+    "ContaB10ConstanciasMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "conta_b5b10",
+      "title": "B10 · Constancias por recibir en el teléfono: lista con días, marcar recibida a pantalla completa, isla y el cobro sin constancia (estado {\"p\":\"lista|marcar|hecho|cobro|vacio|error|cargando\"}, {\"pm\":\"lectura\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 6000
+    },
+    "ContaB10Cobrar.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "conta_b5b10",
+      "title": "B10 · Cobrar a un cliente que retiene sin traer la constancia: la factura queda pagada completa con lo que debe llegar y la constancia queda «por recibir» (POST /pagos con retenciones_por_recibir[])",
+      "w": 1280,
+      "x": 0,
+      "y": 7000
     }
   },
   "createdOnFiles": {
@@ -2001,7 +2141,8 @@
     "tituloPend",
     "tituloPortal",
     "tituloCajasB11",
-    "tituloSmartoltImportar"
+    "tituloSmartoltImportar",
+    "tituloContaB5B10"
   ],
   "notes": {
     "titulo": {
@@ -2115,6 +2256,15 @@
       "maxW": 1910,
       "page": "factura_servicio_empresa",
       "text": "Factura, servicio y empresa · aprobada por el PM (30 nov 2026)",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloContaB5B10": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "conta_b5b10",
+      "text": "Contabilidad B5–B10 · propuesta pendiente de aprobar (14 dic)",
       "w": 240,
       "x": 0,
       "y": -300
@@ -2324,7 +2474,21 @@
     "AjustesAgrupadosMovil.dc.html",
     "BancosMovil.dc.html",
     "PortalClienteMovil.dc.html",
-    "RespaldosMovil.dc.html"
+    "RespaldosMovil.dc.html",
+    "ContaB5Depositos.dc.html",
+    "ContaB5DepositosMovil.dc.html",
+    "ContaB5DevolverFicha.dc.html",
+    "ContaB5DevolverMovil.dc.html",
+    "ContaB5Devoluciones.dc.html",
+    "ContaB6Cartera.dc.html",
+    "ContaB6CarteraMovil.dc.html",
+    "ContaB7Cuentas.dc.html",
+    "ContaB7CuentasMovil.dc.html",
+    "ContaB8Anticipos.dc.html",
+    "ContaB8AnticiposMovil.dc.html",
+    "ContaB10Constancias.dc.html",
+    "ContaB10ConstanciasMovil.dc.html",
+    "ContaB10Cobrar.dc.html"
   ],
   "pages": [
     {
@@ -2406,6 +2570,10 @@
     {
       "id": "ajustes_1213",
       "name": "Ajustes agrupados: aprobada (13 dic)"
+    },
+    {
+      "id": "conta_b5b10",
+      "name": "Contabilidad B5–B10 (propuesta, pendiente de aprobar)"
     }
   ],
   "title": "Rediseño ArgosIsp"
