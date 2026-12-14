@@ -26,7 +26,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | --- | --- | --- |
 | Tableros del 3 y 4 dic (antenas, importar, tarjeta Equipo, señal, claves) | 100 % | Pantallas en main (#401) |
 | SmartOLT y equipos | 95 % | e2e con simulador en main (#396); falta lectura de señal de antenas |
-| Respaldos y migración (R → E → X) | 50 % | R2–R5 publicados en 1.35.0; faltan E1–E4 y X |
+| Respaldos y migración (R → E → X) | 85 % | R2–R5 en 1.35.0; E1–E4 y pantalla en 1.40.0; X (exportar) en curso con A6 (`agente/a6-exportar`) |
 | Mapa de IPs (fase 2, punto 2) | 100 % | Publicado en 1.35.0 |
 | Regla del tablero en CLAUDE.md §12 | 100 % | #400 en main |
 | Versión 1.34.0 | 100 % | Publicada (10 dic); #397 y #398 quedan para la siguiente |
@@ -72,3 +72,14 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | 1.38.0 (13 dic) | Servidor de pruebas: limpiar y demo por escalones (#419); plantillas de WhatsApp de Iris, backend (#417); contabilidad B5, B6, B7 y permisos de B8 (#421); pruebas intermitentes (#411); catálogo de eventos (#416) |
 | main (12 dic, después de 1.37.0) | Pruebas de API intermitentes: orden fijo de archivos y estado filtrado entre archivos (token Iris, outbox `iris.*`, VLAN de SmartOLT) (#411, 8f2c46b) |
 | main (9 dic) | Emparejar perfiles de SmartOLT con planes asimétricos (#394) |
+
+## En curso (14 dic, pedido del PM: «ejecuta todo lo pendiente en paralelo»)
+
+| Tarea | Dueño | Rama | Estado | Avance | Falta |
+| --- | --- | --- | --- | --- | --- |
+| Pantallas de contabilidad B5–B10 | A4 | `agente/a4-conta-b5b10` | En curso | 10 % | Pantallas con tablero; PR |
+| Exportación portable (X) | A6 | `agente/a6-exportar` | En curso | 10 % | API, evento `exportacion.generada`; luego pantalla A4 |
+| WhatsApp para 6 avisos sin plantilla | A6 | `agente/a6-avisos-wa` | En curso | 10 % | Mapeo en Argos; plantillas del lado de Iris |
+| Señal de antenas | A6 | `agente/a6-senal-antenas` | En curso | 10 % | Fuente según contrato; puede requerir decisión del PM |
+| Pruebas que se ensucian entre archivos | A6 | `agente/a6-pruebas-limpias` | En curso | 10 % | Causa y corrección |
+| «Abrir en Iris» directo a la plantilla | Líder / Iris | — | Pedido a Iris | 0 % | Campo con la ruta en el contrato (Iris) |
