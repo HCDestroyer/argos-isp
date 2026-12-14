@@ -81,5 +81,6 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Exportación portable (X) | A6 + A4 | #432 (API y pestaña) | API y pestaña Exportar listas; el PM dejó las 3 decisiones como se recomendó (sin contraseñas, 5 por empresa, sin protección de fórmulas) | 95 % | Fusionar #432 |
 | WhatsApp para 6 avisos sin plantilla | A6 | #430 | Integrada (2730dda); Iris confirmó las 6 sugeridas | 100 % | Se disparan con R2 y R5 |
 | Señal de antenas | Líder | #434 | Cerrada: el PM decidió que las antenas las maneja otro sistema (14 dic); Argos no lee su señal | 100 % | Fusionar #434 (solo documentación) |
-| Pruebas que se ensucian entre archivos | A6 | `agente/a6-pruebas-limpias` | En curso | 10 % | Causa y corrección |
+| Pruebas que se ensucian entre archivos | A6 | #437 | Las «regression» eran hallazgos abiertos del auditor; corregida la prueba de cron atrasado que dependía del reloj | 90 % | Fusionar #437 |
 | «Abrir en Iris» directo a la plantilla | Líder / A6 | #435 (espejo 0.16.1) | Iris integró 0.16.1 (iris#405); espejo en #435; A6 lo construye en `agente/a6-abrir-iris` | 50 % | Fusionar #435; API y botón; PR |
+| Restaurar H81 (la #429 deshizo la corrección de #425; salió así en 1.40.0) | Líder | #436 | Restaurados los 4 archivos de #425; pruebas 4/4 y 8/8 | 90 % | Fusionar #436 y publicar 1.40.1 |
