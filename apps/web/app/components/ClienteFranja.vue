@@ -231,6 +231,8 @@ const textoVencidas = computed(() => (resumen.value ? (resumen.value.vencidas ? 
                     >{{ formatearQuetzales(sumarPrecios(servicios)) }} / mes</span>
                 </span>
             </div>
+            <!-- Contadores de la ficha que agrega la página (saldo a favor con «Devolver», B5). -->
+            <slot name="contadores" />
         </div>
 
         <!-- Compacta: el saldo junto al nombre (escritorio; en el teléfono ya va en la barra). -->

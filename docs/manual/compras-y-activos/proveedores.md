@@ -4,6 +4,7 @@ pantallas:
     - /proveedores
     - /proveedores/[id]#ficha-del-proveedor
     - /pagos-proveedores#pagos-a-proveedores
+    - /pagos-proveedores?pestana=anticipos#anticipos-a-proveedores
 ---
 
 # Proveedores y pagos
@@ -68,6 +69,24 @@ Un pago se registra desde la ficha del proveedor, con lo que se le debe a la vis
 - **Permiso:** `compras.pagar`
 - **Dónde:** botón de anular en la fila del pago (en esta pantalla o en la pestaña **Pagos** de la ficha). Pide motivo (por ejemplo, «el cheque fue rechazado»).
 - **Qué pasa:** se registra el reverso con fecha de hoy y las compras a las que se aplicó vuelven a quedar con saldo.
+
+## Anticipos a proveedores
+
+En **Pagos a proveedores**, la pestaña **Anticipos** muestra lo que se le pagó a un proveedor antes de que llegara su factura: fecha, proveedor, de dónde salió el dinero, monto, lo que falta por aplicar y el estado (**Por aplicar**, **Aplicado** o **Anulado**). Se filtra por Por aplicar, Vigentes, Anulados o Todos. Al tocar uno, la vista rápida muestra lo aplicado, lo que falta y a qué compras se aplicó.
+
+Permisos: `compras.registrar_anticipo`, `compras.aplicar_anticipo`, `compras.anular_anticipo` y `compras.anular_aplicacion_anticipo` (`admin`, `contabilidad`).
+
+### Pagar por adelantado
+
+Solo en la computadora. Elige el proveedor, el monto y de dónde sale el dinero: **Cuenta bancaria** (de la misma empresa que el proveedor) o **Banco del libro**. **Caja** está apagado: el cajero no paga gastos de su caja. Agrega el cheque o la transferencia, la fecha y una descripción.
+
+### Aplicar a compras
+
+Solo en la computadora. Marca las compras del proveedor con saldo y cuánto aplicar («Todo lo posible»): se aplica primero a las marcadas, en ese orden, y luego a la más vieja, sin mover dinero. Si el proveedor no tiene compras por pagar, registra primero su factura.
+
+### Deshacer una aplicación o anular un anticipo
+
+**Deshacer** (en la vista rápida, con motivo) devuelve la deuda a la compra y el saldo al anticipo. **Anular anticipo** (con motivo) solo si no está aplicado a ninguna compra; el dinero vuelve a la cuenta de donde salió con un reverso de hoy.
 
 ## Preguntas frecuentes y errores
 

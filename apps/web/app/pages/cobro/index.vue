@@ -532,7 +532,8 @@ const marcadasDeTerceros = computed(() => {
 })
 /** Cómo aplicará la API el monto escrito (pedidas primero, luego las demás del pagador, luego anticipo). */
 const distribucion = computed(() => (resumen.value && montoValido.value && marcadas.value.length
-    ? distribuirPago(new Decimal(estado.monto.trim()), facturasPantalla.value, marcadas.value, resumen.value.facturas)
+    // Con retenciones (B10) la factura se paga con el dinero más lo retenido.
+    ? distribuirPago(new Decimal(estado.monto.trim()).plus(retiene.value && retencionesCliente.value ? retencionesCliente.value.total_retenciones : '0'), facturasPantalla.value, marcadas.value, resumen.value.facturas)
     : null))
 /** Sin facturas marcadas: cuánto quedaría debiendo, o el saldo a favor si paga de más. */
 const restante = computed(() => (resumen.value && montoValido.value && !marcadas.value.length ? resumen.value.pendiente.minus(new Decimal(estado.monto.trim())) : null))
@@ -655,6 +656,58 @@ const nombreCaja = computed(() => {
     const caja = cajas.value.find(c => c.id === pago.value?.caja_id)
     return caja?.nombre ?? (cajaPedida.value === null ? 'Caja principal' : null)
 })
+/**
+ * Cobrar a un cliente que retiene (B10, tablero ContaB10Cobrar; decisión 7 del PM, 14 dic 2026): con
+ * Pago completo se leen sus retenciones sobre lo marcado (`GET /clientes/:id/perfil-fiscal/retenciones`)
+ * y lo que debe llegar en dinero. El cajero elige siempre «La trae ahora» (número y fecha de la
+ * constancia, `retenciones[]`) o «La entrega después» (`retenciones_por_recibir[]`): ninguna va
+ * marcada al abrir, para no dejar una constancia «por recibir» sin querer.
+ */
+const retencionesCliente = shallowRef<RetencionesCliente | null>(null)
+const constancia = ref<'ahora' | 'despues' | null>(null)
+const constanciaNumero = ref('')
+const constanciaFecha = ref(hoyGuatemala())
+const errorConstancia = ref<string | null>(null)
+const retiene = computed(() => modo.value === 'completo' && !!retencionesCliente.value?.retenciones.length)
+const empresaMarcadas = computed(() => facturasPantalla.value.find(f => marcadas.value.includes(f.id))?.empresa_id ?? null)
+
+async function leerRetenciones() {
+    const total = totalMarcadas.value
+    retencionesCliente.value = null
+    constancia.value = null
+    errorConstancia.value = null
+    if (!cliente.value || !total || total.lte(0) || pago.value) {
+        return
+    }
+    const resultado = await usePerfilFiscal().retenciones(cliente.value.id, total.toFixed(2), empresaMarcadas.value)
+    // Sin leerlas no se descuenta nada: se cobra lo marcado, como antes.
+    retencionesCliente.value = resultado.ok && resultado.data.retenciones.length ? resultado.data : null
+    if (retencionesCliente.value && modo.value === 'completo') {
+        estado.monto = new Decimal(retencionesCliente.value.a_recibir).toFixed(2)
+    }
+}
+
+watch([() => cliente.value?.id, () => totalMarcadas.value?.toFixed(2)], () => void leerRetenciones())
+
+/** Lo que va en `POST /pagos` por las retenciones, o un error si falta elegir o el número. */
+function retencionesDelCobro(): { retenciones?: { codigo: string, monto: string, numero: string, fecha: string | null }[], retenciones_por_recibir?: { codigo: string, monto: string }[] } | string {
+    if (!retiene.value || !retencionesCliente.value) {
+        return {}
+    }
+    if (constancia.value === null) {
+        return 'Elige si trae la constancia de retención'
+    }
+    const lista = retencionesCliente.value.retenciones
+    if (constancia.value === 'despues') {
+        return { retenciones_por_recibir: lista.map(r => ({ codigo: r.codigo, monto: r.monto })) }
+    }
+    const numero = constanciaNumero.value.trim()
+    if (!numero) {
+        return 'Escribe el número de la constancia'
+    }
+    return { retenciones: lista.map(r => ({ codigo: r.codigo, monto: r.monto, numero, fecha: constanciaFecha.value || null })) }
+}
+
 /** `caja_id` que se mandó en el último pago (`null` = la principal). */
 const cajaPedida = ref<number | null>(null)
 const saldoAFavor = computed(() => (cuenta.value?.saldo_a_favor ? new Decimal(cuenta.value.saldo_a_favor) : null))
@@ -785,10 +838,17 @@ async function registrar(evento: FormSubmitEvent<SalidaCobro>) {
     if (!cliente.value || enviando.value) {
         return
     }
+    const conRetenciones = retencionesDelCobro()
+    if (typeof conRetenciones === 'string') {
+        errorConstancia.value = conRetenciones
+        return
+    }
+    errorConstancia.value = null
     enviando.value = true
     problemaPago.value = null
     const datos = evento.data
     const resultado = await usePagos().registrar({
+        ...conRetenciones,
         cliente_id: cliente.value.id,
         metodo: datos.metodo,
         monto: new Decimal(datos.monto).toFixed(2),
@@ -1627,6 +1687,123 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                 data-prueba="metodos-cobro"
                             />
                         </UFormField>
+
+                        <!-- Cliente que retiene (B10): lo que debe llegar en dinero y si trae la constancia. -->
+                        <div
+                            v-if="retiene && retencionesCliente"
+                            class="flex flex-col gap-3"
+                            data-prueba="cobro-retenciones"
+                        >
+                            <dl class="flex flex-col gap-1 rounded-xl bg-(--ax-panel) px-3 py-2.5 text-sm">
+                                <div class="flex justify-between gap-3">
+                                    <dt class="text-muted">
+                                        Total de lo marcado
+                                    </dt>
+                                    <dd class="font-semibold tabular-nums">
+                                        {{ formatearQuetzales(totalMarcadas) }}
+                                    </dd>
+                                </div>
+                                <div
+                                    v-for="r in retencionesCliente.retenciones"
+                                    :key="r.codigo"
+                                    class="flex justify-between gap-3"
+                                >
+                                    <dt class="text-muted">
+                                        Retiene {{ r.impuesto === 'iva' ? 'IVA (agente retenedor)' : 'ISR' }}
+                                    </dt>
+                                    <dd class="font-semibold tabular-nums">
+                                        − {{ formatearQuetzales(r.monto) }}
+                                    </dd>
+                                </div>
+                                <div class="flex justify-between gap-3 border-t border-(--ax-borde) pt-1">
+                                    <dt class="font-semibold text-highlighted">
+                                        Lo que debe llegar en dinero
+                                    </dt>
+                                    <dd
+                                        class="text-base font-bold tabular-nums text-highlighted"
+                                        data-prueba="debe-llegar"
+                                    >
+                                        {{ formatearQuetzales(retencionesCliente.a_recibir) }}
+                                    </dd>
+                                </div>
+                            </dl>
+                            <div class="flex flex-col gap-1.5">
+                                <span class="text-sm font-medium text-highlighted">¿Trae la constancia de retención?</span>
+                                <div
+                                    class="grid grid-cols-2 gap-1 rounded-xl bg-(--ax-panel) p-1"
+                                    role="group"
+                                    aria-label="¿Trae la constancia de retención?"
+                                    data-prueba="trae-constancia"
+                                >
+                                    <UButton
+                                        label="La trae ahora"
+                                        icon="i-lucide-file-check-2"
+                                        :color="constancia === 'ahora' ? 'primary' : 'neutral'"
+                                        :variant="constancia === 'ahora' ? 'outline' : 'ghost'"
+                                        :aria-pressed="constancia === 'ahora'"
+                                        class="justify-center"
+                                        :class="constancia === 'ahora' ? 'bg-(--ui-bg)' : ''"
+                                        data-prueba="constancia-ahora"
+                                        @click="constancia = 'ahora'; errorConstancia = null"
+                                    />
+                                    <UButton
+                                        label="La entrega después"
+                                        icon="i-lucide-clock"
+                                        :color="constancia === 'despues' ? 'primary' : 'neutral'"
+                                        :variant="constancia === 'despues' ? 'outline' : 'ghost'"
+                                        :aria-pressed="constancia === 'despues'"
+                                        class="justify-center"
+                                        :class="constancia === 'despues' ? 'bg-(--ui-bg)' : ''"
+                                        data-prueba="constancia-despues"
+                                        @click="constancia = 'despues'; errorConstancia = null"
+                                    />
+                                </div>
+                                <p
+                                    v-if="errorConstancia"
+                                    class="flex items-center gap-1.5 text-sm text-error"
+                                    role="alert"
+                                    data-prueba="error-constancia"
+                                >
+                                    <UIcon
+                                        name="i-lucide-circle-alert"
+                                        class="size-4"
+                                    />
+                                    {{ errorConstancia }}
+                                </p>
+                            </div>
+                            <div
+                                v-if="constancia === 'ahora'"
+                                class="grid gap-3 sm:grid-cols-2"
+                            >
+                                <UFormField
+                                    label="Número de constancia"
+                                    required
+                                >
+                                    <UInput
+                                        v-model="constanciaNumero"
+                                        placeholder="CR-2026-…"
+                                        class="w-full"
+                                        data-prueba="cobro-constancia-numero"
+                                    />
+                                </UFormField>
+                                <UFormField label="Fecha">
+                                    <CampoFecha
+                                        v-model="constanciaFecha"
+                                        :max="hoyGuatemala()"
+                                        class="w-full"
+                                    />
+                                </UFormField>
+                            </div>
+                            <UAlert
+                                v-else-if="constancia === 'despues'"
+                                color="info"
+                                variant="subtle"
+                                icon="i-lucide-clock"
+                                title="La factura queda pagada completa."
+                                :description="`La constancia de ${formatearQuetzales(retencionesCliente.total_retenciones)} queda «por recibir» y no entra a la declaración hasta tenerla.`"
+                                data-prueba="aviso-por-recibir"
+                            />
+                        </div>
 
                         <UAlert
                             v-if="avisoSinCaja"

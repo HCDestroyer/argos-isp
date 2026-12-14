@@ -15,6 +15,10 @@ export interface AccionFila {
     soloMenu?: boolean
     /** Grupo del menú contextual («Ver», «Cobro», «Servicio»…), con su etiqueta y separador. */
     grupo?: string
+    /** Una línea bajo la etiqueta («El efectivo vuelve a la custodia de Marta Gómez»). */
+    descripcion?: string
+    /** Apagada, con el motivo como descripción (contabilidad B5–B10: «Ya está en el banco…»). */
+    apagada?: boolean
 }
 
 /**

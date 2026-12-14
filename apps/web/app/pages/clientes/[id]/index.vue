@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Problem } from '@argosisp/contracts'
 import type { DropdownMenuItem, TabsItem } from '@nuxt/ui'
+import Decimal from 'decimal.js'
 
 definePageMeta({ permiso: 'clientes.ver' })
 
@@ -181,6 +182,32 @@ onBeforeUnmount(() => observador?.disconnect())
 
 const resumenCuenta = computed(() => resumenCuentaCliente(cuenta.value))
 
+/**
+ * Saldo a favor y «Devolver» (B5, tablero ContaB5DevolverFicha; decisión 1 del PM, 14 dic 2026):
+ * junto al saldo y en «Más». Cada NIT devuelve lo suyo: la sección de la empresa activa o, en el
+ * consolidado, la primera con saldo a favor.
+ */
+const { empresas: empresasFicha } = useEmpresaActiva()
+const aFavor = computed(() => {
+    const secciones = (cuenta.value?.empresas ?? []).filter(s => new Decimal(s.saldo_a_favor ?? '0').gt(0))
+    const seccion = secciones.find(s => s.empresa_id === empresaActivaId.value) ?? secciones[0]
+    if (seccion) {
+        return { empresaId: seccion.empresa_id, empresaNombre: seccion.nombre_comercial ?? `Empresa ${seccion.empresa_id}`, monto: seccion.saldo_a_favor ?? '0.00' }
+    }
+    if (cuenta.value && new Decimal(cuenta.value.saldo_a_favor ?? '0').gt(0)) {
+        const id = empresaActivaId.value ?? empresasFicha.value[0]?.id ?? 1
+        return { empresaId: id, empresaNombre: empresasFicha.value.find(e => e.id === id)?.nombre_comercial ?? `Empresa ${id}`, monto: cuenta.value.saldo_a_favor ?? '0.00' }
+    }
+    return null
+})
+const devolverAbierto = ref(false)
+const devoluciones = useTemplateRef<{ cargar: () => Promise<void> }>('devoluciones')
+
+function alDevolverSaldo() {
+    void cargarCuenta()
+    void devoluciones.value?.cargar()
+}
+
 function abrirEdicion() {
     edicionAbierta.value = true
 }
@@ -230,6 +257,9 @@ const masAcciones = computed<DropdownMenuItem[][]>(() => {
     }
     if (puede('clientes.estado_cuenta')) {
         cobro.push({ label: 'Estado de cuenta', icon: 'i-lucide-receipt-text', onSelect: irACuenta })
+    }
+    if (puede('pagos.devolver_saldo') && aFavor.value) {
+        cobro.push({ label: 'Devolver saldo a favor', icon: 'i-lucide-undo-2', onSelect: () => (devolverAbierto.value = true) })
     }
     const clienteAcciones: DropdownMenuItem[] = []
     if (puede('servicios.crear')) {
@@ -446,6 +476,38 @@ onMounted(cargar)
                                 {{ cliente.responsable_pago_nombre ?? `Cliente #${cliente.responsable_pago_id}` }}
                             </ULink>
                         </p>
+                    </template>
+                    <template #contadores>
+                        <div
+                            v-if="aFavor && puede('clientes.estado_cuenta')"
+                            class="col-span-3 flex min-w-0 items-center gap-2.5 rounded-xl bg-(--ax-info-fondo) p-2.5 ring ring-info/25 sm:pe-3"
+                            data-prueba="contador-a-favor"
+                        >
+                            <span class="flex min-w-0 flex-1 flex-col">
+                                <span class="flex items-center gap-1 text-xs text-muted">
+                                    <UIcon
+                                        name="i-lucide-wallet"
+                                        class="size-3.5"
+                                    />
+                                    Saldo a favor
+                                </span>
+                                <span
+                                    class="whitespace-nowrap text-base font-bold tabular-nums text-highlighted sm:text-lg"
+                                    data-prueba="franja-a-favor"
+                                >{{ formatearQuetzales(aFavor.monto) }}</span>
+                            </span>
+                            <UButton
+                                v-if="puede('pagos.devolver_saldo')"
+                                label="Devolver"
+                                icon="i-lucide-undo-2"
+                                color="neutral"
+                                variant="outline"
+                                size="sm"
+                                class="rounded-full"
+                                data-prueba="abrir-devolver-saldo"
+                                @click="devolverAbierto = true"
+                            />
+                        </div>
                     </template>
                     <template #acciones>
                         <UDropdownMenu
@@ -694,10 +756,18 @@ onMounted(cargar)
                         @nueva-factura="cargoAbierto = true"
                     />
 
-                    <ClientePagos
+                    <div
                         v-else-if="pestana === 'pagos'"
-                        :cliente-id="cliente.id"
-                    />
+                        class="flex flex-col gap-4"
+                    >
+                        <ClientePagos :cliente-id="cliente.id" />
+                        <DevolucionesSaldoLista
+                            v-if="puede('pagos.ver')"
+                            ref="devoluciones"
+                            :cliente-id="cliente.id"
+                            @anulada="alDevolverSaldo"
+                        />
+                    </div>
 
                     <ClientePromesas
                         v-else-if="pestana === 'promesas'"
@@ -791,6 +861,16 @@ onMounted(cargar)
             v-model:open="cargoAbierto"
             :destino="{ cliente, empresaId: empresaActivaId, servicios: serviciosLeidos ? servicios : undefined }"
             @hecho="alEmitirCargo"
+        />
+        <ClienteDevolverSaldo
+            v-if="cliente && aFavor && puede('pagos.devolver_saldo')"
+            v-model:open="devolverAbierto"
+            :cliente-id="cliente.id"
+            :cliente-nombre="cliente.nombre"
+            :empresa-id="aFavor.empresaId"
+            :empresa-nombre="aFavor.empresaNombre"
+            :disponible="aFavor.monto"
+            @hecho="alDevolverSaldo"
         />
     </PanelPagina>
 </template>

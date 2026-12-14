@@ -2,6 +2,7 @@
 orden: 7
 pantallas:
     - /constancias
+    - /constancias?pestana=por-recibir#constancias-por-recibir
 ---
 
 # Constancias de retención
@@ -34,6 +35,18 @@ Esta pantalla solo consulta. La constancia de una retención emitida se registra
 | ---------------------------------- | ------------------------------------------ |
 | La retención ya tiene constancia   | Nada; búscala en esta lista                |
 | Ese número de constancia ya se usó | Revisa el número; cada constancia es única |
+
+## Constancias por recibir
+
+La pestaña **Por recibir** (con su contador en rojo) muestra las retenciones de clientes que pagaron sin traer su constancia. La factura ya está pagada completa; mientras no llegue la constancia, esa retención no se usa en la declaración. Cuenta en el mes en que la marcas recibida.
+
+- Filtros por estado (**Por recibir**, **Recibidas**, **Anuladas**, **Todas**) e impuesto (IVA, ISR).
+- Cifras: lo que falta por recibir (IVA e ISR), las que tienen **más de 30 días** (en ámbar) y las recibidas en el mes.
+- Los días desde el pago se ponen en ámbar a partir de los 30. El Panel financiero también avisa desde los 30 días.
+
+### Marcar una constancia recibida
+
+Con `constancias.marcar_recibida`: **Marcar recibida**, escribe el número de la constancia y su fecha (hoy si la dejas vacía). El monto es el que se retuvo en el pago. Si el número ya está registrado en otra constancia, se marca el campo y no se guarda. También se puede hacer desde el teléfono. Si el pago se anula, la constancia por recibir se anula con él.
 
 ## Relacionado
 

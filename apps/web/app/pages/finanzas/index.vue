@@ -167,6 +167,22 @@ function cargar() {
 
 onMounted(cargar)
 
+/**
+ * Constancias de retención por recibir con 30 días o más (decisión 6 del PM, 14 dic 2026): aviso en
+ * ámbar en el inicio de contabilidad. Sin `compras.ver`, o si no se pudieron leer, no se avisa.
+ */
+const constanciasAtrasadas = shallowRef<ConstanciaPorRecibir[]>([])
+
+async function cargarConstancias() {
+    if (!puede('compras.ver')) {
+        return
+    }
+    const r = await useConstanciasPorRecibir().listar({ estado: 'por_recibir' }, undefined, 200)
+    constanciasAtrasadas.value = r.ok ? r.data.data.filter(constanciaAtrasada) : []
+}
+
+onMounted(cargarConstancias)
+
 /* Encabezado: qué se ve y desde cuándo. */
 const descripcion = computed(() => {
     const quien = eleccion.value === 'todas'
@@ -206,6 +222,11 @@ const avisos = computed<AvisoPanel[]>(() => {
     const proxima = impuestos.value.find(i => !i.vencida)
     if (proxima) {
         lista.push({ id: 'impuesto', titulo: `${proxima.nombre} vence en ${proxima.dias_restantes} días`, detalle: `${proxima.a_pagar ? formatearQuetzales(proxima.a_pagar) : 'sin calcular'} · ${ESTADO_OBLIGACION[proxima.estado] ?? proxima.estado}`, icono: 'i-lucide-clock', tono: 'aviso', accion: { etiqueta: 'Abrir', to: proxima.declaracion_id ? `/declaraciones/${proxima.declaracion_id}` : '/fiscal/tablero' } })
+    }
+    if (constanciasAtrasadas.value.length) {
+        const n = constanciasAtrasadas.value.length
+        const monto = constanciasAtrasadas.value.reduce((suma, c) => suma.plus(c.monto), new Decimal(0))
+        lista.push({ id: 'constancias', titulo: `${n} ${n === 1 ? 'constancia' : 'constancias'} sin llegar hace más de ${DIAS_AVISO_CONSTANCIA} días`, detalle: `${formatearQuetzales(monto)} retenidos que no entran a la declaración`, icono: 'i-lucide-file-clock', tono: 'aviso', accion: { etiqueta: 'Ver', to: '/constancias?pestana=por-recibir' } })
     }
     for (const pc of pequenos.value) {
         lista.push({ id: `pc-${pc.empresaId}`, titulo: `Pequeño contribuyente al ${Math.round(Number(pc.porcentaje))} %`, detalle: `${pc.nombre} · quedan ${formatearQuetzales(pc.disponible)} del límite`, icono: 'i-lucide-gauge', tono: pc.supera ? 'error' : 'aviso', accion: { etiqueta: 'Ver', to: '/fiscal/tablero' } })

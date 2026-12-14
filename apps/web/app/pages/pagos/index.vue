@@ -34,6 +34,28 @@ function enumQuery<T extends string>(valor: unknown, opciones: Record<T, unknown
     return Object.keys(opciones).includes(texto) ? (texto as T) : TODOS
 }
 
+/**
+ * Pestañas de la tarjeta (tablero ContaB5Devoluciones, decisión 1 del PM del 14 dic 2026): Pagos,
+ * Anulados (el filtro de estado) y «Devoluciones de saldo», con todas las devoluciones.
+ */
+const telefono = useTelefono()
+const vista = ref<'pagos' | 'anulados' | 'devoluciones'>(route.query.pestana === 'devoluciones' ? 'devoluciones' : route.query.estado === 'anulado' ? 'anulados' : 'pagos')
+const pestanasPagos = computed<PestanaItem[]>(() => [
+    { label: 'Pagos', value: 'pagos', icon: 'i-lucide-hand-coins' },
+    { label: 'Anulados', value: 'anulados', icon: 'i-lucide-x' },
+    ...(puede('pagos.ver') ? [{ label: 'Devoluciones de saldo', value: 'devoluciones', icon: 'i-lucide-undo-2' }] : []),
+])
+
+watch(vista, (valor) => {
+    if (valor === 'anulados') {
+        estado.value = 'anulado'
+    }
+    else if (valor === 'pagos' && estado.value === 'anulado') {
+        estado.value = TODOS
+    }
+    void router.replace({ query: { ...route.query, pestana: valor === 'devoluciones' ? 'devoluciones' : undefined } })
+})
+
 const clienteId = ref(idQuery(route.query.cliente))
 const metodo = ref<MetodoPago | typeof TODOS>(enumQuery(route.query.metodo, ETIQUETAS_METODO))
 const estado = ref<EstadoPago | typeof TODOS>(enumQuery(route.query.estado, ESTADOS_PAGO))
@@ -192,250 +214,264 @@ onMounted(async () => {
         </template>
 
         <div class="surface-card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl">
-            <div class="flex flex-col gap-3 p-3 sm:p-4">
-                <div class="flex flex-wrap items-center gap-2">
-                    <ClienteSelector
-                        v-model="clienteId"
-                        :seleccionado="clienteElegido"
-                        placeholder="Buscar por cliente: nombre, NIT o teléfono"
-                        aria-label="Filtrar por cliente"
-                        class="w-full sm:w-80"
-                        :ui="{ base: 'rounded-full' }"
-                        @elegido="alElegirCliente"
-                    />
-                    <div
-                        class="flex flex-wrap gap-1.5"
-                        role="group"
-                        aria-label="Estado del pago"
-                    >
-                        <UButton
-                            v-for="p in pestanasEstado"
-                            :key="p.valor"
-                            :label="p.etiqueta"
-                            :color="estado === p.valor ? 'primary' : 'neutral'"
-                            :variant="estado === p.valor ? 'solid' : 'outline'"
-                            :aria-pressed="estado === p.valor"
-                            size="sm"
-                            class="rounded-full"
-                            @click="estado = p.valor as typeof estado"
+            <div class="border-b border-(--ax-borde) p-3 sm:p-4">
+                <Pestanas
+                    v-model="vista"
+                    :items="pestanasPagos"
+                    etiqueta="Pagos, anulados y devoluciones de saldo"
+                    data-prueba="pestanas-pagos"
+                />
+            </div>
+            <DevolucionesSaldoLista
+                v-if="vista === 'devoluciones'"
+                :telefono="telefono"
+            />
+            <template v-else>
+                <div class="flex flex-col gap-3 p-3 sm:p-4">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <ClienteSelector
+                            v-model="clienteId"
+                            :seleccionado="clienteElegido"
+                            placeholder="Buscar por cliente: nombre, NIT o teléfono"
+                            aria-label="Filtrar por cliente"
+                            class="w-full sm:w-80"
+                            :ui="{ base: 'rounded-full' }"
+                            @elegido="alElegirCliente"
                         />
-                        <UButton
-                            icon="i-lucide-filter"
-                            label="Más filtros"
-                            color="neutral"
-                            :variant="panelAbierto ? 'subtle' : 'outline'"
-                            :aria-expanded="panelAbierto"
-                            aria-controls="filtros-pagos"
-                            size="sm"
-                            class="rounded-full"
-                            @click="panelAbierto = !panelAbierto"
+                        <div
+                            class="flex flex-wrap gap-1.5"
+                            role="group"
+                            aria-label="Estado del pago"
                         >
-                            <template
-                                v-if="masFiltros"
-                                #trailing
+                            <UButton
+                                v-for="p in pestanasEstado"
+                                :key="p.valor"
+                                :label="p.etiqueta"
+                                :color="estado === p.valor ? 'primary' : 'neutral'"
+                                :variant="estado === p.valor ? 'solid' : 'outline'"
+                                :aria-pressed="estado === p.valor"
+                                size="sm"
+                                class="rounded-full"
+                                @click="estado = p.valor as typeof estado"
+                            />
+                            <UButton
+                                icon="i-lucide-filter"
+                                label="Más filtros"
+                                color="neutral"
+                                :variant="panelAbierto ? 'subtle' : 'outline'"
+                                :aria-expanded="panelAbierto"
+                                aria-controls="filtros-pagos"
+                                size="sm"
+                                class="rounded-full"
+                                @click="panelAbierto = !panelAbierto"
                             >
-                                <UBadge
-                                    :label="String(masFiltros)"
-                                    size="sm"
-                                    variant="solid"
-                                />
-                            </template>
-                        </UButton>
-                        <UButton
-                            v-if="hayFiltros"
-                            label="Limpiar"
-                            icon="i-lucide-filter-x"
-                            color="neutral"
-                            variant="ghost"
-                            size="sm"
-                            @click="limpiarFiltros"
-                        />
+                                <template
+                                    v-if="masFiltros"
+                                    #trailing
+                                >
+                                    <UBadge
+                                        :label="String(masFiltros)"
+                                        size="sm"
+                                        variant="solid"
+                                    />
+                                </template>
+                            </UButton>
+                            <UButton
+                                v-if="hayFiltros"
+                                label="Limpiar"
+                                icon="i-lucide-filter-x"
+                                color="neutral"
+                                variant="ghost"
+                                size="sm"
+                                @click="limpiarFiltros"
+                            />
+                        </div>
+                    </div>
+                    <div
+                        v-show="panelAbierto"
+                        id="filtros-pagos"
+                        class="grid gap-3 rounded-xl bg-(--ax-panel) p-3 sm:grid-cols-2 lg:grid-cols-4"
+                        role="group"
+                        aria-label="Filtros de pagos"
+                    >
+                        <UFormField label="Método">
+                            <USelect
+                                v-model="metodo"
+                                :items="itemsMetodo"
+                                icon="i-lucide-wallet-cards"
+                                aria-label="Filtrar por método"
+                                class="w-full"
+                            />
+                        </UFormField>
+                        <UFormField
+                            v-if="puede('cajas.ver')"
+                            label="Caja"
+                        >
+                            <USelect
+                                v-if="!problemaCajas"
+                                v-model="cajaId"
+                                :items="itemsCaja"
+                                icon="i-lucide-wallet"
+                                aria-label="Filtrar por caja"
+                                class="w-full"
+                            />
+                            <UButton
+                                v-else
+                                label="Cajas no disponibles · Reintentar"
+                                icon="i-lucide-circle-alert"
+                                color="error"
+                                variant="soft"
+                                class="w-full justify-center"
+                                :title="problemaCajas.detail ?? problemaCajas.title"
+                                @click="cargarCajas"
+                            />
+                        </UFormField>
+                        <UFormField
+                            label="Desde"
+                            help="Días en hora de Guatemala"
+                        >
+                            <CampoFecha
+                                v-model="desde"
+                                :max="hasta || undefined"
+                                class="w-full"
+                            />
+                        </UFormField>
+                        <UFormField label="Hasta">
+                            <CampoFecha
+                                v-model="hasta"
+                                :min="desde || undefined"
+                                class="w-full"
+                            />
+                        </UFormField>
                     </div>
                 </div>
+
                 <div
-                    v-show="panelAbierto"
-                    id="filtros-pagos"
-                    class="grid gap-3 rounded-xl bg-(--ax-panel) p-3 sm:grid-cols-2 lg:grid-cols-4"
-                    role="group"
-                    aria-label="Filtros de pagos"
+                    v-if="lista.problema.value"
+                    class="p-3 sm:p-4"
                 >
-                    <UFormField label="Método">
-                        <USelect
-                            v-model="metodo"
-                            :items="itemsMetodo"
-                            icon="i-lucide-wallet-cards"
-                            aria-label="Filtrar por método"
-                            class="w-full"
-                        />
-                    </UFormField>
-                    <UFormField
-                        v-if="puede('cajas.ver')"
-                        label="Caja"
-                    >
-                        <USelect
-                            v-if="!problemaCajas"
-                            v-model="cajaId"
-                            :items="itemsCaja"
-                            icon="i-lucide-wallet"
-                            aria-label="Filtrar por caja"
-                            class="w-full"
-                        />
-                        <UButton
-                            v-else
-                            label="Cajas no disponibles · Reintentar"
-                            icon="i-lucide-circle-alert"
-                            color="error"
-                            variant="soft"
-                            class="w-full justify-center"
-                            :title="problemaCajas.detail ?? problemaCajas.title"
-                            @click="cargarCajas"
-                        />
-                    </UFormField>
-                    <UFormField
-                        label="Desde"
-                        help="Días en hora de Guatemala"
-                    >
-                        <CampoFecha
-                            v-model="desde"
-                            :max="hasta || undefined"
-                            class="w-full"
-                        />
-                    </UFormField>
-                    <UFormField label="Hasta">
-                        <CampoFecha
-                            v-model="hasta"
-                            :min="desde || undefined"
-                            class="w-full"
-                        />
-                    </UFormField>
+                    <ProblemaAlerta
+                        :problema="lista.problema.value"
+                        :reintentar="lista.recargar"
+                        :reintentando="lista.cargando.value"
+                    />
                 </div>
-            </div>
 
-            <div
-                v-if="lista.problema.value"
-                class="p-3 sm:p-4"
-            >
-                <ProblemaAlerta
-                    :problema="lista.problema.value"
-                    :reintentar="lista.recargar"
-                    :reintentando="lista.cargando.value"
-                />
-            </div>
-
-            <template v-else>
-                <UContextMenu :items="menuFila.items.value">
-                    <UTable
-                        :data="lista.filas.value"
-                        :columns="columnas"
-                        :loading="lista.cargando.value"
-                        sticky
-                        class="min-h-0 flex-1"
-                        :ui="{ thead: 'bg-(--ax-cabecera-tabla)', th: 'text-xs', td: 'py-3' }"
-                        data-menu-contextual
-                        @contextmenu="menuFila.alContextmenu"
-                    >
-                        <template #id-cell="{ row }">
-                            <div class="flex min-w-32 items-center gap-3">
-                                <span class="pastilla-icono size-9 shrink-0 bg-primary/10 text-primary">
-                                    <UIcon
-                                        :name="row.original.metodo === 'caja' ? 'i-lucide-banknote' : 'i-lucide-landmark'"
-                                        class="size-4"
-                                    />
-                                </span>
-                                <div class="flex min-w-0 flex-col">
-                                    <ULink
-                                        :to="`/pagos/${row.original.id}`"
-                                        class="font-semibold text-highlighted hover:text-primary"
-                                    >
-                                        Pago #{{ row.original.id }}
-                                    </ULink>
-                                    <span class="text-xs text-muted">{{ formatearFechaHora(row.original.created_at) }}</span>
-                                    <span class="truncate text-xs text-muted sm:hidden">{{ nombres.nombre(row.original.cliente_id) }}</span>
-                                    <span class="text-xs text-muted lg:hidden">{{ ETIQUETAS_METODO[row.original.metodo] }}</span>
+                <template v-else>
+                    <UContextMenu :items="menuFila.items.value">
+                        <UTable
+                            :data="lista.filas.value"
+                            :columns="columnas"
+                            :loading="lista.cargando.value"
+                            sticky
+                            class="min-h-0 flex-1"
+                            :ui="{ thead: 'bg-(--ax-cabecera-tabla)', th: 'text-xs', td: 'py-3' }"
+                            data-menu-contextual
+                            @contextmenu="menuFila.alContextmenu"
+                        >
+                            <template #id-cell="{ row }">
+                                <div class="flex min-w-32 items-center gap-3">
+                                    <span class="pastilla-icono size-9 shrink-0 bg-primary/10 text-primary">
+                                        <UIcon
+                                            :name="row.original.metodo === 'caja' ? 'i-lucide-banknote' : 'i-lucide-landmark'"
+                                            class="size-4"
+                                        />
+                                    </span>
+                                    <div class="flex min-w-0 flex-col">
+                                        <ULink
+                                            :to="`/pagos/${row.original.id}`"
+                                            class="font-semibold text-highlighted hover:text-primary"
+                                        >
+                                            Pago #{{ row.original.id }}
+                                        </ULink>
+                                        <span class="text-xs text-muted">{{ formatearFechaHora(row.original.created_at) }}</span>
+                                        <span class="truncate text-xs text-muted sm:hidden">{{ nombres.nombre(row.original.cliente_id) }}</span>
+                                        <span class="text-xs text-muted lg:hidden">{{ ETIQUETAS_METODO[row.original.metodo] }}</span>
+                                    </div>
                                 </div>
-                            </div>
-                        </template>
+                            </template>
 
-                        <template #cliente_id-cell="{ row }">
-                            <ULink
-                                :to="enlace(`/clientes/${row.original.cliente_id}?tab=cuenta`)"
-                                class="text-sm text-default hover:text-primary"
-                            >
-                                {{ nombres.nombre(row.original.cliente_id) }}
-                            </ULink>
-                        </template>
-
-                        <template #metodo-cell="{ row }">
-                            <div class="flex flex-col">
-                                <span class="text-sm">{{ ETIQUETAS_METODO[row.original.metodo] }}</span>
-                                <span
-                                    v-if="esPagoHistorico(row.original)"
-                                    class="text-xs text-dimmed"
-                                    data-prueba="pago-historico"
-                                >Importado (histórico)</span>
-                                <span
-                                    v-if="row.original.referencia || row.original.caja_id"
-                                    class="font-mono text-xs text-muted"
-                                >{{ row.original.referencia ?? nombreCaja(row.original.caja_id) }}</span>
-                            </div>
-                        </template>
-
-                        <template #monto-cell="{ row }">
-                            <span
-                                class="font-bold tabular-nums"
-                                :class="row.original.estado === 'anulado' ? 'text-muted line-through' : 'text-highlighted'"
-                            >{{ formatearQuetzales(row.original.monto) }}</span>
-                        </template>
-
-                        <template #estado-cell="{ row }">
-                            <EstadoPagoBadge
-                                :estado="row.original.estado"
-                                size="sm"
-                            />
-                        </template>
-
-                        <template #acciones-cell="{ row }">
-                            <div class="flex items-center justify-end gap-0.5">
-                                <AccionesFila
-                                    :acciones="menuFila.accionesDe(row.original)"
-                                    :nombre="`pago ${row.original.id}`"
-                                />
-                                <UDropdownMenu
-                                    :items="menuFila.itemsDe(row.original)"
-                                    :content="{ align: 'end' }"
+                            <template #cliente_id-cell="{ row }">
+                                <ULink
+                                    :to="enlace(`/clientes/${row.original.cliente_id}?tab=cuenta`)"
+                                    class="text-sm text-default hover:text-primary"
                                 >
-                                    <UButton
-                                        icon="i-lucide-ellipsis"
-                                        color="neutral"
-                                        variant="ghost"
-                                        size="sm"
-                                        :aria-label="`Más acciones del pago ${row.original.id}`"
+                                    {{ nombres.nombre(row.original.cliente_id) }}
+                                </ULink>
+                            </template>
+
+                            <template #metodo-cell="{ row }">
+                                <div class="flex flex-col">
+                                    <span class="text-sm">{{ ETIQUETAS_METODO[row.original.metodo] }}</span>
+                                    <span
+                                        v-if="esPagoHistorico(row.original)"
+                                        class="text-xs text-dimmed"
+                                        data-prueba="pago-historico"
+                                    >Importado (histórico)</span>
+                                    <span
+                                        v-if="row.original.referencia || row.original.caja_id"
+                                        class="font-mono text-xs text-muted"
+                                    >{{ row.original.referencia ?? nombreCaja(row.original.caja_id) }}</span>
+                                </div>
+                            </template>
+
+                            <template #monto-cell="{ row }">
+                                <span
+                                    class="font-bold tabular-nums"
+                                    :class="row.original.estado === 'anulado' ? 'text-muted line-through' : 'text-highlighted'"
+                                >{{ formatearQuetzales(row.original.monto) }}</span>
+                            </template>
+
+                            <template #estado-cell="{ row }">
+                                <EstadoPagoBadge
+                                    :estado="row.original.estado"
+                                    size="sm"
+                                />
+                            </template>
+
+                            <template #acciones-cell="{ row }">
+                                <div class="flex items-center justify-end gap-0.5">
+                                    <AccionesFila
+                                        :acciones="menuFila.accionesDe(row.original)"
+                                        :nombre="`pago ${row.original.id}`"
                                     />
-                                </UDropdownMenu>
-                            </div>
-                        </template>
+                                    <UDropdownMenu
+                                        :items="menuFila.itemsDe(row.original)"
+                                        :content="{ align: 'end' }"
+                                    >
+                                        <UButton
+                                            icon="i-lucide-ellipsis"
+                                            color="neutral"
+                                            variant="ghost"
+                                            size="sm"
+                                            :aria-label="`Más acciones del pago ${row.original.id}`"
+                                        />
+                                    </UDropdownMenu>
+                                </div>
+                            </template>
 
-                        <template #empty>
-                            <UEmpty
-                                icon="i-lucide-search-x"
-                                :title="hayFiltros ? 'Ningún pago coincide' : 'Todavía no hay pagos'"
-                                :description="hayFiltros ? 'Prueba con otro cliente, método, estado o fechas.' : undefined"
-                                variant="naked"
-                            />
-                        </template>
-                    </UTable>
-                </UContextMenu>
+                            <template #empty>
+                                <UEmpty
+                                    icon="i-lucide-search-x"
+                                    :title="hayFiltros ? 'Ningún pago coincide' : 'Todavía no hay pagos'"
+                                    :description="hayFiltros ? 'Prueba con otro cliente, método, estado o fechas.' : undefined"
+                                    variant="naked"
+                                />
+                            </template>
+                        </UTable>
+                    </UContextMenu>
 
-                <PaginacionCursor
-                    :pagina="lista.pagina.value"
-                    :hay-anterior="lista.hayAnterior.value"
-                    :hay-siguiente="lista.haySiguiente.value"
-                    :cargando="lista.cargando.value"
-                    :filas="lista.filas.value.length"
-                    class="border-t border-(--ax-borde) px-3 py-2"
-                    @anterior="lista.anterior"
-                    @siguiente="lista.siguiente"
-                />
+                    <PaginacionCursor
+                        :pagina="lista.pagina.value"
+                        :hay-anterior="lista.hayAnterior.value"
+                        :hay-siguiente="lista.haySiguiente.value"
+                        :cargando="lista.cargando.value"
+                        :filas="lista.filas.value.length"
+                        class="border-t border-(--ax-borde) px-3 py-2"
+                        @anterior="lista.anterior"
+                        @siguiente="lista.siguiente"
+                    />
+                </template>
             </template>
         </div>
     </PanelPagina>

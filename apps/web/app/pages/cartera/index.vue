@@ -15,6 +15,7 @@ definePageMeta({ permiso: 'reportes.ver' })
 useHead({ title: 'Cartera · ArgosIsp' })
 
 const toast = useToast()
+const route = useRoute()
 const { puede, enlace } = usePermisos()
 
 const provisiones = usePaginacionCursor(cursor => useCartera().provisiones(cursor))
@@ -99,8 +100,40 @@ type FilaPorCobrar = RespuestaReporte<'cartera-vencida'>['filas'][number]
 const porCobrar = shallowRef<RespuestaReporte<'cartera-vencida'> | null>(null)
 const problemaPorCobrar = ref<Problem | null>(null)
 
+/**
+ * Cartera a una fecha (B6, tableros ContaB6Cartera y ContaB6CarteraMovil; decisión 3 del PM del 14 dic
+ * 2026): «Al día» elige hoy, el fin del mes pasado, el del año pasado u otra fecha anterior. Con un
+ * día pasado la API la saca del libro (`filtros.fuente = libro`): lo que se debía ese día, con la
+ * columna «Sin factura». No se ofrece «saldo de hoy con la antigüedad de ese día».
+ */
+const HOY = hoyGuatemala()
+const corte = ref(typeof route.query.corte === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.corte) && route.query.corte < HOY ? route.query.corte : HOY)
+const historica = computed(() => corte.value < HOY)
+const fuente = computed(() => (porCobrar.value?.filtros as { fuente?: string } | undefined)?.fuente ?? (historica.value ? 'libro' : 'facturas'))
+const conSinFactura = computed(() => historica.value && fuente.value === 'libro')
+const alDiaAbierto = ref(false)
+const otraFecha = ref('')
+const opcionesCorte = computed(() => opcionesAlDia(HOY))
+
+function elegirCorte(valor: string) {
+    if (!valor || valor > HOY) {
+        return
+    }
+    corte.value = valor
+    alDiaAbierto.value = false
+    otraFecha.value = ''
+}
+
+watch(corte, () => {
+    seleccion.value = {}
+    void navigateTo({ query: { ...route.query, corte: corte.value === HOY ? undefined : corte.value } }, { replace: true })
+    void cargarPorCobrar()
+})
+
 async function cargarPorCobrar() {
-    const r = await useReportes().reporte('cartera-vencida', { corte: hoyGuatemala(), agrupar_cartera: 'cliente' })
+    porCobrar.value = null
+    problemaPorCobrar.value = null
+    const r = await useReportes().reporte('cartera-vencida', { corte: corte.value, agrupar_cartera: 'cliente' })
     porCobrar.value = r.ok ? r.data : null
     problemaPorCobrar.value = r.ok ? null : r.problema
 }
@@ -142,10 +175,9 @@ const descripcion = computed(() => {
 const tramosPorCobrar = computed(() => (porCobrar.value ? tramosCartera(porCobrar.value.totales, false) : null))
 
 /* Pestañas y la lista por cobrar. */
-const route = useRoute()
 const pestana = ref(['castigos', 'estimacion'].includes(String(route.query.tab)) ? String(route.query.tab) : 'cobrar')
 const pestanas: PestanaItem[] = [
-    { label: 'Por cobrar', value: 'cobrar', icon: 'i-lucide-clock' },
+    { label: 'Antigüedad', value: 'cobrar', icon: 'i-lucide-clock' },
     { label: 'Castigos', value: 'castigos', icon: 'i-lucide-triangle-alert' },
     { label: 'Estimación', value: 'estimacion', icon: 'i-lucide-shield' },
 ]
@@ -162,7 +194,7 @@ const itemsAntiguedad = [
 const filasPorCobrar = computed<FilaPorCobrar[]>(() => {
     const q = busqueda.value.trim().toLowerCase()
     return (porCobrar.value?.filas ?? [])
-        .filter(f => new Decimal(f.vencido).gt(0))
+        .filter(f => new Decimal(f.total).gt(0))
         .filter(f => !q || f.grupo.toLowerCase().includes(q))
         .filter((f) => {
             if (antiguedad.value === '30') {
@@ -176,24 +208,39 @@ const filasPorCobrar = computed<FilaPorCobrar[]>(() => {
             }
             return true
         })
-        .sort((a, b) => new Decimal(b.vencido).comparedTo(a.vencido))
+        .sort((a, b) => new Decimal(b.total).comparedTo(a.total))
 })
 
-const montoCelda = (clave: 'dias_0_30' | 'dias_31_60' | 'dias_61_90' | 'dias_mas_90' | 'vencido') => ({ row }: { row: { original: FilaPorCobrar } }) => {
-    const valor = new Decimal(row.original[clave])
-    return h('span', { class: ['tabular-nums', valor.isZero() ? 'text-dimmed' : clave === 'dias_mas_90' ? 'font-semibold text-error' : clave === 'vencido' ? 'font-semibold text-highlighted' : ''] }, valor.toFixed(2))
+type ClaveMonto = 'por_vencer' | 'dias_0_30' | 'dias_31_60' | 'dias_61_90' | 'dias_mas_90' | 'sin_factura' | 'total'
+
+const montoCelda = (clave: ClaveMonto) => ({ row }: { row: { original: FilaPorCobrar } }) => {
+    const valor = new Decimal(row.original[clave] ?? '0')
+    return h('span', { class: ['tabular-nums', valor.isZero() ? 'text-dimmed' : clave === 'dias_mas_90' ? 'font-semibold text-error' : clave === 'total' ? 'font-semibold text-highlighted' : ''] }, valor.isZero() && clave !== 'total' ? '—' : valor.toFixed(2))
 }
 
-const columnasPorCobrar: TableColumn<FilaPorCobrar>[] = [
-    { id: 'seleccion', header: '', meta: { class: { td: 'w-0', th: 'w-0' } } },
-    { accessorKey: 'grupo', header: 'Cliente' },
-    { id: 'd030', header: '0–30', cell: montoCelda('dias_0_30'), meta: { class: { th: 'hidden text-right md:table-cell', td: 'hidden text-right md:table-cell' } } },
-    { id: 'd3160', header: '31–60', cell: montoCelda('dias_31_60'), meta: { class: { th: 'hidden text-right md:table-cell', td: 'hidden text-right md:table-cell' } } },
-    { id: 'd6190', header: '61–90', cell: montoCelda('dias_61_90'), meta: { class: { th: 'hidden text-right lg:table-cell', td: 'hidden text-right lg:table-cell' } } },
-    { id: 'd90', header: 'Más de 90', cell: montoCelda('dias_mas_90'), meta: { class: { th: 'hidden text-right lg:table-cell', td: 'hidden text-right lg:table-cell' } } },
-    { id: 'vencido', header: 'Vencido (Q)', cell: montoCelda('vencido'), meta: { class: { th: 'text-right', td: 'text-right' } } },
+/** Fila de totales (pie de la tabla): cuadra con «Clientes» (1.1.03) del libro a esa fecha. */
+const montoTotal = (clave: ClaveMonto) => () => {
+    const valor = porCobrar.value?.totales[clave]
+    return h('span', { class: 'font-bold tabular-nums text-highlighted' }, valor === null || valor === undefined ? '—' : clave === 'total' ? formatearQuetzales(String(valor)) : new Decimal(String(valor)).isZero() ? '—' : new Decimal(String(valor)).toFixed(2))
+}
+
+const derecha = (visible: string) => ({ class: { th: `hidden text-right ${visible}:table-cell`, td: `hidden text-right ${visible}:table-cell`, tf: `hidden text-right ${visible}:table-cell` } })
+
+const columnasPorCobrar = computed<TableColumn<FilaPorCobrar>[]>(() => [
+    // Elegir clientes (gestión de cobro) solo con la cartera de hoy.
+    ...(historica.value ? [] : [{ id: 'seleccion', header: '', meta: { class: { td: 'w-0', th: 'w-0' } } }]),
+    { accessorKey: 'grupo', header: 'Cliente', footer: () => h('span', { class: 'font-bold text-highlighted' }, `Total · ${filasPorCobrar.value.length} ${filasPorCobrar.value.length === 1 ? 'cliente' : 'clientes'}`) },
+    { id: 'porvencer', header: 'Por vencer', cell: montoCelda('por_vencer'), footer: montoTotal('por_vencer'), meta: derecha('md') },
+    { id: 'd030', header: '1–30 días', cell: montoCelda('dias_0_30'), footer: montoTotal('dias_0_30'), meta: derecha('md') },
+    { id: 'd3160', header: '31–60', cell: montoCelda('dias_31_60'), footer: montoTotal('dias_31_60'), meta: derecha('md') },
+    { id: 'd6190', header: '61–90', cell: montoCelda('dias_61_90'), footer: montoTotal('dias_61_90'), meta: derecha('lg') },
+    { id: 'd90', header: 'Más de 90', cell: montoCelda('dias_mas_90'), footer: montoTotal('dias_mas_90'), meta: derecha('lg') },
+    ...(conSinFactura.value
+        ? [{ id: 'sinfactura', header: () => h('span', { title: 'Saldo que ninguna factura explica: saldos iniciales y ajustes del libro. Suma en el total, pero no tiene antigüedad.' }, 'Sin factura'), cell: montoCelda('sin_factura'), footer: montoTotal('sin_factura'), meta: derecha('md') }]
+        : []),
+    { id: 'total', header: 'Total', cell: montoCelda('total'), footer: montoTotal('total'), meta: { class: { th: 'text-right', td: 'text-right', tf: 'text-right' } } },
     { id: 'acciones', header: '', meta: { class: { td: 'w-0 text-end', th: 'w-0' } } },
-]
+])
 
 const seleccion = ref<Record<string, boolean>>({})
 const elegidos = computed(() => filasPorCobrar.value.filter(f => seleccion.value[String(f.grupo_id ?? f.grupo)]))
@@ -216,7 +263,7 @@ function abrirGestion(clientes: { id: number, nombre: string }[]) {
  * ventana): sigue al pie de la lista.
  */
 useSeleccionIsla(() => {
-    if (pestana.value !== 'cobrar' || !elegidos.value.length) {
+    if (pestana.value !== 'cobrar' || historica.value || !elegidos.value.length) {
         return null
     }
     const n = elegidos.value.length
@@ -269,7 +316,7 @@ const masAcciones = computed<DropdownMenuItem[]>(() => (puede('cartera.provision
 const exportando = ref(false)
 async function exportar() {
     exportando.value = true
-    const r = await useReportes().descargar('cartera-vencida', { corte: hoyGuatemala(), agrupar_cartera: 'cliente' }, 'xlsx')
+    const r = await useReportes().descargar('cartera-vencida', { corte: corte.value, agrupar_cartera: 'cliente' }, 'xlsx')
     exportando.value = false
     if (!r.ok) {
         toast.add({ title: 'No se pudo exportar la cartera', description: r.problema.detail ?? r.problema.title, icon: 'i-lucide-circle-alert', color: 'error' })
@@ -278,7 +325,7 @@ async function exportar() {
     const url = URL.createObjectURL(r.data)
     const a = document.createElement('a')
     a.href = url
-    a.download = nombreDescarga('cartera-vencida', 'xlsx', hoyGuatemala())
+    a.download = nombreDescarga('cartera-vencida', 'xlsx', corte.value)
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
@@ -435,6 +482,64 @@ onMounted(() => {
                     v-if="pestana === 'cobrar'"
                     #herramientas
                 >
+                    <UPopover
+                        v-model:open="alDiaAbierto"
+                        :content="{ align: 'start' }"
+                    >
+                        <UButton
+                            :label="etiquetaAlDia(corte, HOY)"
+                            icon="i-lucide-calendar"
+                            trailing-icon="i-lucide-chevron-down"
+                            :color="historica ? 'primary' : 'neutral'"
+                            variant="outline"
+                            class="rounded-full"
+                            data-prueba="cartera-al-dia"
+                        />
+                        <template #content>
+                            <div
+                                class="flex w-72 flex-col gap-1 p-2"
+                                data-prueba="cartera-al-dia-opciones"
+                            >
+                                <p class="px-2 pt-1 pb-1.5 text-xs font-semibold tracking-wide text-muted uppercase">
+                                    Ver la cartera al día
+                                </p>
+                                <UButton
+                                    v-for="opcion in opcionesCorte"
+                                    :key="opcion.titulo"
+                                    color="neutral"
+                                    :variant="corte === opcion.valor ? 'soft' : 'ghost'"
+                                    icon="i-lucide-calendar"
+                                    class="justify-start text-start"
+                                    :data-corte="opcion.valor"
+                                    @click="elegirCorte(opcion.valor)"
+                                >
+                                    <span class="flex flex-col">
+                                        <span class="font-medium">{{ opcion.titulo }}</span>
+                                        <span class="text-xs text-muted">{{ opcion.detalle }}</span>
+                                    </span>
+                                </UButton>
+                                <USeparator class="my-1" />
+                                <div class="flex flex-col gap-1.5 px-2 pb-1">
+                                    <span class="text-sm font-medium">Otra fecha…</span>
+                                    <span class="text-xs text-muted">Cualquier día anterior a hoy</span>
+                                    <div class="flex gap-2">
+                                        <CampoFecha
+                                            v-model="otraFecha"
+                                            :max="HOY"
+                                            class="flex-1"
+                                        />
+                                        <UButton
+                                            label="Ver"
+                                            size="sm"
+                                            :disabled="!otraFecha"
+                                            data-prueba="cartera-otra-fecha"
+                                            @click="elegirCorte(otraFecha)"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                    </UPopover>
                     <UInput
                         v-model="busqueda"
                         icon="i-lucide-search"
@@ -452,10 +557,29 @@ onMounted(() => {
                         :ui="{ base: 'rounded-full' }"
                         data-prueba="filtro-antiguedad"
                     />
+                    <UBadge
+                        v-if="porCobrar"
+                        :label="fuente === 'libro' ? `Sale del libro al ${formatearFechaCorta(corte)}` : 'Sale de las facturas de hoy'"
+                        :icon="fuente === 'libro' ? 'i-lucide-book-open' : 'i-lucide-receipt'"
+                        :color="fuente === 'libro' ? 'info' : 'neutral'"
+                        variant="soft"
+                        class="rounded-full max-sm:hidden"
+                        data-prueba="cartera-fuente"
+                    />
                 </template>
 
-                <!-- Por cobrar: un cliente por fila con su antigüedad. -->
+                <!-- Antigüedad: un cliente por fila; con un día pasado, lo que se debía ese día según el libro. -->
                 <template v-if="pestana === 'cobrar'">
+                    <UAlert
+                        v-if="conSinFactura && !problemaPorCobrar"
+                        class="m-3 mb-0 sm:m-4 sm:mb-0"
+                        color="info"
+                        variant="subtle"
+                        icon="i-lucide-book-open"
+                        :title="`Cartera al ${formatearDiaMes(corte)}: lo que se debía ese día, según el libro.`"
+                        description="Los pagos y facturas de después no cuentan. «Sin factura» es saldo que ninguna factura explica (saldos iniciales o ajustes)."
+                        data-prueba="cartera-aviso-corte"
+                    />
                     <div
                         v-if="problemaPorCobrar"
                         class="p-4"
@@ -499,7 +623,8 @@ onMounted(() => {
                         <template #empty>
                             <UEmpty
                                 icon="i-lucide-circle-check"
-                                :title="busqueda || antiguedad !== 'todo' ? 'Nadie con esos filtros' : 'Nadie debe nada vencido'"
+                                :title="busqueda || antiguedad !== 'todo' ? 'Nadie con esos filtros' : 'Nadie debía nada ese día'"
+                                :description="busqueda || antiguedad !== 'todo' ? undefined : `No había facturas vencidas ni por vencer al ${historica ? formatearDiaMes(corte) : 'corte elegido'}.`"
                                 variant="naked"
                             />
                         </template>
@@ -652,7 +777,7 @@ onMounted(() => {
 
                 <template #pie>
                     <template v-if="pestana === 'cobrar'">
-                        Las gestiones de cobro (llamadas y visitas) se anotan aquí y son la prueba para castigar.
+                        La antigüedad se cuenta desde el vencimiento de cada factura hasta el día elegido. El total cuadra con «Clientes» (1.1.03) del libro a esa fecha.
                     </template>
                     <template v-else>
                         Un castigo no se deshace desde el panel: usa primero la estimación (1.1.12) y luego el gasto.

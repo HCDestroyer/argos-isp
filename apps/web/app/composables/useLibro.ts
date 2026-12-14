@@ -18,6 +18,9 @@ export type BorradorAsiento = Schema<'BorradorAsiento'>
 export type AsientoManual = Schema<'AsientoManual'>
 export type DatosAsientoManual = paths['/api/v1/libro/asientos']['post']['requestBody']['content']['application/json']
 export type EstadoBorrador = BorradorAsiento['estado']
+export type BalanceComprobacion = Schema<'BalanceComprobacion'>
+export type DatosCrearCuenta = paths['/api/v1/libro/cuentas']['post']['requestBody']['content']['application/json']
+export type CategoriaFiscalCuenta = NonNullable<DatosCrearCuenta['categoria_fiscal']>
 export type FiltrosIntegridad = Omit<NonNullable<paths['/api/v1/libro/integridad']['get']['parameters']['query']>, 'empresas'>
 
 /** Libro contable: plan de cuentas, diario, mayor y cierre mensual. */
@@ -196,5 +199,38 @@ export function useLibro() {
         }))
     }
 
-    return { registrarAsiento, borradores, aprobarBorrador, rechazarBorrador, integridad, diarios, verDiario, cuentas, diario, mayor, asientosDe, periodos, cerrarPeriodo, reabrirPeriodo, bancos, asiento, revertir, balance, estadoResultados }
+    /**
+     * `POST /libro/cuentas` (`libro.crear_cuenta`): subcuenta de gasto o ingreso de la empresa, con el
+     * siguiente código libre del grupo. 422 `padre_no_admite_subcuentas`, `sin_numeros_libres`; 409
+     * `cuenta_duplicada`.
+     */
+    function crearCuenta(datos: DatosCrearCuenta, claveIdempotencia: string): Promise<Resultado<Cuenta>> {
+        return resolver(api.POST('/api/v1/libro/cuentas', {
+            params: { header: { 'Idempotency-Key': claveIdempotencia } },
+            body: datos,
+        }))
+    }
+
+    /** `POST /libro/cuentas/:id/desactivar` (`libro.desactivar_cuenta`). 409 `cuenta_con_saldo`, `conflicto_version`. */
+    function desactivarCuenta(id: number, datos: { version: number, motivo?: string | null }, claveIdempotencia: string): Promise<Resultado<Cuenta>> {
+        return resolver(api.POST('/api/v1/libro/cuentas/{id}/desactivar', {
+            params: { path: { id }, header: { 'Idempotency-Key': claveIdempotencia } },
+            body: datos,
+        }))
+    }
+
+    /** `POST /libro/cuentas/:id/reactivar` (`libro.reactivar_cuenta`). 409 `conflicto_version`. */
+    function reactivarCuenta(id: number, datos: { version: number, motivo?: string | null }, claveIdempotencia: string): Promise<Resultado<Cuenta>> {
+        return resolver(api.POST('/api/v1/libro/cuentas/{id}/reactivar', {
+            params: { path: { id }, header: { 'Idempotency-Key': claveIdempotencia } },
+            body: datos,
+        }))
+    }
+
+    /** `GET /libro/comprobacion` (`libro.ver`): saldos por cuenta entre dos fechas (el «saldo del año»). */
+    function comprobacion(desde: string, hasta: string): Promise<Resultado<BalanceComprobacion>> {
+        return resolver(api.GET('/api/v1/libro/comprobacion', { params: { query: { desde, hasta, sin_cierre_anual: true } } }))
+    }
+
+    return { crearCuenta, desactivarCuenta, reactivarCuenta, comprobacion, registrarAsiento, borradores, aprobarBorrador, rechazarBorrador, integridad, diarios, verDiario, cuentas, diario, mayor, asientosDe, periodos, cerrarPeriodo, reabrirPeriodo, bancos, asiento, revertir, balance, estadoResultados }
 }

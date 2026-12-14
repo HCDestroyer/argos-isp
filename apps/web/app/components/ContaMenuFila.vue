@@ -22,7 +22,9 @@ const items = computed<DropdownMenuItem[][]>(() => agruparAcciones(props.accione
     label: accion.etiqueta,
     icon: accion.icono,
     to: accion.to,
-    color: accion.color,
+    color: accion.apagada ? undefined : accion.color,
+    description: accion.descripcion,
+    disabled: accion.apagada,
     onSelect: accion.alElegir
         ? () => {
                 accionElegida = true
@@ -44,6 +46,7 @@ function alCerrarFoco(evento: Event) {
         v-if="acciones.length"
         :items="items"
         :content="{ align: 'end', onCloseAutoFocus: alCerrarFoco }"
+        :ui="{ content: 'max-w-80', itemDescription: 'whitespace-normal' }"
     >
         <UButton
             icon="i-lucide-ellipsis"

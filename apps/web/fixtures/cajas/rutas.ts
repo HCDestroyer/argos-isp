@@ -30,7 +30,7 @@ export function esperadoDelTurno(turno: Turno): Decimal {
         .filter(e => e.turno_id === turno.id && e.metodo === 'caja' && e.estado === 'registrado')
         .reduce((suma, e) => suma.minus(e.monto), cobrado)
     return bd.depositos
-        .filter(d => d.turno_id === turno.id)
+        .filter(d => d.turno_id === turno.id && !d.anulado)
         .reduce((suma, d) => suma.minus(d.monto), sinEgresos)
 }
 
@@ -46,7 +46,7 @@ export function resumenDelTurno(caja: Schema<'Caja'>, turno: Turno): Schema<'Res
     const efectivo = bd.pagos.filter(p => delTurno(p) && p.caja_id === caja.id && p.metodo === 'caja')
     const otros = bd.pagos.filter(p => delTurno(p) && p.metodo !== 'caja' && p.metodo !== 'pasarela' && turno.abierto_por !== null && p.registrado_por === turno.abierto_por)
     const egresos = bd.egresos.filter(e => e.turno_id === turno.id && e.metodo === 'caja' && e.estado === 'registrado')
-    const depositos = bd.depositos.filter(d => d.turno_id === turno.id)
+    const depositos = bd.depositos.filter(d => d.turno_id === turno.id && !d.anulado)
     const metodos = new Map<string, Schema<'Pago'>[]>()
     for (const pago of [...efectivo, ...otros]) {
         metodos.set(pago.metodo, [...(metodos.get(pago.metodo) ?? []), pago])

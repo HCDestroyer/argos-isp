@@ -399,9 +399,12 @@ function alRecibir() {
     void cargarCustodia()
 }
 
+const listaDepositos = useTemplateRef<{ cargar: () => Promise<void> }>('listaDepositos')
+
 function alDepositar() {
     void cargarCustodia()
     void cargarDepositos()
+    void listaDepositos.value?.cargar()
 }
 
 function alCambiarCajaChica() {
@@ -815,7 +818,7 @@ const pestanas = computed<PestanaItem[]>(() => [
                 <!-- Custodia y depósitos -->
                 <div
                     v-else
-                    class="flex min-h-0 flex-1 flex-col"
+                    class="flex min-h-0 flex-1 flex-col overflow-y-auto"
                     data-prueba="vista-custodia"
                 >
                     <div
@@ -853,7 +856,7 @@ const pestanas = computed<PestanaItem[]>(() => [
                         v-if="custodia && !problemaCustodia"
                         role="table"
                         aria-label="Efectivo en custodia"
-                        class="flex min-h-0 flex-1 flex-col"
+                        class="flex shrink-0 flex-col"
                     >
                         <div
                             role="row"
@@ -984,6 +987,14 @@ const pestanas = computed<PestanaItem[]>(() => [
                         />
                         Plazo para depositar: {{ custodia.ajustes.custodia_plazo_dias }} {{ custodia.ajustes.custodia_plazo_dias === 1 ? 'día hábil' : 'días hábiles' }}. Tope en custodia por persona: {{ formatearQuetzales(custodia.ajustes.custodia_tope) }}. Pasarse solo avisa.
                     </p>
+                    <!-- Depósitos con vigentes, anulados y todos; anular con motivo (B5, tablero ContaB5Depositos). -->
+                    <CajaDepositosLista
+                        v-if="leeDepositos"
+                        ref="listaDepositos"
+                        class="border-t border-(--ax-borde)"
+                        :telefono="telefono"
+                        @anulado="alDepositar"
+                    />
                 </div>
             </section>
         </div>

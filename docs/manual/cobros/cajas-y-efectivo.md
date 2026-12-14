@@ -13,6 +13,7 @@ Aquí ves dónde está cada quetzal en efectivo y quién lo tiene: en las cajas 
 - **Ver:** `cajas.ver`. Sin `cajas.ver_custodia` solo ves tu custodia y tus entregas.
 - **Recibir una entrega («Recibí»):** `cajas.recibir_entrega` (`admin`, `contabilidad`). **«No lo recibí»:** `cajas.rechazar_entrega`.
 - **Depositar tu custodia:** `cajas.depositar`.
+- **Anular un depósito:** `cajas.anular_deposito` (`admin`, `contabilidad`). Sin él ves los depósitos y el aviso «Solo puedes ver».
 - **Caja chica:** registrar gasto `caja_chica.registrar_gasto`; reponer `caja_chica.reponer`; contar `caja_chica.contar`.
 - **En camino al banco:** necesita `bancos.ver`; sin él, el indicador dice «Sin acceso».
 
@@ -24,6 +25,7 @@ Se llega desde **Finanzas → Bancos → Cajas y efectivo**.
 - **Camino del efectivo:** el efectivo solo se mueve por cuatro caminos: **entrega** (caja de cobros → custodia, al cerrar el turno), **depósito** (custodia → banco, con boleta), **reposición** (custodia o banco → caja chica, por lo gastado) y **gasto** (caja chica → gasto, con comprobante). La lista muestra cada uno con su número (`E-`, `D-`, `R-`, `G-`), de dónde a dónde, cuándo, el monto y su estado.
 - **Caja chica:** siempre se cumple «efectivo + comprobantes sin reponer = fondo fijo». Ves los gastos que aún no se reponen, la encargada, el fondo, la última reposición y el último conteo. Se avisa para reponer al bajar del 30 % del fondo.
 - **Custodia y depósitos** (en el teléfono, **Recibir**): quién tiene efectivo, cuánto, desde cuándo y si pasa del plazo o del tope (solo avisa, no bloquea), y las entregas que siguen a nombre del cajero porque nadie dijo «Recibí».
+- **Depósitos** (debajo de la custodia, con `bancos.ver`): tres cifras (en camino al banco, los que llegaron al banco este mes y los anulados del mes) y la lista con fecha, boleta y cuenta, de dónde salió el efectivo (la custodia de una persona o el turno de una caja), monto y estado: «En camino al banco» (cian), «En el banco» (verde, ya conciliado) o «Anulado» (gris, tachado, con quién y el motivo). La lista muestra los **vigentes**; los anulados no se borran y se ven con el filtro **Anulados** (o **Todos**). En el teléfono solo hay Vigentes y Anulados; toca un depósito para ver su detalle.
 - **Cajas:** todas las cajas de la empresa con para qué es (**Cobros** o **Caja chica**), si da factura (**Con factura** o **Sin factura**), a cargo de quién, quiénes la usan, su fondo (el de la empresa o uno propio) y cómo imprime (ticket de 80 mm o carta). Debajo del nombre, el estado: «Turno abierto desde 08:05» o, si está cerrada, cuándo se cerró por última vez («Cerrada · ayer 18:10»). Reemplaza el panel «Cajas e impresión» de la pantalla Caja. El efectivo de cada caja está siempre a nombre de una persona: el cajero del turno o el encargado de la caja chica.
 
 ## Acciones
@@ -35,6 +37,16 @@ Cuenta el efectivo y escribe cuánto contaste. Si es distinto de lo entregado, e
 ### Depositar lo que tienes en custodia
 
 Escribe el monto (no puede pasar de lo que tienes), la boleta, la cuenta y la fecha. El depósito queda «en camino» hasta que se concilia con el estado de cuenta.
+
+### Anular un depósito
+
+En el menú «⋯» del depósito (en el teléfono, en su detalle, con el botón de abajo), **Anular depósito**. Se anula solo mientras el banco no lo muestra: si ya está conciliado, la opción aparece apagada con el motivo y primero se anula esa conciliación. Confirma con el motivo (obligatorio, queda en la bitácora). Al anularlo:
+
+- el efectivo vuelve a quien lo tenía (su custodia o el turno de la caja) y deja de estar «en camino al banco»;
+- la boleta queda libre para registrar el depósito correcto;
+- en el libro queda un asiento de reverso con fecha de hoy; el original no se borra.
+
+Si al confirmar el banco ya lo mostró, sale «No se anuló: el banco ya lo muestra.» y nada cambia. Tampoco se anula un depósito que salió de un turno ya cerrado (se corrige con un asiento de ajuste).
 
 ### Registrar un gasto de caja chica
 

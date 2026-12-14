@@ -24,6 +24,7 @@ import { rutasGestionesCobro } from './cartera/gestiones'
 import { rutasCobros } from './cobros/rutas'
 import { rutasArchivoExtracto } from './conciliacion/archivo'
 import { rutasConciliacion } from './conciliacion/rutas'
+import { rutasContaB5b10 } from './contaB5b10/rutas'
 import { rutasRetencionesConciliacion } from './conciliacion/retenciones'
 import { rutasLealtad } from './lealtad/rutas'
 import { rutasCanjesLealtad } from './lealtad/canjes'
@@ -637,4 +638,6 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasEquiposCliente,
     ...rutasImportacion,
     ...rutasPromocionesVelocidad,
+    // Al final: la cartera a una fecha envuelve a la de `rutasReportes` (agrega `sin_factura` y `fuente`).
+    ...rutasContaB5b10,
 })

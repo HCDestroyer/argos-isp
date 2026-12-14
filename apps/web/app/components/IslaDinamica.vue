@@ -251,9 +251,21 @@ function claseAccion(accion: AccionIsla): string {
                         />
                         <span
                             class="isla-texto"
-                            :class="{ 'pe-3': !aviso.deshacer }"
+                            :class="{ 'pe-3': !aviso.deshacer && !aviso.accion }"
                             data-prueba="isla-texto"
                         >{{ aviso.texto }}</span>
+                        <UButton
+                            v-if="aviso.accion"
+                            :label="aviso.accion.etiqueta"
+                            :icon="aviso.accion.icono"
+                            :to="aviso.accion.to"
+                            color="neutral"
+                            :variant="aviso.accion.color === 'primario' ? 'solid' : 'outline'"
+                            class="isla-boton"
+                            :class="aviso.accion.color === 'primario' ? 'isla-boton-primario' : 'isla-boton-contorno'"
+                            :data-prueba="aviso.accion.prueba ?? 'isla-accion-aviso'"
+                            @click="aviso.accion.alElegir?.()"
+                        />
                         <UButton
                             v-if="aviso.deshacer"
                             label="Deshacer"
@@ -265,7 +277,7 @@ function claseAccion(accion: AccionIsla): string {
                             @click="aviso.deshacer()"
                         />
                         <UButton
-                            v-else-if="aviso.tipo === 'error'"
+                            v-else-if="aviso.tipo === 'error' && !aviso.accion"
                             icon="i-lucide-x"
                             color="neutral"
                             variant="ghost"
