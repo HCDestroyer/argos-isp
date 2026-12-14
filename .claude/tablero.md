@@ -77,7 +77,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Dueño | Rama | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
-| Pantallas de contabilidad B5–B10 | A4 / Líder | #431 integrada (f2bd958); pantallas aprobadas en `agente/a4-conta-pantallas` | B10 pareja con retención integrada; B9 y B8 (permisos) ya estaban; B5, B6, B7, B8 anticipos y constancias B10 sin tablero: PM aprobó los diseños con las 8 recomendaciones (14 dic, d453998); A4 construye en `agente/a4-conta-pantallas` | 60 % | Fusionar #431; aprobar tableros; construir el resto |
+| Pantallas de contabilidad B5–B10 | A4 / Líder | #431 integrada (f2bd958); pantallas aprobadas en `agente/a4-conta-pantallas` | B10 pareja con retención integrada; B9 y B8 (permisos) ya estaban; B5, B6, B7, B8 anticipos y constancias B10 sin tablero: PM aprobó los diseños (14 dic); pantallas construidas en #439 (Vitest 1596, Playwright 1280/390) | 90 % | Fusionar #431; aprobar tableros; construir el resto |
 | Exportación portable (X) | A6 + A4 | #432 integrada (153ef76) | API y pestaña Exportar; PM dejó las 3 decisiones como se recomendó | 100 % | Entra en la próxima versión |
 | WhatsApp para 6 avisos sin plantilla | A6 | #430 | Integrada (2730dda); Iris confirmó las 6 sugeridas | 100 % | Se disparan con R2 y R5 |
 | Señal de antenas | Líder | #434 | Cerrada: el PM decidió que las antenas las maneja otro sistema (14 dic); Argos no lee su señal | 100 % | Fusionar #434 (solo documentación) |
