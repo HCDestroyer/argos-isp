@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.41.0](https://github.com/HCDestroyer/argos-isp/compare/v1.40.0...v1.41.0) (2026-12-14)
+
+
+### Funcionalidades
+
+* exportación portable de una empresa (X), API y pestaña Exportar ([#432](https://github.com/HCDestroyer/argos-isp/issues/432)) ([153ef76](https://github.com/HCDestroyer/argos-isp/commit/153ef76718e6a182fa78a86f205d8c2f0dbdf9bb))
+* **iris:** «Abrir en Iris» directo a la plantilla de WhatsApp (0.16.1) ([#438](https://github.com/HCDestroyer/argos-isp/issues/438)) ([49adece](https://github.com/HCDestroyer/argos-isp/commit/49adecefefd0f57ca58ae2e6c1ee06ecc9992c59))
+* **notify:** interruptor de WhatsApp para los seis avisos del bloque C ([#430](https://github.com/HCDestroyer/argos-isp/issues/430)) ([2730dda](https://github.com/HCDestroyer/argos-isp/commit/2730ddad2cc955dcf95b88207912a51824e77fa4))
+* **web:** B10 pareja con retención en la conciliación del extracto ([#431](https://github.com/HCDestroyer/argos-isp/issues/431)) ([f2bd958](https://github.com/HCDestroyer/argos-isp/commit/f2bd9589a0e46523c4a479f3d4eeab40275dad7e))
+* **web:** pantallas de contabilidad B5–B10 (aprobadas 14 dic) ([#439](https://github.com/HCDestroyer/argos-isp/issues/439)) ([b5c57e7](https://github.com/HCDestroyer/argos-isp/commit/b5c57e78f76307edac00e63cbdb6e1e284a2534e))
+
+
+### Correcciones
+
+* **ledger:** restaurar H81 que la [#429](https://github.com/HCDestroyer/argos-isp/issues/429) deshizo al integrar ([#436](https://github.com/HCDestroyer/argos-isp/issues/436)) ([00ee286](https://github.com/HCDestroyer/argos-isp/commit/00ee286eb9a83f45eb5be993d83752bf5d52daa5))
+* **notify:** la vigilancia de crons mide «recién desplegado» desde las migraciones ([#437](https://github.com/HCDestroyer/argos-isp/issues/437)) ([145dd9b](https://github.com/HCDestroyer/argos-isp/commit/145dd9bdcaca3d2f4e1908bcaa2c052a39050f94))
+
 ## [1.40.0](https://github.com/HCDestroyer/argos-isp/compare/v1.39.0...v1.40.0) (2026-12-13)
 
 
