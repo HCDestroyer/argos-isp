@@ -69,6 +69,7 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | 1.35.0 (10 dic) | Mapa de IPs (#397); respaldos R2–R5: restaurar desde el instalador y comprobar el libro después (#398); prueba de límites de señal estable (#403) |
 | 1.36.0 (11 dic) | Importar por Excel o CSV: diseño (#406), API (#408) y pantalla con manual (#410) |
 | 1.37.0 (11 dic) | Gráficas: diseño aprobado (#412), resultados por mes e IVA de compras (#413), paleta nueva, Inicio compacto y gráfica en cada reporte (#414) |
+| 1.41.0 (15 dic) | Exportación portable (X, #432); pantallas de contabilidad B5–B10 (#431, #439); WhatsApp para 6 avisos (#430); «Abrir en Iris» directo a la plantilla, contrato 0.16.1 (#435, #438); H81 restaurado (#436); prueba de crons estable (#437); antenas fuera de Argos (#434) |
 | 1.38.0 (13 dic) | Servidor de pruebas: limpiar y demo por escalones (#419); plantillas de WhatsApp de Iris, backend (#417); contabilidad B5, B6, B7 y permisos de B8 (#421); pruebas intermitentes (#411); catálogo de eventos (#416) |
 | main (12 dic, después de 1.37.0) | Pruebas de API intermitentes: orden fijo de archivos y estado filtrado entre archivos (token Iris, outbox `iris.*`, VLAN de SmartOLT) (#411, 8f2c46b) |
 | main (9 dic) | Emparejar perfiles de SmartOLT con planes asimétricos (#394) |
@@ -78,9 +79,9 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Tarea | Dueño | Rama | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
 | Pantallas de contabilidad B5–B10 | A4 / Líder | #431 integrada (f2bd958); pantallas aprobadas en `agente/a4-conta-pantallas` | B10 pareja con retención integrada; B9 y B8 (permisos) ya estaban; B5, B6, B7, B8 anticipos y constancias B10 sin tablero: PM aprobó los diseños (14 dic); pantallas integradas (#439, b5c57e7) | 100 % | Fusionar #431; aprobar tableros; construir el resto |
-| Exportación portable (X) | A6 + A4 | #432 integrada (153ef76) | API y pestaña Exportar; PM dejó las 3 decisiones como se recomendó | 100 % | Entra en la próxima versión |
-| WhatsApp para 6 avisos sin plantilla | A6 | #430 | Integrada (2730dda); Iris confirmó las 6 sugeridas | 100 % | Se disparan con R2 y R5 |
+| Exportación portable (X) | A6 + A4 | #432 integrada (153ef76) | API y pestaña Exportar; PM dejó las 3 decisiones como se recomendó | 100 % | Publicada en 1.41.0 |
+| WhatsApp para 6 avisos sin plantilla | A6 | #430 | Integrada (2730dda); Iris confirmó las 6 sugeridas | 100 % | Publicada en 1.41.0; se disparan con R2 y R5 |
 | Señal de antenas | Líder | #434 | Cerrada: el PM decidió que las antenas las maneja otro sistema (14 dic); #434 integrada | 100 % | — |
 | Pruebas que se ensucian entre archivos | A6 | #437 integrada | Las «regression» eran hallazgos abiertos del auditor; corregida la prueba de cron atrasado que dependía del reloj | 90 % | Fusionar #437 |
-| «Abrir en Iris» directo a la plantilla | Líder / A6 | #435 + #438 integradas (49adece) | Autologin a la plantilla; sin `ruta` el botón no aparece | 100 % | Entra en la próxima versión |
-| Restaurar H81 (la #429 deshizo la corrección de #425; salió así en 1.40.0) | Líder | #436 integrada | Restaurados los 4 archivos de #425 | 100 % | Publicar en la próxima versión |
+| «Abrir en Iris» directo a la plantilla | Líder / A6 | #435 + #438 integradas (49adece) | Autologin a la plantilla; sin `ruta` el botón no aparece | 100 % | Publicada en 1.41.0 |
+| Restaurar H81 (la #429 deshizo la corrección de #425; salió así en 1.40.0) | Líder | #436 integrada | Restaurados los 4 archivos de #425 | 100 % | Publicada en 1.41.0 |
