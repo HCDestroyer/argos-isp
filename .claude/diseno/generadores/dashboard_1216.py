@@ -14,6 +14,7 @@
 #   Dashboard1216         escritorio, estados (estado e = datos | cargando | error | parcial | vacio)
 #   Dashboard1216Roles    escritorio, qué ve cada rol (estado rol = admin | contabilidad | soporte | lectura | cajero)
 #   Dashboard1216Movil    teléfono, una columna (estado e = datos | cargando | error)
+#   Dashboard1216VarA/B   contadores integrados (pedido del PM, 16 dic): A en la franja en degradado, B en una sola tarjeta (+Movil)
 #
 # Reúsa las piezas de graficas.py (paleta aprobada el 11 dic, columnas, partes, leyenda, tarjeta compacta).
 # La marca violeta «◆» = API que falta (pedido en decisiones-pm.md).
@@ -374,6 +375,137 @@ tablero('Dashboard1216Cambios.dc.html', 'Dashboard · hoy en el panel contra la 
 
 
 # =====================================================================================
+# Contadores integrados (pedido del PM, 16 dic: «además los contadores se pueden mejorar, integrarlos»)
+#   Dashboard1216VarA (+Movil)  A: los 4 contadores dentro de la franja en degradado (máx. 120 px), detalle en tarjetas bajas
+#   Dashboard1216VarB (+Movil)  B: franja de 80 px solo con el saludo y los 4 contadores en una sola tarjeta con divisores
+# Contraste: texto blanco sobre #4F46E5 (6.3:1), #4338CA (7.9:1) y #0E7490 (5.4:1); en oscuro #4338CA, #3730A3, #155E75
+# (≥ 7:1). Las etiquetas van en blanco al 92 % (≥ 4.6:1 sobre el tramo más claro). Las alertas, en cápsula blanca con
+# texto #B91C1C (6.5:1) o #B45309 (5.0:1); en oscuro, cápsula #0F172A con #F87171 o #FBBF24.
+# =====================================================================================
+CSS_V = """
+.bn.a{height:120px;padding:0 10px 0 22px;gap:0}
+.bn.a .sal{width:250px;flex:0 0 auto;position:relative;min-width:0}
+.cts{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));height:100%;align-items:center;position:relative;min-width:0}
+.ct2{display:flex;flex-direction:column;gap:3px;padding:10px 14px;margin:14px 0;border-left:1px solid rgba(255,255,255,.28);color:#fff;text-decoration:none;border-radius:0 12px 12px 0;min-width:0;cursor:pointer}
+.ct2:hover{background:rgba(255,255,255,.10)}
+.ct2 .l{font-size:12.5px;color:rgba(255,255,255,.92);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.ct2 b{font-size:24px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}
+.ct2 .t{font-size:12px;color:#fff;display:flex;align-items:center;gap:4px;white-space:nowrap;font-weight:600}
+.ct2 .t span{font-weight:400;color:rgba(255,255,255,.92)}
+.pil{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700;background:#fff;white-space:nowrap}
+.ct2 .t span.pil{font-weight:700}.ct2 .t span.pil.er{color:#B91C1C}.ct2 .t span.pil.wa{color:#B45309}
+.osc .ct2 .t span.pil{background:#0F172A}.osc .ct2 .t span.pil.er{color:#F87171}.osc .ct2 .t span.pil.wa{color:#FBBF24}
+.bn.am{height:auto;flex-direction:column;align-items:stretch;padding:12px 12px 12px 14px;margin:10px 12px 2px;border-radius:18px;gap:8px;flex:0 0 auto}
+.bn.am .cts{grid-template-columns:1fr 1fr;height:auto;gap:8px}
+.bn.am .ct2{margin:0;padding:8px 10px;border-left:0;border-radius:12px;background:rgba(255,255,255,.10)}
+.bn.am .ct2 b{font-size:20px}
+.dt{background:#fff;border:1px solid #E6E8F0;border-radius:16px;box-shadow:0 10px 30px rgba(15,23,42,.06);padding:10px 14px;display:flex;flex-direction:column;gap:6px;min-width:0;position:relative;overflow:hidden}
+.dt .tkh{font-size:13px}.dt .tkh .ico{width:26px;height:26px;border-radius:9px}
+.osc .dt{background:#121A2B;border-color:#1E2638;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.uno{background:#fff;border:1px solid #E6E8F0;border-radius:18px;box-shadow:0 10px 30px rgba(15,23,42,.06);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:hidden}
+.uno .tk{border:0;border-radius:0;box-shadow:none;background:transparent;border-left:1px solid #EEF0F5}
+.uno .tk:first-child{border-left:0}
+.osc .uno{background:#121A2B;border-color:#1E2638;box-shadow:0 10px 30px rgba(0,0,0,.35)}.osc .uno .tk{border-color:#1E2638;background:transparent}
+.uno.m{grid-template-columns:1fr 1fr;flex:0 0 auto}
+.uno.m .tk:nth-child(3){border-left:0}.uno.m .tk:nth-child(n+3){border-top:1px solid #EEF0F5}
+.osc .uno.m .tk:nth-child(n+3){border-top-color:#1E2638}
+.uno.m .tkv>svg{display:none!important}.uno.m .dped{display:none}
+.bn .ct2 .edo a b{font-size:11.5px;letter-spacing:0}
+.bn.a .sal{width:220px}
+.bn.a .cts{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.45fr) minmax(0,.95fr)}
+.ct2.sv{cursor:default}.ct2.sv:hover{background:transparent}
+.ct2 a.nm{color:#fff;text-decoration:none;display:flex;align-items:baseline;gap:6px;border-radius:8px}
+.ct2 a.nm:hover b{text-decoration:underline}
+.ct2 a.nm span{font-size:12px;font-weight:600}
+.edo{display:flex;gap:4px;flex-wrap:wrap}
+.edo a{display:inline-flex;align-items:center;gap:5px;color:#fff;text-decoration:none;font-size:11.5px;border-radius:999px;padding:1px 7px 1px 6px;background:rgba(255,255,255,.12);white-space:nowrap}
+.edo a:hover{background:rgba(255,255,255,.22)}.edo a b{font-size:11.5px;font-weight:700;letter-spacing:0}
+.edo a i{width:7px;height:7px;border-radius:99px;display:inline-block}
+.bn.am .edo a{font-size:11px;padding:1px 6px}
+.uno.m .est a{font-size:11px;padding:1px 6px}
+.bn.am,.movil .bn.m{margin-bottom:10px}
+"""
+
+
+def ct2(icono, etiqueta, valor, tend, alerta=''):
+    return T('<a class="ct2" href="#" aria-label="<<e>>: <<v>>. Ver detalle"><span class="l"><i:<<i>>:14><<e>></span><b><<v>></b><span class="t"><<tr>></span></a>',
+             i=icono, e=etiqueta, v=valor, tr=(alerta or tend))
+
+
+EDO = [('Limitados', 46, '#FBBF24'), ('Cortados', 37, '#FCA5A5'), ('Retirados', 112, '#CBD5E1')]
+# Servicios por estado dentro del contador: el número abre los activos y cada estado abre su lista filtrada.
+CT_SERV = T('<div class="ct2 sv"><span class="l"><i:wifi:14>Servicios por estado</span>'
+            '<a class="nm" href="#" aria-label="1,284 servicios activos. Ver la lista"><b>1,284</b><span>activos <i:tend:11>+13</span></a>'
+            '<span class="edo">' + ''.join(T('<a href="#" aria-label="<<v>> <<n>>. Ver la lista"><i style="background:<<c>>"></i><b><<v>></b> <<n>></a>', v=v, n=n.lower(), c=c) for n, v, c in EDO) + '</span></div>')
+CTS = [ct2('cob', 'Cobrado en diciembre', 'Q 185,010', T('<i:tend:12>+2.4 %<span>· 62 % de lo facturado</span>')),
+       ct2('reloj', 'Cartera vencida', 'Q 84,620', '', T('<span class="pil wa"><i:tend:12>+6.4 % vs. nov.</span>')),
+       CT_SERV,
+       ct2('router', 'Routers en línea', '11 de 12', '', T('<span class="pil er"><i:x:12>1 sin respuesta</span>'))]
+CTS_M = [ct2('cob', 'Cobrado dic.', 'Q 185,010', T('<i:tend:12>+2.4 %<span>· 62 %</span>')),
+         ct2('reloj', 'Cartera vencida', 'Q 84,620', '', T('<span class="pil wa"><i:tend:12>+6.4 %</span>')),
+         CT_SERV.replace('Servicios por estado', 'Servicios'),
+         ct2('router', 'Routers', '11 de 12', '', T('<span class="pil er"><i:x:12>1 caído</span>'))]
+
+BANNER_A = T('<section class="bn a" aria-labelledby="t-bna"><<o>><div class="sal"><h1 id="t-bna">Buenos días, Angel</h1>'
+             '<div class="bn-s" style="flex-wrap:wrap;white-space:normal">Miércoles 16 de diciembre<br>Redes del Valle · 11:31 <button class="bn-ib" aria-label="Actualizar el tablero"><i:refresh:13></button></div></div>'
+             '<div class="cts"><<c>></div><div style="display:flex;flex-direction:column;gap:4px;position:relative;padding-left:6px">'
+             '<button class="bn-ib" style="width:32px;height:32px" aria-label="Ayuda: Inicio"><i:ayuda:16></button><button class="bn-ib" style="width:32px;height:32px" aria-label="Tema" onClick="{{tTema}}"><i:luna:16></button></div></section>',
+             o=OJO.replace('class="bn-ojo"', 'class="bn-ojo" style="right:60px;top:-12px;height:150px;width:150px;opacity:.14"'), c=''.join(CTS))
+BANNER_AM = T('<section class="bn am" aria-labelledby="t-bnam"><<o>><div style="display:flex;align-items:center;gap:8px;position:relative">'
+              '<h1 id="t-bnam" style="flex:1;min-width:0;font-size:16px" class="el">Buenos días, Angel <span style="font-weight:500;font-size:13px;color:rgba(255,255,255,.92)">· mié 16 dic</span></h1>'
+              '<button class="bn-ib" style="width:36px;height:36px" aria-label="Tema" onClick="{{tTema}}"><i:luna:17></button></div><div class="cts"><<c>></div></section>',
+              o=OJO.replace('class="bn-ojo"', 'class="bn-ojo" style="right:30px;top:-16px;height:90px;width:90px"'), c=''.join(CTS_M))
+
+
+def dt(ico, icls, tema, cuerpo, filas, cls=''):
+    fl = ''.join(T('<div><span><<a>></span><b><<b>></b></div>', a=a, b=b) for a, b in filas)
+    return T('<section class="dt <<c>>"><div class="tkh"><span class="ico <<ic>>"><i:<<i>>:14></span><<t>><a class="lnk">Ver<i:der:13></a></div><<x>><div class="tkl" style="margin-top:0"><<f>></div></section>',
+             c=cls, ic=icls, i=ico, t=tema, x=cuerpo, f=fl)
+
+
+def esp(vals, var, txt):
+    return '<div style="display:flex;align-items:center;gap:8px"><span class="tks" style="flex:1">%s</span>%s</div>' % (txt, spark(vals, var, w=120, h=30))
+
+
+DET_A = grid4(
+    dt('cob', 'ok', 'Cobro', esp(COBR12[:-1] + [256.0], '--c2', 'Cobrado · 12 meses') + '<span class="bar" style="height:5px"><i style="width:62%;background:var(--c1)"></i></span>',
+       [('Hoy', 'Q 14,380 · 61 pagos'), ('Faltan del mes', 'Q 113,390')]),
+    dt('reloj', 'wa', 'Cartera', esp(CART12, '--c4', 'Vencido · 12 meses ' + ped_d('')), [('Promesas activas', '38 · Q 9,840'), ('Más de 60 días', 'Q 24,270')], cls='aw'),
+    dt('wifi', 'cy', 'Clientes y servicios', esp(ACT12, '--c2', 'Activos · 12 meses') + partes(EST, 6), [('Clientes al día', '1,203 de 1,277'), ('Altas y bajas del mes', '21 · 8')]),
+    dt('router', 'er', 'Red', '<div class="tks"><b style="color:inherit">MK Norte</b> no responde desde las 09:14 · 96 servicios</div>',
+       [('Conectados ahora', '1,262 ' + ped_d('')), ('RADIUS y cortes', chip('ok', 'check', 'Bien'))], cls='at'))
+VAR_A = BANNER_A + DET_A + fila2(para_hoy(PEND_A), ultimos_pagos()) + GRAFICAS
+
+
+def nota_v(txt):
+    return '<div style="display:{{nn}}">' + T('<div class="nota" style="right:28px;left:auto;bottom:28px;top:auto;width:330px"><<t>></div>', t=txt) + '</div>'
+
+
+tablero('Dashboard1216VarA.dc.html', 'Dashboard · variante A (recomendada): los 4 contadores dentro de la franja en degradado (120 px), con tendencia y alerta solo si hay que atender; el detalle de cada tema en tarjetas bajas sin repetir el número',
+        shell2('home', ['Inicio'], '<div style="display:flex;flex-direction:column;gap:12px;flex:1;min-height:0">' + VAR_A + '</div>',
+               nota_v('<b>Variante A</b> · Cada contador abre su detalle. Debajo, una tarjeta baja por tema con lo que el contador no dice: la línea de 12 meses, los estados del servicio y qué router falla.')),
+        tlogic({}, None, SIN_NOTAS), css=CSS_D + CSS_V, h=1040)
+
+UNO = '<div class="uno">' + (K_COBRO + K_CART + K_SERV + K_RED) + '</div>'
+VAR_B = titulo() + UNO + fila2(para_hoy(PEND_A), ultimos_pagos()) + GRAFICAS
+tablero('Dashboard1216VarB.dc.html', 'Dashboard · variante B: franja en degradado de 80 px solo con el saludo y, debajo, los 4 contadores en una sola tarjeta con divisores (un bloque, no cuatro cajas)',
+        shell2('home', ['Inicio'], '<div style="display:flex;flex-direction:column;gap:12px;flex:1;min-height:0">' + VAR_B + '</div>',
+               nota_v('<b>Variante B</b> · Un solo bloque con 4 columnas separadas por una línea: cada tema con su número, tendencia, línea de 12 meses y dos filas de detalle.')),
+        tlogic({}, None, SIN_NOTAS), css=CSS_D + CSS_V, h=1040)
+
+MOV_A = para_hoy(PEND_A, max_=3).replace('padding:12px 16px', 'padding:10px 12px') + M_GRAF + ultimos_pagos(3)
+tablero('Dashboard1216VarAMovil.dc.html', 'Dashboard · variante A en el teléfono: saludo de una línea y los 4 contadores en 2×2 dentro de la franja; luego «Para hoy», la gráfica y los últimos pagos',
+        mfr(BANNER_AM, MOV_A, '', 'home'), tlogic({}), css=CSS_D + CSS_V, movil=True)
+
+M_UNO = '<div class="uno m">' + ''.join(x.replace('<section class="tk', '<section style="padding:10px 12px;gap:4px" class="tk', 1) for x in [
+    M_COBRO, M_CART, M_SERV.replace('Clientes y servicios', 'Servicios'), M_RED.replace('MK Norte no responde desde las 09:14', 'MK Norte no responde')]) + '</div>'
+M_UNO = M_UNO.replace('font-size:23px', 'font-size:19px')
+MOV_B = M_UNO + para_hoy(PEND_A, max_=3).replace('padding:12px 16px', 'padding:10px 12px') + M_GRAF + ultimos_pagos(3)
+tablero('Dashboard1216VarBMovil.dc.html', 'Dashboard · variante B en el teléfono: franja de una línea y los 4 contadores en una sola tarjeta 2×2 con divisores; luego «Para hoy», la gráfica y los últimos pagos',
+        mfr(mt_d, MOV_B, '', 'home'), tlogic({}), css=CSS_D + CSS_V, movil=True)
+
+
+# =====================================================================================
 # canvas.json: página «Dashboard: propuesta (16 dic)»
 # =====================================================================================
 def registrar_canvas_d():
@@ -393,9 +525,11 @@ def registrar_canvas_d():
         y += alto + 100
         if fn not in d['order']:
             d['order'].append(fn)
+    ym = 0
     for fn, titulo_, m in BOARDS:
         if m:
-            d['boards'][fn] = {'expand': 'fill', 'h': 844, 'is_interactive': True, 'page': pid, 'title': titulo_, 'w': 390, 'x': 1360, 'y': 0}
+            d['boards'][fn] = {'expand': 'fill', 'h': 844, 'is_interactive': True, 'page': pid, 'title': titulo_, 'w': 390, 'x': 1360, 'y': ym}
+            ym += 944
             if fn not in d['order']:
                 d['order'].append(fn)
     with open(ruta, 'w') as f:

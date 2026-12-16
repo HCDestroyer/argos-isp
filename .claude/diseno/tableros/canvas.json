@@ -2158,6 +2158,46 @@
       "w": 390,
       "x": 1360,
       "y": 0
+    },
+    "Dashboard1216VarA.dc.html": {
+      "expand": "fill",
+      "h": 1040,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · variante A (recomendada): los 4 contadores dentro de la franja en degradado (120 px), con tendencia y alerta solo si hay que atender; el detalle de cada tema en tarjetas bajas sin repetir el número",
+      "w": 1280,
+      "x": 0,
+      "y": 3340
+    },
+    "Dashboard1216VarB.dc.html": {
+      "expand": "fill",
+      "h": 1040,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · variante B: franja en degradado de 80 px solo con el saludo y, debajo, los 4 contadores en una sola tarjeta con divisores (un bloque, no cuatro cajas)",
+      "w": 1280,
+      "x": 0,
+      "y": 4480
+    },
+    "Dashboard1216VarAMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · variante A en el teléfono: saludo de una línea y los 4 contadores en 2×2 dentro de la franja; luego «Para hoy», la gráfica y los últimos pagos",
+      "w": 390,
+      "x": 1360,
+      "y": 944
+    },
+    "Dashboard1216VarBMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · variante B en el teléfono: franja de una línea y los 4 contadores en una sola tarjeta 2×2 con divisores; luego «Para hoy», la gráfica y los últimos pagos",
+      "w": 390,
+      "x": 1360,
+      "y": 1888
     }
   },
   "createdOnFiles": {
@@ -2532,7 +2572,11 @@
     "Dashboard1216.dc.html",
     "Dashboard1216Roles.dc.html",
     "Dashboard1216Cambios.dc.html",
-    "Dashboard1216Movil.dc.html"
+    "Dashboard1216Movil.dc.html",
+    "Dashboard1216VarA.dc.html",
+    "Dashboard1216VarB.dc.html",
+    "Dashboard1216VarAMovil.dc.html",
+    "Dashboard1216VarBMovil.dc.html"
   ],
   "pages": [
     {

@@ -166,3 +166,4 @@ Preguntas abiertas, con su recomendación:
 6. ¿Gráficas de 12 meses en la tercera fila? Recomiendo sí.
 7. ¿Contabilidad y lectura ven los indicadores según su permiso? Recomiendo sí.
 8. ¿«Últimos pagos» en lugar de «Lo último» (bitácora)? Recomiendo dejar «Últimos pagos».
+9. Contadores integrados (PM: «además los contadores se pueden mejorar, integrarlos», también los de «Servicios por estado»): **A**, los 4 contadores dentro de la franja en degradado (120 px; en el teléfono, 2×2), con limitados, cortados y retirados como cápsulas que abren su lista, y el detalle en tarjetas bajas sin repetir el número; o **B**, franja de 80 px y los 4 contadores en una sola tarjeta con divisores. Recomiendo A. Tableros `Dashboard1216VarA`, `Dashboard1216VarB` (+`Movil`); imágenes `varA-*` y `varB-*`.
