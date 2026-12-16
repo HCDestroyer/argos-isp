@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { elegirClienteCobro, entrar, ir } from './ayudas'
+import { elegirClienteCobro, entrar, ir, cobrarYConfirmar } from './ayudas'
 
 /**
  * Decisión B (A3): un pago que deja Q 0.33 sin cubrir se cierra como gasto desde su ficha. El
@@ -16,7 +16,7 @@ test('cerrar la diferencia de un pago como gasto y verla en el estado de cuenta'
     await page.getByRole('tab', { name: 'Abono' }).click()
     await page.getByLabel('Monto del abono').fill('299.67')
     await expect(cobrar).toHaveText('Cobrar Q 299.67')
-    await cobrar.click()
+    await cobrarYConfirmar(page, 'Exacto')
     await expect(page.locator('[data-prueba="cobro-listo"]')).toContainText('¡Cobro listo!')
     await page.locator('[data-prueba="siguiente-cliente"]').click()
 

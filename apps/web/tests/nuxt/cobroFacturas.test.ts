@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Schema } from '@argosisp/contracts'
 import { reiniciarFixtures, sesionFixture } from '~~/fixtures'
 import PaginaCobro from '~/pages/cobro/index.vue'
-import { cobrarYConfirmar, sinGlobos } from '../ayudas/cobro'
+import { sinGlobos } from '../ayudas/cobro'
 import { esperar } from '../ayudas/esperar'
 
 type Factura = Schema<'Factura'>

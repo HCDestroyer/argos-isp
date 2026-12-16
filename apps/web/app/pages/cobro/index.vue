@@ -164,7 +164,7 @@ function cajasDeEmpresa(empresaId: number): Caja[] {
 }
 
 async function alAbrirCaja(turno: TurnoCaja) {
-    toast.add({ title: 'Caja abierta', description: `Fondo inicial ${formatearQuetzales(turno.fondo_inicial)}. Ya puedes registrar el cobro.`, icon: 'i-lucide-lock-open', color: 'success' })
+    toast.add(avisoCombinado({ gravedad: 'exito', titulo: 'Caja abierta', descripcion: `Fondo inicial ${formatearQuetzales(turno.fondo_inicial)}. Ya puedes registrar el cobro.`, icono: 'i-lucide-lock-open' }))
     await cargarCajas()
     if (cajasActivas.value.some(c => c.id === turno.caja_id)) {
         estado.caja_id = turno.caja_id
@@ -536,8 +536,14 @@ const accionesErrorCobro = computed<ButtonProps[]>(() => {
         return []
     }
     switch (error.accion) {
-        case 'reintentar':
-            return [{ label: 'Reintentar', icon: 'i-lucide-rotate-cw', color: 'error', variant: 'solid', loading: enviando.value, disabled: enviando.value, onClick: reintentarDesdeAlerta }]
+        case 'reintentar': {
+            const reintentar: ButtonProps = { label: 'Reintentar', icon: 'i-lucide-rotate-cw', color: 'error', variant: 'solid', loading: enviando.value, disabled: enviando.value, onClick: reintentarDesdeAlerta }
+            // Sin respuesta o «sigue en curso»: el cobro pudo quedar; también se puede ir a buscarlo.
+            const verPagos: ButtonProps[] = ['idempotencia_en_curso', 'sin_respuesta'].includes(error.codigo) && puede('pagos.ver') && cliente.value
+                ? [{ label: 'Ver los pagos del cliente', icon: 'i-lucide-receipt', color: 'error', variant: 'outline', to: `/pagos?cliente=${cliente.value.id}` }]
+                : []
+            return [reintentar, ...verPagos]
+        }
         case 'recargar':
             return [{ label: 'Recargar las facturas', icon: 'i-lucide-refresh-cw', color: 'error', variant: 'solid', onClick: recargarFacturas }]
         case 'abrir_caja': {
@@ -971,29 +977,34 @@ const resumenConfirmacion = computed(() => {
         .filter(f => marcadas.value.includes(f.id))
         .map((f) => {
             const periodo = etiquetaPeriodo(f.periodo)
-            return `${periodo.charAt(0).toUpperCase()}${periodo.slice(1)} · ${numeroFactura(f)} · ${formatearQuetzales(saldoFactura(f))}`
+            return `${periodo.charAt(0).toUpperCase()}${periodo.slice(1)} · ${numeroFactura(f)}`
         })
+    // Método en un renglón, como el tablero: «Depósito · Banrural Recaudación · boleta 88213490».
+    const base = datos.metodo === 'debito' ? (notaDelCobro(datos).split(' · ')[0] ?? ETIQUETAS_METODO.debito) : datos.metodo === 'caja' ? 'Efectivo' : ETIQUETAS_METODO[datos.metodo]
+    const cuentaTexto = cuentaElegida.value && pideDato(datos.metodo, 'cuenta_bancaria_id') ? `${cuentaElegida.value.banco_nombre} ${cuentaElegida.value.alias}` : null
+    const referenciaTexto = datos.referencia ? `${REFERENCIA_CORTA[datos.metodo] ?? 'referencia'} ${datos.referencia}` : null
+    const metodo = [base, cuentaTexto, referenciaTexto].filter(Boolean).join(' · ')
     const otros: ResumenConfirmacion[] = []
-    if (datos.metodo === 'caja') {
-        otros.push({ etiqueta: 'Caja', valor: etiquetaCaja.value })
-    }
-    else if (cuentaElegida.value && pideDato(datos.metodo, 'cuenta_bancaria_id')) {
-        otros.push({ etiqueta: 'Cuenta', valor: `${cuentaElegida.value.banco_nombre} · ${cuentaElegida.value.alias}` })
-    }
-    if (datos.referencia) {
-        otros.push({ etiqueta: etiquetaReferencia(datos.metodo), valor: datos.referencia })
-    }
     const efectivo = datos.metodo === 'caja' && revisionRecibido.value?.ok ? revisionRecibido.value : null
     return {
-        cliente: cliente.value.nombre,
+        cliente: [cliente.value.nombre, cliente.value.codigo].filter(Boolean).join(' · '),
         facturas,
         total: formatearQuetzales(new Decimal(datos.monto)),
-        metodo: datos.metodo === 'debito' ? (notaDelCobro(datos).split(' · ')[0] ?? ETIQUETAS_METODO.debito) : ETIQUETAS_METODO[datos.metodo],
+        metodo,
         recibido: efectivo ? formatearQuetzales(efectivo.recibido) : null,
         vuelto: efectivo ? formatearQuetzales(efectivo.vuelto) : null,
         otros,
     }
 })
+
+/** Nombre corto de la referencia en el resumen («boleta 88213490»). */
+const REFERENCIA_CORTA: Partial<Record<SalidaCobro['metodo'], string>> = {
+    deposito: 'boleta',
+    transferencia: 'referencia',
+    ach: 'referencia',
+    remesa: 'código',
+    debito: 'autorización',
+}
 
 /** «Confirmar cobro»: registra una sola vez (botón en espera y misma clave). */
 async function confirmarCobro() {
@@ -1092,12 +1103,12 @@ async function registrar(cuerpo: DatosPago, datos: SalidaCobro) {
     // se ve ya. Sin él, se sondean los del pagador.
     seguimiento.iniciar(cliente.value.id, serviciosPantalla.value, resultado.data.servicios)
     const reactivadosAhora = seguimiento.reactivados.value.length
-    toast.add({
-        title: 'Pago registrado',
-        description: `${formatearQuetzales(totalCobrado.value)}${cobroRepartido.value ? ` en ${pagosDelCobro.value.length} empresas` : ''} · ${cliente.value.nombre}${reactivadosAhora ? ` · ${reactivadosAhora === 1 ? 'servicio reactivado' : `${reactivadosAhora} servicios reactivados`}` : ''}`,
-        icon: 'i-lucide-badge-check',
-        color: 'success',
-    })
+    toast.add(avisoCombinado({
+        gravedad: 'exito',
+        titulo: 'Pago registrado',
+        descripcion: `${formatearQuetzales(totalCobrado.value)}${cobroRepartido.value ? ` en ${pagosDelCobro.value.length} empresas` : ''} · ${cliente.value.nombre}${reactivadosAhora ? ` · ${reactivadosAhora === 1 ? 'servicio reactivado' : `${reactivadosAhora} servicios reactivados`}` : ''}`,
+        icono: 'i-lucide-badge-check',
+    }))
     cambioEntregado.value = cambio.value && cambio.value.gt(0) ? cambio.value : null
     void cargarCuenta()
     void recargarGrupos()
@@ -1108,12 +1119,14 @@ async function registrar(cuerpo: DatosPago, datos: SalidaCobro) {
 
 /** Aviso informativo cuando el recibo no se pudo imprimir: el pago ya está registrado. */
 function avisarImpresionFallida(detalle?: string) {
-    toast.add({
-        title: 'No se pudo imprimir el recibo',
-        description: `${detalle ? `${detalle.replace(/\.$/, '')}. ` : ''}El pago sí quedó registrado: usa «Reimprimir».`,
-        icon: 'i-lucide-printer',
-        color: 'warning',
-    })
+    // «Salió a medias» (vidrio con borde ámbar, 8 s): el pago sí quedó; se ofrece imprimir otra vez.
+    toast.add(avisoCombinado({
+        gravedad: 'advertencia',
+        titulo: 'Se cobró, pero no se imprimió el recibo',
+        descripcion: `${detalle ? `${detalle.replace(/\.$/, '')}. ` : ''}El cobro sí quedó registrado.`,
+        icono: 'i-lucide-printer',
+        accion: { etiqueta: 'Imprimir otra vez', icono: 'i-lucide-printer', alElegir: () => void imprimirRecibo() },
+    }))
 }
 
 function nuevoCobro() {
@@ -1278,6 +1291,15 @@ const textoIndicadorCaja = computed(() => {
     const turno = caja ? (caja.turno_abierto_id ? 'turno abierto' : 'turno cerrado') : null
     return [etiquetaCaja.value, cajero, turno].filter(Boolean).join(' · ')
 })
+/** Segundo renglón del indicador: quién tiene el turno y si está abierta («Ana López · abierta»). */
+const detalleIndicadorCaja = computed(() => {
+    const caja = cajaDestino.value
+    if (!caja) {
+        return ''
+    }
+    const cajero = caja.turno_abierto_por_nombre ?? caja.cajero_nombre ?? null
+    return [cajero, caja.turno_abierto_id ? 'abierta' : 'cerrada'].filter(Boolean).join(' · ')
+})
 const itemsCajaMenu = computed<DropdownMenuItem[][]>(() => [
     [{ label: 'Caja principal (automática)', valor: CAJA_PRINCIPAL }, ...cajasActivas.value.map(c => ({ label: c.turno_abierto_id === null ? `${c.nombre} · cerrada` : c.nombre, valor: String(c.id) }))].map(item => ({
         label: item.label,
@@ -1333,9 +1355,9 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                     Cobrar
                 </h1>
 
-                <div class="surface-card flex flex-wrap items-center gap-2 rounded-2xl p-2.5 sm:flex-nowrap sm:p-3">
+                <div class="surface-card flex flex-wrap items-center gap-2 rounded-2xl p-2.5 sm:p-3 xl:flex-nowrap">
                     <div
-                        class="min-w-0 flex-1 max-sm:basis-full"
+                        class="min-w-36 flex-1 max-sm:basis-full"
                         data-prueba="buscar-cliente-cobro"
                     >
                         <ClienteSelector
@@ -1354,12 +1376,13 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                         class="hidden lg:inline-flex"
                     />
                     <!--
-                        Indicador de la caja (tablero NuevoCobro: «● Caja 1», con «Caja 1 · Ana» en el globo):
-                        el nombre se recorta con «…» y el globo dice caja, cajero y turno completos.
+                        Indicador de la caja (tablero CertCajaCobrar, 16 dic): punto, la caja en negrita y
+                        «cajero · abierta» debajo; los dos renglones se recortan con «…» y el globo dice
+                        caja, cajero y turno completos. Tocarlo abre el menú para elegir otra caja.
                     -->
                     <div
                         v-if="puede('cajas.ver')"
-                        class="flex min-w-0 max-w-full items-center sm:max-w-56 sm:shrink"
+                        class="order-last flex min-w-0 max-w-full shrink items-center max-xl:basis-full xl:order-none xl:max-w-56"
                         data-prueba="indicador-caja"
                     >
                         <UTooltip
@@ -1374,22 +1397,27 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                 <UButton
                                     :color="cajaAbierta ? 'success' : 'warning'"
                                     variant="soft"
-                                    size="sm"
-                                    class="max-w-full min-w-0 rounded-full"
+                                    class="w-full max-w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-1.5 text-start"
                                     :aria-label="`Caja del cobro: ${textoIndicadorCaja}`"
+                                    :title="textoIndicadorCaja"
                                     data-prueba="caja-cobro"
                                 >
-                                    <template #leading>
-                                        <span
-                                            class="size-2 shrink-0 rounded-full"
-                                            :class="cajaAbierta ? 'bg-success' : 'bg-warning'"
-                                            aria-hidden="true"
-                                        />
-                                    </template>
                                     <span
-                                        class="min-w-0 truncate"
-                                        data-prueba="caja-cobro-nombre"
-                                    >{{ etiquetaCaja }}</span>
+                                        class="size-2 shrink-0 rounded-full"
+                                        :class="cajaAbierta ? 'bg-success' : 'bg-warning'"
+                                        aria-hidden="true"
+                                    />
+                                    <span class="flex min-w-0 flex-1 flex-col leading-tight">
+                                        <span
+                                            class="truncate text-sm font-semibold"
+                                            data-prueba="caja-cobro-nombre"
+                                        >{{ etiquetaCaja }}</span>
+                                        <span
+                                            v-if="detalleIndicadorCaja"
+                                            class="truncate text-xs font-normal opacity-80"
+                                            data-prueba="caja-cobro-detalle"
+                                        >{{ detalleIndicadorCaja }}</span>
+                                    </span>
                                 </UButton>
                             </UDropdownMenu>
                         </UTooltip>
@@ -1791,7 +1819,32 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                     />
                     <div class="flex min-w-0 flex-col">
                         <span class="truncate text-base font-bold text-highlighted">Cobrar a {{ cliente?.nombre ?? '…' }}</span>
-                        <span class="text-xs text-muted">{{ marcadas.length }} {{ marcadas.length === 1 ? 'factura' : 'facturas' }} · {{ etiquetaCaja }}</span>
+                        <span class="truncate text-xs text-muted">{{ estado.metodo === 'caja' ? 'Efectivo' : ETIQUETAS_METODO[estado.metodo] }} · {{ marcadas.length }} {{ marcadas.length === 1 ? 'factura' : 'facturas' }}</span>
+                    </div>
+                </div>
+                <!-- Teléfono (tablero CertCajaCobrarMovil): la caja a lo ancho, en dos renglones recortados. -->
+                <div
+                    v-if="puede('cajas.ver')"
+                    class="border-b border-(--ax-borde) px-4 py-2 lg:hidden"
+                >
+                    <div
+                        class="flex min-w-0 items-center gap-2 rounded-xl px-3 py-1.5"
+                        :class="cajaAbierta ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'"
+                        :title="textoIndicadorCaja"
+                        data-prueba="indicador-caja-movil"
+                    >
+                        <span
+                            class="size-2 shrink-0 rounded-full"
+                            :class="cajaAbierta ? 'bg-success' : 'bg-warning'"
+                            aria-hidden="true"
+                        />
+                        <span class="flex min-w-0 flex-1 flex-col leading-tight">
+                            <span class="truncate text-sm font-semibold">{{ etiquetaCaja }}</span>
+                            <span
+                                v-if="detalleIndicadorCaja"
+                                class="truncate text-xs opacity-80"
+                            >{{ detalleIndicadorCaja }}</span>
+                        </span>
                     </div>
                 </div>
 
@@ -2089,7 +2142,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                     aria-label="Recibido del cliente"
                                     :variant="modo === 'completo' || foco === 'recibido' ? 'outline' : 'soft'"
                                     class="w-full"
-                                    :ui="{ base: modo === 'completo' || foco === 'recibido' ? 'h-16 rounded-2xl border-2 border-primary ps-24 text-end text-cifra font-bold tabular-nums ring-4 ring-primary/10' : 'h-11 rounded-xl border border-dashed border-(--ax-borde) ps-24 text-end text-base font-semibold tabular-nums', leading: 'ps-4' }"
+                                    :ui="{ base: modo === 'completo' || foco === 'recibido' ? (errorRecibido ? 'h-16 rounded-2xl border-2 border-error ps-24 text-end text-cifra font-bold tabular-nums ring-4 ring-error/10' : 'h-16 rounded-2xl border-2 border-primary ps-24 text-end text-cifra font-bold tabular-nums ring-4 ring-primary/10') : (errorRecibido ? 'h-11 rounded-xl border border-error ps-24 text-end text-base font-semibold tabular-nums' : 'h-11 rounded-xl border border-dashed border-(--ax-borde) ps-24 text-end text-base font-semibold tabular-nums'), leading: 'ps-4' }"
                                     :color="errorRecibido ? 'error' : 'primary'"
                                     :aria-invalid="errorRecibido ? 'true' : undefined"
                                     aria-describedby="recibido-ayuda"
@@ -2371,7 +2424,6 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                         -->
                         <UAlert
                             v-if="errorCobro"
-                            ref="alertaCobro"
                             color="error"
                             variant="subtle"
                             :icon="errorCobro.icono"

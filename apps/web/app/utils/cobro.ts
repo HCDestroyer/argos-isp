@@ -407,6 +407,13 @@ export function explicarErrorCobro(problema: { status: number, type: string, tit
                 accion: 'abrir_caja',
                 mismaClave: false,
             }
+        case 'bloqueo_duro':
+            return {
+                titulo: 'La contabilidad de esta fecha está cerrada',
+                detalle: `${frase(problema.detail)}No se cobró nada. Pide a contabilidad que revise el bloqueo del libro.`,
+                accion: 'corregir',
+                mismaClave: false,
+            }
         case 'pago_mixto_fiscal':
             return {
                 titulo: 'No se cobró nada: una factura quedaría a medias',

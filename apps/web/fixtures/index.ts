@@ -392,6 +392,31 @@ function fallasGuardadas(): Record<string, number> {
     }
 }
 
+/**
+ * Clave de `localStorage` con un problema RFC 9457 completo por ruta, para Playwright:
+ * `{"POST /api/v1/pagos": {"type": "urn:argosisp:problema:caja_no_abierta", "status": 409, …}}`.
+ * Sirve para ver cómo explica la pantalla cada código (el 409 del cobro, por ejemplo).
+ */
+export const CLAVE_PROBLEMAS = 'argos_fixtures_problemas'
+
+function problemasGuardados(): Record<string, Problem> {
+    try {
+        const texto = globalThis.localStorage?.getItem(CLAVE_PROBLEMAS)
+        const valor: unknown = texto ? JSON.parse(texto) : null
+        if (typeof valor !== 'object' || valor === null) {
+            return {}
+        }
+        return Object.fromEntries(Object.entries(valor).filter((par): par is [string, Problem] => {
+            const problema: unknown = par[1]
+            return typeof problema === 'object' && problema !== null
+                && typeof (problema as Problem).status === 'number' && typeof (problema as Problem).title === 'string'
+        }))
+    }
+    catch {
+        return {}
+    }
+}
+
 function respuestaFalla(ruta: string, status: number): RespuestaFixture {
     // Como la API: el 501 ya no nombra la ruta; la falla simulada sí (solo se ve en pruebas).
     const cuerpo: Problem = status === 501
@@ -408,16 +433,49 @@ function conFallasSimuladas(rutas: RutasFixture): RutasFixture {
             if (status) {
                 return respuestaFalla(clave, status)
             }
-            const vencida = clave === 'POST /api/v1/auth/sesion' || clave.startsWith('POST /api/v1/auth/sso/') ? null : revisarVencimiento(solicitud)
-            if (vencida) {
-                return vencida
+            const problema = problemasGuardados()[clave]
+            if (problema) {
+                return { status: problema.status, cuerpo: problema }
             }
-            if (csrfInvalido(solicitud, clave)) {
-                return { status: 403, cuerpo: PROBLEMA_CSRF }
+            const demora = demoraGuardada(clave)
+            if (demora) {
+                return new Promise<RespuestaFixture>((resolve) => {
+                    setTimeout(() => resolve(seguirFixture(clave, manejador, solicitud)), demora)
+                })
             }
-            return empresaNoPermitida(solicitud) ?? manejador(solicitud)
+            return seguirFixture(clave, manejador, solicitud)
         },
     ]))
+}
+
+/** El resto de `conFallasSimuladas`: sesión vencida, CSRF y empresa antes del manejador. */
+function seguirFixture(clave: string, manejador: ManejadorFixture, solicitud: SolicitudFixture): RespuestaFixture | Promise<RespuestaFixture> {
+    const vencida = clave === 'POST /api/v1/auth/sesion' || clave.startsWith('POST /api/v1/auth/sso/') ? null : revisarVencimiento(solicitud)
+    if (vencida) {
+        return vencida
+    }
+    if (csrfInvalido(solicitud, clave)) {
+        return { status: 403, cuerpo: PROBLEMA_CSRF }
+    }
+    return empresaNoPermitida(solicitud) ?? manejador(solicitud)
+}
+
+/**
+ * Clave de `localStorage` con una demora extra por ruta, para Playwright: `{"POST /api/v1/pagos": 1500}`
+ * (un cobro lento: el doble clic y Enter no deben registrarlo dos veces).
+ */
+export const CLAVE_DEMORAS = 'argos_fixtures_demoras'
+
+function demoraGuardada(clave: string): number {
+    try {
+        const texto = globalThis.localStorage?.getItem(CLAVE_DEMORAS)
+        const valor: unknown = texto ? JSON.parse(texto) : null
+        const demora: unknown = typeof valor === 'object' && valor !== null ? (valor as Record<string, unknown>)[clave] : null
+        return typeof demora === 'number' && demora > 0 ? demora : 0
+    }
+    catch {
+        return 0
+    }
 }
 
 export const rutasFixture: RutasFixture = conFallasSimuladas({
