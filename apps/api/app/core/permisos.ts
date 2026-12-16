@@ -10,6 +10,9 @@ export const PERMISOS = {
     'clientes.crear': 'Crear clientes',
     'clientes.editar': 'Editar datos de clientes',
     'clientes.estado_cuenta': 'Ver el estado de cuenta de un cliente',
+    'clientes.exportar':
+        'Exportar la lista de clientes con sus criterios (XLSX o CSV, columnas a elegir; nunca contraseñas PPPoE); queda en la bitácora',
+    'busquedas.compartir': 'Compartir con el equipo una búsqueda guardada (o dejar de compartirla)',
     'clientes.asignar_perfil_fiscal':
         'Asignar el tipo de impuesto del cliente (Normal, Agente retenedor de IVA, Exento) y «me retiene ISR»',
     'clientes.vincular_telegram': 'Vincular el chat de Telegram de un cliente',
@@ -882,6 +885,8 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'lealtad.canjear',
             'sorteos.ver',
             'inventario.ver',
+            // búsqueda avanzada (16 dic): guardar búsquedas para el equipo
+            'busquedas.compartir',
         ],
     },
     tecnico: {
@@ -992,6 +997,9 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
         permisos: [
             'clientes.ver',
             'clientes.estado_cuenta',
+            // búsqueda avanzada (16 dic, recomendación 3): exportar solo admin y contabilidad
+            'clientes.exportar',
+            'busquedas.compartir',
             // B4: perfil fiscal del cliente (tipo de impuesto y retención de ISR)
             'clientes.asignar_perfil_fiscal',
             'zonas.ver',
