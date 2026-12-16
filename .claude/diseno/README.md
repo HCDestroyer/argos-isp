@@ -144,3 +144,13 @@ Propuesta del 14 dic 2026 (rama `lider/diseno-conta-b5b10`). Dónde vive cada pa
 - **Subcuentas (B7):** Libro contable › Plan de cuentas, con las del plan (candado) y las de la empresa. «Nueva subcuenta» en ventana (3 campos, código automático); desactivar con resumen y motivo opcional, solo con saldo cero; reactivar sin confirmar, con «Deshacer».
 - **Anticipos a proveedores (B8):** pestaña «Anticipos» en Finanzas › Compras › Pagos a proveedores. «Pagar por adelantado» y «Aplicar a compras» en panel lateral; anular el anticipo y deshacer una aplicación, con motivo.
 - **Constancias por recibir (B10):** pestaña «Por recibir» en Finanzas › Compras › Constancias de retención, con «Marcar recibida» (número y fecha). En Cobrar, con un cliente que retiene: «La trae ahora» o «La entrega después».
+
+## Búsqueda avanzada (propuesta 16 dic, pendiente de aprobar)
+
+Pedido del PM (16 dic): búsqueda por dirección y número de factura, y búsqueda avanzada de clientes «entre otros». Rama `lider/diseno-busqueda`, generador `generadores/busqueda_1216.py` (`python3 busqueda_1216.py`), página «Búsqueda avanzada 16 dic (por aprobar)» de `canvas.json`, imágenes en `capturas/busqueda-1216/`. Detalle, permisos, API que falta (◆) y las 8 preguntas: «Búsqueda avanzada (propuesta 16 dic, pendiente de aprobar)» en `decisiones-pm.md`.
+
+- **Caja de Clientes:** además de nombre, NIT, teléfono, correo, PPPoE e IP, encuentra por dirección (cliente y servicios, sin tildes) y por número de factura o recibo (interno, DTE en cualquier forma, UUID, recibo, Mikrowisp); cada fila dice por qué coincidió y la factura exacta sale arriba con «Abrir factura» (`Busqueda1216Simple`).
+- **Búsqueda avanzada:** panel lateral con criterios combinables (Y) por secciones y «Ver N clientes» (`Busqueda1216Avanzada`); resultado con chips, contador, Limpiar, Guardar, Compartir y Exportar, y sus estados (`Busqueda1216Resultados`).
+- **Ctrl K** salta a fichas de clientes, servicios, facturas, pagos y secciones, con «Ver todos en la lista» (`Busqueda1216CtrlK`). Ctrl K = una ficha; avanzada = una lista.
+- **Mismo componente** en Facturas (`Busqueda1216Facturas`), Pagos y Servicios (`Busqueda1216Alcance`); teléfono con «Filtros (n)» a pantalla completa (`Busqueda1216Movil`, `Busqueda1216FacturasMovil`). Antes: `Busqueda1216Antes`.
+

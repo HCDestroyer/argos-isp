@@ -941,3 +941,70 @@ Regla final:
 
 De rutina (vidrio): guardado, cobro registrado, aviso enviado, lista actualizada, copiado, exportación lista, y todo «salió a medias» que no pide hacer nada ya (impresión fallida, aviso a Iris que se reintenta solo).
 
+
+## Búsqueda avanzada (propuesta 16 dic, pendiente de aprobar)
+
+Pedido del PM, 16 dic 2026: «agrega búsqueda por dirección y número de factura; además me refería a la búsqueda avanzada de clientes entre otros [en] Argos». Rama `lider/diseno-busqueda`, generador `generadores/busqueda_1216.py`, tableros en la página «Búsqueda avanzada 16 dic (por aprobar)» de `canvas.json`, imágenes en `capturas/busqueda-1216/`. **Nada de esto es regla hasta que el PM lo apruebe.** Suma lo ya aprobado sin cambiarlo: patrón de listas `Aud1216Listas` (búsqueda, filtros y cabecera fijos; scroll solo en las filas; «Ver 25/50/100»), mensajes por gravedad y avisos «Combinado».
+
+**Hoy (verificado en `origin/main`):** `GET /clientes` con `q` busca por nombre, código, código externo, nombre fiscal, correo, NIT/CUI exacto, usuario PPPoE, teléfono (si parece teléfono) e IP exacta, más los filtros zona, estado del servicio, router, plan, deuda vencida sí/no, promesa sí/no, NIT por corregir, posibles duplicados y empresas. `q` **no** busca por dirección ni por factura, y la fila no dice por qué coincidió (`coincide_en[]` solo sale con el filtro `telefono` de Iris). `GET /facturas` no tiene búsqueda por texto. Ctrl K (`UDashboardSearch`) solo salta a **secciones** del menú.
+
+### Qué hace
+
+- **La caja de Clientes** encuentra además por **dirección** (la del cliente y la de cada servicio; sin tildes ni mayúsculas, por partes: «5a calle zona 1» encuentra «5ta. Calle 0-41, Zona 1») y por **número de factura o recibo** (número interno, serie y número del DTE en cualquier forma —«4512», «A-4512», «FAC-A 004512»—, UUID, recibo y número de Mikrowisp). **Cada fila dice por qué coincidió** con una etiqueta («Dirección», «Servicio S-000530», «Factura», «Recibo») y la parte resaltada. Si el texto es una factura exacta, sale arriba con «Abrir factura» (Enter la abre) e «Ir al cliente». Al enfocar la caja vacía, una ayuda dice qué se puede escribir.
+- **Búsqueda avanzada** (botón junto a la caja, con el número de criterios puestos): panel lateral con la lista detrás, por secciones **Dónde** (dirección contiene en cliente, servicio o las dos; zona; router), **Servicio** (estado, tipo de servicio, plan, alta del servicio), **Cuenta** (saldo pendiente desde/hasta, antigüedad de la deuda vencida, promesa activa, paga con), **Contacto y datos** (con o sin correo, con o sin teléfono, cliente desde, datos propios) y **Empresa**. Todos los criterios se cumplen a la vez (Y); dentro de un criterio, varias opciones valen como «o». El botón dice cuántos clientes va a mostrar antes de aplicar («Ver 37 clientes»).
+- **Resultado:** los criterios quedan como **chips** fijos sobre la lista (cada uno con ×, «+2 más», «+ Criterio»), el **contador**, **Limpiar**, **Guardar** (con nombre, mía o compartida con el equipo; se guardan los criterios, no los clientes), **Compartir** (copia el enlace: la dirección del navegador lleva los criterios y «Atrás» vuelve a la misma búsqueda) y **Exportar** (XLSX o CSV, columnas a elegir, nunca contraseñas PPPoE; queda en la bitácora; más de 5,000 filas llega como aviso cuando está lista). «Guardadas» lista las mías y las del equipo.
+- **Estados:** buscando (esqueleto y barra, los chips se quedan), sin resultados (cuántos saldrían quitando cada criterio, con «Quitar»), error con «Reintentar» sin conteos ni filas inventadas, muchos resultados («unos 12,400», páginas de 50 y sugerencia de afinar).
+- **Ctrl K** pasa a encontrar **clientes, servicios, facturas, pagos y secciones** (máximo 5 por tipo, empresa activa y permisos), con el porqué de cada uno; Enter abre la ficha y «Ver todos en la lista» (Ctrl Enter) abre la lista con la búsqueda puesta. Vacío muestra lo abierto hace poco y las búsquedas guardadas. **Ctrl K = saltar a una ficha; avanzada = trabajar con una lista.**
+- **«Entre otros»:** el mismo componente en **Facturas** (caja por cualquier número; criterios estado, SAT, tipo, periodo, vencida hace, saldo, emitida, cliente, zona, router o plan; contador con el saldo total) y en **Pagos** (recibo, boleta, referencia, factura pagada; monto, estado, quién cobró, origen), y después en **Servicios** (código, dirección, PPPoE, IP, MAC, serie de ONU; sin conexión hace N días, comodato, punto de acceso). Orden: Clientes → Facturas y Pagos → Servicios.
+- **Teléfono:** búsqueda fija arriba, «Filtros (n)» abre la hoja de criterios a pantalla completa con «Ver 37 clientes» fijo abajo, chips debajo y el porqué en cada tarjeta.
+
+### Tableros
+
+| Tablero | Qué muestra | Estados |
+| --- | --- | --- |
+| `Busqueda1216Antes` | La lista de clientes de hoy armada desde el código; «5a calle zona 1» da «Ningún cliente coincide» | `a`: lista, dir |
+| `Busqueda1216Simple` | La caja con dirección y factura, el porqué en cada fila y la factura exacta arriba | `q`: ayuda, dir, fac, nada; `tema` |
+| `Busqueda1216Avanzada` | Panel lateral de criterios con chips y «Ver N clientes» | `p`: vacio, lleno, contando; `tema` |
+| `Busqueda1216Resultados` | Chips, contador, Limpiar, Guardar, Compartir, Exportar, Guardadas y estados | `s`: datos, cargando, vacio, error, muchos; `m`: no, guardadas, guardar, exportar, compartido; `tema` |
+| `Busqueda1216CtrlK` | Ctrl K con datos y «Ver todos en la lista» | `k`: recientes, fac, dir, nada; `tema` |
+| `Busqueda1216Facturas` | Muestra en Facturas: criterios propios, búsqueda por número | `s`: datos, panel, numero; `tema` |
+| `Busqueda1216Alcance` | Qué criterios tiene cada lista, qué existe (YA) y qué falta (◆), reglas comunes | `tema` |
+| `Busqueda1216Movil`, `Busqueda1216FacturasMovil` | Teléfono | `p`: lista, factura, filtros, vacio / lista, filtros; `tema` |
+
+`{"notas":"no"}` oculta las cajas de anotación.
+
+### Permisos (nombres de `apps/api/app/core/permisos.ts`)
+
+- Buscar y ver la lista: `clientes.ver`, `facturas.ver`, `pagos.ver`, `servicios.ver` (los de hoy). Ctrl K solo muestra los tipos que el usuario puede ver; un cajero sin `facturas.ver` no ve facturas en Ctrl K.
+- «Cobrar» en la fila: `pagos.registrar`. En la exportación, el NIT/CUI sale como en la lista (apagado de fábrica); los datos de identidad registrada (DPI y su verificación) solo con `clientes.ver_identidad`.
+- Nuevos ◆: `clientes.exportar`, `facturas.exportar`, `pagos.exportar` (y `servicios.exportar` en la fase de Servicios); `busquedas.compartir` para guardar una búsqueda para el equipo (guardar las propias no pide permiso).
+- Siempre la empresa activa y el alcance del usuario (zona, router, caja): nadie encuentra por número una factura o un cliente fuera de su alcance.
+
+### API que falta (marcas «◆»)
+
+| Pedido | A | Para qué |
+| --- | --- | --- |
+| `q` de `GET /clientes` busca en `direccion` y `referencia` del cliente y de sus servicios, sin tildes ni mayúsculas y por partes: extensiones `unaccent` y `pg_trgm`, función inmutable `unaccent(lower(...))` e índices GIN de trigramas en `core.clientes` y `core.servicios` (migración con `node ace make:migration`) | A1 | Búsqueda por dirección rápida con miles de clientes |
+| `q` de `GET /clientes` busca por factura y recibo (solo lectura sobre `billing`, como hoy `con_deuda_vencida`): id interno, `fel_serie` + `fel_numero` en sus formas («4512», «A-4512», «FAC-A 004512»), `fel_uuid`, `recibo_numero`, `id_externo`; **siempre filtrado por la empresa activa y el alcance**. Índices en `billing.facturas` (`empresa_id, fel_numero`), (`fel_uuid`), (`recibo_numero`), (`id_externo`) | A1 (consulta) + A3 (índices) | Búsqueda por número de factura |
+| `coincide_en[]` en cada fila cuando hay `q` (hoy solo con `telefono`): `{ campo, texto, servicio_id?, factura_id? }`, con lo sensible enmascarado; y `factura_exacta { id, numero, cliente_id }` cuando el texto es una sola factura | A1 | «Por qué coincidió» y la factura arriba |
+| Filtros nuevos en `listarClientesValidator`: `direccion` + `direccion_en` (cliente, servicio, ambas), `zona_id[]` y `estado_servicio[]` varios, `tipo_servicio[]`, `servicio_alta_desde/hasta`, `cliente_desde/hasta`, `saldo_min/max`, `deuda_dias_min/max`, `metodo_pago[]`, `con_correo`, `con_telefono`, `campo_personalizado` (clave y valor) | A1 (A3 da el saldo y la antigüedad como vista de solo lectura) | Los criterios del panel |
+| En la fila: `servicios_resumen` (cuántos por estado), `saldo` y `deuda_dias` (de la factura vencida más vieja), calculados del auxiliar, nunca de una columna `saldo` | A1 + A3 | Columna «Servicios» y «Debe Q … · hace N días» |
+| Conteo sin traer filas (`?solo_conteo=1`, o el `total` ya pedido en la auditoría) y, opcional, el conteo sin cada criterio (hasta 8) | A1 | «Ver 37 clientes» y el vacío que dice qué quitar |
+| Búsquedas guardadas: tabla `core.busquedas_guardadas` (usuario, empresa, lista, nombre, criterios, compartida, `version`) y `GET/POST /busquedas-guardadas`, `POST /busquedas-guardadas/:id/renombrar`, `POST /busquedas-guardadas/:id/compartir`, `DELETE /busquedas-guardadas/:id`; auditadas | A1 | Guardar y Guardadas |
+| `GET /clientes/exportar` (y en facturas y pagos) con el mismo validador, `formato=xlsx|csv` y `columnas[]`; más de 5,000 filas como trabajo en cola con aviso; auditoría con los criterios y el número de filas (nunca el contenido) | A1, A3 | Exportar |
+| `q` en `GET /facturas` (cualquier número, cliente, NIT) con `coincide_en[]`; filtros `vencida_dias_min/max`, `saldo_min/max`, `emitida_desde/hasta`, `zona_id`, `router_id`, `plan_id`, tipo `cargo_unico`; `totales { cantidad, saldo }` | A3 | Muestra en Facturas y Ctrl K |
+| `q` en `GET /pagos` (recibo, boleta o referencia, número de la factura pagada), `monto_min/max`, `origen`, `cobrado_por` | A3 | Pagos y Ctrl K |
+| Servicios (fase 3): `q` por dirección, MAC y serie de ONU; filtros sin conexión hace N días, comodato, punto de acceso, plan temporal | A1 | Búsqueda avanzada de Servicios |
+
+Ctrl K no necesita un endpoint nuevo: llama a las cuatro listas con `q` y `limit=5` a la vez. Lo abierto hace poco se recuerda en el navegador de cada usuario.
+
+### Preguntas para el PM (cada una con su recomendación)
+
+1. **¿Dónde se abre la búsqueda avanzada?** Recomiendo un panel a la derecha sobre la lista (se ve lo que hay detrás y el botón dice cuántos saldrán), no una página aparte.
+2. **¿Guardar búsquedas con nombre?** Recomiendo sí: cada quien guarda las suyas y las puede compartir con el equipo (por ejemplo «Para cortar mañana»). Se guardan los criterios, no la lista, así que siempre trae lo de ese día.
+3. **¿Quién puede exportar?** Recomiendo un permiso propio por lista; de fábrica solo admin y contabilidad. Cajero, soporte y técnico no exportan. Cada exportación queda en la bitácora con quién y qué criterios.
+4. **¿Qué quiere decir «paga con» (método de pago habitual)?** Recomiendo: el método que más usó en sus pagos de los últimos 12 meses (efectivo, depósito, transferencia, tarjeta, en línea o débito automático).
+5. **Etiquetas de clientes.** Hoy no existen. Recomiendo no crearlas todavía: se cubre con los «datos propios» que ya tiene el cliente y con las búsquedas guardadas. Si después hacen falta, se agregan como criterio.
+6. **¿Ctrl K busca datos y no solo secciones?** Recomiendo sí: clientes, servicios, facturas, pagos y secciones, hasta 5 de cada uno, para ir directo a una ficha desde cualquier pantalla.
+7. **¿En qué orden se hace?** Recomiendo Clientes primero (con dirección y factura en la caja), luego Facturas y Pagos, y Servicios al final.
+8. **Las 4 tarjetas de arriba en Clientes** (Al día, Con deuda, Suspendidos, Con promesa) hacen lo mismo que las pestañas. Recomiendo quitarlas y dejar las pestañas como atajos, para que la lista tenga más espacio; «Más filtros» se reemplaza por la búsqueda avanzada.
