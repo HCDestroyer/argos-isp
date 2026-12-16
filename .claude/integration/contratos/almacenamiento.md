@@ -65,6 +65,7 @@ Las credenciales viven solo en el `.env` (600) o en los secretos del despliegue.
 
 ## 7. Producción
 
+- `instalar.sh --almacenamiento minio` (o `ARGOSISP_ALMACENAMIENTO=minio`): instalación nueva con el MinIO incluido desde el primer arranque (`ARGOSISP_MINIO=1`, controlador `s3`, credenciales generadas en el `.env`); `migrate` crea el bucket.
 - `argosisp almacenamiento minio`: escribe en el `.env` `ARGOSISP_MINIO=1` y las variables del MinIO incluido (perfil `minio`, solo red interna, credenciales generadas), prepara el bucket, copia los archivos, cambia a `s3`, levanta y repite la copia.
 - `argosisp almacenamiento s3`: lo mismo con un S3 externo cuyas variables ya están en el `.env`.
 - `argosisp almacenamiento estado` y `argosisp almacenamiento migrar`.

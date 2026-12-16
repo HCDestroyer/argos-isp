@@ -286,7 +286,6 @@ services:
       retries: 1
       start_period: 1m
 
-  # Migraciones y seed idempotente (ACL y admin inicial SEED_ADMIN_*), con el dueño de la base.
   # MinIO incluido (perfil `minio`, ARGOSISP_MINIO=1 en el .env; `argosisp almacenamiento minio`):
   # almacenamiento S3 en este mismo servidor, solo en la red interna (sin puertos publicados). Sirve
   # para dejar la instalación lista para crecer: cuando la API corra en otro servidor, ese servidor
@@ -309,6 +308,7 @@ services:
       retries: 20
       start_period: 10s
 
+  # Migraciones y seed idempotente (ACL y admin inicial SEED_ADMIN_*), con el dueño de la base.
   migrate:
     image: *imagen-api
     # almacenamiento:preparar: con s3 espera al bucket (y lo crea en el MinIO incluido); con local no hace nada
