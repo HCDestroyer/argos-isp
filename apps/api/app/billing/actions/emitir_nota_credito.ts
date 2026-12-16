@@ -17,6 +17,7 @@ import {
 import { repartirProporcional, verNotaCredito, type NotaCreditoFila } from '#billing/notas_credito'
 import EvaluarEstadoServicio from '#billing/actions/evaluar_estado_servicio'
 import { IVA_POR_CERTIFICAR } from '#billing/fel_facturas'
+import { facturaNoFiscal } from '#billing/recibos'
 import { valorParametro } from '#fiscal/parametros'
 import { configuracionFel } from '#fiscal/fel/configuracion'
 import { dentroDeVentana, dteVigente, insertarDte, referenciaA } from '#fiscal/fel/dte'
@@ -93,6 +94,8 @@ async function partesImportada(t: Transaccion, factura: FacturaNota, haber: Dec)
  * interna (sin FEL; semana 5) por una parte o todo el saldo de una factura viva.
  *
  * - 404 si la factura no existe; 409 `factura_anulada` o `factura_sin_saldo` (pagada).
+ * - H72 (B11): 409 `factura_no_fiscal` si la factura salió de la SAT por cobrarse solo en cajas sin
+ *   factura (su ingreso ya está en 4.3.01). Un cargo no facturable sí la admite: su línea ya va a 4.3.01.
  * - `monto` > 0, a centavos y nunca mayor al saldo de la factura (422 `monto`).
  * - Asiento `nota_credito`: Debe lo que a la factura le queda acreditado (Ingresos, IVA, Otros
  *   ingresos, Recargos…, menos las notas anteriores) en proporción `monto / restante`; la nota
@@ -202,6 +205,17 @@ export default class EmitirNotaCredito extends DomainAction<EntradaNotaCredito, 
         t.fijarEmpresa(empresaId)
         if (factura.estado === 'anulada') {
             throw new Conflicto(`La factura ${factura.id} está anulada`, 'factura_anulada', 'Factura anulada')
+        }
+        // H72 (B11): la factura cobrada solo en cajas sin factura salió de la SAT (su ingreso y su IVA
+        // por certificar ya están en 4.3.01 por el asiento `recibo_interno`); una nota debitaría 4.1.xx y
+        // 2.1.11, que ya no tiene. Como la certificación: 409 `factura_no_fiscal` (también por el canje)
+        const noFiscal = await facturaNoFiscal(t.trx, factura.id)
+        if (noFiscal?.motivo === 'caja_sin_factura') {
+            throw new Conflicto(
+                `La factura ${factura.id} se cobró en una caja sin factura: tiene recibo, no admite notas de crédito`,
+                'factura_no_fiscal',
+                'Factura sin factura',
+            )
         }
         const conExcedente = input.excedente_a_anticipos === true
         const saldo = ESTADOS_PENDIENTES.includes(factura.estado) ? pendienteDe(factura) : CERO
