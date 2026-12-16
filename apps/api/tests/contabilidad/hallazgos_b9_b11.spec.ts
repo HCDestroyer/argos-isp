@@ -12,7 +12,7 @@ import { afirmarLibro } from '#tests/contabilidad/verificar_libro'
 import { datosNit, empresasFel, servicioFel } from '#tests/fiscal/ayudas_fel'
 
 /**
- * Auditor contable · hallazgos abiertos de B9 y B11 (rama agente/b9-b11-cajas). Cada uno con su
+ * Auditor contable · hallazgos de B9 y B11 (rama agente/b9-b11-cajas). Cada uno con su
  * `.fails` mientras exista; cuando A3 lo arregle, la prueba se pone en rojo y ese día se le quita
  * `.fails`.
  *
@@ -21,13 +21,17 @@ import { datosNit, empresasFel, servicioFel } from '#tests/fiscal/ayudas_fel'
  * lealtad, que acepta facturas pagadas) la acepta y la contabiliza como si fuera fiscal: debita
  * 4.1.xx y 2.1.11, que esa factura ya no tiene (2.1.11 queda negativo). Lo correcto es rechazarla
  * (409 `factura_no_fiscal`, como ya hace la certificación) o debitar 4.3.01. Invariante
- * `28.nota_de_credito_sobre_factura_fuera_de_la_sat` (en `HALLAZGOS_ABIERTOS`).
+ * `28.nota_de_credito_sobre_factura_fuera_de_la_sat`.
+ * H72 cerrado (A3, 6c01328fe): `EmitirNotaCredito` responde 409 `factura_no_fiscal`; el invariante
+ * salió de `HALLAZGOS_ABIERTOS` y lo revisa toda prueba.
  *
  * H73 (media, B11): sin `contabilidad.ver_cuentas_internas` la visibilidad de las cuentas internas se
  * respeta en `GET /libro/cuentas`, `/libro/diario`, `/libro/mayor`, `/libro/balance` y
  * `/libro/estado-resultados`, pero `GET /libro/asientos/:id` (el asiento `recibo_interno`, con
  * `4.3.01`) y `GET /libro/comprobacion` (el balance de comprobación por cuenta) devuelven 4.3.01 y
  * 5.7.01 con su nombre a un usuario de solo lectura (rol `lectura`, que tiene `libro.ver`).
+ * H73 cerrado (A3, f5cf9aea4): el asiento por id responde 403 `cuenta_interna_restringida` y la
+ * comprobación agrupa las internas en «Interno (restringido)».
  */
 
 test.group('Auditor contable · hallazgos de B9 y B11', (group) => {
@@ -51,7 +55,7 @@ test.group('Auditor contable · hallazgos de B9 y B11', (group) => {
         const marca = await facturaNoFiscal(db.connection(), f.id)
         assert.equal(marca?.motivo, 'caja_sin_factura')
         await afirmarLibro(assert, [e.B, e.C], { incluirHallazgosAbiertos: true })
-        // la nota se acepta hoy; lo correcto es que no se acepte o que el libro siga cuadrando
+        // H72 cerrado: la nota responde 409 factura_no_fiscal y el libro sigue cuadrando
         await new EmitirNotaCredito()
             .execute(
                 { factura_id: f.id, monto: '10.00', motivo: 'canje', excedente_a_anticipos: true },
@@ -59,7 +63,7 @@ test.group('Auditor contable · hallazgos de B9 y B11', (group) => {
             )
             .catch(() => null)
         await afirmarLibro(assert, [e.B, e.C], { incluirHallazgosAbiertos: true })
-    }).fails('H72 abierto: la nota de crédito sobre una factura fuera de la SAT debita 4.1.xx y 2.1.11')
+    })
 
     test('H73: sin contabilidad.ver_cuentas_internas, ni el asiento por id ni el balance de comprobación muestran las cuentas internas', async ({
         assert,
@@ -95,5 +99,5 @@ test.group('Auditor contable · hallazgos de B9 y B11', (group) => {
             comprobacion.status === 200 && comprobacion.muestra,
             'GET /libro/comprobacion muestra 4.3.01',
         )
-    }).fails('H73 abierto: GET /libro/asientos/:id y /libro/comprobacion muestran 4.3.01 sin el permiso')
+    })
 })

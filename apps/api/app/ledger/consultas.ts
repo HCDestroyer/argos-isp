@@ -136,6 +136,33 @@ function conReverso<T extends FilaAsiento>(asiento: T) {
     return { ...asiento, revertible: bloqueo === null, motivo_no_revertible: bloqueo }
 }
 
+/**
+ * H73 (B11): sin `verInternas` (permiso `contabilidad.ver_cuentas_internas`), un asiento que toca una
+ * cuenta interna responde 403 `cuenta_interna_restringida`, como el mayor de esa cuenta (el diario ya
+ * no lo lista). Se llama después de comprobar la empresa del asiento.
+ */
+export async function exigirAsientoVisible(
+    id: number,
+    verInternas: boolean,
+    cliente: QueryClientContract = db.connection(),
+) {
+    if (verInternas) return
+    const fila = await cliente
+        .from('ledger.asientos as a')
+        .where('a.id', id)
+        .whereRaw(SQL_ASIENTO_INTERNO)
+        .select('a.id')
+        .first()
+    if (fila) {
+        throw new Problema(
+            403,
+            'cuenta_interna_restringida',
+            'Cuenta interna',
+            `El asiento ${id} toca una cuenta interna: lo ve quien tiene contabilidad.ver_cuentas_internas`,
+        )
+    }
+}
+
 /** Un asiento con sus movimientos (`GET /libro/asientos/:id`, respuesta del reverso). */
 export async function verAsiento(id: number, cliente: QueryClientContract = db.connection()) {
     const asiento = (await cliente
