@@ -1,4 +1,4 @@
-# Asignar cuentas de ingreso · PROPUESTA (pendiente de aprobación del PM, 16 dic 2026). Nada de esto es regla todavía.
+# Asignar cuentas de ingreso · APROBADO por el PM el 16 dic 2026 con las recomendaciones.
 # Pedido del PM: hoy los planes, los conceptos de cargo y los adicionales van a cuentas de ingreso fijas
 # (`cuentaIngresoDeLinea` en apps/api/app/billing/facturas.ts: servicio → 4.1.01, mora → 4.1.02, lo demás → 4.1.03;
 # el concepto de cargo ya guarda `cuenta_codigo`, los adicionales y los planes no). El PM quiere decir «la instalación
@@ -573,7 +573,7 @@ def registrar_canvas():
         d = json.load(f)
     pid = 'cuentas_ingreso_1216'
     if not any(p_.get('id') == pid for p_ in d['pages']):
-        d['pages'].append({'id': pid, 'name': 'Asignar cuentas de ingreso (propuesta, pendiente de aprobar)'})
+        d['pages'].append({'id': pid, 'name': 'Asignar cuentas de ingreso (aprobado 16 dic)'})
     d['notes']['tituloCuentasIngreso'] = {'kind': 'title1', 'maxW': 1800, 'page': pid, 'text': 'Asignar cuentas de ingreso · propuesta (16 dic)', 'w': 240, 'x': 0, 'y': -300}
     if 'tituloCuentasIngreso' not in d['noteOrder']:
         d['noteOrder'].append('tituloCuentasIngreso')

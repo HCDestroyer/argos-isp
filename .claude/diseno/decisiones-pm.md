@@ -865,9 +865,9 @@ Confirmaciones (regla de 4 niveles): anular depósito, anular devolución, anula
 7. **Cobrar a un cliente que retiene: qué se elige de fábrica.** Recomiendo que el cajero elija siempre «La trae ahora» o «La entrega después» (ninguna marcada al abrir), para no dejar una constancia «por recibir» sin querer.
 8. **Estas acciones en el teléfono.** La decisión 9 deja en el teléfono la consulta y las aprobaciones. Los tableros dibujan todo en el teléfono; recomiendo construir en el teléfono consultar, anular depósito, marcar constancia recibida y devolver saldo, y dejar «Nueva subcuenta», «Pagar por adelantado» y «Aplicar a compras» solo en la computadora hasta que se pidan.
 
-## Asignar cuentas de ingreso (propuesta, pendiente de aprobar)
+## Asignar cuentas de ingreso (aprobado 16 dic)
 
-Propuesta del 16 dic 2026 (rama `lider/diseno-asignar-cuentas`), **solo diseño, sin código de producto**. Pedido del PM: poder decir «la instalación va a esta cuenta», «el IPTV a esta otra». Generador `generadores/asignar_cuentas.py`, página «Asignar cuentas de ingreso (propuesta, pendiente de aprobar)» de `canvas.json`, imágenes en `capturas/asignar-cuentas/` (`1280-claro-*` y `390-claro-*` con todos los estados; `*-osc-*` con los principales). Sigue `auditoria-2026-11-30.md`.
+Aprobado por el PM el 16 dic 2026 con todas las recomendaciones («apruebo cuentas de ingreso como recomiendas»). Propuesta del 16 dic 2026 (rama `lider/diseno-asignar-cuentas`), **solo diseño, sin código de producto**. Pedido del PM: poder decir «la instalación va a esta cuenta», «el IPTV a esta otra». Generador `generadores/asignar_cuentas.py`, página «Asignar cuentas de ingreso (aprobado 16 dic)» de `canvas.json`, imágenes en `capturas/asignar-cuentas/` (`1280-claro-*` y `390-claro-*` con todos los estados; `*-osc-*` con los principales). Sigue `auditoria-2026-11-30.md`.
 
 ### Cómo se elige hoy la cuenta (en `main`, 1.41.0)
 
