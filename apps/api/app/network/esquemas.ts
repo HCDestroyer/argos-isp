@@ -250,9 +250,43 @@ export const Router = definirEsquema(
                     'POST /routers/:id/qos-perfil. La API siempre lo envía; opcional en el esquema hasta que las ' +
                     'fixtures del panel lo traigan',
             },
+            servicios_activos: {
+                ...entero,
+                minimum: 0,
+                readOnly: true,
+                description:
+                    'Solo en GET /routers (el listado): servicios activo o limitado del router, de la empresa activa y ' +
+                    'del alcance del usuario. Son los que se quedan sin navegar si el router no responde ' +
+                    '(en_linea false): «96 servicios sin navegar» en Red y en Salud de los routers del Inicio',
+            },
+            servicios_pppoe_activos: {
+                ...entero,
+                minimum: 0,
+                readOnly: true,
+                description:
+                    'Solo en GET /routers: de servicios_activos, los PPPoE (los únicos que abren sesión). Base del % ' +
+                    'de servicios en línea: Σ servicios_conectados / Σ servicios_pppoe_activos',
+            },
+            servicios_conectados: {
+                ...entero,
+                minimum: 0,
+                readOnly: true,
+                description:
+                    'Solo en GET /routers: servicios activo o limitado con una sesión abierta ahora (accounting o ' +
+                    'sondeo). «Conectados ahora» del Inicio = Σ de todos los routers',
+            },
             ...auditable,
         },
-        ['serial', 'unido_a_id', 'zona_id', 'coordenadas', 'qos_perfil_id'],
+        [
+            'serial',
+            'unido_a_id',
+            'zona_id',
+            'coordenadas',
+            'qos_perfil_id',
+            'servicios_activos',
+            'servicios_pppoe_activos',
+            'servicios_conectados',
+        ],
     ),
 )
 

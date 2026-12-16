@@ -1293,6 +1293,28 @@ export const Eliminable = definirEsquema(
     }),
 )
 
+export const ServiciosPorEstado = definirEsquema(
+    'ServiciosPorEstado',
+    objeto({
+        servicios: {
+            ...objeto({
+                pendientes_instalacion: entero,
+                activos: entero,
+                limitados: entero,
+                suspendidos: entero,
+                retirados: entero,
+            }),
+            description:
+                'Servicios por estado (suspendidos = cortados). Mismos nombres que servicios de GET /dashboard/resumen',
+        },
+        clientes: {
+            ...objeto({ activos: entero, limitados: entero, cortados: entero }),
+            description:
+                'Clientes con al menos un servicio en ese estado (como clientes de GET /dashboard/resumen)',
+        },
+    }),
+)
+
 export const ResumenIpPublicaPendiente = definirEsquema(
     'ResumenIpPublicaPendiente',
     objeto({
