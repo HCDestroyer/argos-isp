@@ -1,4 +1,5 @@
 import { createWriteStream } from 'node:fs'
+import type { Writable } from 'node:stream'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { D, aTexto, dec, type Dec } from '#ledger/dinero'
 import { CUENTAS } from '#ledger/plan_cuentas'
@@ -443,7 +444,7 @@ async function* csvDe(lector: Lector, entidad: Entidad): AsyncGenerator<string> 
 export async function escribirExportacion(
     cliente: QueryClientContract,
     empresaId: number,
-    destino: string,
+    destino: string | Writable,
     ahora = new Date(),
 ): Promise<ResultadoGeneracion> {
     const empresa = (await cliente
@@ -461,7 +462,8 @@ export async function escribirExportacion(
     const lector = new Lector(cliente, empresaId)
     await lector.preparar()
 
-    const salida = createWriteStream(destino, { flags: 'wx', mode: 0o640 })
+    const salida =
+        typeof destino === 'string' ? createWriteStream(destino, { flags: 'wx', mode: 0o640 }) : destino
     const errorSalida = new Promise<never>((_r, rechazar) => salida.once('error', rechazar))
     errorSalida.catch(() => undefined)
     const zip = new ZipEnFlujo(salida, ahora)

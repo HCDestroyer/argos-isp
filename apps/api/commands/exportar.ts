@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { constants } from 'node:fs'
-import { copyFile } from 'node:fs/promises'
+import { createWriteStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
 import { resolve } from 'node:path'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
@@ -41,7 +41,8 @@ export default class Exportar extends BaseCommand {
         const { resolverEmpresaImportacion } = await import('#importacion/importador')
         const { default: SolicitarExportacion } = await import('#importacion/actions/solicitar_exportacion')
         const { procesarExportacion } = await import('#importacion/exportacion/procesar')
-        const { leerExportacion, rutaAbsolutaExportacion } = await import('#importacion/exportacion/registro')
+        const { leerExportacion, abrirArchivo, archivosExportacion } =
+            await import('#importacion/exportacion/registro')
 
         let empresa
         try {
@@ -78,7 +79,7 @@ export default class Exportar extends BaseCommand {
             this.exitCode = 1
             return
         }
-        const origen = rutaAbsolutaExportacion(fila.ruta)
+        const origen = `${archivosExportacion.controlador.describir()} ${archivosExportacion.clave(fila.ruta)}`
         this.logger.success(`Lista: ${origen} (${fila.tamano_bytes} bytes, sha256 ${fila.sha256})`)
         const { ENTIDADES } = await import('#importacion/canonico')
         for (const entidad of ENTIDADES) this.logger.log(`  ${entidad}: ${fila.filas?.[entidad] ?? 0}`)
@@ -90,7 +91,8 @@ export default class Exportar extends BaseCommand {
         if (this.salida) {
             const destino = resolve(this.salida)
             try {
-                await copyFile(origen, destino, constants.COPYFILE_EXCL)
+                const { flujo } = await abrirArchivo(fila.ruta)
+                await pipeline(flujo, createWriteStream(destino, { flags: 'wx' }))
                 this.logger.success(`Copiada a ${destino}`)
             } catch (error) {
                 this.logger.error(`No se pudo copiar a ${destino}: ${(error as Error).message}`)
