@@ -2118,6 +2118,46 @@
       "w": 1280,
       "x": 0,
       "y": 7000
+    },
+    "Dashboard1216.dc.html": {
+      "expand": "fill",
+      "h": 1040,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · propuesta 16 dic: totales por tema (Cobro, Cartera, Clientes y servicios, Red) con tendencia, «Para hoy» y «Últimos pagos», gráficas de 12 meses abajo (estado {\"e\":\"datos\"|\"cargando\"|\"error\"|\"parcial\"|\"vacio\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "Dashboard1216Roles.dc.html": {
+      "expand": "fill",
+      "h": 1040,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · qué ve cada rol: cada tarjeta solo con su permiso; admin y dueño con el panel financiero arriba, los demás con «Para hoy» primero (estado {\"rol\":\"admin\"|\"contabilidad\"|\"soporte\"|\"lectura\"|\"cajero\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 1140
+    },
+    "Dashboard1216Cambios.dc.html": {
+      "expand": "fill",
+      "h": 960,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · hoy en el panel contra la propuesta, con cada cambio numerado y su motivo",
+      "w": 1280,
+      "x": 0,
+      "y": 2280
+    },
+    "Dashboard1216Movil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · teléfono: una columna con «Para hoy» arriba (3 y «Ver 2 más»), luego Cobro, Cartera, Clientes y servicios, Red, una gráfica corta y los últimos pagos (estado {\"e\":\"datos\"|\"cargando\"|\"error\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -2488,7 +2528,11 @@
     "ContaB8AnticiposMovil.dc.html",
     "ContaB10Constancias.dc.html",
     "ContaB10ConstanciasMovil.dc.html",
-    "ContaB10Cobrar.dc.html"
+    "ContaB10Cobrar.dc.html",
+    "Dashboard1216.dc.html",
+    "Dashboard1216Roles.dc.html",
+    "Dashboard1216Cambios.dc.html",
+    "Dashboard1216Movil.dc.html"
   ],
   "pages": [
     {
@@ -2574,6 +2618,10 @@
     {
       "id": "conta_b5b10",
       "name": "Contabilidad B5–B10 (aprobado 14 dic)"
+    },
+    {
+      "id": "dashboard_1216",
+      "name": "Dashboard: propuesta (16 dic)"
     }
   ],
   "title": "Rediseño ArgosIsp"

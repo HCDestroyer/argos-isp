@@ -16,6 +16,7 @@ Esta carpeta guarda **el diseño que el PM fue aprobando (21 nov 2026)** para qu
 - `generadores/conta_b5b10.py` (página «Contabilidad B5–B10 (aprobado 14 dic)», **aprobado por el PM el 14 dic 2026, con las recomendaciones**): las pantallas de contabilidad que ya tienen la API en `main` y no tenían tablero. Tableros `ContaB5Depositos` (anular depósito en Cajas y efectivo › Custodia y depósitos), `ContaB5DevolverFicha` y `ContaB5Devoluciones` (devolver saldo a favor desde la ficha y la lista en Facturación › Pagos), `ContaB6Cartera` (cartera a una fecha con «Sin factura»), `ContaB7Cuentas` (subcuentas de gasto e ingreso en Libro › Plan de cuentas), `ContaB8Anticipos` (anticipos a proveedores en Pagos a proveedores), `ContaB10Constancias` y `ContaB10Cobrar` (constancias por recibir y cobrar sin la constancia), cada uno con su `*Movil`. Estados: `{"e":"ok|vacio|error|cargando"}`, `{"pm":"lectura"}`, ventanas en `{"m":…}`, teléfono en `{"p":…}`, `{"tema":"osc"}` y `{"notas":"no"}`; las preguntas para el PM van en una nota de cada tablero. `python3 conta_b5b10.py` escribe en `tableros/` (o en `SALIDA_TABLEROS`). Imágenes en `capturas/conta-b5b10/` (`1280-claro` y `390-claro` con todos los estados; `*-oscuro` con los principales). Propuesta, API y preguntas: «Contabilidad B5–B10 (aprobado 14 dic)» en `decisiones-pm.md`.
 - `auditoria-2026-11-30.md` (**aprobada por el PM el 30 nov 2026; fuente de verdad del sistema visual**): auditoría del sistema visual del panel (pestañas, paleta viva de estados, alertas, agrupación, confirmaciones que faltan), con el tablero `AuditoriaTokens` (generador `generadores/auditoria_1130.py`) e imágenes en `capturas/auditoria-1130/` (`antes/` tiene el panel de hoy en 1280 y 390, claro y oscuro).
 - `generadores/factura_servicio_empresa.py` (página «Factura, servicio y empresa: aprobada», aprobada por el PM el 30 nov 2026): estados de cobro y SAT juntos, barra de acciones de la factura, «Anular factura» guiado con el pago, barra del servicio (Cobrar, Nueva factura del servicio, Promesa) y la empresa en un solo lugar con «Agente de retención del IVA». Tableros `PlanFactura*`, `PlanServicioAcciones*`, `PlanEmpresaConfig*`; imágenes en `capturas/factura-servicio-empresa/`. Propuesta, pedidos a la API y preguntas: «Factura, servicio y empresa» en `decisiones-pm.md`.
+- `generadores/dashboard_1216.py` (página «Dashboard: propuesta (16 dic)», **pendiente de aprobar**): Inicio con los totales por tema en 4 tarjetas con tendencia (Cobro, Cartera, Clientes y servicios, Red), «Para hoy» con lo pendiente en rojo primero, Últimos pagos y las gráficas de 12 meses en la tercera fila; estados (`{"e":"datos|cargando|error|parcial|vacio"}`), por rol (`{"rol":"admin|contabilidad|soporte|lectura|cajero"}`) y teléfono. `{"notas":"no"}` oculta la caja de estados. Tableros `Dashboard1216*`; imágenes en `capturas/dashboard-1216/` (`antes-*` = panel de hoy). Causa, cambios, API y preguntas: «Dashboard (propuesta 16 dic, pendiente de aprobar)» en `decisiones-pm.md` y abajo.
 - `herramientas/render.js`: dibuja un tablero en PNG con Playwright para revisarlo: `node render.js <tablero> <png> <ancho> <alto> '<estado json>'` (el estado activa pestañas, pasos y ventanas; ver `renderVals()` de cada tablero).
 
 ## Sistema visual
@@ -143,3 +144,24 @@ Propuesta del 14 dic 2026 (rama `lider/diseno-conta-b5b10`). Dónde vive cada pa
 - **Subcuentas (B7):** Libro contable › Plan de cuentas, con las del plan (candado) y las de la empresa. «Nueva subcuenta» en ventana (3 campos, código automático); desactivar con resumen y motivo opcional, solo con saldo cero; reactivar sin confirmar, con «Deshacer».
 - **Anticipos a proveedores (B8):** pestaña «Anticipos» en Finanzas › Compras › Pagos a proveedores. «Pagar por adelantado» y «Aplicar a compras» en panel lateral; anular el anticipo y deshacer una aplicación, con motivo.
 - **Constancias por recibir (B10):** pestaña «Por recibir» en Finanzas › Compras › Constancias de retención, con «Marcar recibida» (número y fecha). En Cobrar, con un cliente que retiene: «La trae ahora» o «La entrega después».
+
+## Dashboard (propuesta 16 dic, pendiente de aprobar)
+
+Pedido del PM: «el dashboard mejorarlo ya que mando un grupo de totales hasta abajo y en 1 sola card horizontal». La tarjeta es «Servicios por estado» (4 totales en una fila, al final de Inicio); no estaba en ningún tablero aprobado y quedó sola abajo cuando la PR #414 subió las gráficas. Detalle completo en `decisiones-pm.md`.
+
+- **Arriba, 4 tarjetas por tema con tendencia:** Cobro, Cartera, Clientes y servicios (aquí van los 4 estados del servicio, como barra de partes y enlaces) y Red (routers en línea). Número grande, flecha contra el periodo anterior y línea de 12 meses; sin cajas dentro de la tarjeta. Barra de color a la izquierda cuando hay algo urgente.
+- **«Para hoy»** (del Inicio compacto del 11 dic) con lo pendiente, rojo primero, y **Últimos pagos** al lado; las **gráficas de 12 meses** bajan a la tercera fila.
+- **Salen de Inicio:** la bienvenida en degradado (queda el título en una línea), Accesos rápidos (están en el encabezado) y Salud y Registro del sistema (lo que falla entra en «Para hoy»).
+- **Teléfono:** una columna con «Para hoy» arriba, las 4 tarjetas, una gráfica corta y los últimos pagos.
+- **Estados:** cargando, error del resumen sin ningún total y con «Reintentar», falla de una sola tarjeta y empresa nueva. **Por rol:** cada tarjeta con su permiso; admin y dueño con las tarjetas arriba, los demás con «Para hoy» primero; el cajero sigue entrando a su caja.
+
+Preguntas abiertas, con su recomendación:
+
+1. ¿4 tarjetas por tema con tendencia en lugar de la franja de abajo? Recomiendo sí.
+2. ¿Tarjetas primero para admin y dueño, y «Para hoy» primero en el teléfono y para los demás roles? Recomiendo sí.
+3. ¿Título en una línea en lugar de la bienvenida en degradado? Recomiendo sí (así estaba en el Inicio compacto del 11 dic).
+4. ¿Quitar Accesos rápidos, Salud y Registro de Inicio? Recomiendo sí.
+5. ¿Tarjeta nueva «Red»? Recomiendo sí para admin, soporte y lectura.
+6. ¿Gráficas de 12 meses en la tercera fila? Recomiendo sí.
+7. ¿Contabilidad y lectura ven los indicadores según su permiso? Recomiendo sí.
+8. ¿«Últimos pagos» en lugar de «Lo último» (bitácora)? Recomiendo dejar «Últimos pagos».

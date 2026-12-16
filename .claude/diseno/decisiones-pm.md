@@ -864,3 +864,49 @@ Confirmaciones (regla de 4 niveles): anular depósito, anular devolución, anula
 6. **Constancias que nunca llegan.** Hoy solo se anulan si se anula el pago. Recomiendo avisar en Inicio de contabilidad desde los 30 días (en ámbar, como en el tablero) y decidir con el contador qué hacer después de 60 días (◆ API nueva: pasarla a gasto con motivo).
 7. **Cobrar a un cliente que retiene: qué se elige de fábrica.** Recomiendo que el cajero elija siempre «La trae ahora» o «La entrega después» (ninguna marcada al abrir), para no dejar una constancia «por recibir» sin querer.
 8. **Estas acciones en el teléfono.** La decisión 9 deja en el teléfono la consulta y las aprobaciones. Los tableros dibujan todo en el teléfono; recomiendo construir en el teléfono consultar, anular depósito, marcar constancia recibida y devolver saldo, y dejar «Nueva subcuenta», «Pagar por adelantado» y «Aplicar a compras» solo en la computadora hasta que se pidan.
+
+## Dashboard (propuesta 16 dic, pendiente de aprobar)
+
+Pedido del PM (16 dic 2026): «el dashboard mejorarlo ya que mando un grupo de totales hasta abajo y en 1 sola card horizontal (se ve mal, se puede mejorar y organizar)». Rama `lider/diseno-dashboard`; generador `generadores/dashboard_1216.py` (página «Dashboard: propuesta (16 dic)» de `canvas.json`); imágenes en `capturas/dashboard-1216/` (`antes-*` es el panel de hoy con los fixtures; `despues-*`, `estado-*`, `rol-*` y `cambios-*` son la propuesta). Solo diseño: no cambia código.
+
+### Qué causaba el problema
+
+- El grupo de totales de abajo es **«Servicios por estado»** (`apps/web/app/pages/index.vue`, `data-prueba="tablero-servicios"`): Activos, Limitados, Cortados y Retirados en una sola fila, dentro de una tarjeta a lo ancho, al final de Inicio, debajo de Últimos pagos, Accesos rápidos, Salud y Registro (la página mide unas 2½ pantallas en 1280×800).
+- **Se apartó del diseño.** No está en ningún tablero aprobado: `NuevoInicio` (21 nov) tenía «Servicios activos» y «Suspendidos» como indicadores arriba, y `GraficasInicio` (Inicio compacto, aprobado el 11 dic) tiene 4 indicadores, 2 gráficas, «Para hoy» y «Lo último». En el código, la primera versión del tablero puso esa tarjeta y las gráficas al final; la PR #414 (11 dic) subió las gráficas junto a los indicadores y la tarjeta quedó sola abajo.
+- De paso, el Inicio en código mezcla los dos tableros: conserva la bienvenida en degradado, Accesos rápidos, Salud y Registro de `NuevoInicio`, y le falta «Para hoy» del Inicio compacto (para admin no existe; los demás roles ven 3 tarjetas sueltas de «Día a día»). Los indicadores llevan una caja gris dentro de la tarjeta (regla 1 de la auditoría del 30 nov: un solo nivel de tarjeta).
+
+### Qué cambia (tableros `Dashboard1216Cambios`, `Dashboard1216`, `Dashboard1216Roles`, `Dashboard1216Movil`)
+
+1. **Título en una línea** («Buenos días, Angel · fecha · empresa · Datos al … ⟳»), como el Inicio compacto del 11 dic, en lugar de la bienvenida en degradado (180 px que repetían Cobrar).
+2. **Totales por tema, arriba, con tendencia** (4 tarjetas iguales): número grande, flecha contra el periodo anterior (verde si mejora, rojo si empeora) y línea de 12 meses; debajo, dos filas de detalle. Sin cajas dentro de la tarjeta.
+   - **Cobro:** cobrado del mes, % de lo facturado con su barra, lo que falta; cobrado hoy y facturas emitidas. Sale de `GET /dashboard/resumen` (`mes`, `hoy`, `series`).
+   - **Cartera:** vencido, facturas y clientes, total por cobrar; promesas activas y más de 60 días. La tendencia contra el fin del mes anterior es ◆.
+   - **Clientes y servicios:** activos, +N en el mes (altas y bajas de `GET /reportes/altas-bajas`), barra de partes con limitados, cortados y retirados como enlaces a la lista filtrada; clientes al día. **Aquí entran los 4 totales que estaban abajo.**
+   - **Red:** routers en línea y el que no responde (de `GET /routers`, `en_linea`), RADIUS y cortes; con una falla, barra roja a la izquierda. «Conectados ahora» es ◆.
+3. **«Para hoy»** (como en el Inicio compacto) reúne lo que hay que atender, en rojo primero y luego ámbar e informativo, cada uno con su botón: router sin respuesta, promesas que vencen hoy, promesas por aprobar, comprobantes por revisar y, con `sistema.ver_salud`, fallas del sistema. Hasta 5 y «Ver N más». Al lado, **Últimos pagos** sin cambio.
+4. **Salen de Inicio** Accesos rápidos (son los de la cápsula del encabezado y Alt+1…9) y Salud y Registro del sistema (lo que falla entra en «Para hoy»; el detalle sigue en «Sistema» del encabezado).
+5. **Las dos gráficas de 12 meses** (las aprobadas el 11 dic, sin cambio) bajan a la tercera fila: las tarjetas ya dan la tendencia, y así «Para hoy» se ve sin bajar en 1280×800.
+6. **Teléfono, una columna:** «Para hoy» (3 y «Ver 2 más»), Cobro, Cartera, Clientes y servicios, Red, una gráfica corta con Montos/Conteos y los últimos pagos.
+7. **Estados:** cargando (esqueleto de cada tarjeta), error del resumen (alerta con «Reintentar» y ningún total; «Para hoy» y los pagos siguen porque vienen de otras lecturas), falla de una parte (solo esa tarjeta dice el error con «Reintentar»), y empresa nueva sin datos (qué va a aparecer y «Nuevo cliente» o «Importar datos»; «Para hoy» dice «Todo al día»).
+8. **Por rol, cada tarjeta con su permiso** (decisión 2 sigue: admin y dueño con el panel financiero arriba; los demás con «Para hoy» primero): contabilidad ve Cobro, Cartera y Servicios (`reportes.ver`) y no Red; soporte ve Red (`routers.ver`) y no Cobro ni Cartera; lectura ve lo de admin sin botones que cambien algo y sin fallas del sistema; el cajero sigue entrando a su caja.
+
+### API que falta (◆)
+
+| Qué | Para qué | Dueño |
+| --- | --- | --- |
+| `cartera_vencida.mes_anterior` (vencido al cierre del mes anterior) y `series[].vencido` en `GET /dashboard/resumen` | La flecha y la línea de 12 meses de Cartera | A3 |
+| Conteo de sesiones activas (`GET /sesiones?estado=activa` con `total`, o `red.conectados` en el resumen) | «Conectados ahora» en Red | A2 |
+| Conteo de servicios por estado con `servicios.ver` (sin `reportes.ver`) | La tarjeta Servicios de soporte y técnico | A1/A3 |
+
+Lo demás sale de lo que ya existe: `GET /dashboard/resumen`, `GET /reportes/altas-bajas`, `GET /routers`, `GET /promesas`, el contador de comprobantes, `GET /pagos` y la salud del sistema.
+
+### Preguntas para el PM (cada una con su recomendación)
+
+1. **¿Totales por tema en 4 tarjetas con tendencia (Cobro, Cartera, Clientes y servicios, Red) en lugar de la franja de abajo?** Recomiendo sí: los 4 estados del servicio entran en «Clientes y servicios» como barra y enlaces, y la franja desaparece.
+2. **Orden para admin y dueño: ¿tarjetas primero y «Para hoy» después?** Recomiendo sí en la computadora (decisión 2: panel financiero; «Para hoy» se ve sin bajar en 1280×800 y las tarjetas con algo urgente llevan barra de color), y «Para hoy» primero en el teléfono y para los demás roles.
+3. **¿Quitar la bienvenida en degradado y dejar el título en una línea?** Recomiendo sí, como ya estaba en el Inicio compacto del 11 dic; libera 180 px y no repite Cobrar.
+4. **¿Quitar Accesos rápidos, Salud y Registro del sistema de Inicio?** Recomiendo sí: los accesos ya están en la cápsula del encabezado, y lo que falla del sistema entra en «Para hoy» con su botón; el detalle sigue en «Sistema».
+5. **¿Tarjeta nueva «Red» en Inicio?** Recomiendo sí para admin, soporte y lectura: un router caído es lo más urgente del día y hoy solo se ve dentro de Salud.
+6. **¿Gráficas de 12 meses en la tercera fila?** Recomiendo sí: las tarjetas ya llevan su línea de 12 meses; las gráficas quedan igual que el 11 dic, solo bajan.
+7. **¿Contabilidad y lectura ven los indicadores?** Hoy solo admin y dueño los ven aunque los dos tengan `reportes.ver`. Recomiendo que cada tarjeta dependa del permiso y no del rol (contabilidad: Cobro, Cartera y Servicios; lectura: todas, sin botones).
+8. **«Para hoy» o «Lo último» a la derecha.** El Inicio compacto dibujaba «Lo último» (bitácora); el código tiene «Últimos pagos». Recomiendo dejar «Últimos pagos» (ya existe y el cajero lo usa) y no pedir una bitácora nueva para Inicio.
