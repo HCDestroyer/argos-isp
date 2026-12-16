@@ -6,6 +6,7 @@ import db from '@adonisjs/lucid/services/db'
 import { BaseConDatos, EntornoProduccion, cargarOperacionDemo } from '#operacion/demo/operacion'
 import { afirmarLibro } from '#tests/contabilidad/verificar_libro'
 import { soloEmpresaPrincipal } from '#tests/ayudas'
+import { sinIntegracionesReales } from '#tests/operacion/integraciones_demo'
 
 /**
  * `demo:operacion` en tamaño mínimo (30 clientes, 6 meses): todo por las acciones, con el libro
@@ -14,7 +15,9 @@ import { soloEmpresaPrincipal } from '#tests/ayudas'
  * acotados) y al final deja activa solo la empresa principal, como las demás pruebas de multiempresa, para no tocar la
  * empresa principal que usan las demás suites.
  */
-test.group('operacion · demo:operacion', () => {
+test.group('operacion · demo:operacion', (group) => {
+    // la base es compartida: lo real que dejaron otras suites (FEL, correo, Iris…) detendría la demo
+    group.each.setup(() => sinIntegracionesReales())
     test('carga una operación pequeña por las acciones y la deja cuadrada', async ({ assert }) => {
         const dir = await mkdtemp(join(tmpdir(), 'demo-operacion-'))
         // etiqueta única: nombres, ids externos y redes propios de esta corrida (la base es compartida)
