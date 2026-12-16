@@ -4,7 +4,7 @@ import { entrar } from './ayudas'
 /**
  * Agregar una red IPv4 (reporte del PM, 16 dic), en escritorio y teléfono: al escribir el CIDR la
  * calculadora rellena gateway, primera y última IP; una red ya agregada se avisa en el mismo campo
- * con enlace a esa red; y al guardar una red repetida el motivo sale junto al campo.
+ * con enlace a esa red; y al guardar una red repetida el motivo sale junto al campo y en la alerta roja junto al botón.
  * Con `CAPTURAS_DIR` guarda capturas en claro.
  */
 
@@ -64,6 +64,12 @@ test('guardar la misma red: el motivo junto al campo, no un error genérico', as
     await page.locator('[data-prueba="red-guardar"]').click()
     await expect(page.locator('[data-prueba="red-cidr-traslape"]')).toContainText('Esta red ya está agregada en el router')
     await expect(page.getByText('Alguien más cambió esta red')).toHaveCount(0)
+    // Bloquea el guardado: alerta roja junto al botón, con el motivo y el enlace a la red.
+    const rechazo = page.locator('[data-prueba="red-rechazo"]')
+    await expect(rechazo).toContainText('No se guardó la red')
+    await expect(rechazo).toContainText('Esta red ya está agregada en el router')
+    await expect(rechazo.getByRole('link', { name: /Ver 100\.64\.30\.0\/24/ })).toBeVisible()
     await expect(page.locator('[data-prueba="form-red"]')).toBeVisible()
+    await rechazo.scrollIntoViewIfNeeded()
     await capturar(page, 'red-error-guardar', info.project.name)
 })

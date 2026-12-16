@@ -28057,14 +28057,15 @@ export interface components {
              * @description Extensión: cuándo se reintenta (UTC) si el servicio externo está en pausa por la espera exponencial (p. ej. `horus_error`). `detail` lo dice en hora de Guatemala
              */
             reintentar_en?: string;
-            /** @description Extensión de 409 `red_traslapada`: la red registrada con la que choca (`relacion` `igual` = ya está agregada). El motivo va también en `detail` y en `errors[]` con `field: cidr` */
+            /** @description Extensión de 409 `red_traslapada`: la red registrada con la que choca (`relacion` `igual` = ya está agregada). El motivo va también en `detail` y en `errors[]` con `field: cidr`. Con un router fuera de tu alcance: `fuera_de_alcance: true` y sin red ni router */
             traslape?: {
-                red_id: number;
+                red_id: number | null;
                 cidr: string;
-                router_id: number;
-                router_nombre: string;
+                router_id: number | null;
+                router_nombre: string | null;
                 /** @enum {string} */
                 relacion: "igual" | "contiene" | "dentro";
+                fuera_de_alcance: boolean;
             };
             errors?: {
                 field: string;

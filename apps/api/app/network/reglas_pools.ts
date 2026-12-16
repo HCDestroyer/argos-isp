@@ -1,5 +1,12 @@
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
-import { Conflicto, ReglaNegocio, ValidacionFallida, type ErrorCampo, type ProblemaJson } from '#shared/errores'
+import { permite, type Alcance } from '#core/acl'
+import {
+    Conflicto,
+    ReglaNegocio,
+    ValidacionFallida,
+    type ErrorCampo,
+    type ProblemaJson,
+} from '#shared/errores'
 
 /**
  * Reglas comunes de crear y editar pools (`contratos/pools.md`): forma de una red IPv4 y qué
@@ -137,8 +144,40 @@ export async function buscarTraslapesRedIpv4(
     return (await consulta) as TraslapeRedIpv4[]
 }
 
+/** El choque como lo ve quien pregunta: sin la red ni el router si el router queda fuera de su alcance. */
+export type TraslapeVisible =
+    | (TraslapeRedIpv4 & { fuera_de_alcance: false })
+    | {
+          red_id: null
+          cidr: string
+          router_id: null
+          router_nombre: null
+          relacion: TraslapeRedIpv4['relacion']
+          fuera_de_alcance: true
+      }
+
+export function traslapeVisible(traslape: TraslapeRedIpv4, alcance: Alcance | undefined): TraslapeVisible {
+    return permite(alcance, { router: [traslape.router_id] })
+        ? { ...traslape, fuera_de_alcance: false }
+        : {
+              red_id: null,
+              cidr: traslape.cidr,
+              router_id: null,
+              router_nombre: null,
+              relacion: traslape.relacion,
+              fuera_de_alcance: true,
+          }
+}
+
 /** El motivo en palabras simples: «Esta red ya está agregada en …» o «Se traslapa con … de …». */
-export function textoTraslape(traslape: Pick<TraslapeRedIpv4, 'cidr' | 'router_nombre' | 'relacion'>): string {
+export function textoTraslape(
+    traslape: Pick<TraslapeVisible, 'cidr' | 'router_nombre' | 'relacion'>,
+): string {
+    if (traslape.router_nombre === null) {
+        return traslape.relacion === 'igual'
+            ? 'Esta red ya está agregada en otro router, fuera de tu alcance'
+            : `Se traslapa con ${traslape.cidr} de otro router, fuera de tu alcance`
+    }
     return traslape.relacion === 'igual'
         ? `Esta red ya está agregada en el router «${traslape.router_nombre}»`
         : `Se traslapa con ${traslape.cidr} del router «${traslape.router_nombre}»`
@@ -149,17 +188,34 @@ export function textoTraslape(traslape: Pick<TraslapeRedIpv4, 'cidr' | 'router_n
  * que choca en la extensión `traslape` (RFC 9457 §3.2) para que el panel enlace a ella.
  */
 export class RedTraslapada extends Conflicto {
-    constructor(readonly traslape: TraslapeRedIpv4) {
-        super(textoTraslape(traslape), 'red_traslapada', 'La red se traslapa con otra')
+    readonly traslape: TraslapeVisible
+
+    constructor(
+        readonly original: TraslapeRedIpv4,
+        alcance?: Alcance,
+    ) {
+        const visible = traslapeVisible(original, alcance)
+        super(textoTraslape(visible), 'red_traslapada', 'La red se traslapa con otra')
+        this.traslape = visible
     }
 
-    override toJSON(): ProblemaJson & { traslape: TraslapeRedIpv4 } {
+    /** La misma respuesta para quien tiene `alcance` (las rutas la ajustan; la acción no conoce el alcance). */
+    paraAlcance(alcance: Alcance | undefined): RedTraslapada {
+        return new RedTraslapada(this.original, alcance)
+    }
+
+    override toJSON(): ProblemaJson & { traslape: TraslapeVisible } {
         return {
             ...super.toJSON(),
             errors: [{ field: 'cidr', message: textoTraslape(this.traslape), rule: 'red_traslapada' }],
             traslape: this.traslape,
         }
     }
+}
+
+/** En las rutas: un 409 `red_traslapada` sin datos de un router fuera del alcance de quien guarda. */
+export function traslapeSegunAlcance(error: unknown, alcance: Alcance | undefined): unknown {
+    return error instanceof RedTraslapada ? error.paraAlcance(alcance) : error
 }
 
 /** 409 `red_traslapada` si la red se traslapa con otra (de cualquier router), sin contar `excluirId`. */

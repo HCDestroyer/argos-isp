@@ -18,19 +18,29 @@ test.group('Redes IPv4 · traslape', () => {
         const routerId = await crearRouterFila({ nombre })
         const cidr = redUnica()
         const creada = await estado(
-            client.post(`/api/v1/routers/${routerId}/redes-ipv4`).bearerToken(token).json({ cidr, tipo: 'pool' }),
+            client
+                .post(`/api/v1/routers/${routerId}/redes-ipv4`)
+                .bearerToken(token)
+                .json({ cidr, tipo: 'pool' }),
             201,
         )
 
         const repetida = await estado(
-            client.post(`/api/v1/routers/${routerId}/redes-ipv4`).bearerToken(token).json({ cidr, tipo: 'pool' }),
+            client
+                .post(`/api/v1/routers/${routerId}/redes-ipv4`)
+                .bearerToken(token)
+                .json({ cidr, tipo: 'pool' }),
             409,
         )
         const cuerpo = repetida.body()
         assert.equal(cuerpo.type, 'urn:argosisp:problema:red_traslapada')
         assert.equal(cuerpo.detail, `Esta red ya está agregada en el router «${nombre}»`)
         assert.deepEqual(cuerpo.errors, [
-            { field: 'cidr', message: `Esta red ya está agregada en el router «${nombre}»`, rule: 'red_traslapada' },
+            {
+                field: 'cidr',
+                message: `Esta red ya está agregada en el router «${nombre}»`,
+                rule: 'red_traslapada',
+            },
         ])
         assert.deepEqual(cuerpo.traslape, {
             red_id: creada.body().id,
@@ -38,6 +48,7 @@ test.group('Redes IPv4 · traslape', () => {
             router_id: routerId,
             router_nombre: nombre,
             relacion: 'igual',
+            fuera_de_alcance: false,
         })
 
         // Una red más chica dentro de la registrada, desde otro router.
@@ -87,7 +98,10 @@ test.group('Redes IPv4 · traslape', () => {
         const cidr = redUnica()
         const base = cidr.replace('.0/24', '')
         const red = await estado(
-            client.post(`/api/v1/routers/${routerId}/redes-ipv4`).bearerToken(token).json({ cidr, tipo: 'pool' }),
+            client
+                .post(`/api/v1/routers/${routerId}/redes-ipv4`)
+                .bearerToken(token)
+                .json({ cidr, tipo: 'pool' }),
             201,
         )
 
@@ -108,7 +122,10 @@ test.group('Redes IPv4 · traslape', () => {
 
         // Con bits de host se revisa su red; una /25 de adentro choca con la /24.
         const conHost = await estado(
-            client.get('/api/v1/redes-ipv4/traslapes').qs({ cidr: `${base}.200/25` }).bearerToken(token),
+            client
+                .get('/api/v1/redes-ipv4/traslapes')
+                .qs({ cidr: `${base}.200/25` })
+                .bearerToken(token),
             200,
         )
         assert.equal(conHost.body()[0].relacion, 'contiene')
@@ -125,7 +142,10 @@ test.group('Redes IPv4 · traslape', () => {
         assert.deepEqual(editando.body(), [])
 
         // Una red libre: lista vacía. Un CIDR mal escrito: 422 en `cidr`.
-        await estado(client.get('/api/v1/redes-ipv4/traslapes').qs({ cidr: '198.51.100.0/24' }).bearerToken(token), 200)
+        await estado(
+            client.get('/api/v1/redes-ipv4/traslapes').qs({ cidr: '198.51.100.0/24' }).bearerToken(token),
+            200,
+        )
         const malo = await estado(
             client.get('/api/v1/redes-ipv4/traslapes').qs({ cidr: '999.1.1.0/24' }).bearerToken(token),
             422,
@@ -142,11 +162,16 @@ test.group('Redes IPv4 · traslape', () => {
         const propioId = await crearRouterFila()
         const cidr = redUnica()
         await estado(
-            client.post(`/api/v1/routers/${ajenoId}/redes-ipv4`).bearerToken(admin.token).json({ cidr, tipo: 'pool' }),
+            client
+                .post(`/api/v1/routers/${ajenoId}/redes-ipv4`)
+                .bearerToken(admin.token)
+                .json({ cidr, tipo: 'pool' }),
             201,
         )
 
-        const rol = (await db.from('core.roles').where('nombre', 'tecnico').select('id').firstOrFail()) as { id: number }
+        const rol = (await db.from('core.roles').where('nombre', 'tecnico').select('id').firstOrFail()) as {
+            id: number
+        }
         const acotado = await usuarioConRoles([])
         await db.table('core.usuarios_roles').insert({
             usuario_id: acotado.usuario.id,
@@ -159,8 +184,34 @@ test.group('Redes IPv4 · traslape', () => {
             200,
         )
         assert.deepEqual(r.body(), [
-            { red_id: null, cidr, router_id: null, router_nombre: null, relacion: 'igual', fuera_de_alcance: true },
+            {
+                red_id: null,
+                cidr,
+                router_id: null,
+                router_nombre: null,
+                relacion: 'igual',
+                fuera_de_alcance: true,
+            },
         ])
+
+        // Al guardar la misma red en su router: 409 sin el nombre ni el id del router ajeno.
+        const guardar = await estado(
+            client
+                .post(`/api/v1/routers/${propioId}/redes-ipv4`)
+                .bearerToken(acotado.token)
+                .json({ cidr, tipo: 'pool' }),
+            409,
+        )
+        assert.equal(guardar.body().detail, 'Esta red ya está agregada en otro router, fuera de tu alcance')
+        assert.equal(guardar.body().errors[0].field, 'cidr')
+        assert.deepEqual(guardar.body().traslape, {
+            red_id: null,
+            cidr,
+            router_id: null,
+            router_nombre: null,
+            relacion: 'igual',
+            fuera_de_alcance: true,
+        })
     })
 
     test('999.1.1.0/24 al agregar: 422 en `cidr`, no un error interno', async ({ client, assert }) => {

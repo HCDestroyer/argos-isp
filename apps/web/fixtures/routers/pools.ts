@@ -68,7 +68,7 @@ export function redTraslapada(traslape: Schema<'TraslapeRedIpv4'>): RespuestaFix
         ...respuesta,
         cuerpo: {
             ...(respuesta.cuerpo as Problem),
-            traslape: { red_id: traslape.red_id!, cidr: traslape.cidr, router_id: traslape.router_id!, router_nombre: traslape.router_nombre!, relacion: traslape.relacion },
+            traslape,
         },
     }
 }

@@ -8,7 +8,7 @@ import redAcceso from '#start/routes/red_acceso'
 import puntosAcceso from '#start/routes/puntos_acceso'
 import { lista, pagina } from '#shared/openapi/esquemas'
 import * as v from '#network/validators'
-import { alcanceDePermiso, exigirAlcance, filtrarPorAlcance, permite } from '#core/acl'
+import { alcanceDePermiso, exigirAlcance, filtrarPorAlcance } from '#core/acl'
 import db from '@adonisjs/lucid/services/db'
 import CrearRouter from '#network/actions/crear_router'
 import EditarRouter from '#network/actions/editar_router'
@@ -58,7 +58,7 @@ import MigrarRedIpv4 from '#network/actions/migrar_red_ipv4'
 import MigrarBloqueIpv6 from '#network/actions/migrar_bloque_ipv6'
 import { listarBloques, listarPools, verBloque, verPool } from '#network/consultas/ipv6'
 import { verRedIpv4 } from '#network/consultas/routers'
-import { buscarTraslapesRedIpv4 } from '#network/reglas_pools'
+import { buscarTraslapesRedIpv4, traslapeSegunAlcance, traslapeVisible } from '#network/reglas_pools'
 import { mapaPoolIpv6, mapaRedIpv4 } from '#network/consultas/mapa_ips'
 import {
     direccionamientoRouter,
@@ -420,10 +420,11 @@ const routers: Ruta[] = [
         respuesta: { status: 201, descripcion: 'Red creada', esquema: RedIpv4 },
         handler: (ctx, { cuerpo, params }) => {
             exigirAlcance(ctx.alcance, { router: [Number(params.id)] })
-            return new CrearRedIpv4().execute(
-                { ...cuerpo, router_id: Number(params.id) },
-                ctx.contextoAccion(),
-            )
+            return new CrearRedIpv4()
+                .execute({ ...cuerpo, router_id: Number(params.id) }, ctx.contextoAccion())
+                .catch((error: unknown) => {
+                    throw traslapeSegunAlcance(error, ctx.alcance)
+                })
         },
     }),
     definirRuta({
@@ -518,11 +519,7 @@ const routers: Ruta[] = [
         respuesta: { status: 200, descripcion: 'Redes que se traslapan', esquema: lista(TraslapeRedIpv4) },
         handler: async (ctx, { query }) => {
             const traslapes = await buscarTraslapesRedIpv4(db.connection(), query.cidr, query.excluir_id)
-            return traslapes.map((t) =>
-                permite(ctx.alcance, { router: [t.router_id] })
-                    ? { ...t, fuera_de_alcance: false }
-                    : { red_id: null, cidr: t.cidr, router_id: null, router_nombre: null, relacion: t.relacion, fuera_de_alcance: true },
-            )
+            return traslapes.map((t) => traslapeVisible(t, ctx.alcance))
         },
     }),
     definirRuta({
@@ -578,7 +575,11 @@ const routers: Ruta[] = [
         handler: async (ctx, { cuerpo, params }) => {
             const red = await verRedIpv4(Number(params.id))
             exigirAlcance(ctx.alcance, { router: [red.router_id] })
-            return new EditarRedIpv4().execute({ ...cuerpo, id: red.id }, ctx.contextoAccion())
+            return new EditarRedIpv4()
+                .execute({ ...cuerpo, id: red.id }, ctx.contextoAccion())
+                .catch((error: unknown) => {
+                    throw traslapeSegunAlcance(error, ctx.alcance)
+                })
         },
     }),
     definirRuta({

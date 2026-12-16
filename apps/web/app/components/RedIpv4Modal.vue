@@ -91,6 +91,8 @@ const revisando = ref(false)
 const revisionFallida = ref(false)
 /** La red con la que chocó el último guardado (extensión `traslape` del 409). */
 const traslapeGuardado = shallowRef<TraslapeRedIpv4 | null>(null)
+/** Motivo del último 409 `red_traslapada`: la alerta roja junto al botón (se va al cambiar la red). */
+const rechazoGuardar = ref<string | null>(null)
 let consultaTraslapes = 0
 let esperaTraslapes: ReturnType<typeof setTimeout> | undefined
 
@@ -103,12 +105,14 @@ watch(abierto, (valor) => {
         calculados.value = valoresCalculados(calcularRedIpv4(cidrAbierto.value))
         traslapes.value = []
         traslapeGuardado.value = null
+        rechazoGuardar.value = null
         revisionFallida.value = false
     }
 }, { immediate: true })
 
 watch(() => estado.cidr, (texto) => {
     traslapeGuardado.value = null
+    rechazoGuardar.value = null
     const cidr = texto.trim()
     if (!abierto.value || cidr === cidrAbierto.value) {
         traslapes.value = []
@@ -162,6 +166,10 @@ const avisoCidr = computed<string | undefined>(() => {
     return undefined
 })
 
+function cerrar() {
+    abierto.value = false
+}
+
 function usarSugerida() {
     if (calculo.value.estado === 'bits_host') {
         estado.cidr = calculo.value.sugerida
@@ -203,6 +211,7 @@ async function recargar() {
 async function enviar(evento: FormSubmitEvent<z.output<typeof esquema>>) {
     enviando.value = true
     problema.value = null
+    rechazoGuardar.value = null
     const d = evento.data
     const datos = {
         nombre: d.nombre || null,
@@ -229,12 +238,15 @@ async function enviar(evento: FormSubmitEvent<z.output<typeof esquema>>) {
     // 409 `red_traslapada`: el motivo va solo junto al campo CIDR, con enlace a la red con la que choca.
     const codigo = codigoProblema(resultado.problema)
     if (codigo === 'red_traslapada') {
-        traslapeGuardado.value = resultado.problema.traslape
-            ? { ...resultado.problema.traslape, fuera_de_alcance: false }
-            : null
+        traslapeGuardado.value = resultado.problema.traslape ?? null
+        const motivo = traslapeGuardado.value
+            ? textoTraslape(traslapeGuardado.value)
+            : resultado.problema.errors?.[0]?.message ?? resultado.problema.detail ?? 'La red se traslapa con otra red registrada'
         if (!traslapeGuardado.value) {
-            formulario.value?.setErrors([{ name: 'cidr', message: resultado.problema.errors?.[0]?.message ?? resultado.problema.detail ?? 'La red se traslapa con otra red registrada' }])
+            formulario.value?.setErrors([{ name: 'cidr', message: motivo }])
         }
+        // Estilo «Combinado»: el motivo en el campo y, como bloquea el guardado, la alerta roja junto al botón.
+        rechazoGuardar.value = motivo
         return
     }
     const errores = codigo === 'validacion' || codigo === 'gateway_derivado_ocupado' || !codigo ? erroresDeFormulario(resultado.problema) : []
@@ -438,6 +450,18 @@ async function enviar(evento: FormSubmitEvent<z.output<typeof esquema>>) {
                         />
                     </UFormField>
                 </div>
+                <UAlert
+                    v-if="rechazoGuardar"
+                    color="error"
+                    variant="subtle"
+                    icon="i-lucide-octagon-x"
+                    title="No se guardó la red"
+                    :description="`${rechazoGuardar}. Escribe otra red o abre la que ya existe.`"
+                    :actions="choque && enlaceTraslape(choque) ? [{ label: `Ver ${choque.cidr}`, icon: 'i-lucide-arrow-right', color: 'error', variant: 'outline', to: enlaceTraslape(choque)!, onClick: cerrar }] : undefined"
+                    :ui="{ description: '[overflow-wrap:anywhere]' }"
+                    role="alert"
+                    data-prueba="red-rechazo"
+                />
             </UForm>
         </template>
         <template #footer>

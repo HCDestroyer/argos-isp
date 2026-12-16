@@ -9,24 +9,21 @@ import { ipv4ANumero } from './red'
  * y /32 se usan todas, y el gateway es la primera.
  */
 
-export type CalculoRedIpv4 =
-    | { estado: 'invalida' }
-    /** Bits de host puestos (`192.168.10.5/24`): la red es `sugerida`. */
-    | { estado: 'bits_host', sugerida: string }
-    | {
-        estado: 'ok'
-        cidr: string
-        prefijo: number
-        mascara: string
-        /** Todas las direcciones del bloque. */
-        total: number
-        /** Sin la dirección de red ni el broadcast (en /31 y /32, todas). */
-        utilizables: number
-        gateway: string
-        /** null si no queda ninguna IP para clientes (/32). */
-        primera: string | null
-        ultima: string | null
-    }
+/** `bits_host`: el CIDR trae bits de host (`192.168.10.5/24`) y la red es `sugerida`. */
+export type CalculoRedIpv4 = { estado: 'invalida' } | { estado: 'bits_host', sugerida: string } | {
+    estado: 'ok'
+    cidr: string
+    prefijo: number
+    mascara: string
+    /** Todas las direcciones del bloque. */
+    total: number
+    /** Sin la dirección de red ni el broadcast (en /31 y /32, todas). */
+    utilizables: number
+    gateway: string
+    /** null si no queda ninguna IP para clientes (/32). */
+    primera: string | null
+    ultima: string | null
+}
 
 const CIDR = /^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/
 

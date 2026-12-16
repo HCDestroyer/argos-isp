@@ -86,6 +86,15 @@ describe('agregar red IPv4: duplicados y calculadora', () => {
         document.body.querySelector<HTMLButtonElement>('[data-prueba="red-guardar"]')!.click()
         await esperar(() => expect(document.body.querySelector('[data-prueba="red-cidr-traslape"]')?.textContent).toContain('Esta red ya está agregada en el router'))
         expect(document.body.textContent).not.toContain('Alguien más cambió esta red')
+        // Estilo «Combinado»: además del campo, la alerta roja junto al botón porque bloquea el guardado.
+        const rechazo = document.body.querySelector('[data-prueba="red-rechazo"]')
+        expect(rechazo?.getAttribute('role')).toBe('alert')
+        expect(rechazo?.textContent).toContain('No se guardó la red')
+        expect(rechazo?.textContent).toContain('Esta red ya está agregada en el router')
         expect(bd.redesIpv4.filter(r => r.cidr === '100.64.30.0/24')).toHaveLength(1)
+
+        // Al cambiar la red, la alerta se va.
+        escribir('red-cidr', '192.168.77.0/24')
+        await esperar(() => expect(document.body.querySelector('[data-prueba="red-rechazo"]')).toBeNull())
     })
 })

@@ -114,17 +114,19 @@ export const Problem = definirEsquema('Problem', {
         },
         traslape: {
             type: 'object',
-            required: ['red_id', 'cidr', 'router_id', 'router_nombre', 'relacion'],
+            required: ['red_id', 'cidr', 'router_id', 'router_nombre', 'relacion', 'fuera_de_alcance'],
             properties: {
-                red_id: { type: 'integer' },
+                red_id: { type: ['integer', 'null'] },
                 cidr: { type: 'string' },
-                router_id: { type: 'integer' },
-                router_nombre: { type: 'string' },
+                router_id: { type: ['integer', 'null'] },
+                router_nombre: { type: ['string', 'null'] },
                 relacion: { type: 'string', enum: ['igual', 'contiene', 'dentro'] },
+                fuera_de_alcance: { type: 'boolean' },
             },
             description:
                 'Extensión de 409 `red_traslapada`: la red registrada con la que choca (`relacion` `igual` = ya está ' +
-                'agregada). El motivo va también en `detail` y en `errors[]` con `field: cidr`',
+                'agregada). El motivo va también en `detail` y en `errors[]` con `field: cidr`. Con un router fuera de tu ' +
+                'alcance: `fuera_de_alcance: true` y sin red ni router',
         },
         errors: {
             type: 'array',
