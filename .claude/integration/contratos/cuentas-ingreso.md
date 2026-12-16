@@ -36,7 +36,7 @@ El formulario de conceptos (`POST/PUT /conceptos-cargo`) conserva su validación
 
 ## 3. Endpoints (`/api/v1`)
 
-Empresa: `empresa_id` (query o cuerpo) o la activa (`X-Empresa-Id`); 400 `empresa_requerida` si hay varias y no se eligió.
+Empresa: `empresa_id` (query o cuerpo) o la activa (`X-Empresa-Id`); 422 `empresa_requerida` si hay varias y no se eligió.
 
 | Método y ruta | Permiso | Qué |
 | --- | --- | --- |
