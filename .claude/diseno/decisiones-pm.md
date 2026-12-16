@@ -942,9 +942,9 @@ Regla final:
 De rutina (vidrio): guardado, cobro registrado, aviso enviado, lista actualizada, copiado, exportación lista, y todo «salió a medias» que no pide hacer nada ya (impresión fallida, aviso a Iris que se reintenta solo).
 
 
-## Búsqueda avanzada (propuesta 16 dic, pendiente de aprobar)
+## Búsqueda avanzada (aprobado 16 dic)
 
-Pedido del PM, 16 dic 2026: «agrega búsqueda por dirección y número de factura; además me refería a la búsqueda avanzada de clientes entre otros [en] Argos». Rama `lider/diseno-busqueda`, generador `generadores/busqueda_1216.py`, tableros en la página «Búsqueda avanzada 16 dic (por aprobar)» de `canvas.json`, imágenes en `capturas/busqueda-1216/`. **Nada de esto es regla hasta que el PM lo apruebe.** Suma lo ya aprobado sin cambiarlo: patrón de listas `Aud1216Listas` (búsqueda, filtros y cabecera fijos; scroll solo en las filas; «Ver 25/50/100»), mensajes por gravedad y avisos «Combinado».
+Pedido del PM, 16 dic 2026: «agrega búsqueda por dirección y número de factura; además me refería a la búsqueda avanzada de clientes entre otros [en] Argos». Rama `lider/diseno-busqueda`, generador `generadores/busqueda_1216.py`, tableros en la página «Búsqueda avanzada 16 dic (aprobado)» de `canvas.json`, imágenes en `capturas/busqueda-1216/`. **Nada de esto es regla hasta que el PM lo apruebe.** Suma lo ya aprobado sin cambiarlo: patrón de listas `Aud1216Listas` (búsqueda, filtros y cabecera fijos; scroll solo en las filas; «Ver 25/50/100»), mensajes por gravedad y avisos «Combinado».
 
 **Hoy (verificado en `origin/main`):** `GET /clientes` con `q` busca por nombre, código, código externo, nombre fiscal, correo, NIT/CUI exacto, usuario PPPoE, teléfono (si parece teléfono) e IP exacta, más los filtros zona, estado del servicio, router, plan, deuda vencida sí/no, promesa sí/no, NIT por corregir, posibles duplicados y empresas. `q` **no** busca por dirección ni por factura, y la fila no dice por qué coincidió (`coincide_en[]` solo sale con el filtro `telefono` de Iris). `GET /facturas` no tiene búsqueda por texto. Ctrl K (`UDashboardSearch`) solo salta a **secciones** del menú.
 
