@@ -37,3 +37,28 @@ export function useAtajos() {
 
 /** Accesos rápidos con atajo: los 9 primeros (Alt+1 … Alt+9). */
 export const ACCESOS_CON_ATAJO = 9
+
+/** Teclas de la tecla física que mira `numeroAccesoNumpad` (`KeyboardEvent` o lo necesario de él). */
+type TeclaPulsada = Pick<KeyboardEvent, 'code' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>
+
+/**
+ * Número del acceso rápido de Alt + teclado numérico (Numpad1…Numpad9), o `null` si la tecla no es
+ * ese atajo (falla del 16 dic 2026: «los accesos rápidos solo reaccionan con los números del teclado
+ * alfanumérico y no con el numérico»).
+ *
+ * `defineShortcuts` de Nuxt UI convierte `alt_1` en la tecla física `Digit1` y no acepta `Numpad1`;
+ * por eso el teclado numérico se lee aparte. Va por `code`, no por `key`: con Bloq Num apagado la
+ * tecla dice «End», «ArrowDown»… y el `code` sigue siendo `Numpad1`. Solo Alt (⌥ en Mac): con Ctrl,
+ * ⌘ o Mayús es otra combinación.
+ */
+export function numeroAccesoNumpad(tecla: TeclaPulsada): number | null {
+    if (!tecla.altKey || tecla.ctrlKey || tecla.metaKey || tecla.shiftKey) {
+        return null
+    }
+    const coincidencia = /^Numpad([1-9])$/.exec(tecla.code)
+    if (!coincidencia) {
+        return null
+    }
+    const numero = Number(coincidencia[1])
+    return numero <= ACCESOS_CON_ATAJO ? numero : null
+}
