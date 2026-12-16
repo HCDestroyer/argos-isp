@@ -865,7 +865,50 @@ Confirmaciones (regla de 4 niveles): anular depósito, anular devolución, anula
 7. **Cobrar a un cliente que retiene: qué se elige de fábrica.** Recomiendo que el cajero elija siempre «La trae ahora» o «La entrega después» (ninguna marcada al abrir), para no dejar una constancia «por recibir» sin querer.
 8. **Estas acciones en el teléfono.** La decisión 9 deja en el teléfono la consulta y las aprobaciones. Los tableros dibujan todo en el teléfono; recomiendo construir en el teléfono consultar, anular depósito, marcar constancia recibida y devolver saldo, y dejar «Nueva subcuenta», «Pagar por adelantado» y «Aplicar a compras» solo en la computadora hasta que se pidan.
 
-## Dashboard (propuesta 16 dic, pendiente de aprobar)
+## Dashboard (aprobado 16 dic)
+
+### Aprobado por el PM (16 dic 2026): lo que se construye
+
+Respuestas del PM, textuales y en orden:
+
+1. «el dashboard mejorarlo ya que mando un grupo de totales hasta abajo y en 1 sola card horizontal (se ve mal, se puede mejorar y organizar)»
+2. «el degradado se ve bien, sería de mantenerlo pero compactarlo»
+3. «además los contadores se pueden mejorar, integrarlos»
+4. «los contadores me refería también a los que estaban hasta abajo»
+5. «La B, pero separada, además la salud del router abajo también junto a la salud del sistema, lo que sí veo mal es que no tengan el mismo alto algunas cards»
+
+La versión que se construye es **`Dashboard1216Final`** (escritorio, estados `{"e":"datos|cargando|error|parcial|vacio"}`) y **`Dashboard1216FinalMovil`** (teléfono, `{"e":"datos|cargando|error"}`), con las imágenes `capturas/dashboard-1216/final-*` (1280 y 390, claro y oscuro, y cada estado). Los demás tableros `Dashboard1216*` (propuesta, roles, variantes A y B) quedan como historia; donde difieran, manda `Final`. La vista por rol de `Dashboard1216Roles` sigue valiendo, con la tarjeta Red y la salud como se describe abajo.
+
+**Lista final, de arriba abajo:**
+
+1. **Franja en degradado compacta**, solo con el saludo: «Buenos días, Angel», fecha, empresa activa y «Datos al … ⟳»; ayuda y tema a la derecha; 80 px (52 px en una línea en el teléfono). Sin Cobrar ni Revisar comprobantes.
+2. **Cuatro contadores en tarjetas separadas, del mismo alto** (variante B, «separada»): Cobro, Cartera, Clientes y servicios y Red, con 12 px entre ellas. Cada una: número grande, tendencia, línea de 12 meses y dos filas de detalle abajo. **Limitados, cortados y retirados** van dentro de «Clientes y servicios» como barra de partes y cápsulas con su cifra; cada una abre su lista filtrada, y el número de activos abre los activos.
+3. **Red queda arriba solo como contador** (decisión del líder de diseño): «11 de 12 routers en línea», la cápsula roja «1 sin respuesta», cuántos servicios quedan sin navegar, conectados ahora y % de servicios en línea. No dice qué router falla ni desde cuándo: eso vive abajo, en «Salud de los routers», y «Ver» baja hasta ella. Se queda arriba porque es un total como los otros tres (la fila de contadores queda pareja) y porque un router caído es lo primero que hay que ver sin bajar; integrarla a Salud dejaría la red solo al fondo de la página.
+4. **«Para hoy»** (lo pendiente, rojo primero, hasta 5 y «Ver N más») y **«Últimos pagos»**, del mismo alto. «Para hoy» sigue con «1 router sin respuesta» y su botón «Abrir»: es la acción del día; el estado de cada router está en Salud.
+5. **Las dos gráficas de 12 meses** (aprobadas el 11 dic), del mismo alto.
+6. **Al fondo, «Salud del sistema» y «Salud de los routers», del mismo alto.**
+   - Salud del sistema (vuelve; con `sistema.ver_salud`): servidor y base de datos, colas, eventos, RADIUS, CoA y cortes, procesos automáticos y respaldos; procesador, memoria y disco; «Medido … · se actualiza cada 45 s».
+   - Salud de los routers (nueva; con `routers.ver`): primero los que fallan («Sin respuesta · desde las 09:14 (hace 2 h 17 min) · 96 servicios» con «Abrir»), luego los que no se miden todavía (`en_linea: null`, «Sin medir») y los que están en línea con su último contacto; hasta 5 y «Ver los 12 routers». Sale de `GET /routers` (`en_linea`, `ultimo_contacto`).
+   - Si el usuario solo tiene uno de los dos permisos, esa tarjeta ocupa la fila entera.
+7. **Salen de Inicio:** Accesos rápidos (están en la cápsula del encabezado) y Registro del sistema (sigue en Sistema › Registro).
+8. **Mismo alto en cada fila:** cada fila es una rejilla con `align-items: stretch` y cada tarjeta es una columna flexible con su pie («Ver todos…», filas de detalle) empujado abajo (`margin-top: auto`). Revisado en datos, cargando, error, falla parcial y empresa nueva, en claro y oscuro. En el teléfono, una columna con el mismo ritmo: 10 px entre tarjetas y 12 × 14 px de relleno en todas.
+9. **Estados:** cargando (esqueleto de cada tarjeta, del mismo alto); error del resumen (alerta con «Reintentar» en lugar de los contadores y las gráficas, sin ningún total); falla de una parte (esa tarjeta dice el error con «Reintentar», del mismo alto que sus vecinas: Red arriba y Salud de los routers abajo); empresa nueva (qué va a aparecer, «Todo al día» y «Conectar router»).
+10. **Por rol**, cada tarjeta con su permiso; admin y dueño con los contadores arriba, los demás con «Para hoy» primero; el cajero sigue entrando a su caja.
+
+**Respuestas a las preguntas:** 1 sí (contadores por tema, separados); 2 sí; 3 resuelta (degradado compacto); **4 cambia: Salud del sistema se queda (junto a Salud de los routers), Accesos rápidos y Registro se quitan**; 5 sí (Red arriba como contador); 6 sí; 7 sí (por permiso); 8 se queda «Últimos pagos»; 9 la **B, separada**.
+
+**Datos de API que faltan (◆):**
+
+| Qué | Para qué | Dueño |
+| --- | --- | --- |
+| `cartera_vencida.mes_anterior` y `series[].vencido` en `GET /dashboard/resumen` | La tendencia y la línea de 12 meses de Cartera | A3 |
+| Conteo de sesiones activas (`total` en `GET /sesiones?estado=activa`, o `red.conectados` en el resumen) | «Conectados ahora» en Red | A2 |
+| Servicios sin navegar por router caído (`servicios` por router en `GET /routers`, o `red.servicios_afectados` en el resumen) | «96 servicios sin navegar» en Red y en Salud de los routers | A1 |
+| Conteo de servicios por estado con `servicios.ver` (sin `reportes.ver`) | La tarjeta Servicios de soporte y técnico | A1/A3 |
+
+Lo demás ya existe: `GET /dashboard/resumen`, `GET /reportes/altas-bajas`, `GET /routers` (`en_linea`, `ultimo_contacto`), `GET /promesas`, el contador de comprobantes, `GET /pagos` y la salud del sistema.
+
+### Historia de la propuesta
 
 Pedido del PM (16 dic 2026): «el dashboard mejorarlo ya que mando un grupo de totales hasta abajo y en 1 sola card horizontal (se ve mal, se puede mejorar y organizar)». Rama `lider/diseno-dashboard`; generador `generadores/dashboard_1216.py` (página «Dashboard: propuesta (16 dic)» de `canvas.json`); imágenes en `capturas/dashboard-1216/` (`antes-*` es el panel de hoy con los fixtures; `despues-*`, `estado-*`, `rol-*` y `cambios-*` son la propuesta). Solo diseño: no cambia código.
 
@@ -905,7 +948,7 @@ Lo demás sale de lo que ya existe: `GET /dashboard/resumen`, `GET /reportes/alt
 1. **¿Totales por tema en 4 tarjetas con tendencia (Cobro, Cartera, Clientes y servicios, Red) en lugar de la franja de abajo?** Recomiendo sí: los 4 estados del servicio entran en «Clientes y servicios» como barra y enlaces, y la franja desaparece.
 2. **Orden para admin y dueño: ¿tarjetas primero y «Para hoy» después?** Recomiendo sí en la computadora (decisión 2: panel financiero; «Para hoy» se ve sin bajar en 1280×800 y las tarjetas con algo urgente llevan barra de color), y «Para hoy» primero en el teléfono y para los demás roles.
 3. **Bienvenida en degradado: resuelta (PM, 16 dic).** Respuesta: «el degradado se ve bien, sería de mantenerlo pero compactarlo». Se mantiene el degradado, compacto: 80 px en la computadora (saludo, fecha y empresa) y una línea de 52 px en el teléfono, sin el botón Cobrar. Reemplaza la propuesta de dejar solo un título en una línea.
-4. **¿Quitar Accesos rápidos, Salud y Registro del sistema de Inicio?** Recomiendo sí: los accesos ya están en la cápsula del encabezado, y lo que falla del sistema entra en «Para hoy» con su botón; el detalle sigue en «Sistema».
+4. **¿Quitar Accesos rápidos, Salud y Registro del sistema de Inicio?** (Respondida por el PM: Salud se queda, junto a Salud de los routers; Accesos rápidos y Registro se quitan.) La recomendación era sí: los accesos ya están en la cápsula del encabezado, y lo que falla del sistema entra en «Para hoy» con su botón; el detalle sigue en «Sistema».
 5. **¿Tarjeta nueva «Red» en Inicio?** Recomiendo sí para admin, soporte y lectura: un router caído es lo más urgente del día y hoy solo se ve dentro de Salud.
 6. **¿Gráficas de 12 meses en la tercera fila?** Recomiendo sí: las tarjetas ya llevan su línea de 12 meses; las gráficas quedan igual que el 11 dic, solo bajan.
 7. **¿Contabilidad y lectura ven los indicadores?** Hoy solo admin y dueño los ven aunque los dos tengan `reportes.ver`. Recomiendo que cada tarjeta dependa del permiso y no del rol (contabilidad: Cobro, Cartera y Servicios; lectura: todas, sin botones).

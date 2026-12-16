@@ -2198,6 +2198,26 @@
       "w": 390,
       "x": 1360,
       "y": 1888
+    },
+    "Dashboard1216Final.dc.html": {
+      "expand": "fill",
+      "h": 1400,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · aprobado 16 dic: franja compacta con el saludo; Cobro, Cartera, Clientes y servicios y Red en tarjetas separadas del mismo alto; «Para hoy» y «Últimos pagos»; gráficas; Salud del sistema y Salud de los routers al fondo (estado {\"e\":\"datos\"|\"cargando\"|\"error\"|\"parcial\"|\"vacio\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 5620
+    },
+    "Dashboard1216FinalMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · aprobado 16 dic, teléfono: franja de una línea, «Para hoy», Cobro, Cartera, Clientes y servicios, Red, una gráfica, últimos pagos y las dos tarjetas de salud, con el mismo ritmo (estado {\"e\":\"datos\"|\"cargando\"|\"error\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 2832
     }
   },
   "createdOnFiles": {
@@ -2576,7 +2596,9 @@
     "Dashboard1216VarA.dc.html",
     "Dashboard1216VarB.dc.html",
     "Dashboard1216VarAMovil.dc.html",
-    "Dashboard1216VarBMovil.dc.html"
+    "Dashboard1216VarBMovil.dc.html",
+    "Dashboard1216Final.dc.html",
+    "Dashboard1216FinalMovil.dc.html"
   ],
   "pages": [
     {
@@ -2665,7 +2687,7 @@
     },
     {
       "id": "dashboard_1216",
-      "name": "Dashboard: propuesta (16 dic)"
+      "name": "Dashboard: aprobado (16 dic)"
     }
   ],
   "title": "Rediseño ArgosIsp"

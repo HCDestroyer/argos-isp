@@ -1,4 +1,5 @@
-# Dashboard (Inicio del panel) · propuesta del 16 dic 2026, pendiente de aprobar por el PM.
+# Dashboard (Inicio del panel) · aprobado por el PM el 16 dic 2026: la versión que se construye es Dashboard1216Final(+Movil),
+# al final de este archivo. Lo demás (propuesta, variantes A y B) queda como historia de la decisión.
 # Queja del PM: «el dashboard mejorarlo ya que mando un grupo de totales hasta abajo y en 1 sola card horizontal
 # (se ve mal, se puede mejorar y organizar)».
 #
@@ -506,7 +507,137 @@ tablero('Dashboard1216VarBMovil.dc.html', 'Dashboard · variante B en el teléfo
 
 
 # =====================================================================================
-# canvas.json: página «Dashboard: propuesta (16 dic)»
+# VERSIÓN FINAL · aprobada por el PM el 16 dic 2026
+# «La B, pero separada, además la salud del router abajo también junto a la salud del sistema, lo que sí veo mal es
+# que no tengan el mismo alto algunas cards».
+#   Dashboard1216Final       escritorio (estado e = datos | cargando | error | parcial | vacio)
+#   Dashboard1216FinalMovil  teléfono, una columna (estado e = datos | cargando | error)
+# Franja en degradado de 80 px con el saludo; 4 contadores en tarjetas separadas del mismo alto; «Para hoy» y
+# «Últimos pagos»; las dos gráficas; al fondo «Salud del sistema» y «Salud de los routers», del mismo alto.
+# Regla de alto: cada fila es una rejilla con align-items:stretch y cada tarjeta es flex en columna con su pie
+# (filas de detalle, «Ver todos…») empujado abajo (margin-top:auto). Así una fila nunca tiene tarjetas de distinto alto.
+# =====================================================================================
+CSS_F = """
+.fila{display:grid;gap:12px;align-items:stretch;min-width:0}
+.fila>*{height:auto;min-height:0}
+.fila .gc{height:100%}
+.pie{margin-top:auto!important}
+.sal-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;flex:1}
+.sl{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #F1F5F9;font-size:13px;min-width:0}
+.sl:first-child{border-top:0}
+.sl .e{margin-left:auto;font-weight:600;font-size:12.5px;white-space:nowrap}
+.sl .e.ok{color:#15803D}.sl .e.wa{color:#B45309}.sl .e.er{color:#B91C1C}.sl .e.ne{color:#475569}
+.sl .ic{width:18px;height:18px;flex:0 0 auto}
+.sl .ic.ok{color:#22C55E}.sl .ic.wa{color:#F59E0B}.sl .ic.er{color:#EF4444}.sl .ic.ne{color:#94A3B8}
+.rc{display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.rc .bar{height:6px}
+.osc .sl{border-color:#1A2235}
+.osc .sl .e.ok{color:#4ADE80}.osc .sl .e.wa{color:#FBBF24}.osc .sl .e.er{color:#F87171}.osc .sl .e.ne{color:#CBD5E1}
+.mf .gc,.mf .tk{padding:12px 14px}
+"""
+
+
+def fila(cols, *items):
+    return '<div class="fila" style="grid-template-columns:%s">%s</div>' % (cols, ''.join(items))
+
+
+# Red: queda arriba solo como contador (cuántos en línea y si hay que atender). Qué router falla y desde cuándo
+# vive abajo, en «Salud de los routers»; RADIUS y cortes pasan a «Salud del sistema».
+K_RED_F = tk('router', 'er', 'Red', 'Ver', '11 de 12', 'routers en línea', '96 servicios sin navegar por el router que no responde',
+             trd('mal', 'x', '1 sin respuesta'), [('Conectados ahora', '1,262 ' + ped_d('conteo')), ('Servicios en línea', '93 %')], cls='at')
+CONT = fila('repeat(4,minmax(0,1fr))', K_COBRO, K_CART, K_SERV, K_RED_F)
+
+
+def para_hoy_f(items, **kw):
+    return para_hoy(items, **kw).replace('<button class="lnk" style="align-self:flex-start;margin-top:6px">', '<button class="lnk pie" style="align-self:flex-start;padding-top:8px">')
+
+
+def pagos_f(n=5):
+    return ultimos_pagos(n).replace('<button class="lnk" style="align-self:flex-start;margin-top:6px">', '<button class="lnk pie" style="align-self:flex-start;padding-top:8px">')
+
+
+SIS = [('ok', 'chk', 'Servidor y base de datos', 'Bien', ''), ('wa', 'alerta', 'Colas', 'Revisar', '2 trabajos fallaron en la última hora'),
+       ('ok', 'chk', 'Eventos', 'Bien', ''), ('ok', 'chk', 'RADIUS, CoA y cortes', 'Bien', ''), ('ok', 'chk', 'Procesos automáticos y respaldos', 'Bien', 'Último respaldo hoy 02:00')]
+
+
+def sl(c, i, n, e, d=''):
+    return T('<div class="sl"><span class="ic <<c>>"><i:<<i>>:17></span><div style="min-width:0"><span><<n>></span><<d>></div><span class="e <<c>>"><<e>></span></div>',
+             c=c, i=i, n=n, e=e, d=(T('<div class="m2 el"><<d>></div>', d=d) if d else ''))
+
+
+def rec(n, pct, txt, var='--c1'):
+    return T('<div class="rc"><div style="display:flex;justify-content:space-between"><span><<n>></span><b class="num"><<p>> %</b></div><span class="bar"><i style="width:<<p>>%;background:var(<<v>>)"></i></span><span class="m2"><<t>></span></div>',
+             n=n, p=pct, t=txt, v=var)
+
+
+SALUD_SIS = T('''<section class="gc" style="padding:14px 16px;gap:8px"><div class="hdr" style="padding:0"><span class="ico nf" style="width:30px;height:30px;border-radius:10px"><i:sis:15></span><h2 style="flex:0 1 auto">Salud del sistema</h2><<ch>><span style="flex:1"></span><button class="lnk">Ver detalle<i:der:13></button></div>
+<div class="sal-g"><div><<l>></div><div style="display:flex;flex-direction:column;gap:12px;padding-top:6px"><<r>></div></div>
+<div class="m2 pie">Medido hoy a las 11:30 · se actualiza cada 45 s mientras miras la pantalla</div></section>''',
+              ch=chip('wa', 'alerta', 'Algo que revisar · 1 aviso'), l=''.join(sl(*x) for x in SIS),
+              r=rec('Procesador', 60, 'Carga 0.6 por núcleo') + rec('Memoria', 65, '5.2 GB de 8 GB') + rec('Disco', 42, 'Libre el 58 % (116 GB de 200 GB)', '--c2'))
+
+ROUT = [('er', 'x', 'MK Norte', 'Sin respuesta', 'Desde las 09:14 (hace 2 h 17 min) · 96 servicios', True),
+        ('ne', 'info', 'MK Sur', 'Sin medir', 'Sin RADIUS ni sondeo todavía · 41 servicios', False),
+        ('ok', 'chk', 'MK Centro', 'En línea', 'Último contacto hace 1 min · 312 servicios', False),
+        ('ok', 'chk', 'MK Las Flores', 'En línea', 'Último contacto hace 2 min · 188 servicios', False),
+        ('ok', 'chk', 'OLT Centro', 'En línea', 'Último contacto hace 1 min · 264 servicios', False)]
+rout_html = ''.join(T('<div class="sl"><span class="ic <<c>>"><i:<<i>>:17></span><div style="min-width:0;flex:1"><b style="font-size:13px"><<n>></b><div class="m2 el"><<d>></div></div><span class="e <<c>>"><<e>></span><<a>></div>',
+                      c=c, i=i, n=n, e=e, d=d, a=('<button class="btn" style="padding:5px 12px;font-size:12.5px;margin-left:6px">Abrir</button>' if a else '')) for c, i, n, e, d, a in ROUT)
+SALUD_RT = T('''<section class="gc" style="padding:14px 16px;gap:8px"><div class="hdr" style="padding:0"><span class="ico er" style="width:30px;height:30px;border-radius:10px"><i:router:15></span><h2 style="flex:0 1 auto">Salud de los routers</h2><<ch>><span style="flex:1"></span><button class="lnk">Ver routers<i:der:13></button></div>
+<div><<l>></div><button class="lnk pie" style="align-self:flex-start;padding-top:6px">Ver los 12 routers<i:der:13></button></section>''',
+             ch=chip('er', 'x', '1 de 12 sin respuesta'), l=rout_html)
+SALUD = fila('minmax(0,1.25fr) minmax(0,1fr)', SALUD_SIS, SALUD_RT)
+GRAF_F = fila('minmax(0,1fr) minmax(0,1fr)', GR_A, GR_B)
+HOY_F = fila('minmax(0,1.3fr) minmax(0,1fr)', para_hoy_f(PEND_A), pagos_f())
+
+
+def skl_gc(alto, titulo_=''):
+    h = ('<div class="hdr"><h2>%s</h2></div>' % titulo_) if titulo_ else ''
+    return '<section class="gc" style="padding:14px 16px">%s<span class="skl" style="flex:1;min-height:%dpx;border-radius:12px"></span></section>' % (h, alto)
+
+
+RT_ERROR = T('''<section class="gc" style="padding:14px 16px;gap:8px"><div class="hdr" style="padding:0"><span class="ico er" style="width:30px;height:30px;border-radius:10px"><i:router:15></span><h2>Salud de los routers</h2></div>
+<div class="vac" style="flex:1"><span class="ico er" style="width:34px;height:34px;border-radius:999px"><i:alerta:16></span><b style="color:inherit">No se pudo leer el estado de los routers</b><span>Sin estados hasta poder leerlos.</span><button class="btn"><i:refresh:13>Reintentar</button></div></section>''')
+RT_VACIO = T('''<section class="gc" style="padding:14px 16px;gap:8px"><div class="hdr" style="padding:0"><span class="ico ne" style="width:30px;height:30px;border-radius:10px"><i:router:15></span><h2>Salud de los routers</h2></div>
+<div class="vac" style="flex:1"><b style="color:inherit">Todavía no hay routers</b><span>Conecta el primero para ver aquí si responde.</span><button class="btn p"><i:mas1:13>Conectar router</button></div></section>''')
+TODO_DIA = T('<div class="vac" style="flex:1"><span class="ico ok" style="width:34px;height:34px;border-radius:999px"><i:check:16></span><b style="color:inherit">Todo al día</b><span>Nada pendiente por ahora.</span></div>')
+
+FINAL = {
+    'datos': titulo() + CONT + HOY_F + GRAF_F + SALUD,
+    'cargando': titulo(' · Cargando…') + fila('repeat(4,minmax(0,1fr))', *[skl_card()] * 4) +
+                fila('minmax(0,1.3fr) minmax(0,1fr)', skl_list(5), skl_list(5, 'Últimos pagos')) +
+                fila('minmax(0,1fr) minmax(0,1fr)', skl_gc(170), skl_gc(170)) +
+                fila('minmax(0,1.25fr) minmax(0,1fr)', skl_gc(190, 'Salud del sistema'), skl_gc(190, 'Salud de los routers')),
+    'error': titulo('') + ERROR_RESUMEN + HOY_F + SALUD,
+    'parcial': titulo() + fila('repeat(4,minmax(0,1fr))', K_COBRO, K_CART, K_SERV, RED_ERROR) +
+               fila('minmax(0,1.3fr) minmax(0,1fr)', para_hoy_f(PEND_A[1:]), pagos_f()) + GRAF_F + fila('minmax(0,1.25fr) minmax(0,1fr)', SALUD_SIS, RT_ERROR),
+    'vacio': titulo('') + VACIO + fila('minmax(0,1.3fr) minmax(0,1fr)', para_hoy_f([], total=0).replace('</section>', TODO_DIA + '</section>'),
+                                       pagos_f(0).replace('<button class="lnk pie"', '<div class="vac" style="flex:1">Los pagos que se registren aparecen aquí.</div><button class="lnk pie"')) +
+             fila('minmax(0,1.25fr) minmax(0,1fr)', SALUD_SIS, RT_VACIO),
+}
+cuerpo_f = ''.join(T('<div style="display:{{e.<<k>>.v}};flex-direction:column;gap:12px;flex:1;min-height:0">', k=k) + v + '</div>' for k, v in FINAL.items())
+tablero('Dashboard1216Final.dc.html', 'Dashboard · aprobado 16 dic: franja compacta con el saludo; Cobro, Cartera, Clientes y servicios y Red en tarjetas separadas del mismo alto; «Para hoy» y «Últimos pagos»; gráficas; Salud del sistema y Salud de los routers al fondo (estado {"e":"datos"|"cargando"|"error"|"parcial"|"vacio"})',
+        shell2('home', ['Inicio'], '<div class="sc" style="flex:1;display:flex;flex-direction:column;min-height:0">' + cuerpo_f + '</div>', NOTAS(NOTA_E)),
+        tlogic({'e': (['datos', 'cargando', 'error', 'parcial', 'vacio'], 'datos')}, None, SIN_NOTAS), css=CSS_D + CSS_V + CSS_F, h=1400)
+
+# Teléfono: una columna con ritmo uniforme (10 px entre tarjetas, 12×14 de relleno en todas).
+M_RED_F = tkm('router', 'er', 'Red', '11 de 12', 'en línea', trd('mal', 'x', '1 sin respuesta'), '96 servicios sin navegar · detalle abajo, en Salud de los routers', cls='at')
+SIS_M = T('''<section class="gc" style="gap:4px"><div class="hdr" style="padding:0 0 4px"><span class="ico nf" style="width:28px;height:28px;border-radius:9px"><i:sis:14></span><h2>Salud del sistema</h2><i:der:15></div><<l>><div style="display:flex;flex-direction:column;gap:8px;padding-top:6px"><<r>></div></section>''',
+          l=''.join(sl(*x) for x in SIS), r=rec('Disco', 42, 'Libre el 58 %', '--c2'))
+RT_M = T('''<section class="gc" style="gap:4px"><div class="hdr" style="padding:0 0 4px"><span class="ico er" style="width:28px;height:28px;border-radius:9px"><i:router:14></span><h2>Salud de los routers</h2><i:der:15></div><<l>><button class="lnk" style="align-self:flex-start;padding-top:6px">Ver los 12 routers<i:der:13></button></section>''',
+         l=''.join(T('<div class="sl"><span class="ic <<c>>"><i:<<i>>:17></span><div style="min-width:0;flex:1"><b style="font-size:13px"><<n>></b><div class="m2 el"><<d>></div></div><span class="e <<c>>"><<e>></span></div>', c=c, i=i, n=n, e=e, d=d) for c, i, n, e, d, _a in ROUT[:3]))
+MOVF = {
+    'datos': para_hoy(PEND_A, max_=3) + M_COBRO + M_CART + M_SERV + M_RED_F + M_GRAF + ultimos_pagos(3) + SIS_M + RT_M,
+    'cargando': skl_list(3) + skl_card() + skl_card() + skl_card() + skl_card(),
+    'error': para_hoy(PEND_A, max_=3) + ERROR_RESUMEN.replace('<div class="alr" role="alert">', '<div class="alr" role="alert" style="flex-wrap:wrap">') + ultimos_pagos(3) + SIS_M + RT_M,
+}
+cuerpo_mf = ''.join(T('<div class="mf" style="display:{{e.<<k>>.v}};flex-direction:column;gap:10px">', k=k) + v.replace('padding:12px 16px', 'padding:12px 14px') + '</div>' for k, v in MOVF.items())
+tablero('Dashboard1216FinalMovil.dc.html', 'Dashboard · aprobado 16 dic, teléfono: franja de una línea, «Para hoy», Cobro, Cartera, Clientes y servicios, Red, una gráfica, últimos pagos y las dos tarjetas de salud, con el mismo ritmo (estado {"e":"datos"|"cargando"|"error"})',
+        mfr(mt_d, cuerpo_mf, '', 'home'), tlogic({'e': (['datos', 'cargando', 'error'], 'datos')}), css=CSS_D + CSS_V + CSS_F + '.movil .tk .tkh .lnk{margin-left:auto}', movil=True)
+
+
+# =====================================================================================
+# canvas.json: página «Dashboard: aprobado (16 dic)»
 # =====================================================================================
 def registrar_canvas_d():
     ruta = os.path.join(SALIDA, 'canvas.json')
@@ -515,12 +646,12 @@ def registrar_canvas_d():
     with open(ruta) as f:
         d = json.load(f)
     pid = 'dashboard_1216'
-    d['pages'] = [p_ for p_ in d['pages'] if p_.get('id') != pid] + [{'id': pid, 'name': 'Dashboard: propuesta (16 dic)'}]
+    d['pages'] = [p_ for p_ in d['pages'] if p_.get('id') != pid] + [{'id': pid, 'name': 'Dashboard: aprobado (16 dic)'}]
     y = 0
     for fn, titulo_, m in BOARDS:
         if m:
             continue
-        alto = {'Dashboard1216Cambios.dc.html': 960}.get(fn, 1040)
+        alto = {'Dashboard1216Cambios.dc.html': 960, 'Dashboard1216Final.dc.html': 1400}.get(fn, 1040)
         d['boards'][fn] = {'expand': 'fill', 'h': alto, 'is_interactive': True, 'page': pid, 'title': titulo_, 'w': 1280, 'x': 0, 'y': y}
         y += alto + 100
         if fn not in d['order']:
