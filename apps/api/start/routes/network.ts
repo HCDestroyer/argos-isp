@@ -8,7 +8,7 @@ import redAcceso from '#start/routes/red_acceso'
 import puntosAcceso from '#start/routes/puntos_acceso'
 import { lista, pagina } from '#shared/openapi/esquemas'
 import * as v from '#network/validators'
-import { alcanceDePermiso, exigirAlcance, filtrarPorAlcance } from '#core/acl'
+import { alcanceDePermiso, exigirAlcance, filtrarPorAlcance, permite } from '#core/acl'
 import db from '@adonisjs/lucid/services/db'
 import CrearRouter from '#network/actions/crear_router'
 import EditarRouter from '#network/actions/editar_router'
@@ -45,6 +45,7 @@ import {
     VistaPreviaPoolIpv6,
     VistaPreviaTipoConexion,
     ResultadoCambiarTipoConexion,
+    TraslapeRedIpv4,
 } from '#network/esquemas'
 import CambiarTipoConexionRouter from '#network/actions/cambiar_tipo_conexion_router'
 import { vistaPreviaTipoConexion } from '#network/tipo_conexion_router'
@@ -57,6 +58,7 @@ import MigrarRedIpv4 from '#network/actions/migrar_red_ipv4'
 import MigrarBloqueIpv6 from '#network/actions/migrar_bloque_ipv6'
 import { listarBloques, listarPools, verBloque, verPool } from '#network/consultas/ipv6'
 import { verRedIpv4 } from '#network/consultas/routers'
+import { buscarTraslapesRedIpv4 } from '#network/reglas_pools'
 import { mapaPoolIpv6, mapaRedIpv4 } from '#network/consultas/mapa_ips'
 import {
     direccionamientoRouter,
@@ -499,6 +501,28 @@ const routers: Ruta[] = [
         handler: (ctx, { params }) => {
             exigirAlcance(ctx.alcance, { router: [Number(params.id)] })
             return direccionamientoRouter(Number(params.id))
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/redes-ipv4/traslapes',
+        operacion: 'redesIpv4Traslapes',
+        resumen: 'Redes IPv4 que se traslapan con una red (antes de agregarla o editarla)',
+        descripcion:
+            'Las redes de cualquier router que chocan con `cidr` (la misma red primero), las mismas que harían ' +
+            'responder 409 `red_traslapada` al guardar. `excluir_id`: la red que se edita. Una red de un router ' +
+            'fuera de tu alcance sale con `fuera_de_alcance` y sin red ni router. Lectura sin fila de auditoría.',
+        etiqueta: 'ipam',
+        permiso: 'redes.ver',
+        query: v.traslapesRedIpv4Validator,
+        respuesta: { status: 200, descripcion: 'Redes que se traslapan', esquema: lista(TraslapeRedIpv4) },
+        handler: async (ctx, { query }) => {
+            const traslapes = await buscarTraslapesRedIpv4(db.connection(), query.cidr, query.excluir_id)
+            return traslapes.map((t) =>
+                permite(ctx.alcance, { router: [t.router_id] })
+                    ? { ...t, fuera_de_alcance: false }
+                    : { red_id: null, cidr: t.cidr, router_id: null, router_nombre: null, relacion: t.relacion, fuera_de_alcance: true },
+            )
         },
     }),
     definirRuta({

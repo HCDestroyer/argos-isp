@@ -13300,6 +13300,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/redes-ipv4/traslapes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redes IPv4 que se traslapan con una red (antes de agregarla o editarla)
+         * @description Las redes de cualquier router que chocan con `cidr` (la misma red primero), las mismas que harían responder 409 `red_traslapada` al guardar. `excluir_id`: la red que se edita. Una red de un router fuera de tu alcance sale con `fuera_de_alcance` y sin red ni router. Lectura sin fila de auditoría.
+         */
+        get: operations["redesIpv4Traslapes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reportes/altas-bajas": {
         parameters: {
             query?: never;
@@ -28037,6 +28057,15 @@ export interface components {
              * @description Extensión: cuándo se reintenta (UTC) si el servicio externo está en pausa por la espera exponencial (p. ej. `horus_error`). `detail` lo dice en hora de Guatemala
              */
             reintentar_en?: string;
+            /** @description Extensión de 409 `red_traslapada`: la red registrada con la que choca (`relacion` `igual` = ya está agregada). El motivo va también en `detail` y en `errors[]` con `field: cidr` */
+            traslape?: {
+                red_id: number;
+                cidr: string;
+                router_id: number;
+                router_nombre: string;
+                /** @enum {string} */
+                relacion: "igual" | "contiene" | "dentro";
+            };
             errors?: {
                 field: string;
                 message: string;
@@ -32641,6 +32670,21 @@ export interface components {
             entrada: components["schemas"]["MovimientoInventario"];
             /** @description Todos los movimientos (un par por unidad de serie) */
             movimientos?: components["schemas"]["MovimientoInventario"][];
+        };
+        TraslapeRedIpv4: {
+            /** @description null si el router queda fuera de tu alcance */
+            red_id: number | null;
+            cidr: string;
+            /** @description null si el router queda fuera de tu alcance */
+            router_id: number | null;
+            /** @description null si el router queda fuera de tu alcance */
+            router_nombre: string | null;
+            /**
+             * @description `igual`: la red ya está agregada; `contiene`: la red revisada cabe dentro de esta; `dentro`: esta cabe dentro de la revisada
+             * @enum {string}
+             */
+            relacion: "igual" | "contiene" | "dentro";
+            fuera_de_alcance: boolean;
         };
         UnidadEquipoIris: {
             id: number;
@@ -86181,6 +86225,58 @@ export interface operations {
             };
             /** @description Conflicto de versión */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    redesIpv4Traslapes: {
+        parameters: {
+            query: {
+                /** @description Red IPv4 en notación CIDR */
+                cidr: string;
+                /** @description Red que se está editando: no cuenta como traslape consigo misma */
+                excluir_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redes que se traslapan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TraslapeRedIpv4"][];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso redes.ver */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

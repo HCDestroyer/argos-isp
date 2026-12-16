@@ -112,6 +112,20 @@ export const Problem = definirEsquema('Problem', {
                 'Extensión: cuándo se reintenta (UTC) si el servicio externo está en pausa por la ' +
                 'espera exponencial (p. ej. `horus_error`). `detail` lo dice en hora de Guatemala',
         },
+        traslape: {
+            type: 'object',
+            required: ['red_id', 'cidr', 'router_id', 'router_nombre', 'relacion'],
+            properties: {
+                red_id: { type: 'integer' },
+                cidr: { type: 'string' },
+                router_id: { type: 'integer' },
+                router_nombre: { type: 'string' },
+                relacion: { type: 'string', enum: ['igual', 'contiene', 'dentro'] },
+            },
+            description:
+                'Extensión de 409 `red_traslapada`: la red registrada con la que choca (`relacion` `igual` = ya está ' +
+                'agregada). El motivo va también en `detail` y en `errors[]` con `field: cidr`',
+        },
         errors: {
             type: 'array',
             items: {
