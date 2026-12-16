@@ -78,7 +78,7 @@ Cada asiento recibe el siguiente número de su diario en el año al registrarse,
 En **Plan de cuentas** ves los grupos de gastos e ingresos con sus cuentas (o **Todo el plan**), filtradas por **Activas**, **Inactivas** o **Todas**. Cada cuenta dice quién la creó: **Del plan** (con candado: no se cambia) o **De** la empresa; su estado, cómo cuenta para el ISR y su saldo del año.
 
 - **Nueva subcuenta** (`libro.crear_cuenta`, solo en la computadora): elige el grupo, el nombre y **Cómo cuenta para el ISR** (obligatorio en gastos; viene con «Deducible» ya elegido). Se crea con el siguiente número libre del grupo y solo la ve la empresa. Si ya hay una con ese nombre en el grupo, se marca el nombre y no se crea.
-- **Desactivar** (`libro.desactivar_cuenta`, menú «⋯»): solo con saldo del año en cero (después del cierre del ejercicio); con saldo, la opción aparece apagada con el motivo. Confirma con un resumen; el motivo es opcional. Ya no recibe asientos nuevos, pero sigue en los reportes con su historial.
+- **Desactivar** (`libro.desactivar_cuenta`, menú «⋯»): solo con saldo del año en cero (después del cierre del ejercicio); con saldo, la opción aparece apagada con el motivo. Confirma con un resumen (saldo del año, cuántos movimientos tiene y la fecha del último, y cómo cuenta para el ISR); el motivo es opcional. Ya no recibe asientos nuevos, pero sigue en los reportes con su historial.
 - **Volver a activar** (`libro.reactivar_cuenta`): sin confirmar; la isla ofrece **Deshacer**.
 - Si otra persona cambió la cuenta mientras la veías, la isla dice «No se guardó» con **Volver a cargar**.
 

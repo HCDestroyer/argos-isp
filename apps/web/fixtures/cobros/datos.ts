@@ -179,6 +179,13 @@ export const liquidaciones: Schema<'LiquidacionCobro'>[] = [
     },
 ]
 
+/**
+ * Id de fixture del asiento de un depósito (`origen_tipo = deposito`): base + id del depósito, como
+ * las devoluciones de saldo (9800 + id). El diario de los fixtures no los lista; «Ver el asiento» abre
+ * `/libro?asiento=` con ese id.
+ */
+export const ASIENTO_DEPOSITO_BASE = 9600
+
 export const depositos: Schema<'Deposito'>[] = [
     {
         id: 1,
@@ -201,6 +208,14 @@ export const depositos: Schema<'Deposito'>[] = [
         archivo_tamano: null,
         archivo_nombre: null,
         registrado_por: 2,
+        registrado_por_nombre: 'Carlos Cajero',
+        turno_cajero_id: 2,
+        turno_cajero_nombre: 'Carlos Cajero',
+        asiento_id: ASIENTO_DEPOSITO_BASE + 1,
+        anulado_por: null,
+        anulado_por_nombre: null,
+        asiento_reverso_id: null,
+        diferencia_pendiente_id: null,
         created_at: '2026-10-14T22:10:00.000Z',
     },
 ]

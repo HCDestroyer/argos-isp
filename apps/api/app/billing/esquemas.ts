@@ -2266,6 +2266,7 @@ export const DevolucionSaldo = definirEsquema(
         empresa_id: id,
         cliente_id: id,
         cliente_nombre: texto,
+        cliente_codigo: { ...texto, description: 'Código estable del cliente (C-000233)' },
         monto: Dinero,
         metodo: enumerado(['transferencia', 'cheque']),
         cuenta_bancaria_id: id,
@@ -2290,6 +2291,7 @@ export const DevolucionSaldo = definirEsquema(
             description: 'De qué documentos salió el saldo devuelto (pagos con excedente primero)',
         },
         registrado_por: nulable(id),
+        registrado_por_nombre: { ...nulable(texto), description: 'Nombre de quien la registró' },
         created_at: instante,
     }),
 )

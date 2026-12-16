@@ -121,25 +121,33 @@ async function verBoleta(deposito: DepositoCaja) {
 function acciones(deposito: DepositoCaja): AccionFila[] {
     const lista: AccionFila[] = []
     if (deposito.con_archivo) {
-        lista.push({ etiqueta: 'Ver la boleta', icono: 'i-lucide-image', descripcion: deposito.archivo_tipo === 'application/pdf' ? 'PDF que se subió al depositar' : 'Foto que se subió al depositar', alElegir: () => void verBoleta(deposito) })
+        const quien = deposito.registrado_por_nombre ? ` que subió ${deposito.registrado_por_nombre}` : ' que se subió al depositar'
+        lista.push({ etiqueta: 'Ver la boleta', icono: 'i-lucide-image', descripcion: deposito.archivo_tipo === 'application/pdf' ? `PDF${quien}` : `Foto${quien}`, alElegir: () => void verBoleta(deposito) })
     }
     if (deposito.estado === 'acreditado' && !deposito.anulado && puede('bancos.ver')) {
         lista.push({ etiqueta: 'Ver la conciliación', icono: 'i-lucide-landmark', descripcion: deposito.acreditado_en ? `Estado de cuenta del ${formatearFechaCorta(deposito.acreditado_en)}` : undefined, to: '/bancos/extractos' })
     }
     else if (puede('libro.ver')) {
-        lista.push({ etiqueta: 'Ver el asiento en el libro', icono: 'i-lucide-book-open', descripcion: `Depósito del ${formatearFechaCorta(deposito.fecha)}`, to: '/libro?origen=deposito' })
+        // directo al asiento del depósito; sin él (versión anterior de la API), el diario filtrado por depósitos
+        lista.push(deposito.asiento_id
+            ? { etiqueta: 'Ver el asiento en el libro', icono: 'i-lucide-book-open', descripcion: `Asiento #${deposito.asiento_id}`, to: `/libro?asiento=${deposito.asiento_id}` }
+            : { etiqueta: 'Ver el asiento en el libro', icono: 'i-lucide-book-open', descripcion: `Depósito del ${formatearFechaCorta(deposito.fecha)}`, to: '/libro?origen=deposito' })
     }
     if (puedeAnular.value && !deposito.anulado) {
         const enBanco = deposito.estado === 'acreditado'
+        const enAprobacion = !enBanco && Boolean(deposito.diferencia_pendiente_id)
+        const bloqueado = enBanco || enAprobacion
         lista.push({
             etiqueta: 'Anular depósito',
-            icono: enBanco ? 'i-lucide-lock' : 'i-lucide-x',
+            icono: bloqueado ? 'i-lucide-lock' : 'i-lucide-x',
             color: 'error',
-            apagada: enBanco,
+            apagada: bloqueado,
             descripcion: enBanco
                 ? `Ya está en el banco (conciliado el ${formatearFechaCorta(deposito.acreditado_en ?? deposito.fecha)}). Para anularlo, primero anula esa conciliación.`
-                : `El efectivo vuelve ${deposito.origen === 'custodia' ? `a la custodia de ${deposito.custodio_nombre ?? 'quien lo depositó'}` : 'al turno'}`,
-            alElegir: enBanco ? undefined : () => (aAnular.value = deposito),
+                : enAprobacion
+                    ? 'Una diferencia por aprobar lo usa. Primero apruébala o recházala en la conciliación.'
+                    : `El efectivo vuelve ${deposito.origen === 'custodia' ? `a la custodia de ${deposito.custodio_nombre ?? 'quien lo depositó'}` : 'al turno'}`,
+            alElegir: bloqueado ? undefined : () => (aAnular.value = deposito),
         })
     }
     return lista
@@ -483,10 +491,19 @@ defineExpose({ cargar })
                         title="Solo puedes ver."
                         description="Anular un depósito necesita el permiso «Anular depósito»."
                     />
+                    <UAlert
+                        v-else-if="!detalle.anulado && detalle.estado === 'en_transito' && detalle.diferencia_pendiente_id"
+                        color="warning"
+                        variant="subtle"
+                        icon="i-lucide-lock"
+                        title="Todavía no se puede anular."
+                        description="Una diferencia por aprobar lo usa. Primero apruébala o recházala en la conciliación."
+                        data-prueba="deposito-en-aprobacion"
+                    />
                 </div>
             </template>
             <template
-                v-if="detalle && puedeAnular && !detalle.anulado && detalle.estado === 'en_transito'"
+                v-if="detalle && puedeAnular && !detalle.anulado && detalle.estado === 'en_transito' && !detalle.diferencia_pendiente_id"
                 #footer
             >
                 <UButton

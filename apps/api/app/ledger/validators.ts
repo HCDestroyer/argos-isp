@@ -272,6 +272,14 @@ export const diarioValidator = vine.compile(
                 'sorteo',
                 'bonificacion',
                 'diferencia_conciliacion',
+                'cierre_anual',
+                'liquidacion_impuesto',
+                'pago_impuesto',
+                'inventario',
+                'devolucion_saldo',
+                'anticipo_proveedor',
+                'aplicacion_anticipo',
+                'constancia_recibida',
             ] as const)
             .optional(),
         origen_id: idEntidad()

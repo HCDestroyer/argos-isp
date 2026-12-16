@@ -79,7 +79,7 @@ test.group('notify · plantillas de recordatorio (R1)', (group) => {
         await soloEmpresaPrincipal()
     })
 
-    test('tras migrar, cada empresa tiene «Estándar» por defecto con los tres recordatorios actuales', async ({
+    test('tras migrar, cada empresa tiene «Estándar» por defecto con los tres recordatorios actuales y los dos de R2', async ({
         assert,
     }) => {
         const recordatorios = (await db
@@ -102,8 +102,10 @@ test.group('notify · plantillas de recordatorio (R1)', (group) => {
                 db.raw(`to_char(hora, 'HH24:MI') AS hora`),
             )
             .orderBy('orden')) as Array<Record<string, unknown>>
+        // los tres de vencimiento son los de `notify.recordatorios`; R2 suma corte −2 y promesa −1 (PM, 16 dic)
+        const vencimiento = pasos.filter((p) => p.disparador === 'vencimiento')
         assert.deepEqual(
-            pasos.map((p) => ({ orden: p.orden, dias: p.dias, hora: p.hora, activo: p.activo })),
+            vencimiento.map((p) => ({ orden: p.orden, dias: p.dias, hora: p.hora, activo: p.activo })),
             recordatorios.map((r) => ({ orden: r.orden, dias: r.dias, hora: r.hora, activo: r.activo })),
         )
         assert.deepEqual(
@@ -112,6 +114,8 @@ test.group('notify · plantillas de recordatorio (R1)', (group) => {
                 ['vencimiento', 'recordatorio.1', 'factura_por_vencer', []],
                 ['vencimiento', 'recordatorio.2', 'factura_por_vencer', []],
                 ['vencimiento', 'recordatorio.3', 'factura_vencida', []],
+                ['corte_proximo', 'recordatorio.corte_proximo', 'corte_proximo', []],
+                ['promesa_por_vencer', 'recordatorio.promesa_por_vencer', 'promesa_por_vencer', []],
             ],
         )
 
@@ -124,7 +128,7 @@ test.group('notify · plantillas de recordatorio (R1)', (group) => {
             .where('plantilla_id', suya.id)
             .count('* as n')
             .first()
-        assert.equal(Number(cuantos!.n), 3)
+        assert.equal(Number(cuantos!.n), 5)
         // la siembra es idempotente: no crea otra por defecto
         const otra = await db.rawQuery('SELECT notify.sembrar_recordatorios_estandar(?) AS id', [nueva])
         assert.isNull(otra.rows[0].id)

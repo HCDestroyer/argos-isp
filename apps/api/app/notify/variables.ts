@@ -522,7 +522,8 @@ export async function construirVariables(
         }
     }
 
-    if (evento.startsWith('promesa.')) {
+    // R2: el recordatorio de promesa por vencer lleva los datos de la promesa en su payload
+    if (evento.startsWith('promesa.') || evento === 'recordatorio.promesa_por_vencer') {
         const vence = texto(payload.vence)
         variables.promesa = {
             id: entero(payload.promesa_id),
@@ -541,6 +542,17 @@ export async function construirVariables(
         variables.recordatorio = {
             orden: entero(payload.orden),
             dias: typeof payload.dias === 'number' ? payload.dias : null,
+        }
+    }
+    // R2: corte previsto (`#notify/corte_previsto`): fecha (YYYY-MM-DD de Guatemala) y saldo que lo causa
+    if (evento === 'recordatorio.corte_proximo') {
+        const fecha = texto(payload.fecha_corte)
+        const dia = fecha ? fechaCalendario(fecha) : null
+        variables.corte = {
+            fecha: dia ? fechaCorta(dia) : '',
+            fecha_iso: dia ? isoFecha(dia) : '',
+            monto: monto(texto(payload.monto)),
+            monto_q: quetzales(texto(payload.monto)),
         }
     }
 
