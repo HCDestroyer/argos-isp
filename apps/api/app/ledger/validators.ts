@@ -1,3 +1,4 @@
+import { CERTIFICACIONES_CAJA } from '#billing/certificacion_caja'
 import { DENOMINACIONES } from '#ledger/resumen_turno'
 import vine from '@vinejs/vine'
 import { reglasPaginacion } from '#shared/paginacion'
@@ -90,6 +91,14 @@ export const crearCajaValidator = vine.compile(
         usuarios: vine.array(idEntidad()).maxLength(200).optional().meta({
             description: 'B11: quiénes ven y usan la caja (vacío = todos los que la alcanzan por el ACL)',
         }),
+        certificacion: vine.enum(CERTIFICACIONES_CAJA).optional().meta({
+            description:
+                'Certificación al cobrar: automatica (de fábrica), elige_operador o manual («Después»). Solo en una caja de cobros con factura (422 en certificacion); con FEL obligatoria solo automatica (422 certificacion_incompatible)',
+        }),
+        certificar_por_defecto: vine.boolean().nullable().optional().meta({
+            description:
+                'Cómo viene el interruptor (solo con elige_operador; 422 rule solo_elige_operador en las demás). Sin él, encendido',
+        }),
     }),
 )
 
@@ -110,6 +119,14 @@ export const editarCajaValidator = vine.compile(
             .nullable()
             .optional()
             .meta({ description: 'Cajero (en una caja chica, su encargado: no se puede quitar, 422)' }),
+        certificacion: vine.enum(CERTIFICACIONES_CAJA).optional().meta({
+            description:
+                'Certificación al cobrar: automatica (de fábrica), elige_operador o manual («Después»). Solo en una caja de cobros con factura (422 en certificacion); con FEL obligatoria solo automatica (422 certificacion_incompatible)',
+        }),
+        certificar_por_defecto: vine.boolean().nullable().optional().meta({
+            description:
+                'Cómo viene el interruptor (solo con elige_operador; 422 rule solo_elige_operador en las demás). Sin él, encendido',
+        }),
     }),
 )
 

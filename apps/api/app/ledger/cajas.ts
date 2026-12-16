@@ -5,6 +5,7 @@ import { NoEncontrado } from '#shared/errores'
 import { paginar, type OpcionesPaginacion } from '#shared/paginacion'
 import { filtrarPorEmpresa } from '#shared/empresa_activa'
 import { AJUSTES_FABRICA } from '#ledger/custodia'
+import type { CertificacionCaja } from '#billing/certificacion_caja'
 
 /**
  * Cajas y turnos: lectura y la caja de un cajero. Las acciones (`abrirCaja`, `cerrarCaja`) están
@@ -48,6 +49,15 @@ export interface CajaVista {
     certifica_al_emitir: boolean
     /** B11: fin (UTC) del último turno cerrado de la caja, o null si nunca se cerró */
     ultimo_cierre: Date | null
+    /**
+     * Certificación al cobrar (`contratos/certificacion-en-caja.md`): `automatica` (de fábrica),
+     * `elige_operador` o `manual` («Después»). Una caja sin factura o una caja chica es siempre `automatica`.
+     */
+    certificacion: CertificacionCaja
+    /** cómo viene el interruptor (solo con `elige_operador`; null en las demás) */
+    certificar_por_defecto: boolean | null
+    /** modo FEL de la empresa de la caja (sin configurar = `desactivada`): con él la pantalla sabe qué mostrar */
+    fel_modo: 'obligatoria' | 'opcional' | 'desactivada'
     version: number
     created_at: Date
     updated_at: Date
@@ -155,6 +165,11 @@ export async function listarCajas(
             db.raw(`${SQL_CERTIFICA_AL_EMITIR} AS certifica_al_emitir`),
             db.raw(
                 '(SELECT max(ut.cerrado_en) FROM ledger.cajas_turnos ut WHERE ut.caja_id = c.id AND ut.cerrado_en IS NOT NULL) AS ultimo_cierre',
+            ),
+            'c.certificacion',
+            'c.certificar_por_defecto',
+            db.raw(
+                `coalesce((SELECT fc.modo FROM fiscal.fel_configuracion fc WHERE fc.empresa_id = c.empresa_id), 'desactivada') AS fel_modo`,
             ),
             'c.version',
             'c.created_at',

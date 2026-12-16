@@ -12,6 +12,7 @@ import {
     PAQUETE_GT_2026_6,
     PAQUETE_GT_2026_7,
     PAQUETE_GT_2026_8,
+    PAQUETE_GT_2026_9,
 } from '#fiscal/l10n/gt/index'
 import type {
     DatosEmpresaInstalacion,
@@ -48,11 +49,12 @@ export const PAQUETES: Readonly<Record<string, PaqueteLocalizacion>> = {
     [PAQUETE_GT_2026_6.codigo]: PAQUETE_GT_2026_6,
     [PAQUETE_GT_2026_7.codigo]: PAQUETE_GT_2026_7,
     [PAQUETE_GT_2026_8.codigo]: PAQUETE_GT_2026_8,
+    [PAQUETE_GT_2026_9.codigo]: PAQUETE_GT_2026_9,
 }
 
 /** Versión más reciente del paquete de cada país (la que instala el núcleo al crear la empresa). */
 export const ULTIMO_PAQUETE: Readonly<Record<string, PaqueteLocalizacion>> = {
-    GT: PAQUETE_GT_2026_8,
+    GT: PAQUETE_GT_2026_9,
 }
 
 /** Países con paquete, en el orden del selector. */

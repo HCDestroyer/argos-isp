@@ -318,6 +318,20 @@ export const Caja = definirEsquema(
                 ...Dinero,
                 description: 'Fondo con el que abre la caja (el propio o el fondo de cambio de la empresa)',
             },
+            certificacion: {
+                ...enumerado(['automatica', 'elige_operador', 'manual']),
+                description:
+                    'Certificación al cobrar: automatica (de fábrica, certifica al cobrar), elige_operador (quien tiene pagos.elegir_certificacion decide; sin el permiso manda certificar_por_defecto) o manual («Después»: no certifica al cobrar). Una caja sin factura o una caja chica es siempre automatica. Con FEL obligatoria solo automatica (422 certificacion_incompatible)',
+            },
+            certificar_por_defecto: {
+                ...nulable(booleano),
+                description: 'Cómo viene el interruptor «Certificar factura (FEL)»: solo con elige_operador; null en las demás',
+            },
+            fel_modo: {
+                ...enumerado(['obligatoria', 'opcional', 'desactivada']),
+                description:
+                    'Modo FEL de la empresa de la caja (sin configurar = desactivada). El interruptor solo aparece con opcional, caja elige_operador y el permiso',
+            },
             ...auditable,
         },
         // empresa_id y los formatos siempre vienen; opcionales para no romper clientes tipados
@@ -333,6 +347,9 @@ export const Caja = definirEsquema(
             'fondo_fijo_efectivo',
             'fiscal',
             'usuarios',
+            'certificacion',
+            'certificar_por_defecto',
+            'fel_modo',
             'aviso_sin_factura',
             'certifica_al_emitir',
             'ultimo_cierre',
@@ -584,6 +601,11 @@ export const ResumenTurnoCaja = definirEsquema(
             description: 'Efectivo que salió: egresos, depósitos al banco y pagos a proveedores',
         },
         esperado: { ...Dinero, description: 'Debe haber en efectivo: fondo + ingresos − retiros' },
+        facturas: {
+            ...nulable(objeto({ certificadas: Conteo, sin_certificar: Conteo })),
+            description:
+                'Facturas de los cobros del turno (efectivo y otros medios) certificadas y sin certificar, con el total de esas facturas (certificación opcional al cobrar, C3). No detienen el cierre: lo que falta queda en Fiscal › Por certificar (GET /fel/pendientes). null en una caja sin factura o con la FEL desactivada',
+        },
     }),
 )
 

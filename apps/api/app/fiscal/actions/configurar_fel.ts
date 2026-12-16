@@ -10,6 +10,7 @@ import {
 } from '#fiscal/fel/configuracion'
 import { AvisosPorCertificar, CertificarAlIncompatible, NitEmisorInvalido } from '#fiscal/fel/errores'
 import { nitValido } from '#core/nit_cui'
+import { CertificacionIncompatible, cajasQueNoCertificanSiempre } from '#billing/certificacion_caja'
 import { camposProveedor, type AmbienteFel } from '#fiscal/fel/proveedor'
 
 /**
@@ -22,6 +23,9 @@ import { camposProveedor, type AmbienteFel } from '#fiscal/fel/proveedor'
  *   11: 422 `nit_emisor_invalido` (`contratos/fel-establecimientos.md` R1; en pruebas solo aviso).
  * - `obligatoria` no admite servicios de la empresa con `certificar_al = nunca` (plantilla o
  *   excepción): 422 `certificar_al_incompatible` con los servicios.
+ * - `obligatoria` no admite cajas que no certifican siempre (`elige_operador` o `manual`,
+ *   `contratos/certificacion-en-caja.md` §1): 422 `certificacion_incompatible` con la lista de esas cajas
+ *   en `errors[]` (`caja_id`, `nombre`, `certificacion`), antes del cambio.
  * - `audit.cambios` (entidad `fel_configuracion`) y `fiscal.config_cambiada` con `fel_modo` y
  *   `proveedor`.
  */
@@ -99,6 +103,17 @@ export default class ConfigurarFel extends DomainAction<EntradaConfigurarFel, Co
             if (conNunca.length > 0) {
                 throw new CertificarAlIncompatible(
                     `Con FEL obligatoria ningún servicio puede tener certificar_al = nunca (servicios ${conNunca.join(', ')}): cámbialo a pagar en su plantilla o excepción`,
+                )
+            }
+        }
+
+        if (input.modo === 'obligatoria' && antes.modo !== 'obligatoria') {
+            const cajas = await cajasQueNoCertificanSiempre(t.trx, empresaId)
+            if (cajas.length > 0) {
+                throw new CertificacionIncompatible(
+                    `Con la factura electrónica obligatoria toda caja certifica al cobrar. Pasa a «Automática» ${cajas.length === 1 ? 'la caja' : 'las cajas'} ${cajas.map((c) => `«${c.nombre}»`).join(', ')} y vuelve a intentarlo`,
+                    cajas,
+                    'modo',
                 )
             }
         }

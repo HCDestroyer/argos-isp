@@ -1,4 +1,5 @@
 import {
+    Dinero,
     booleano,
     definirEsquema,
     entero,
@@ -596,6 +597,115 @@ export const LoteCertificacion = definirEsquema(
     objeto({
         solicitadas: lista(SolicitudCertificacion),
         errores: lista(objeto({ factura_id: id, tipo: texto, detalle: texto })),
+    }),
+)
+
+// ---------------------------------------------------------------------------------------------
+// Certificación opcional al cobrar, C3 (`contratos/certificacion-en-caja.md`): «Por certificar»
+// ---------------------------------------------------------------------------------------------
+
+const TotalesPorCertificar = {
+    cantidad: entero,
+    total: { ...Dinero, description: 'Total de las facturas' },
+    iva: { ...Dinero, description: 'IVA que esas facturas aún tienen en 2.1.11' },
+}
+const TRAMOS = enumerado(['0_7', '8_15', '16_30', 'mas_30'])
+const TramosPorCertificar = lista(objeto({ tramo: TRAMOS, ...TotalesPorCertificar }))
+
+export const PendientesCertificar = definirEsquema(
+    'PendientesCertificar',
+    objeto({
+        empresa_id: id,
+        agrupar: enumerado(['caja', 'cajero', 'factura']),
+        hasta: nulable(fecha),
+        alerta_dias: {
+            ...entero,
+            description: 'Desde cuántos días se marca en ámbar (parámetro fel_certificar_alerta_dias; 7 de fábrica)',
+        },
+        plazo_dias: {
+            ...nulable(entero),
+            description:
+                'Plazo para certificar (parámetro fel_certificar_plazo_dias): null hasta que el contador dé la regla. Argos no certifica nada solo',
+        },
+        resumen: objeto({
+            ...TotalesPorCertificar,
+            tramos: TramosPorCertificar,
+            en_alerta: objeto(TotalesPorCertificar),
+            mes_cerrado: {
+                ...objeto(TotalesPorCertificar),
+                description: 'Cobrado en un mes que ya terminó (su IVA ya debió declararse)',
+            },
+            mas_antigua: nulable(instante),
+        }),
+        cajas: nulable(
+            lista(
+                objeto({
+                    caja_id: nulable(id),
+                    caja_nombre: nulable(texto),
+                    ...TotalesPorCertificar,
+                    mas_antigua: instante,
+                    tramos: TramosPorCertificar,
+                }),
+            ),
+        ),
+        cajeros: nulable(
+            lista(
+                objeto({
+                    cajero_id: nulable(id),
+                    cajero_nombre: nulable(texto),
+                    ...TotalesPorCertificar,
+                    mas_antigua: instante,
+                    omitidas: {
+                        ...entero,
+                        description: 'Cuántas quedaron sin certificar por decisión del cobro (caja «Después» o interruptor apagado)',
+                    },
+                    motivos: lista(
+                        objeto({
+                            motivo: nulable(enumerado(['no_la_pidio', 'certificar_luego', 'falta_nit'])),
+                            cantidad: entero,
+                        }),
+                    ),
+                }),
+            ),
+        ),
+        facturas: nulable(
+            lista(
+                objeto({
+                    factura_id: id,
+                    tipo: enumerado(['servicio', 'mora']),
+                    periodo: fecha,
+                    cliente_id: id,
+                    cliente_nombre: texto,
+                    total: Dinero,
+                    iva: Dinero,
+                    pago_id: id,
+                    cobrada_en: instante,
+                    dias: entero,
+                    tramo: TRAMOS,
+                    en_alerta: booleano,
+                    mes_cerrado: booleano,
+                    caja_id: nulable(id),
+                    caja_nombre: nulable(texto),
+                    cajero_id: nulable(id),
+                    cajero_nombre: nulable(texto),
+                    certificacion: enumerado(['automatica', 'solicitada', 'omitida']),
+                    motivo: nulable(enumerado(['no_la_pidio', 'certificar_luego', 'falta_nit'])),
+                    dte_estado: nulable(texto),
+                    dte_error: nulable(texto),
+                }),
+            ),
+        ),
+        nextCursor: { type: ['string', 'null'] },
+        cuadre: {
+            ...objeto({
+                iva_cobrado_sin_certificar: Dinero,
+                iva_avisos_sin_pagar: Dinero,
+                saldo_2111: Dinero,
+                diferencia: Dinero,
+            }),
+            description:
+                'IVA de lo cobrado sin certificar + IVA de los avisos aún sin pagar = saldo de 2.1.11 (la revisión de cierre iva_por_certificar). diferencia ≠ 0.00 detiene el cierre del mes',
+        },
     }),
 )
 
