@@ -88,6 +88,16 @@ CSS_D = CSS_G + '''
 .num2{display:inline-flex;width:20px;height:20px;border-radius:999px;background:#4F46E5;color:#fff;font-size:11px;font-weight:700;align-items:center;justify-content:center;flex:0 0 auto}
 .cam{display:flex;gap:10px;font-size:12.5px;line-height:1.45;padding:8px 0;border-top:1px solid #F1F5F9}
 .cam:first-of-type{border-top:0}
+.bn{position:relative;overflow:hidden;flex:0 0 auto;display:flex;align-items:center;gap:8px;height:80px;padding:0 18px 0 22px;border-radius:18px;color:#fff;
+ background:linear-gradient(110deg,#4F46E5 0%,#4338CA 55%,#0E7490 100%);box-shadow:0 10px 30px rgba(79,70,229,.22)}
+.bn h1{font-size:20px;font-weight:700;margin:0;letter-spacing:-.02em;line-height:1.2}
+.bn-s{font-size:13px;color:rgba(255,255,255,.92);display:flex;align-items:center;gap:4px;margin-top:2px;white-space:nowrap}
+.bn-ib{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:999px;border:0;background:transparent;color:#fff;cursor:pointer;padding:0}
+.bn-ib:hover{background:rgba(255,255,255,.15)}
+.bn-ojo{position:absolute;right:96px;top:-26px;height:120px;width:120px;color:#fff;opacity:.22;pointer-events:none}
+.bn.m{height:52px;border-radius:16px;padding:0 8px 0 14px;margin:10px 12px 2px}
+.bn.m h1{font-size:16px}.bn.m .bn-ojo{right:44px;top:-18px;height:78px;width:78px}
+.osc .bn{background:linear-gradient(110deg,#4338CA 0%,#3730A3 55%,#155E75 100%);box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .osc .tk{background:#121A2B;border-color:#1E2638;box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .osc .tks,.osc .tkl span,.osc .tkv .u{color:#94A3B8}.osc .tkl{border-color:#1E2638}
 .osc .tr.bien{background:#153431;color:#4ADE80}.osc .tr.mal{background:#351F2C;color:#F87171}.osc .tr.neu{background:#272E3F;color:#CBD5E1}
@@ -209,9 +219,16 @@ GR_B = compacta('Diciembre: 911 facturas y 566 pagos', leyenda([('Facturas', '--
 GRAFICAS = '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px">' + GR_A + GR_B + '</div>'
 
 
+OJO = ('<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" class="bn-ojo">'
+       '<path d="M5 42 C14.5 27 49.5 27 59 42 C49.5 57 14.5 57 5 42 Z"/><circle cx="32" cy="42" r="6.4"/>'
+       '<path d="M22.75 25.98 A18.5 18.5 0 0 1 41.25 25.98"/><path d="M19.12 20.57 A25 25 0 0 1 44.88 20.57"/><path d="M15.31 15.29 A31.5 31.5 0 0 1 48.69 15.29"/></svg>')
+
+
 def titulo(sub_extra=' · Datos al 16/12, 11:31'):
-    return T('''<div class="tit"><div style="min-width:0"><h1>Buenos días, Angel</h1><div class="sub"><<h>> · <<e>><<x>> <button class="ib" aria-label="Actualizar" style="width:24px;height:24px;vertical-align:middle"><i:refresh:13></button></div></div>
-<span style="flex:1"></span><<ay>><<lu>></div>''', h=HOY_T, e=EMPRESA_D, x=sub_extra, ay=AY('Ayuda: Inicio'), lu=TEMA_HINT)
+    """Bienvenida en degradado compacta (pedido del PM, 16 dic: «el degradado se ve bien, sería de mantenerlo pero
+    compactarlo»): 80 px en lugar de 180, saludo y fecha con la empresa; sin el botón Cobrar (está en el encabezado)."""
+    return T('''<section class="bn" aria-labelledby="t-bn"><<o>><div style="min-width:0;flex:1;position:relative"><h1 id="t-bn">Buenos días, Angel</h1><div class="bn-s"><<h>> · <<e>><<x>> <button class="bn-ib" aria-label="Actualizar el tablero" title="Actualizar el tablero"><i:refresh:13></button></div></div>
+<button class="bn-ib" style="width:34px;height:34px;position:relative" aria-label="Ayuda: Inicio" title="Ayuda: Inicio"><i:ayuda:17></button><button class="bn-ib" style="width:34px;height:34px;position:relative" aria-label="Tema" title="Tema claro u oscuro" onClick="{{tTema}}"><i:luna:17></button></section>''', o=OJO, h=HOY_T, e=EMPRESA_D, x=sub_extra)
 
 
 def grid4(*cards):
@@ -304,7 +321,7 @@ M_RED = tkm('router', 'er', 'Red', '11 de 12', 'en línea', trd('mal', 'x', '1 s
 M_GRAF = T('''<section class="gc" style="padding:12px;gap:6px">
   <div style="display:flex;align-items:center;gap:8px"><b style="flex:1;font-size:13.5px" class="el">Diciembre: cobrado el 62 %</b><div class="segb" style="padding:2px"><button class="ts on" style="padding:4px 9px;font-size:12px">Montos</button><button class="ts" style="padding:4px 9px;font-size:12px">Conteos</button></div></div>
   <<l>><<c>></section>''', l=leyenda([('Facturado', '--c1'), ('Cobrado', '--c2')]), c=columnas(MES12[-6:], [('Facturado', FACT12[-6:], '--c1'), ('Cobrado', COBR12[-6:], '--c2')], W=330, H=110, ml=30))
-mt_d = mtop('Buenos días, Angel', HOY_T + ' · 11:31', TEMA_HINT).replace('<span class="f ci" style="width:38px;height:38px"><i:izq:18></span>', '').replace(T('<span class="f ci" style="width:38px;height:38px"><i:izq:18></span>'), '')
+mt_d = T('''<section class="bn m" aria-labelledby="t-bnm"><<o>><h1 id="t-bnm" style="flex:1;min-width:0;position:relative" class="el">Buenos días, Angel <span style="font-weight:500;font-size:13px;color:rgba(255,255,255,.9)">· mié 16 dic</span></h1><button class="bn-ib" style="width:36px;height:36px;position:relative" aria-label="Tema" onClick="{{tTema}}"><i:luna:17></button></section>''', o=OJO)
 MOV = {
     'datos': para_hoy(PEND_A, max_=3).replace('padding:12px 16px', 'padding:10px 12px') + M_COBRO + M_CART + M_SERV + M_RED + M_GRAF + ultimos_pagos(3),
     'cargando': skl_list(3) + skl_card() + skl_card() + skl_card(),
@@ -326,19 +343,19 @@ def fila_b(*bs, cols=None):
 
 
 HOY_B = ('<div style="display:flex;flex-direction:column;gap:6px">' +
-         blk('bk-in', 'Bienvenida en degradado', 'saludo, Cobrar, Revisar comprobantes · 180 px', 58, '1') +
+         blk('bk-in', 'Bienvenida en degradado', 'saludo, Cobrar, Revisar comprobantes · 180 px', 72, '1') +
          fila_b(blk('bk-gr', 'Facturado', 'caja en caja', 92), blk('bk-gr', 'Cobros hoy', '', 92), blk('bk-gr', 'Cartera', 'sin tendencia', 92), blk('bk-gr', 'Promesas', 'sin tendencia', 92)) +
          fila_b(blk('bk-gr', 'Gráfica montos', '150 px', 70), blk('bk-gr', 'Gráfica conteos', '150 px', 70)) +
          fila_b(blk('bk-gr', 'Últimos pagos', '', 110), blk('bk-gr', 'Accesos rápidos', 'repite el encabezado', 110, '4'), cols='2fr 1fr') +
          fila_b(blk('bk-gr', 'Salud del sistema', 'repite «Sistema»', 90, '5'), blk('bk-gr', 'Registro', '', 90), cols='2fr 1fr') +
          blk('bk-ro', 'Servicios por estado', 'los 4 totales en una fila, al final de la página: la queja del PM', 64, '2') + '</div>')
 PROP_B = ('<div style="display:flex;flex-direction:column;gap:6px">' +
-          blk('bk-gr', 'Buenos días, Angel · fecha · ⟳', 'una línea, como el Inicio compacto del 11 dic', 44, '1') +
+          blk('bk-in', 'Bienvenida en degradado, compacta', 'saludo, fecha y empresa · 80 px; sin Cobrar', 40, '1') +
           fila_b(blk('bk-in', 'Cobro', 'con tendencia', 120, '3'), blk('bk-am', 'Cartera', 'con tendencia', 120, '3'), blk('bk-ci', 'Servicios', 'aquí van los 4 estados', 120, '2'), blk('bk-gr', 'Red', 'routers', 120, '6')) +
           fila_b(blk('bk-am', 'Para hoy', 'lo pendiente, rojo primero', 150, '5'), blk('bk-gr', 'Últimos pagos', 'sin cambio', 150), cols='1.3fr 1fr') +
           fila_b(blk('bk-gr', 'Gráfica montos', '150 px', 70, '7'), blk('bk-gr', 'Gráfica conteos', '150 px', 70)) + '</div>')
 CAMBIOS = [
-    ('1', 'La bienvenida en degradado pasa a una línea de título.', 'Ocupa 180 px y repite Cobrar (ya está en el encabezado). El Inicio compacto aprobado el 11 dic (GraficasInicio) ya la dibujaba así.'),
+    ('1', 'La bienvenida en degradado se queda, compacta.', 'Respuesta del PM (16 dic): «el degradado se ve bien, sería de mantenerlo pero compactarlo». Pasa de 180 a 80 px (52 px en el teléfono, en una línea), con el saludo, la fecha y la empresa; sin el botón Cobrar, que ya está en el encabezado.'),
     ('2', '«Servicios por estado» deja de ser una franja al final.', 'Sus 4 totales entran en la tarjeta «Clientes y servicios»: barra de partes y los estados como enlaces a la lista filtrada. Esta tarjeta no estaba en ningún tablero aprobado; quedó sola abajo cuando la PR #414 subió las gráficas.'),
     ('3', 'Los indicadores se agrupan por tema, con tendencia.', 'Cobro (cobrado, % de lo facturado, hoy), Cartera (vencido, promesas, +60 días), Clientes y servicios, Red. Cada uno con su número grande, la flecha contra el periodo anterior y la línea de 12 meses. Sin cajas dentro de la tarjeta (auditoría 30 nov, regla 1).'),
     ('4', '«Accesos rápidos» sale de Inicio.', 'Son los mismos de la cápsula del encabezado (Alt+1…9) y del «Más».'),

@@ -877,7 +877,7 @@ Pedido del PM (16 dic 2026): «el dashboard mejorarlo ya que mando un grupo de t
 
 ### Qué cambia (tableros `Dashboard1216Cambios`, `Dashboard1216`, `Dashboard1216Roles`, `Dashboard1216Movil`)
 
-1. **Título en una línea** («Buenos días, Angel · fecha · empresa · Datos al … ⟳»), como el Inicio compacto del 11 dic, en lugar de la bienvenida en degradado (180 px que repetían Cobrar).
+1. **Bienvenida en degradado, compacta** (respuesta del PM, 16 dic): 80 px en lugar de 180, con el saludo, la fecha, la empresa activa y «Datos al … ⟳»; ayuda y tema a la derecha. Sin el botón Cobrar (ya está en el encabezado) ni «Revisar comprobantes» (está en «Para hoy»). En el teléfono, una sola línea de 52 px: «Buenos días, Angel · mié 16 dic» y el tema.
 2. **Totales por tema, arriba, con tendencia** (4 tarjetas iguales): número grande, flecha contra el periodo anterior (verde si mejora, rojo si empeora) y línea de 12 meses; debajo, dos filas de detalle. Sin cajas dentro de la tarjeta.
    - **Cobro:** cobrado del mes, % de lo facturado con su barra, lo que falta; cobrado hoy y facturas emitidas. Sale de `GET /dashboard/resumen` (`mes`, `hoy`, `series`).
    - **Cartera:** vencido, facturas y clientes, total por cobrar; promesas activas y más de 60 días. La tendencia contra el fin del mes anterior es ◆.
@@ -904,7 +904,7 @@ Lo demás sale de lo que ya existe: `GET /dashboard/resumen`, `GET /reportes/alt
 
 1. **¿Totales por tema en 4 tarjetas con tendencia (Cobro, Cartera, Clientes y servicios, Red) en lugar de la franja de abajo?** Recomiendo sí: los 4 estados del servicio entran en «Clientes y servicios» como barra y enlaces, y la franja desaparece.
 2. **Orden para admin y dueño: ¿tarjetas primero y «Para hoy» después?** Recomiendo sí en la computadora (decisión 2: panel financiero; «Para hoy» se ve sin bajar en 1280×800 y las tarjetas con algo urgente llevan barra de color), y «Para hoy» primero en el teléfono y para los demás roles.
-3. **¿Quitar la bienvenida en degradado y dejar el título en una línea?** Recomiendo sí, como ya estaba en el Inicio compacto del 11 dic; libera 180 px y no repite Cobrar.
+3. **Bienvenida en degradado: resuelta (PM, 16 dic).** Respuesta: «el degradado se ve bien, sería de mantenerlo pero compactarlo». Se mantiene el degradado, compacto: 80 px en la computadora (saludo, fecha y empresa) y una línea de 52 px en el teléfono, sin el botón Cobrar. Reemplaza la propuesta de dejar solo un título en una línea.
 4. **¿Quitar Accesos rápidos, Salud y Registro del sistema de Inicio?** Recomiendo sí: los accesos ya están en la cápsula del encabezado, y lo que falla del sistema entra en «Para hoy» con su botón; el detalle sigue en «Sistema».
 5. **¿Tarjeta nueva «Red» en Inicio?** Recomiendo sí para admin, soporte y lectura: un router caído es lo más urgente del día y hoy solo se ve dentro de Salud.
 6. **¿Gráficas de 12 meses en la tercera fila?** Recomiendo sí: las tarjetas ya llevan su línea de 12 meses; las gráficas quedan igual que el 11 dic, solo bajan.

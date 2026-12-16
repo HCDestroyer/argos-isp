@@ -151,7 +151,8 @@ Pedido del PM: «el dashboard mejorarlo ya que mando un grupo de totales hasta a
 
 - **Arriba, 4 tarjetas por tema con tendencia:** Cobro, Cartera, Clientes y servicios (aquí van los 4 estados del servicio, como barra de partes y enlaces) y Red (routers en línea). Número grande, flecha contra el periodo anterior y línea de 12 meses; sin cajas dentro de la tarjeta. Barra de color a la izquierda cuando hay algo urgente.
 - **«Para hoy»** (del Inicio compacto del 11 dic) con lo pendiente, rojo primero, y **Últimos pagos** al lado; las **gráficas de 12 meses** bajan a la tercera fila.
-- **Salen de Inicio:** la bienvenida en degradado (queda el título en una línea), Accesos rápidos (están en el encabezado) y Salud y Registro del sistema (lo que falla entra en «Para hoy»).
+- **Bienvenida en degradado, compacta** (respuesta del PM, 16 dic): 80 px en lugar de 180 (52 px y una línea en el teléfono), con saludo, fecha y empresa, sin el botón Cobrar.
+- **Salen de Inicio:** Accesos rápidos (están en el encabezado) y Salud y Registro del sistema (lo que falla entra en «Para hoy»).
 - **Teléfono:** una columna con «Para hoy» arriba, las 4 tarjetas, una gráfica corta y los últimos pagos.
 - **Estados:** cargando, error del resumen sin ningún total y con «Reintentar», falla de una sola tarjeta y empresa nueva. **Por rol:** cada tarjeta con su permiso; admin y dueño con las tarjetas arriba, los demás con «Para hoy» primero; el cajero sigue entrando a su caja.
 
@@ -159,7 +160,7 @@ Preguntas abiertas, con su recomendación:
 
 1. ¿4 tarjetas por tema con tendencia en lugar de la franja de abajo? Recomiendo sí.
 2. ¿Tarjetas primero para admin y dueño, y «Para hoy» primero en el teléfono y para los demás roles? Recomiendo sí.
-3. ¿Título en una línea en lugar de la bienvenida en degradado? Recomiendo sí (así estaba en el Inicio compacto del 11 dic).
+3. Bienvenida en degradado: **resuelta** (PM, 16 dic: «el degradado se ve bien, sería de mantenerlo pero compactarlo»). Se queda compacta: 80 px, y 52 px en el teléfono.
 4. ¿Quitar Accesos rápidos, Salud y Registro de Inicio? Recomiendo sí.
 5. ¿Tarjeta nueva «Red»? Recomiendo sí para admin, soporte y lectura.
 6. ¿Gráficas de 12 meses en la tercera fila? Recomiendo sí.
