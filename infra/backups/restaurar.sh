@@ -15,6 +15,10 @@
 #                         <base>-<marca>.comprobantes.tar.gz[.age]). Siempre se verifica si existe.
 #   --comprobantes-dir D  además deja los archivos en D (en el compose: /comprobantes). D debe estar
 #                         vacía, o con --reemplazar se vacía antes
+#   --comprobantes-s3     además copia los archivos al bucket de ALMACENAMIENTO_S3_* (almacen_s3.sh) y
+#                         comprueba que todos quedaron. Solo agrega: nunca borra nada del bucket (las
+#                         claves llevan un UUID; lo que sobre no estorba). `argosisp restaurar` lo pasa
+#                         en lugar de --comprobantes-dir cuando ALMACENAMIENTO_CONTROLADOR=s3
 #   --sin-verificar-clave  no exige AAA_PPP_KEY ni la prueba de descifrado (solo para consultar un
 #                         respaldo; las contraseñas PPPoE y secretos de routers quedarán ilegibles)
 #   --sin-verificar-version  no compara la versión ni la huella de clave del .meta (R2) antes de restaurar
@@ -41,7 +45,7 @@
 # Si ese respaldo falla, aborta sin tocar nada.
 set -eu
 
-uso() { sed -n '2,41p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+uso() { sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 log() { printf '%s restaurar: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 
 [ $# -ge 1 ] || uso
@@ -52,6 +56,7 @@ MIGRAR=""
 COMPARAR=""
 TAR=""
 TAR_DESTINO=""
+TAR_S3=false
 SIN_CLAVE=false
 SIN_VERSION=false
 SIN_PREVIO=false
@@ -63,6 +68,7 @@ while [ $# -gt 0 ]; do
         --comparar-con) COMPARAR="$2"; shift 2 ;;
         --comprobantes) TAR="$2"; shift 2 ;;
         --comprobantes-dir) TAR_DESTINO="$2"; shift 2 ;;
+        --comprobantes-s3) TAR_S3=true; shift ;;
         --sin-verificar-clave) SIN_CLAVE=true; shift ;;
         --sin-verificar-version) SIN_VERSION=true; shift ;;
         --sin-respaldo-previo) SIN_PREVIO=true; shift ;;
@@ -81,6 +87,13 @@ if [ -z "$TAR" ]; then
     done
 fi
 [ -z "$TAR" ] || [ -f "$TAR" ] || { log "no existe $TAR"; exit 2; }
+if $TAR_S3; then
+    # shellcheck source=infra/backups/almacen_s3.sh disable=SC1091
+    . "$AQUI/almacen_s3.sh"
+    [ -n "$TAR" ] || { log "--comprobantes-s3 sin tar de comprobantes junto a $ARCHIVO (usa --comprobantes)"; exit 2; }
+    [ -n "${ALMACENAMIENTO_S3_BUCKET:-}" ] || { log "--comprobantes-s3 necesita ALMACENAMIENTO_S3_BUCKET y sus credenciales"; exit 2; }
+    command -v rclone > /dev/null || { log "--comprobantes-s3 necesita rclone"; exit 2; }
+fi
 if [ -n "$TAR_DESTINO" ] && [ -z "$TAR" ]; then
     log "--comprobantes-dir sin tar de comprobantes junto a $ARCHIVO (usa --comprobantes)"
     exit 2
@@ -295,6 +308,12 @@ if [ -n "$TAR" ]; then
         [ "$copiados" = "$hay" ] ||
             { log "$TAR_DESTINO tiene $copiados archivos y el tar $hay"; exit 1; }
         log "comprobantes restaurados en $TAR_DESTINO ($copiados archivos)"
+    fi
+    if $TAR_S3; then
+        log "copiando los $hay archivos al bucket $(almacen_ruta | sed 's/^argosarchivos://')"
+        almacen_subir "$TMP/comprobantes" ||
+            { log "no se pudieron dejar todos los archivos en el bucket"; exit 1; }
+        log "archivos restaurados en el bucket ($hay)"
     fi
 fi
 

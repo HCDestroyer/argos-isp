@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { join } from 'node:path'
 import { directorioComprobantes } from '#billing/comprobantes_archivos'
-import { NoEncontrado, ValidacionFallida } from '#shared/errores'
+import { espacio } from '#shared/almacenamiento/index'
+import { ValidacionFallida } from '#shared/errores'
 
 /**
- * Imagen de un anuncio. Mismo almacenamiento que los comprobantes y los logos (disco en
- * `COMPROBANTES_DIR`, subcarpeta `anuncios/`), nunca en la base. Solo PNG, JPEG o WebP, decididos
+ * Imagen de un anuncio. Mismo almacenamiento que los comprobantes y los logos (almacenamiento
+ * compartido `#shared/almacenamiento`, subcarpeta `anuncios/`), nunca en la base. Solo PNG, JPEG o WebP, decididos
  * por la firma del archivo (no por el nombre ni el `Content-Type`), hasta 1 MB y de 64 a 4096 px
  * por lado. Se guarda su tamaño para que el portal la pinte con `width`/`height` fijos (sin saltos
  * de diseño) y `loading="lazy"`. Sin SVG: un anuncio no necesita vectores y así no hay nada que sanear.
@@ -114,33 +114,23 @@ export function nuevaRutaImagen(empresaId: number, tipo: TipoImagenAnuncio): str
     return `empresas/${empresaId}/${randomUUID()}.${EXTENSION[tipo]}`
 }
 
-function absoluta(ruta: string): string {
-    const raiz = resolve(directorioAnuncios())
-    const destino = resolve(raiz, ruta)
-    const rel = relative(raiz, destino)
-    if (rel === '' || rel.startsWith('..') || isAbsolute(rel) || rel.split(sep).includes('..')) {
-        throw new NoEncontrado('La imagen no existe')
-    }
-    return destino
-}
+const imagenes = espacio('anuncios', {
+    invalida: 'La imagen no existe',
+    noEsta: 'La imagen no está guardada',
+})
 
 export async function guardarImagenAnuncio(ruta: string, contenido: Uint8Array): Promise<void> {
-    const destino = absoluta(ruta)
-    await mkdir(dirname(destino), { recursive: true })
-    await writeFile(destino, contenido, { flag: 'wx' })
+    const ext = ruta.split('.').at(-1)
+    const tipo = (Object.entries(EXTENSION) as Array<[TipoImagenAnuncio, string]>).find(
+        ([, e]) => e === ext,
+    )?.[0]
+    await imagenes.guardar(ruta, contenido, { tipo })
 }
 
 export async function leerImagenAnuncio(ruta: string): Promise<Buffer> {
-    try {
-        return await readFile(absoluta(ruta))
-    } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
-            throw new NoEncontrado('La imagen no está guardada')
-        }
-        throw e
-    }
+    return imagenes.leer(ruta)
 }
 
 export async function borrarImagenAnuncio(ruta: string): Promise<void> {
-    await rm(absoluta(ruta), { force: true })
+    await imagenes.borrar(ruta)
 }

@@ -16,6 +16,11 @@
 #   --wireguard si|no los MikroTik se conectan por un túnel WireGuard (script de conexión del panel):
 #                     se abre solo el UDP de WireGuard y RADIUS queda en la IP del túnel. Sin la
 #                     opción, pregunta (con --si: no). También ARGOSISP_WIREGUARD=1|0
+#   --almacenamiento local|minio
+#                     dónde viven los archivos subidos (comprobantes, logos, exportaciones…): local
+#                     (volumen `comprobantes`, por defecto) o el MinIO incluido (S3 en este servidor,
+#                     listo para varias instancias de la API). Un S3 externo se activa después con
+#                     `argosisp almacenamiento s3` (contratos/almacenamiento.md). También ARGOSISP_ALMACENAMIENTO
 #   --si              no preguntar nada (requiere --dominio y --correo)
 #
 # Nodo portal remoto (solo el portal y su proxy; habla únicamente con la API central por HTTPS):
@@ -64,6 +69,7 @@ HTTPS_PORT="${ARGOSISP_HTTPS_PORT:-443}"
 CORTE_PORT="${ARGOSISP_PORTAL_CORTE_PUERTO:-8088}"
 PROXIES="${ARGOSISP_PROXIES_CONFIABLES:-}"
 WIREGUARD="${ARGOSISP_WIREGUARD:-}"
+ALMACENAMIENTO="${ARGOSISP_ALMACENAMIENTO:-local}"
 WG_RED="${ARGOSISP_WG_RED:-10.255.0.0/16}"
 WG_PUERTO="${ARGOSISP_WG_PUERTO:-51820}"
 WG_ENDPOINT="${ARGOSISP_WG_ENDPOINT:-}"
@@ -86,11 +92,17 @@ while [ $# -gt 0 ]; do
         --central) CENTRAL="${2:-}"; shift 2 ;;
         --token) TOKEN="${2:-}"; shift 2 ;;
         --wireguard) WIREGUARD="${2:-}"; shift 2 ;;
+        --almacenamiento) ALMACENAMIENTO="${2:-}"; shift 2 ;;
         -h | --help) sed -n '2,/^set -E/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) morir "opción desconocida: $1 (--help)" ;;
     esac
 done
 
+case "$ALMACENAMIENTO" in
+    local | minio) ;;
+    *) morir "--almacenamiento debe ser local o minio (es '$ALMACENAMIENTO'; un S3 externo: argosisp almacenamiento s3)" ;;
+esac
+[ "$ROL" != portal ] || [ "$ALMACENAMIENTO" = local ] || morir "--almacenamiento es del servidor principal, no de un nodo portal"
 case "$ROL" in
     completo) [ -z "$CENTRAL$TOKEN" ] || morir "--central y --token son solo para --rol portal" ;;
     portal)
@@ -530,6 +542,23 @@ if [ -n "$SUBNET_V4$SUBNET_V6" ]; then
         [ -z "$SUBNET_V6" ] || echo "COMPOSE_SUBNET_V6=$SUBNET_V6"
     } >> "$DIR/.env.nuevo"
 fi
+if [ "$ROL" != portal ] && [ "$ALMACENAMIENTO" = minio ]; then
+    cat >> "$DIR/.env.nuevo" << EOF
+
+# Archivos en el MinIO incluido (perfil minio, solo red interna; contratos/almacenamiento.md).
+# Para un S3 externo: argosisp almacenamiento estado y infra/produccion/README.md (Almacenamiento)
+ARGOSISP_MINIO=1
+ALMACENAMIENTO_CONTROLADOR=s3
+ALMACENAMIENTO_S3_ENDPOINT=http://minio:9000
+ALMACENAMIENTO_S3_REGION=us-east-1
+ALMACENAMIENTO_S3_BUCKET=argosisp
+ALMACENAMIENTO_S3_PREFIJO=
+ALMACENAMIENTO_S3_FORZAR_RUTA=true
+ALMACENAMIENTO_S3_CREAR_BUCKET=true
+ALMACENAMIENTO_S3_ACCESS_KEY=argosisp
+ALMACENAMIENTO_S3_SECRET_KEY=$(aleatorio 40)
+EOF
+fi
 mv -f "$DIR/.env.nuevo" "$DIR/.env"
 chmod 600 "$DIR/.env"
 umask 022
@@ -576,6 +605,7 @@ else
     export ARGOSISP_API_PORTAL_DESTINO=api
 fi
 [ "$WIREGUARD" = 1 ] && perfiles+=(wireguard)
+[ "$ROL" != portal ] && [ "$ALMACENAMIENTO" = minio ] && perfiles+=(minio)
 COMPOSE_PROFILES="$(IFS=,; printf '%s' "${perfiles[*]:-}")"
 export COMPOSE_PROFILES
 if [ "$ROL" = portal ]; then
