@@ -1121,6 +1121,26 @@ export interface CatalogoEventos {
     }
 
     // ledger (A3)
+    /**
+     * Se abrió un turno de caja (diseño «Abrir y cerrar caja», aprobado el 16 dic 2026). `esperado`
+     * = lo que debía haber (lo que dejó el turno anterior o el fondo fijo), `contado` = lo contado al
+     * abrir, `diferencia` = contado − esperado (no se carga a nadie). `motivo` = código de
+     * `MOTIVOS_APERTURA` (null si cuadra); la nota no viaja. `turno_anterior_id` y
+     * `entrega_recibe_id` (quien recibió o debe recibir la entrega del turno anterior) son para el
+     * aviso de notify cuando hay diferencia.
+     */
+    'caja.abierta': {
+        caja_id: number
+        empresa_id: number
+        turno_id: number
+        cajero_id: number | null
+        esperado: Dinero
+        contado: Dinero
+        diferencia: Dinero
+        motivo: 'falto_al_cerrar' | 'se_tomo_cambio' | 'error_al_contar' | 'otro' | null
+        turno_anterior_id: number | null
+        entrega_recibe_id: number | null
+    }
     'caja.cerrada': {
         caja_id: number
         empresa_id: number
@@ -2634,6 +2654,7 @@ export const EVENTOS = [
     'comprobante.recibido',
     'comprobante.aprobado',
     'comprobante.rechazado',
+    'caja.abierta',
     'caja.cerrada',
     'libro.integridad_rota',
     'libro.bloqueo_cambiado',

@@ -11,6 +11,7 @@ import {
     BancoLibro,
     Caja,
     Diario,
+    AperturaCaja,
     CajaTurno,
     ResumenTurnoCaja,
     AjustesCajas,
@@ -47,6 +48,7 @@ import RevertirAsiento from '#ledger/actions/revertir_asiento'
 import { listarBancosLibro } from '#ledger/bancos'
 import { listarDiarios, verDiario } from '#ledger/diarios'
 import { cajaDelCajero, exigirCajaVisible, existeCaja, listarCajas, listarTurnos } from '#ledger/cajas'
+import { aperturaDeCaja } from '#ledger/apertura_caja'
 import { empresasDeLaLista } from '#shared/empresa_activa'
 import { exigirAcceso, exigirEmpresaPeticion } from '#billing/empresa'
 import { balanceSaldos, estadoResultados } from '#ledger/estados_financieros'
@@ -147,6 +149,22 @@ const cajas: Ruta[] = [
         },
     }),
     definirRuta({
+        metodo: 'get',
+        ruta: '/cajas/:id/apertura',
+        operacion: 'cajasApertura',
+        resumen: 'Lo que debe haber al abrir la caja y si ya está abierta',
+        etiqueta: 'cajas',
+        permiso: 'cajas.abrir',
+        descripcion:
+            'Diseño «Abrir y cerrar caja» (16 dic). `fondo_esperado` = lo que dejó el último turno cerrado (`origen` turno_anterior, con quién lo cerró y cuándo) o, en el primer turno, el fondo fijo de la caja (`origen` fondo_fijo). `turno_abierto`: si la caja ya está abierta, quién y desde cuándo. `motivos`: la lista para explicar una diferencia al abrir. Mismo permiso que abrir; empresa activa y alcance por caja (403/404). 422 caja_chica_sin_turno con una caja chica.',
+        respuesta: { status: 200, descripcion: 'Apertura de la caja', esquema: AperturaCaja },
+        handler: async (ctx, { params }) => {
+            const id = Number(params.id)
+            await cajaAccesible(ctx, id)
+            return aperturaDeCaja(id)
+        },
+    }),
+    definirRuta({
         metodo: 'post',
         ruta: '/cajas/:id/abrir',
         operacion: 'cajasAbrir',
@@ -155,12 +173,20 @@ const cajas: Ruta[] = [
         permiso: 'cajas.abrir',
         cuerpo: v.abrirCajaValidator,
         idempotente: true,
+        descripcion:
+            'Lo que debe haber sale de `GET /cajas/:id/apertura`. `denominaciones` (el mismo conteo del cierre): lo contado es su suma y queda como `fondo_inicial`; sin conteo ni `fondo_inicial`, abre con lo esperado. Si lo contado por denominaciones no es lo esperado, `motivo` (lista) y `nota` son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). La diferencia queda en el turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`) y en el resumen del turno; no se carga a nadie ni escribe asiento. 409 `turno_abierto` con `turno_id`, `abierto_por`, `abierto_por_nombre` y `abierto_en` (también en `errors[]`): no se guardó nada. Emite caja.abierta.',
         respuesta: { status: 201, descripcion: 'Turno abierto', esquema: CajaTurno },
         handler: async (ctx, { cuerpo, params }) => {
             const id = Number(params.id)
             await cajaAccesible(ctx, id)
             return new AbrirCaja().execute(
-                { caja_id: id, fondo_inicial: cuerpo.fondo_inicial ?? null },
+                {
+                    caja_id: id,
+                    fondo_inicial: cuerpo.fondo_inicial ?? null,
+                    denominaciones: cuerpo.denominaciones ?? null,
+                    motivo: cuerpo.motivo ?? null,
+                    nota: cuerpo.nota ?? null,
+                },
                 ctx.contextoAccion(),
             )
         },
@@ -175,7 +201,7 @@ const cajas: Ruta[] = [
         cuerpo: v.cerrarCajaValidator,
         idempotente: true,
         descripcion:
-            'esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 si no hay turno abierto.',
+            'esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 `sin_turno_abierto` si no hay turno abierto, con quién cerró el último turno y cuándo (`turno_id`, `cerrado_por`, `cerrado_por_nombre`, `cerrado_en`; también en `errors[]`): no se guardó nada.',
         respuesta: { status: 200, descripcion: 'Turno cerrado', esquema: CajaTurno },
         handler: async (ctx, { cuerpo, params }) => {
             const id = Number(params.id)

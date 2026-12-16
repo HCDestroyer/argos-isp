@@ -13218,6 +13218,7 @@
       "post": {
         "operationId": "cajasAbrir",
         "summary": "Abrir turno de caja",
+        "description": "Lo que debe haber sale de `GET /cajas/:id/apertura`. `denominaciones` (el mismo conteo del cierre): lo contado es su suma y queda como `fondo_inicial`; sin conteo ni `fondo_inicial`, abre con lo esperado. Si lo contado por denominaciones no es lo esperado, `motivo` (lista) y `nota` son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). La diferencia queda en el turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`) y en el resumen del turno; no se carga a nadie ni escribe asiento. 409 `turno_abierto` con `turno_id`, `abierto_por`, `abierto_por_nombre` y `abierto_en` (también en `errors[]`): no se guardó nada. Emite caja.abierta.",
         "tags": [
           "cajas"
         ],
@@ -13264,10 +13265,75 @@
                       "null"
                     ],
                     "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
-                    "description": "Ya no se escribe a mano (B1): sin él, el turno abre con lo que quedó al cerrar el anterior o con el fondo fijo de la caja",
+                    "description": "Ya no se escribe a mano (B1): sin él ni `denominaciones`, el turno abre con lo que quedó al cerrar el anterior o con el fondo fijo de la caja. Con `denominaciones`, debe ser su suma (422 rule denominaciones)",
                     "examples": [
                       "150.00"
                     ]
+                  },
+                  "denominaciones": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "valor": {
+                          "type": "string",
+                          "enum": [
+                            "200",
+                            "100",
+                            "50",
+                            "20",
+                            "10",
+                            "5",
+                            "1",
+                            "0.50",
+                            "0.25",
+                            "0.10",
+                            "0.05",
+                            "0.01"
+                          ]
+                        },
+                        "cantidad": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000000
+                        }
+                      },
+                      "required": [
+                        "valor",
+                        "cantidad"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 12,
+                    "description": "Conteo de apertura por billete y moneda (Q200 … 1¢), el mismo formato del cierre. Lo contado es su suma"
+                  },
+                  "motivo": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "falto_al_cerrar",
+                          "se_tomo_cambio",
+                          "error_al_contar",
+                          "otro"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Motivo de la diferencia al abrir (obligatorio con `nota` si lo contado por denominaciones no es lo esperado: 422 motivo_apertura_requerido)"
+                  },
+                  "nota": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500,
+                    "description": "Explicación de la diferencia al abrir (mínimo 3 caracteres; va con `motivo`)"
                   }
                 },
                 "required": [],
@@ -13329,6 +13395,79 @@
           },
           "422": {
             "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "cajas.abrir",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/cajas/{id}/apertura": {
+      "get": {
+        "operationId": "cajasApertura",
+        "summary": "Lo que debe haber al abrir la caja y si ya está abierta",
+        "description": "Diseño «Abrir y cerrar caja» (16 dic). `fondo_esperado` = lo que dejó el último turno cerrado (`origen` turno_anterior, con quién lo cerró y cuándo) o, en el primer turno, el fondo fijo de la caja (`origen` fondo_fijo). `turno_abierto`: si la caja ya está abierta, quién y desde cuándo. `motivos`: la lista para explicar una diferencia al abrir. Mismo permiso que abrir; empresa activa y alcance por caja (403/404). 422 caja_chica_sin_turno con una caja chica.",
+        "tags": [
+          "cajas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Apertura de la caja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AperturaCaja"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso cajas.abrir",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13419,7 +13558,7 @@
       "post": {
         "operationId": "cajasCerrar",
         "summary": "Cerrar turno de caja (esperado vs contado)",
-        "description": "esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 si no hay turno abierto.",
+        "description": "esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 `sin_turno_abierto` si no hay turno abierto, con quién cerró el último turno y cuándo (`turno_id`, `cerrado_por`, `cerrado_por_nombre`, `cerrado_en`; también en `errors[]`): no se guardó nada.",
         "tags": [
           "cajas"
         ],
@@ -125958,6 +126097,172 @@
           }
         }
       },
+      "AperturaCaja": {
+        "type": "object",
+        "required": [
+          "caja_id",
+          "caja_nombre",
+          "empresa_id",
+          "activa",
+          "fondo_esperado",
+          "origen",
+          "turno_anterior",
+          "fondo_fijo",
+          "turno_abierto",
+          "motivos"
+        ],
+        "properties": {
+          "caja_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "caja_nombre": {
+            "type": "string"
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "activa": {
+            "type": "boolean",
+            "description": "Una caja inactiva no abre (422 caja_inactiva)"
+          },
+          "fondo_esperado": {
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Debe haber al abrir"
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "turno_anterior",
+              "fondo_fijo"
+            ],
+            "description": "De dónde sale: lo que dejó el turno anterior o, en el primer turno, el fondo fijo"
+          },
+          "turno_anterior": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "cerrado_por",
+              "cerrado_por_nombre",
+              "cerrado_en",
+              "fondo_siguiente",
+              "entrega_recibe_id",
+              "entrega_recibe_nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "cerrado_por": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "cerrado_por_nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cerrado_en": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "fondo_siguiente": {
+                "$ref": "#/components/schemas/Dinero",
+                "description": "Lo que quedó en la caja para este turno"
+              },
+              "entrega_recibe_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "description": "Quien recibió (o debe recibir) la entrega del turno anterior"
+              },
+              "entrega_recibe_nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "description": "Último turno cerrado (null en el primer turno)"
+          },
+          "fondo_fijo": {
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Fondo fijo de la caja (el propio o el de cobros de la empresa)"
+          },
+          "turno_abierto": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "abierto_por",
+              "abierto_por_nombre",
+              "abierto_en"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "abierto_por": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "abierto_por_nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "abierto_en": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "description": "Si la caja ya está abierta: quién y desde cuándo"
+          },
+          "motivos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "codigo",
+                "nombre"
+              ],
+              "properties": {
+                "codigo": {
+                  "type": "string",
+                  "enum": [
+                    "falto_al_cerrar",
+                    "se_tomo_cambio",
+                    "error_al_contar",
+                    "otro"
+                  ]
+                },
+                "nombre": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Motivos de una diferencia al abrir (van con nota obligatoria)"
+          }
+        }
+      },
       "AplicacionPago": {
         "type": "object",
         "required": [
@@ -131571,6 +131876,73 @@
               "recibida"
             ],
             "description": "B1"
+          },
+          "diferencia_apertura": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "fondo_inicial (lo contado al abrir) − fondo_esperado; negativo = faltó. No se carga a nadie. null en turnos sin fondo_esperado"
+          },
+          "motivo_apertura": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "falto_al_cerrar",
+              "se_tomo_cambio",
+              "error_al_contar",
+              "otro"
+            ],
+            "description": "Motivo de la diferencia al abrir (null si cuadró)"
+          },
+          "nota_apertura": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Explicación de la diferencia al abrir"
+          },
+          "denominaciones_apertura": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "required": [
+                "valor",
+                "cantidad"
+              ],
+              "properties": {
+                "valor": {
+                  "type": "string",
+                  "enum": [
+                    "200",
+                    "100",
+                    "50",
+                    "20",
+                    "10",
+                    "5",
+                    "1",
+                    "0.50",
+                    "0.25",
+                    "0.10",
+                    "0.05",
+                    "0.01"
+                  ]
+                },
+                "cantidad": {
+                  "type": "integer"
+                }
+              }
+            },
+            "description": "Conteo de apertura por billete y moneda (null si se abrió sin contar)"
           },
           "version": {
             "type": "integer",
@@ -180048,7 +180420,86 @@
             "format": "date-time"
           },
           "fondo_inicial": {
-            "$ref": "#/components/schemas/Dinero"
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Lo contado al abrir"
+          },
+          "fondo_esperado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lo que debía haber al abrir (null en turnos de antes de B1)"
+          },
+          "diferencia_apertura": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "fondo_inicial (lo contado al abrir) − fondo_esperado; negativo = faltó. No se carga a nadie. null en turnos sin fondo_esperado"
+          },
+          "motivo_apertura": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "falto_al_cerrar",
+              "se_tomo_cambio",
+              "error_al_contar",
+              "otro"
+            ],
+            "description": "Motivo de la diferencia al abrir (null si cuadró)"
+          },
+          "nota_apertura": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Explicación de la diferencia al abrir"
+          },
+          "denominaciones_apertura": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "required": [
+                "valor",
+                "cantidad"
+              ],
+              "properties": {
+                "valor": {
+                  "type": "string",
+                  "enum": [
+                    "200",
+                    "100",
+                    "50",
+                    "20",
+                    "10",
+                    "5",
+                    "1",
+                    "0.50",
+                    "0.25",
+                    "0.10",
+                    "0.05",
+                    "0.01"
+                  ]
+                },
+                "cantidad": {
+                  "type": "integer"
+                }
+              }
+            },
+            "description": "Conteo de apertura por billete y moneda (null si se abrió sin contar)"
           },
           "cobros": {
             "type": "object",

@@ -1,16 +1,17 @@
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { usuarioDelActor } from '#shared/contexto'
-import { Conflicto, NoEncontrado, ValidacionFallida } from '#shared/errores'
+import { NoEncontrado, ValidacionFallida } from '#shared/errores'
+import { CajaSinTurnoAbierto, turnoAnteriorDe } from '#ledger/apertura_caja'
 import { D, aTexto, dec, tieneCentavosExactos, type Dec } from '#ledger/dinero'
 import { fondoFijoDe } from '#ledger/custodia'
 import EntregarCaja from '#ledger/actions/entregar_caja'
 import { CUENTAS } from '#ledger/plan_cuentas'
 import { verTurno, type TurnoVista } from '#ledger/cajas'
 import {
-    DENOMINACIONES,
+    contadoDelConteo,
     esperadoDelTurno,
-    totalDenominaciones,
+    ordenarDenominaciones,
     type LineaDenominacion,
 } from '#ledger/resumen_turno'
 import RegistrarAsiento, { type LineaAsiento } from '#ledger/actions/registrar_asiento'
@@ -26,7 +27,8 @@ import RegistrarAsiento, { type LineaAsiento } from '#ledger/actions/registrar_a
  * - Diferencia ≠ 0 exige `motivo` (422) y deja asiento `cierre_caja` (origen = turno):
  *   faltante `Faltantes de caja / Caja`; sobrante `Caja / Sobrantes de caja`.
  * - Evento `caja.cerrada` con `cajero_id` = el cajero asignado a la caja o quien abrió el turno.
- * - 409 `sin_turno_abierto` si la caja no tiene turno abierto. El turno se bloquea: un cobro en
+ * - 409 `sin_turno_abierto` si la caja no tiene turno abierto, con quién cerró el último turno y
+ *   cuándo (`cerrado_por_nombre`, `cerrado_en`; diseño del 16 dic). El turno se bloquea: un cobro en
  *   curso termina antes del cierre y los siguientes ya no entran a este turno.
  * - Rediseño (`a4.md`, 21 nov): `denominaciones` (Q200 … 1¢, cantidades enteras; sin `contado`, el
  *   contado es su suma; con los dos, deben coincidir: 422 `denominaciones`), `fondo_siguiente` (lo que
@@ -81,11 +83,8 @@ export default class CerrarCaja extends DomainAction<EntradaCerrarCaja, TurnoVis
             .select('id', 'fondo_inicial', 'abierto_por')
             .first()) as { id: number; fondo_inicial: string; abierto_por: number | null } | null
         if (!turno) {
-            throw new Conflicto(
-                `La caja ${caja.id} no tiene turno abierto`,
-                'sin_turno_abierto',
-                'Sin turno abierto',
-            )
+            // diseño 16 dic: el 409 dice quién cerró la caja y cuándo
+            throw new CajaSinTurnoAbierto(Number(caja.id), await turnoAnteriorDe(t.trx, Number(caja.id)))
         }
         t.fijarEntidad('caja_turno', turno.id)
 
@@ -169,51 +168,10 @@ export default class CerrarCaja extends DomainAction<EntradaCerrarCaja, TurnoVis
 
     /** Contado del cierre: el total escrito, la suma de las denominaciones, o los dos si coinciden. */
     private async contado(input: EntradaCerrarCaja, _t: Transaccion) {
-        const lineas = input.denominaciones ?? []
-        const vistas = new Set<string>()
-        for (const [i, l] of lineas.entries()) {
-            if (!(DENOMINACIONES as readonly string[]).includes(l.valor)) {
-                throw new ValidacionFallida([
-                    {
-                        field: `denominaciones.${i}.valor`,
-                        message: `Denominación inválida (${DENOMINACIONES.join(', ')})`,
-                        rule: 'enum',
-                    },
-                ])
-            }
-            if (vistas.has(l.valor)) {
-                throw new ValidacionFallida([
-                    {
-                        field: `denominaciones.${i}.valor`,
-                        message: 'Denominación repetida',
-                        rule: 'distinct',
-                    },
-                ])
-            }
-            vistas.add(l.valor)
-        }
-        const suma = lineas.length > 0 ? totalDenominaciones(lineas) : null
-        if (input.contado === undefined || input.contado === null || input.contado === '') {
-            if (!suma) {
-                throw new ValidacionFallida([
-                    { field: 'contado', message: 'Indica el contado o las denominaciones', rule: 'required' },
-                ])
-            }
-            return suma
-        }
-        const contado = dec(input.contado)
-        if (contado.isNegative() || !tieneCentavosExactos(contado)) {
+        const contado = contadoDelConteo(input.contado, input.denominaciones, 'contado')
+        if (!contado) {
             throw new ValidacionFallida([
-                { field: 'contado', message: 'Monto inválido (≥ 0, 2 decimales)', rule: 'monto' },
-            ])
-        }
-        if (suma && !suma.eq(contado)) {
-            throw new ValidacionFallida([
-                {
-                    field: 'contado',
-                    message: `El contado (Q${aTexto(contado)}) no es la suma de las denominaciones (Q${aTexto(suma)})`,
-                    rule: 'denominaciones',
-                },
+                { field: 'contado', message: 'Indica el contado o las denominaciones', rule: 'required' },
             ])
         }
         return contado
@@ -263,11 +221,4 @@ export default class CerrarCaja extends DomainAction<EntradaCerrarCaja, TurnoVis
         }
         return { fondo, a: input.entregado_a ?? null }
     }
-}
-
-function ordenarDenominaciones(lineas: LineaDenominacion[]): LineaDenominacion[] {
-    return [...lineas]
-        .filter((l) => l.cantidad > 0)
-        .sort((a, b) => DENOMINACIONES.indexOf(a.valor) - DENOMINACIONES.indexOf(b.valor))
-        .map((l) => ({ valor: l.valor, cantidad: l.cantidad }))
 }

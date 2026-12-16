@@ -9,12 +9,36 @@ import {
 } from '#ledger/plan_cuentas'
 import { METODOS_EGRESO } from '#ledger/egresos'
 import { TIPOS_CAJA } from '#ledger/custodia'
+import { MOTIVOS_APERTURA } from '#ledger/cajas'
+
+const denominacionesConteo = () =>
+    vine
+        .array(
+            vine.object({
+                valor: vine.enum(DENOMINACIONES),
+                cantidad: vine.number().withoutDecimals().min(0).max(1000000),
+            }),
+        )
+        .maxLength(DENOMINACIONES.length)
+        .nullable()
+        .optional()
 
 export const abrirCajaValidator = vine.compile(
     vine.object({
         fondo_inicial: dinero().nullable().optional().meta({
             description:
-                'Ya no se escribe a mano (B1): sin él, el turno abre con lo que quedó al cerrar el anterior o con el fondo fijo de la caja',
+                'Ya no se escribe a mano (B1): sin él ni `denominaciones`, el turno abre con lo que quedó al cerrar el anterior o con el fondo fijo de la caja. Con `denominaciones`, debe ser su suma (422 rule denominaciones)',
+        }),
+        denominaciones: denominacionesConteo().meta({
+            description:
+                'Conteo de apertura por billete y moneda (Q200 … 1¢), el mismo formato del cierre. Lo contado es su suma',
+        }),
+        motivo: vine.enum(MOTIVOS_APERTURA).nullable().optional().meta({
+            description:
+                'Motivo de la diferencia al abrir (obligatorio con `nota` si lo contado por denominaciones no es lo esperado: 422 motivo_apertura_requerido)',
+        }),
+        nota: vine.string().trim().maxLength(500).nullable().optional().meta({
+            description: 'Explicación de la diferencia al abrir (mínimo 3 caracteres; va con `motivo`)',
         }),
     }),
 )
@@ -25,17 +49,9 @@ export const cerrarCajaValidator = vine.compile(
             .nullable()
             .optional()
             .meta({ description: 'Total contado; sin él, la suma de `denominaciones`' }),
-        denominaciones: vine
-            .array(
-                vine.object({
-                    valor: vine.enum(DENOMINACIONES),
-                    cantidad: vine.number().withoutDecimals().min(0).max(1000000),
-                }),
-            )
-            .maxLength(DENOMINACIONES.length)
-            .nullable()
-            .optional()
-            .meta({ description: 'Conteo por billete y moneda (Q200 … 1¢)' }),
+        denominaciones: denominacionesConteo().meta({
+            description: 'Conteo por billete y moneda (Q200 … 1¢)',
+        }),
         fondo_siguiente: dinero()
             .nullable()
             .optional()
