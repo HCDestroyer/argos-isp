@@ -1,13 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
-import app from '@adonisjs/core/services/app'
-import env from '#start/env'
-import { NoEncontrado } from '#shared/errores'
+import { directorioLocal, espacio } from '#shared/almacenamiento/index'
 
 /**
- * Archivos de los comprobantes de depósito. Viven en el disco local (`COMPROBANTES_DIR`, por
- * defecto `apps/api/storage/comprobantes`), nunca en la base: la fila guarda la ruta relativa
+ * Archivos de los comprobantes de depósito. Viven en el almacenamiento compartido
+ * (`#shared/almacenamiento`: `COMPROBANTES_DIR` en local o un bucket S3), nunca en la base: la fila guarda la ruta relativa
  * (`2026/10/<uuid>.jpg`), el tipo y el tamaño.
  *
  * El tipo se decide por los primeros bytes del contenido (firma), no por la extensión ni por el
@@ -46,11 +42,13 @@ export function extensionComprobante(tipo: TipoComprobante): string {
     return EXTENSIONES[tipo]
 }
 
-/** Carpeta raíz de los comprobantes (absoluta). */
+/**
+ * Carpeta raíz del almacenamiento local (`COMPROBANTES_DIR`, absoluta). Con el controlador `s3` solo
+ * la usa la migración de archivos y el chequeo de disco; los módulos leen y escriben por
+ * `#shared/almacenamiento`.
+ */
 export function directorioComprobantes(): string {
-    const configurado = env.get('COMPROBANTES_DIR')
-    if (!configurado) return app.makePath('storage', 'comprobantes')
-    return isAbsolute(configurado) ? configurado : app.makePath(configurado)
+    return directorioLocal()
 }
 
 /** Ruta relativa nueva para un comprobante: `AAAA/MM/<uuid>.<ext>`. */
@@ -60,36 +58,26 @@ export function nuevaRutaComprobante(tipo: TipoComprobante, ahora = new Date()):
     return `${anio}/${mes}/${randomUUID()}.${extensionComprobante(tipo)}`
 }
 
-/** Ruta absoluta dentro de la carpeta; rechaza rutas que salgan de ella. */
-function absoluta(ruta: string): string {
-    const raiz = resolve(directorioComprobantes())
-    const destino = resolve(raiz, ruta)
-    const rel = relative(raiz, destino)
-    if (rel === '' || rel.startsWith('..') || isAbsolute(rel) || rel.split(sep).includes('..')) {
-        throw new NoEncontrado('El archivo del comprobante no existe')
-    }
-    return destino
-}
+const archivos = espacio('', {
+    invalida: 'El archivo del comprobante no existe',
+    noEsta: 'El archivo del comprobante no está en el almacenamiento',
+})
 
 /** Escribe el archivo (falla si ya existe: las rutas son únicas). */
 export async function guardarArchivoComprobante(ruta: string, contenido: Uint8Array): Promise<void> {
-    const destino = absoluta(ruta)
-    await mkdir(dirname(destino), { recursive: true })
-    await writeFile(destino, contenido, { flag: 'wx' })
+    await archivos.guardar(ruta, contenido, { tipo: tipoPorExtension(ruta) })
 }
 
 export async function leerArchivoComprobante(ruta: string): Promise<Buffer> {
-    try {
-        return await readFile(absoluta(ruta))
-    } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-            throw new NoEncontrado('El archivo del comprobante no está en el almacenamiento')
-        }
-        throw error
-    }
+    return archivos.leer(ruta)
 }
 
 /** Borra un archivo que quedó huérfano (la transacción que lo registraba falló). */
 export async function borrarArchivoComprobante(ruta: string): Promise<void> {
-    await rm(absoluta(ruta), { force: true })
+    await archivos.borrar(ruta)
+}
+
+function tipoPorExtension(ruta: string): string | undefined {
+    const ext = ruta.split('.').at(-1)
+    return (Object.entries(EXTENSIONES) as Array<[TipoComprobante, string]>).find(([, e]) => e === ext)?.[0]
 }

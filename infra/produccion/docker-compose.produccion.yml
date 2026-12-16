@@ -145,6 +145,19 @@ x-api-env: &api-env
   RECURRENTE_API_URL: ${RECURRENTE_API_URL:-https://app.recurrente.com/api}
   RECURRENTE_EXPIRA_HORAS: ${RECURRENTE_EXPIRA_HORAS:-24}
   COMPROBANTES_DIR: /comprobantes
+  # Almacenamiento de archivos (contratos/almacenamiento.md): local (volumen `comprobantes`, por
+  # defecto) o s3. Con s3 los archivos viven en el bucket y cualquier servidor de la API los ve
+  # (CLAUDE.md §14). MinIO incluido: `argosisp almacenamiento minio`; S3 externo: `argosisp
+  # almacenamiento s3` (README de infra/produccion). Credenciales solo en el .env (600).
+  ALMACENAMIENTO_CONTROLADOR: ${ALMACENAMIENTO_CONTROLADOR:-local}
+  ALMACENAMIENTO_S3_ENDPOINT: ${ALMACENAMIENTO_S3_ENDPOINT:-}
+  ALMACENAMIENTO_S3_REGION: ${ALMACENAMIENTO_S3_REGION:-us-east-1}
+  ALMACENAMIENTO_S3_BUCKET: ${ALMACENAMIENTO_S3_BUCKET:-}
+  ALMACENAMIENTO_S3_PREFIJO: ${ALMACENAMIENTO_S3_PREFIJO:-}
+  ALMACENAMIENTO_S3_ACCESS_KEY: ${ALMACENAMIENTO_S3_ACCESS_KEY:-}
+  ALMACENAMIENTO_S3_SECRET_KEY: ${ALMACENAMIENTO_S3_SECRET_KEY:-}
+  ALMACENAMIENTO_S3_FORZAR_RUTA: ${ALMACENAMIENTO_S3_FORZAR_RUTA:-true}
+  ALMACENAMIENTO_S3_CREAR_BUCKET: ${ALMACENAMIENTO_S3_CREAR_BUCKET:-false}
   # Respaldos desde el panel (fase E, docs/runbooks/respaldos.md): la API no ve la carpeta de respaldos
   # ni tiene pg_dump; se los pide al agente del servicio `backup` por la red interna con este token.
   # Vacío = «Respaldar ahora», la lista y la descarga responden 503 respaldos_no_configurado.
@@ -240,6 +253,16 @@ services:
       BACKUP_RCLONE_DESTINO: ${BACKUP_RCLONE_DESTINO:-}
       RCLONE_CONFIG: /config/rclone.conf
       COMPROBANTES_DIR: /comprobantes
+      # Con ALMACENAMIENTO_CONTROLADOR=s3, respaldar.sh copia el bucket (rclone, espejo incremental en
+      # /backups/.archivos-s3) y lo empaqueta en el mismo .comprobantes.tar.gz; restaurar.sh lo devuelve
+      ALMACENAMIENTO_CONTROLADOR: ${ALMACENAMIENTO_CONTROLADOR:-local}
+      ALMACENAMIENTO_S3_ENDPOINT: ${ALMACENAMIENTO_S3_ENDPOINT:-}
+      ALMACENAMIENTO_S3_REGION: ${ALMACENAMIENTO_S3_REGION:-us-east-1}
+      ALMACENAMIENTO_S3_BUCKET: ${ALMACENAMIENTO_S3_BUCKET:-}
+      ALMACENAMIENTO_S3_PREFIJO: ${ALMACENAMIENTO_S3_PREFIJO:-}
+      ALMACENAMIENTO_S3_ACCESS_KEY: ${ALMACENAMIENTO_S3_ACCESS_KEY:-}
+      ALMACENAMIENTO_S3_SECRET_KEY: ${ALMACENAMIENTO_S3_SECRET_KEY:-}
+      ALMACENAMIENTO_S3_FORZAR_RUTA: ${ALMACENAMIENTO_S3_FORZAR_RUTA:-true}
       # Agente HTTP para la API (agente.mjs): sin token no arranca y el respaldo diario sigue igual
       BACKUP_AGENTE_TOKEN: ${BACKUP_AGENTE_TOKEN:-}
     volumes:
@@ -264,9 +287,32 @@ services:
       start_period: 1m
 
   # Migraciones y seed idempotente (ACL y admin inicial SEED_ADMIN_*), con el dueño de la base.
+  # MinIO incluido (perfil `minio`, ARGOSISP_MINIO=1 en el .env; `argosisp almacenamiento minio`):
+  # almacenamiento S3 en este mismo servidor, solo en la red interna (sin puertos publicados). Sirve
+  # para dejar la instalación lista para crecer: cuando la API corra en otro servidor, ese servidor
+  # alcanza el MinIO por la red privada o se cambia a un S3 externo con `argosisp almacenamiento s3`.
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    profiles: [minio]
+    restart: unless-stopped
+    command: [server, /data, --address, ':9000', --console-address, '127.0.0.1:9001']
+    environment:
+      MINIO_ROOT_USER: ${ALMACENAMIENTO_S3_ACCESS_KEY:-}
+      MINIO_ROOT_PASSWORD: ${ALMACENAMIENTO_S3_SECRET_KEY:-}
+      MINIO_BROWSER: 'off'
+    volumes:
+      - minio-datos:/data
+    healthcheck:
+      test: [CMD, mc, ready, local]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
   migrate:
     image: *imagen-api
-    command: [sh, -c, 'node ace.js migration:run --force && node ace.js db:seed']
+    # almacenamiento:preparar: con s3 espera al bucket (y lo crea en el MinIO incluido); con local no hace nada
+    command: [sh, -c, 'node ace.js migration:run --force && node ace.js db:seed && node ace.js almacenamiento:preparar']
     environment:
       <<: *api-env
       DB_USER: ${DB_OWNER_USER:-argosisp_owner}
@@ -735,6 +781,8 @@ volumes:
   caddyconfig:
   aaa-datos:
   comprobantes:
+  # MinIO incluido (perfil minio): los archivos cuando ALMACENAMIENTO_CONTROLADOR=s3 y ARGOSISP_MINIO=1
+  minio-datos:
   radius-clientes:
   # WireGuard: clave privada del servidor (solo `wireguard`) y estado compartido con el agente
   wireguard-clave:

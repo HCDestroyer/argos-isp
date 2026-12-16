@@ -9,7 +9,7 @@ ArgosIsp como producto instalable (PLAN, "Distribución e instalación"): imáge
 | `docker-compose.nodo-portal.yml` | Compose de un nodo portal remoto: solo `portal` y `proxy` (`instalar.sh --rol portal`) |
 | `config/` | Init de Postgres sin base de pruebas, Caddyfile de producción (API, panel, portal por HTTPS y `/corte` por HTTP), `Caddyfile.nodo-portal` y `clients.conf` de FreeRADIUS sin el cliente del laboratorio |
 | `instalar.sh` | Instalador para Ubuntu/Debian |
-| `argosisp` | CLI del servidor: `estado`, `actualizar`, `revertir`, `respaldar`, `levantar`, `reparar-red` (`docs/runbooks/red-compose.md`), `auto`, `radius-clientes`, `nodo-portal`, `logs`, `compose` |
+| `argosisp` | CLI del servidor: `estado`, `actualizar`, `revertir`, `respaldar`, `levantar`, `reparar-red` (`docs/runbooks/red-compose.md`), `auto`, `radius-clientes`, `nodo-portal`, `almacenamiento`, `logs`, `compose` |
 | `systemd/` | Timer de parches automáticos (apagado por defecto) |
 | `empaquetar.sh` | Arma `argosisp-<v>.tar.gz` (reproducible) con todo lo anterior + `mods-enabled` y `sites-enabled` de `services/aaa/freeradius` |
 
@@ -47,6 +47,19 @@ Decisión del PM (19 oct): el tráfico de los clientes (portal y página de cort
 - **Interruptor:** `ARGOSISP_API_PORTAL=si|no` en el `.env`. `instalar.sh` escribe `si`, salvo con menos de 3 GB de RAM (`MemTotal` < 2900 MB): `no`, con un aviso. En una instalación anterior sin la variable, `argosisp actualizar` y `levantar` aplican la misma regla y la escriben en el `.env`. Con `si`, `argosisp` activa el perfil `api-portal` del compose y apunta el portal y Caddy a él (`ARGOSISP_API_PORTAL_DESTINO`); con `no`, el contenedor no se levanta (y se quita si estaba) y todo va a `api`. Para cambiarlo: editar el `.env` y `sudo argosisp levantar`. Un `docker compose` a mano sin `argosisp` usa siempre `api`.
 - **CLI:** `esperar_sano`, `estado`, `actualizar` y `revertir` lo incluyen cuando está activo; `verificar_version` comprueba `/health` y la versión de `api` y de `api-portal`.
 - **Límite por IP:** lo hace la API en Redis (`PORTAL_LIMITE_PETICIONES` por ventana de `PORTAL_LIMITE_VENTANA_S`, compartido por `api` y `api-portal`, antes de validar el cuerpo: un cuerpo inválido también consume el cupo). Caddy no limita, por decisión del PM (24 oct): la imagen oficial `caddy:2.10.0-alpine` no trae rate limit y agregarlo exigiría una octava imagen propia con un módulo externo (`caddy-ratelimit`), que hay que publicar en dos arquitecturas y mantener, para repetir lo que la API ya hace.
+
+## Almacenamiento de archivos (local, MinIO o S3)
+
+Comprobantes, fotos de caja chica y de depósitos, logos, anuncios, sorteos, inventario, libros, importaciones y exportaciones (contrato `.claude/integration/contratos/almacenamiento.md`). Las rutas de la API no cambian con el almacenamiento.
+
+- **Local (por defecto):** volumen `comprobantes` de este servidor. Sirve mientras haya un solo servidor de API.
+- **MinIO incluido:** `sudo argosisp almacenamiento minio`. Escribe en el `.env` `ARGOSISP_MINIO=1`, `ALMACENAMIENTO_S3_ENDPOINT=http://minio:9000`, bucket `argosisp` y credenciales generadas; activa el perfil `minio` del compose (sin puertos publicados, volumen `minio-datos`), y pasa a S3 (abajo).
+- **S3 externo** (AWS, Backblaze B2, Wasabi, R2…): poner en el `.env` `ALMACENAMIENTO_S3_ENDPOINT` (vacío = AWS por región), `ALMACENAMIENTO_S3_REGION`, `ALMACENAMIENTO_S3_BUCKET` (ya creado), `ALMACENAMIENTO_S3_PREFIJO` (opcional), `ALMACENAMIENTO_S3_ACCESS_KEY`, `ALMACENAMIENTO_S3_SECRET_KEY` y `ALMACENAMIENTO_S3_FORZAR_RUTA` (`true` salvo que el proveedor pida estilo `bucket.endpoint`), y correr `sudo argosisp almacenamiento s3`. La clave solo va al `.env` (600), nunca a la línea de comandos.
+- **Qué hace el cambio:** prepara el bucket (`node ace almacenamiento:preparar`), copia los archivos del volumen al bucket (`almacenamiento:migrar`, idempotente), pone `ALMACENAMIENTO_CONTROLADOR=s3`, levanta y repite la copia para lo que llegó en medio. Si la copia falla o encuentra archivos distintos, no cambia nada. El volumen `comprobantes` queda como copia.
+- **Migrar otra vez:** `sudo argosisp almacenamiento migrar [--dry-run] [--verificar]` (no duplica: omite lo que ya está con el mismo tamaño). **Estado:** `sudo argosisp almacenamiento estado`.
+- **Arranque:** el servicio `migrate` corre `almacenamiento:preparar` al final: con S3 espera al bucket (60 s) y, si no responde, la API no arranca y `argosisp actualizar` revierte.
+- **Respaldos:** con S3, `respaldar.sh` copia el bucket a `respaldos/.archivos-s3` (espejo incremental con rclone) y lo empaqueta en el mismo `.comprobantes.tar.gz`; `argosisp restaurar` lo devuelve al bucket (`restaurar.sh --comprobantes-s3`, solo agrega). Con MinIO incluido, el bucket también vive en este servidor: el respaldo remoto (`BACKUP_RCLONE_DESTINO`) es lo que lo protege de perder el disco.
+- **Volver a local:** `sudo argosisp compose run --rm -T --no-deps api node ace.js almacenamiento:migrar --desde=s3 --hacia=local`, después `ALMACENAMIENTO_CONTROLADOR=local` en el `.env` y `sudo argosisp levantar`.
 
 ## Nodo portal remoto
 

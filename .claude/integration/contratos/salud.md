@@ -73,6 +73,7 @@ El orden de la lista es el de esta tabla. Los ids con `<…>` se repiten (uno po
 | `host.cpu` | host | `os.loadavg()` / núcleos, del host donde corre la API | degradado si carga 5 min / núcleos ≥ 1.5; caido ≥ 3 | `carga_1`, `carga_5`, `carga_15`, `nucleos` |
 | `host.memoria` | host | `os.totalmem()` / `os.freemem()` | degradado ≥ 90 % usada; caido ≥ 97 % | `usada_bytes`, `total_bytes`, `porcentaje` |
 | `host.disco` | host | `fs.statfs` del volumen de `COMPROBANTES_DIR` (datos, logos y comprobantes) | degradado con ≥ 80 % usado; caido con ≥ 95 % usado (pedido del PM) | `libre_bytes`, `usado_bytes`, `total_bytes`, `porcentaje_usado`, `ruta` |
+| `almacenamiento` | nucleo | Solo con `ALMACENAMIENTO_CONTROLADOR=s3` (`contratos/almacenamiento.md` §4): HEAD de una clave de `.salud/` en el bucket, sin escribir | ok si responde (404 incluido); caido si no responde, las credenciales fallan o pasa el límite | `destino` (`s3:<bucket>/<prefijo>`, sin secretos) |
 
 Notas:
 

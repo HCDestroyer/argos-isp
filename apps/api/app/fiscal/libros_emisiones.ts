@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { join } from 'node:path'
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { directorioComprobantes } from '#billing/comprobantes_archivos'
 import { aXlsx } from '#billing/reportes/exportar'
 import { definirColumnas, type Reporte } from '#billing/reportes/definicion'
+import { espacio } from '#shared/almacenamiento/index'
 import { Conflicto, NoEncontrado } from '#shared/errores'
 import { paginar, type OpcionesPaginacion } from '#shared/paginacion'
 import { filtrarPorEmpresa } from '#shared/empresa_activa'
@@ -305,15 +305,10 @@ export function directorioLibros(): string {
     return join(directorioComprobantes(), 'libros')
 }
 
-function absoluta(ruta: string): string {
-    const raiz = resolve(directorioLibros())
-    const destino = resolve(raiz, ruta)
-    const rel = relative(raiz, destino)
-    if (rel === '' || rel.startsWith('..') || isAbsolute(rel) || rel.split(sep).includes('..')) {
-        throw new NoEncontrado('El archivo no existe')
-    }
-    return destino
-}
+const archivosLibros = espacio('libros', {
+    invalida: 'El archivo no existe',
+    noEsta: 'El archivo de la emisión no está en el almacenamiento',
+})
 
 export function sha256(contenido: Buffer): string {
     return createHash('sha256').update(contenido).digest('hex')
@@ -327,14 +322,12 @@ export async function guardarArchivo(
     contenido: Buffer,
 ): Promise<string> {
     const ruta = `${empresaId}/${libro}/${randomUUID()}.${formato}`
-    const destino = absoluta(ruta)
-    await mkdir(dirname(destino), { recursive: true })
-    await writeFile(destino, contenido, { flag: 'wx' })
+    await archivosLibros.guardar(ruta, contenido, { tipo: TIPOS_ARCHIVO[formato] })
     return ruta
 }
 
 export async function borrarArchivo(ruta: string): Promise<void> {
-    await rm(absoluta(ruta), { force: true })
+    await archivosLibros.borrar(ruta)
 }
 
 /** Contenido de la emisión; 409 `archivo_alterado` si su huella ya no es la registrada. */
@@ -352,15 +345,7 @@ export async function contenidoEmision(id: number) {
         folio_final: number
     } | null
     if (!fila) throw new NoEncontrado(`La emisión ${id} no existe`)
-    let contenido: Buffer
-    try {
-        contenido = await readFile(absoluta(fila.archivo))
-    } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-            throw new NoEncontrado('El archivo de la emisión no está en el almacenamiento')
-        }
-        throw error
-    }
+    const contenido = await archivosLibros.leer(fila.archivo)
     if (sha256(contenido) !== fila.sha256) {
         throw new Conflicto(
             `El archivo de la emisión ${id} no coincide con su SHA-256 registrado`,
