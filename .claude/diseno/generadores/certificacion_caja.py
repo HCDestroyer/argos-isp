@@ -91,28 +91,18 @@ CSS_C = CSS_A + '''
 .wiz>span{display:inline-flex;align-items:center;gap:8px}
 .nav-aj{display:flex;flex-direction:column;gap:2px}
 .nsh>*{flex-shrink:0}
-.indc{position:relative;display:flex;align-items:center;gap:6px;height:44px;padding:0 6px 0 12px;border-radius:999px;border:1px solid #BBF7D0;background:#F0FDF4;min-width:0;flex:0 1 auto;max-width:400px}
+.indc{position:relative;display:flex;align-items:center;gap:6px;height:44px;padding:0 14px 0 12px;border-radius:999px;border:1px solid #BBF7D0;background:#F0FDF4;min-width:0;flex:0 1 auto;max-width:400px}
 .indc .indcj{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto}
 .indc .pt2{width:8px;height:8px;border-radius:999px;background:#16A34A;flex:0 0 auto;box-shadow:0 0 0 3px rgba(22,163,74,.18)}
 .indc .indtx{display:flex;flex-direction:column;min-width:0;line-height:1.15}
-.indc .indtx b{font-size:12.5px;color:#14532D;display:block;max-width:170px}.indc .indtx small{font-size:11px;color:#166534;display:block;max-width:170px}
-.indc .indf{align-items:center;gap:6px;flex:0 0 auto;border-left:1px solid #BBF7D0;padding-left:8px;height:30px}
-.indc .indtg{align-items:center;gap:6px}
-.indl{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;white-space:nowrap;max-width:150px;overflow:hidden}
-.indl span{overflow:hidden;text-overflow:ellipsis}
-.indl.ok{color:#15803D}.indl.wa{color:#B45309}
-.tg.sm i{width:36px;height:22px}.tg.sm i::after{width:16px;height:16px}.tg.sm.on i::after{left:17px}
-.indc .indm{width:26px;height:26px;border-radius:999px;background:#FEF3C7;color:#92400E}
-.mmot{right:0;top:52px;width:280px;z-index:9}
-.mmot .mi{align-items:center}.mmot .mi.on{background:#EEF2FF;color:#3730A3;font-weight:600}.mmot .mi small{display:block;font-size:11.5px;color:#64748B;font-weight:400}
-.mmot hr{border:0;border-top:1px solid #EEF0F5;margin:4px 0}
+.indc .indtx b{font-size:12.5px;color:#14532D;display:block;max-width:210px}.indc .indtx small{font-size:11px;color:#166534;display:block;max-width:210px}
 .indc.mv{max-width:none;width:100%;height:52px;border-radius:16px;padding:0 8px 0 12px}
 .indc.mv .indtx b,.indc.mv .indtx small{max-width:none}
-.indc.mv .mmot{left:0;right:0;width:auto}
+.hoja{position:absolute;left:0;right:0;bottom:0;z-index:12;background:#fff;border-radius:24px 24px 0 0;box-shadow:0 -16px 40px rgba(15,23,42,.25);padding:8px 14px 18px;flex-direction:column;gap:12px;max-height:88%}
+.hoja .grip{align-self:center;width:44px;height:5px;border-radius:99px;background:#CBD5E1}
+.hoja .hsc{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:10px}
+.osc .hoja{background:#121828}.osc .hoja .grip{background:#334155}
 .osc .indc{background:rgba(34,197,94,.10);border-color:rgba(34,197,94,.35)}.osc .indc .indtx b{color:#BBF7D0}.osc .indc .indtx small{color:#86EFAC}
-.osc .indc .indf{border-color:rgba(34,197,94,.35)}.osc .indl.ok{color:#4ADE80}.osc .indl.wa{color:#FCD34D}
-.osc .indc .indm{background:rgba(245,158,11,.18);color:#FCD34D}
-.osc .mmot .mi.on{background:rgba(129,140,248,.16);color:#C7D2FE}.osc .mmot hr{border-color:#222A40}
 .felz{flex-direction:column;gap:8px;flex:0 0 auto}
 .felx{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid #E6E8F0;border-radius:14px;background:#fff}
 .felx b{font-size:13.5px;display:block}.felx small{font-size:12px;color:#64748B;display:block;line-height:1.35}
@@ -129,7 +119,7 @@ CSS_C = CSS_A + '''
 .osc .opc b,.osc .tgl b{color:#F1F5F9}.osc .opc small,.osc .tgl small{color:#94A3B8}
 .osc .tgl.on{background:rgba(34,197,94,.10);border-color:rgba(34,197,94,.35)}.osc .tgl.off{background:rgba(245,158,11,.10);border-color:rgba(245,158,11,.35)}
 .osc .def{background:#1E2638;color:#CBD5E1}
-.osc .chips .fc.on{background:rgba(129,140,248,.16);border-color:#818CF8;color:#C7D2FE}
+.osc .chips .fc.on{background:rgba(129,140,248,.16)!important;border-color:#818CF8!important;color:#C7D2FE!important}
 .osc .scert{border-color:#1E2638}
 .osc .dte{border-color:#1A2235}
 .osc .spin{border-color:#2A3350;border-top-color:#818CF8}
@@ -309,71 +299,87 @@ tablero_c('CertCajaAjusteMovil.dc.html', '1 · Ajuste de la caja en el teléfono
 # =====================================================================================
 # 2 · COBRAR con el interruptor «Certificar factura (FEL)»
 # =====================================================================================
-# Cobrar combinado (pedido del PM, 16 dic) con el cambio del PM del 16 dic: «en ese indicador puede ir el switch de
-# factura opcional». Es el Cobrar con adjunto aprobado (AdjCobro, AdjCobroMovil); el interruptor «Certificar factura
-# (FEL)» vive DENTRO del indicador de la caja y el turno (arriba, junto al buscador), no arriba del botón verde.
-#   · comprobante (foto o PDF): depende del MÉTODO (transferencia, depósito o remesa), con los datos del método;
-#   · factura electrónica: depende de la EMPRESA y la CAJA, en el indicador: interruptor solo con «Opcional» + caja
-#     «El cajero elige» + permiso; si no, el texto fijo («Factura: se certifica» o «Factura: después»); FEL apagada: nada.
-#   · el motivo opcional al apagarlo se elige en un menú pequeño que sale del interruptor; el botón dice «sin certificar».
-#   · el indicador no se desborda: caja y cajero se recortan con «…» (el nombre completo en el globo) y el buscador cede.
+# Cobrar combinado (pedido del PM, 16 dic) con el cambio del PM del 16 dic que reemplaza al anterior: «me refería cuando
+# cobrar y aparece el modal de confirmación, en ese paso podemos agregar ese interruptor».
+#   · Cobrar es el Cobrar con adjunto aprobado (AdjCobro, AdjCobroMovil): el comprobante (foto o PDF) se queda ahí, con
+#     los datos del método (transferencia, depósito o remesa). El indicador de arriba vuelve a ser solo caja, cajero y
+#     turno, sin desborde con nombres largos (A4 lo corrige en agente/a4-cobro-fixes).
+#   · Al tocar «Cobrar» se abre la CONFIRMACIÓN DEL COBRO (la construye A4 en agente/a4-cobro-fixes): resumen con cliente,
+#     facturas, total, método, recibido y vuelto; si hay adjunto, su miniatura con «Comprobante adjunto»; debajo, el
+#     interruptor «Certificar factura (FEL)» (empresa opcional + caja «El cajero elige» + permiso). Apagado: motivo
+#     opcional con las tres opciones fijas en la misma ventana y «Confirmar cobro sin certificar». Sin interruptor:
+#     «La factura se certifica al cobrar» (obligatoria, caja automática o sin el permiso) o «… después» (caja
+#     «Después»). FEL apagada: nada. En el teléfono, la confirmación es una hoja que sube desde abajo.
 CAJA_L = 'Caja Central de Cobros · Mercado Norte de Chimaltenango'
 CAJERO_L = 'Karla Margarita Ruiz Hernández'
-IND_FEL = T('''<span class="indf" style="display:{{indFel}}">
- <span class="indtg" style="display:{{indTg}}"><span class="indl {{indTgCls}}"><i:sello:14><span>{{indTgTxt}}</span></span><span class="tg sm {{tgOn}}" role="switch" aria-checked="{{tgAria}}" aria-label="Certificar factura (FEL)" title="Certificar factura (FEL)" onClick="{{tTg}}"><i></i></span>
-  <button class="ib indm" style="display:{{indMot}}" aria-label="{{motTit}}" title="{{motTit}}" onClick="{{m.menu.ir}}"><i:ab:14></button></span>
- <span class="indl {{indFijaCls}}" style="display:{{indFija}}"><i:<<i>>:14><span>{{indFijaTxt}}</span></span>
-</span>''', i='sello')
-MENU_MOT = T('''<div class="mnu mmot" role="menu" aria-label="Por qué no se certifica" style="display:{{m.menu.v}}">
- <div class="m2" style="padding:6px 10px 4px;font-weight:600">¿Por qué no se certifica? <span style="font-weight:400">· opcional</span></div>
- <div class="mi {{mo.nopidio.cls}}" role="menuitemradio" onClick="{{mo.nopidio.ir}}"><span class="rd2 {{mo.nopidio.cls}}"></span><div>No la pidió<small>El cliente no necesita factura</small></div></div>
- <div class="mi {{mo.luego.cls}}" role="menuitemradio" onClick="{{mo.luego.ir}}"><span class="rd2 {{mo.luego.cls}}"></span><div>La certifico luego<small>Queda en «Certificar ahora» del pago</small></div></div>
- <div class="mi {{mo.nit.cls}}" role="menuitemradio" onClick="{{mo.nit.ir}}"><span class="rd2 {{mo.nit.cls}}"></span><div>Falta el NIT<small>Se certifica cuando lo traiga</small></div></div>
- <hr><div class="mi {{mo.nada.cls}}" role="menuitemradio" onClick="{{mo.nada.ir}}"><span class="rd2 {{mo.nada.cls}}"></span><div>Sin motivo</div></div>
-</div>''')
 
 
 def indicador(movil=False):
-    """Indicador de la caja y el turno (cápsula) con la factura electrónica dentro."""
+    """Indicador de la caja y el turno (solo caja, cajero y turno), recortado con «…» y el nombre completo en el globo."""
     return T('''<div class="indc <<mv>>" title="<<cl>> · <<cj>> · turno abierto desde 08:02">
  <span class="indcj"><span class="pt2" aria-hidden="true"></span><span class="indtx"><b class="el"><<cl>></b><small class="el"><<cj>> · abierta 08:02</small></span></span>
- <<f>><<mm>>
-</div>''', mv='mv' if movil else '', cl=CAJA_L, cj=CAJERO_L, f=IND_FEL, mm=MENU_MOT)
+</div>''', mv='mv' if movil else '', cl=CAJA_L, cj=CAJERO_L)
 
+
+def linea_fel(cls, ico, tit, txt):
+    """Línea fija de la confirmación cuando no hay interruptor (ícono + texto + color)."""
+    return T('<div class="felx <<c>>"><span class="ico <<c>>" style="width:30px;height:30px;border-radius:9px"><i:<<i>>:15></span><div style="min-width:0"><b><<t>></b><small><<x>></small></div></div>', c=cls, i=ico, t=tit, x=txt)
+
+
+TGL = T('''<div class="tgl {{tgCls}}"><span class="ico {{tgIco}}" style="width:34px;height:34px;border-radius:10px"><i:sello:17></span><div style="flex:1;min-width:0"><b>Certificar factura (FEL)</b><small>{{tgSub}}</small></div><span class="tg {{tgOn}}" role="switch" aria-checked="{{tgAria}}" aria-label="Certificar factura (FEL)" onClick="{{tTg}}"><i></i></span></div>
+<div style="display:{{fMot}};flex-direction:column;gap:6px"><div class="lb" style="margin:0">¿Por qué no se certifica? <span class="m2" style="font-weight:500">opcional</span></div>
+<div class="chips"><span class="fc {{mo.nopidio.cls}}" onClick="{{mo.nopidio.ir}}">No la pidió</span><span class="fc {{mo.luego.cls}}" onClick="{{mo.luego.ir}}">La certifico luego</span><span class="fc {{mo.nit.cls}}" onClick="{{mo.nit.ir}}">Falta el NIT</span></div></div>''')
+FEL_CONF = T('''<div class="felz" style="display:{{felZona}}">
+ <div style="display:{{fTg}};flex-direction:column;gap:8px"><<tg>></div>
+ <div style="display:{{fAl}}"><<a>></div><div style="display:{{fDesp}}"><<b>></div><div style="display:{{fPerm}}"><<c>></div>
+</div>''', tg=TGL,
+             a=linea_fel('ok', 'sello', 'La factura se certifica al cobrar', 'El cliente recibe sus facturas de la SAT.'),
+             b=linea_fel('wa', 'reloj', 'La factura se certifica después', 'Esta caja no certifica al cobrar: quedan pagadas y sin certificar, y el cliente se lleva su recibo.'),
+             c=linea_fel('ok', 'sello', 'La factura se certifica al cobrar', 'Lo eligió la caja. Para decidirlo en cada cobro hace falta el permiso ' + PERM_ELEGIR + '.'))
+ADJ_CONF = T('<div style="display:{{fAdj}}"><<f>></div>', f=fr(TH_IMG, 'Comprobante adjunto', '{{cfArch}} · se guarda con el pago', T('<button class="btn g sm"><i:ojo:14>Ver</button>')))
+RES_CONF = T('''<div class="res2"><span>Cliente</span><b>José López · CLI-00412</b>
+<span>Facturas</span><b>Octubre 2026 · A-1882<br>Noviembre 2026 · A-1940</b>
+<span>Método</span><b>{{metConf}}</b>
+<span style="display:{{iEfe}}">Recibido</span><b style="display:{{iEfe}}">Q 500.00</b>
+<span style="display:{{iEfe}}">Vuelto</span><b style="display:{{iEfe}};color:#15803D">Q 100.00</b>
+<span style="color:#0F172A;font-weight:600">Total</span><b style="font-size:18px">Q 400.00</b></div>''')
+CONF_BODY = RES_CONF + ADJ_CONF + FEL_CONF
+CONF_PIE = '<button class="btn g" onClick="{{m.no.ir}}"><i:izq:15>Volver</button><span style="flex:1"></span><button class="btn v"><i:check:15>{{confTxt}}</button>'
+M_CONF = modal('m', 'conf', 'ok', 'cob', 'Confirmar el cobro', CONF_BODY, CONF_PIE, 540)
+V_CONF, LV_CONF = velo('m', ['conf'])
 
 _CJ = chip('ok', 'caja', 'Caja 1')
 assert _CJ in IZQ
 IZQ_C = (IZQ.replace(_CJ, indicador())
          .replace('<div class="busca" style="flex:1;height:44px">', '<div class="busca" style="flex:1 1 150px;min-width:44px;height:44px;overflow:hidden;white-space:nowrap">')
          .replace('<button class="btn o sm"><i:hist:14>Recientes</button>', '<button class="btn o sm" style="flex:0 0 auto"><i:hist:14>Recientes</button>'))
-DER_C = DER
-LOG_TG = (" const emp = st.emp || {opc: 'opc', obl: 'obl', des: 'des', efe: 'opc'}[st.esc || 'opc']; const v = emp === 'opc' ? (st.v || 'elige') : 'x';"
+DER_C = DER.replace('<button class="btn v {{cobCls}}"', '<button class="btn v {{cobCls}}" onClick="{{m.conf.ir}}"')
+LOG_TG = (" const emp = st.emp || {opc: 'opc', obl: 'obl', des: 'des', efe: 'opc'}[st.esc || 'opc']; const v = emp === 'opc' ? (st.v || 'elige') : 'auto';"
           " const on = emp === 'des' ? false : (v === 'elige' ? (st.t || 'on') === 'on' : v !== 'despues');"
-          " out.indFel = emp === 'des' ? 'none' : 'inline-flex'; out.indTg = v === 'elige' ? 'inline-flex' : 'none'; out.indFija = v === 'elige' ? 'none' : 'inline-flex';"
-          " out.tgOn = on ? 'on' : ''; out.tgAria = on ? 'true' : 'false'; out.indTgCls = on ? 'ok' : 'wa';"
-          " const mo = st.mo || 'nada'; const motTxt = {nopidio: 'No la pidió', luego: 'La certifico luego', nit: 'Falta el NIT', nada: ''}[mo];"
-          " out.indTgTxt = on ? 'Factura (FEL)' : 'Sin certificar'; out.motTit = motTxt ? 'Motivo: ' + motTxt + ' (cambiar)' : 'Por qué no se certifica (opcional)';"
-          " out.indMot = (v === 'elige' && !on) ? 'inline-flex' : 'none';"
-          " out.indFijaTxt = v === 'despues' ? 'Factura: después' : 'Factura: se certifica'; out.indFijaCls = v === 'despues' ? 'wa' : 'ok';"
-          " out.felOff = emp !== 'des' && !on; if (!out.felOff) { out.m.menu.v = 'none'; }"
-          " out.tTg = () => this.setState({ t: on ? 'off' : 'on', m: on ? 'menu' : 'no' });")
+          " out.felZona = emp === 'des' ? 'none' : 'flex'; out.fTg = v === 'elige' ? 'flex' : 'none'; out.fAl = v === 'auto' ? 'block' : 'none'; out.fDesp = v === 'despues' ? 'block' : 'none'; out.fPerm = v === 'sinperm' ? 'block' : 'none';"
+          " out.tgOn = on ? 'on' : ''; out.tgAria = on ? 'true' : 'false'; out.tgCls = on ? 'on' : 'off'; out.tgIco = on ? 'ok' : 'wa';"
+          " out.tgSub = on ? 'Se manda a la SAT al confirmar: el cliente recibe sus facturas.' : 'No se manda a la SAT ahora. Quedan pagadas y se certifican después desde el pago.';"
+          " out.fMot = (v === 'elige' && !on) ? 'flex' : 'none'; out.felOff = emp !== 'des' && v === 'elige' && !on;"
+          " out.confTxt = out.felOff ? 'Confirmar cobro sin certificar' : 'Confirmar cobro';"
+          " out.tTg = () => this.setState({ t: on ? 'off' : 'on' });")
 _MET_EFE = (" if (st.esc === 'efe' && !st.met) { ['efectivo', 'tarjeta', 'transferencia', 'deposito'].forEach((k) => { out.met[k].cls = k === 'efectivo' ? 'on' : ''; out.met[k].v = k === 'efectivo' ? 'flex' : 'none'; }); }")
-LOG_CC = (_MET_EFE + LOG_COB.replace("const met = st.met || 'deposito';", "const met = st.met || (st.esc === 'efe' ? 'efectivo' : 'deposito');") + LOG_TG
-          + " if (out.cobTxt === 'Cobrar Q 400.00' && out.felOff) { out.cobTxt = 'Cobrar Q 400.00 sin certificar'; }")
+LOG_CONF_DATOS = (" const _met = st.met || (st.esc === 'efe' ? 'efectivo' : 'deposito'); const _a = st.a || 'listo'; const _ef = _met === 'efectivo';"
+                  " out.iEfe = _ef ? 'inline' : 'none'; out.fAdj = (['listo', 'pdf'].includes(_a) && (_met === 'deposito' || _met === 'transferencia')) ? 'block' : 'none';"
+                  " out.metConf = {efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia · referencia 55120098', deposito: 'Depósito Banrural · boleta 88213490'}[_met];")
+LOG_CC = (_MET_EFE + LOG_COB.replace("const met = st.met || 'deposito';", "const met = st.met || (st.esc === 'efe' ? 'efectivo' : 'deposito');") + LOG_TG + LOG_CONF_DATOS + LV_CONF)
 ESC_NOTA = [('opc', 'Opcional · el cajero elige'), ('obl', 'FEL obligatoria'), ('des', 'FEL apagada'), ('efe', 'Efectivo, sin adjunto')]
-nota_cob = notas(pila([('Cómo conviven (empresa y método)', 'esc', ESC_NOTA),
+nota_cob = notas(pila([('Pantalla', 'm', [('no', 'Cobrar'), ('conf', 'Confirmar el cobro')]),
+                       ('Cómo conviven (empresa y método)', 'esc', ESC_NOTA),
                        ('Interruptor', 't', [('on', 'Encendido'), ('off', 'Apagado')]),
-                       ('Motivo (menú del interruptor)', 'm', [('no', 'Cerrado'), ('menu', 'Abierto')]),
-                       ('Qué ve el cajero (con «Opcional»)', 'v', [('elige', 'El cajero elige'), ('auto', 'Caja automática'), ('despues', 'Caja «Después»'), ('sinperm', 'Sin el permiso')]),
-                       ('Método', 'met', [('deposito', 'Depósito'), ('transferencia', 'Transferencia'), ('efectivo', 'Efectivo'), ('tarjeta', 'Tarjeta')])], 300).replace('right:28px', 'right:478px')
-                 + T('<div class="npm" style="left:130px;bottom:28px;width:345px"><b><i:check:14> Cambio del PM (16 dic)</b><div>«en ese indicador puede ir el switch de factura opcional»</div><span class="rec"><i:check:13> El interruptor va dentro del indicador de la caja y el turno; el motivo, en su menú pequeño. Caja y cajero largos se recortan con «…».</span></div>'))
-tablero_c('CertCajaCobrar.dc.html', '2 · Cobrar combinado (cambio del PM del 16 dic): el Cobrar con adjunto aprobado y el interruptor «Certificar factura (FEL)» dentro del indicador de la caja y el turno, con el motivo en un menú pequeño; con FEL obligatoria «Factura: se certifica», con FEL apagada nada; nombres largos de caja y cajero sin desborde (estados {"esc":"opc|obl|des|efe"}, {"t":"on|off"}, {"m":"no|menu"}, {"mo":…}, {"v":"elige|auto|despues|sinperm"}, {"met":…}, {"tp":…}, {"a":…})',
-          shell2('dia', ['Día a día', 'Cobrar'], '<div style="display:flex;gap:14px;flex:1;min-height:0">' + IZQ_C + DER_C + '</div>', nota_cob),
-          tlogic({'esc': (['opc', 'obl', 'des', 'efe'], 'opc'), 't': (['on', 'off'], 'on'), 'm': (['no', 'menu'], 'no'), 'mo': (['nada', 'nopidio', 'luego', 'nit'], 'nada'), 'v': (['elige', 'auto', 'despues', 'sinperm'], 'elige'),
+                       ('Qué ve el cajero (con «Opcional»)', 'v', [('elige', 'El cajero elige'), ('auto', 'Caja automática'), ('despues', 'Caja «Después»'), ('sinperm', 'Sin el permiso')])], 300).replace('right:28px', 'right:478px')
+                 + T('<div class="npm" style="left:130px;bottom:28px;width:345px"><b><i:check:14> Cambio del PM (16 dic)</b><div>«me refería cuando cobrar y aparece el modal de confirmación, en ese paso podemos agregar ese interruptor»</div><span class="rec"><i:check:13> El interruptor va en la confirmación del cobro, debajo del resumen; el comprobante se queda en Cobrar y en la confirmación se ve su miniatura.</span></div>'))
+tablero_c('CertCajaCobrar.dc.html', '2 · Cobrar combinado (cambio del PM del 16 dic: el interruptor va en la confirmación del cobro): el Cobrar con adjunto aprobado e indicador de caja sin desborde; al tocar «Cobrar», la confirmación con el resumen, la miniatura del comprobante y el interruptor «Certificar factura (FEL)»; apagado, motivo opcional y «Confirmar cobro sin certificar»; obligatoria o caja automática «La factura se certifica al cobrar», caja «Después» «… después», FEL apagada nada (estados {"m":"conf|no"}, {"esc":"opc|obl|des|efe"}, {"t":"on|off"}, {"mo":…}, {"v":"elige|auto|despues|sinperm"}, {"met":…}, {"tp":…}, {"a":…})',
+          shell2('dia', ['Día a día', 'Cobrar'], '<div style="display:flex;gap:14px;flex:1;min-height:0">' + IZQ_C + DER_C + '</div>', V_CONF + M_CONF + nota_cob),
+          tlogic({'m': (['no', 'conf'], 'conf'), 'esc': (['opc', 'obl', 'des', 'efe'], 'opc'), 't': (['on', 'off'], 'on'), 'mo': (['nada', 'nopidio', 'luego', 'nit'], 'nada'), 'v': (['elige', 'auto', 'despues', 'sinperm'], 'elige'),
                   'met': ([m[0] for m in MET], 'deposito'), 'tp': (['boleta', 'agente', 'remesa'], 'boleta'),
                   'a': (['vacio', 'arrastrar', 'subiendo', 'listo', 'pdf', 'err_tipo', 'err_tamano', 'err_red', 'cobrado'], 'listo')}, None, EXTRA + LOG_CC))
 
-# --- teléfono: el indicador va debajo del título, a lo ancho, con el interruptor dentro; el resto es AdjCobroMovil
+# --- teléfono: Cobrar (AdjCobroMovil con el indicador a lo ancho) y la confirmación como hoja que sube desde abajo
 MC_CAMPO = T('''<div style="display:{{mCf}};flex-direction:column;gap:6px">
  <div class="lbx"><div class="lb">Comprobante (foto o PDF)</div><small>Opcional</small></div>
  <<lis>>
@@ -387,12 +393,20 @@ mcob = T('''<div style="display:flex;flex-direction:column;gap:12px">
  <div style="display:{{mEfe}};flex-direction:column;gap:8px"><div class="in" style="border:2px solid #4F46E5;padding:12px 14px"><span style="font-weight:600;color:#4338CA">Recibido</span><b class="num" style="margin-left:auto;font-size:24px">Q 500.00</b></div><div style="text-align:right;font-weight:600;color:#15803D">Cambio: Q 100.00</div></div>
  <<campo>>
 </div>''', ind=indicador(True), bol=campo2('Número de boleta', '88213490', True), fe=campo2('Fecha', '16/12/2026', True), campo=MC_CAMPO)
-acc_mcob = T('<div class="cacc"><button class="btn v"><i:cob:15>{{cobTxt}}</button></div>')
-LOG_MCOB = (EXTRA + LOG_TG + " const ef = st.esc === 'efe'; out.mCf = ef ? 'none' : 'flex'; out.mEfe = ef ? 'flex' : 'none'; out.mEf = ef ? 'on' : ''; out.mDe = ef ? '' : 'on';"
-            " out.cobTxt = out.felOff ? 'Cobrar Q 400.00 sin certificar' : 'Cobrar Q 400.00'; out.ms = (ef ? 'Efectivo' : 'Depósito') + ' · 2 facturas';")
-tablero_c('CertCajaCobrarMovil.dc.html', '2 · Cobrar combinado en el teléfono (cambio del PM del 16 dic): el indicador de la caja y el turno a lo ancho, con el interruptor «Certificar factura (FEL)» y su menú de motivo dentro; boleta, foto del comprobante y el botón fijo que dice «sin certificar» (estado {"esc":"opc|obl|des|efe"}, {"t":"on|off"}, {"m":"no|menu"}, {"mo":…}, {"v":"elige|auto|despues|sinperm"})',
-          mfr(cab_m('Cobrar a José López', '{{ms}}'), mcob, acc_mcob, 'cob'),
-          tlogic({'esc': (['opc', 'obl', 'des', 'efe'], 'opc'), 't': (['on', 'off'], 'on'), 'm': (['no', 'menu'], 'no'), 'mo': (['nada', 'nopidio', 'luego', 'nit'], 'nopidio'), 'v': (['elige', 'auto', 'despues', 'sinperm'], 'elige')}, None, LOG_MCOB), movil=True)
+HOJA = T('''<div class="velo2" style="display:{{m.conf.v}};z-index:11"></div>
+<div class="hoja" role="dialog" aria-label="Confirmar el cobro" style="display:{{m.conf.v}}">
+ <span class="grip" aria-hidden="true"></span>
+ <div style="display:flex;align-items:center;gap:10px"><span class="ico ok" style="width:38px;height:38px;border-radius:12px"><i:cob:18></span><b style="font-size:17px;flex:1">Confirmar el cobro</b><button class="ib" aria-label="Cerrar" onClick="{{m.no.ir}}"><i:cerrar:17></button></div>
+ <div class="hsc"><<b>></div>
+ <div style="display:flex;gap:8px"><button class="btn o" style="flex:0 0 auto;height:48px" onClick="{{m.no.ir}}">Volver</button><button class="btn v" style="flex:1;justify-content:center;height:48px"><i:check:15>{{confTxt}}</button></div>
+</div>''', b=CONF_BODY.replace('{{cfArch}}', 'Foto de la cámara'))
+acc_mcob = T('<div class="cacc" style="display:{{m.no.v}}"><button class="btn v" onClick="{{m.conf.ir}}"><i:cob:15>Cobrar Q 400.00</button></div>')
+LOG_MCOB = (EXTRA + LOG_TG + LOG_CONF_DATOS.replace("st.met ||", "(st.esc === 'efe' ? 'efectivo' : 'deposito') ||").replace("const _a = st.a || 'listo';", "const _a = 'listo';")
+            + " const ef = st.esc === 'efe'; out.mCf = ef ? 'none' : 'flex'; out.mEfe = ef ? 'flex' : 'none'; out.mEf = ef ? 'on' : ''; out.mDe = ef ? '' : 'on';"
+            " out.ms = (ef ? 'Efectivo' : 'Depósito') + ' · 2 facturas';")
+tablero_c('CertCajaCobrarMovil.dc.html', '2 · Cobrar combinado en el teléfono (cambio del PM del 16 dic): Cobrar con el indicador de caja a lo ancho y la foto del comprobante; al tocar «Cobrar», la confirmación sube desde abajo como hoja con el resumen, la miniatura del comprobante y el interruptor «Certificar factura (FEL)» o su línea fija (estado {"m":"conf|no"}, {"esc":"opc|obl|des|efe"}, {"t":"on|off"}, {"mo":…}, {"v":"elige|auto|despues|sinperm"})',
+          mfr(cab_m('Cobrar a José López', '{{ms}}'), mcob, acc_mcob, 'cob', HOJA),
+          tlogic({'m': (['no', 'conf'], 'conf'), 'esc': (['opc', 'obl', 'des', 'efe'], 'opc'), 't': (['on', 'off'], 'on'), 'mo': (['nada', 'nopidio', 'luego', 'nit'], 'nopidio'), 'v': (['elige', 'auto', 'despues', 'sinperm'], 'elige')}, None, LOG_MCOB), movil=True)
 
 
 # =====================================================================================

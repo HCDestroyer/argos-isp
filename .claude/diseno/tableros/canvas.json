@@ -2154,7 +2154,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "cert_caja_1216",
-      "title": "2 · Cobrar combinado (cambio del PM del 16 dic): el Cobrar con adjunto aprobado y el interruptor «Certificar factura (FEL)» dentro del indicador de la caja y el turno, con el motivo en un menú pequeño; con FEL obligatoria «Factura: se certifica», con FEL apagada nada; nombres largos de caja y cajero sin desborde (estados {\"esc\":\"opc|obl|des|efe\"}, {\"t\":\"on|off\"}, {\"m\":\"no|menu\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"}, {\"met\":…}, {\"tp\":…}, {\"a\":…})",
+      "title": "2 · Cobrar combinado (cambio del PM del 16 dic: el interruptor va en la confirmación del cobro): el Cobrar con adjunto aprobado e indicador de caja sin desborde; al tocar «Cobrar», la confirmación con el resumen, la miniatura del comprobante y el interruptor «Certificar factura (FEL)»; apagado, motivo opcional y «Confirmar cobro sin certificar»; obligatoria o caja automática «La factura se certifica al cobrar», caja «Después» «… después», FEL apagada nada (estados {\"m\":\"conf|no\"}, {\"esc\":\"opc|obl|des|efe\"}, {\"t\":\"on|off\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"}, {\"met\":…}, {\"tp\":…}, {\"a\":…})",
       "w": 1280,
       "x": 0,
       "y": 2000
@@ -2164,7 +2164,7 @@
       "h": 844,
       "is_interactive": true,
       "page": "cert_caja_1216",
-      "title": "2 · Cobrar combinado en el teléfono (cambio del PM del 16 dic): el indicador de la caja y el turno a lo ancho, con el interruptor «Certificar factura (FEL)» y su menú de motivo dentro; boleta, foto del comprobante y el botón fijo que dice «sin certificar» (estado {\"esc\":\"opc|obl|des|efe\"}, {\"t\":\"on|off\"}, {\"m\":\"no|menu\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"})",
+      "title": "2 · Cobrar combinado en el teléfono (cambio del PM del 16 dic): Cobrar con el indicador de caja a lo ancho y la foto del comprobante; al tocar «Cobrar», la confirmación sube desde abajo como hoja con el resumen, la miniatura del comprobante y el interruptor «Certificar factura (FEL)» o su línea fija (estado {\"m\":\"conf|no\"}, {\"esc\":\"opc|obl|des|efe\"}, {\"t\":\"on|off\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"})",
       "w": 390,
       "x": 1360,
       "y": 2000
