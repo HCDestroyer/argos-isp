@@ -242,7 +242,7 @@ function fuenteCarteraActual() {
  * asientos hasta el corte, repartido de la factura más nueva a la más vieja; el resto, sin factura
  * (`vence_en` null). Las empresas se filtran adentro para no leer el libro entero.
  */
-function fuenteCarteraHistorica(corte: string, op: EmpresasReporte) {
+export function fuenteCarteraHistorica(corte: string, op: EmpresasReporte) {
     const empresas = op.empresas
     const filtroEmpresa = (columna: string) => (empresas === null ? '' : ` and ${columna} = any(?::bigint[])`)
     const enlaces: unknown[] = [CUENTAS.CXC_CLIENTES, corte]

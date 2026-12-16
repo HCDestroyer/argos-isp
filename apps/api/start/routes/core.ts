@@ -53,7 +53,12 @@ import ReactivarServicio from '#core/actions/reactivar_servicio'
 import LimitarServicio from '#core/actions/limitar_servicio'
 import QuitarLimiteServicio from '#core/actions/quitar_limite_servicio'
 import DesconectarServicio from '#network/sesiones/actions/desconectar_servicio'
-import { listarServicios, resumenIpPublicaPendiente, verServicio } from '#core/consultas/servicios'
+import {
+    listarServicios,
+    resumenIpPublicaPendiente,
+    serviciosPorEstado,
+    verServicio,
+} from '#core/consultas/servicios'
 import CrearCliente from '#core/actions/crear_cliente'
 import EditarCliente from '#core/actions/editar_cliente'
 import VincularTelegramCliente from '#core/actions/vincular_telegram_cliente'
@@ -130,6 +135,7 @@ import {
     ResolucionIp,
     ResolucionIpsHorus,
     ResumenIpPublicaPendiente,
+    ServiciosPorEstado,
     Rol,
     Servicio,
     Sesion,
@@ -903,6 +909,23 @@ const servicios: Ruta[] = [
         respuesta: { status: 200, descripcion: 'Página de servicios', esquema: pagina(Servicio) },
         handler: (ctx, { query }) =>
             listarServicios(query, ctx.alcance, empresasDeLaLista(ctx.empresa, query.empresas)),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/servicios/por-estado',
+        operacion: 'serviciosPorEstado',
+        resumen: 'Conteo de servicios y clientes por estado (tarjeta del Inicio con servicios.ver)',
+        descripcion:
+            'Para quien ve servicios sin `reportes.ver` (soporte, técnico): solo conteos, nunca montos. Mismos ' +
+            'nombres que `servicios` y `clientes` de `GET /dashboard/resumen`, más `pendientes_instalacion`. Cuenta ' +
+            'en vivo con la empresa activa y el alcance del usuario (router o zona), igual que `GET /servicios`; ' +
+            'cada número abre `GET /servicios?estado=`.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.ver',
+        query: v.serviciosPorEstadoValidator,
+        respuesta: { status: 200, descripcion: 'Conteos', esquema: ServiciosPorEstado },
+        handler: (ctx, { query }) =>
+            serviciosPorEstado(ctx.alcance, empresasDeLaLista(ctx.empresa, query.empresas)),
     }),
     definirRuta({
         metodo: 'get',
