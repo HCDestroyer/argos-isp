@@ -341,6 +341,8 @@ test.group('B5 · anular depósito', (group) => {
             .select('asiento_id')
             .firstOrFail()
         assert.containSubset(anulado, {
+            anulado_por: e.usuarioId,
+            anulado_por_nombre: actor.nombre,
             asiento_id: Number(asiento.id),
             asiento_reverso_id: Number(reverso.asiento_id),
             diferencia_pendiente_id: null,

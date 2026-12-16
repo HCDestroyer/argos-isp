@@ -44,6 +44,9 @@ export interface DepositoVista {
     /** B5: cuándo se anuló y por qué (null si sigue vigente) */
     anulado_en: Date | null
     motivo_anulacion: string | null
+    /** B5: quién lo anuló (null si vigente) */
+    anulado_por: number | null
+    anulado_por_nombre: string | null
     /** foto o PDF de la boleta (opcional): se lee en GET /depositos/:id/archivo */
     con_archivo: boolean
     archivo_tipo: string | null
@@ -117,6 +120,13 @@ function consultaDepositos(cliente: QueryClientContract) {
             cliente.raw(
                 '(SELECT x.motivo FROM ledger.depositos_anulaciones x WHERE x.deposito_id = d.id) AS motivo_anulacion',
             ),
+            cliente.raw(
+                '(SELECT x.anulado_por FROM ledger.depositos_anulaciones x WHERE x.deposito_id = d.id) AS anulado_por',
+            ),
+            cliente.raw(
+                `(SELECT u.nombre FROM ledger.depositos_anulaciones x JOIN core.usuarios u ON u.id = x.anulado_por
+                   WHERE x.deposito_id = d.id) AS anulado_por_nombre`,
+            ),
             cliente.raw('(d.archivo IS NOT NULL) AS con_archivo'),
             'd.archivo_tipo',
             'd.archivo_tamano',
@@ -179,6 +189,7 @@ function conEstado<T extends { acreditado_en: string | null; anulado_en?: Date |
         'asiento_id' in fila
             ? {
                   turno_cajero_id: numeroONulo((fila as Record<string, unknown>).turno_cajero_id),
+                  anulado_por: numeroONulo((fila as Record<string, unknown>).anulado_por),
                   asiento_id: numeroONulo((fila as Record<string, unknown>).asiento_id),
                   asiento_reverso_id: numeroONulo((fila as Record<string, unknown>).asiento_reverso_id),
                   diferencia_pendiente_id: numeroONulo(

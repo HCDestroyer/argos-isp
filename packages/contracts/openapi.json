@@ -142483,6 +142483,8 @@
           "fecha",
           "estado",
           "acreditado_en",
+          "anulado_por",
+          "anulado_por_nombre",
           "registrado_por",
           "registrado_por_nombre",
           "turno_cajero_id",
@@ -142614,6 +142616,21 @@
               "null"
             ],
             "description": "B5: por qué se anuló"
+          },
+          "anulado_por": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "B5: quién lo anuló (null si vigente)"
+          },
+          "anulado_por_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "B5: nombre de quien lo anuló"
           },
           "con_archivo": {
             "type": "boolean",

@@ -21670,6 +21670,10 @@ export interface components {
             anulado_en?: string | null;
             /** @description B5: por qué se anuló */
             motivo_anulacion?: string | null;
+            /** @description B5: quién lo anuló (null si vigente) */
+            anulado_por: number | null;
+            /** @description B5: nombre de quien lo anuló */
+            anulado_por_nombre: string | null;
             /** @description Tiene la foto o el PDF de la boleta (GET /depositos/:id/archivo) */
             con_archivo?: boolean;
             /** @description Tipo MIME del archivo de la boleta (null si no tiene) */

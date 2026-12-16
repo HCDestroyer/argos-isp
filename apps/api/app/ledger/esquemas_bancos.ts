@@ -149,6 +149,8 @@ export const Deposito = definirEsquema(
             },
             anulado_en: { ...nulable(instante), description: 'B5: cuándo se anuló (null si vigente)' },
             motivo_anulacion: { ...nulable(texto), description: 'B5: por qué se anuló' },
+            anulado_por: { ...nulable(id), description: 'B5: quién lo anuló (null si vigente)' },
+            anulado_por_nombre: { ...nulable(texto), description: 'B5: nombre de quien lo anuló' },
             con_archivo: {
                 ...booleano,
                 description: 'Tiene la foto o el PDF de la boleta (GET /depositos/:id/archivo)',
