@@ -84,3 +84,11 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Pruebas que se ensucian entre archivos | A6 | #437 integrada | Las «regression» eran hallazgos abiertos del auditor; corregida la prueba de cron atrasado que dependía del reloj | 100 % | Publicada en 1.41.0 |
 | «Abrir en Iris» directo a la plantilla | Líder / A6 | #435 + #438 integradas (49adece) | Autologin a la plantilla; sin `ruta` el botón no aparece | 100 % | Publicada en 1.41.0 |
 | Restaurar H81 (la #429 deshizo la corrección de #425; salió así en 1.40.0) | Líder | #436 integrada | Restaurados los 4 archivos de #425 | 100 % | Publicada en 1.41.0 |
+
+## En curso (16 dic, pedido del PM: «arranca las tres en paralelo»)
+
+| Tarea | Dueño | Rama | Estado | Avance | Falta |
+| --- | --- | --- | --- | --- | --- |
+| Hallazgos contables H72 y H73 | A3 → auditor | `agente/a3-h72-h73` | En curso | 10 % | Corrección; el auditor quita `.fails`; PR |
+| Disparadores de los 6 avisos (R2 recordatorios; R5 débito y suscripciones) | A6 | `agente/a6-disparadores` | En curso | 10 % | R2; revisar si R5 existe en main |
+| Datos que faltan en las pantallas de contabilidad (nombres, asiento, orígenes) | A3 | `agente/a3-datos-conta` | En curso | 10 % | API y panel; PR |
