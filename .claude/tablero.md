@@ -91,6 +91,6 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | --- | --- | --- | --- | --- | --- |
 | Hallazgos contables H72 y H73 | A3 → auditor | #440 | Corregidos (A3) y cerrados por el auditor (9681588) | 90 % | Fusionar #440 |
 | Disparadores de los 6 avisos (R2 recordatorios; R5 débito y suscripciones) | A6 | #441 (R2) | R2 listo; R5 no existe en main (débito y suscripciones: 3–4 semanas de A3) | 60 % | Fusionar #441; PM: pasos por defecto en «Estándar» y si se arranca R5 |
-| Datos que faltan en las pantallas de contabilidad (nombres, asiento, orígenes) | A3 | `agente/a3-datos-conta` | En curso | 10 % | API y panel; PR |
+| Datos que faltan en las pantallas de contabilidad (nombres, asiento, orígenes) | A3 | #442 | API y panel listos | 90 % | Fusionar #442 |
 | Asignar cuentas de ingreso a planes, cargos y adicionales | Líder (diseño) | `lider/diseno-asignar-cuentas` | Diseño en curso | 5 % | Tableros; aprobación del PM; API A3 y pantalla A4 |
 | Dashboard: ordenar los totales que quedaron abajo en una franja | Líder (diseño) | `lider/diseno-dashboard` | Diseño en curso | 5 % | Tableros; aprobación del PM; A4 |
