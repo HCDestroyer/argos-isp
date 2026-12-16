@@ -89,6 +89,8 @@ export function tramoMesAnterior(hoy: string): { desde: string, hasta: string, e
 /** Cápsula de tendencia de un contador («+2.4 % vs. 16 nov», «1 sin respuesta»). */
 export interface TendenciaContador {
     texto: string
+    /** Texto corto en el teléfono; sin él, el mismo `texto`. */
+    textoMovil?: string
     color: 'success' | 'error' | 'neutral' | 'warning'
     icono?: string
 }

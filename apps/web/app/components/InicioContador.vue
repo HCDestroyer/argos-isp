@@ -21,6 +21,8 @@ const props = withDefaults(defineProps<{
     alVer?: () => void
     valor?: string | null
     unidad?: string
+    /** Unidad corta en el teléfono («dic.», «en línea»); sin ella, la misma `unidad`. */
+    unidadMovil?: string
     /** El número abre esta lista (servicios activos). */
     valorTo?: string
     tendencias?: TendenciaContador[]
@@ -39,6 +41,7 @@ const props = withDefaults(defineProps<{
     alVer: undefined,
     valor: null,
     unidad: undefined,
+    unidadMovil: undefined,
     valorTo: undefined,
     tendencias: () => [],
     serie: null,
@@ -151,7 +154,12 @@ const conVer = computed(() => Boolean(props.to || props.alVer))
                         <span
                             v-if="unidad"
                             class="text-sm font-medium text-muted"
+                            :class="unidadMovil ? 'max-lg:hidden' : ''"
                         >{{ unidad }}</span>
+                        <span
+                            v-if="unidadMovil"
+                            class="text-sm font-medium text-muted lg:hidden"
+                        >{{ unidadMovil }}</span>
                     </p>
                     <div
                         v-if="tendencias.length"
@@ -160,14 +168,19 @@ const conVer = computed(() => Boolean(props.to || props.alVer))
                         <UBadge
                             v-for="tendencia in tendencias"
                             :key="tendencia.texto"
-                            :label="tendencia.texto"
                             :color="tendencia.color"
                             :icon="tendencia.icono"
                             variant="subtle"
                             size="md"
                             class="rounded-full"
                             data-prueba="contador-tendencia"
-                        />
+                        >
+                            <span :class="tendencia.textoMovil ? 'max-lg:hidden' : ''">{{ tendencia.texto }}</span>
+                            <span
+                                v-if="tendencia.textoMovil"
+                                class="lg:hidden"
+                            >{{ tendencia.textoMovil }}</span>
+                        </UBadge>
                     </div>
                 </div>
                 <LineaTendencia

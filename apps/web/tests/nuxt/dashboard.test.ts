@@ -86,6 +86,18 @@ describe('inicio · utilidades', () => {
         expect(detalleRouterInicio(c.ordenados[0]!, ahora)).toBe('Desde las 09:14 (hace 2 h 17 min)')
         expect(detalleRouterInicio(c.ordenados[1]!, ahora)).toBe('Sin RADIUS ni sondeo todavía')
         expect(detalleRouterInicio(c.ordenados[2]!, ahora)).toBe('Último contacto hace 1 min')
+        expect(detalleRouterInicio({ ...c.ordenados[0]!, servicios_activos: 96 }, ahora)).toBe('Desde las 09:14 (hace 2 h 17 min) · 96 servicios')
+        expect(detalleRouterInicio({ ...c.ordenados[2]!, servicios_activos: 1 }, ahora)).toBe('Último contacto hace 1 min · 1 servicio')
+    })
+
+    it('servicios de la red: sin navegar por los routers caídos, conectados y % en línea (A1)', () => {
+        const r = (en_linea: boolean | null, activos: number, pppoe: number, conectados: number) => ({ en_linea, servicios_activos: activos, servicios_pppoe_activos: pppoe, servicios_conectados: conectados })
+        expect(serviciosRed([r(false, 96, 90, 0), r(true, 312, 300, 291), r(null, 41, 0, 0)])).toEqual({ sinNavegar: 96, conectados: 291, pctEnLinea: 74 })
+        expect(serviciosRed([r(true, 5, 0, 0)])).toEqual({ sinNavegar: 0, conectados: 0, pctEnLinea: null })
+        // API anterior, sin los campos: «—», nunca un cero inventado.
+        expect(serviciosRed([{ en_linea: false }])).toEqual({ sinNavegar: null, conectados: null, pctEnLinea: null })
+        expect(periodoAnterior('2026-01')).toBe('2025-12')
+        expect(periodoAnterior('2026-12')).toBe('2026-11')
     })
 
     it('«Para hoy» va en rojo primero, luego ámbar e informativo', () => {
@@ -197,6 +209,33 @@ describe('inicio · pantalla', () => {
         expect(vista.find('[data-prueba="salud-routers"]').exists()).toBe(true)
         const sinPagos = vista.text().replace(vista.find('[data-prueba="ultimos-pagos"]').text(), '')
         expect(sinPagos).not.toContain('Q ')
+    })
+
+    it('empresa nueva: qué va a aparecer en lugar de los contadores y las gráficas, sin ceros', async () => {
+        const original = structuredClone(resumenDashboard)
+        resumenDashboard.servicios = { activos: 0, limitados: 0, suspendidos: 0, retirados: 0 }
+        resumenDashboard.series = resumenDashboard.series.map(m => ({ ...m, facturado: '0.00', cobrado: '0.00', facturas: 0, pagos: 0, vencido: '0.00' }))
+        try {
+            const vista = await mountSuspended(PaginaInicio, { route: '/' })
+            await esperar(() => expect(vista.find('[data-prueba="tablero-vacio"]').exists()).toBe(true))
+            expect(vista.find('[data-prueba="tablero-vacio"]').text()).toContain('Aquí verás cobro, cartera, servicios y red')
+            expect(vista.find('[data-prueba="contador-cobro"]').exists()).toBe(false)
+            expect(vista.find('[data-prueba="graficas-inicio"]').exists()).toBe(false)
+        }
+        finally {
+            Object.assign(resumenDashboard, original)
+        }
+    })
+
+    it('soporte: si falla el conteo por estado, Servicios dice el error con Reintentar y no inventa números', async () => {
+        useUsuarioActual().value = meSoporte
+        simularFalla('GET /api/v1/servicios/por-estado', 500)
+        const vista = await mountSuspended(PaginaInicio, { route: '/' })
+        const servicios = vista.find('[data-prueba="contador-servicios"]')
+        await esperar(() => expect(servicios.attributes('data-estado')).toBe('error'))
+        expect(servicios.text()).toContain('No se pudieron leer los servicios')
+        expect(servicios.text()).toContain('Reintentar')
+        expect(servicios.find('[data-prueba="contador-valor"]').exists()).toBe(false)
     })
 
     it('si falla la lectura de routers, Red y Salud de los routers lo dicen con Reintentar; lo demás sigue', async () => {

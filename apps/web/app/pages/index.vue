@@ -125,10 +125,12 @@ const OPCIONES_MOVIL = [
 ] as const
 const graficaMovil = ref<'montos' | 'conteos'>('montos')
 
+/** En el teléfono la cápsula lleva solo la variación («+6.4 %», tablero `Dashboard1216FinalMovil`). */
 function tendenciaDe(variacion: Variacion, texto: string, subirEsBueno: boolean): TendenciaContador {
     const bueno = variacion.direccion === 'igual' ? null : (variacion.direccion === 'sube') === subirEsBueno
     return {
         texto,
+        textoMovil: variacion.texto,
         color: bueno === null ? 'neutral' : bueno ? 'success' : 'error',
         icono: variacion.direccion === 'baja' ? 'i-lucide-trending-down' : variacion.direccion === 'sube' ? 'i-lucide-trending-up' : 'i-lucide-minus',
     }
@@ -147,6 +149,7 @@ const cobro = computed(() => {
     return {
         valor: formatearQuetzales(r.mes.cobrado),
         unidad: mes,
+        unidadMovil: `${mesCorto(r.mes.periodo)}.`,
         barra: pct.barra,
         pct: pct.texto,
         tendencias: variacion && cobroAnterior.value ? [tendenciaDe(variacion, `${variacion.texto} vs. ${cobroAnterior.value.etiqueta}`, true)] : [],
@@ -555,6 +558,7 @@ onMounted(() => {
                         :to="enlace('/reportes/facturado-vs-cobrado')"
                         :valor="cobro?.valor"
                         :unidad="cobro?.unidad"
+                        :unidad-movil="cobro?.unidadMovil"
                         :tendencias="cobro?.tendencias"
                         :serie="resumen?.series.map(m => m.cobrado)"
                         :detalle="cobro?.detalle"
@@ -662,6 +666,7 @@ onMounted(() => {
                     :al-ver="verSaludRouters"
                     :valor="red?.valor"
                     unidad="routers en línea"
+                    unidad-movil="en línea"
                     :tendencias="red?.tendencias"
                     :detalle="red?.detalle"
                     :detalle-movil="red?.detalleMovil"
