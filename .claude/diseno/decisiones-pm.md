@@ -1070,7 +1070,9 @@ Todos aceptan `{"tema":"osc"}`; los de escritorio, `{"notas":"no"}` (oculta anot
 - **C3 · Cierre de caja:** el resumen del turno agrega `facturas: { certificadas: { cantidad, total }, sin_certificar: { cantidad, total } }`.
 - **Multiempresa:** todo filtrado por la empresa activa; el reporte consolidado solo con alcance global.
 
-## Pagos (propuesta 16 dic, pendiente de aprobar)
+## Pagos (aprobado 16 dic)
+
+**Aprobado por el PM el 16 dic: «apruebo el diseño de pagos como recomiendas».** Valen las 8 recomendaciones: vista rápida y página propia; «Mover» en panel lateral; anular con motivo (nivel 2); se esconde lo que el rol no puede y se apaga con motivo lo que el estado no permite; reimpresión marcada sin confirmar; origen del pago cuando no hay caja; «Cerrar diferencia» solo con saldo pequeño; en el teléfono todo lo dibujado.
 
 Pedido del PM, 16 dic 2026: «en la vista de pagos no tiene menú contextual, no tiene ficha, hay acciones que se pueden resolver en modales». Rama `lider/diseno-pagos`. Generador `generadores/pagos_1216.py`, tableros `Pagos1216*` en la página «Pagos (propuesta 16 dic)» de `canvas.json`, imágenes en `capturas/pagos-1216/` (`1280-claro`, `1280-oscuro`, `390-claro` y `390-oscuro` con todos los estados; `antes/` = la pantalla de hoy armada desde el código, sin levantar el panel). **Nada de esto es regla hasta que el PM lo apruebe.**
 
