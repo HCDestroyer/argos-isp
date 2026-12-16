@@ -143,3 +143,13 @@ Propuesta del 14 dic 2026 (rama `lider/diseno-conta-b5b10`). Dónde vive cada pa
 - **Subcuentas (B7):** Libro contable › Plan de cuentas, con las del plan (candado) y las de la empresa. «Nueva subcuenta» en ventana (3 campos, código automático); desactivar con resumen y motivo opcional, solo con saldo cero; reactivar sin confirmar, con «Deshacer».
 - **Anticipos a proveedores (B8):** pestaña «Anticipos» en Finanzas › Compras › Pagos a proveedores. «Pagar por adelantado» y «Aplicar a compras» en panel lateral; anular el anticipo y deshacer una aplicación, con motivo.
 - **Constancias por recibir (B10):** pestaña «Por recibir» en Finanzas › Compras › Constancias de retención, con «Marcar recibida» (número y fecha). En Cobrar, con un cliente que retiene: «La trae ahora» o «La entrega después».
+
+## Redes (propuesta 16 dic, pendiente de aprobar)
+
+Propuesta del 16 dic 2026 (rama `lider/diseno-redes`, generador `generadores/redes_1216.py`, imágenes en `capturas/redes-1216/`). **No es regla hasta que el PM la apruebe.** Detalle, preguntas, API (◆) y lo que cubre `agente/a4-redes-pool`: «Redes (propuesta 16 dic, pendiente de aprobar)» en `decisiones-pm.md`.
+
+- **Ficha del router › Red e IPs** (`Redes1216RouterRed`, `Redes1216RouterRedMovil`): resumen de 4 cifras arriba (IPv4, redes llenas, IPv6, red de acceso); **un solo aviso de IPv6 agrupado** por lo que falta («Faltan 2 pools IPv6 para 15 planes: enlace /64 y delegación /56») con «Agregar bloque IPv6» y los planes desplegables, en lugar de un aviso por plan; secciones IPv4 · IPv6 · Red de acceso en la misma tarjeta; lista con barra de uso legible y estado con ícono y texto; vista rápida al lado con el mapa IP por IP; la explicación de IPv6 como ayuda corta y «?», no como bloque fijo. Estados: vacío, error, cargando, red agotada y solo lectura.
+- **Agregar red** (`Redes1216AgregarRed`): panel lateral; la calculadora rellena gateway, primera y última IP sin pisar lo escrito; avisa en el campo si la red ya está o se cruza con otra (router y nombre, «Abrir», la siguiente libre); el 409 al guardar dice el motivo; editar con IPs fuera; «Agregar bloque IPv6» con sus 2 pools.
+- **Red › Direcciones IP** (`Redes1216Direcciones`): redes agrupadas por router, filtros por estado, la misma vista rápida y «Agregar red» arriba.
+- **Antes y después** (`Redes1216AntesDespues`): la captura del PM y la lista de cambios.
+- Estados para `render.js`: `{"tema":"osc"}`, `{"notas":"no"}`; `Redes1216RouterRed` `{"s":"v4|v6|acc"}`, `{"av":"abierto"}`, `{"e":"ok|vacio|error|cargando|agotada"}`, `{"pm":"lectura"}`, `{"m":"menu"}`; `Redes1216AgregarRed` `{"m":"nueva|calc|mano|dup|trasl|err409|fuera|hecho|pool6"}`; `Redes1216RouterRedMovil` `{"p":"resumen|detalle|agregar|dup|v6|vacio|error|cargando"}`.

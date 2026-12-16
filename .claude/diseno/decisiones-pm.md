@@ -864,3 +864,65 @@ Confirmaciones (regla de 4 niveles): anular depósito, anular devolución, anula
 6. **Constancias que nunca llegan.** Hoy solo se anulan si se anula el pago. Recomiendo avisar en Inicio de contabilidad desde los 30 días (en ámbar, como en el tablero) y decidir con el contador qué hacer después de 60 días (◆ API nueva: pasarla a gasto con motivo).
 7. **Cobrar a un cliente que retiene: qué se elige de fábrica.** Recomiendo que el cajero elija siempre «La trae ahora» o «La entrega después» (ninguna marcada al abrir), para no dejar una constancia «por recibir» sin querer.
 8. **Estas acciones en el teléfono.** La decisión 9 deja en el teléfono la consulta y las aprobaciones. Los tableros dibujan todo en el teléfono; recomiendo construir en el teléfono consultar, anular depósito, marcar constancia recibida y devolver saldo, y dejar «Nueva subcuenta», «Pagar por adelantado» y «Aplicar a compras» solo en la computadora hasta que se pidan.
+
+## Redes (propuesta 16 dic, pendiente de aprobar)
+
+Pedido del PM (16 dic 2026): «esa vista se puede mejorar y organizar de una mejor manera», sumado a su reporte anterior: «cuando quiero agregar 1 pool no identifica si ya está agregado, además que si agrego el pool la calculadora podría rellenar los campos de gw, primer y última ip; ahora mismo cuando guardo la misma red solo devuelve un error pero no indica por qué». Rama `lider/diseno-redes`; generador `generadores/redes_1216.py`; página «Redes (propuesta 16 dic, pendiente de aprobar)» de `canvas.json`; imágenes en `capturas/redes-1216/` (`antes/` con la captura del PM `antes-pm-1280.png` y el panel de hoy en fixtures; `despues/` con los tableros en 1280 y 390, claro y oscuro). **Nada de esto es regla hasta que el PM lo apruebe.**
+
+### Qué se veía mal (captura del PM y panel de hoy)
+
+- Ficha del router › «Red e IPs» (`RouterDireccionamiento`): **un aviso amarillo por cada plan y cada pool que falta** (`DireccionamientoRouter.planes[].avisos`): unas 30 filas que empujan todo hacia abajo y repiten el mismo problema.
+- Redes IPv4 en una lista angosta, textos chicos y barras verde/roja que se leen mal; el gateway y el rango van en una línea gris.
+- Bloques y pools IPv6 casi vacíos ocupando media pantalla; «Red de acceso» en otra columna, suelta; «Cómo funciona IPv6» como bloque fijo al fondo. Columnas de anchos raros y sin jerarquía.
+- «Agregar red» en una ventana con 8 campos, los ejemplos (placeholder) parecen valores escritos, no avisa si la red ya existe ni la calcula, y desde Direcciones IP pide el router en una segunda ventana.
+- Al guardar una red repetida, la API responde 409 `red_traslapada` con «La red se cruza con X», sin decir en qué router ni con qué nombre; en pantalla queda como un error genérico.
+
+### Qué cambia (tableros `Redes1216*`)
+
+- **`Redes1216RouterRed`** (+`Movil`): ficha del router › «Red e IPs» con jerarquía:
+  1. **Resumen** de 4 cifras: IPv4 usadas de total con barra; redes llenas (agotada, casi llena); IPv6 (listo o qué falta); red de acceso (VLAN y servidores PPPoE).
+  2. **Un solo aviso de IPv6, agrupado por lo que falta**: «Faltan 2 pools IPv6 para 15 planes: enlace /64 y delegación /56», con «Agregar bloque IPv6» (crea los dos pools sugeridos) o, si ya hay bloque, «Agregar pool /64» y «Agregar pool /56»; «Ver los 15 planes» despliega los planes agrupados por lo que piden, y «No usar IPv6 en este router» lo apaga.
+  3. **Secciones IPv4 · IPv6 · Red de acceso** (pestañas chicas dentro de la misma tarjeta), cada una con su acción principal a la derecha.
+  4. **Lista de redes** con tipo (Clientes, Pública, Gestión), barra de uso legible (porcentaje grande, «usadas de total · libres»; el color solo acompaña) y estado con ícono y texto (Con espacio, Casi llena desde 85 %, Agotada, Sin usar); menú ⋯ con Editar, Ver sus servicios, Mover y Eliminar (apagado con el motivo si tiene IPs en uso).
+  5. **Vista rápida al lado**: rango, gateway, DNS, reservadas, el mapa IP por IP (#397), los planes que la usan y «Ver sus servicios».
+  6. IPv6 vacío con la explicación corta y «Leer más»; con bloque, la barra del bloque partido en enlace y delegación y cada pool con su uso. Red de acceso: VLAN → por dónde llega → servidor PPPoE → la red que entrega → servicios.
+  7. Estados: con datos, vacío, error con «Reintentar» (sin cifras ni avisos), cargando, **red agotada** (alerta roja con el plan que ya no puede dar IP y «Agregar red») y solo lectura.
+- **`Redes1216AgregarRed`**: «Agregar red» en **panel lateral** (más de 3 campos), con el router ya puesto desde su ficha:
+  - **Calculadora que rellena** al escribir la red: máscara, primera y última utilizable, red, broadcast y cuántas quedan para clientes; rellena **Gateway** (primera utilizable), **Primera IP** (la siguiente) y **Última IP** (la última utilizable) con la marca «Rellenado». Nunca pisa lo que la persona escribió; al cambiar el tamaño solo recalcula lo que no tocó («Volver a rellenar todo»). «Dejar IPs al inicio para equipos» (Ninguna, 10, 20, Otra) mueve la primera IP.
+  - **Red repetida** (estado `dup`): marca en el campo «Esta red ya está agregada en este router como «Clientes fibra»», con «Abrir» y «Editarla en su lugar»; no rellena nada y «Agregar red» queda apagado.
+  - **Red que se cruza** (estado `trasl`): «Está dentro de 10.20.4.0/22 «Clientes fibra» de MK Centro: comparten 10.20.6.0 – 10.20.6.255», con «Usar 10.20.12.0/24» (la siguiente libre del mismo tamaño).
+  - **Error al guardar con su motivo** (estado `err409`, la carrera): «No se guardó: la red se cruza con otra. 10.20.12.0/24 ya está en MK Sur como «Clientes Patzún»… Nada se guardó», con «Abrir esa red» y la marca en el campo.
+  - Editar con IPs que quedarían fuera (422 `ips_asignadas_fuera`): la lista de servicios y la marca en el campo del rango.
+  - **Agregar bloque IPv6** (desde el aviso): prefijo, proveedor, tamaño por cliente, cómo queda el bloque (enlace /64 y delegación /56, primeros clientes) y «Crear también los 2 pools sugeridos».
+  - Agregada: isla «Red 10.20.12.0/24 agregada a MK Centro · 253 IP libres · Ver».
+- **`Redes1216Direcciones`**: Red › Direcciones IP con «¿De quién es?» en una línea, 4 cifras, pestañas IPv4 · IPv6 · IPs fijas y públicas, filtros Todas · Llenas · Públicas · Gestión, **redes agrupadas por router** (cabecera con el uso del router) y la misma vista rápida. «Agregar red» arriba; el router es el primer campo del panel (desde la ficha ya viene puesto).
+- **`Redes1216AntesDespues`**: la captura del PM al lado de la lista de cambios.
+
+### Preguntas para el PM (cada una con su recomendación)
+
+1. **Avisos de IPv6: ¿uno solo agrupado?** Recomiendo sí, uno solo por lo que falta (no por plan), con la acción para crearlo y los planes desplegables.
+2. **«No usar IPv6 en este router».** Para routers que no darán IPv6, ¿apagar el aviso? Recomiendo sí, como ajuste del router (◆), y que la cifra «IPv6» del resumen diga «No se usa».
+3. **Calculadora: ¿rellena sola o con un botón «Calcular»?** Recomiendo sola, al escribir la red, con la marca «Rellenado» y sin pisar lo que la persona escribió.
+4. **Qué rellena de fábrica.** Recomiendo gateway = primera IP utilizable y rango de la segunda a la última; con «Dejar IPs al inicio para equipos» (Ninguna de fábrica) para quien reserva las primeras.
+5. **Red repetida o que se cruza: ¿se avisa antes de guardar?** Recomiendo sí, en el mismo campo mientras se escribe, con el router y el nombre de la otra red, «Abrir» y la siguiente red libre; «Agregar red» apagado hasta corregirla. El 409 al guardar queda solo para la carrera (otra persona la agregó al mismo tiempo) y dice lo mismo.
+6. **Tipo «Gestión».** Hoy la API solo distingue pool y estático, y «pública» se calcula por la dirección. ¿Agregamos «Gestión» (antenas y equipos propios, no se entrega a clientes)? Recomiendo sí (◆), porque hoy esas redes se confunden con las de clientes y suman en las cifras.
+7. **Dónde se agrega una red.** Recomiendo panel lateral (no ventana), desde la ficha del router y desde Direcciones IP con el botón arriba.
+8. **«Red de acceso» dentro de «Red e IPs».** Recomiendo dejarla como tercera sección de la misma pestaña (cada VLAN dice qué red entrega), en vez de una columna aparte.
+
+### Qué necesitaría la API (◆)
+
+| ◆ | Pedido | Para qué | Quién |
+| --- | --- | --- | --- |
+| 1 | Red repetida o que se cruza antes de guardar. **Ya en curso en `agente/a4-redes-pool`** (sin commit al 16 dic): `GET /redes-ipv4/traslapes?cidr=&excluir_id=` (`redes.ver`) con `red_id`, `cidr`, `router_id`, `router_nombre`, `relacion` (`igual` \| `contiene` \| `dentro`) y `fuera_de_alcance` (sin red ni router si el usuario no tiene alcance). **Falta ◆:** `siguiente_libre` (la siguiente red libre del mismo tamaño, para «Usar 10.20.12.0/24») y el `nombre` de la red con la que choca | Aviso en el campo mientras se escribe, con el router y el nombre de la otra red | A4 (con A1) |
+| 2 | 409 `red_traslapada` con el motivo. **Ya en curso en `agente/a4-redes-pool`:** `detail` «Esta red ya está agregada en el router «X»» o «Se traslapa con … del router «X»», `errors[]` en `cidr` y la extensión `traslape` con la otra red | Error al guardar con su motivo y «Abrir esa red» | A4 (con A1) |
+| 3 | `GET /servicios?red_ipv4_id=` | «Ver sus servicios» desde la red | A1 |
+| 4 | Ajuste del router «no usar IPv6» (`ipv6_desactivado`) que vacía los avisos de IPv6 de sus planes | Pregunta 2 | A1 |
+| 5 | Uso de la red `gestion` (o `uso: clientes \| publica \| gestion`) que no entrega a clientes ni suma en las cifras de clientes | Pregunta 6 | A1 |
+| 6 | `POST /routers/:id/ipv6-bloques` con `crear_pools_sugeridos: true` (una transacción, con los pools de `POST /ipv6-bloques/vista-previa`) | «Agregar bloque IPv6» crea el bloque y sus 2 pools en un paso | A1 |
+| 7 | En `DireccionamientoRouter.planes[]`, los planes de cada aviso ya vienen; agrupar lo hace el panel (no hace falta API) | Aviso agrupado | A4 |
+
+La calculadora (máscara, primera, última, broadcast, gateway y rango sugeridos) puede vivir en el panel sin API: `capacidadIpv4` ya existe en `apps/web/app/utils`. ◆1 la deja en un solo lugar si el PM prefiere que la sugerencia salga del servidor.
+
+### Qué cubre ya `agente/a4-redes-pool`
+
+A4 tomó los tres arreglos del reporte del PM (fila «Redes: avisar red repetida o traslapada, calculadora que rellena gateway y rango, y error con motivo al guardar» del tablero). Al 16 dic la rama no tiene commits propios, pero su copia de trabajo (`/home/user/wt-a4-redes`) ya trae: `GET /redes-ipv4/traslapes` y el 409 `red_traslapada` con el motivo en palabras, `errors[]` en `cidr` y la red con la que choca (◆1 y ◆2 de arriba, salvo la siguiente libre y el nombre de la red), y cambios en `RedIpv4Modal` (aviso y calculadora) con sus fixtures. Esta propuesta los dibuja dentro de «Agregar red» (`Redes1216AgregarRed`, estados `calc`, `mano`, `dup`, `trasl`, `err409`); A4 puede seguir con ellos en la ventana de hoy y pasarlos al panel lateral cuando el PM apruebe la reorganización, con los mismos textos. Lo demás (resumen, aviso agrupado de IPv6, secciones, lista, vista rápida, Direcciones agrupadas por router) queda para después de la aprobación.
