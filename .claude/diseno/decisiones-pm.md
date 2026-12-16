@@ -864,3 +864,76 @@ Confirmaciones (regla de 4 niveles): anular depósito, anular devolución, anula
 6. **Constancias que nunca llegan.** Hoy solo se anulan si se anula el pago. Recomiendo avisar en Inicio de contabilidad desde los 30 días (en ámbar, como en el tablero) y decidir con el contador qué hacer después de 60 días (◆ API nueva: pasarla a gasto con motivo).
 7. **Cobrar a un cliente que retiene: qué se elige de fábrica.** Recomiendo que el cajero elija siempre «La trae ahora» o «La entrega después» (ninguna marcada al abrir), para no dejar una constancia «por recibir» sin querer.
 8. **Estas acciones en el teléfono.** La decisión 9 deja en el teléfono la consulta y las aprobaciones. Los tableros dibujan todo en el teléfono; recomiendo construir en el teléfono consultar, anular depósito, marcar constancia recibida y devolver saldo, y dejar «Nueva subcuenta», «Pagar por adelantado» y «Aplicar a compras» solo en la computadora hasta que se pidan.
+
+## Auditoría de pantallas (16 dic, pendiente de aprobar)
+
+Pedida por el PM el 16 dic 2026: «algunas pantallas aún no están centradas, formularios largos o mal pensados, vistas inconclusas o que no se entienden bien como el de generar facturas». Informe completo con la tabla por pantalla: `auditoria-2026-12-16.md`. Tableros en la página «Auditoría de pantallas 16 dic (por aprobar)» de `canvas.json`, generador `generadores/auditoria_1216.py`, imágenes en `capturas/auditoria-1216/` (`antes/` = panel de hoy, `despues/` = propuesta). **Nada de esto es regla hasta que el PM lo apruebe.**
+
+### Tableros
+
+| Tablero | Qué cambia | Estados |
+| --- | --- | --- |
+| `Aud1216Facturacion` (+`Movil`) | «Generar las del mes» pasa a **«Facturación del mes»**: lo que el sistema ya emitió solo, lo que falta con su motivo y su botón (sin plantilla, libro cerrado, error, sin instalar), «Emitir ahora lo que se puede» con vista previa (a quién, cuánto, qué periodo, si certifica y si avisa), confirmación con números, avance en la isla, resultado con qué hacer, «al día» y error con «Reintentar». En Facturas el botón lleva a esta página con el número de lo que falta y «Correr corte» pasa al menú «⋯» | `p`: panel, previa, conf, curso, res, aldia, error, lista |
+| `Aud1216EmitirPeriodo` (+`Movil`) | Facturas de un servicio por periodo vuelve al tablero aprobado `OperFacturasPeriodo`: periodos con su estado a la izquierda y «Así queda» a la derecha con el total y el botón con el monto; motivo y días para pagar solo con meses anteriores; el servicio sin instalar explica por qué y ofrece «Activar instalación» y «Ver la orden en Iris» | `p`: normal, anteriores, pendiente, hecho |
+| `Aud1216ElegirEmpresa` (+`Movil`) | Una sola forma de pedir la empresa en lo que es de cada empresa: con «Todas», una fila por empresa con el estado de ese ajuste y «Abrir»; dentro, las pastillas de empresa. Reemplaza las 5 maneras de hoy (aviso azul, ámbar de «usted», rojo «Empresa requerida (X-Empresa-Id)» con «Reintentar», vacío con «Código: empresa_requerida · 422» y pantalla vacía) | `e`: todas, una, antes |
+| `Aud1216Listas` (+`Movil`) | Pedido del PM del 16 dic («cuando tiene muchos datos y cambio de vistas, los indicadores de carga en las tablas no se ven, además que no sé si está cargando o no; consulto, puedo poder seleccionar cuántos items ver, está paginado o agrupado o lo que mejor rendimiento dé»): patrón único de listas con esqueleto del alto de la fila, barra fina y datos atenuados con «Actualizando…», «Ver 25 / 50 / 100» recordado por usuario y lista, «Mostrando 51–100 de 1,284» (o «hay más»), «Anterior / Siguiente», error de la página siguiente sin perder lo mostrado, vacío por filtro y vacío de verdad. Claro y oscuro | `s`: inicial, actualizando, datos, sintotal, errorpag, vaciofiltro, vacio, errorinicial; `tema` |
+| `Aud1216Mensajes` (+`Movil`) | Pedido del PM del 16 dic («muestra un mensaje que ni es visible y dice conflicto, pero no indica por qué, además que está desbordado; considero que según la gravedad es como se deben mostrar ese tipo de alertas»): guía de los 5 niveles (campo, bloquea, sistema, advertencia, éxito), dónde va cada uno, reglas de ancho, salto de línea y contraste, traducción de `problem+json`, y «Editar cliente» en cada nivel. Claro y oscuro | `m`: guia, campo, bloquea, sistema, advertencia, exito, antes; `tema` |
+| `Aud1216Avisos` (+`Movil`) | Avisos de la esquina según la decisión del PM del 16 dic (abajo): vidrio de rutina, sólido para lo importante, color por gravedad, botón principal del color de su gravedad, máximo 3 | `a`: todos, error, medias, exito, pila, importantes, info; `tema` |
+| `Aud1216RegistrarCompra` (+`Movil`) | «Registrar compra» en tres secciones numeradas (la factura, qué compraste, IVA y pago), el XML o la foto primero (llena los campos con la marca «Del XML»), «Mes del IVA» como lista en palabras, la autorización de la SAT plegada en «Más datos», y «Así queda» con el botón y el monto; la factura repetida avisa en el mismo formulario | `p`: vacio, leido, error |
+
+`{"notas":"no"}` oculta la anotación de estados en los tableros de escritorio.
+
+### API que piden los tableros (marcas «◆»)
+
+| Pedido | A | Para qué |
+| --- | --- | --- |
+| `GET /facturas/estado-periodo?periodo=&empresa_id=`: emitidas (cantidad, total, clientes), bonificadas, sin instalar y lo que falta agrupado por motivo (`listo_para_emitir`, `sin_plantilla`, `bloqueo_libro`, `error`) con sus servicios | A3 | El panel de «Facturación del mes». Hoy solo existe `GET /facturas/corridas` (la última corrida por empresa) |
+| Vista previa de `POST /facturas/generar` (`?simular=true` o `POST /facturas/generar/simular`): facturas, total, clientes, lista con monto y nota (saldo a favor, precio especial, adicionales), FEL y aviso | A3 | «Emitir ahora» con números; ya estaba pedido en `a4.md` (1 dic) |
+| `POST /facturas/generar` devuelve `corrida_id`; `GET /facturas/corridas/:id` con avance y `errores[]` (servicio, cliente, motivo en palabras) | A3 | Avance real en la isla y «qué hacer» por cada error; hoy solo llega `errores: 2` |
+| `POST /facturas/generar` con `servicios[]` | A3 | «Reintentar esta» sin volver a correr todo |
+| `GET /facturas?corrida_id=` | A3 | «Ver las 8 facturas» de esa corrida |
+| `total` opcional en las respuestas paginadas (`?con_total=1`): exacto hasta 10 000 filas y, desde ahí, `total_aproximado: true` con la estimación del planificador | A1, A3, A5, A6 (cada dueño de su lista) | «Mostrando 51–100 de 1,284»; sin él, «hay más» |
+| Que todas las listas usen `reglasPaginacion` (`limit` de 1 a 200) y que los catálogos que hoy se piden con `limit: 200` de una vez (routers, productos, técnicos, QoS, puntos de acceso) devuelvan `nextCursor` y se recorran | Todos | «Ver 25 / 50 / 100» en todas las listas y que nada se pierda pasando de 200 |
+| `type` estable en cada 409 y 422 de negocio (hoy varios llegan con `title: Conflicto` y `detail` técnico) | Todos | Traducir cada problema a texto simple en el panel |
+| Estimado por plantilla de los próximos inicios de periodo | A3 | «Próximos periodos» (puede quedar fuera en la primera versión) |
+| Estado resumido por empresa de cada ajuste por empresa (FEL, cajas, reglas de cobro…) | A1/A3 | Las filas de «Elegir empresa»; mientras no exista, la fila muestra solo nombre, NIT y «Abrir» |
+
+### Preguntas para el PM (cada una con su recomendación)
+
+1. **«Generar las del mes» no hace lo que parece.** El sistema ya emite solo cada hora la factura de cada servicio cuyo periodo empezó; por eso el botón casi siempre dice «0 facturas emitidas» y la ventana dice algo falso («lo mismo que hace el cron el día 1»). Recomiendo cambiarlo por la página «Facturación del mes» del tablero, donde se ve qué se emitió, qué falta y por qué, y el botón solo emite lo que se puede emitir ya.
+2. **Dónde vive «Facturación del mes».** Recomiendo en el menú Facturación, debajo de Facturas, y en Facturas un botón con el número de lo que falta. Solo la ven quienes tienen `facturas.generar` (admin y contabilidad).
+3. **«Correr corte» junto a los botones de facturas.** Confunde: no es de facturación sino de cortar servicios. Recomiendo moverlo al menú «⋯» de Facturas (y a Día a día) con su confirmación con resumen.
+4. **Adelantar el mes para todos.** La API acepta «facturar hasta» una fecha. Recomiendo no ponerlo en la primera versión: adelantar se hace por servicio en «Emitir por periodo». Si se quiere para todos, sería otra opción en la vista previa.
+5. **Pantallas que piden empresa.** Recomiendo que con «Todas» se vea la lista de empresas con su estado y «Abrir» (tablero `Aud1216ElegirEmpresa`), nunca un error rojo ni «Reintentar»; con una sola empresa se entra directo.
+6. **Textos técnicos a la vista** (códigos de cuenta «1.1.10.01», huellas sha256, «X-Empresa-Id», «code_challenge», «Regex», «falso», «true», «empresa_requerida · 422»). Recomiendo quitarlos de la vista normal y dejarlos en «Detalle técnico» plegado solo en contabilidad, bitácora e integraciones.
+7. **Tú o usted.** El panel trata de tú, pero hay pantallas en usted («Elija», «Agregue»). Recomiendo tú en todo el panel.
+8. **Paginación de las listas.** Recomiendo páginas con «Anterior / Siguiente» y «Ver 25 / 50 / 100» (50 de fábrica, recordado por usuario y por lista) en la computadora y en el teléfono, y no «Cargar más» ni desplazamiento infinito: la tabla nunca pasa de 100 filas (rápida en el teléfono y con la vista rápida abierta), no se pierde la posición ni la selección, y es lo que ya usan 65 listas. «Cargar más» queda solo donde ya está (Conectados ahora, Tareas, Respaldos).
+9. **Total de filas.** Recomiendo pedir a la API el total como opción y aproximado en las listas grandes («Mostrando 51–100 de unas 12,000»); mientras no exista, «Página 3 · hay más».
+10. **Mensajes según su gravedad.** Recomiendo aprobar los 5 niveles del tablero `Aud1216Mensajes`: el error que bloquea se queda dentro de la tarjeta hasta resolverse (nunca un toast que se va solo), nunca sale solo «Conflicto» o «Error», y la traducción de los problemas se hace en un solo lugar del panel.
+11. **Qué avisos son «importantes» (sólidos).** Recomiendo la lista de abajo; todo lo demás es de rutina (vidrio).
+12. **Registrar compra en secciones con el XML primero.** Recomiendo aprobar el tablero; el mismo patrón (secciones numeradas, «Así queda» a la derecha, botón con el monto) se usa después en Nuevo plan, Nueva promoción y Agregar instancia de SmartOLT.
+
+### Decisión del PM: avisos de la esquina (16 dic 2026)
+
+- Primero: «unas sí pueden ser vidrio, otros sólido, es según lo que se necesite o según la gravedad del mensaje». Propuesta «combinado» de https://claude.ai/artifact/LaQve5kWpU8nAufxkSrVL2.
+- Ajuste: «también pueden haber sólido, no necesariamente por errores».
+
+Regla final:
+
+- **El estilo sale de la importancia:** vidrio de la identidad Horus (translúcido, ícono en círculo y barra de tiempo del color del estado) para lo de rutina; sólido para lo que necesita atención. Los de vidrio se van solos (éxito e información 5 s, «salió a medias» 8 s con borde ámbar) y se pausan con el cursor encima; **los sólidos no se cierran solos**.
+- **El color sale de la gravedad:** verde éxito, azul (celeste `sky` del sistema visual) información, ámbar advertencia, rojo error. **El error que bloquea siempre es sólido rojo**, trae la acción para resolverlo y va además la alerta dentro de la tarjeta.
+- En cada aviso, **el botón principal va del color de su gravedad** (relleno en el vidrio; blanco con texto del color en el sólido).
+- **Máximo 3 apilados**, abajo a la derecha (380 px); el resto espera con «+ N avisos más». En el teléfono, a lo ancho y arriba de la barra de abajo.
+- Tableros `Aud1216Avisos` y `Aud1216AvisosMovil`, claro y oscuro, 1280 y 390.
+
+**Propuesta de eventos «importantes» (sólidos)**, por aprobar (pregunta 11):
+
+| Gravedad | Evento del panel | Ejemplo |
+| --- | --- | --- |
+| Éxito (verde) | Caja cerrada y cuadrada; cierre de mes o de ejercicio; certificación en lote terminada; importación terminada; facturación del mes emitida a mano; conciliación de un extracto completa | «Caja cerrada y cuadrada», «50 facturas certificadas» |
+| Información (azul) | Hay una versión nueva del panel; Iris u Horus se volvió a conectar; un proceso largo que el usuario dejó corriendo terminó en otra pantalla | «Hay una versión nueva del panel · Recargar» |
+| Advertencia (ámbar) | El turno de caja vence en 10 min; FEL entró en contingencia; un router se cayó con clientes conectados; respaldo que no se pudo copiar fuera del servidor; la sesión vence en 5 min con cambios sin guardar; certificación en lote con fallos | «El turno vence en 10 min» |
+| Error (rojo) | Todo error que bloquea una acción (409, 422 sin campo, 403, sin turno); el corte o la generación de facturas que falló; sin conexión con la API más de 30 s | «No se pudo anular la factura FAC-A 004512» |
+
+De rutina (vidrio): guardado, cobro registrado, aviso enviado, lista actualizada, copiado, exportación lista, y todo «salió a medias» que no pide hacer nada ya (impresión fallida, aviso a Iris que se reintenta solo).
+
