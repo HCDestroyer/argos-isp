@@ -22,12 +22,14 @@ export function usePagos() {
     /**
      * `POST /pagos` con `Idempotency-Key`: una clave por formulario abierto, así un doble clic o
      * un reintento tras un corte de red no cobra dos veces. La API aplica a la factura más
-     * antigua y, por evento, reactiva el servicio si ya no debe facturas vencidas.
+     * antigua y, por evento, reactiva el servicio si ya no debe facturas vencidas. `signal`
+     * corta la espera (el cobro usa un tiempo máximo y reintenta con la misma clave).
      */
-    function registrar(datos: DatosPago, claveIdempotencia: string): Promise<Resultado<Pago>> {
+    function registrar(datos: DatosPago, claveIdempotencia: string, opciones: { signal?: AbortSignal } = {}): Promise<Resultado<Pago>> {
         return resolver(api.POST('/api/v1/pagos', {
             body: datos,
             params: { header: { 'Idempotency-Key': claveIdempotencia } },
+            ...(opciones.signal ? { signal: opciones.signal } : {}),
         }))
     }
 

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Schema } from '@argosisp/contracts'
 import { reiniciarFixtures, sesionFixture } from '~~/fixtures'
 import PaginaCobro from '~/pages/cobro/index.vue'
+import { cobrarYConfirmar, sinGlobos } from '../ayudas/cobro'
 import { esperar } from '../ayudas/esperar'
 
 type Factura = Schema<'Factura'>
@@ -65,7 +66,7 @@ describe('cobro · elegir facturas (pedido del PM)', () => {
     })
 
     it('la pantalla marca las vencidas, cambia el monto al desmarcar y avisa del parcial', async () => {
-        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=2' })
+        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=2', ...sinGlobos })
         await esperar(() => expect(vista.find('[data-factura="209"]').exists()).toBe(true))
         // Pago completo: «A cobrar» es la suma de las marcadas.
         await esperar(() => expect(vista.get('[data-prueba="a-cobrar"]').text()).toBe('Q 300.00'))
