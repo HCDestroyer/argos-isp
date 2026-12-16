@@ -61,7 +61,15 @@ const cuentaRetenida = computed(() => {
     }
     return retieneIsr.value ? 'ISR retenido por cobrar a la SAT' : 'IVA retenido por cobrar a la SAT'
 })
-const itemsFacturas = computed(() => props.parejas.map(p => ({ value: p.factura_id, label: `Factura #${p.factura_id} · ${p.cliente_nombre ?? `cliente ${p.cliente_id}`}`, description: `vence ${formatearFechaCorta(p.vence_en)}` })))
+const itemsFacturas = computed(() => props.parejas.map(p => ({
+    value: p.factura_id,
+    label: `Factura ${numeroFactura({ id: p.factura_id, fel_serie: p.fel_serie, fel_numero: p.fel_numero })} · ${p.cliente_nombre ?? `cliente ${p.cliente_id}`}`,
+    description: `${formatearFechaCorta(p.emitida)} · ${p.descripcion}`,
+})))
+/** Sin abonos se parte del total de la factura (como el tablero); con abonos, de su saldo. */
+const partida = computed(() => (pareja.value && new Decimal(pareja.value.pendiente).equals(pareja.value.total)
+    ? { etiqueta: 'Total de la factura', monto: pareja.value.total }
+    : { etiqueta: 'Saldo de la factura', monto: pareja.value?.pendiente ?? '0' }))
 
 async function registrar() {
     if (!pareja.value || enviando.value) {
@@ -134,10 +142,10 @@ async function registrar() {
                 >
                     <div class="flex items-center justify-between gap-3 py-2">
                         <dt class="text-muted">
-                            Saldo de la factura
+                            {{ partida.etiqueta }}
                         </dt>
                         <dd class="tabular-nums">
-                            {{ formatearQuetzales(pareja.pendiente) }}
+                            {{ formatearQuetzales(partida.monto) }}
                         </dd>
                     </div>
                     <div
@@ -146,7 +154,7 @@ async function registrar() {
                         class="flex items-center justify-between gap-3 py-2"
                     >
                         <dt class="flex flex-wrap items-center gap-2 text-muted">
-                            {{ r.impuesto === 'iva' ? 'Retención de IVA' : 'Retención de ISR' }}
+                            {{ etiquetaRetencion(r) }}
                             <UBadge
                                 label="por su tipo de impuesto"
                                 color="info"

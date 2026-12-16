@@ -65,6 +65,10 @@ test('B5 · anular depósito: vigentes y anulados aparte, anular con motivo', as
 
     await lista.getByRole('tab', { name: 'Anulados' }).click()
     await expect(lista.locator('[data-deposito="901"]')).toContainText('55100987')
+    if (!telefono()) {
+        // quién lo anuló (dato de A3, 16 dic)
+        await expect(lista.locator('[data-deposito="901"]')).toContainText('Ana Administradora')
+    }
     await lista.getByRole('tab', { name: 'Vigentes' }).click()
 
     if (telefono()) {
@@ -79,6 +83,9 @@ test('B5 · anular depósito: vigentes y anulados aparte, anular con motivo', as
         await page.keyboard.press('Escape')
         await lista.getByRole('tab', { name: 'Vigentes' }).click()
         await fila.locator('[data-prueba="menu-fila"]').click()
+        // «Ver el asiento» va directo al asiento del depósito; la boleta dice quién la subió
+        await expect(page.getByRole('menuitem', { name: /Ver el asiento en el libro/ })).toHaveAttribute('href', /\/libro\?asiento=\d+/)
+        await expect(page.getByRole('menuitem', { name: /Ver la boleta/ })).toContainText('Foto que subió Ana Administradora')
         await page.getByRole('menuitem', { name: /Anular depósito/ }).click()
     }
     const ventana = page.getByRole('dialog', { name: '¿Anular el depósito 88213490?' })
@@ -114,11 +121,14 @@ test('B5 · devolver saldo a favor desde la ficha y verlo en Devoluciones de sal
     await page.goto('/pagos?pestana=devoluciones')
     const devoluciones = page.locator('[data-prueba="devoluciones-lista"]')
     await expect(devoluciones.locator('[data-devolucion="1"]')).toContainText('Ferretería San José', { timeout: 30_000 })
+    await expect(devoluciones.locator('[data-devolucion="1"]')).toContainText('C-000015')
     await captura(page, 'b5-devoluciones')
     if (!telefono()) {
+        await expect(devoluciones.locator('[data-devolucion="1"]')).toContainText('Ana Administradora')
         await devoluciones.locator('[data-devolucion="1"]').click()
         const vista = page.locator('[data-prueba="devolucion-vista-rapida"]')
         await expect(vista).toContainText('Pago #9101')
+        await expect(vista.locator('[data-prueba="devolucion-registro"]')).toContainText('Ana Administradora')
         await vista.locator('[data-prueba="anular-devolucion"]').click()
         const anular = page.getByRole('dialog', { name: /¿Anular la devolución de Q 200.00\?/ })
         await anular.getByRole('textbox').fill('El banco rechazó la transferencia')
@@ -164,6 +174,20 @@ test('B7 · plan de cuentas: nueva subcuenta con «Deducible» ya elegido (solo 
     await ventana.locator('[data-prueba="crear-subcuenta"]').click()
     await expect(isla(page)).toContainText('Subcuenta 5.2.17 Mantenimiento de torres creada')
     await expect(plan.locator('[data-cuenta="5.2.17"]')).toBeVisible()
+
+    // Desactivar una subcuenta sin saldo: la confirmación dice cuántos movimientos tiene (dato de A3).
+    await plan.getByRole('tab', { name: 'Inactivas', exact: true }).click()
+    await plan.locator('[data-cuenta="5.2.16"] [data-prueba="menu-fila"]').click()
+    await page.getByRole('menuitem', { name: /Volver a activar/ }).click()
+    await expect(isla(page)).toContainText('5.2.16 Publicidad en radio está activa otra vez')
+    await plan.getByRole('tab', { name: 'Activas', exact: true }).click()
+    await plan.locator('[data-cuenta="5.2.16"] [data-prueba="menu-fila"]').click()
+    await page.getByRole('menuitem', { name: /Desactivar/ }).click()
+    const confirmar = page.getByRole('dialog', { name: /¿Desactivar 5.2.16 Publicidad en radio\?/ })
+    await expect(confirmar).toContainText('14 · el último el 30 jun')
+    await captura(page, 'b7-desactivar')
+    await confirmar.locator('[data-prueba="confirmar-desactivar"]').click()
+    await expect(isla(page)).toContainText('5.2.16 Publicidad en radio quedó inactiva')
 })
 
 test('B8 · anticipos: «Caja» apagado y aplicar a compras (solo computadora)', async ({ page }) => {

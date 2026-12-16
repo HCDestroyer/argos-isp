@@ -33,14 +33,20 @@ export function haceDias(fecha: string, hoy: string): string {
 
 // ── B5 · Depósitos ────────────────────────────────────────────────────────────────────────────
 
-/** Estado del depósito: anulado (gris), en el banco (verde) o en camino al banco (cian). */
+/**
+ * Estado del depósito: anulado (gris), en el banco (verde), diferencia por aprobar (ámbar: una
+ * diferencia de conciliación que lo usa espera aprobación) o en camino al banco (cian).
+ */
 export function estadoDepositoCaja(deposito: DepositoCaja, hoy: string): EstadoDocumentoConta {
     if (deposito.anulado) {
         const cuando = deposito.anulado_en ? formatearFechaCorta(deposito.anulado_en) : ''
-        return { etiqueta: 'Anulado', icono: 'i-lucide-x', color: 'neutral', detalle: [cuando, deposito.motivo_anulacion ? `«${deposito.motivo_anulacion}»` : ''].filter(Boolean).join(' · ') }
+        return { etiqueta: 'Anulado', icono: 'i-lucide-x', color: 'neutral', detalle: [cuando, deposito.anulado_por_nombre ?? '', deposito.motivo_anulacion ? `«${deposito.motivo_anulacion}»` : ''].filter(Boolean).join(' · ') }
     }
     if (deposito.estado === 'acreditado') {
         return { etiqueta: 'En el banco', icono: 'i-lucide-check', color: 'success', detalle: deposito.acreditado_en ? `conciliado el ${formatearFechaCorta(deposito.acreditado_en)}` : 'conciliado' }
+    }
+    if (deposito.diferencia_pendiente_id) {
+        return { etiqueta: 'Diferencia por aprobar', icono: 'i-lucide-triangle-alert', color: 'warning', detalle: 'el banco mostró otro monto; espera aprobación' }
     }
     return { etiqueta: 'En camino al banco', icono: 'i-lucide-clock', color: 'info', detalle: `depositado ${haceDias(deposito.fecha, hoy)}` }
 }
@@ -55,7 +61,7 @@ export function origenDeposito(deposito: DepositoCaja): { titulo: string, detall
         }
     }
     return {
-        titulo: deposito.turno_id ? `Turno #${deposito.turno_id}` : 'Turno de caja',
+        titulo: deposito.turno_cajero_nombre ? `Turno de ${deposito.turno_cajero_nombre}` : deposito.turno_id ? `Turno #${deposito.turno_id}` : 'Turno de caja',
         detalle: deposito.caja_nombre ?? 'Caja de cobros',
         icono: 'i-lucide-credit-card',
     }
@@ -67,7 +73,7 @@ export function coincideDeposito(deposito: DepositoCaja, texto: string): boolean
     if (!q) {
         return true
     }
-    return [deposito.boleta, deposito.cuenta_nombre, deposito.caja_nombre, deposito.custodio_nombre].some(v => sinAcentos(v ?? '').includes(q))
+    return [deposito.boleta, deposito.cuenta_nombre, deposito.caja_nombre, deposito.custodio_nombre, deposito.turno_cajero_nombre].some(v => sinAcentos(v ?? '').includes(q))
 }
 
 export interface ResumenDepositos {
@@ -134,7 +140,27 @@ export function estadoDevolucion(devolucion: DevolucionSaldo): EstadoDocumentoCo
 
 export function coincideDevolucion(devolucion: DevolucionSaldo, texto: string): boolean {
     const q = sinAcentos(texto)
-    return !q || [devolucion.cliente_nombre, devolucion.referencia, devolucion.cuenta_nombre].some(v => sinAcentos(v).includes(q))
+    return !q || [devolucion.cliente_nombre, devolucion.cliente_codigo, devolucion.referencia, devolucion.cuenta_nombre, devolucion.registrado_por_nombre ?? ''].some(v => sinAcentos(v).includes(q))
+}
+
+/** Quién registró un documento: su nombre; sin nombre (usuario borrado), `usuario #N`; el sistema, null. */
+export function quienRegistro(documento: { registrado_por: number | null, registrado_por_nombre?: string | null }): string | null {
+    if (documento.registrado_por_nombre) {
+        return documento.registrado_por_nombre
+    }
+    return documento.registrado_por ? `usuario #${documento.registrado_por}` : null
+}
+
+/** Segunda línea de una devolución en la lista: quién la registró (y el motivo en la ficha del cliente). */
+export function detalleDevolucion(devolucion: DevolucionSaldo, deCliente: boolean): string {
+    if (devolucion.estado === 'anulada') {
+        return estadoDevolucion(devolucion).detalle
+    }
+    const quien = quienRegistro(devolucion)
+    if (!deCliente) {
+        return quien ?? ''
+    }
+    return [quien, `«${devolucion.motivo}»`].filter(Boolean).join(' · ')
 }
 
 /** Errores de devolver y anular dichos como en el tablero. */
@@ -300,4 +326,26 @@ export function problemaConstancia(problema: Problem): Problem {
 /** Texto sin acentos y en minúsculas, para buscar. */
 export function sinAcentos(texto: string): string {
     return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+}
+
+// ── B10 · Pareja con retención ────────────────────────────────────────────────────────────────
+
+/** «Retención de IVA (15 % del IVA)» o «Retención de ISR (5 % de lo facturado sin IVA)»; sin tasa, solo el nombre. */
+export function etiquetaRetencion(retencion: { impuesto: 'iva' | 'isr', tasa?: string | null }): string {
+    const nombre = retencion.impuesto === 'iva' ? 'Retención de IVA' : 'Retención de ISR'
+    if (!retencion.tasa) {
+        return nombre
+    }
+    const porcentaje = new Decimal(retencion.tasa).toString()
+    return `${nombre} (${porcentaje} % ${retencion.impuesto === 'iva' ? 'del IVA' : 'de lo facturado sin IVA'})`
+}
+
+// ── B7 · Subcuentas ───────────────────────────────────────────────────────────────────────────
+
+/** Uso de una subcuenta para confirmar «Desactivar»: «14 · el último el 30 jun» o «Ninguno». */
+export function textoMovimientosCuenta(movimientos: number, ultimo: string | null): string {
+    if (movimientos <= 0) {
+        return 'Ninguno'
+    }
+    return ultimo ? `${movimientos} · el último el ${formatearFechaCorta(ultimo)}` : String(movimientos)
 }

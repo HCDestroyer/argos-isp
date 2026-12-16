@@ -29,6 +29,10 @@ function usuarioId(solicitud: SolicitudFixture): number | null {
     return solicitud.token ? usuariosPorToken[solicitud.token]?.id ?? null : null
 }
 
+function usuarioNombre(solicitud: SolicitudFixture): string | null {
+    return solicitud.token ? usuariosPorToken[solicitud.token]?.nombre ?? null : null
+}
+
 function motivoDe(cuerpo: Record<string, unknown>): string | null {
     const motivo = typeof cuerpo.motivo === 'string' ? cuerpo.motivo.trim() : ''
     return motivo.length >= 3 && motivo.length <= 500 ? motivo : null
@@ -53,11 +57,21 @@ const anularDeposito: ManejadorFixture = (solicitud) => {
     if (deposito.estado === 'acreditado') {
         return problemaTipado(409, 'deposito_acreditado', 'Conflicto', `El banco ya muestra el depósito ${deposito.boleta} (conciliado el ${deposito.acreditado_en ?? ''}). Para anularlo, primero anula esa conciliación.`)
     }
+    if (deposito.diferencia_pendiente_id) {
+        return problemaTipado(409, 'deposito_en_aprobacion', 'Depósito en una diferencia por aprobar', `El depósito ${deposito.id} está en la diferencia ${deposito.diferencia_pendiente_id} que espera aprobación: recházala primero`)
+    }
     const turno = deposito.turno_id ? bd.turnos.find(t => t.id === deposito.turno_id) : undefined
     if (turno && turno.cerrado_en !== null) {
         return problemaTipado(409, 'turno_cerrado', 'Conflicto', `El depósito salió del turno ${turno.id}, que ya cerró: se corrige con un asiento de ajuste.`)
     }
-    Object.assign(deposito, { anulado: true, anulado_en: ahora(), motivo_anulacion: motivo } satisfies Partial<Deposito>)
+    Object.assign(deposito, {
+        anulado: true,
+        anulado_en: ahora(),
+        motivo_anulacion: motivo,
+        anulado_por: usuarioId(solicitud),
+        anulado_por_nombre: usuarioNombre(solicitud),
+        asiento_reverso_id: siguienteId(bd.asientos),
+    } satisfies Partial<Deposito>)
     registrarAccion(solicitud, 'cajas.anular_deposito', { tipo: 'deposito', id: deposito.id }, { motivo })
     return { status: 200, cuerpo: structuredClone(deposito) }
 }
@@ -122,6 +136,7 @@ const devolverSaldo: ManejadorFixture = (solicitud) => {
         empresa_id: empresaId,
         cliente_id: clienteId,
         cliente_nombre: cliente.nombre,
+        cliente_codigo: cliente.codigo,
         monto: monto.toFixed(2),
         metodo: cuerpo.metodo === 'cheque' ? 'cheque' : 'transferencia',
         cuenta_bancaria_id: cuentaBancaria.id,
@@ -140,6 +155,7 @@ const devolverSaldo: ManejadorFixture = (solicitud) => {
             .slice(0, 1)
             .map(p => ({ tipo: 'pago' as const, id: p.id, monto: monto.toFixed(2) })),
         registrado_por: usuarioId(solicitud),
+        registrado_por_nombre: usuarioNombre(solicitud),
         created_at: ahora(),
     }
     bd.devolucionesSaldo.push(nueva)
@@ -279,6 +295,8 @@ const crearCuenta: ManejadorFixture = (solicitud) => {
         libro_inventario: false,
         categoria_flujo: 'operacion',
         interna: false,
+        movimientos: 0,
+        ultimo_movimiento: null,
         version: 1,
         created_at: momento,
         updated_at: momento,
@@ -451,6 +469,7 @@ const registrarAnticipo: ManejadorFixture = (solicitud) => {
         motivo_anulacion: null,
         asiento_reverso_id: null,
         registrado_por: usuarioId(solicitud),
+        registrado_por_nombre: usuarioNombre(solicitud),
         created_at: ahora(),
         aplicaciones: [],
     }
