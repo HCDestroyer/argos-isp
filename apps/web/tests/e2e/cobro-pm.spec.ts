@@ -233,3 +233,36 @@ test('cada 409 muestra su motivo y su salida, sin desborde', async ({ page }) =>
         await page.getByLabel('Recibido del cliente').fill('')
     }
 })
+
+/** Teclas del teclado numérico con Bloq Num apagado (`key` de navegación) y con coma decimal. */
+const NUMPAD_SIN_BLOQ = [
+    { key: 'PageDown', code: 'Numpad3' },
+    { key: 'Clear', code: 'Numpad5' },
+    { key: 'Insert', code: 'Numpad0' },
+    { key: ',', code: 'NumpadDecimal' },
+    { key: 'Clear', code: 'Numpad5' },
+] as const
+
+test('teclado numérico con Bloq Num apagado y coma decimal escribe en «Recibido»', async ({ page }) => {
+    await abrirCobro(page)
+    // Con el foco fuera de un campo (atajo de la pantalla).
+    await page.locator('[data-prueba="a-cobrar"]').click()
+    await page.evaluate((teclas) => {
+        for (const tecla of teclas) {
+            window.dispatchEvent(new KeyboardEvent('keydown', { ...tecla, bubbles: true, cancelable: true }))
+        }
+    }, NUMPAD_SIN_BLOQ)
+    const recibido = page.getByLabel('Recibido del cliente')
+    await expect(recibido).toHaveValue('350.5')
+    await expect(page.locator('[data-prueba="cambio"]')).toHaveText('Cambio a entregar: Q 50.50')
+
+    // Dentro del campo «Recibido».
+    await recibido.fill('')
+    await recibido.focus()
+    await recibido.evaluate((campo, teclas) => {
+        for (const tecla of teclas) {
+            campo.dispatchEvent(new KeyboardEvent('keydown', { ...tecla, bubbles: true, cancelable: true }))
+        }
+    }, NUMPAD_SIN_BLOQ)
+    await expect(recibido).toHaveValue('350.5')
+})

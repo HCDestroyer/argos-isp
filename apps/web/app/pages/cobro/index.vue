@@ -1192,6 +1192,44 @@ function escribeEnCampo(objetivo: EventTarget | null): boolean {
  * Retroceso van al campo activo (recibido o abono) y Enter cobra. Esc limpia (o empieza otro
  * cobro tras el recibo), salvo que haya un menú o modal abierto.
  */
+/**
+ * Lo que escribe una tecla en «Recibido»: dígitos, punto decimal o borrar. El teclado numérico
+ * cuenta aunque Bloq Num esté apagado (`key` llega como «End», «PageDown»…: se lee `code`,
+ * `Numpad0`…`Numpad9`), y la coma decimal (`NumpadDecimal` con «,» o la tecla «,») es el punto.
+ */
+function teclaDeCobro(evento: KeyboardEvent): string | null {
+    if (evento.key === 'Backspace') {
+        return '⌫'
+    }
+    if (/^[0-9]$/.test(evento.key)) {
+        return evento.key
+    }
+    if (evento.key === '.' || evento.key === ',' || evento.code === 'NumpadDecimal') {
+        return '.'
+    }
+    const numpad = /^Numpad([0-9])$/.exec(evento.code)
+    return numpad?.[1] ?? null
+}
+
+/**
+ * Dentro de «Recibido»: con Bloq Num apagado el teclado numérico no escribe y la coma decimal no
+ * pasa la validación; aquí se agregan como dígito o punto (al final del monto).
+ */
+function teclaEnRecibido(evento: KeyboardEvent) {
+    if (/^[0-9.]$/.test(evento.key) || evento.key === 'Backspace' || evento.ctrlKey || evento.metaKey || evento.altKey) {
+        return
+    }
+    const digito = teclaDeCobro(evento)
+    if (!digito) {
+        return
+    }
+    evento.preventDefault()
+    const siguiente = `${recibido.value}${digito}`
+    if (RECIBIDO.test(siguiente)) {
+        recibido.value = siguiente
+    }
+}
+
 function alTeclear(evento: KeyboardEvent) {
     if (evento.defaultPrevented) {
         return
@@ -1208,9 +1246,10 @@ function alTeclear(evento: KeyboardEvent) {
         if (document.querySelector('[role="dialog"], [role="listbox"], [data-state="open"][role="menu"]')) {
             return
         }
-        if (/^[0-9.]$/.test(evento.key) || evento.key === 'Backspace') {
+        const digito = teclaDeCobro(evento)
+        if (digito) {
             evento.preventDefault()
-            tecla(evento.key === 'Backspace' ? '⌫' : evento.key)
+            tecla(digito)
         }
         else if (evento.key === 'Enter' && puedeCobrar.value) {
             evento.preventDefault()
@@ -2148,6 +2187,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                     aria-describedby="recibido-ayuda"
                                     data-prueba="campo-recibido"
                                     @focus="foco = 'recibido'"
+                                    @keydown="teclaEnRecibido"
                                 >
                                     <template #leading>
                                         <span class="text-sm font-semibold text-primary">Recibido</span>

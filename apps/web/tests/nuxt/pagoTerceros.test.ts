@@ -4,6 +4,7 @@ import { reiniciarFixtures, sesionFixture } from '~~/fixtures'
 import ClienteResponsablePago from '~/components/ClienteResponsablePago.vue'
 import ReciboPago from '~/components/ReciboPago.vue'
 import PaginaCobro from '~/pages/cobro/index.vue'
+import { cobrarYConfirmar, sinGlobos } from '../ayudas/cobro'
 import { esperar } from '../ayudas/esperar'
 
 /**
@@ -59,7 +60,7 @@ describe('pago de terceros y responsable de pago', () => {
     })
 
     it('el cobro carga solas las facturas de los dependientes y el pago las cubre', async () => {
-        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=10' })
+        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=10', ...sinGlobos })
         await esperar(() => expect(vista.find('[data-grupo="12"]').exists()).toBe(true))
         // «A su cargo» (tablero NuevoCobro), plegado hasta «Verifiqué el DPI».
         expect(vista.get('[data-grupo="12"]').text()).toContain('A su cargo')
@@ -110,14 +111,14 @@ describe('pago de terceros y responsable de pago', () => {
     })
 
     it('en pantalla: marcar el grupo del dependiente suma "de otros clientes" y tras el pago no quedan marcadas', async () => {
-        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=10' })
+        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=10', ...sinGlobos })
         await esperar(() => expect(vista.find('[data-grupo="12"] [data-prueba="verifique-dpi"]').exists()).toBe(true))
         await vista.get('[data-grupo="12"] [data-prueba="verifique-dpi"]').trigger('click')
         await esperar(() => expect(vista.find('[data-grupo="12"] button[role="checkbox"]').exists()).toBe(true))
         await vista.get('[data-grupo="12"] button[role="checkbox"]').trigger('click')
         await esperar(() => expect(vista.get('[data-prueba="total-marcadas"]').text()).toMatch(/de otros clientes \(Q [\d,]+\.\d{2}\)/))
 
-        await vista.get('form').trigger('submit')
+        await cobrarYConfirmar(vista, '99999')
         await esperar(() => expect(vista.find('article[aria-label="Comprobante de cobro"]').exists()).toBe(true))
         expect(vista.get('article[aria-label="Comprobante de cobro"]').text()).toContain('pagado por Carlos Enrique Monterroso')
         await esperar(() => expect(vista.find('[data-prueba="total-marcadas"]').exists()).toBe(false))
