@@ -89,6 +89,6 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Dueño | Rama | Estado | Avance | Falta |
 | --- | --- | --- | --- | --- | --- |
-| Hallazgos contables H72 y H73 | A3 → auditor | `agente/a3-h72-h73` | En curso | 10 % | Corrección; el auditor quita `.fails`; PR |
+| Hallazgos contables H72 y H73 | A3 → auditor | #440 | Corregidos (A3) y cerrados por el auditor (9681588) | 90 % | Fusionar #440 |
 | Disparadores de los 6 avisos (R2 recordatorios; R5 débito y suscripciones) | A6 | `agente/a6-disparadores` | En curso | 10 % | R2; revisar si R5 existe en main |
 | Datos que faltan en las pantallas de contabilidad (nombres, asiento, orígenes) | A3 | `agente/a3-datos-conta` | En curso | 10 % | API y panel; PR |
