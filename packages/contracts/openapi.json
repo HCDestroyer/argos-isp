@@ -12907,7 +12907,7 @@
       "post": {
         "operationId": "busquedasGuardadasCrear",
         "summary": "Guardar una búsqueda (criterios con nombre)",
-        "description": "Se guardan los criterios, nunca los resultados. Los criterios se validan con el validador de la lista (lo desconocido se descarta; sin cursor ni limit). `compartida: true` pide `busquedas.compartir`. 409 `busqueda_repetida` si ya tienes una con ese nombre.",
+        "description": "Se guardan los criterios, nunca los resultados. Los criterios se validan con el validador de la lista (lo desconocido se descarta; sin cursor ni limit). Pide `busquedas.guardar` y ver la lista; `compartida: true` pide además `busquedas.compartir`. 409 `busqueda_repetida` si ya tienes una con ese nombre.",
         "tags": [
           "clientes"
         ],
@@ -13010,7 +13010,7 @@
             }
           },
           "403": {
-            "description": "CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso busquedas.guardar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13040,6 +13040,7 @@
             }
           }
         },
+        "x-permiso": "busquedas.guardar",
         "x-implementado": true
       }
     },
@@ -13094,7 +13095,7 @@
             }
           },
           "403": {
-            "description": "CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso busquedas.eliminar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13134,6 +13135,7 @@
             }
           }
         },
+        "x-permiso": "busquedas.eliminar",
         "x-implementado": true
       }
     },
@@ -13348,7 +13350,7 @@
             }
           },
           "403": {
-            "description": "CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso busquedas.cambiar_criterios; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13388,6 +13390,7 @@
             }
           }
         },
+        "x-permiso": "busquedas.cambiar_criterios",
         "x-implementado": true
       }
     },
@@ -13466,7 +13469,7 @@
             }
           },
           "403": {
-            "description": "CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "description": "Sin el permiso busquedas.renombrar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13506,6 +13509,7 @@
             }
           }
         },
+        "x-permiso": "busquedas.renombrar",
         "x-implementado": true
       }
     },
@@ -103058,7 +103062,11 @@
                         "bodegas.crear",
                         "bodegas.desactivar",
                         "bodegas.editar",
+                        "busquedas.cambiar_criterios",
                         "busquedas.compartir",
+                        "busquedas.eliminar",
+                        "busquedas.guardar",
+                        "busquedas.renombrar",
                         "caja_chica.contar",
                         "caja_chica.registrar_gasto",
                         "caja_chica.reponer",
@@ -103625,7 +103633,11 @@
                         "bodegas.crear",
                         "bodegas.desactivar",
                         "bodegas.editar",
+                        "busquedas.cambiar_criterios",
                         "busquedas.compartir",
+                        "busquedas.eliminar",
+                        "busquedas.guardar",
+                        "busquedas.renombrar",
                         "caja_chica.contar",
                         "caja_chica.registrar_gasto",
                         "caja_chica.reponer",
@@ -123159,7 +123171,11 @@
                             "bodegas.crear",
                             "bodegas.desactivar",
                             "bodegas.editar",
+                            "busquedas.cambiar_criterios",
                             "busquedas.compartir",
+                            "busquedas.eliminar",
+                            "busquedas.guardar",
+                            "busquedas.renombrar",
                             "caja_chica.contar",
                             "caja_chica.registrar_gasto",
                             "caja_chica.reponer",
@@ -161249,7 +161265,11 @@
           "bodegas.crear",
           "bodegas.desactivar",
           "bodegas.editar",
+          "busquedas.cambiar_criterios",
           "busquedas.compartir",
+          "busquedas.eliminar",
+          "busquedas.guardar",
+          "busquedas.renombrar",
           "caja_chica.contar",
           "caja_chica.registrar_gasto",
           "caja_chica.reponer",
@@ -161708,7 +161728,11 @@
           "Crear bodegas y bodegas de técnico",
           "Desactivar bodegas (sin existencias)",
           "Editar bodegas",
+          "Guardar criterios nuevos en una búsqueda guardada propia",
           "Compartir con el equipo una búsqueda guardada (o dejar de compartirla)",
+          "Borrar una búsqueda guardada propia",
+          "Guardar una búsqueda propia (criterios con nombre de una lista que puede ver)",
+          "Renombrar una búsqueda guardada propia",
           "Contar la caja chica sin aviso; la diferencia queda a cargo de su encargado",
           "Registrar un gasto de la caja chica con su comprobante (foto o PDF); sin tope por gasto, hasta su efectivo",
           "Reponer la caja chica por lo gastado desde tu custodia o desde el banco (sella sus comprobantes)",
@@ -182974,7 +182998,11 @@
               "bodegas.crear",
               "bodegas.desactivar",
               "bodegas.editar",
+              "busquedas.cambiar_criterios",
               "busquedas.compartir",
+              "busquedas.eliminar",
+              "busquedas.guardar",
+              "busquedas.renombrar",
               "caja_chica.contar",
               "caja_chica.registrar_gasto",
               "caja_chica.reponer",
@@ -183387,6 +183415,10 @@
             "descripcion": "Cobro en caja: pagos, turnos y promesas",
             "permisos": [
               "adicionales.ver",
+              "busquedas.cambiar_criterios",
+              "busquedas.eliminar",
+              "busquedas.guardar",
+              "busquedas.renombrar",
               "caja_chica.registrar_gasto",
               "cajas.abrir",
               "cajas.cerrar",
@@ -183435,7 +183467,11 @@
             "permisos": [
               "adicionales.ver",
               "bitacora.ver",
+              "busquedas.cambiar_criterios",
               "busquedas.compartir",
+              "busquedas.eliminar",
+              "busquedas.guardar",
+              "busquedas.renombrar",
               "clientes.asignar_responsable_pago",
               "clientes.crear",
               "clientes.desvincular_telegram",
@@ -183529,6 +183565,10 @@
               "antenas.desactivar",
               "antenas.editar",
               "antenas.eliminar",
+              "busquedas.cambiar_criterios",
+              "busquedas.eliminar",
+              "busquedas.guardar",
+              "busquedas.renombrar",
               "clientes.registrar_identidad",
               "clientes.ver",
               "equipos_cliente.agregar",
@@ -183650,7 +183690,11 @@
               "bodegas.crear",
               "bodegas.desactivar",
               "bodegas.editar",
+              "busquedas.cambiar_criterios",
               "busquedas.compartir",
+              "busquedas.eliminar",
+              "busquedas.guardar",
+              "busquedas.renombrar",
               "caja_chica.contar",
               "caja_chica.registrar_gasto",
               "caja_chica.reponer",
@@ -183836,6 +183880,10 @@
               "apariencia.ver",
               "bancos.ver",
               "bitacora.ver",
+              "busquedas.cambiar_criterios",
+              "busquedas.eliminar",
+              "busquedas.guardar",
+              "busquedas.renombrar",
               "cajas.ver",
               "clientes.estado_cuenta",
               "clientes.ver",

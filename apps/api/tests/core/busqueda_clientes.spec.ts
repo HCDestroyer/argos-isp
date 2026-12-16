@@ -517,6 +517,62 @@ test.group('Búsqueda de clientes · exportar', (group) => {
 test.group('Búsquedas guardadas', (group) => {
     group.each.teardown(() => soloEmpresaPrincipal())
 
+    test('todos los roles base guardan las suyas; un rol sin busquedas.guardar recibe 403', async ({
+        client,
+        assert,
+    }) => {
+        const propias = [
+            'busquedas.guardar',
+            'busquedas.renombrar',
+            'busquedas.cambiar_criterios',
+            'busquedas.eliminar',
+        ]
+        for (const rol of Object.keys(ROLES_BASE)) {
+            for (const permiso of propias) {
+                assert.include([...ROLES_BASE[rol]!.permisos], permiso, `${rol} ${permiso}`)
+            }
+            const enBase = await db
+                .from('core.roles_permisos as rp')
+                .join('core.roles as r', 'r.id', 'rp.role_id')
+                .join('core.permisos as p', 'p.id', 'rp.permiso_id')
+                .where('r.nombre', rol)
+                .whereIn('p.nombre', propias)
+                .count('* as n')
+                .firstOrFail()
+            assert.equal(Number(enBase.n), propias.length, rol)
+        }
+
+        // un rol propio con clientes.ver pero sin busquedas.guardar
+        const nombreRol = unico('solo_ver')
+        const [rol] = (await db.table('core.roles').insert({ nombre: nombreRol }).returning('id')) as Array<{
+            id: number
+        }>
+        await db.rawQuery(
+            `INSERT INTO core.roles_permisos (role_id, permiso_id) SELECT ?, id FROM core.permisos WHERE nombre = 'clientes.ver'`,
+            [rol!.id],
+        )
+        const { token } = await usuarioConRoles([nombreRol])
+        await estado(
+            client
+                .post('/api/v1/busquedas-guardadas')
+                .json({ lista: 'clientes', nombre: unico('B'), criterios: {} })
+                .bearerToken(token),
+            403,
+        )
+        // ve la lista de guardadas (las del equipo) aunque no pueda guardar
+        await estado(client.get('/api/v1/busquedas-guardadas').bearerToken(token), 200)
+
+        // lectura sí guarda las suyas
+        const lectura = await usuarioConRoles(['lectura'])
+        await estado(
+            client
+                .post('/api/v1/busquedas-guardadas')
+                .json({ lista: 'clientes', nombre: unico('B'), criterios: {} })
+                .bearerToken(lectura.token),
+            201,
+        )
+    })
+
     test('guardar, listar, renombrar con version (409), compartir y borrar; auditadas', async ({
         client,
         assert,

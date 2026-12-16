@@ -19,7 +19,7 @@ export interface EntradaGuardarBusqueda {
 
 /**
  * `busquedas.guardar`: guarda los criterios de una búsqueda con nombre (búsqueda avanzada, 16 dic
- * 2026). Guardar las propias no pide permiso aparte de ver la lista; guardarla ya compartida pide
+ * 2026). Pide `busquedas.guardar` (todos los roles base) y ver la lista; guardarla ya compartida pide
  * `busquedas.compartir`. Nombre único por persona, lista y empresa (409 `busqueda_repetida`).
  */
 export default class GuardarBusqueda extends DomainAction<EntradaGuardarBusqueda, BusquedaGuardadaVista> {

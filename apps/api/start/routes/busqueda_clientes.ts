@@ -6,6 +6,7 @@
 | sigue en `core.ts` y usa las mismas piezas de aquí (permisos y empresas de la búsqueda).
 */
 import type { HttpContext } from '@adonisjs/core/http'
+import db from '@adonisjs/lucid/services/db'
 import { definirRuta, type Ruta } from '#shared/rutas'
 import { empresasDeLaLista } from '#shared/empresa_activa'
 import { lista } from '#shared/openapi/esquemas'
@@ -95,6 +96,14 @@ async function exigirVerLista(ctx: HttpContext, listaPedida: ListaBusqueda): Pro
     return permisos
 }
 
+/** Exige ver la lista de una búsqueda guardada existente (si no existe, la acción responde 404). */
+async function exigirVerListaDeBusqueda(ctx: HttpContext, id: number) {
+    const fila = (await db.from('core.busquedas_guardadas').where('id', id).select('lista').first()) as {
+        lista: ListaBusqueda
+    } | null
+    if (fila) await exigirVerLista(ctx, fila.lista)
+}
+
 const DESCRIPCION_FILTROS =
     'Mismos filtros que `GET /clientes` (empresa activa y alcance del usuario incluidos). Saldo y días de ' +
     'deuda piden `clientes.estado_cuenta`; «paga con», `pagos.ver` (403 sin ellos).'
@@ -181,10 +190,11 @@ const busquedaClientes: Ruta[] = [
         resumen: 'Guardar una búsqueda (criterios con nombre)',
         descripcion:
             'Se guardan los criterios, nunca los resultados. Los criterios se validan con el validador de la lista ' +
-            '(lo desconocido se descarta; sin cursor ni limit). `compartida: true` pide `busquedas.compartir`. ' +
+            '(lo desconocido se descarta; sin cursor ni limit). Pide `busquedas.guardar` y ver la lista; ' +
+            '`compartida: true` pide además `busquedas.compartir`. ' +
             '409 `busqueda_repetida` si ya tienes una con ese nombre.',
         etiqueta: 'clientes',
-        permiso: null,
+        permiso: 'busquedas.guardar',
         cuerpo: v.crearBusquedaGuardadaValidator,
         idempotente: true,
         respuesta: { status: 201, descripcion: 'Búsqueda guardada', esquema: BusquedaGuardada },
@@ -208,12 +218,14 @@ const busquedaClientes: Ruta[] = [
         operacion: 'busquedasGuardadasRenombrar',
         resumen: 'Renombrar una búsqueda guardada propia',
         etiqueta: 'clientes',
-        permiso: null,
+        permiso: 'busquedas.renombrar',
         cuerpo: v.renombrarBusquedaGuardadaValidator,
         versionada: true,
         respuesta: { status: 200, descripcion: 'Búsqueda guardada', esquema: BusquedaGuardada },
-        handler: (ctx, { cuerpo, params }) =>
-            new RenombrarBusqueda().execute({ ...cuerpo, id: Number(params.id) }, ctx.contextoAccion()),
+        handler: async (ctx, { cuerpo, params }) => {
+            await exigirVerListaDeBusqueda(ctx, Number(params.id))
+            return new RenombrarBusqueda().execute({ ...cuerpo, id: Number(params.id) }, ctx.contextoAccion())
+        },
     }),
     definirRuta({
         metodo: 'post',
@@ -221,15 +233,17 @@ const busquedaClientes: Ruta[] = [
         operacion: 'busquedasGuardadasCambiarCriterios',
         resumen: 'Guardar criterios nuevos en una búsqueda guardada propia',
         etiqueta: 'clientes',
-        permiso: null,
+        permiso: 'busquedas.cambiar_criterios',
         cuerpo: v.criteriosBusquedaGuardadaValidator,
         versionada: true,
         respuesta: { status: 200, descripcion: 'Búsqueda guardada', esquema: BusquedaGuardada },
-        handler: (ctx, { cuerpo, params }) =>
-            new CambiarCriteriosBusqueda().execute(
+        handler: async (ctx, { cuerpo, params }) => {
+            await exigirVerListaDeBusqueda(ctx, Number(params.id))
+            return new CambiarCriteriosBusqueda().execute(
                 { ...cuerpo, id: Number(params.id) },
                 ctx.contextoAccion(),
-            ),
+            )
+        },
     }),
     definirRuta({
         metodo: 'post',
@@ -241,8 +255,10 @@ const busquedaClientes: Ruta[] = [
         cuerpo: v.compartirBusquedaGuardadaValidator,
         versionada: true,
         respuesta: { status: 200, descripcion: 'Búsqueda guardada', esquema: BusquedaGuardada },
-        handler: (ctx, { cuerpo, params }) =>
-            new CompartirBusqueda().execute({ ...cuerpo, id: Number(params.id) }, ctx.contextoAccion()),
+        handler: async (ctx, { cuerpo, params }) => {
+            await exigirVerListaDeBusqueda(ctx, Number(params.id))
+            return new CompartirBusqueda().execute({ ...cuerpo, id: Number(params.id) }, ctx.contextoAccion())
+        },
     }),
     definirRuta({
         metodo: 'delete',
@@ -250,11 +266,12 @@ const busquedaClientes: Ruta[] = [
         operacion: 'busquedasGuardadasEliminar',
         resumen: 'Borrar una búsqueda guardada propia',
         etiqueta: 'clientes',
-        permiso: null,
+        permiso: 'busquedas.eliminar',
         query: v.eliminarBusquedaGuardadaValidator,
         versionada: true,
         respuesta: { status: 204, descripcion: 'Búsqueda borrada' },
         handler: async (ctx, { query, params }) => {
+            await exigirVerListaDeBusqueda(ctx, Number(params.id))
             await new EliminarBusqueda().execute(
                 { id: Number(params.id), version: query.version },
                 ctx.contextoAccion(),

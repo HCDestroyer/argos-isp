@@ -14,7 +14,9 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
  * Permisos nuevos:
  * - `clientes.exportar`: de fábrica `admin` y `contabilidad` (recomendación 3 del PM).
  * - `busquedas.compartir`: de fábrica `admin`, `soporte` y `contabilidad` (los equipos que trabajan
- *   listas: «Para cortar mañana», cobranza). Guardar las propias no pide permiso.
+ *   listas: «Para cortar mañana», cobranza).
+ * - `busquedas.guardar`, `busquedas.renombrar`, `busquedas.cambiar_criterios` y `busquedas.eliminar`
+ *   (las propias): todos los roles base; se pueden quitar por rol (regla 2: un permiso por acción).
  */
 
 const REQUEST_ID = 'migracion:1797461319498_create_busquedas_guardadas_table'
@@ -23,12 +25,27 @@ const PERMISOS: Record<string, string> = {
     'clientes.exportar':
         'Exportar la lista de clientes con sus criterios (XLSX o CSV, columnas a elegir; nunca contraseñas PPPoE); queda en la bitácora',
     'busquedas.compartir': 'Compartir con el equipo una búsqueda guardada (o dejar de compartirla)',
+    'busquedas.guardar': 'Guardar una búsqueda propia (criterios con nombre de una lista que puede ver)',
+    'busquedas.renombrar': 'Renombrar una búsqueda guardada propia',
+    'busquedas.cambiar_criterios': 'Guardar criterios nuevos en una búsqueda guardada propia',
+    'busquedas.eliminar': 'Borrar una búsqueda guardada propia',
 }
 
+/** Búsquedas propias: todos los roles base (recomendación 2 del PM; se pueden quitar por rol). */
+const PROPIAS = [
+    'busquedas.guardar',
+    'busquedas.renombrar',
+    'busquedas.cambiar_criterios',
+    'busquedas.eliminar',
+]
+
 const ROLES: Record<string, string[]> = {
-    admin: ['clientes.exportar', 'busquedas.compartir'],
-    contabilidad: ['clientes.exportar', 'busquedas.compartir'],
-    soporte: ['busquedas.compartir'],
+    admin: [...PROPIAS, 'clientes.exportar', 'busquedas.compartir'],
+    contabilidad: [...PROPIAS, 'clientes.exportar', 'busquedas.compartir'],
+    soporte: [...PROPIAS, 'busquedas.compartir'],
+    cajero: PROPIAS,
+    tecnico: PROPIAS,
+    lectura: PROPIAS,
 }
 
 export default class extends BaseSchema {
