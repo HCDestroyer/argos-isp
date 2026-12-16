@@ -48,7 +48,8 @@ import RegistrarEgreso from '#ledger/actions/registrar_egreso'
 import CrearCuenta from '#ledger/actions/crear_cuenta'
 import DesactivarCuenta, { ReactivarCuenta } from '#ledger/actions/desactivar_cuenta'
 import AnularEgreso from '#ledger/actions/anular_egreso'
-import { libroDiario, libroMayor, listarCuentas, verAsiento } from '#ledger/consultas'
+import { veInternas } from '#ledger/ver_internas'
+import { exigirAsientoVisible, libroDiario, libroMayor, listarCuentas, verAsiento } from '#ledger/consultas'
 import RevertirAsiento from '#ledger/actions/revertir_asiento'
 import { listarBancosLibro } from '#ledger/bancos'
 import { listarDiarios, verDiario } from '#ledger/diarios'
@@ -372,32 +373,12 @@ function cajaChicaRutas(): Ruta[] {
     ]
 }
 
-/**
- * B11: ¿el usuario ve las cuentas internas (`contabilidad.ver_cuentas_internas`)? Sin él, el plan de
- * cuentas, el diario, el mayor y los estados las ocultan o las agregan en «Interno (restringido)».
- */
-/** Empresa de las cuentas de ingreso: `empresa_id` o la activa (400 si hay varias y no eligió). */
-function empresaCuentas(ctx: HttpContext, empresaId: number | undefined): number {
-    const id = empresaId ?? ctx.empresa?.activa ?? null
-    if (id === null) throw new EmpresaRequerida()
-    exigirEmpresaPeticion(ctx.empresa, id)
-    return id
-}
-
 function claveDefecto(valor: string | number | undefined): ClaveDefecto {
     const clave = String(valor)
     if (!(CLAVES_DEFECTO as readonly string[]).includes(clave)) {
         throw new NoEncontrado(`No existe la de siempre «${clave}»`)
     }
     return clave as ClaveDefecto
-}
-
-async function veInternas(ctx: HttpContext): Promise<boolean> {
-    const usuario = ctx.auth.user
-    if (!usuario) return false
-    return Boolean(
-        await alcanceDePermiso(usuario.id, 'contabilidad.ver_cuentas_internas', alcancesDelToken(ctx)),
-    )
 }
 
 /** B11: con lista de usuarios, la caja solo la ven y usan los de la lista (404 a los demás). */
@@ -695,10 +676,13 @@ const libro: Ruta[] = [
         resumen: 'Ver un asiento con sus movimientos',
         etiqueta: 'libro',
         permiso: 'libro.ver',
+        descripcion:
+            'B11 (H73): sin contabilidad.ver_cuentas_internas, un asiento que toca una cuenta interna (4.3.01, 5.7.01) responde 403 cuenta_interna_restringida.',
         respuesta: { status: 200, descripcion: 'Asiento', esquema: Asiento },
         handler: async (ctx, { params }) => {
             const asiento = await verAsiento(Number(params.id))
             exigirEmpresaPeticion(ctx.empresa, asiento.empresa_id)
+            await exigirAsientoVisible(asiento.id, await veInternas(ctx))
             return asiento
         },
     }),
@@ -824,7 +808,7 @@ const libro: Ruta[] = [
         descripcion:
             'La de siempre por tipo de cobro (internet, cable, iptv, adicional, concepto) con cuántos la siguen; cable e IPTV con falta_cuenta_contador mientras sigan en la de fábrica (P-N14). Las fijas del sistema van con candado. Las listas por plan, concepto y adicional están en /libro/cuentas-ingreso/{planes,conceptos,adicionales}. Por empresa: empresa_id o la activa (400 empresa_requerida si hay varias y no se eligió).',
         respuesta: { status: 200, descripcion: 'Cuentas de ingreso', esquema: CuentasIngresoResumen },
-        handler: (ctx, { query }) => resumenCuentasIngreso(empresaCuentas(ctx, query.empresa_id)),
+        handler: (ctx, { query }) => resumenCuentasIngreso(empresaDeLectura(ctx, query.empresa_id)),
     }),
     definirRuta({
         metodo: 'get',
@@ -837,7 +821,7 @@ const libro: Ruta[] = [
         descripcion:
             'Planes activos o con servicios de la empresa. Un combo (mixto) trae una cuenta por componente. propia=false: «La de siempre» (cuenta = la de siempre de ese componente). Paginación por id.',
         respuesta: { status: 200, descripcion: 'Planes', esquema: pagina(PlanCuentasIngreso) },
-        handler: (ctx, { query }) => listarPlanesCuentas(empresaCuentas(ctx, query.empresa_id), query),
+        handler: (ctx, { query }) => listarPlanesCuentas(empresaDeLectura(ctx, query.empresa_id), query),
     }),
     definirRuta({
         metodo: 'get',
@@ -850,7 +834,7 @@ const libro: Ruta[] = [
         descripcion:
             'Conceptos de cargo de la empresa. facturable=false: no aplica, va a 4.3.01 (B11). version = la del concepto.',
         respuesta: { status: 200, descripcion: 'Conceptos', esquema: pagina(ConceptoCuentaIngreso) },
-        handler: (ctx, { query }) => listarConceptosCuentas(empresaCuentas(ctx, query.empresa_id), query),
+        handler: (ctx, { query }) => listarConceptosCuentas(empresaDeLectura(ctx, query.empresa_id), query),
     }),
     definirRuta({
         metodo: 'get',
@@ -861,7 +845,7 @@ const libro: Ruta[] = [
         permiso: 'libro.ver',
         query: v.listarCuentasIngresoValidator,
         respuesta: { status: 200, descripcion: 'Adicionales', esquema: pagina(AdicionalCuentaIngreso) },
-        handler: (ctx, { query }) => listarAdicionalesCuentas(empresaCuentas(ctx, query.empresa_id), query),
+        handler: (ctx, { query }) => listarAdicionalesCuentas(empresaDeLectura(ctx, query.empresa_id), query),
     }),
     definirRuta({
         metodo: 'get',
@@ -874,7 +858,7 @@ const libro: Ruta[] = [
         descripcion:
             'Solo 4.1 y sus subcuentas, imputables y activas, comunes o de la empresa, menos las del sistema (4.1.02, 4.1.04, 4.1.05, 4.1.06). Nunca 4.2 ni 4.3.01. Sin resultados: crear la subcuenta con POST /libro/cuentas (padre 4.1, libro.crear_cuenta).',
         respuesta: { status: 200, descripcion: 'Cuentas permitidas', esquema: lista(CuentaIngresoResumen) },
-        handler: (ctx, { query }) => cuentasAsignables(empresaCuentas(ctx, query.empresa_id), query.q),
+        handler: (ctx, { query }) => cuentasAsignables(empresaDeLectura(ctx, query.empresa_id), query.q),
     }),
     definirRuta({
         metodo: 'post',

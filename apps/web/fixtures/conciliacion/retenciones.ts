@@ -31,6 +31,25 @@ function pendienteDe(factura: Schema<'Factura'>): Decimal {
     return new Decimal(factura.total).minus(factura.pagado).minus(factura.acreditado ?? '0')
 }
 
+/** Qué se facturó, como la API: el concepto de la primera línea y «y N más» (las de `GET /facturas/:id`). */
+function descripcionFactura(factura: Schema<'Factura'>): string {
+    const cargo = factura.cargo_unico ? bd.lineasCargoUnico[factura.id] : undefined
+    if (cargo?.length) {
+        return cargo.length > 1 ? `${cargo[0]!.concepto} y ${cargo.length - 1} más` : cargo[0]!.concepto
+    }
+    if (factura.tipo === 'mora') {
+        return `Recargo por mora de la factura ${factura.factura_origen_id ?? ''}`.trim()
+    }
+    const servicio = bd.servicios.find(s => s.id === factura.servicio_id)
+    const plan = bd.planes.find(p => p.id === servicio?.plan_id)
+    return `Internet ${plan?.nombre ?? 'residencial'} · periodo ${factura.periodo.slice(0, 7)}`
+}
+
+/** Fecha contable (Guatemala) de la emisión. */
+function emitidaDe(factura: Schema<'Factura'>): string {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guatemala' }).format(new Date(factura.emitida_en))
+}
+
 /** Retenciones esperadas de una factura según el perfil fiscal del cliente (solo IVA en la semilla). */
 function parejaDe(factura: Schema<'Factura'>): Pareja | null {
     const perfil = perfilesFiscales[factura.cliente_id]
@@ -47,12 +66,17 @@ function parejaDe(factura: Schema<'Factura'>): Pareja | null {
         factura_id: factura.id,
         cliente_id: factura.cliente_id,
         cliente_nombre: bd.clientes.find(c => c.id === factura.cliente_id)?.nombre ?? null,
+        fel_serie: factura.fel_serie,
+        fel_numero: factura.fel_numero,
+        emitida: emitidaDe(factura),
+        descripcion: descripcionFactura(factura),
         vence_en: factura.vence_en,
+        total: new Decimal(factura.total).toFixed(2),
         pendiente: pendiente.toFixed(2),
         retencion_iva: retencionIva.toFixed(2),
         retencion_isr: '0.00',
         a_recibir: pendiente.minus(retencionIva).toFixed(2),
-        retenciones: [{ impuesto: 'iva', codigo: 'RET_IVA_ESP', monto: retencionIva.toFixed(2) }],
+        retenciones: [{ impuesto: 'iva', codigo: 'RET_IVA_ESP', base: iva.toFixed(2), tasa: new Decimal(RET_IVA_ESP_TASA).toFixed(2), monto: retencionIva.toFixed(2) }],
     }
 }
 

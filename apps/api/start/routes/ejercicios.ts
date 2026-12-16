@@ -14,6 +14,7 @@ import * as v from '#ledger/validators_ejercicios'
 import { BalanceComprobacion, CierreAnual } from '#ledger/esquemas_ejercicios'
 import { listarCierresAnuales, verCierreAnual } from '#ledger/ejercicios'
 import { balanceComprobacion } from '#ledger/comprobacion'
+import { veInternas } from '#ledger/ver_internas'
 import CerrarEjercicio from '#ledger/actions/cerrar_ejercicio'
 import ReabrirEjercicio from '#ledger/actions/reabrir_ejercicio'
 
@@ -27,10 +28,12 @@ const ejercicios: Ruta[] = [
         permiso: 'libro.ver',
         query: v.comprobacionValidator,
         descripcion:
-            'Por empresa (y total del grupo en el consolidado): saldo inicial antes de desde, debe y haber del rango y saldo final, cada saldo en su columna deudora o acreedora; las cuentas de agrupación suman a sus hijas. cuadra = Σ debe = Σ haber y Σ deudor = Σ acreedor al inicio y al final. sin_cierre_anual=true lo da antes del cierre anual.',
+            'Por empresa (y total del grupo en el consolidado): saldo inicial antes de desde, debe y haber del rango y saldo final, cada saldo en su columna deudora o acreedora; las cuentas de agrupación suman a sus hijas. cuadra = Σ debe = Σ haber y Σ deudor = Σ acreedor al inicio y al final. sin_cierre_anual=true lo da antes del cierre anual. B11 (H73): sin contabilidad.ver_cuentas_internas, las cuentas internas (4.3 / 4.3.01, 5.7 / 5.7.01) se juntan en una línea por tipo «Interno (restringido)» (cuenta_id negativo, código del grupo): los totales no cambian.',
         respuesta: { status: 200, descripcion: 'Balance de comprobación', esquema: BalanceComprobacion },
-        handler: (ctx, { query }) =>
-            balanceComprobacion(query, empresasDeLaLista(ctx.empresa, query.empresas)),
+        handler: async (ctx, { query }) =>
+            balanceComprobacion(query, empresasDeLaLista(ctx.empresa, query.empresas), undefined, {
+                verInternas: await veInternas(ctx),
+            }),
     }),
     definirRuta({
         metodo: 'get',

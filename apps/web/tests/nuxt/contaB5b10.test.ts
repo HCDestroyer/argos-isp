@@ -202,4 +202,56 @@ describe('contabilidad B5–B10', () => {
             expect(vista.find('[data-prueba="constancias-kpis"]').exists()).toBe(false)
         })
     })
+
+    describe('datos de A3 en pantalla (16 dic)', () => {
+        it('depósito: el turno con el nombre del cajero, quién lo anuló y «Diferencia por aprobar»', () => {
+            const anulado = bd.depositos.find(d => d.id === 901)!
+            expect(estadoDepositoCaja(anulado, HOY_FIXTURES).detalle).toContain('Ana Administradora')
+            const deTurno = { ...structuredClone(anulado), id: 5, origen: 'turno' as const, turno_id: 40, caja_nombre: 'Caja Central', turno_cajero_id: 2, turno_cajero_nombre: 'Karla Ruiz', anulado: false, anulado_en: null }
+            expect(origenDeposito(deTurno).titulo).toBe('Turno de Karla Ruiz')
+            expect(origenDeposito({ ...deTurno, turno_cajero_nombre: null }).titulo).toBe('Turno #40')
+            expect(coincideDeposito(deTurno, 'karla')).toBe(true)
+            const enAprobacion = { ...deTurno, estado: 'en_transito' as const, diferencia_pendiente_id: 3 }
+            expect(estadoDepositoCaja(enAprobacion, HOY_FIXTURES)).toMatchObject({ etiqueta: 'Diferencia por aprobar', color: 'warning' })
+            expect(estadoDepositoCaja({ ...enAprobacion, diferencia_pendiente_id: null }, HOY_FIXTURES).etiqueta).toBe('En camino al banco')
+        })
+
+        it('anular un depósito con una diferencia por aprobar responde 409 deposito_en_aprobacion', async () => {
+            bd.depositos.push({ ...structuredClone(bd.depositos.find(d => d.id === 901)!), id: 6, boleta: '77120045', anulado: false, anulado_en: null, motivo_anulacion: null, diferencia_pendiente_id: 3 })
+            const r = await useDepositos().anular(6, 'La boleta se registró dos veces', 'k-dif')
+            expect(!r.ok && codigoProblema(r.problema)).toBe('deposito_en_aprobacion')
+            expect(!r.ok && problemaAnularDeposito(r.problema).title).toBe('No se anuló: una diferencia por aprobar lo usa.')
+        })
+
+        it('al anular queda quién lo anuló y el asiento de reverso', async () => {
+            bd.depositos.push({ ...structuredClone(bd.depositos.find(d => d.id === 901)!), id: 7, boleta: '88213499', anulado: false, anulado_en: null, motivo_anulacion: null, anulado_por: null, anulado_por_nombre: null, asiento_reverso_id: null })
+            const r = await useDepositos().anular(7, 'La boleta se registró dos veces', 'k-anu')
+            expect(r.ok && [r.data.anulado_por_nombre, r.data.asiento_reverso_id !== null]).toEqual([meAdmin.nombre, true])
+        })
+
+        it('devolución: quién la registró por nombre, el código del cliente y el motivo en la ficha', () => {
+            const vigente = bd.devolucionesSaldo.find(d => d.id === 1)!
+            expect(vigente.cliente_codigo).toBe('C-000015')
+            expect(detalleDevolucion(vigente, false)).toBe('Ana Administradora')
+            expect(detalleDevolucion(vigente, true)).toBe('Ana Administradora · «Pidió la devolución al retirar el servicio»')
+            expect(quienRegistro({ registrado_por: 8, registrado_por_nombre: null })).toBe('usuario #8')
+            expect(quienRegistro({ registrado_por: null, registrado_por_nombre: null })).toBeNull()
+            const anulada = bd.devolucionesSaldo.find(d => d.id === 2)!
+            expect(detalleDevolucion(anulada, false)).toBe(estadoDevolucion(anulada).detalle)
+        })
+
+        it('subcuenta: uso para confirmar «Desactivar» y retención con su tasa', () => {
+            expect(textoMovimientosCuenta(14, '2026-06-30')).toBe('14 · el último el 30 jun')
+            expect(textoMovimientosCuenta(0, null)).toBe('Ninguno')
+            expect(bd.cuentas.find(c => c.id === 906)).toMatchObject({ movimientos: 14, ultimo_movimiento: '2026-06-30' })
+            expect(etiquetaRetencion({ impuesto: 'iva', tasa: '15.00' })).toBe('Retención de IVA (15 % del IVA)')
+            expect(etiquetaRetencion({ impuesto: 'isr', tasa: '5.00' })).toBe('Retención de ISR (5 % de lo facturado sin IVA)')
+            expect(etiquetaRetencion({ impuesto: 'iva', tasa: null })).toBe('Retención de IVA')
+        })
+
+        it('el diario filtra por los orígenes de devolución y anticipo', async () => {
+            const r = await useLibro().diario({ desde: '2026-01-01', hasta: HOY_FIXTURES, origen_tipo: 'devolucion_saldo' })
+            expect(r.ok).toBe(true)
+        })
+    })
 })

@@ -58,6 +58,7 @@ export interface AnticipoProveedorVista {
     motivo_anulacion: string | null
     asiento_reverso_id: number | null
     registrado_por: number | null
+    registrado_por_nombre: string | null
     created_at: Date
     aplicaciones: AplicacionAnticipoVista[]
 }
@@ -109,6 +110,9 @@ function consulta(cliente: QueryClientContract) {
             'an.motivo as motivo_anulacion',
             'an.asiento_id as asiento_reverso_id',
             'ap.registrado_por',
+            cliente.raw(
+                '(SELECT u.nombre FROM core.usuarios u WHERE u.id = ap.registrado_por) as registrado_por_nombre',
+            ),
             'ap.created_at',
         )
 }

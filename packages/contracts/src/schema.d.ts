@@ -4471,7 +4471,7 @@ export interface paths {
         put?: never;
         /**
          * Emitir nota de crédito interna (parcial o total)
-         * @description Reduce el saldo de la factura y la CxC del cliente con un asiento nota_credito (Debe ingresos, IVA, recargos… en proporción a la factura, o por línea con lineas[]; Haber CxC). Suma a pagado (la factura puede quedar pagada), emite nota_credito.emitida y re-evalúa el servicio (puede reactivar: servicios[]). FEL: sobre una factura certificada es una NCRE (IVA a 2.1.02, su DTE en cola; 422 nota_fuera_de_plazo); sobre un aviso sin DTE, nota interna (IVA de 2.1.11). 422 monto si excede el saldo; 409 factura_anulada, factura_sin_saldo, dte_en_proceso, nota_por_linea_no_disponible.
+         * @description B11 (H72): 409 factura_no_fiscal si la factura se cobró solo en cajas sin factura (salió de la SAT). Reduce el saldo de la factura y la CxC del cliente con un asiento nota_credito (Debe ingresos, IVA, recargos… en proporción a la factura, o por línea con lineas[]; Haber CxC). Suma a pagado (la factura puede quedar pagada), emite nota_credito.emitida y re-evalúa el servicio (puede reactivar: servicios[]). FEL: sobre una factura certificada es una NCRE (IVA a 2.1.02, su DTE en cola; 422 nota_fuera_de_plazo); sobre un aviso sin DTE, nota interna (IVA de 2.1.11). 422 monto si excede el saldo; 409 factura_anulada, factura_sin_saldo, dte_en_proceso, nota_por_linea_no_disponible.
          */
         post: operations["facturasNotaCredito"];
         delete?: never;
@@ -8776,7 +8776,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ver un asiento con sus movimientos */
+        /**
+         * Ver un asiento con sus movimientos
+         * @description B11 (H73): sin contabilidad.ver_cuentas_internas, un asiento que toca una cuenta interna (4.3.01, 5.7.01) responde 403 cuenta_interna_restringida.
+         */
         get: operations["libroVerAsiento"];
         put?: never;
         post?: never;
@@ -9111,7 +9114,7 @@ export interface paths {
         };
         /**
          * Balance de comprobación por cuenta y por grupo (antes o después del cierre anual)
-         * @description Por empresa (y total del grupo en el consolidado): saldo inicial antes de desde, debe y haber del rango y saldo final, cada saldo en su columna deudora o acreedora; las cuentas de agrupación suman a sus hijas. cuadra = Σ debe = Σ haber y Σ deudor = Σ acreedor al inicio y al final. sin_cierre_anual=true lo da antes del cierre anual.
+         * @description Por empresa (y total del grupo en el consolidado): saldo inicial antes de desde, debe y haber del rango y saldo final, cada saldo en su columna deudora o acreedora; las cuentas de agrupación suman a sus hijas. cuadra = Σ debe = Σ haber y Σ deudor = Σ acreedor al inicio y al final. sin_cierre_anual=true lo da antes del cierre anual. B11 (H73): sin contabilidad.ver_cuentas_internas, las cuentas internas (4.3 / 4.3.01, 5.7 / 5.7.01) se juntan en una línea por tipo «Interno (restringido)» (cuenta_id negativo, código del grupo): los totales no cambian.
          */
         get: operations["libroComprobacion"];
         put?: never;
@@ -17454,6 +17457,8 @@ export interface components {
             motivo_anulacion: string | null;
             asiento_reverso_id: number | null;
             registrado_por: number | null;
+            /** @description Nombre de quien lo registró */
+            registrado_por_nombre: string | null;
             /** Format: date-time */
             created_at: string;
             aplicaciones: {
@@ -17692,7 +17697,7 @@ export interface components {
             fecha: string;
             descripcion: string;
             /** @enum {string} */
-            origen_tipo: "factura" | "pago" | "mora" | "nota_credito" | "egreso" | "cierre_caja" | "entrega_caja" | "reposicion_caja" | "conteo_caja" | "recibo_interno" | "ajuste" | "reclasificacion" | "liquidacion_cobro" | "deposito" | "traslado" | "banco" | "provision" | "castigo" | "diferencia_cobro" | "compra" | "pago_proveedor" | "depreciacion" | "baja_activo" | "diferido" | "alta_activo" | "lealtad" | "sorteo" | "bonificacion" | "diferencia_conciliacion";
+            origen_tipo: "factura" | "pago" | "mora" | "nota_credito" | "egreso" | "cierre_caja" | "entrega_caja" | "reposicion_caja" | "conteo_caja" | "recibo_interno" | "ajuste" | "reclasificacion" | "liquidacion_cobro" | "deposito" | "traslado" | "banco" | "provision" | "castigo" | "diferencia_cobro" | "compra" | "pago_proveedor" | "depreciacion" | "baja_activo" | "diferido" | "alta_activo" | "lealtad" | "sorteo" | "bonificacion" | "diferencia_conciliacion" | "cierre_anual" | "liquidacion_impuesto" | "pago_impuesto" | "inventario" | "devolucion_saldo" | "anticipo_proveedor" | "aplicacion_anticipo" | "constancia_recibida";
             origen_id: number | null;
             /** @description Asiento que este revierte (correcciones por reverso) */
             reversa_de: number | null;
@@ -21403,6 +21408,13 @@ export interface components {
             categoria_flujo?: "efectivo" | "operacion" | "inversion" | "financiamiento" | null;
             /** @description B11: cuenta interna (caja sin factura): fuera de los libros fiscales; solo con contabilidad.ver_cuentas_internas */
             interna?: boolean;
+            /** @description B7: cuántos movimientos tiene (para confirmar «Desactivar»); solo en subcuentas de gasto o ingreso de una empresa, null en las demás */
+            movimientos?: number | null;
+            /**
+             * Format: date
+             * @description B7: fecha del último asiento que la tocó (null sin movimientos o fuera de las subcuentas)
+             */
+            ultimo_movimiento?: string | null;
             /** @description Control optimista: envíala al editar */
             version: number;
             /** Format: date-time */
@@ -21918,6 +21930,10 @@ export interface components {
             anulado_en?: string | null;
             /** @description B5: por qué se anuló */
             motivo_anulacion?: string | null;
+            /** @description B5: quién lo anuló (null si vigente) */
+            anulado_por: number | null;
+            /** @description B5: nombre de quien lo anuló */
+            anulado_por_nombre: string | null;
             /** @description Tiene la foto o el PDF de la boleta (GET /depositos/:id/archivo) */
             con_archivo?: boolean;
             /** @description Tipo MIME del archivo de la boleta (null si no tiene) */
@@ -21927,6 +21943,18 @@ export interface components {
             /** @description Nombre con que se subió el archivo */
             archivo_nombre?: string | null;
             registrado_por: number | null;
+            /** @description Nombre de quien lo registró */
+            registrado_por_nombre: string | null;
+            /** @description Cajero del turno del que salió (quien abrió el turno); null desde la custodia */
+            turno_cajero_id: number | null;
+            /** @description Nombre del cajero del turno */
+            turno_cajero_nombre: string | null;
+            /** @description Asiento del depósito (origen deposito) para «Ver el asiento» */
+            asiento_id: number | null;
+            /** @description B5: asiento de reverso de la anulación (null si vigente) */
+            asiento_reverso_id: number | null;
+            /** @description Diferencia de conciliación que lo usa y espera aprobación («Diferencia por aprobar»): mientras exista, anular responde 409 deposito_en_aprobacion */
+            diferencia_pendiente_id: number | null;
             /** Format: date-time */
             created_at: string;
         };
@@ -22109,6 +22137,8 @@ export interface components {
             empresa_id: number;
             cliente_id: number;
             cliente_nombre: string;
+            /** @description Código estable del cliente (C-000233) */
+            cliente_codigo: string;
             monto: components["schemas"]["Dinero"];
             /** @enum {string} */
             metodo: "transferencia" | "cheque";
@@ -22137,6 +22167,8 @@ export interface components {
                 monto: components["schemas"]["Dinero"];
             }[];
             registrado_por: number | null;
+            /** @description Nombre de quien la registró */
+            registrado_por_nombre: string | null;
             /** Format: date-time */
             created_at: string;
         };
@@ -32326,8 +32358,21 @@ export interface components {
                     factura_id: number;
                     cliente_id: number;
                     cliente_nombre: string | null;
+                    /** @description Serie del DTE certificado (null sin DTE: se muestra #factura_id) */
+                    fel_serie: string | null;
+                    /** @description Número del DTE certificado */
+                    fel_numero: string | null;
+                    /**
+                     * Format: date
+                     * @description Fecha de emisión (Guatemala)
+                     */
+                    emitida: string;
+                    /** @description Qué se facturó: concepto de la primera línea y «y N más» */
+                    descripcion: string;
                     /** Format: date */
                     vence_en: string;
+                    /** @description Total de la factura */
+                    total: components["schemas"]["Dinero"];
                     /** @description Saldo de la factura (queda en cero) */
                     pendiente: components["schemas"]["Dinero"];
                     retencion_iva: components["schemas"]["Dinero"];
@@ -32338,6 +32383,10 @@ export interface components {
                         /** @enum {string} */
                         impuesto: "iva" | "isr";
                         codigo: string;
+                        /** @description IVA de la factura (iva) o lo facturado sin IVA (isr); null si no se conoce */
+                        base: components["schemas"]["Dinero"] | null;
+                        /** @description Porcentaje aplicado sobre la base (15 = 15 %); en ISR, el del tramo */
+                        tasa: string | null;
                         monto: components["schemas"]["Dinero"];
                     }[];
                 }[];
@@ -71406,7 +71455,7 @@ export interface operations {
                 limit?: number;
                 desde?: string;
                 hasta?: string;
-                origen_tipo?: "factura" | "pago" | "mora" | "nota_credito" | "egreso" | "cierre_caja" | "entrega_caja" | "reposicion_caja" | "conteo_caja" | "recibo_interno" | "ajuste" | "reclasificacion" | "liquidacion_cobro" | "deposito" | "traslado" | "banco" | "provision" | "castigo" | "diferencia_cobro" | "compra" | "pago_proveedor" | "depreciacion" | "baja_activo" | "diferido" | "alta_activo" | "lealtad" | "sorteo" | "bonificacion" | "diferencia_conciliacion";
+                origen_tipo?: "factura" | "pago" | "mora" | "nota_credito" | "egreso" | "cierre_caja" | "entrega_caja" | "reposicion_caja" | "conteo_caja" | "recibo_interno" | "ajuste" | "reclasificacion" | "liquidacion_cobro" | "deposito" | "traslado" | "banco" | "provision" | "castigo" | "diferencia_cobro" | "compra" | "pago_proveedor" | "depreciacion" | "baja_activo" | "diferido" | "alta_activo" | "lealtad" | "sorteo" | "bonificacion" | "diferencia_conciliacion" | "cierre_anual" | "liquidacion_impuesto" | "pago_impuesto" | "inventario" | "devolucion_saldo" | "anticipo_proveedor" | "aplicacion_anticipo" | "constancia_recibida";
                 /** @description Asientos de este origen (con origen_tipo: la factura, el pago…) */
                 origen_id?: number;
             };

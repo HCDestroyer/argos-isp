@@ -27,6 +27,8 @@ export interface DevolucionSaldoVista {
     empresa_id: number
     cliente_id: number
     cliente_nombre: string
+    /** código estable del cliente (`C-000233`) */
+    cliente_codigo: string
     monto: string
     metodo: 'transferencia' | 'cheque'
     cuenta_bancaria_id: number
@@ -42,6 +44,7 @@ export interface DevolucionSaldoVista {
     motivo_anulacion: string | null
     fuentes: Array<{ tipo: 'pago' | 'saldo_inicial' | 'nota_credito'; id: number; monto: string }>
     registrado_por: number | null
+    registrado_por_nombre: string | null
     created_at: Date
 }
 
@@ -56,6 +59,7 @@ function consulta(cliente: QueryClientContract) {
             'd.empresa_id',
             'd.cliente_id',
             'c.nombre as cliente_nombre',
+            'c.codigo as cliente_codigo',
             'd.monto',
             'd.metodo',
             'd.cuenta_bancaria_id',
@@ -79,6 +83,9 @@ function consulta(cliente: QueryClientContract) {
                     'monto', f.monto::text) ORDER BY f.id)
                   FROM billing.devoluciones_saldo_fuentes f WHERE f.devolucion_id = d.id), '[]'::json) as fuentes`),
             'd.registrado_por',
+            cliente.raw(
+                '(SELECT u.nombre FROM core.usuarios u WHERE u.id = d.registrado_por) as registrado_por_nombre',
+            ),
             'd.created_at',
         )
 }

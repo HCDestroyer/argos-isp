@@ -66,9 +66,21 @@ export const Cuenta = definirEsquema(
                 description:
                     'B11: cuenta interna (caja sin factura): fuera de los libros fiscales; solo con contabilidad.ver_cuentas_internas',
             },
+            movimientos: {
+                ...nulable(entero),
+                description:
+                    'B7: cuántos movimientos tiene (para confirmar «Desactivar»); solo en subcuentas de gasto o ingreso de una empresa, null en las demás',
+            },
+            ultimo_movimiento: {
+                ...nulable(fecha),
+                description:
+                    'B7: fecha del último asiento que la tocó (null sin movimientos o fuera de las subcuentas)',
+            },
             ...auditable,
         },
         [
+            'movimientos',
+            'ultimo_movimiento',
             'interna',
             'empresa_id',
             'pais',
@@ -148,6 +160,14 @@ export const Asiento = definirEsquema(
                 'sorteo',
                 'bonificacion',
                 'diferencia_conciliacion',
+                'cierre_anual',
+                'liquidacion_impuesto',
+                'pago_impuesto',
+                'inventario',
+                'devolucion_saldo',
+                'anticipo_proveedor',
+                'aplicacion_anticipo',
+                'constancia_recibida',
             ]),
             origen_id: nulable(id),
             reversa_de: {

@@ -6,6 +6,13 @@ import CerrarCaja from '#ledger/actions/cerrar_caja'
 import DepositarCaja from '#ledger/actions/depositar_caja'
 import AnularDeposito from '#ledger/actions/anular_deposito'
 import RevertirAsiento from '#ledger/actions/revertir_asiento'
+import ImportarExtracto from '#ledger/actions/importar_extracto'
+import PedirAprobacionDiferencia from '#ledger/actions/pedir_aprobacion_diferencia'
+import RechazarDiferencia from '#ledger/actions/rechazar_diferencia'
+import { lineasDeExtracto } from '#ledger/conciliacion'
+import { motivosEfectivos } from '#ledger/diferencias_conciliacion'
+import { hoyGuatemala } from '#ledger/fechas'
+import { contextoPrueba } from '#tests/ayudas'
 import { saldoCustodia } from '#ledger/custodia'
 import { esperadoDelTurno } from '#ledger/resumen_turno'
 import { resumenFondosEnTransito } from '#ledger/transitos'
@@ -226,5 +233,133 @@ test.group('B5 · anular depósito', (group) => {
             lista.body().data.map((d: { id: number }) => d.id),
             deposito.id,
         )
+    })
+
+    test('datos para el panel: quién registró, cajero del turno, asiento, reverso y diferencia por aprobar', async ({
+        client,
+        assert,
+    }) => {
+        const e = await prepararEmpresasGt()
+        const { cajaId } = await cobrar(e, '150.00')
+        const turnoId = await turnoAbierto(cajaId)
+        const banco = e.banco.get(e.B)!
+        const deposito = await new DepositarCaja().execute(
+            {
+                caja_id: cajaId,
+                desde: 'turno',
+                monto: '100.00',
+                boleta: 'B5-DAT',
+                cuenta_bancaria_id: banco.id,
+            },
+            e.ctx,
+        )
+        const turno = await db
+            .from('ledger.cajas_turnos as t')
+            .leftJoin('core.usuarios as u', 'u.id', 't.abierto_por')
+            .where('t.id', turnoId)
+            .select('t.abierto_por', 'u.nombre')
+            .firstOrFail()
+        const actor = await db.from('core.usuarios').where('id', e.usuarioId).select('nombre').firstOrFail()
+        const asiento = await db
+            .from('ledger.asientos')
+            .where({ origen_tipo: 'deposito', origen_id: deposito.id })
+            .whereNull('reversa_de')
+            .select('id')
+            .firstOrFail()
+        assert.isNotNull(turno.abierto_por)
+        assert.containSubset(deposito, {
+            registrado_por: e.usuarioId,
+            registrado_por_nombre: actor.nombre,
+            turno_cajero_id: Number(turno.abierto_por),
+            turno_cajero_nombre: turno.nombre,
+            asiento_id: Number(asiento.id),
+            asiento_reverso_id: null,
+            diferencia_pendiente_id: null,
+        })
+
+        // el banco muestra Q 80: el faltante de Q 20 pasa del tope y queda «Diferencia por aprobar»
+        const hoy = hoyGuatemala()
+        const ext = await new ImportarExtracto().execute(
+            {
+                cuenta_bancaria_id: banco.id,
+                desde: hoy,
+                hasta: hoy,
+                saldo_inicial: '0.00',
+                saldo_final: '80.00',
+                lineas: [{ fecha: hoy, descripcion: 'DEPOSITO B5-DAT', monto: '80.00' }],
+            },
+            e.ctx,
+        )
+        const [linea] = await lineasDeExtracto(ext.id)
+        const motivos = await motivosEfectivos(e.B)
+        const faltante = motivos.find((m) => m.codigo === 'faltante_deposito')!
+        const pedida = await new PedirAprobacionDiferencia().execute(
+            {
+                linea_id: Number(linea!.id),
+                depositos: [deposito.id],
+                diferencias: [{ motivo_id: faltante.id, monto: '20.00' }],
+                explicacion: 'la boleta dice Q 80',
+            },
+            e.ctx,
+        )
+        const { token, usuario: otro } = await usuarioConRoles(['contabilidad'])
+        const leer = async () => {
+            const lista = await estado(
+                client
+                    .get('/api/v1/bancos/depositos')
+                    .qs({ anulados: 'incluir' })
+                    .header('X-Empresa-Id', String(e.B))
+                    .bearerToken(token),
+                200,
+            )
+            return lista.body().data.find((d: { id: number }) => d.id === deposito.id)
+        }
+        assert.containSubset(await leer(), {
+            diferencia_pendiente_id: pedida.id,
+            turno_cajero_nombre: turno.nombre,
+            asiento_id: Number(asiento.id),
+        })
+        const enAprobacion = await errorDe(
+            new AnularDeposito().execute({ deposito_id: deposito.id, motivo: 'x' }, e.ctx),
+        )
+        assert.equal(enAprobacion.codigo, 'deposito_en_aprobacion')
+
+        // rechazada: ya no espera aprobación y se puede anular; el reverso queda enlazado
+        await new RechazarDiferencia().execute(
+            { diferencia_id: pedida.id, motivo: 'se cuenta otra vez' },
+            contextoPrueba(otro.id),
+        )
+        const sinPendiente = await leer()
+        assert.isNull(sinPendiente.diferencia_pendiente_id)
+        const anulado = await new AnularDeposito().execute(
+            { deposito_id: deposito.id, motivo: 'boleta equivocada' },
+            e.ctx,
+        )
+        const reverso = await db
+            .from('ledger.depositos_anulaciones')
+            .where('deposito_id', deposito.id)
+            .select('asiento_id')
+            .firstOrFail()
+        assert.containSubset(anulado, {
+            anulado_por: e.usuarioId,
+            anulado_por_nombre: actor.nombre,
+            asiento_id: Number(asiento.id),
+            asiento_reverso_id: Number(reverso.asiento_id),
+            diferencia_pendiente_id: null,
+        })
+        // y el diario filtra por el origen del depósito
+        const diario = await estado(
+            client
+                .get('/api/v1/libro/diario')
+                .qs({ origen_tipo: 'deposito', origen_id: deposito.id })
+                .header('X-Empresa-Id', String(e.B))
+                .bearerToken(token),
+            200,
+        )
+        assert.sameMembers(
+            diario.body().data.map((a: { id: number }) => a.id),
+            [Number(asiento.id), Number(reverso.asiento_id)],
+        )
+        await transitoCuadra(assert, e.B)
     })
 })

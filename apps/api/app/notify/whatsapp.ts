@@ -227,7 +227,8 @@ export async function variablesParaIris(
         // 0.15.0 (bloque C): los datos los ponen los disparadores de R2 y R5 en las variables Mustache
         case 'corte_proximo':
             salida = {
-                monto: texto(factura.saldo) ?? texto(grupo(variables, 'corte').monto),
+                // el saldo que causa el corte (R2), no solo el de la factura que lo completa
+                monto: texto(grupo(variables, 'corte').monto) ?? texto(factura.saldo),
                 moneda: MONEDA,
                 fecha_corte: texto(grupo(variables, 'corte').fecha_iso),
             }

@@ -352,24 +352,38 @@ export interface RetencionFacturaPendiente {
     a_recibir: string
 }
 
+/** Lo de `retencionesDeFacturas` más el detalle de cada retención (base y tasa). */
+export type RetencionFacturaDetalle = RetencionFacturaPendiente & { retenciones: RetencionEsperada[] }
+
+type FacturaParaRetenciones = {
+    id: number
+    empresa_id: number
+    cliente_id: number
+    emitida_en: Date | string
+    total: string
+    iva: string
+    pagado: string
+    perfil_fiscal?: PerfilFiscalFactura | null
+}
+
 export async function retencionesDeFacturas(
-    facturas: Array<{
-        id: number
-        empresa_id: number
-        cliente_id: number
-        emitida_en: Date | string
-        total: string
-        iva: string
-        pagado: string
-        perfil_fiscal?: PerfilFiscalFactura | null
-    }>,
+    facturas: FacturaParaRetenciones[],
     cliente: QueryClientContract = db.connection(),
 ): Promise<RetencionFacturaPendiente[]> {
+    const detalle = await detalleRetencionesDeFacturas(facturas, cliente)
+    return detalle.map(({ retenciones: _r, ...fila }) => fila)
+}
+
+/** B10 (pareja con retención): cada factura con sus retenciones esperadas (base, tasa y monto). */
+export async function detalleRetencionesDeFacturas(
+    facturas: FacturaParaRetenciones[],
+    cliente: QueryClientContract = db.connection(),
+): Promise<RetencionFacturaDetalle[]> {
     const perfiles = await perfilesFiscalesDe(
         facturas.filter((f) => !f.perfil_fiscal).map((f) => Number(f.cliente_id)),
         cliente,
     )
-    const salida: RetencionFacturaPendiente[] = []
+    const salida: RetencionFacturaDetalle[] = []
     for (const f of facturas) {
         const snapshot =
             f.perfil_fiscal ??
@@ -398,6 +412,7 @@ export async function retencionesDeFacturas(
             retencion_isr: monto('isr'),
             total_retenciones: aTexto(retenido),
             a_recibir: aTexto(aRecibir.isNegative() ? CERO : aRecibir),
+            retenciones: snapshot.retenciones,
         })
     }
     return salida

@@ -44,12 +44,25 @@ export interface DepositoVista {
     /** B5: cuándo se anuló y por qué (null si sigue vigente) */
     anulado_en: Date | null
     motivo_anulacion: string | null
+    /** B5: quién lo anuló (null si vigente) */
+    anulado_por: number | null
+    anulado_por_nombre: string | null
     /** foto o PDF de la boleta (opcional): se lee en GET /depositos/:id/archivo */
     con_archivo: boolean
     archivo_tipo: string | null
     archivo_tamano: number | null
     archivo_nombre: string | null
     registrado_por: number | null
+    /** nombre de quien lo registró (null si el usuario ya no existe o fue el sistema) */
+    registrado_por_nombre: string | null
+    /** cajero del turno del que salió (quien abrió el turno); null desde la custodia */
+    turno_cajero_id: number | null
+    turno_cajero_nombre: string | null
+    /** asiento del depósito (1.1.11 / Caja o 1.1.15) y, si se anuló, su reverso */
+    asiento_id: number | null
+    asiento_reverso_id: number | null
+    /** diferencia de conciliación que lo usa y espera aprobación (no se puede anular mientras tanto) */
+    diferencia_pendiente_id: number | null
     created_at: Date
 }
 
@@ -107,11 +120,43 @@ function consultaDepositos(cliente: QueryClientContract) {
             cliente.raw(
                 '(SELECT x.motivo FROM ledger.depositos_anulaciones x WHERE x.deposito_id = d.id) AS motivo_anulacion',
             ),
+            cliente.raw(
+                '(SELECT x.anulado_por FROM ledger.depositos_anulaciones x WHERE x.deposito_id = d.id) AS anulado_por',
+            ),
+            cliente.raw(
+                `(SELECT u.nombre FROM ledger.depositos_anulaciones x JOIN core.usuarios u ON u.id = x.anulado_por
+                   WHERE x.deposito_id = d.id) AS anulado_por_nombre`,
+            ),
             cliente.raw('(d.archivo IS NOT NULL) AS con_archivo'),
             'd.archivo_tipo',
             'd.archivo_tamano',
             'd.archivo_nombre',
             'd.registrado_por',
+            cliente.raw(
+                '(SELECT u.nombre FROM core.usuarios u WHERE u.id = d.registrado_por) AS registrado_por_nombre',
+            ),
+            cliente.raw(
+                '(SELECT ct.abierto_por FROM ledger.cajas_turnos ct WHERE ct.id = d.turno_id) AS turno_cajero_id',
+            ),
+            cliente.raw(
+                `(SELECT u.nombre FROM ledger.cajas_turnos ct JOIN core.usuarios u ON u.id = ct.abierto_por
+                   WHERE ct.id = d.turno_id) AS turno_cajero_nombre`,
+            ),
+            cliente.raw(
+                `(SELECT a.id FROM ledger.asientos a WHERE a.origen_tipo = 'deposito' AND a.origen_id = d.id
+                     AND a.reversa_de IS NULL ORDER BY a.id LIMIT 1) AS asiento_id`,
+            ),
+            cliente.raw(
+                '(SELECT x.asiento_id FROM ledger.depositos_anulaciones x WHERE x.deposito_id = d.id) AS asiento_reverso_id',
+            ),
+            // la del 409 `deposito_en_aprobacion` de `cajas.anular_deposito` (solo las que piden aprobación)
+            cliente.raw(
+                `(SELECT dc.id FROM billing.diferencias_conciliacion dc
+                   WHERE dc.requiere_aprobacion
+                     AND dc.solicitud -> 'depositos' @> to_jsonb(d.id)
+                     AND NOT EXISTS (SELECT 1 FROM billing.diferencias_conciliacion_decisiones k WHERE k.diferencia_id = dc.id)
+                   ORDER BY dc.id LIMIT 1) AS diferencia_pendiente_id`,
+            ),
             'd.created_at',
         )
 }
@@ -137,9 +182,24 @@ function consultaTraslados(cliente: QueryClientContract) {
         )
 }
 
+const numeroONulo = (v: unknown) => (v === null || v === undefined ? null : Number(v))
+
 function conEstado<T extends { acreditado_en: string | null; anulado_en?: Date | null }>(fila: T) {
+    const ids =
+        'asiento_id' in fila
+            ? {
+                  turno_cajero_id: numeroONulo((fila as Record<string, unknown>).turno_cajero_id),
+                  anulado_por: numeroONulo((fila as Record<string, unknown>).anulado_por),
+                  asiento_id: numeroONulo((fila as Record<string, unknown>).asiento_id),
+                  asiento_reverso_id: numeroONulo((fila as Record<string, unknown>).asiento_reverso_id),
+                  diferencia_pendiente_id: numeroONulo(
+                      (fila as Record<string, unknown>).diferencia_pendiente_id,
+                  ),
+              }
+            : {}
     return {
         ...fila,
+        ...ids,
         estado: fila.acreditado_en ? ('acreditado' as const) : ('en_transito' as const),
         // B5: solo los depósitos se anulan (los traslados no traen anulado_en)
         ...('anulado_en' in fila ? { anulado: fila.anulado_en !== null } : {}),

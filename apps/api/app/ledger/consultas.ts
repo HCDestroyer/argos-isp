@@ -35,13 +35,32 @@ const COLUMNAS_CUENTA = [
 ] as const
 
 /**
+ * B7: uso de las subcuentas de gasto o ingreso de una empresa (las que se pueden desactivar), para la
+ * confirmación de «Desactivar» («Movimientos 14 · el último el 30 jun»). Null en las demás cuentas,
+ * así el plan completo no cuenta los movimientos de cajas, bancos o CxC.
+ */
+function columnasUso(cliente: QueryClientContract) {
+    const propia = `ledger.cuentas.empresa_id IS NOT NULL AND ledger.cuentas.tipo IN ('gasto', 'ingreso')`
+    return [
+        cliente.raw(
+            `CASE WHEN ${propia} THEN (SELECT count(*)::int FROM ledger.movimientos m WHERE m.cuenta_id = ledger.cuentas.id) END AS movimientos`,
+        ),
+        cliente.raw(
+            `CASE WHEN ${propia} THEN (SELECT to_char(max(a.fecha), 'YYYY-MM-DD') FROM ledger.movimientos m
+                JOIN ledger.asientos a ON a.id = m.asiento_id WHERE m.cuenta_id = ledger.cuentas.id) END AS ultimo_movimiento`,
+        ),
+    ]
+}
+
+/**
  * Plan de cuentas: el catálogo común y las subcuentas de las empresas pedidas (null = todas). B11: sin
  * `verInternas` (permiso `contabilidad.ver_cuentas_internas`) no salen las cuentas internas.
  */
 export async function listarCuentas(empresas: number[] | null = null, verInternas = true) {
-    return db
+    const cliente = db.connection()
+    return cliente
         .from('ledger.cuentas')
-        .select(...COLUMNAS_CUENTA)
+        .select(...COLUMNAS_CUENTA, ...columnasUso(cliente))
         .if(empresas !== null, (q) =>
             q.where((w) => w.whereNull('empresa_id').orWhereIn('empresa_id', empresas!)),
         )
@@ -54,7 +73,7 @@ export async function verCuenta(id: number, cliente: QueryClientContract = db.co
     const fila = await cliente
         .from('ledger.cuentas')
         .where('id', id)
-        .select(...COLUMNAS_CUENTA)
+        .select(...COLUMNAS_CUENTA, ...columnasUso(cliente))
         .first()
     if (!fila) throw new NoEncontrado(`La cuenta ${id} no existe`)
     return fila as Record<string, unknown> & { id: number; codigo: string }
@@ -134,6 +153,33 @@ function conReverso<T extends FilaAsiento>(asiento: T) {
     else if (asiento.revertido_por !== null) bloqueo = `Revertido por el asiento ${asiento.revertido_por}`
     else bloqueo = bloqueoReversoDirecto(asiento.id, asiento.origen_tipo, asiento.origen_id)?.mensaje ?? null
     return { ...asiento, revertible: bloqueo === null, motivo_no_revertible: bloqueo }
+}
+
+/**
+ * H73 (B11): sin `verInternas` (permiso `contabilidad.ver_cuentas_internas`), un asiento que toca una
+ * cuenta interna responde 403 `cuenta_interna_restringida`, como el mayor de esa cuenta (el diario ya
+ * no lo lista). Se llama después de comprobar la empresa del asiento.
+ */
+export async function exigirAsientoVisible(
+    id: number,
+    verInternas: boolean,
+    cliente: QueryClientContract = db.connection(),
+) {
+    if (verInternas) return
+    const fila = await cliente
+        .from('ledger.asientos as a')
+        .where('a.id', id)
+        .whereRaw(SQL_ASIENTO_INTERNO)
+        .select('a.id')
+        .first()
+    if (fila) {
+        throw new Problema(
+            403,
+            'cuenta_interna_restringida',
+            'Cuenta interna',
+            `El asiento ${id} toca una cuenta interna: lo ve quien tiene contabilidad.ver_cuentas_internas`,
+        )
+    }
 }
 
 /** Un asiento con sus movimientos (`GET /libro/asientos/:id`, respuesta del reverso). */

@@ -13,7 +13,9 @@ import { correrJobCron } from '#monitoreo/crons/corridas'
  * Cron de recordatorios de pago. Un job scheduler de BullMQ (`notify-cron`, id `recordatorios`)
  * dispara cada minuto; el worker tiene concurrencia 1 y BullMQ entrega cada disparo a un solo
  * worker, así que aunque haya varias instancias corre una a la vez. Cada disparo programa todo
- * lo pendiente hasta ese momento (`ProgramarRecordatorios`), en lotes.
+ * lo pendiente hasta ese momento (`ProgramarRecordatorios`), en lotes: los recordatorios de
+ * vencimiento y, de la plantilla de recordatorio de cada servicio, el corte próximo y la promesa por
+ * vencer (R2).
  */
 
 export const NOMBRE_COLA_CRON = 'notify-cron'
@@ -47,7 +49,7 @@ export async function ejecutarRecordatorios(
         totales.nuevos += resultado.nuevos
         totales.errores += resultado.errores
         // Lote incompleto: no queda nada. Lote sin envíos nuevos: no avanzar en falso (errores).
-        if (resultado.procesadas < limite || resultado.nuevos === 0) break
+        if (!resultado.pendientes || resultado.nuevos === 0) break
     }
     return totales
 }
