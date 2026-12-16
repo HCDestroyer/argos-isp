@@ -49,7 +49,6 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 | Tarea | Notas |
 | --- | --- |
-| Exportación portable (X) | Después de E |
 
 ## Bloqueado (externo)
 
@@ -82,6 +81,6 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Exportación portable (X) | A6 + A4 | #432 integrada (153ef76) | API y pestaña Exportar; PM dejó las 3 decisiones como se recomendó | 100 % | Publicada en 1.41.0 |
 | WhatsApp para 6 avisos sin plantilla | A6 | #430 | Integrada (2730dda); Iris confirmó las 6 sugeridas | 100 % | Publicada en 1.41.0; se disparan con R2 y R5 |
 | Señal de antenas | Líder | #434 | Cerrada: el PM decidió que las antenas las maneja otro sistema (14 dic); #434 integrada | 100 % | — |
-| Pruebas que se ensucian entre archivos | A6 | #437 integrada | Las «regression» eran hallazgos abiertos del auditor; corregida la prueba de cron atrasado que dependía del reloj | 90 % | Fusionar #437 |
+| Pruebas que se ensucian entre archivos | A6 | #437 integrada | Las «regression» eran hallazgos abiertos del auditor; corregida la prueba de cron atrasado que dependía del reloj | 100 % | Publicada en 1.41.0 |
 | «Abrir en Iris» directo a la plantilla | Líder / A6 | #435 + #438 integradas (49adece) | Autologin a la plantilla; sin `ruta` el botón no aparece | 100 % | Publicada en 1.41.0 |
 | Restaurar H81 (la #429 deshizo la corrección de #425; salió así en 1.40.0) | Líder | #436 integrada | Restaurados los 4 archivos de #425 | 100 % | Publicada en 1.41.0 |
