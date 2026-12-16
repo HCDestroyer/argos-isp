@@ -867,6 +867,8 @@ Confirmaciones (regla de 4 niveles): anular depósito, anular devolución, anula
 
 ## Auditoría de pantallas (aprobado 16 dic)
 
+**Decisión del PM, 16 dic** («la vista de clientes podemos dejar los filtros y búsqueda como fixed o sticky así la lista es la que estaría teniendo scroll»): en las listas, el encabezado de la página, la búsqueda, los filtros y la cabecera de columnas quedan fijos; solo las filas tienen scroll dentro de su tarjeta, con la paginación fija al pie. Empieza en Clientes y se aplica a todas las listas con el patrón `Aud1216Listas`. En el teléfono, la búsqueda queda fija y los filtros se pliegan en un botón «Filtros (n)».
+
 **Aprobado por el PM el 16 dic 2026** («apruebo todo como recomiendas, además las alertas es como recomendé, combinado mi favorito»): las 12 preguntas con la recomendación; avisos con el estilo «Combinado» (vidrio para rutina, sólido para lo importante; color por gravedad; botón principal del color de su gravedad).
 
 Pedida por el PM el 16 dic 2026: «algunas pantallas aún no están centradas, formularios largos o mal pensados, vistas inconclusas o que no se entienden bien como el de generar facturas». Informe completo con la tabla por pantalla: `auditoria-2026-12-16.md`. Tableros en la página «Auditoría de pantallas 16 dic (aprobado)» de `canvas.json`, generador `generadores/auditoria_1216.py`, imágenes en `capturas/auditoria-1216/` (`antes/` = panel de hoy, `despues/` = propuesta). **Nada de esto es regla hasta que el PM lo apruebe.**
