@@ -94,3 +94,4 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 | Datos que faltan en las pantallas de contabilidad (nombres, asiento, orígenes) | A3 | #442 | API y panel listos | 90 % | Fusionar #442 |
 | Asignar cuentas de ingreso a planes, cargos y adicionales | Líder (diseño) | `lider/diseno-asignar-cuentas` | PM aprobó con las recomendaciones (16 dic, 79101f2); A3 construye la API en `agente/a3-cuentas-ingreso` | 30 % | API A3, luego pantalla A4; PR |
 | Dashboard: ordenar los totales que quedaron abajo en una franja | Líder (diseño) | `lider/diseno-dashboard` | Tableros listos (f816668), enviados al PM con 8 preguntas | 20 % | Aprobación del PM; A4 (y 3 datos de API: A1, A2, A3) |
+| CI arm64: la prueba de instalación falla porque el puerto 443 está ocupado en el runner | A6 | `agente/a6-ci-arm64-443` | En curso (pedido del PM) | 10 % | Causa, corrección y PR con los dos jobs en verde |
