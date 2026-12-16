@@ -9,6 +9,14 @@ const conexion = { api_url: null, api_tls_verificar: true, tiene_api_ca: false, 
 const empresa = { empresa_sugerida_id: null }
 // Contacto (A1): sin fuente periódica que lo mida, como devuelve la API por defecto.
 export const SIN_CONTACTO = { en_linea: null, ultimo_contacto: null }
+/**
+ * Contacto medido (Inicio, «Salud de los routers»): `en_linea` con su último contacto hace `ms`
+ * milisegundos al cargar los fixtures. RB-Centro y RB-Centro PCQ responden; CCR-Mixco no responde
+ * desde hace 2 h 17 min; RB-Bodega está inactivo y nadie lo mide.
+ */
+function contactoHace(ms: number, enLinea: boolean): { en_linea: boolean, ultimo_contacto: string } {
+    return { en_linea: enLinea, ultimo_contacto: new Date(Date.now() - ms).toISOString() }
+}
 // Duplicados (A1, `contratos/routers.md`): serial que leyó el sondeo y unión; la API siempre los envía.
 export const SIN_UNION = { unido_a_id: null }
 // QoS por clases (A2, `contratos/qos.md`): null = el perfil predeterminado; la API siempre lo envía.
@@ -41,7 +49,7 @@ export const routers: Schema<'Router'>[] = [
         modo_velocidad: 'simple',
         activo: true,
         ...conexion,
-        ...SIN_CONTACTO,
+        ...contactoHace(60_000, true),
         ...empresa,
         zona_id: null,
         ...meta,
@@ -73,7 +81,7 @@ export const routers: Schema<'Router'>[] = [
         modo_velocidad: 'pcq',
         activo: true,
         ...conexion,
-        ...SIN_CONTACTO,
+        ...contactoHace(137 * 60_000, false),
         // Multiempresa: los servicios nuevos de este router se sugieren a Fibra del Sur.
         empresa_sugerida_id: 2,
         zona_id: 2,
@@ -138,7 +146,7 @@ export const routers: Schema<'Router'>[] = [
         modo_velocidad: 'pcq',
         activo: true,
         ...conexion,
-        ...SIN_CONTACTO,
+        ...contactoHace(120_000, true),
         ...empresa,
         zona_id: null,
         ...meta,

@@ -1,7 +1,20 @@
 <script setup lang="ts">
-import type { Problem } from '@argosisp/contracts'
+import type { Problem, Schema } from '@argosisp/contracts'
+import Decimal from 'decimal.js'
 
-// El cajero entra directo a su caja (`rutaInicio`); el resto ve el tablero.
+/*
+| Inicio (tableros `Dashboard1216Final` y `Dashboard1216FinalMovil`, aprobados por el PM el 16 dic
+| 2026). De arriba abajo: franja compacta con el saludo; Cobro, Cartera, Clientes y servicios y Red
+| en tarjetas separadas del mismo alto; «Para hoy» y «Últimos pagos»; las dos gráficas de 12 meses;
+| al fondo «Salud del sistema» y «Salud de los routers». Cada tarjeta con su permiso; admin y dueño
+| ven los contadores arriba, los demás «Para hoy» primero; en el teléfono «Para hoy» va siempre
+| primero. Mismo alto en cada fila, en todos los estados: cada fila es una rejilla (las celdas se
+| estiran) y cada tarjeta llena su celda con el pie empujado abajo.
+|
+| Lo que la API todavía no da (◆ del diseño, `.claude/integration/a4.md`) queda oculto o en «—».
+*/
+
+// El cajero entra directo a su caja (`rutaInicio`); el resto ve Inicio.
 definePageMeta({
     middleware: [() => {
         const destino = rutaInicio(useUsuarioActual().value)
@@ -11,79 +24,80 @@ definePageMeta({
     }],
 })
 
+type FilaAltasBajas = Schema<'ReporteAltasBajas'>['filas'][number]
+
 const { usuario } = useAuth()
 const { puede, enlace } = usePermisos()
+const { eleccion, empresas, nombre: nombreEmpresa } = useEmpresaActiva()
 
-const hoy = formatearFecha(new Date())
-
-/** Saludo según la hora de Guatemala y el primer nombre («Buenos días, Ana»). */
-const saludo = computed(() => {
-    const hora = Number(new Intl.DateTimeFormat('es-GT', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/Guatemala' }).format(new Date()))
-    const parte = hora < 12 ? 'Buenos días' : hora < 19 ? 'Buenas tardes' : 'Buenas noches'
-    const nombre = usuario.value?.nombre.split(/\s+/)[0]
-    return nombre ? `${parte}, ${nombre}` : parte
+const ahora = new Date()
+const saludo = computed(() => saludoInicio(usuario.value?.nombre, ahora))
+const fecha = fechaInicio(ahora)
+const fechaCorta = fechaInicio(ahora, true)
+const empresa = computed(() => {
+    if (eleccion.value === 'todas') {
+        return 'Todas las empresas'
+    }
+    if (typeof eleccion.value === 'number') {
+        return nombreEmpresa(eleccion.value)
+    }
+    return empresas.value.length === 1 ? (empresas.value[0]?.nombre_comercial ?? null) : null
 })
-/**
- * Inicio por rol (decisión 2 del PM): dueño y admin ven el panel financiero; los demás, «Día a
- * día» (lo que tienen que atender hoy). El ajuste por rol y por usuario llega con la API de A3
- * (`agente/a3-reportes-pm`, `.claude/integration/a4.md`): mientras tanto se decide por el rol.
- */
+
+/** Decisión 2 del PM: admin y dueño con los contadores arriba; los demás con «Para hoy» primero. */
 const ROLES_PANEL_FINANCIERO = ['admin', 'dueno']
 const panelFinanciero = computed(() => (usuario.value?.roles ?? []).some(rol => ROLES_PANEL_FINANCIERO.includes(rol)))
-const verTablero = computed(() => puede('reportes.ver') && panelFinanciero.value)
 
-/* «Día a día»: comprobantes por revisar, promesas por aprobar y las que vencen hoy (reales, hasta 200). */
-const diaPromesas = shallowRef<{ porAprobar: string, vencenHoy: string } | null>(null)
-const problemaDia = ref<Problem | null>(null)
+const verResumen = computed(() => puede('reportes.ver'))
+const verRed = computed(() => puede('routers.ver'))
+const verSalud = computed(() => puede('sistema.ver_salud'))
+const verPagos = computed(() => puede('pagos.ver'))
 
-async function cargarDia() {
-    if (panelFinanciero.value || !puede('promesas.ver')) {
-        return
-    }
-    diaPromesas.value = null
-    problemaDia.value = null
-    const [pendientes, activas] = await Promise.all([
-        usePromesas().listar({ estado: 'pendiente_aprobacion', limit: 200 }),
-        usePromesas().listar({ estado: 'activa', limit: 200 }),
-    ])
-    if (!pendientes.ok || !activas.ok) {
-        problemaDia.value = !pendientes.ok ? pendientes.problema : !activas.ok ? activas.problema : null
-        return
-    }
-    const hoyGt = hoyGuatemala()
-    const vencen = activas.data.data.filter(p => fechaGuatemala(p.vence_en) === hoyGt).length
-    diaPromesas.value = {
-        porAprobar: pendientes.data.nextCursor ? '200+' : String(pendientes.data.data.length),
-        vencenHoy: activas.data.nextCursor ? `${vencen}+` : String(vencen),
-    }
-}
-
+/* ---------------------------------------------------------------- Resumen (`reportes.ver`) */
 const resumen = shallowRef<ResumenDashboard | null>(null)
 const problema = ref<Problem | null>(null)
-const cargando = ref(false)
+const cargandoResumen = ref(false)
 
+/** Lo cobrado del 1 al mismo día del mes anterior (tendencia de Cobro); `null` si no se pudo leer. */
+const cobroAnterior = shallowRef<{ monto: string, etiqueta: string } | null>(null)
+const altasBajas = shallowRef<FilaAltasBajas[] | null>(null)
+const cartera60 = shallowRef<Decimal | null>(null)
+
+async function cargarResumen() {
+    if (!verResumen.value) {
+        return
+    }
+    cargandoResumen.value = true
+    const resultado = await useReportes().resumenDashboard()
+    cargandoResumen.value = false
+    // Con error no queda nada del resumen anterior: nunca cifras viejas o en cero junto al aviso.
+    resumen.value = resultado.ok ? resultado.data : null
+    problema.value = resultado.ok ? null : resultado.problema
+    if (resultado.ok) {
+        void cargarExtras(resultado.data)
+    }
+}
+
+/** Lecturas de apoyo (otros reportes): si una falla, solo su dato queda oculto o en «—». */
+async function cargarExtras(datos: ResumenDashboard) {
+    const reportes = useReportes()
+    const tramo = tramoMesAnterior(datos.hoy.fecha)
+    const [cobranza, altas, cartera] = await Promise.all([
+        reportes.reporte('cobranza-diaria', { desde: tramo.desde, hasta: tramo.hasta }),
+        reportes.reporte('altas-bajas'),
+        reportes.reporte('cartera-vencida'),
+    ])
+    cobroAnterior.value = cobranza.ok && cobranza.data.totales.monto !== null ? { monto: cobranza.data.totales.monto, etiqueta: tramo.etiqueta } : null
+    altasBajas.value = altas.ok ? altas.data.filas : null
+    cartera60.value = cartera.ok ? vencidoMas60(cartera.data.totales) : null
+}
+
+const vacio = computed(() => (resumen.value ? resumenVacio(resumen.value) : false))
 const series = computed(() => (resumen.value ? seriesDashboard(resumen.value) : null))
 const conSerie = computed(() => (resumen.value ? haySerie(resumen.value) : false))
-const cobranza = computed(() => (resumen.value ? porcentajeCobranza(resumen.value.mes.cobranza_pct) : null))
 const actualizado = computed(() => (resumen.value ? actualizacionDashboard(resumen.value) : null))
-
-/** Servicios por estado, con los colores fijos y el enlace a la lista filtrada. */
-const estados = computed(() => {
-    if (!resumen.value) {
-        return []
-    }
-    const s = resumen.value.servicios
-    return [
-        { estado: 'activo' as const, etiqueta: 'Activos', cantidad: s.activos },
-        { estado: 'limitado' as const, etiqueta: 'Limitados', cantidad: s.limitados },
-        { estado: 'suspendido' as const, etiqueta: 'Cortados', cantidad: s.suspendidos },
-        { estado: 'retirado' as const, etiqueta: 'Retirados', cantidad: s.retirados },
-    ]
-})
-
-function plural(cantidad: number, singular: string, varios: string): string {
-    return `${cantidad.toLocaleString('es-GT')} ${cantidad === 1 ? singular : varios}`
-}
+const mesAB = computed(() => (resumen.value && altasBajas.value ? altasBajasDelMes(altasBajas.value, resumen.value.mes.periodo) : null))
+const partes = computed(() => (resumen.value ? partesServicios(resumen.value.servicios) : null))
 
 /** Teléfono: una sola gráfica corta con el cambio Montos/Conteos (tablero GraficasMovil). */
 const OPCIONES_MOVIL = [
@@ -92,66 +106,319 @@ const OPCIONES_MOVIL = [
 ] as const
 const graficaMovil = ref<'montos' | 'conteos'>('montos')
 
-/** Series de las mini gráficas (12 meses, el actual al final). */
-const serieFacturado = computed(() => resumen.value?.series.map(m => m.facturado) ?? [])
-const serieCobrado = computed(() => resumen.value?.series.map(m => m.cobrado) ?? [])
+function tendenciaDe(variacion: Variacion, texto: string, subirEsBueno: boolean): TendenciaContador {
+    const bueno = variacion.direccion === 'igual' ? null : (variacion.direccion === 'sube') === subirEsBueno
+    return {
+        texto,
+        color: bueno === null ? 'neutral' : bueno ? 'success' : 'error',
+        icono: variacion.direccion === 'baja' ? 'i-lucide-trending-down' : variacion.direccion === 'sube' ? 'i-lucide-trending-up' : 'i-lucide-minus',
+    }
+}
 
-/*
- * Últimos pagos (lista de la portada), solo con `pagos.ver`. Con error se dice y se ofrece
- * reintentar; nunca una lista vacía que parezca "sin pagos".
- */
-const verPagos = computed(() => puede('pagos.ver'))
-const pagos = shallowRef<Pago[] | null>(null)
-const problemaPagos = ref<Problem | null>(null)
-const filtroPagos = ref<'todos' | 'registrado' | 'anulado'>('todos')
-const nombres = useNombresClientes()
-const pestanasPagos = [
-    { label: 'Todos', value: 'todos' },
-    { label: 'Registrados', value: 'registrado' },
-    { label: 'Anulados', value: 'anulado' },
-]
-const pagosVisibles = computed(() => (pagos.value ?? []).filter(pago => filtroPagos.value === 'todos' || pago.estado === filtroPagos.value).slice(0, 6))
+const cobro = computed(() => {
+    const r = resumen.value
+    if (!r) {
+        return null
+    }
+    const pct = porcentajeCobranza(r.mes.cobranza_pct)
+    const mes = nombreMesPeriodo(r.mes.periodo)
+    const facturado = new Decimal(r.mes.facturado)
+    const variacion = cobroAnterior.value ? variacionMonto(r.mes.cobrado, cobroAnterior.value.monto) : null
+    const ultimo = r.series.at(-1)
+    return {
+        valor: formatearQuetzales(r.mes.cobrado),
+        unidad: mes,
+        barra: pct.barra,
+        pct: pct.texto,
+        tendencias: variacion && cobroAnterior.value ? [tendenciaDe(variacion, `${variacion.texto} vs. ${cobroAnterior.value.etiqueta}`, true)] : [],
+        detalle: facturado.gt(0)
+            ? `Cobrado el ${pct.texto} de ${formatearQuetzales(r.mes.facturado)} facturado · faltan ${formatearQuetzales(pendienteMes(r.mes))}`
+            : `Sin facturación en ${mes}`,
+        detalleMovil: facturado.gt(0)
+            ? `El ${pct.texto} de lo facturado · hoy ${formatearQuetzales(r.hoy.cobrado)}`
+            : `Hoy ${formatearQuetzales(r.hoy.cobrado)}`,
+        filas: [
+            { etiqueta: 'Hoy', valor: `${formatearQuetzales(r.hoy.cobrado)} · ${cantidad(r.hoy.pagos, 'pago', 'pagos')}`, prueba: 'cobro-hoy' },
+            { etiqueta: 'Facturas del mes', valor: ultimo?.periodo === r.mes.periodo ? `${ultimo.facturas.toLocaleString('es-GT')} emitidas` : '—', prueba: 'cobro-facturas' },
+        ],
+    }
+})
 
-async function cargarPagos() {
-    if (!verPagos.value) {
+const cartera = computed(() => {
+    const r = resumen.value
+    if (!r) {
+        return null
+    }
+    const c = r.cartera_vencida
+    return {
+        valor: formatearQuetzales(c.monto),
+        detalle: `${cantidad(c.facturas, 'factura', 'facturas')} de ${cantidad(c.clientes, 'cliente', 'clientes')} · por cobrar en total ${formatearQuetzales(c.pendiente_total)}`,
+        detalleMovil: `${cantidad(c.facturas, 'factura', 'facturas')} · ${cantidad(r.promesas_activas.cantidad, 'promesa activa', 'promesas activas')}`,
+        acento: new Decimal(c.monto).gt(0) ? 'aviso' as const : null,
+        filas: [
+            { etiqueta: 'Promesas activas', valor: `${r.promesas_activas.cantidad.toLocaleString('es-GT')} · ${formatearQuetzales(r.promesas_activas.monto)}`, prueba: 'cartera-promesas' },
+            { etiqueta: 'Más de 60 días', valor: cartera60.value ? formatearQuetzales(cartera60.value) : '—', prueba: 'cartera-60' },
+        ],
+    }
+})
+
+const servicios = computed(() => {
+    const r = resumen.value
+    if (!r) {
+        return null
+    }
+    const neto = mesAB.value?.neto
+    const variacion: Variacion | null = neto === undefined ? null : { texto: '', direccion: neto > 0 ? 'sube' : neto < 0 ? 'baja' : 'igual' }
+    return {
+        valor: r.servicios.activos.toLocaleString('es-GT'),
+        tendencias: variacion && neto !== undefined ? [tendenciaDe(variacion, `${neto > 0 ? '+' : neto < 0 ? '−' : ''}${Math.abs(neto).toLocaleString('es-GT')} en el mes`, true)] : [],
+        serie: altasBajas.value ? netoAcumulado(altasBajas.value) : null,
+        chips: [
+            { estado: 'limitado', texto: 'limitados', cantidad: r.servicios.limitados, punto: 'bg-(--ax-warning-punto)' },
+            { estado: 'suspendido', texto: 'cortados', cantidad: r.servicios.suspendidos, punto: 'bg-(--ax-error-punto)' },
+            { estado: 'retirado', texto: 'retirados', cantidad: r.servicios.retirados, punto: 'bg-(--ui-text-dimmed)' },
+        ],
+        filas: [
+            { etiqueta: 'Clientes al día', valor: r.clientes.activos.toLocaleString('es-GT'), prueba: 'servicios-clientes' },
+            { etiqueta: 'Altas y bajas del mes', valor: mesAB.value ? `${mesAB.value.altas.toLocaleString('es-GT')} · ${mesAB.value.bajas.toLocaleString('es-GT')}` : '—', prueba: 'servicios-altas' },
+        ],
+    }
+})
+
+/* ---------------------------------------------------------------- Routers (`routers.ver`) */
+const routers = shallowRef<RouterNas[] | null>(null)
+const routersMas = ref(false)
+const problemaRouters = ref<Problem | null>(null)
+const cargandoRouters = ref(false)
+
+async function cargarRouters() {
+    if (!verRed.value) {
         return
     }
-    const resultado = await usePagos().listar({ limit: 12 })
-    pagos.value = resultado.ok ? resultado.data.data : null
-    problemaPagos.value = resultado.ok ? null : resultado.problema
-    if (resultado.ok && puede('clientes.ver')) {
-        void nombres.cargar(resultado.data.data.map(pago => pago.cliente_id))
+    cargandoRouters.value = true
+    problemaRouters.value = null
+    const resultado = await useRouters().listar()
+    cargandoRouters.value = false
+    routers.value = resultado.ok ? resultado.data.data : null
+    routersMas.value = resultado.ok && Boolean(resultado.data.nextCursor)
+    problemaRouters.value = resultado.ok ? null : resultado.problema
+}
+
+const contacto = computed(() => (routers.value ? contactoRouters(routers.value) : null))
+
+const red = computed(() => {
+    const c = contacto.value
+    if (!c) {
+        return null
+    }
+    const mas = routersMas.value ? '+' : ''
+    const tendencias: TendenciaContador[] = []
+    if (c.caidos.length) {
+        tendencias.push({ texto: `${c.caidos.length} sin respuesta`, color: 'error', icono: 'i-lucide-circle-x' })
+    }
+    else if (c.sinMedir) {
+        tendencias.push({ texto: `${c.sinMedir} sin medir`, color: 'neutral', icono: 'i-lucide-circle-help' })
+    }
+    else if (c.total) {
+        tendencias.push({ texto: 'Todos en línea', color: 'success', icono: 'i-lucide-circle-check' })
+    }
+    let detalle = 'Todavía no hay routers.'
+    if (c.caidos.length) {
+        detalle = `El detalle está abajo, en Salud de los routers.`
+    }
+    else if (c.sinMedir) {
+        detalle = `${cantidad(c.sinMedir, 'router sin RADIUS ni sondeo', 'routers sin RADIUS ni sondeo')} todavía.`
+    }
+    else if (c.total) {
+        detalle = 'Todos los routers responden.'
+    }
+    return {
+        valor: `${c.enLinea} de ${c.total}${mas}`,
+        tendencias,
+        detalle,
+        acento: c.caidos.length ? 'error' as const : null,
+        // ◆ Conectados ahora (A2) y servicios en línea: «—» hasta que la API dé el conteo.
+        filas: [
+            { etiqueta: 'Conectados ahora', valor: '—', titulo: 'Pendiente: la API todavía no da el conteo de sesiones activas', prueba: 'red-conectados' },
+            { etiqueta: 'Servicios en línea', valor: '—', titulo: 'Pendiente: la API todavía no da el conteo de sesiones activas', prueba: 'red-servicios' },
+        ],
+    }
+})
+
+function verSaludRouters() {
+    document.getElementById('salud-routers')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+/* ---------------------------------------------------------------- Para hoy */
+const promesasHoy = shallowRef<{ porAprobar: number, porAprobarMas: boolean, vencen: number, vencenMas: boolean, montoVencen: Decimal } | null>(null)
+const problemaPromesas = ref<Problem | null>(null)
+const cargandoPromesas = ref(false)
+const salud = shallowRef<SaludSistema | null>(null)
+
+async function cargarPromesas() {
+    if (!puede('promesas.ver')) {
+        return
+    }
+    cargandoPromesas.value = true
+    problemaPromesas.value = null
+    const [pendientes, activas] = await Promise.all([
+        usePromesas().listar({ estado: 'pendiente_aprobacion', limit: 200 }),
+        usePromesas().listar({ estado: 'activa', limit: 200 }),
+    ])
+    cargandoPromesas.value = false
+    if (!pendientes.ok || !activas.ok) {
+        promesasHoy.value = null
+        problemaPromesas.value = !pendientes.ok ? pendientes.problema : !activas.ok ? activas.problema : null
+        return
+    }
+    const hoy = hoyGuatemala()
+    const vencen = activas.data.data.filter(p => fechaGuatemala(p.vence_en) === hoy)
+    promesasHoy.value = {
+        porAprobar: pendientes.data.data.length,
+        porAprobarMas: Boolean(pendientes.data.nextCursor),
+        vencen: vencen.length,
+        vencenMas: Boolean(activas.data.nextCursor),
+        montoVencen: vencen.reduce((suma, p) => suma.plus(p.monto), new Decimal(0)),
     }
 }
 
-function nombreCliente(id: number): string {
-    return puede('clientes.ver') ? nombres.nombre(id) : `Cliente #${id}`
+const comprobantes = computed(() => (puede('comprobantes.ver') ? useComprobantes().contador.value : null))
+
+const pendientes = computed<PendienteHoy[]>(() => {
+    const lista: PendienteHoy[] = []
+    const caidos = contacto.value?.caidos ?? []
+    const primero = caidos[0]
+    if (primero) {
+        const desde = primero.ultimo_contacto
+            ? ` · desde ${fechaGuatemala(primero.ultimo_contacto) === hoyGuatemala() ? formatearHora(primero.ultimo_contacto) : formatearFechaCorta(primero.ultimo_contacto)}`
+            : ''
+        lista.push({
+            clave: 'routers',
+            tono: 'error',
+            icono: 'i-lucide-router',
+            titulo: cantidad(caidos.length, 'router sin respuesta', 'routers sin respuesta'),
+            detalle: caidos.length === 1 ? `${primero.nombre}${desde}` : caidos.map(r => r.nombre).join(', '),
+            accion: 'Abrir',
+            to: caidos.length === 1 ? `/routers/${primero.id}` : '/routers',
+            permiso: 'sesiones.desconectar',
+        })
+    }
+    const colas = verSalud.value ? fallosColas(salud.value) : null
+    if (colas) {
+        lista.push({
+            clave: 'colas',
+            tono: 'error',
+            icono: 'i-lucide-activity',
+            titulo: colas.fallidos ? `${cantidad(colas.fallidos, 'trabajo falló', 'trabajos fallaron')} en la cola` : 'Una cola necesita revisión',
+            detalle: `${colas.colas.join(', ')} · última hora`,
+            accion: 'Ver detalle',
+            to: '/sistema/salud',
+            permiso: 'sistema.ver_salud',
+        })
+    }
+    if (problemaPromesas.value) {
+        lista.push({
+            clave: 'promesas',
+            tono: 'aviso',
+            icono: 'i-lucide-triangle-alert',
+            titulo: 'No se pudieron leer las promesas',
+            detalle: problemaPromesas.value.detail ?? problemaPromesas.value.title,
+            accion: 'Reintentar',
+            to: '/promesas',
+            permiso: 'promesas.ver',
+            error: true,
+        })
+    }
+    const p = promesasHoy.value
+    if (p?.vencen) {
+        lista.push({
+            clave: 'promesas-vencen',
+            tono: 'aviso',
+            icono: 'i-lucide-clock',
+            titulo: `${p.vencen.toLocaleString('es-GT')}${p.vencenMas ? '+' : ''} ${p.vencen === 1 ? 'promesa vence hoy' : 'promesas vencen hoy'}`,
+            detalle: `${formatearQuetzales(p.montoVencen)} · si no pagan, se cortan en el próximo corte`,
+            accion: 'Ver',
+            to: '/promesas?pestana=por_vencer',
+            permiso: 'promesas.crear',
+        })
+    }
+    if (p?.porAprobar) {
+        lista.push({
+            clave: 'promesas-aprobar',
+            tono: 'aviso',
+            icono: 'i-lucide-hand',
+            titulo: `${p.porAprobar.toLocaleString('es-GT')}${p.porAprobarMas ? '+' : ''} ${p.porAprobar === 1 ? 'promesa por aprobar' : 'promesas por aprobar'}`,
+            detalle: 'Fuera de la política de la plantilla',
+            accion: 'Revisar',
+            to: '/promesas?pestana=por_aprobar',
+            permiso: 'promesas.aprobar',
+        })
+    }
+    if (comprobantes.value) {
+        lista.push({
+            clave: 'comprobantes',
+            tono: 'info',
+            icono: 'i-lucide-file-check-2',
+            titulo: cantidad(comprobantes.value, 'comprobante por revisar', 'comprobantes por revisar'),
+            detalle: 'Esperan que alguien los apruebe o rechace',
+            accion: 'Revisar',
+            to: '/comprobantes',
+            permiso: 'comprobantes.aprobar',
+        })
+    }
+    return lista
+})
+
+/** «Para hoy» espera a sus lecturas principales para no saltar de 0 a N renglones. */
+const cargandoHoy = computed(() => (puede('promesas.ver') && !promesasHoy.value && !problemaPromesas.value)
+    || (verRed.value && !routers.value && !problemaRouters.value))
+
+function reintentarPendiente(clave: string) {
+    if (clave === 'promesas') {
+        void cargarPromesas()
+    }
 }
 
-/** Acciones de la bienvenida (máximo dos): cobrar y, si hay, revisar los comprobantes. */
-const comprobantesPendientes = computed(() => (puede('comprobantes.ver') ? (useComprobantes().contador.value ?? 0) : 0))
-const rapidos = computed(() => [
-    { etiqueta: 'Cobrar', icono: ICONOS.cobrar, to: enlace('/cobro') },
-    comprobantesPendientes.value
-        ? { etiqueta: 'Revisar comprobantes', icono: 'i-lucide-file-check-2', to: enlace('/comprobantes') }
-        : { etiqueta: 'Nuevo cliente', icono: 'i-lucide-user-plus', to: enlace('/clientes/nuevo') },
-].filter((acceso): acceso is { etiqueta: string, icono: string, to: string } => acceso.to !== undefined))
+/* ---------------------------------------------------------------- Disposición */
+const ultimosPagos = ref<{ cargar: () => Promise<void> } | null>(null)
+
+/** Contadores visibles (cada uno con su permiso); con error del resumen o empresa nueva, ninguno. */
+const contadores = computed(() => {
+    if (verResumen.value && (problema.value || vacio.value)) {
+        return { resumen: false, red: false, total: 0 }
+    }
+    const conResumen = verResumen.value
+    const conRed = verRed.value
+    return { resumen: conResumen, red: conRed, total: (conResumen ? 3 : 0) + (conRed ? 1 : 0) }
+})
+const COLUMNAS_CONTADORES: Record<number, string> = {
+    1: 'sm:grid-cols-2 xl:grid-cols-4',
+    2: 'sm:grid-cols-2 xl:grid-cols-4',
+    3: 'sm:grid-cols-2 xl:grid-cols-3',
+    4: 'sm:grid-cols-2 xl:grid-cols-4',
+}
+const estadoResumen = computed(() => (resumen.value ? 'datos' : 'cargando'))
+const estadoRed = computed(() => (problemaRouters.value ? 'error' : routers.value ? 'datos' : 'cargando'))
+
+const conSalud = computed(() => verSalud.value || verRed.value)
 
 async function cargar() {
-    void cargarPagos()
-    void cargarDia()
-    if (!verTablero.value) {
-        return
-    }
-    cargando.value = true
-    const resultado = await useReportes().resumenDashboard()
-    cargando.value = false
-    // Con error no queda nada del resumen anterior: nunca cifras viejas o en cero junto al aviso.
-    resumen.value = resultado.ok ? resultado.data : null
-    problema.value = resultado.ok ? null : resultado.problema
+    await Promise.all([
+        cargarResumen(),
+        cargarRouters(),
+        cargarPromesas(),
+        puede('comprobantes.ver') ? useComprobantes().actualizarContador() : Promise.resolve(),
+        verPagos.value ? ultimosPagos.value?.cargar() : Promise.resolve(),
+    ])
 }
 
-onMounted(cargar)
+const cargandoTodo = computed(() => cargandoResumen.value || cargandoRouters.value || cargandoPromesas.value)
+
+onMounted(() => {
+    void cargarResumen()
+    void cargarRouters()
+    void cargarPromesas()
+})
 </script>
 
 <template>
@@ -161,224 +428,242 @@ onMounted(cargar)
         icono="i-lucide-house"
         titulo-oculto
     >
-        <div class="flex flex-col gap-6">
-            <!-- Bienvenida: el único bloque con el degradado de marca de fondo. El texto queda en la
-                 zona índigo (blanco sobre #4f46e5, 6,3:1); el cian entra a la derecha, bajo el dibujo. -->
+        <div
+            class="flex flex-col gap-2.5 lg:gap-3"
+            :data-orden="panelFinanciero ? 'contadores' : 'para-hoy'"
+        >
+            <UBreadcrumb
+                :items="[{ label: 'Inicio', icon: 'i-lucide-house' }]"
+                class="-mt-1 max-lg:hidden"
+                :ui="{ link: 'text-meta', linkLeadingIcon: 'size-3.5' }"
+            />
+
+            <InicioFranja
+                :saludo="saludo"
+                :fecha="fecha"
+                :fecha-corta="fechaCorta"
+                :empresa="empresa"
+                :actualizado="actualizado"
+                :con-actualizar="verResumen || verRed"
+                :cargando="cargandoTodo"
+                @actualizar="cargar"
+            />
+
+            <!-- Error del resumen: en lugar de los contadores y las gráficas, sin ningún total. -->
+            <ProblemaAlerta
+                v-if="verResumen && problema"
+                :problema="{ ...problema, title: 'No se pudieron leer los indicadores', detail: `${problema.detail ?? problema.title} (${problema.status}). No mostramos cobro, cartera ni servicios hasta poder leerlos.` }"
+                :reintentar="cargarResumen"
+                :reintentando="cargandoResumen"
+                :class="panelFinanciero ? 'lg:order-1' : 'lg:order-2'"
+                class="order-2"
+                data-prueba="tablero-error"
+            />
+
+            <!-- Empresa nueva: qué va a aparecer aquí. -->
             <section
-                class="bienvenida relative overflow-hidden rounded-(--ax-radio) p-5 text-white sm:p-7"
-                aria-labelledby="titulo-bienvenida"
-                data-prueba="bienvenida"
+                v-else-if="verResumen && vacio"
+                class="order-2 flex flex-col items-center gap-2 surface-card p-6 text-center"
+                :class="panelFinanciero ? 'lg:order-1' : 'lg:order-2'"
+                data-prueba="tablero-vacio"
             >
-                <svg
-                    class="pointer-events-none absolute -right-6 -bottom-10 hidden h-56 opacity-30 sm:block"
-                    viewBox="0 0 64 64"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.2"
-                    stroke-linecap="round"
-                    aria-hidden="true"
-                >
-                    <path d="M5 42 C14.5 27 49.5 27 59 42 C49.5 57 14.5 57 5 42 Z" />
-                    <circle
-                        cx="32"
-                        cy="42"
-                        r="6.4"
+                <span class="pastilla-icono pastilla-tono tono-marca size-11! rounded-[0.875rem]!">
+                    <UIcon
+                        name="i-lucide-trending-up"
+                        class="size-5"
                     />
-                    <path d="M22.75 25.98 A18.5 18.5 0 0 1 41.25 25.98" />
-                    <path d="M19.12 20.57 A25 25 0 0 1 44.88 20.57" />
-                    <path d="M15.31 15.29 A31.5 31.5 0 0 1 48.69 15.29" />
-                </svg>
-                <div class="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:pe-44">
-                    <div class="flex max-w-2xl flex-col gap-1.5">
-                        <h2
-                            id="titulo-bienvenida"
-                            class="text-xl font-bold tracking-[-0.02em] sm:text-2xl"
-                        >
-                            {{ saludo }}
-                        </h2>
-                        <p class="flex flex-wrap items-center gap-x-1 text-sm text-white/90">
-                            {{ hoy }}<template v-if="verTablero && actualizado">
-                                · Datos al {{ formatearFechaHora(actualizado) }}
-                            </template>
-                            <UButton
-                                v-if="verTablero"
-                                icon="i-lucide-refresh-cw"
-                                size="xs"
-                                variant="ghost"
-                                class="text-white hover:bg-white/15 active:bg-white/15"
-                                title="Actualizar el tablero"
-                                aria-label="Actualizar el tablero"
-                                :loading="cargando"
-                                @click="cargar"
-                            />
-                        </p>
-                        <p
-                            v-if="comprobantesPendientes"
-                            class="text-sm text-white"
-                        >
-                            Hay {{ comprobantesPendientes }} {{ comprobantesPendientes === 1 ? 'comprobante' : 'comprobantes' }} por revisar.
-                        </p>
-                    </div>
-                    <div
-                        v-if="rapidos.length"
-                        class="flex shrink-0 flex-wrap gap-2"
-                    >
-                        <UButton
-                            v-for="(acceso, indice) in rapidos"
-                            :key="acceso.to"
-                            :to="acceso.to"
-                            :label="acceso.etiqueta"
-                            :icon="acceso.icono"
-                            size="sm"
-                            :class="indice === 0
-                                ? 'bg-white text-(--ui-color-primary-700) hover:bg-white/90 active:bg-white/90'
-                                : 'bg-white/10 text-white ring ring-white/60 hover:bg-white/20 active:bg-white/20'"
-                        />
-                    </div>
+                </span>
+                <h2 class="text-[0.9375rem] font-bold text-highlighted">
+                    Aquí verás cobro, cartera, servicios y red
+                </h2>
+                <p class="max-w-xl text-sm text-muted">
+                    Todavía no hay facturas ni servicios{{ empresa ? ` en ${empresa}` : '' }}. Los indicadores aparecen solos cuando se crea el primer servicio y se emiten las primeras facturas.
+                </p>
+                <div class="mt-1.5 flex flex-wrap justify-center gap-2">
+                    <UButton
+                        v-if="puede('clientes.crear')"
+                        to="/clientes/nuevo"
+                        label="Nuevo cliente"
+                        icon="i-lucide-user-plus"
+                    />
+                    <UButton
+                        v-if="enlace(RUTA_RESPALDOS)"
+                        :to="enlace(RUTA_RESPALDOS)"
+                        label="Importar datos"
+                        icon="i-lucide-upload"
+                        color="neutral"
+                        variant="outline"
+                    />
                 </div>
             </section>
 
-            <!-- Día a día (todos menos dueño y admin). -->
+            <!-- Contadores: Cobro, Cartera, Clientes y servicios y Red, del mismo alto. -->
             <div
-                v-if="!panelFinanciero"
-                class="grid grid-cols-2 gap-3 xl:grid-cols-4"
-                data-prueba="inicio-dia-a-dia"
+                v-if="contadores.total"
+                class="order-2 grid items-stretch gap-2.5 lg:gap-3"
+                :class="[COLUMNAS_CONTADORES[contadores.total], panelFinanciero ? 'lg:order-1' : 'lg:order-2']"
+                data-prueba="fila-contadores"
             >
-                <ULink
-                    v-if="puede('comprobantes.ver')"
-                    to="/comprobantes"
-                    class="block"
-                >
-                    <TarjetaDato
-                        etiqueta="Comprobantes por revisar"
-                        icono="i-lucide-file-check-2"
-                        tono="tono-aviso"
-                        :valor="useComprobantes().contador.value === null ? null : String(useComprobantes().contador.value)"
-                        detalle="Foto, datos y decisión en una pantalla"
-                    />
-                </ULink>
-                <ULink
-                    v-if="puede('promesas.ver')"
-                    to="/promesas?pestana=por_aprobar"
-                    class="block"
-                >
-                    <TarjetaDato
-                        etiqueta="Promesas por aprobar"
-                        icono="i-lucide-hand"
-                        :valor="diaPromesas?.porAprobar ?? null"
-                        detalle="Fuera de política"
-                        :problema="problemaDia"
-                        @reintentar="cargarDia"
-                    />
-                </ULink>
-                <ULink
-                    v-if="puede('promesas.ver')"
-                    to="/promesas?pestana=por_vencer"
-                    class="block"
-                >
-                    <TarjetaDato
-                        etiqueta="Promesas que vencen hoy"
+                <template v-if="contadores.resumen">
+                    <InicioContador
+                        etiqueta="Cobro"
+                        icono="i-lucide-banknote"
+                        tono="tono-exito"
+                        tono-linea="tono-2"
+                        :estado="estadoResumen"
+                        :to="enlace('/reportes/facturado-vs-cobrado')"
+                        :valor="cobro?.valor"
+                        :unidad="cobro?.unidad"
+                        :tendencias="cobro?.tendencias"
+                        :serie="resumen?.series.map(m => m.cobrado)"
+                        :detalle="cobro?.detalle"
+                        :detalle-movil="cobro?.detalleMovil"
+                        :filas="cobro?.filas"
+                        data-prueba="contador-cobro"
+                    >
+                        <template #extra>
+                            <UProgress
+                                v-if="cobro"
+                                :model-value="cobro.barra"
+                                size="sm"
+                                color="primary"
+                                :aria-label="`Cobrado el ${cobro.pct} de lo facturado`"
+                            />
+                        </template>
+                    </InicioContador>
+                    <InicioContador
+                        etiqueta="Cartera"
                         icono="i-lucide-clock"
-                        tono="tono-error"
-                        :valor="diaPromesas?.vencenHoy ?? null"
-                        detalle="Se cortan a la hora de corte si no pagan"
-                        :problema="problemaDia"
-                        @reintentar="cargarDia"
+                        tono="tono-aviso"
+                        :estado="estadoResumen"
+                        :to="enlace('/cartera')"
+                        :valor="cartera?.valor"
+                        unidad="vencido"
+                        :detalle="cartera?.detalle"
+                        :detalle-movil="cartera?.detalleMovil"
+                        :filas="cartera?.filas"
+                        :acento="cartera?.acento"
+                        data-prueba="contador-cartera"
                     />
-                </ULink>
+                    <InicioContador
+                        etiqueta="Clientes y servicios"
+                        icono="i-lucide-wifi"
+                        tono="tono-2"
+                        tono-linea="tono-2"
+                        :estado="estadoResumen"
+                        :to="enlace('/servicios')"
+                        :valor="servicios?.valor"
+                        unidad="activos"
+                        :valor-to="enlace('/servicios?estado=activo')"
+                        :tendencias="servicios?.tendencias"
+                        :serie="servicios?.serie"
+                        :filas="servicios?.filas"
+                        data-prueba="contador-servicios"
+                    >
+                        <template #extra>
+                            <template v-if="servicios && resumen">
+                                <div
+                                    v-if="partes"
+                                    class="flex h-2 overflow-hidden rounded-full bg-(--viz-track)"
+                                    role="img"
+                                    :aria-label="`${resumen.servicios.activos} activos, ${resumen.servicios.limitados} limitados y ${resumen.servicios.suspendidos} cortados`"
+                                    data-prueba="servicios-partes"
+                                >
+                                    <span
+                                        class="bg-(--ax-success-punto)"
+                                        :style="{ width: `${partes.activo}%` }"
+                                    />
+                                    <span
+                                        class="border-s-2 border-(--hf-card) bg-(--ax-warning-punto)"
+                                        :style="{ width: `${partes.limitado}%` }"
+                                    />
+                                    <span
+                                        class="border-s-2 border-(--hf-card) bg-(--ax-error-punto)"
+                                        :style="{ width: `${partes.suspendido}%` }"
+                                    />
+                                </div>
+                                <ul class="flex flex-wrap gap-1.5">
+                                    <li
+                                        v-for="chip in servicios.chips"
+                                        :key="chip.estado"
+                                    >
+                                        <ULink
+                                            :to="enlace(`/servicios?estado=${chip.estado}`)"
+                                            class="inline-flex items-center gap-1.5 rounded-full bg-elevated px-2 py-0.5 text-xs text-default hover:bg-accented"
+                                            :data-prueba="`servicios-${chip.estado}`"
+                                        >
+                                            <span
+                                                class="size-2 rounded-full"
+                                                :class="chip.punto"
+                                            />
+                                            <span class="font-bold tabular-nums text-highlighted">{{ chip.cantidad.toLocaleString('es-GT') }}</span>
+                                            {{ chip.texto }}
+                                        </ULink>
+                                    </li>
+                                </ul>
+                            </template>
+                        </template>
+                    </InicioContador>
+                </template>
+                <InicioContador
+                    v-if="contadores.red"
+                    etiqueta="Red"
+                    icono="i-lucide-router"
+                    tono="tono-error"
+                    :estado="estadoRed"
+                    :al-ver="verSaludRouters"
+                    :valor="red?.valor"
+                    unidad="routers en línea"
+                    :tendencias="red?.tendencias"
+                    :detalle="red?.detalle"
+                    :filas="red?.filas"
+                    :acento="red?.acento"
+                    error-titulo="No se pudo leer el estado de los routers"
+                    :reintentando="cargandoRouters"
+                    data-prueba="contador-red"
+                    @reintentar="cargarRouters"
+                />
             </div>
 
-            <template v-if="verTablero">
-                <ProblemaAlerta
-                    v-if="problema"
-                    :problema="problema"
-                    :reintentar="cargar"
-                    :reintentando="cargando"
-                    data-prueba="tablero-error"
+            <!-- «Para hoy» y «Últimos pagos», del mismo alto. En el teléfono, «Para hoy» primero y los
+                 pagos después de las gráficas (la fila se deshace con `contents`). -->
+            <div
+                class="contents lg:grid lg:items-stretch lg:gap-3"
+                :class="[verPagos ? 'lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]' : '', panelFinanciero ? 'lg:order-2' : 'lg:order-1']"
+                data-prueba="fila-hoy"
+            >
+                <InicioParaHoy
+                    :pendientes="pendientes"
+                    :cargando="cargandoHoy"
+                    class="order-1 lg:order-none"
+                    @reintentar="reintentarPendiente"
                 />
+                <InicioUltimosPagos
+                    v-if="verPagos"
+                    ref="ultimosPagos"
+                    class="order-4 lg:order-none"
+                />
+            </div>
 
+            <!-- Gráficas de 12 meses (aprobadas el 11 dic): dos en una fila; en el teléfono, una con Montos/Conteos. -->
+            <template v-if="verResumen && !problema && !vacio">
                 <div
-                    v-else-if="!resumen"
-                    class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+                    class="order-3 hidden items-stretch gap-3 lg:grid lg:grid-cols-2"
+                    data-prueba="graficas-inicio"
                 >
                     <USkeleton
-                        v-for="i in 4"
-                        :key="i"
-                        class="h-40 w-full rounded-(--ax-radio)"
+                        v-if="!resumen"
+                        class="h-52 w-full rounded-(--ax-radio)"
                     />
-                    <USkeleton class="h-72 w-full rounded-(--ax-radio) sm:col-span-2 xl:col-span-4" />
-                </div>
-
-                <template v-else>
-                    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                        <TarjetaKpi
-                            etiqueta="Facturado del mes"
-                            :valor="formatearQuetzales(resumen.mes.facturado)"
-                            icono="i-lucide-receipt-text"
-                            :tono="1"
-                            :serie="serieFacturado"
-                            :to="enlace('/facturas')"
-                            etiqueta-enlace="Ver facturas"
-                            destacada
-                            data-prueba="kpi-mes"
-                        >
-                            <span class="flex flex-col gap-1.5">
-                                <span>
-                                    Cobrado {{ formatearQuetzales(resumen.mes.cobrado) }} · {{ cobranza?.texto }}
-                                    · pendiente {{ formatearQuetzales(pendienteMes(resumen.mes)) }}
-                                </span>
-                                <UProgress
-                                    :model-value="cobranza?.barra ?? 0"
-                                    size="sm"
-                                    color="primary"
-                                    :aria-label="`Cobranza del mes: ${cobranza?.texto}`"
-                                />
-                                <span>{{ etiquetaPeriodo(resumen.mes.periodo) }}</span>
-                            </span>
-                        </TarjetaKpi>
-                        <TarjetaKpi
-                            etiqueta="Cobros de hoy"
-                            :valor="formatearQuetzales(resumen.hoy.cobrado)"
-                            icono="i-lucide-banknote"
-                            :tono="3"
-                            :serie="serieCobrado"
-                            comparacion="cobrado vs. mes anterior"
-                            :to="enlace(`/pagos?desde=${resumen.hoy.fecha}&hasta=${resumen.hoy.fecha}`)"
-                            etiqueta-enlace="Ver pagos de hoy"
-                            :detalle="`${plural(resumen.hoy.pagos, 'pago', 'pagos')} · ${formatearFecha(resumen.hoy.fecha)}`"
-                            data-prueba="kpi-hoy"
-                        />
-                        <TarjetaKpi
-                            etiqueta="Cartera vencida"
-                            :valor="formatearQuetzales(resumen.cartera_vencida.monto)"
-                            icono="i-lucide-alarm-clock"
-                            :tono="2"
-                            :to="enlace('/facturas?estado=vencida')"
-                            etiqueta-enlace="Ver facturas vencidas"
-                            :detalle="`${plural(resumen.cartera_vencida.facturas, 'factura', 'facturas')} · ${plural(resumen.cartera_vencida.clientes, 'cliente', 'clientes')} · por cobrar en total ${formatearQuetzales(resumen.cartera_vencida.pendiente_total)}`"
-                            data-prueba="kpi-cartera"
-                        />
-                        <TarjetaKpi
-                            etiqueta="Promesas activas"
-                            :valor="resumen.promesas_activas.cantidad.toLocaleString('es-GT')"
-                            icono="i-lucide-calendar-clock"
-                            :tono="4"
-                            :to="enlace('/promesas?estado=activa')"
-                            etiqueta-enlace="Ver promesas"
-                            :detalle="`${formatearQuetzales(resumen.promesas_activas.monto)} prometidos`"
-                            data-prueba="kpi-promesas"
-                        />
-                    </div>
-
-                    <!-- Inicio compacto (tablero GraficasInicio, aprobado por el PM el 11 dic 2026): las dos
-                         gráficas en una fila de 150 px; en el teléfono, una sola con Montos/Conteos. -->
-                    <div
-                        class="hidden gap-2.5 lg:grid lg:grid-cols-2"
-                        data-prueba="graficas-inicio"
-                    >
+                    <USkeleton
+                        v-if="!resumen"
+                        class="h-52 w-full rounded-(--ax-radio)"
+                    />
+                    <template v-if="resumen">
                         <GraficaTarjeta
                             compacta
                             nivel="h3"
+                            class="h-full"
                             :titulo="fraseMontos(resumen)"
                             :leyenda="series?.montos"
                             :tabla="series ? { encabezado: 'Mes', categorias: series.categoriasLargas, series: series.montos } : undefined"
@@ -400,6 +685,7 @@ onMounted(cargar)
                         <GraficaTarjeta
                             compacta
                             nivel="h3"
+                            class="h-full"
                             :titulo="fraseConteos(resumen)"
                             :leyenda="series?.conteos"
                             :tabla="series ? { encabezado: 'Mes', categorias: series.categoriasLargas, series: series.conteos, formato: 'entero' } : undefined"
@@ -417,190 +703,78 @@ onMounted(cargar)
                                 :alto="150"
                             />
                         </GraficaTarjeta>
-                    </div>
-                    <GraficaTarjeta
-                        compacta
-                        nivel="h3"
-                        class="lg:hidden"
-                        :titulo="graficaMovil === 'montos' ? fraseMontos(resumen, true) : fraseConteos(resumen, true)"
-                        :leyenda="graficaMovil === 'montos' ? series?.montos : series?.conteos"
-                        :vacio="conSerie ? null : 'Sin facturación ni cobros en los últimos 12 meses'"
+                    </template>
+                </div>
+                <GraficaTarjeta
+                    v-if="resumen"
+                    compacta
+                    nivel="h3"
+                    class="order-3 lg:hidden"
+                    :titulo="graficaMovil === 'montos' ? fraseMontos(resumen, true) : fraseConteos(resumen, true)"
+                    :leyenda="graficaMovil === 'montos' ? series?.montos : series?.conteos"
+                    :vacio="conSerie ? null : 'Sin facturación ni cobros en los últimos 12 meses'"
+                    :alto="110"
+                    data-prueba="grafica-inicio-movil"
+                >
+                    <template #acciones>
+                        <div
+                            class="inline-flex shrink-0 gap-0.5 rounded-lg bg-elevated p-0.5"
+                            role="group"
+                            aria-label="Qué gráfica ver"
+                        >
+                            <UButton
+                                v-for="opcion in OPCIONES_MOVIL"
+                                :key="opcion.valor"
+                                :label="opcion.etiqueta"
+                                size="xs"
+                                :color="graficaMovil === opcion.valor ? 'primary' : 'neutral'"
+                                :variant="graficaMovil === opcion.valor ? 'outline' : 'ghost'"
+                                :class="graficaMovil === opcion.valor ? 'bg-default' : ''"
+                                :aria-pressed="graficaMovil === opcion.valor"
+                                :data-prueba="`grafica-movil-${opcion.valor}`"
+                                @click="graficaMovil = opcion.valor"
+                            />
+                        </div>
+                    </template>
+                    <GraficaColumnas
+                        v-if="series"
+                        :titulo="graficaMovil === 'montos' ? 'Facturado y cobrado por mes' : 'Facturas y pagos por mes'"
+                        :categorias="series.categorias"
+                        :categorias-largas="series.categoriasLargas"
+                        :series="graficaMovil === 'montos' ? series.montos : series.conteos"
+                        :extras="graficaMovil === 'montos' ? [series.pendiente] : undefined"
+                        :formato="graficaMovil === 'montos' ? 'quetzales' : 'entero'"
                         :alto="110"
-                        data-prueba="grafica-inicio-movil"
-                    >
-                        <template #acciones>
-                            <div
-                                class="inline-flex shrink-0 gap-0.5 rounded-lg bg-elevated p-0.5"
-                                role="group"
-                                aria-label="Qué gráfica ver"
-                            >
-                                <UButton
-                                    v-for="opcion in OPCIONES_MOVIL"
-                                    :key="opcion.valor"
-                                    :label="opcion.etiqueta"
-                                    size="xs"
-                                    :color="graficaMovil === opcion.valor ? 'primary' : 'neutral'"
-                                    :variant="graficaMovil === opcion.valor ? 'outline' : 'ghost'"
-                                    :class="graficaMovil === opcion.valor ? 'bg-default' : ''"
-                                    :aria-pressed="graficaMovil === opcion.valor"
-                                    :data-prueba="`grafica-movil-${opcion.valor}`"
-                                    @click="graficaMovil = opcion.valor"
-                                />
-                            </div>
-                        </template>
-                        <GraficaColumnas
-                            v-if="series"
-                            :titulo="graficaMovil === 'montos' ? 'Facturado y cobrado por mes' : 'Facturas y pagos por mes'"
-                            :categorias="series.categorias"
-                            :categorias-largas="series.categoriasLargas"
-                            :series="graficaMovil === 'montos' ? series.montos : series.conteos"
-                            :extras="graficaMovil === 'montos' ? [series.pendiente] : undefined"
-                            :formato="graficaMovil === 'montos' ? 'quetzales' : 'entero'"
-                            :alto="110"
-                        />
-                    </GraficaTarjeta>
-                </template>
+                    />
+                </GraficaTarjeta>
+                <USkeleton
+                    v-else
+                    class="order-3 h-44 w-full rounded-(--ax-radio) lg:hidden"
+                />
             </template>
 
-            <!-- Últimos pagos (2/3) y accesos rápidos (1/3). -->
+            <!-- Al fondo: Salud del sistema y Salud de los routers, del mismo alto; con un solo
+                 permiso, esa tarjeta ocupa la fila entera. -->
             <div
-                class="grid gap-6"
-                :class="verPagos ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : ''"
-            >
-                <section
-                    v-if="verPagos"
-                    class="flex min-w-0 flex-col gap-2 surface-card p-4 sm:p-5"
-                    aria-labelledby="titulo-ultimos-pagos"
-                    data-prueba="ultimos-pagos"
-                >
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h3
-                            id="titulo-ultimos-pagos"
-                            class="text-sm font-semibold text-highlighted"
-                        >
-                            Últimos pagos
-                        </h3>
-                        <UTabs
-                            v-model="filtroPagos"
-                            :items="pestanasPagos"
-                            :content="false"
-                            size="xs"
-                            aria-label="Filtrar los últimos pagos"
-                        />
-                    </div>
-                    <ProblemaAlerta
-                        v-if="problemaPagos"
-                        :problema="problemaPagos"
-                        :reintentar="cargarPagos"
-                    />
-                    <div
-                        v-else-if="pagos === null"
-                        class="flex flex-col gap-2"
-                    >
-                        <USkeleton
-                            v-for="i in 4"
-                            :key="i"
-                            class="h-12 w-full"
-                        />
-                    </div>
-                    <ul
-                        v-else-if="pagosVisibles.length"
-                        class="-mx-2 flex flex-col"
-                    >
-                        <ListaItem
-                            v-for="pago in pagosVisibles"
-                            :key="pago.id"
-                            :titulo="nombreCliente(pago.cliente_id)"
-                            :subtitulo="`${ETIQUETAS_METODO[pago.metodo]} · ${formatearFechaHora(pago.created_at)}`"
-                            :valor="`${pago.estado === 'anulado' ? '' : '+'}${formatearQuetzales(pago.monto)}`"
-                            :to="`/pagos/${pago.id}`"
-                        >
-                            <template #derecha>
-                                <EstadoPagoBadge
-                                    :estado="pago.estado"
-                                    size="sm"
-                                />
-                            </template>
-                        </ListaItem>
-                    </ul>
-                    <UEmpty
-                        v-else
-                        icon="i-lucide-banknote"
-                        title="Sin pagos para mostrar"
-                        :description="filtroPagos === 'todos' ? 'Los pagos que se registren aparecen aquí.' : 'Ninguno de los últimos pagos tiene ese estado.'"
-                        :actions="puede('pagos.registrar') && filtroPagos === 'todos' ? [{ label: 'Cobrar', icon: ICONOS.cobrar, to: '/cobro' }] : undefined"
-                        variant="naked"
-                    />
-                    <UButton
-                        to="/pagos"
-                        label="Ver todos los pagos"
-                        trailing-icon="i-lucide-arrow-right"
-                        color="neutral"
-                        variant="soft"
-                        size="sm"
-                        block
-                        class="mt-auto"
-                    />
-                </section>
-                <AccesosRapidosTarjeta />
-            </div>
-
-            <!-- Salud (2/3) y registro (1/3) del sistema: solo con sus permisos. -->
-            <div
-                v-if="puede('sistema.ver_salud') || puede('sistema.ver_registro')"
-                class="grid gap-6"
-                :class="puede('sistema.ver_salud') && puede('sistema.ver_registro') ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : ''"
+                v-if="conSalud"
+                class="order-5 grid items-stretch gap-2.5 lg:order-4 lg:gap-3"
+                :class="verSalud && verRed ? 'lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]' : ''"
+                data-prueba="fila-salud"
             >
                 <SaludSistemaTarjeta
-                    v-if="puede('sistema.ver_salud')"
+                    v-if="verSalud"
                     compacto
+                    @salud="salud = $event"
                 />
-                <RegistroSistemaTarjeta v-if="puede('sistema.ver_registro')" />
+                <InicioSaludRouters
+                    v-if="verRed"
+                    :routers="routers"
+                    :hay-mas="routersMas"
+                    :problema="problemaRouters"
+                    :reintentando="cargandoRouters"
+                    @reintentar="cargarRouters"
+                />
             </div>
-
-            <!-- Servicios por estado (las gráficas de 12 meses van arriba, junto a los indicadores). -->
-            <template v-if="verTablero && resumen">
-                <section
-                    class="flex flex-col gap-3 surface-card p-4 sm:p-5"
-                    aria-labelledby="titulo-servicios"
-                    data-prueba="tablero-servicios"
-                >
-                    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                        <h3
-                            id="titulo-servicios"
-                            class="text-sm font-semibold text-highlighted"
-                        >
-                            Servicios por estado
-                        </h3>
-                        <p class="text-xs text-muted">
-                            Clientes: {{ resumen.clientes.activos }} al día · {{ resumen.clientes.limitados }} limitados · {{ resumen.clientes.cortados }} cortados
-                        </p>
-                    </div>
-                    <ul class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                        <li
-                            v-for="item in estados"
-                            :key="item.estado"
-                        >
-                            <ULink
-                                :to="enlace(`/servicios?estado=${item.estado}`)"
-                                class="tarjeta-interactiva flex flex-col gap-1.5 rounded-lg bg-(--ax-panel) p-3"
-                                :data-prueba="`servicios-${item.estado}`"
-                            >
-                                <NumeroVivo
-                                    :valor="item.cantidad.toLocaleString('es-GT')"
-                                    class="text-2xl font-bold tracking-[-0.02em] text-highlighted"
-                                />
-                                <EstadoServicioBadge
-                                    :estado="item.estado"
-                                    :etiqueta="item.etiqueta"
-                                    size="sm"
-                                    class="self-start"
-                                />
-                            </ULink>
-                        </li>
-                    </ul>
-                </section>
-            </template>
         </div>
     </PanelPagina>
 </template>
