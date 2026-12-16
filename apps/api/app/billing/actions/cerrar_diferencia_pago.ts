@@ -10,6 +10,7 @@ import { CUENTAS_GT } from '#fiscal/l10n/gt/cuentas'
 import { valorParametro } from '#fiscal/parametros'
 import { bloquearCliente, serviciosDe, sumarAPagado, type FacturaPendiente } from '#billing/cobros'
 import EvaluarEstadoServicio from '#billing/actions/evaluar_estado_servicio'
+import { exigirVersionPago, subirVersionPago } from '#billing/pagos'
 
 /**
  * `pagos.cerrar_diferencia` (`POST /pagos/:id/cerrar-diferencia`): cierra el saldo pequeño que dejó
@@ -33,6 +34,8 @@ import EvaluarEstadoServicio from '#billing/actions/evaluar_estado_servicio'
 export interface EntradaCerrarDiferencia {
     pago_id: number
     motivo?: string | null
+    /** versión del pago que leyó el panel (cuerpo `version` o `If-Match`): distinta → 409 `pago_cambiado` */
+    version?: number | null
 }
 
 export interface DiferenciaCerrada {
@@ -103,6 +106,7 @@ export default class CerrarDiferenciaPago extends DomainAction<
         for (const id of clientes.map((c) => Number(c.cliente_id)).sort((a, b) => a - b)) {
             await bloquearCliente(t.trx, id)
         }
+        await exigirVersionPago(t.trx, pago.id, input.version)
         // releída con los clientes bloqueados
         const facturas = (await consulta()
             .orderBy('f.id')
@@ -202,6 +206,7 @@ export default class CerrarDiferenciaPago extends DomainAction<
             diferencias.push({ factura_id: f.id, diferencia_id: diferenciaId, monto, asiento_id: asiento.id })
         }
         t.fijarEntidad('pago', pago.id)
+        await subirVersionPago(t.trx, pago.id)
         await t.emit('pago.diferencia_cerrada', {
             pago_id: pago.id,
             empresa_id: empresaId,

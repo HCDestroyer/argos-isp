@@ -3,7 +3,7 @@ import { Conflicto, NoEncontrado } from '#shared/errores'
 import { aTexto, dec } from '#ledger/dinero'
 import { aplicarAnticipos, bloquearCliente, saldoAnticipos, serviciosDe } from '#billing/cobros'
 import { aplicadoNeto, reasignarAplicacion, type Reasignacion } from '#billing/reasignaciones'
-import { verPago, type PagoVista } from '#billing/pagos'
+import { exigirVersionPago, verPago, type PagoVista } from '#billing/pagos'
 import { pendienteDe } from '#billing/facturas'
 import EvaluarEstadoServicio, { type ResultadoEvaluarEstado } from '#billing/actions/evaluar_estado_servicio'
 
@@ -27,6 +27,8 @@ export interface EntradaDesaplicarPago {
     /** por defecto todo lo que el pago tiene aplicado a la factura */
     monto?: string | null
     motivo: string
+    /** versión del pago que leyó el panel (cuerpo `version` o `If-Match`): distinta → 409 `pago_cambiado` */
+    version?: number | null
 }
 
 export interface ResultadoMovimientoPago {
@@ -67,6 +69,7 @@ export default class DesaplicarPago extends DomainAction<EntradaDesaplicarPago, 
             .first()
         if (!pago) throw new NoEncontrado(`El pago ${input.pago_id} no existe`)
         await bloquearCliente(t.trx, Number(pago.cliente_id))
+        await exigirVersionPago(t.trx, input.pago_id, input.version)
         t.fijarEmpresa(Number(pago.empresa_id))
         const monto = input.monto
             ? dec(input.monto)

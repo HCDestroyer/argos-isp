@@ -10206,7 +10206,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Listar pagos */
+        /**
+         * Listar pagos
+         * @description Diseño Pagos 16 dic: cada pago trae cliente (nombre y código), caja y cajero o, sin caja, su procedencia («En línea · Portal», «Banco · conciliación», «Comprobante aprobado · Portal»…), si tiene comprobante y el resumen SAT (sat: estado, certificadas de total). Filtros: q (número de pago o recibo, boleta o referencia, cliente), comprobante con/sin, sat sin_certificar/rechazada (sin anulados), cajero_id, más cliente, caja, método, estado y fechas. Empresa activa y alcance por caja. Paginación por cursor (limit 25/50/100); con_total=1 agrega total.
+         */
         get: operations["pagosListar"];
         put?: never;
         /** Registrar pago (aplica a la factura más antigua, reactiva si corresponde) */
@@ -10282,7 +10285,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ver pago con sus aplicaciones */
+        /**
+         * Ver pago con sus aplicaciones y lo que se puede hacer con él
+         * @description Además del pago (con caja, cajero, procedencia, comprobante y resumen SAT), acciones[]: lo que el rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo (el mismo type que respondería la acción). fel_facturas[] con la FEL de cada factura y documento (lo que sale al imprimir). version sirve para If-Match en anular, desaplicar, reasignar y cerrar diferencia.
+         */
         get: operations["pagosVer"];
         put?: never;
         post?: never;
@@ -10303,7 +10309,7 @@ export interface paths {
         put?: never;
         /**
          * Anular pago (asiento de reverso y re-evaluación)
-         * @description Revierte los asientos del pago, descuenta lo aplicado de cada factura y re-evalúa los servicios de todos los dueños. La respuesta siempre trae servicios[] (ServicioEvaluado: de, estado final, cambiado, motivo); vacío si el pago no tocó facturas. 422 pago_anulado si ya lo estaba.
+         * @description Revierte los asientos del pago, descuenta lo aplicado de cada factura y re-evalúa los servicios de todos los dueños. La respuesta siempre trae servicios[] (ServicioEvaluado: de, estado final, cambiado, motivo); vacío si el pago no tocó facturas. 422 pago_anulado si ya lo estaba; 409 con_devolucion (el saldo a favor ya se devolvió), factura_castigada; con version (o If-Match) distinta de la actual, 409 pago_cambiado.
          */
         post: operations["pagosAnular"];
         delete?: never;
@@ -10323,7 +10329,7 @@ export interface paths {
         put?: never;
         /**
          * Cerrar el saldo pequeño que dejó un pago (hasta diferencia_cobro_tope)
-         * @description El saldo de cada factura del pago se cierra como gasto: asiento diferencia_cobro 5.3.05 Diferencias de cobro / CxC, sin tocar IVA ni DTE (el DTE va por el total). pagado no cambia (solo dinero cobrado); la factura queda pagada porque pagado + diferencias vigentes = total. Emite pago.diferencia_cerrada y re-evalúa los servicios. Anular el pago revierte la diferencia. 422 diferencia_sobre_tope; 409 sin_diferencia, pago_anulado o anulacion_en_proceso.
+         * @description El saldo de cada factura del pago se cierra como gasto: asiento diferencia_cobro 5.3.05 Diferencias de cobro / CxC, sin tocar IVA ni DTE (el DTE va por el total). pagado no cambia (solo dinero cobrado); la factura queda pagada porque pagado + diferencias vigentes = total. Emite pago.diferencia_cerrada y re-evalúa los servicios. Anular el pago revierte la diferencia. 422 diferencia_sobre_tope; 409 sin_diferencia, pago_anulado o anulacion_en_proceso; con version (o If-Match) distinta de la actual, 409 pago_cambiado.
          */
         post: operations["pagosCerrarDiferencia"];
         delete?: never;
@@ -10343,9 +10349,29 @@ export interface paths {
         put?: never;
         /**
          * Sacar una parte de un pago de una factura al saldo a favor del cliente
-         * @description Fila negativa en las aplicaciones del pago (nunca UPDATE), asiento CxC / Anticipos con origen en el pago y evento pago.reasignado. El saldo a favor se aplica enseguida a las otras facturas con saldo del cliente en la empresa (nunca a la misma). Un saldo a favor no puede quedar mientras la factura sigue debiendo: 409 saldo_a_favor_con_deuda (usa POST /pagos/:id/reasignar, o anula la factura con pagos.modo = saldo_a_favor). Re-evalúa los servicios. 422 pago_no_registrado, pago_de_tercero, pago_con_retencion, monto_mayor_al_aplicado; 409 factura_castigada.
+         * @description Fila negativa en las aplicaciones del pago (nunca UPDATE), asiento CxC / Anticipos con origen en el pago y evento pago.reasignado. El saldo a favor se aplica enseguida a las otras facturas con saldo del cliente en la empresa (nunca a la misma). Un saldo a favor no puede quedar mientras la factura sigue debiendo: 409 saldo_a_favor_con_deuda (usa POST /pagos/:id/reasignar, o anula la factura con pagos.modo = saldo_a_favor). Re-evalúa los servicios. 422 pago_no_registrado, pago_de_tercero, pago_con_retencion, monto_mayor_al_aplicado; 409 factura_castigada; con version (o If-Match) distinta de la actual, 409 pago_cambiado. Sube la version del pago.
          */
         post: operations["pagosDesaplicar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pagos/{id}/historial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Historial del pago: qué pasó, quién, desde qué caja y turno y cuándo
+         * @description Pestaña Historial de la ficha (con pagos.ver; la bitácora completa pide bitacora.ver). El cobro sale del propio pago (caja, turno y quién lo registró); después, las acciones auditadas con éxito sobre el pago (anular, mover, cerrar diferencia, reimprimir), la aprobación de su comprobante y los movimientos hechos al anular una factura. Sin datos sensibles: de la entrada solo motivo, monto y facturas; canal y request_id aparte en tecnico.
+         */
+        get: operations["pagosHistorial"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10363,7 +10389,7 @@ export interface paths {
         put?: never;
         /**
          * Pasar una parte de un pago a otra factura del mismo cliente y empresa
-         * @description Sale de factura_id (fila negativa) y entra a factura_destino_id: asientos CxC / Anticipos y Anticipos / CxC con origen en el pago, evento pago.reasignado (el aviso destino cubierto se certifica) y re-evaluación de los dos servicios. Por defecto mueve lo aplicado o, si es menos, el saldo de la destino. 422 factura_destino_invalida, monto_mayor_al_saldo_destino, monto_mayor_al_aplicado, pago_de_tercero, pago_con_retencion, pago_caja_sin_factura, pago_mixto_fiscal; 409 anulacion_en_proceso, factura_castigada.
+         * @description Sale de factura_id (fila negativa) y entra a factura_destino_id: asientos CxC / Anticipos y Anticipos / CxC con origen en el pago, evento pago.reasignado (el aviso destino cubierto se certifica) y re-evaluación de los dos servicios. Por defecto mueve lo aplicado o, si es menos, el saldo de la destino. 422 factura_destino_invalida, monto_mayor_al_saldo_destino, monto_mayor_al_aplicado, pago_de_tercero, pago_con_retencion, pago_caja_sin_factura, pago_mixto_fiscal; 409 anulacion_en_proceso, factura_castigada; con version (o If-Match) distinta de la actual, 409 pago_cambiado. Sube la version del pago.
          */
         post: operations["pagosReasignar"];
         delete?: never;
@@ -10386,6 +10412,26 @@ export interface paths {
         get: operations["pagosRecibo"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pagos/{id}/recibo/reimpresion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reimprimir el recibo del pago (queda en el historial y sale marcado «REIMPRESIÓN»)
+         * @description Recomendación 5 del diseño Pagos 16 dic: sin confirmación (no cambia nada). Audita pagos.reimprimir_recibo (sale en GET /pagos/:id/historial) y devuelve el documento a imprimir (recibo, comprobante de cobro o el pago) con reimpresion.marca: «REIMPRESIÓN · fecha y hora de Guatemala · usuario». No emite evento.
+         */
+        post: operations["pagosReimprimirRecibo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16877,6 +16923,28 @@ export interface components {
             /** @description Si se puede: aclaración («hasta el 31 ene 2027») */
             detalle: string | null;
         };
+        AccionPago: {
+            /**
+             * @description reimprimir, historial, certificar (Certificar ahora), reintentar_sat, cobrar_otra_vez, contabilidad (pestaña), cerrar_diferencia, mover_a_favor, mover_a_factura, anular
+             * @enum {string}
+             */
+            accion: "reimprimir" | "historial" | "certificar" | "reintentar_sat" | "cobrar_otra_vez" | "contabilidad" | "cerrar_diferencia" | "mover_a_favor" | "mover_a_factura" | "anular";
+            /**
+             * @description principal (arriba del menú), cuenta (cliente y cobro), cuidado (separadas al final)
+             * @enum {string}
+             */
+            grupo: "principal" | "cuenta" | "cuidado";
+            /** @description Permiso que la habilita (el usuario lo tiene: lo que no, no aparece) */
+            permiso: string;
+            permitida: boolean;
+            /** @description Por qué el estado no lo permite (null si se puede): codigo = el type que respondería la acción (pago_anulado, con_devolucion, factura_castigada, pago_con_retencion, pago_de_tercero, sin_diferencia, diferencia_sobre_tope…) y texto para la persona */
+            motivo: {
+                codigo: string;
+                texto: string;
+            } | null;
+            /** @description Si se puede: aclaración («Quedan Q 0.35 (tope Q 1.00)») */
+            detalle: string | null;
+        };
         ActivoFijo: {
             id: number;
             empresa_id: number;
@@ -22680,6 +22748,35 @@ export interface components {
             /** Format: date-time */
             vence_en: string;
         };
+        EntradaHistorialPago: {
+            accion: string;
+            /** @description Para la persona: «Cobro registrado», «Pago anulado», «Recibo reimpreso»… */
+            titulo: string;
+            actor: {
+                tipo: string;
+                id: number | null;
+                nombre: string | null;
+            };
+            /** @description Caja del cobro o, en lo demás, la del turno que quien actuó tenía abierto; null sin caja */
+            caja: {
+                id: number;
+                nombre: string;
+            } | null;
+            turno_id: number | null;
+            detalle: {
+                motivo: string | null;
+                monto: components["schemas"]["Dinero"] | null;
+                factura_id: number | null;
+                factura_destino_id: number | null;
+            };
+            /** Format: date-time */
+            en: string;
+            /** @description «Detalle técnico» plegado */
+            tecnico: {
+                canal: string | null;
+                request_id: string | null;
+            };
+        };
         EntradaRegistro: {
             /** @description Estable: <fuente>:<id> */
             id: string;
@@ -24323,6 +24420,10 @@ export interface components {
                     causa_fin: string | null;
                 } | null;
             }[];
+        };
+        HistorialPago: {
+            pago_id: number;
+            data: components["schemas"]["EntradaHistorialPago"][];
         };
         HistorialParametroFiscal: {
             parametro: components["schemas"]["ParametroFiscal"];
@@ -26138,6 +26239,12 @@ export interface components {
             data: number[];
             nextCursor: string | null;
         };
+        PaginaPagos: {
+            data: components["schemas"]["Pago"][];
+            nextCursor: string | null;
+            /** @description Solo con ?con_total=1: todas las filas del filtro («Mostrando 1–50 de 1,284») */
+            total?: number;
+        };
         PaginaPremiosLealtad: {
             data: components["schemas"]["PremioLealtad"][];
             nextCursor: string | null;
@@ -26185,6 +26292,8 @@ export interface components {
             cliente_id: number;
             /** @description Nombre del pagador */
             cliente_nombre?: string;
+            /** @description Código estable del pagador (C-000233) */
+            cliente_codigo?: string;
             /** @enum {string} */
             metodo: "caja" | "pasarela" | "deposito" | "transferencia" | "ach" | "remesa" | "agente" | "debito";
             /** @description Lo que el pago aplica a la deuda (efectivo o depósito + constancias de retención) */
@@ -26212,6 +26321,35 @@ export interface components {
             }[];
             referencia: string | null;
             caja_id: number | null;
+            /** @description Nombre de la caja; null sin caja */
+            caja_nombre?: string | null;
+            /** @description Turno de la caja abierto al cobrar; null sin turno */
+            turno_id?: number | null;
+            /** @description Quién registró el cobro (= registrado_por); null si fue el sistema o el cliente */
+            cajero_id?: number | null;
+            cajero_nombre?: string | null;
+            /** @description De dónde vino el pago (columna «Caja o cajero»): la caja si la hubo; sin caja «En línea · Portal», «Banco · conciliación», «Comprobante aprobado · Portal», «Débito automático», «Importado · mikrowisp»… */
+            procedencia?: {
+                /** @enum {string} */
+                tipo: "caja" | "en_linea" | "comprobante" | "conciliacion" | "banco" | "debito" | "agente" | "importado" | "manual";
+                texto: string;
+            };
+            /** @description Número del «Recibo de pago» (caja sin factura o cargo no facturable); null si no tiene */
+            recibo_numero?: number | null;
+            /** @description Comprobante (boleta) aprobado que generó el pago (portal, panel o Iris); null si no hay. El adjunto al cobrar (PR #445) lo extenderá */
+            comprobante_id?: number | null;
+            tiene_comprobante?: boolean;
+            /** @description Resumen SAT de las facturas que cubre el pago: certificada, sin_certificar («0 de 2»), rechazada, solo_recibo (caja sin factura), sin_facturas (todo a saldo a favor) o no_aplica (la empresa no usa FEL) */
+            sat?: {
+                /** @enum {string} */
+                estado: "certificada" | "sin_certificar" | "rechazada" | "solo_recibo" | "sin_facturas" | "no_aplica";
+                /** @description Facturas del pago con DTE certificado */
+                certificadas: number;
+                /** @description Facturas del pago que van a la SAT */
+                total: number;
+                /** @description Facturas cuyo último DTE rechazó la SAT */
+                rechazadas: number;
+            };
             pasarela: string | null;
             /** @enum {string} */
             estado: "registrado" | "pendiente_verificacion" | "anulado";
@@ -26291,6 +26429,25 @@ export interface components {
                 /** Format: date-time */
                 created_at: string;
             };
+        };
+        PagoDetalle: components["schemas"]["Pago"] & {
+            /** @description Qué puede hacer quien lo ve: lo que su rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo */
+            acciones?: components["schemas"]["AccionPago"][];
+            /** @description FEL de cada factura que cubre el pago (Certificar ahora o Reintentar por factura) */
+            fel_facturas?: {
+                factura_id: number;
+                /** @description Último DTE (null si nunca se pidió) */
+                fel_estado: string | null;
+                /** @enum {string} */
+                fel_accion: "ninguna" | "automatica" | "al_cobrar" | "certificar_opcional";
+                /** @description Fuera de la SAT (caja sin factura) */
+                no_fiscal: boolean;
+            }[];
+            /**
+             * @description Lo que sale al imprimir: recibo (GET /pagos/:id/recibo), comprobante_cobro (GET /cobros/:id) o pago
+             * @enum {string}
+             */
+            documento?: "recibo" | "comprobante_cobro" | "pago";
         };
         PagoPorLiquidar: {
             pago_id: number;
@@ -29094,6 +29251,27 @@ export interface components {
                  */
                 vigencia: "horas" | "medianoche";
             };
+        };
+        ReimpresionRecibo: {
+            pago_id: number;
+            /** @enum {string} */
+            documento: "recibo" | "comprobante_cobro" | "pago";
+            recibo_numero: number | null;
+            cobro_id: number | null;
+            reimpresion: {
+                /** Format: date-time */
+                en: string;
+                usuario_id: number | null;
+                usuario_nombre: string | null;
+                /** @description Texto que lleva la copia: «REIMPRESIÓN · 16/12/2026 10:22 · Ana Pérez» */
+                marca: string;
+            };
+            /** @description Con documento recibo: el Recibo de pago a imprimir */
+            recibo: components["schemas"]["Recibo"] | null;
+            /** @description Con documento comprobante_cobro: el cobro a imprimir */
+            cobro: components["schemas"]["Cobro"] | null;
+            /** @description El pago (con documento pago es lo que se imprime) */
+            pago: components["schemas"]["Pago"];
         };
         RenglonCalculo: {
             /** @enum {string} */
@@ -74363,6 +74541,16 @@ export interface operations {
                 hasta?: string;
                 /** @description Solo los pagos aplicados a esta factura */
                 factura_id?: number;
+                /** @description Búsqueda libre: número de pago o de recibo («Recibo #12», «#12», «12»), boleta o referencia (del pago o de su comprobante), nombre o código del cliente */
+                q?: string;
+                /** @description Con o sin comprobante (boleta) aprobado */
+                comprobante?: "con" | "sin";
+                /** @description Resumen SAT: sin_certificar (alguna factura sin DTE certificado, incluye las rechazadas) o rechazada. Excluye los pagos anulados */
+                sat?: "sin_certificar" | "rechazada";
+                /** @description Quién registró el cobro */
+                cajero_id?: number;
+                /** @description 1/true: la respuesta trae total (todas las filas del filtro, no solo la página) */
+                con_total?: boolean;
             };
             header?: never;
             path?: never;
@@ -74376,10 +74564,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        data: components["schemas"]["Pago"][];
-                        nextCursor: string | null;
-                    };
+                    "application/json": components["schemas"]["PaginaPagos"];
                 };
             };
             /** @description No autenticado */
@@ -74810,7 +74995,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Pago"];
+                    "application/json": components["schemas"]["PagoDetalle"];
                 };
             };
             /** @description No autenticado */
@@ -74858,6 +75043,8 @@ export interface operations {
             content: {
                 "application/json": {
                     motivo: string;
+                    /** @description Versión del pago que leíste (también por cabecera If-Match): si otra persona lo cambió, 409 pago_cambiado */
+                    version?: number;
                 };
             };
         };
@@ -74934,6 +75121,8 @@ export interface operations {
             content: {
                 "application/json": {
                     motivo?: string | null;
+                    /** @description Versión del pago que leíste (también por cabecera If-Match): si otra persona lo cambió, 409 pago_cambiado */
+                    version?: number;
                 };
             };
         };
@@ -75017,6 +75206,8 @@ export interface operations {
                      */
                     monto?: string;
                     motivo: string;
+                    /** @description Versión del pago que leíste (también por cabecera If-Match): si otra persona lo cambió, 409 pago_cambiado */
+                    version?: number;
                 };
             };
         };
@@ -75077,6 +75268,55 @@ export interface operations {
             };
         };
     };
+    pagosHistorial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Historial */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistorialPago"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso pagos.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     pagosReasignar: {
         parameters: {
             query?: never;
@@ -75102,6 +75342,8 @@ export interface operations {
                      */
                     monto?: string;
                     motivo: string;
+                    /** @description Versión del pago que leíste (también por cabecera If-Match): si otra persona lo cambió, 409 pago_cambiado */
+                    version?: number;
                 };
             };
         };
@@ -75202,6 +75444,71 @@ export interface operations {
             };
             /** @description No encontrado */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    pagosReimprimirRecibo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Formato elegido (por defecto el de la caja); solo se audita */
+                    formato?: ("ticket" | "carta") | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Documento a reimprimir */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReimpresionRecibo"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso pagos.ver; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
