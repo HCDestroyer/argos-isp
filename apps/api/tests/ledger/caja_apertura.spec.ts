@@ -470,6 +470,25 @@ test.group('ledger · abrir caja con conteo y motivo (16 dic)', () => {
         assert.equal(await saldoCaja(), '180.00')
         await afirmarLibroCuadrado(assert)
 
+        // va al diario de la caja (CAJ-n), con la fecha de la apertura en Guatemala
+        const asientos = (await db
+            .from('ledger.asientos as a')
+            .join('ledger.asientos_numeros as n', 'n.asiento_id', 'a.id')
+            .join('ledger.diarios as d', 'd.id', 'n.diario_id')
+            .join('ledger.cajas_turnos as t', 't.id', 'a.origen_id')
+            .where('a.origen_tipo', 'apertura_caja')
+            .whereIn('a.origen_id', [t2.body().id, t3.body().id])
+            .select(
+                'd.codigo',
+                db.raw(`to_char(a.fecha, 'YYYY-MM-DD') AS fecha`),
+                db.raw(`to_char(t.abierto_en AT TIME ZONE 'America/Guatemala', 'YYYY-MM-DD') AS dia`),
+            )) as Array<{ codigo: string; fecha: string; dia: string }>
+        assert.lengthOf(asientos, 2)
+        for (const a of asientos) {
+            assert.match(a.codigo, /^CAJ-/)
+            assert.equal(a.fecha, a.dia)
+        }
+
         // el asiento de apertura no se revierte directo: se corrige con un ajuste
         const asiento = await db
             .from('ledger.asientos')

@@ -7,6 +7,7 @@ import { D, aTexto, dec, tieneCentavosExactos, type Dec } from '#ledger/dinero'
 import { fondoFijoDe } from '#ledger/custodia'
 import EntregarCaja from '#ledger/actions/entregar_caja'
 import { CUENTAS } from '#ledger/plan_cuentas'
+import { hoyGuatemala } from '#ledger/fechas'
 import { verTurno, type TurnoVista } from '#ledger/cajas'
 import {
     contadoDelConteo,
@@ -103,9 +104,10 @@ export default class CerrarCaja extends DomainAction<EntradaCerrarCaja, TurnoVis
 
         const fondoFijo = await fondoFijoDe(t.trx, { empresa_id: empresaId, fondo_fijo: caja.fondo_fijo })
         const entrega = await this.entrega(input, contado, fondoFijo, t)
-        await t.trx
+        const [cerrado] = (await t.trx
             .from('ledger.cajas_turnos')
             .where('id', turno.id)
+            .returning('cerrado_en')
             .update({
                 cerrado_en: t.trx.knexRawQuery('greatest(now(), abierto_en)'),
                 esperado: aTexto(esperado),
@@ -121,7 +123,7 @@ export default class CerrarCaja extends DomainAction<EntradaCerrarCaja, TurnoVis
                 entregado_a: entrega?.a ?? null,
                 version: t.trx.knexRawQuery('version + 1'),
                 updated_at: t.trx.knexRawQuery('now()'),
-            } as Record<string, unknown>)
+            } as Record<string, unknown>)) as unknown as Array<{ cerrado_en: Date }>
 
         if (!diferencia.isZero()) {
             const monto = aTexto(diferencia.abs())
@@ -138,6 +140,8 @@ export default class CerrarCaja extends DomainAction<EntradaCerrarCaja, TurnoVis
                 {
                     empresa_id: empresaId,
                     descripcion: `Cierre del turno ${turno.id} de ${caja.nombre}: ${diferencia.isNegative() ? 'faltante' : 'sobrante'} Q${monto} · ${motivo}`,
+                    // el día del cierre en Guatemala (no el de la escritura, por si cruza medianoche)
+                    fecha: hoyGuatemala(new Date(cerrado!.cerrado_en)),
                     origen_tipo: 'cierre_caja',
                     origen_id: turno.id,
                     movimientos,

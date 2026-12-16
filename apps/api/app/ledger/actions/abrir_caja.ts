@@ -5,6 +5,7 @@ import { NoEncontrado, ReglaNegocio, type ErrorCampo } from '#shared/errores'
 import { aTexto } from '#ledger/dinero'
 import { NOMBRES_MOTIVO_APERTURA, verTurno, type MotivoApertura, type TurnoVista } from '#ledger/cajas'
 import { CUENTAS } from '#ledger/plan_cuentas'
+import { hoyGuatemala } from '#ledger/fechas'
 import RegistrarAsiento, { type LineaAsiento } from '#ledger/actions/registrar_asiento'
 import { fondoParaAbrir } from '#ledger/custodia'
 import { contadoDelConteo, ordenarDenominaciones, type LineaDenominacion } from '#ledger/resumen_turno'
@@ -125,7 +126,7 @@ export default class AbrirCaja extends DomainAction<EntradaAbrirCaja, TurnoVista
                 motivo_apertura: conMotivo ? motivo : null,
                 nota_apertura: conMotivo ? nota : null,
             })
-            .returning('id')) as Array<{ id: number }>
+            .returning(['id', 'abierto_en'])) as Array<{ id: number; abierto_en: Date }>
         const turnoId = Number(fila!.id)
         t.fijarEntidad('caja_turno', turnoId)
 
@@ -145,6 +146,8 @@ export default class AbrirCaja extends DomainAction<EntradaAbrirCaja, TurnoVista
                 {
                     empresa_id: Number(caja.empresa_id),
                     descripcion: `Apertura del turno ${turnoId} de ${caja.nombre}: ${faltante ? 'faltante' : 'sobrante'} Q${monto} · ${NOMBRES_MOTIVO_APERTURA[motivo!]}`,
+                    // el día de la apertura en Guatemala (no el de la escritura, por si cruza medianoche)
+                    fecha: hoyGuatemala(new Date(fila!.abierto_en)),
                     origen_tipo: 'apertura_caja',
                     origen_id: turnoId,
                     movimientos,
