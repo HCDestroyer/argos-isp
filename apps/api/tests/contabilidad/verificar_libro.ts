@@ -70,10 +70,7 @@ export interface OpcionesVerificacion {
  * aquí (y la prueba deja de ser `.fails`): desde ese día los revisa toda prueba que llame
  * `verificarLibro`.
  */
-export const HALLAZGOS_ABIERTOS: Record<string, string> = {
-    '28.nota_de_credito_sobre_factura_fuera_de_la_sat':
-        'H72 (B11): una nota de crédito sobre una factura cobrada solo en cajas sin factura se acepta (con excedente_a_anticipos) y debita 4.1.xx y 2.1.11, que esa factura ya pasó a 4.3.01',
-}
+export const HALLAZGOS_ABIERTOS: Record<string, string> = {}
 
 type Fila = Record<string, unknown>
 
