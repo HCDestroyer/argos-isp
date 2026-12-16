@@ -3,7 +3,9 @@ import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { usuarioDelActor } from '#shared/contexto'
 import { NoEncontrado, ReglaNegocio, type ErrorCampo } from '#shared/errores'
 import { aTexto } from '#ledger/dinero'
-import { verTurno, type MotivoApertura, type TurnoVista } from '#ledger/cajas'
+import { NOMBRES_MOTIVO_APERTURA, verTurno, type MotivoApertura, type TurnoVista } from '#ledger/cajas'
+import { CUENTAS } from '#ledger/plan_cuentas'
+import RegistrarAsiento, { type LineaAsiento } from '#ledger/actions/registrar_asiento'
 import { fondoParaAbrir } from '#ledger/custodia'
 import { contadoDelConteo, ordenarDenominaciones, type LineaDenominacion } from '#ledger/resumen_turno'
 import {
@@ -26,9 +28,13 @@ import {
  * ni total, abre con lo esperado (como antes). Si lo contado no es lo esperado y se contó por
  * denominaciones, `motivo` (de `MOTIVOS_APERTURA`) y `nota` son obligatorios: 422
  * `motivo_apertura_requerido`. Con solo `fondo_inicial` (cliente de antes) el motivo es opcional,
- * pero si llega uno, van los dos. La diferencia de apertura queda en el turno y en el corte, **no se
- * le carga a nadie** (recomendación 2 del PM) y **no escribe asiento** (pregunta abierta al auditor:
- * ver `.claude/integration/a3.md`). Si cuadra, el motivo se descarta.
+ * pero si llega uno, van los dos. La diferencia de apertura queda en el turno y en el corte y **no
+ * se le carga a nadie** (recomendación 2 del PM). Con motivo deja su asiento en la misma transacción
+ * (decisión del líder, 16 dic), igual que el cierre y con sus mismos bloqueos (mes cerrado 422,
+ * bloqueo del libro): faltante `5.2.06 Faltantes de caja / Caja`, sobrante `Caja / 4.1.04 Sobrantes
+ * de caja`, origen `apertura_caja` (origen_id = el turno). Así la cuenta de la caja sigue igual al
+ * efectivo. Con solo `fondo_inicial` y sin motivo (cliente de antes) no hay asiento, como antes.
+ * Si cuadra, el motivo se descarta.
  *
  * Un solo turno abierto por caja: 409 `turno_abierto` con quién la abrió y cuándo. Una caja chica
  * (B9) no abre turnos: 422 `caja_chica_sin_turno`. Queda `abierto_por` = el cajero: sus cobros en
@@ -54,7 +60,7 @@ export default class AbrirCaja extends DomainAction<EntradaAbrirCaja, TurnoVista
             .from('ledger.cajas')
             .where('id', input.caja_id)
             .forUpdate()
-            .select('id', 'activa', 'empresa_id', 'fondo_fijo', 'tipo')
+            .select('id', 'activa', 'empresa_id', 'fondo_fijo', 'tipo', 'cuenta_id', 'nombre')
             .first()
         if (!caja) throw new NoEncontrado(`La caja ${input.caja_id} no existe`)
         // la caja es de una empresa: solo la abre quien tiene acceso a ella
@@ -122,6 +128,31 @@ export default class AbrirCaja extends DomainAction<EntradaAbrirCaja, TurnoVista
             .returning('id')) as Array<{ id: number }>
         const turnoId = Number(fila!.id)
         t.fijarEntidad('caja_turno', turnoId)
+
+        if (conMotivo) {
+            const monto = aTexto(diferencia.abs())
+            const faltante = diferencia.isNegative()
+            const movimientos: LineaAsiento[] = faltante
+                ? [
+                      { cuenta: CUENTAS.FALTANTES_CAJA, debe: monto },
+                      { cuenta: Number(caja.cuenta_id), haber: monto },
+                  ]
+                : [
+                      { cuenta: Number(caja.cuenta_id), debe: monto },
+                      { cuenta: CUENTAS.SOBRANTES_CAJA, haber: monto },
+                  ]
+            await new RegistrarAsiento().execute(
+                {
+                    empresa_id: Number(caja.empresa_id),
+                    descripcion: `Apertura del turno ${turnoId} de ${caja.nombre}: ${faltante ? 'faltante' : 'sobrante'} Q${monto} · ${NOMBRES_MOTIVO_APERTURA[motivo!]}`,
+                    origen_tipo: 'apertura_caja',
+                    origen_id: turnoId,
+                    movimientos,
+                },
+                t.ctx,
+                { trx: t.trx },
+            )
+        }
 
         await t.emit('caja.abierta', {
             caja_id: Number(caja.id),

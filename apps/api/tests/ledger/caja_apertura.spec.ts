@@ -1,7 +1,9 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
-import { estado, unico, usuarioConRoles } from '#tests/ayudas'
+import { contextoPrueba, estado, unico, usuarioConRoles } from '#tests/ayudas'
 import { afirmarLibroCuadrado, cajeroDe, nuevaCaja } from '#tests/ledger/ayudas_libro'
+import { lineasAsiento } from '#tests/billing/ayudas_billing'
+import RegistrarAsiento from '#ledger/actions/registrar_asiento'
 
 /**
  * Diseño «Abrir y cerrar caja» (aprobado por el PM el 16 dic 2026): `GET /cajas/:id/apertura`, el
@@ -163,7 +165,7 @@ test.group('ledger · abrir caja con conteo y motivo (16 dic)', () => {
         assert.lengthOf(await turnosDe(cajaId), 1)
     })
 
-    test('con diferencia: 422 motivo_apertura_requerido; con motivo abre, queda en el turno y el resumen, sin asiento ni cargo', async ({
+    test('con diferencia: 422 motivo_apertura_requerido; con motivo abre, queda en el turno, el resumen y el libro, sin cargo a nadie', async ({
         client,
         assert,
     }) => {
@@ -287,9 +289,19 @@ test.group('ledger · abrir caja con conteo y motivo (16 dic)', () => {
         })
         assert.notProperty(eventos[1]!.payload, 'nota')
 
-        // no escribe asiento ni le carga a nadie
+        // un solo asiento nuevo (el de la apertura) y sin cuenta por cobrar a nadie
         const asientosDespues = await db.from('ledger.asientos').count('* as n').first()
-        assert.equal(Number(asientosDespues!.n), Number(asientosAntes!.n))
+        assert.equal(Number(asientosDespues!.n), Number(asientosAntes!.n) + 1)
+        const caja = await db
+            .from('ledger.cajas as c')
+            .join('ledger.cuentas as k', 'k.id', 'c.cuenta_id')
+            .where('c.id', cajaId)
+            .select('k.codigo')
+            .first()
+        assert.deepEqual(await lineasAsiento('apertura_caja', abierto.body().id), [
+            ['5.2.06', '20.00', '0.00', null],
+            [caja.codigo, '0.00', '20.00', null],
+        ])
         await afirmarLibroCuadrado(assert)
 
         // en el turno (lista) y en el resumen (corte del cierre)
@@ -365,5 +377,113 @@ test.group('ledger · abrir caja con conteo y motivo (16 dic)', () => {
         })
         const [evento] = await eventosAbierta(cajaId)
         assert.containSubset(evento!.payload, { diferencia: '-50.00', motivo: null })
+    })
+
+    test('el asiento de apertura deja la cuenta de la caja igual a lo contado; nada cuando cuadra', async ({
+        client,
+        assert,
+    }) => {
+        const cajaId = await nuevaCaja()
+        const { token } = await cajeroDe(cajaId)
+        const caja = await db
+            .from('ledger.cajas as c')
+            .join('ledger.cuentas as k', 'k.id', 'c.cuenta_id')
+            .where('c.id', cajaId)
+            .select('c.cuenta_id', 'c.empresa_id', 'k.codigo')
+            .firstOrFail()
+        // el fondo fijo ya está en la cuenta de la caja
+        await new RegistrarAsiento().execute(
+            {
+                empresa_id: Number(caja.empresa_id),
+                descripcion: 'Fondo de la caja (prueba)',
+                origen_tipo: 'ajuste',
+                movimientos: [
+                    { cuenta: Number(caja.cuenta_id), debe: '200.00' },
+                    { cuenta: '2.9.01', haber: '200.00' },
+                ],
+            },
+            contextoPrueba(null),
+        )
+        const saldoCaja = async () => {
+            const fila = await db
+                .from('ledger.movimientos')
+                .where('cuenta_id', caja.cuenta_id)
+                .select(db.raw('coalesce(sum(debe - haber), 0)::numeric(14,2)::text AS saldo'))
+                .first()
+            return fila.saldo as string
+        }
+        const abrir = (cuerpo: Record<string, unknown>) =>
+            client
+                .post(`/api/v1/cajas/${cajaId}/abrir`)
+                .bearerToken(token)
+                .header('Idempotency-Key', unico('abrir'))
+                .json(cuerpo)
+        const cerrar = (contado: string) =>
+            estado(client.post(`/api/v1/cajas/${cajaId}/cerrar`).bearerToken(token).json({ contado }), 200)
+
+        // cuadra: sin asiento de apertura
+        const t1 = await estado(abrir({ denominaciones: [{ valor: '200', cantidad: 1 }] }), 201)
+        assert.lengthOf(await lineasAsiento('apertura_caja', t1.body().id), 0)
+        assert.equal(await saldoCaja(), '200.00')
+        await cerrar('200.00')
+
+        // sobra Q50: Caja / 4.1.04
+        const t2 = await estado(
+            abrir({
+                denominaciones: [
+                    { valor: '200', cantidad: 1 },
+                    { valor: '50', cantidad: 1 },
+                ],
+                motivo: 'error_al_contar',
+                nota: 'Se contó mal al cerrar',
+            }),
+            201,
+        )
+        assert.deepEqual(await lineasAsiento('apertura_caja', t2.body().id), [
+            [caja.codigo, '50.00', '0.00', null],
+            ['4.1.04', '0.00', '50.00', null],
+        ])
+        assert.equal(await saldoCaja(), '250.00')
+        await afirmarLibroCuadrado(assert)
+        const t2c = await cerrar('250.00')
+        assert.equal(t2c.body().diferencia, '0.00')
+
+        // falta Q70: 5.2.06 / Caja
+        const t3 = await estado(
+            abrir({
+                denominaciones: [
+                    { valor: '100', cantidad: 1 },
+                    { valor: '50', cantidad: 1 },
+                    { valor: '20', cantidad: 1 },
+                    { valor: '10', cantidad: 1 },
+                ],
+                motivo: 'se_tomo_cambio',
+                nota: 'Se tomó cambio para la ventanilla 2',
+            }),
+            201,
+        )
+        assert.equal(t3.body().diferencia_apertura, '-70.00')
+        assert.deepEqual(await lineasAsiento('apertura_caja', t3.body().id), [
+            ['5.2.06', '70.00', '0.00', null],
+            [caja.codigo, '0.00', '70.00', null],
+        ])
+        assert.equal(await saldoCaja(), '180.00')
+        await afirmarLibroCuadrado(assert)
+
+        // el asiento de apertura no se revierte directo: se corrige con un ajuste
+        const asiento = await db
+            .from('ledger.asientos')
+            .where({ origen_tipo: 'apertura_caja', origen_id: t3.body().id })
+            .select('id')
+            .firstOrFail()
+        const admin = await usuarioConRoles(['admin'])
+        const reverso = await estado(
+            client
+                .post(`/api/v1/libro/asientos/${asiento.id}/revertir`)
+                .bearerToken(admin.token)
+                .json({ motivo: 'prueba de reverso' }),
+            422,
+        )
+        assert.match(reverso.body().type, /reverso_por_documento$/)
     })
 })

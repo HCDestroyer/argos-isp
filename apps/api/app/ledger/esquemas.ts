@@ -138,6 +138,7 @@ export const Asiento = definirEsquema(
                 'nota_credito',
                 'egreso',
                 'cierre_caja',
+                'apertura_caja',
                 'entrega_caja',
                 'reposicion_caja',
                 'conteo_caja',

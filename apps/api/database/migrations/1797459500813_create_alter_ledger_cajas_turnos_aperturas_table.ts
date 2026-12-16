@@ -7,13 +7,28 @@ import { BaseSchema } from '@adonisjs/lucid/schema'
  * - `motivo_apertura` (de una lista) y `nota_apertura`: por qué lo contado al abrir no es
  *   `fondo_esperado`. Van juntos (los dos o ninguno). La acción los exige cuando hay diferencia.
  * - La diferencia de apertura no es columna: es `fondo_inicial − fondo_esperado` (lo contado menos
- *   lo que debía haber). No se le carga a nadie y no escribe asiento (recomendación 2 del PM).
+ *   lo que debía haber). No se le carga a nadie (recomendación 2 del PM). Con motivo deja su asiento
+ *   (decisión del líder, 16 dic): origen nuevo `apertura_caja` en `asientos_origen_tipo_check`.
  * - El trigger `cajas_turnos_inmutable` protege también estas columnas: el cierre no cambia los
  *   datos de apertura. `argosisp_app` solo las escribe al insertar (no tiene UPDATE sobre ellas).
  */
 export default class extends BaseSchema {
     async up() {
         this.schema.raw(`
+            DO $$
+            DECLARE
+                valores text[];
+            BEGIN
+                SELECT array_agg(DISTINCT m[1]) INTO valores
+                  FROM pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([a-z_]+)''', 'g') m
+                 WHERE c.conname = 'asientos_origen_tipo_check' AND c.conrelid = 'ledger.asientos'::regclass;
+                IF NOT 'apertura_caja' = ANY (valores) THEN
+                    valores := valores || 'apertura_caja'::text;
+                END IF;
+                ALTER TABLE ledger.asientos DROP CONSTRAINT asientos_origen_tipo_check;
+                EXECUTE format('ALTER TABLE ledger.asientos ADD CONSTRAINT asientos_origen_tipo_check CHECK (origen_tipo = ANY (%L::text[]))', valores);
+            END $$;
+
             ALTER TABLE ledger.cajas_turnos
                 ADD COLUMN denominaciones_apertura jsonb,
                 ADD COLUMN motivo_apertura text
