@@ -18,6 +18,7 @@ import CrearPlantillaRecordatorio from '#notify/actions/crear_plantilla_recordat
 import AsignarPlantillaRecordatorio from '#notify/actions/asignar_plantilla_recordatorio'
 import PersonalizarRecordatoriosServicio from '#notify/actions/personalizar_recordatorios_servicio'
 import EjecutarCorte from '#billing/actions/ejecutar_corte'
+import PasosEstandarCortePromesa from '#database/migrations/1797445818084_create_pasos_estandar_corte_promesas_table'
 
 /**
  * R2 (`contratos/recordatorios.md` §4 y §5): los pasos `corte_proximo` y `promesa_por_vencer` de la
@@ -239,8 +240,10 @@ test.group('notify · R2 recordatorios por plantilla', (group) => {
 
         await programar('2028-04-05T18:00:00Z')
         assert.lengthOf(await envios(`recordatorio:corte:%:factura:${facturas[1]}`), 1)
-        // la por defecto («Estándar») no tiene pasos de corte: el otro servicio no recibe nada
-        assert.lengthOf(await envios(`recordatorio:corte:%:factura:${sinAsignar.facturas[1]}`), 0)
+        // el otro servicio sigue la por defecto («Estándar»: corte −2 días como su paso 4)
+        assert.deepEqual(await origenes(sinAsignar.facturas[1]!), [
+            `recordatorio:corte:4:factura:${sinAsignar.facturas[1]}`,
+        ])
 
         // variables completas para Iris (`corte_proximo`: monto, moneda, fecha_corte)
         const destinatario = await cargarDestinatario(db.connection(), clienteId)
@@ -392,5 +395,180 @@ test.group('notify · R2 recordatorios por plantilla', (group) => {
         assert.isAtLeast(totales.lotes, 3)
         assert.equal(totales.errores, 0)
         for (const id of facturas) assert.lengthOf(await envios(`recordatorio:corte:%:factura:${id}`), 1)
+    })
+})
+
+/** Pasos de una plantilla, en orden. */
+async function pasosDe(plantillaId: number) {
+    return (await db
+        .from('notify.plantillas_recordatorio_pasos')
+        .where('plantilla_id', plantillaId)
+        .orderBy('orden')
+        .select(
+            'orden',
+            'disparador',
+            'dias',
+            'hora',
+            'aviso',
+            'evento_plantilla',
+            'canales',
+            'activo',
+        )) as Array<{
+        orden: number
+        disparador: string
+        dias: number
+        hora: string
+        aviso: string
+        evento_plantilla: string
+        canales: string[]
+        activo: boolean
+    }>
+}
+
+async function estandarDe(empresaId: number) {
+    return (await db
+        .from('notify.plantillas_recordatorio')
+        .where({ empresa_id: empresaId, nombre: 'Estándar' })
+        .whereNull('servicio_id')
+        .firstOrFail()) as { id: number; version: number; por_defecto: boolean }
+}
+
+async function versionEstandar(): Promise<number> {
+    const fila = await estandarDe(1)
+    return fila.version
+}
+
+async function disparadoresDe(plantillaId: number): Promise<string[]> {
+    const pasos = await pasosDe(plantillaId)
+    return pasos.map((p) => p.disparador)
+}
+
+async function origenesPromesa(promesaId: number): Promise<string[]> {
+    const lista = await envios(`recordatorio:promesa:%:promesa:${promesaId}`)
+    return lista.map((e) => e.origen)
+}
+
+const PASOS_ESTANDAR = [
+    { orden: 1, disparador: 'vencimiento', dias: -3, hora: '09:00:00', evento_plantilla: 'recordatorio.1' },
+    { orden: 2, disparador: 'vencimiento', dias: 0, hora: '09:00:00', evento_plantilla: 'recordatorio.2' },
+    { orden: 3, disparador: 'vencimiento', dias: 3, hora: '09:00:00', evento_plantilla: 'recordatorio.3' },
+    {
+        orden: 4,
+        disparador: 'corte_proximo',
+        dias: -2,
+        hora: '09:00:00',
+        aviso: 'corte_proximo',
+        evento_plantilla: 'recordatorio.corte_proximo',
+    },
+    {
+        orden: 5,
+        disparador: 'promesa_por_vencer',
+        dias: -1,
+        hora: '09:00:00',
+        aviso: 'promesa_por_vencer',
+        evento_plantilla: 'recordatorio.promesa_por_vencer',
+    },
+]
+
+test.group('notify · R2 pasos por defecto de «Estándar» (PM, 16 dic)', (group) => {
+    group.setup(() => soloEmpresaPrincipal())
+    group.each.setup(() => {
+        registrarCanal('correo', new CanalFalso('correo'))
+        registrarCanal('telegram', new CanalFalso('telegram'))
+        return () => reiniciarCanales()
+    })
+
+    test('«Estándar» trae corte −2 y promesa −1 a las 09:00, también en una empresa nueva', async ({
+        assert,
+    }) => {
+        const estandar = await estandarDe(1)
+        assert.isTrue(estandar.por_defecto)
+        assert.containsSubset(await pasosDe(estandar.id), PASOS_ESTANDAR)
+        assert.lengthOf(await pasosDe(estandar.id), 5)
+
+        const [empresa] = (await db
+            .table('core.empresas')
+            .insert({ nombre_comercial: unico('Empresa'), activa: false })
+            .returning('id')) as Array<{ id: number }>
+        const nueva = await estandarDe(Number(empresa!.id))
+        assert.containsSubset(await pasosDe(nueva.id), PASOS_ESTANDAR)
+    })
+
+    test('volver a correr la migración no duplica ni toca personalizadas u otras plantillas', async ({
+        assert,
+    }) => {
+        const estandar = await estandarDe(1)
+        const antes = await pasosDe(estandar.id)
+        const otra = await plantillaCon([paso(1, 'vencimiento', 0)])
+        const { servicioId } = await servicioConDeuda([])
+        await new PersonalizarRecordatoriosServicio().execute(
+            { servicio_id: servicioId, version: 0, pasos: [paso(1, 'vencimiento', -1)] },
+            contextoPrueba(),
+        )
+        const personal = (await db
+            .from('notify.plantillas_recordatorio')
+            .where('servicio_id', servicioId)
+            .firstOrFail()) as { id: number; version: number }
+
+        await new PasosEstandarCortePromesa(db.connection(), 'repetida').execUp()
+
+        assert.deepEqual(await pasosDe(estandar.id), antes)
+        assert.equal(await versionEstandar(), estandar.version)
+        assert.deepEqual(await disparadoresDe(otra), ['vencimiento'])
+        assert.deepEqual(await disparadoresDe(personal.id), ['vencimiento'])
+
+        // si a «Estándar» le quitaron uno, lo repone con el siguiente orden libre y sube la versión
+        await db
+            .from('notify.plantillas_recordatorio_pasos')
+            .where({ plantilla_id: estandar.id, disparador: 'promesa_por_vencer' })
+            .delete()
+        await new PasosEstandarCortePromesa(db.connection(), 'repuesta').execUp()
+        assert.deepEqual(await pasosDe(estandar.id), antes)
+        assert.equal(await versionEstandar(), estandar.version + 1)
+    })
+
+    test('con «Estándar»: sale cada aviso en su momento y el vencimiento sigue igual', async ({ assert }) => {
+        // vence el 05/02/2029; corta (1 vencida) el 06/02 a las 08:00
+        const { clienteId, servicioId, facturas } = await servicioConDeuda(
+            ['2029-02-05'],
+            {},
+            'estandar@prueba.local',
+        )
+        const facturaId = facturas[0]!
+        const todos = async () => {
+            const lista = await envios(`recordatorio:%:factura:${facturaId}`)
+            return lista.map((e) => e.origen)
+        }
+
+        await programar('2029-02-02T14:59:00Z')
+        assert.deepEqual(await todos(), [])
+        // vencimiento −3 (como antes)
+        await programar('2029-02-02T15:00:00Z')
+        assert.deepEqual(await todos(), [`recordatorio:1:factura:${facturaId}`])
+        // corte −2 días a las 09:00
+        await programar('2029-02-04T14:59:00Z')
+        assert.deepEqual(await todos(), [`recordatorio:1:factura:${facturaId}`])
+        await programar('2029-02-04T15:00:00Z')
+        assert.deepEqual(await todos(), [
+            `recordatorio:1:factura:${facturaId}`,
+            `recordatorio:corte:4:factura:${facturaId}`,
+        ])
+        // vencimiento 0 (como antes); el corte no se repite
+        await programar('2029-02-05T15:00:00Z')
+        assert.deepEqual(await todos(), [
+            `recordatorio:1:factura:${facturaId}`,
+            `recordatorio:corte:4:factura:${facturaId}`,
+            `recordatorio:2:factura:${facturaId}`,
+        ])
+        const [corte] = await envios(`recordatorio:corte:4:factura:${facturaId}`)
+        assert.equal(corte!.asunto, 'Tu servicio se suspenderá el 06/02/2029')
+
+        // promesa: vence el 09/03 23:59 de Guatemala; el aviso, el 08/03 a las 09:00
+        const promesaId = await promesaActiva(servicioId, clienteId, '2029-03-10T05:59:00Z')
+        await programar('2029-03-08T14:59:00Z')
+        assert.lengthOf(await envios(`recordatorio:promesa:%:promesa:${promesaId}`), 0)
+        await programar('2029-03-08T15:00:00Z')
+        await programar('2029-03-09T15:00:00Z')
+        assert.deepEqual(await origenesPromesa(promesaId), [`recordatorio:promesa:5:promesa:${promesaId}`])
     })
 })
