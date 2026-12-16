@@ -1,6 +1,7 @@
 import type { Problem, Schema } from '@argosisp/contracts'
 import Decimal from 'decimal.js'
 import type { RutasFixture } from '~/utils/fetchFixtures'
+import { ORIGENES_ASIENTO } from '~/utils/libro'
 import { bd, siguienteId } from '../bd'
 import { conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, deLaEmpresa, empresasDeLista, idDe, noEncontrado, numeroQuery, paginar, registrarAccion, usuariosPorToken } from '../comun'
 import { asientoReverso, bancosLibro } from './datos'
@@ -9,8 +10,8 @@ type Cuenta = Schema<'Cuenta'>
 type LineaMayor = Schema<'LineaMayor'>
 
 const FECHA = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
-/** Los de `GET /libro/diario?origen_tipo` en el contrato. */
-const ORIGENES = ['factura', 'pago', 'mora', 'nota_credito', 'egreso', 'cierre_caja', 'ajuste', 'reclasificacion', 'liquidacion_cobro', 'deposito', 'traslado', 'banco', 'provision', 'castigo', 'diferencia_cobro', 'compra', 'pago_proveedor', 'depreciacion', 'baja_activo', 'diferido', 'alta_activo', 'lealtad', 'bonificacion']
+/** Los de `GET /libro/diario?origen_tipo` en el contrato (todos los de `Asiento.origen_tipo`). */
+const ORIGENES: readonly string[] = Object.keys(ORIGENES_ASIENTO)
 
 /** Como `bloqueoReversoDirecto` (A3, `ledger/reversos.ts`): los asientos con documento se corrigen anulándolo. */
 const POR_DOCUMENTO: Record<string, string> = {

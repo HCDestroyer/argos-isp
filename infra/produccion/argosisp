@@ -41,6 +41,11 @@
 #                                         quita el comando y el timer; --borrar-datos además borra
 #                                         volúmenes, red y la carpeta (con confirmación y respaldo
 #                                         final, salvo --si)
+#   argosisp almacenamiento estado|minio|s3|migrar [--dry-run] [--verificar]
+#                                         dónde viven los archivos subidos (comprobantes, fotos, logos,
+#                                         exportaciones…): `minio` pasa al MinIO incluido, `s3` a un S3
+#                                         externo ya puesto en el .env; las dos copian antes los archivos
+#                                         del volumen (idempotente). `migrar` repite la copia
 #   argosisp logs [servicio...]           últimos registros (docker compose logs -f)
 #   argosisp compose <args...>            docker compose del proyecto con la versión instalada
 #
@@ -71,7 +76,7 @@ ESTADO_DIR="$ARGOSISP_DIR/estado"
 REGISTROS_DIR="$ARGOSISP_DIR/registros"
 # Servicios de una sola vez (terminan con 0) y servicios de datos (no se detienen al actualizar)
 UNA_VEZ=" permisos migrate "
-DATOS=" postgres redis backup permisos "
+DATOS=" postgres redis backup permisos minio "
 # Con menos RAM que esto (MemTotal en MB; el kernel reserva parte de los 3 GB) api-portal queda
 # apagado si el .env no dice nada
 API_PORTAL_RAM_MINIMA_MB=2900
@@ -206,6 +211,12 @@ fijar_token_respaldos() {
     log "token del agente de respaldos generado (BACKUP_AGENTE_TOKEN en el .env)"
 }
 
+# Almacenamiento de archivos (contratos/almacenamiento.md): local (volumen comprobantes) o s3
+almacen_s3() { [ "$(leer_env ALMACENAMIENTO_CONTROLADOR)" = s3 ]; }
+minio_activo() { ! es_nodo_portal && [ "$(leer_env ARGOSISP_MINIO)" = 1 ]; }
+# Servicios de datos que respaldar y restaurar necesitan arriba además de postgres
+datos_almacen() { if minio_activo; then printf 'minio'; fi; }
+
 # ---------------------------------------------------------------------------
 # WireGuard de los routers (perfil `wireguard`; infra/wireguard/README.md)
 # ---------------------------------------------------------------------------
@@ -230,6 +241,7 @@ entorno_compose() {
         export ARGOSISP_API_PORTAL_DESTINO=api
     fi
     wireguard_activo && perfiles+=(wireguard)
+    minio_activo && perfiles+=(minio)
     COMPOSE_PROFILES="$(IFS=,; printf '%s' "${perfiles[*]:-}")"
     export COMPOSE_PROFILES
 }
@@ -852,7 +864,8 @@ respaldo_previo() {
     local v="$1" archivo f
     log "respaldo previo a la actualización"
     asegurar_red "$v" || return 1
-    dc_red "$v" up -d --no-recreate --wait postgres || return 1
+    # shellcheck disable=SC2046
+    dc_red "$v" up -d --no-recreate --wait postgres $(datos_almacen) || return 1
     dc_red "$v" run --rm -T -e BACKUP_DIR=/backups/actualizaciones -e BACKUP_AGE_RECIPIENTS= \
         -e BACKUP_RCLONE_DESTINO= backup respaldar.sh || return 1
     # argosisp-<AAAAMMDDTHHMMSSZ>.dump: el último en orden alfabético es el más nuevo
@@ -873,9 +886,13 @@ restaurar_respaldo() {
     shift 2
     log "restaurando el respaldo $archivo con la imagen de $v"
     asegurar_red "$v" || return 1
-    dc_red "$v" up -d --no-recreate --wait postgres redis || return 1
+    # shellcheck disable=SC2046
+    dc_red "$v" up -d --no-recreate --wait postgres redis $(datos_almacen) || return 1
+    # Con S3 los archivos vuelven al bucket (solo agrega); con local, al volumen comprobantes
+    local destino=(--comprobantes-dir /comprobantes)
+    ! almacen_s3 || destino=(--comprobantes-s3)
     dc_red "$v" run --rm -T backup restaurar.sh "/backups/$archivo" --base argosisp --reemplazar \
-        --comprobantes-dir /comprobantes "$@"
+        "${destino[@]}" "$@"
 }
 
 # estado/ultima-actualizacion: anterior=, respaldo=, version=, fecha=
@@ -1606,6 +1623,95 @@ respaldo_final() {
     log "respaldo final y copia del .env en $destino (guárdalo: AAA_PPP_KEY descifra las contraseñas PPPoE)"
 }
 
+# ---------------------------------------------------------------------------
+# Almacenamiento de archivos (contratos/almacenamiento.md §4 y §5)
+# ---------------------------------------------------------------------------
+# node ace.js <comando> en un contenedor nuevo de api: lee el .env actual (no el del contenedor que
+# corre) y monta el volumen comprobantes. Sin dependencias: no toca la base.
+ace_api() {
+    dc run --rm -T --no-deps "$@"
+}
+
+cmd_almacenamiento_estado() {
+    local c
+    c="$(leer_env ALMACENAMIENTO_CONTROLADOR)"
+    if [ "${c:-local}" != s3 ]; then
+        echo "Archivos: local (volumen comprobantes de este servidor)"
+        echo "Para tener más de un servidor de API: argosisp almacenamiento minio | s3"
+        return 0
+    fi
+    echo "Archivos: s3 · bucket $(leer_env ALMACENAMIENTO_S3_BUCKET)$([ -z "$(leer_env ALMACENAMIENTO_S3_PREFIJO)" ] || printf '/%s' "$(leer_env ALMACENAMIENTO_S3_PREFIJO)") · $(leer_env ALMACENAMIENTO_S3_ENDPOINT)$(! minio_activo || printf ' (MinIO incluido)')"
+    ace_api api node ace.js almacenamiento:preparar --esperar=0
+}
+
+# Copia local → s3 (idempotente). Opciones de almacenamiento:migrar (--dry-run, --verificar)
+almacen_migrar() {
+    ace_api -e ALMACENAMIENTO_CONTROLADOR=s3 api node ace.js almacenamiento:migrar --desde=local --hacia=s3 "$@"
+}
+
+# Pasa a S3 con los datos del .env: prepara el bucket, copia, cambia, levanta y vuelve a copiar lo que
+# llegó mientras tanto. Los archivos quedan también en el volumen comprobantes (se puede vaciar después).
+almacen_cambiar_a_s3() {
+    local falta=() v
+    for v in ALMACENAMIENTO_S3_BUCKET ALMACENAMIENTO_S3_ACCESS_KEY ALMACENAMIENTO_S3_SECRET_KEY; do
+        [ -n "$(leer_env "$v")" ] || falta+=("$v")
+    done
+    [ ${#falta[@]} -eq 0 ] || morir "faltan en $ENV_FILE: ${falta[*]} (ver infra/produccion/README.md, Almacenamiento)"
+    if minio_activo; then
+        dc up -d --wait minio || morir "MinIO no arrancó (argosisp logs minio)"
+    fi
+    log "preparando el bucket"
+    ace_api -e ALMACENAMIENTO_CONTROLADOR=s3 api node ace.js almacenamiento:preparar ||
+        morir "el almacenamiento S3 no responde: no cambié nada"
+    log "copiando los archivos del volumen al bucket (1.ª pasada)"
+    almacen_migrar || morir "la copia falló o hay archivos distintos: no cambié nada (repite: argosisp almacenamiento migrar)"
+    fijar_env ALMACENAMIENTO_CONTROLADOR s3
+    levantar_version "$(version_instalada)" || morir "la versión $(version_instalada) no quedó sana con S3 (argosisp logs api)"
+    log "copiando lo que llegó durante el cambio (2.ª pasada)"
+    almacen_migrar || log "aviso: la 2.ª pasada no terminó bien: repite argosisp almacenamiento migrar"
+    log "listo: los archivos viven en S3. El volumen comprobantes queda como copia; los respaldos incluyen el bucket"
+}
+
+cmd_almacenamiento() {
+    local sub="${1:-estado}"
+    [ $# -gt 0 ] && shift
+    requiere_instalacion
+    requiere_principal
+    case "$sub" in
+        estado) cmd_almacenamiento_estado ;;
+        migrar)
+            bloquear
+            registrar almacenamiento-migrar
+            almacen_migrar "$@"
+            ;;
+        minio)
+            bloquear
+            registrar almacenamiento-minio
+            ! almacen_s3 || morir "el almacenamiento ya es S3 ($(leer_env ALMACENAMIENTO_S3_ENDPOINT))"
+            fijar_env ARGOSISP_MINIO 1
+            fijar_env ALMACENAMIENTO_S3_ENDPOINT http://minio:9000
+            fijar_env ALMACENAMIENTO_S3_REGION us-east-1
+            fijar_env ALMACENAMIENTO_S3_BUCKET argosisp
+            fijar_env ALMACENAMIENTO_S3_PREFIJO ''
+            fijar_env ALMACENAMIENTO_S3_FORZAR_RUTA true
+            fijar_env ALMACENAMIENTO_S3_CREAR_BUCKET true
+            [ -n "$(leer_env ALMACENAMIENTO_S3_ACCESS_KEY)" ] || fijar_env ALMACENAMIENTO_S3_ACCESS_KEY argosisp
+            [ -n "$(leer_env ALMACENAMIENTO_S3_SECRET_KEY)" ] ||
+                fijar_env ALMACENAMIENTO_S3_SECRET_KEY "$(head -c 36 /dev/urandom | base64 | tr -d '/+=\n' | head -c 40)"
+            almacen_cambiar_a_s3
+            ;;
+        s3)
+            bloquear
+            registrar almacenamiento-s3
+            ! almacen_s3 || morir "el almacenamiento ya es S3"
+            minio_activo && morir "ARGOSISP_MINIO=1: para un S3 externo pon ARGOSISP_MINIO=0 y sus datos en $ENV_FILE"
+            almacen_cambiar_a_s3
+            ;;
+        -h | --help) uso 0 ;;
+        *) morir "uso: argosisp almacenamiento estado|minio|s3|migrar [--dry-run] [--verificar]" ;;
+    esac
+}
+
 principal() {
     local comando="${1:-}"
     [ $# -gt 0 ] && shift
@@ -1625,6 +1731,7 @@ principal() {
         limpiar) cmd_limpiar "$@" ;;
         demo) cmd_demo "$@" ;;
         nodo-portal) cmd_nodo_portal "$@" ;;
+        almacenamiento) cmd_almacenamiento "$@" ;;
         logs) requiere_instalacion; dc logs -f --tail 100 "$@" ;;
         compose) requiere_instalacion; DC_CON_STDIN=1 dc "$@" ;;
         '' | -h | --help | ayuda) uso 0 ;;

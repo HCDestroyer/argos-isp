@@ -268,7 +268,7 @@ defineExpose({ cargar })
                             class="min-w-0"
                         >
                             <span class="block truncate font-semibold text-highlighted">{{ d.cliente_nombre }}</span>
-                            <span class="block text-xs text-muted">C-{{ String(d.cliente_id).padStart(6, '0') }}</span>
+                            <span class="block text-xs text-muted">{{ d.cliente_codigo }}</span>
                         </span>
                         <span
                             role="cell"
@@ -305,7 +305,7 @@ defineExpose({ cargar })
                                 class="rounded-full"
                             />
                             <span class="truncate text-xs text-muted lg:block">
-                                <span class="lg:hidden">{{ formatearFechaCorta(d.fecha) }} · </span>{{ deCliente || d.estado === 'anulada' ? estadoDevolucion(d).detalle : (d.registrado_por ? `Registró el usuario #${d.registrado_por}` : '') }}
+                                <span class="lg:hidden">{{ formatearFechaCorta(d.fecha) }} · </span>{{ detalleDevolucion(d, deCliente) }}
                             </span>
                         </span>
                         <span
@@ -374,8 +374,11 @@ defineExpose({ cargar })
                             <dt class="text-muted">
                                 Registró
                             </dt>
-                            <dd class="text-end">
-                                {{ formatearFechaHora(elegida.created_at) }}
+                            <dd
+                                class="text-end"
+                                data-prueba="devolucion-registro"
+                            >
+                                {{ [quienRegistro(elegida), formatearFechaHora(elegida.created_at)].filter(Boolean).join(' · ') }}
                             </dd>
                         </div>
                         <div class="flex items-center justify-between gap-3">

@@ -6,9 +6,10 @@ import { Conflicto, NoEncontrado, ValidacionFallida, type ErrorCampo } from '#sh
  * Plantillas de recordatorio (R1 del plan v3, `contratos/recordatorios.md`): modelo, lectura y la
  * resolución única `plantillaRecordatorioEfectiva` (personalizada > asignada > por defecto).
  *
- * Las acciones que las cambian viven en `actions/` (`crear_plantilla_recordatorio`, …). El cron que
- * las usa para programar es R2: hasta entonces `ProgramarRecordatorios` sigue leyendo
- * `notify.recordatorios`.
+ * Las acciones que las cambian viven en `actions/` (`crear_plantilla_recordatorio`, …). El cron
+ * (`ProgramarRecordatorios`, R2) toma de la plantilla efectiva los pasos `corte_proximo` y
+ * `promesa_por_vencer`; los de `vencimiento` siguen saliendo de `notify.recordatorios` mientras el
+ * panel edite esa tabla (ver `programar_recordatorios.ts`).
  */
 
 export const MAX_PASOS = 8
@@ -417,6 +418,24 @@ export async function plantillaRecordatorioEfectiva(
         .first()) as { id: number } | null
     if (!defecto) return null
     return { origen: 'por_defecto', plantilla: await obtenerPlantillaRecordatorio(defecto.id, cliente) }
+}
+
+/**
+ * `plantillaRecordatorioEfectiva` en SQL, para que el cron (R2) la resuelva por fila sin una consulta
+ * por servicio: id de la plantilla que rige para la empresa `empresa` y el servicio `servicio`
+ * (expresiones SQL de columnas, nunca datos del usuario). Mismo orden que la función: personalizada >
+ * asignada al servicio > por defecto de la empresa. La prueba `recordatorios_disparadores.spec.ts`
+ * comprueba que coincide con la función.
+ */
+export function plantillaEfectivaSql(empresa: string, servicio: string): string {
+    return `coalesce(
+        (SELECT pe_p.id FROM notify.plantillas_recordatorio pe_p
+          WHERE pe_p.servicio_id = ${servicio} AND pe_p.empresa_id = ${empresa}),
+        (SELECT pe_a.plantilla_id FROM notify.recordatorios_asignaciones pe_a
+          WHERE pe_a.servicio_id = ${servicio} AND pe_a.empresa_id = ${empresa}),
+        (SELECT pe_d.id FROM notify.plantillas_recordatorio pe_d
+          WHERE pe_d.empresa_id = ${empresa} AND pe_d.por_defecto)
+    )`
 }
 
 /**

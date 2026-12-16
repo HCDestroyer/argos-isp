@@ -1581,7 +1581,7 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
     },
     '/pagos?pestana=devoluciones': {
         titulo: 'Pagos · Devoluciones de saldo',
-        resumen: 'La pestaña Devoluciones de saldo junta el dinero que se le regresó a los clientes por su saldo a favor, para que contabilidad las vea todas y las anule. Se filtran por Vigentes, Anuladas o Todas y se buscan por cliente o por el número de la transferencia o del cheque; arriba a la derecha está lo devuelto en el mes. Cada fila muestra la fecha, el cliente, cómo se devolvió (transferencia o cheque, con su número),…',
+        resumen: 'La pestaña Devoluciones de saldo junta el dinero que se le regresó a los clientes por su saldo a favor, para que contabilidad las vea todas y las anule. Se filtran por Vigentes, Anuladas o Todas y se buscan por cliente o por el número de la transferencia o del cheque; arriba a la derecha está lo devuelto en el mes. Cada fila muestra la fecha, el cliente con su código, cómo se devolvió (transferencia o cheque, con…',
         pagina: 'cobros/pagos',
         ancla: 'devoluciones-de-saldo',
         temas: [

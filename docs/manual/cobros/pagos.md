@@ -83,7 +83,7 @@ Cuando un cliente paga unos centavos de menos (por redondeo, por ejemplo) y la f
 
 ## Devoluciones de saldo
 
-La pestaña **Devoluciones de saldo** junta el dinero que se le regresó a los clientes por su saldo a favor, para que contabilidad las vea todas y las anule. Se filtran por **Vigentes**, **Anuladas** o **Todas** y se buscan por cliente o por el número de la transferencia o del cheque; arriba a la derecha está lo devuelto en el mes. Cada fila muestra la fecha, el cliente, cómo se devolvió (transferencia o cheque, con su número), la cuenta de la que salió, el monto y el estado. Al tocar una, la vista rápida muestra de dónde salió (el pago, el saldo inicial o la nota de crédito), el motivo y «Anular devolución».
+La pestaña **Devoluciones de saldo** junta el dinero que se le regresó a los clientes por su saldo a favor, para que contabilidad las vea todas y las anule. Se filtran por **Vigentes**, **Anuladas** o **Todas** y se buscan por cliente o por el número de la transferencia o del cheque; arriba a la derecha está lo devuelto en el mes. Cada fila muestra la fecha, el cliente con su código, cómo se devolvió (transferencia o cheque, con su número), la cuenta de la que salió, el monto, el estado y quién la registró. Al tocar una, la vista rápida muestra quién la registró y cuándo, de dónde salió (el pago, el saldo inicial o la nota de crédito), el motivo y «Anular devolución».
 
 ### Devolver saldo a favor
 

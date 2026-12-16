@@ -34,6 +34,14 @@ export const ORIGENES_ASIENTO: Record<Origen, { etiqueta: string, icono: string 
     sorteo: { etiqueta: 'Premio de sorteo', icono: 'i-lucide-ticket' },
     bonificacion: { etiqueta: 'Bonificación', icono: 'i-lucide-badge-percent' },
     diferencia_conciliacion: { etiqueta: 'Diferencia al conciliar', icono: 'i-lucide-git-compare' },
+    devolucion_saldo: { etiqueta: 'Devolución de saldo a favor', icono: 'i-lucide-undo-2' },
+    anticipo_proveedor: { etiqueta: 'Anticipo a proveedor', icono: 'i-lucide-hand-coins' },
+    aplicacion_anticipo: { etiqueta: 'Anticipo aplicado a una compra', icono: 'i-lucide-arrow-right-to-line' },
+    constancia_recibida: { etiqueta: 'Constancia de retención recibida', icono: 'i-lucide-file-check' },
+    cierre_anual: { etiqueta: 'Cierre del ejercicio', icono: 'i-lucide-calendar-check' },
+    liquidacion_impuesto: { etiqueta: 'Liquidación de impuesto', icono: 'i-lucide-landmark' },
+    pago_impuesto: { etiqueta: 'Pago de impuesto', icono: 'i-lucide-banknote' },
+    inventario: { etiqueta: 'Inventario', icono: 'i-lucide-package' },
 }
 
 interface OrigenVisual {

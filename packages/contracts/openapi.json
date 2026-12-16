@@ -34822,7 +34822,7 @@
       "post": {
         "operationId": "facturasNotaCredito",
         "summary": "Emitir nota de crédito interna (parcial o total)",
-        "description": "Reduce el saldo de la factura y la CxC del cliente con un asiento nota_credito (Debe ingresos, IVA, recargos… en proporción a la factura, o por línea con lineas[]; Haber CxC). Suma a pagado (la factura puede quedar pagada), emite nota_credito.emitida y re-evalúa el servicio (puede reactivar: servicios[]). FEL: sobre una factura certificada es una NCRE (IVA a 2.1.02, su DTE en cola; 422 nota_fuera_de_plazo); sobre un aviso sin DTE, nota interna (IVA de 2.1.11). 422 monto si excede el saldo; 409 factura_anulada, factura_sin_saldo, dte_en_proceso, nota_por_linea_no_disponible.",
+        "description": "B11 (H72): 409 factura_no_fiscal si la factura se cobró solo en cajas sin factura (salió de la SAT). Reduce el saldo de la factura y la CxC del cliente con un asiento nota_credito (Debe ingresos, IVA, recargos… en proporción a la factura, o por línea con lineas[]; Haber CxC). Suma a pagado (la factura puede quedar pagada), emite nota_credito.emitida y re-evalúa el servicio (puede reactivar: servicios[]). FEL: sobre una factura certificada es una NCRE (IVA a 2.1.02, su DTE en cola; 422 nota_fuera_de_plazo); sobre un aviso sin DTE, nota interna (IVA de 2.1.11). 422 monto si excede el saldo; 409 factura_anulada, factura_sin_saldo, dte_en_proceso, nota_por_linea_no_disponible.",
         "tags": [
           "facturacion"
         ],
@@ -65046,6 +65046,7 @@
       "get": {
         "operationId": "libroVerAsiento",
         "summary": "Ver un asiento con sus movimientos",
+        "description": "B11 (H73): sin contabilidad.ver_cuentas_internas, un asiento que toca una cuenta interna (4.3.01, 5.7.01) responde 403 cuenta_interna_restringida.",
         "tags": [
           "libro"
         ],
@@ -67223,7 +67224,7 @@
       "get": {
         "operationId": "libroComprobacion",
         "summary": "Balance de comprobación por cuenta y por grupo (antes o después del cierre anual)",
-        "description": "Por empresa (y total del grupo en el consolidado): saldo inicial antes de desde, debe y haber del rango y saldo final, cada saldo en su columna deudora o acreedora; las cuentas de agrupación suman a sus hijas. cuadra = Σ debe = Σ haber y Σ deudor = Σ acreedor al inicio y al final. sin_cierre_anual=true lo da antes del cierre anual.",
+        "description": "Por empresa (y total del grupo en el consolidado): saldo inicial antes de desde, debe y haber del rango y saldo final, cada saldo en su columna deudora o acreedora; las cuentas de agrupación suman a sus hijas. cuadra = Σ debe = Σ haber y Σ deudor = Σ acreedor al inicio y al final. sin_cierre_anual=true lo da antes del cierre anual. B11 (H73): sin contabilidad.ver_cuentas_internas, las cuentas internas (4.3 / 4.3.01, 5.7 / 5.7.01) se juntan en una línea por tipo «Interno (restringido)» (cuenta_id negativo, código del grupo): los totales no cambian.",
         "tags": [
           "libro"
         ],
@@ -67912,7 +67913,15 @@
                 "lealtad",
                 "sorteo",
                 "bonificacion",
-                "diferencia_conciliacion"
+                "diferencia_conciliacion",
+                "cierre_anual",
+                "liquidacion_impuesto",
+                "pago_impuesto",
+                "inventario",
+                "devolucion_saldo",
+                "anticipo_proveedor",
+                "aplicacion_anticipo",
+                "constancia_recibida"
               ]
             }
           },
@@ -125466,6 +125475,7 @@
           "motivo_anulacion",
           "asiento_reverso_id",
           "registrado_por",
+          "registrado_por_nombre",
           "created_at",
           "aplicaciones"
         ],
@@ -125596,6 +125606,13 @@
               "null"
             ],
             "minimum": 1
+          },
+          "registrado_por_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre de quien lo registró"
           },
           "created_at": {
             "type": "string",
@@ -126635,7 +126652,15 @@
               "lealtad",
               "sorteo",
               "bonificacion",
-              "diferencia_conciliacion"
+              "diferencia_conciliacion",
+              "cierre_anual",
+              "liquidacion_impuesto",
+              "pago_impuesto",
+              "inventario",
+              "devolucion_saldo",
+              "anticipo_proveedor",
+              "aplicacion_anticipo",
+              "constancia_recibida"
             ]
           },
           "origen_id": {
@@ -140905,6 +140930,21 @@
             "type": "boolean",
             "description": "B11: cuenta interna (caja sin factura): fuera de los libros fiscales; solo con contabilidad.ver_cuentas_internas"
           },
+          "movimientos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "B7: cuántos movimientos tiene (para confirmar «Desactivar»); solo en subcuentas de gasto o ingreso de una empresa, null en las demás"
+          },
+          "ultimo_movimiento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "B7: fecha del último asiento que la tocó (null sin movimientos o fuera de las subcuentas)"
+          },
           "version": {
             "type": "integer",
             "minimum": 1,
@@ -142521,7 +142561,15 @@
           "fecha",
           "estado",
           "acreditado_en",
+          "anulado_por",
+          "anulado_por_nombre",
           "registrado_por",
+          "registrado_por_nombre",
+          "turno_cajero_id",
+          "turno_cajero_nombre",
+          "asiento_id",
+          "asiento_reverso_id",
+          "diferencia_pendiente_id",
           "created_at"
         ],
         "properties": {
@@ -142647,6 +142695,21 @@
             ],
             "description": "B5: por qué se anuló"
           },
+          "anulado_por": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "B5: quién lo anuló (null si vigente)"
+          },
+          "anulado_por_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "B5: nombre de quien lo anuló"
+          },
           "con_archivo": {
             "type": "boolean",
             "description": "Tiene la foto o el PDF de la boleta (GET /depositos/:id/archivo)"
@@ -142678,6 +142741,52 @@
               "null"
             ],
             "minimum": 1
+          },
+          "registrado_por_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre de quien lo registró"
+          },
+          "turno_cajero_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Cajero del turno del que salió (quien abrió el turno); null desde la custodia"
+          },
+          "turno_cajero_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre del cajero del turno"
+          },
+          "asiento_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Asiento del depósito (origen deposito) para «Ver el asiento»"
+          },
+          "asiento_reverso_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "B5: asiento de reverso de la anulación (null si vigente)"
+          },
+          "diferencia_pendiente_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Diferencia de conciliación que lo usa y espera aprobación («Diferencia por aprobar»): mientras exista, anular responde 409 deposito_en_aprobacion"
           },
           "created_at": {
             "type": "string",
@@ -143455,6 +143564,7 @@
           "empresa_id",
           "cliente_id",
           "cliente_nombre",
+          "cliente_codigo",
           "monto",
           "metodo",
           "cuenta_bancaria_id",
@@ -143470,6 +143580,7 @@
           "motivo_anulacion",
           "fuentes",
           "registrado_por",
+          "registrado_por_nombre",
           "created_at"
         ],
         "properties": {
@@ -143487,6 +143598,10 @@
           },
           "cliente_nombre": {
             "type": "string"
+          },
+          "cliente_codigo": {
+            "type": "string",
+            "description": "Código estable del cliente (C-000233)"
           },
           "monto": {
             "$ref": "#/components/schemas/Dinero"
@@ -143584,6 +143699,13 @@
               "null"
             ],
             "minimum": 1
+          },
+          "registrado_por_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre de quien la registró"
           },
           "created_at": {
             "type": "string",
@@ -186160,7 +186282,12 @@
                       "factura_id",
                       "cliente_id",
                       "cliente_nombre",
+                      "fel_serie",
+                      "fel_numero",
+                      "emitida",
+                      "descripcion",
                       "vence_en",
+                      "total",
                       "pendiente",
                       "retencion_iva",
                       "retencion_isr",
@@ -186182,9 +186309,36 @@
                           "null"
                         ]
                       },
+                      "fel_serie": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Serie del DTE certificado (null sin DTE: se muestra #factura_id)"
+                      },
+                      "fel_numero": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Número del DTE certificado"
+                      },
+                      "emitida": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Fecha de emisión (Guatemala)"
+                      },
+                      "descripcion": {
+                        "type": "string",
+                        "description": "Qué se facturó: concepto de la primera línea y «y N más»"
+                      },
                       "vence_en": {
                         "type": "string",
                         "format": "date"
+                      },
+                      "total": {
+                        "$ref": "#/components/schemas/Dinero",
+                        "description": "Total de la factura"
                       },
                       "pendiente": {
                         "$ref": "#/components/schemas/Dinero",
@@ -186207,6 +186361,8 @@
                           "required": [
                             "impuesto",
                             "codigo",
+                            "base",
+                            "tasa",
                             "monto"
                           ],
                           "properties": {
@@ -186219,6 +186375,24 @@
                             },
                             "codigo": {
                               "type": "string"
+                            },
+                            "base": {
+                              "anyOf": [
+                                {
+                                  "$ref": "#/components/schemas/Dinero"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "IVA de la factura (iva) o lo facturado sin IVA (isr); null si no se conoce"
+                            },
+                            "tasa": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Porcentaje aplicado sobre la base (15 = 15 %); en ISR, el del tramo"
                             },
                             "monto": {
                               "$ref": "#/components/schemas/Dinero"
