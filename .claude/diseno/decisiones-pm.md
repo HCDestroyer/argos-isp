@@ -864,3 +864,208 @@ Confirmaciones (regla de 4 niveles): anular depósito, anular devolución, anula
 6. **Constancias que nunca llegan.** Hoy solo se anulan si se anula el pago. Recomiendo avisar en Inicio de contabilidad desde los 30 días (en ámbar, como en el tablero) y decidir con el contador qué hacer después de 60 días (◆ API nueva: pasarla a gasto con motivo).
 7. **Cobrar a un cliente que retiene: qué se elige de fábrica.** Recomiendo que el cajero elija siempre «La trae ahora» o «La entrega después» (ninguna marcada al abrir), para no dejar una constancia «por recibir» sin querer.
 8. **Estas acciones en el teléfono.** La decisión 9 deja en el teléfono la consulta y las aprobaciones. Los tableros dibujan todo en el teléfono; recomiendo construir en el teléfono consultar, anular depósito, marcar constancia recibida y devolver saldo, y dejar «Nueva subcuenta», «Pagar por adelantado» y «Aplicar a compras» solo en la computadora hasta que se pidan.
+
+## Auditoría de pantallas (aprobado 16 dic)
+
+**Decisión del PM, 16 dic** («la vista de clientes podemos dejar los filtros y búsqueda como fixed o sticky así la lista es la que estaría teniendo scroll»): en las listas, el encabezado de la página, la búsqueda, los filtros y la cabecera de columnas quedan fijos; solo las filas tienen scroll dentro de su tarjeta, con la paginación fija al pie. Empieza en Clientes y se aplica a todas las listas con el patrón `Aud1216Listas`. En el teléfono, la búsqueda queda fija y los filtros se pliegan en un botón «Filtros (n)».
+
+**Aprobado por el PM el 16 dic 2026** («apruebo todo como recomiendas, además las alertas es como recomendé, combinado mi favorito»): las 12 preguntas con la recomendación; avisos con el estilo «Combinado» (vidrio para rutina, sólido para lo importante; color por gravedad; botón principal del color de su gravedad).
+
+Pedida por el PM el 16 dic 2026: «algunas pantallas aún no están centradas, formularios largos o mal pensados, vistas inconclusas o que no se entienden bien como el de generar facturas». Informe completo con la tabla por pantalla: `auditoria-2026-12-16.md`. Tableros en la página «Auditoría de pantallas 16 dic (aprobado)» de `canvas.json`, generador `generadores/auditoria_1216.py`, imágenes en `capturas/auditoria-1216/` (`antes/` = panel de hoy, `despues/` = propuesta). **Nada de esto es regla hasta que el PM lo apruebe.**
+
+### Tableros
+
+| Tablero | Qué cambia | Estados |
+| --- | --- | --- |
+| `Aud1216Facturacion` (+`Movil`) | «Generar las del mes» pasa a **«Facturación del mes»**: lo que el sistema ya emitió solo, lo que falta con su motivo y su botón (sin plantilla, libro cerrado, error, sin instalar), «Emitir ahora lo que se puede» con vista previa (a quién, cuánto, qué periodo, si certifica y si avisa), confirmación con números, avance en la isla, resultado con qué hacer, «al día» y error con «Reintentar». En Facturas el botón lleva a esta página con el número de lo que falta y «Correr corte» pasa al menú «⋯» | `p`: panel, previa, conf, curso, res, aldia, error, lista |
+| `Aud1216EmitirPeriodo` (+`Movil`) | Facturas de un servicio por periodo vuelve al tablero aprobado `OperFacturasPeriodo`: periodos con su estado a la izquierda y «Así queda» a la derecha con el total y el botón con el monto; motivo y días para pagar solo con meses anteriores; el servicio sin instalar explica por qué y ofrece «Activar instalación» y «Ver la orden en Iris» | `p`: normal, anteriores, pendiente, hecho |
+| `Aud1216ElegirEmpresa` (+`Movil`) | Una sola forma de pedir la empresa en lo que es de cada empresa: con «Todas», una fila por empresa con el estado de ese ajuste y «Abrir»; dentro, las pastillas de empresa. Reemplaza las 5 maneras de hoy (aviso azul, ámbar de «usted», rojo «Empresa requerida (X-Empresa-Id)» con «Reintentar», vacío con «Código: empresa_requerida · 422» y pantalla vacía) | `e`: todas, una, antes |
+| `Aud1216Listas` (+`Movil`) | Pedido del PM del 16 dic («cuando tiene muchos datos y cambio de vistas, los indicadores de carga en las tablas no se ven, además que no sé si está cargando o no; consulto, puedo poder seleccionar cuántos items ver, está paginado o agrupado o lo que mejor rendimiento dé»): patrón único de listas con esqueleto del alto de la fila, barra fina y datos atenuados con «Actualizando…», «Ver 25 / 50 / 100» recordado por usuario y lista, «Mostrando 51–100 de 1,284» (o «hay más»), «Anterior / Siguiente», error de la página siguiente sin perder lo mostrado, vacío por filtro y vacío de verdad. Claro y oscuro | `s`: inicial, actualizando, datos, sintotal, errorpag, vaciofiltro, vacio, errorinicial; `tema` |
+| `Aud1216Mensajes` (+`Movil`) | Pedido del PM del 16 dic («muestra un mensaje que ni es visible y dice conflicto, pero no indica por qué, además que está desbordado; considero que según la gravedad es como se deben mostrar ese tipo de alertas»): guía de los 5 niveles (campo, bloquea, sistema, advertencia, éxito), dónde va cada uno, reglas de ancho, salto de línea y contraste, traducción de `problem+json`, y «Editar cliente» en cada nivel. Claro y oscuro | `m`: guia, campo, bloquea, sistema, advertencia, exito, antes; `tema` |
+| `Aud1216Avisos` (+`Movil`) | Avisos de la esquina según la decisión del PM del 16 dic (abajo): vidrio de rutina, sólido para lo importante, color por gravedad, botón principal del color de su gravedad, máximo 3 | `a`: todos, error, medias, exito, pila, importantes, info; `tema` |
+| `Aud1216RegistrarCompra` (+`Movil`) | «Registrar compra» en tres secciones numeradas (la factura, qué compraste, IVA y pago), el XML o la foto primero (llena los campos con la marca «Del XML»), «Mes del IVA» como lista en palabras, la autorización de la SAT plegada en «Más datos», y «Así queda» con el botón y el monto; la factura repetida avisa en el mismo formulario | `p`: vacio, leido, error |
+
+`{"notas":"no"}` oculta la anotación de estados en los tableros de escritorio.
+
+### API que piden los tableros (marcas «◆»)
+
+| Pedido | A | Para qué |
+| --- | --- | --- |
+| `GET /facturas/estado-periodo?periodo=&empresa_id=`: emitidas (cantidad, total, clientes), bonificadas, sin instalar y lo que falta agrupado por motivo (`listo_para_emitir`, `sin_plantilla`, `bloqueo_libro`, `error`) con sus servicios | A3 | El panel de «Facturación del mes». Hoy solo existe `GET /facturas/corridas` (la última corrida por empresa) |
+| Vista previa de `POST /facturas/generar` (`?simular=true` o `POST /facturas/generar/simular`): facturas, total, clientes, lista con monto y nota (saldo a favor, precio especial, adicionales), FEL y aviso | A3 | «Emitir ahora» con números; ya estaba pedido en `a4.md` (1 dic) |
+| `POST /facturas/generar` devuelve `corrida_id`; `GET /facturas/corridas/:id` con avance y `errores[]` (servicio, cliente, motivo en palabras) | A3 | Avance real en la isla y «qué hacer» por cada error; hoy solo llega `errores: 2` |
+| `POST /facturas/generar` con `servicios[]` | A3 | «Reintentar esta» sin volver a correr todo |
+| `GET /facturas?corrida_id=` | A3 | «Ver las 8 facturas» de esa corrida |
+| `total` opcional en las respuestas paginadas (`?con_total=1`): exacto hasta 10 000 filas y, desde ahí, `total_aproximado: true` con la estimación del planificador | A1, A3, A5, A6 (cada dueño de su lista) | «Mostrando 51–100 de 1,284»; sin él, «hay más» |
+| Que todas las listas usen `reglasPaginacion` (`limit` de 1 a 200) y que los catálogos que hoy se piden con `limit: 200` de una vez (routers, productos, técnicos, QoS, puntos de acceso) devuelvan `nextCursor` y se recorran | Todos | «Ver 25 / 50 / 100» en todas las listas y que nada se pierda pasando de 200 |
+| `type` estable en cada 409 y 422 de negocio (hoy varios llegan con `title: Conflicto` y `detail` técnico) | Todos | Traducir cada problema a texto simple en el panel |
+| Estimado por plantilla de los próximos inicios de periodo | A3 | «Próximos periodos» (puede quedar fuera en la primera versión) |
+| Estado resumido por empresa de cada ajuste por empresa (FEL, cajas, reglas de cobro…) | A1/A3 | Las filas de «Elegir empresa»; mientras no exista, la fila muestra solo nombre, NIT y «Abrir» |
+
+### Preguntas para el PM (cada una con su recomendación)
+
+1. **«Generar las del mes» no hace lo que parece.** El sistema ya emite solo cada hora la factura de cada servicio cuyo periodo empezó; por eso el botón casi siempre dice «0 facturas emitidas» y la ventana dice algo falso («lo mismo que hace el cron el día 1»). Recomiendo cambiarlo por la página «Facturación del mes» del tablero, donde se ve qué se emitió, qué falta y por qué, y el botón solo emite lo que se puede emitir ya.
+2. **Dónde vive «Facturación del mes».** Recomiendo en el menú Facturación, debajo de Facturas, y en Facturas un botón con el número de lo que falta. Solo la ven quienes tienen `facturas.generar` (admin y contabilidad).
+3. **«Correr corte» junto a los botones de facturas.** Confunde: no es de facturación sino de cortar servicios. Recomiendo moverlo al menú «⋯» de Facturas (y a Día a día) con su confirmación con resumen.
+4. **Adelantar el mes para todos.** La API acepta «facturar hasta» una fecha. Recomiendo no ponerlo en la primera versión: adelantar se hace por servicio en «Emitir por periodo». Si se quiere para todos, sería otra opción en la vista previa.
+5. **Pantallas que piden empresa.** Recomiendo que con «Todas» se vea la lista de empresas con su estado y «Abrir» (tablero `Aud1216ElegirEmpresa`), nunca un error rojo ni «Reintentar»; con una sola empresa se entra directo.
+6. **Textos técnicos a la vista** (códigos de cuenta «1.1.10.01», huellas sha256, «X-Empresa-Id», «code_challenge», «Regex», «falso», «true», «empresa_requerida · 422»). Recomiendo quitarlos de la vista normal y dejarlos en «Detalle técnico» plegado solo en contabilidad, bitácora e integraciones.
+7. **Tú o usted.** El panel trata de tú, pero hay pantallas en usted («Elija», «Agregue»). Recomiendo tú en todo el panel.
+8. **Paginación de las listas.** Recomiendo páginas con «Anterior / Siguiente» y «Ver 25 / 50 / 100» (50 de fábrica, recordado por usuario y por lista) en la computadora y en el teléfono, y no «Cargar más» ni desplazamiento infinito: la tabla nunca pasa de 100 filas (rápida en el teléfono y con la vista rápida abierta), no se pierde la posición ni la selección, y es lo que ya usan 65 listas. «Cargar más» queda solo donde ya está (Conectados ahora, Tareas, Respaldos).
+9. **Total de filas.** Recomiendo pedir a la API el total como opción y aproximado en las listas grandes («Mostrando 51–100 de unas 12,000»); mientras no exista, «Página 3 · hay más».
+10. **Mensajes según su gravedad.** Recomiendo aprobar los 5 niveles del tablero `Aud1216Mensajes`: el error que bloquea se queda dentro de la tarjeta hasta resolverse (nunca un toast que se va solo), nunca sale solo «Conflicto» o «Error», y la traducción de los problemas se hace en un solo lugar del panel.
+11. **Qué avisos son «importantes» (sólidos).** Recomiendo la lista de abajo; todo lo demás es de rutina (vidrio).
+12. **Registrar compra en secciones con el XML primero.** Recomiendo aprobar el tablero; el mismo patrón (secciones numeradas, «Así queda» a la derecha, botón con el monto) se usa después en Nuevo plan, Nueva promoción y Agregar instancia de SmartOLT.
+
+### Decisión del PM: avisos de la esquina (16 dic 2026)
+
+- Primero: «unas sí pueden ser vidrio, otros sólido, es según lo que se necesite o según la gravedad del mensaje». Propuesta «combinado» de https://claude.ai/artifact/LaQve5kWpU8nAufxkSrVL2.
+- Ajuste: «también pueden haber sólido, no necesariamente por errores».
+
+Regla final:
+
+- **El estilo sale de la importancia:** vidrio de la identidad Horus (translúcido, ícono en círculo y barra de tiempo del color del estado) para lo de rutina; sólido para lo que necesita atención. Los de vidrio se van solos (éxito e información 5 s, «salió a medias» 8 s con borde ámbar) y se pausan con el cursor encima; **los sólidos no se cierran solos**.
+- **El color sale de la gravedad:** verde éxito, azul (celeste `sky` del sistema visual) información, ámbar advertencia, rojo error. **El error que bloquea siempre es sólido rojo**, trae la acción para resolverlo y va además la alerta dentro de la tarjeta.
+- En cada aviso, **el botón principal va del color de su gravedad** (relleno en el vidrio; blanco con texto del color en el sólido).
+- **Máximo 3 apilados**, abajo a la derecha (380 px); el resto espera con «+ N avisos más». En el teléfono, a lo ancho y arriba de la barra de abajo.
+- Tableros `Aud1216Avisos` y `Aud1216AvisosMovil`, claro y oscuro, 1280 y 390.
+
+**Propuesta de eventos «importantes» (sólidos)**, por aprobar (pregunta 11):
+
+| Gravedad | Evento del panel | Ejemplo |
+| --- | --- | --- |
+| Éxito (verde) | Caja cerrada y cuadrada; cierre de mes o de ejercicio; certificación en lote terminada; importación terminada; facturación del mes emitida a mano; conciliación de un extracto completa | «Caja cerrada y cuadrada», «50 facturas certificadas» |
+| Información (azul) | Hay una versión nueva del panel; Iris u Horus se volvió a conectar; un proceso largo que el usuario dejó corriendo terminó en otra pantalla | «Hay una versión nueva del panel · Recargar» |
+| Advertencia (ámbar) | El turno de caja vence en 10 min; FEL entró en contingencia; un router se cayó con clientes conectados; respaldo que no se pudo copiar fuera del servidor; la sesión vence en 5 min con cambios sin guardar; certificación en lote con fallos | «El turno vence en 10 min» |
+| Error (rojo) | Todo error que bloquea una acción (409, 422 sin campo, 403, sin turno); el corte o la generación de facturas que falló; sin conexión con la API más de 30 s | «No se pudo anular la factura FAC-A 004512» |
+
+De rutina (vidrio): guardado, cobro registrado, aviso enviado, lista actualizada, copiado, exportación lista, y todo «salió a medias» que no pide hacer nada ya (impresión fallida, aviso a Iris que se reintenta solo).
+
+## Adjuntar comprobante al cobrar (aprobado 16 dic)
+
+**Aprobado por el PM el 16 dic 2026** («si»): reemplazar con motivo (el anterior queda en el historial), reducir fotos en el navegador, permisos `pagos.ver_comprobante` (admin, cajero, contabilidad, soporte) y `pagos.adjuntar_comprobante` (admin, cajero, contabilidad), y pasar los comprobantes a almacenamiento compartido (regla 14). Sin ajuste por empresa para hacerlo obligatorio. El PM pide ver junto a esto la certificación opcional en Cobrar (diseño combinado en `lider/diseno-certificacion-caja`).
+
+Propuesta del 16 dic 2026 (rama `lider/diseno-adjunto-cobro`). El cajero adjunta la foto o el PDF del comprobante (boleta de depósito, captura de la transferencia, recibo de la remesa) al registrar el cobro en Cobrar (`/cobro`), o después desde el pago. Generador `generadores/adjunto_cobro.py`, página «Adjunto al cobrar (propuesta 16 dic)» de `canvas.json`, imágenes en `capturas/adjunto-cobro/` (`1280-claro` y `390-claro` con todos los estados; `*-oscuro` con los principales). Sigue `auditoria-2026-11-30.md` y la distribución del Cobrar aprobado (`NuevoCobro`, `NuevoCobroMovil`). Ese tablero del 21 nov ya dibujaba «Foto de la boleta (obligatoria)» en Depósito y «Captura del comprobante (opcional)» en Transferencia, pero nunca se construyó; las respuestas de abajo lo reemplazan: **opcional en todos**.
+
+### Respuestas del PM (16 dic 2026)
+
+Texto literal del PM:
+
+1. ¿Opcional u obligatorio? → «opcional»
+2. ¿Dónde aparece? → «en el pago, pero es cuando el pago es vía transferencias u depósitos, se puede agregar también después de haber hecho el pago»
+3. ¿La remesa entra? → «sí, la remesa también»
+
+Cómo queda:
+
+- **Siempre opcional.** No hay ajuste por empresa para volverlo obligatorio (ver la pregunta 4, que queda abierta y no se dibuja).
+- **Solo con Transferencia (mismo banco y ACH), Depósito (boleta y agente bancario) y Remesa.** Con Efectivo o Tarjeta el campo no aparece.
+- **Solo en el pago.** No entra a Comprobantes (`/comprobantes`), que es la bandeja de revisión de lo que manda el cliente por el portal o Iris: el cajero ya validó el pago al cobrar y no hay nada que aprobar. Un comprobante del portal sigue su camino de siempre.
+- **Se puede agregar después** desde la vista rápida o el detalle del pago, con auditoría (queda en la bitácora del pago con nombre y hora).
+
+### Tableros
+
+| Tablero | Qué muestra | Estados (`render.js`) |
+| --- | --- | --- |
+| `AdjCobro` | Cobrar (`/cobro`): campo «Comprobante (foto o PDF)» con «Opcional», debajo del número de boleta, referencia o código de la remesa. Arrastrar o elegir archivo, miniatura con «Ver» y «Quitar», subiendo con su avance (Cobrar espera y dice «Subiendo el comprobante… 62 %»; cancelar la subida deja cobrar sin él), tipo no permitido, más de 5 MB, se cortó la subida con «Reintentar» («Si cobras ahora, el pago queda sin comprobante») y «¡Cobro listo!» con el adjunto. Efectivo y Tarjeta sin el campo | `{"met":"deposito\|transferencia\|efectivo\|tarjeta"}`, `{"tp":"boleta\|agente\|remesa"}`, `{"a":"vacio\|arrastrar\|subiendo\|listo\|pdf\|err_tipo\|err_tamano\|err_red\|cobrado"}` |
+| `AdjCobroMovil` | El cobro en el teléfono con «Tomar foto» (cámara trasera) y «Elegir archivo»; foto lista con Ver, Tomar otra y Quitar; subiendo; más de 5 MB; sin señal con «Reintentar»; cobro listo; efectivo sin el campo | `{"p":"vacio\|subiendo\|listo\|err_tamano\|err_red\|cobrado\|efectivo"}` |
+| `AdjPago` | Facturación › Pagos con el clip en la fila y el filtro «Con y sin comprobante»; vista rápida del pago con la sección Comprobante: miniatura, «Ver» (visor con acercar, girar y descargar) y «Descargar»; sin comprobante con «Agregar comprobante» (ventana de nivel 1 con resumen); subiendo (y la isla); error con «Reintentar» (misma `Idempotency-Key`); agregado (isla con «Ver»); reemplazar con motivo (pregunta 1); pago anulado (el archivo se queda y se puede ver; no se agrega ni se reemplaza); sin permiso para verlo | `{"v":"con\|visor\|sin\|agregar\|subiendo\|error\|hecho\|reemplazar\|anulado\|sinpermiso"}` |
+| `AdjPagoMovil` | El pago en el teléfono con su comprobante, visor a pantalla completa, agregar después con «Tomar foto», subiendo, error, anulado y sin permiso | `{"p":"con\|visor\|sin\|agregar\|subiendo\|error\|anulado\|sinpermiso"}` |
+
+Todos aceptan `{"tema":"osc"}`; los de escritorio, `{"notas":"no"}`. El detalle completo del pago (`/pagos/:id`) lleva la misma sección Comprobante que la vista rápida. Confirmaciones (regla de 4 niveles): adjuntar al cobrar no pide confirmación (va con el cobro); agregar después confirma con resumen (nivel 1); reemplazar pide motivo (nivel 2).
+
+### Preguntas para el PM (cada una con su recomendación)
+
+1. **Reemplazar un comprobante equivocado.** Si el cajero sube una foto borrosa o de otro pago, hoy no habría cómo corregirlo. Recomiendo permitir «Reemplazar» con motivo (nivel 2): el anterior no se borra y queda en el historial del pago como «reemplazado». Dibujado en `AdjPago` `{"v":"reemplazar"}`.
+2. **Fotos grandes de la cámara.** Una foto del teléfono puede pasar de 5 MB. Recomiendo que el panel reduzca la foto en el navegador antes de subirla (lado mayor de 2000 px, JPG) y que el límite de 5 MB solo frene PDF o archivos ya muy pesados; así el cajero casi nunca ve el error.
+3. **Quién ve y quién agrega.** Recomiendo dos permisos nuevos: «Ver comprobante del pago» (`pagos.ver_comprobante`) para admin, cajero, contabilidad y soporte, y «Agregar comprobante a un pago» (`pagos.adjuntar_comprobante`) para admin, cajero y contabilidad. Adjuntar en el mismo cobro solo pide `pagos.registrar`. Lectura no ve el archivo (puede traer números de cuenta del cliente).
+4. **Ajuste por empresa para exigirlo.** El PM dijo «opcional»; no se dibuja. Recomiendo no hacerlo ahora y volver a preguntarlo solo si contabilidad lo pide al conciliar.
+
+### Lo que necesitaría la API (no se construye en esta propuesta)
+
+- **Almacenamiento compartido (regla 14).** Hoy `billing/comprobantes_archivos.ts` escribe en `COMPROBANTES_DIR`, una carpeta local (en Docker, el volumen `comprobantes` montado en `api` e `importacion-worker` del mismo servidor). Con dos servidores de API, un archivo subido en uno no existe en el otro. Hace falta una capa de almacenamiento compartido (compatible con S3, p. ej. MinIO o el del proveedor, por empresa si se pide; o un volumen de red montado en todas las instancias) detrás de `guardar/leer/borrarHuérfano`, y mover a ella los comprobantes del portal, los de caja chica y los de depósitos, no solo los nuevos. Incluirla en los respaldos (hoy `tar` de `/comprobantes`).
+- **Subida aparte:** `POST /api/v1/pagos/adjuntos` (multipart `archivo`, `Idempotency-Key`) → `{ adjunto_id, nombre, tipo, tamano, sha256 }`. Valida con lo de hoy: tipo por la firma (JPEG, PNG, WebP, PDF) y 5 MB (422 `archivo_tipo_no_permitido`, 413/422 `archivo_muy_grande`). Así la barra de avance y «Reintentar» no tocan el cobro. Un adjunto sin usar se limpia con un cron de huérfanos (no es dato contable).
+- **Cobrar con adjunto:** `POST /api/v1/pagos` acepta `comprobante_adjunto_id` opcional solo con `metodo` ∈ `transferencia`, `ach`, `deposito`, `agente`, `remesa` (422 `comprobante_no_permitido_metodo`, 422 `adjunto_no_encontrado` o de otro usuario o empresa). Permiso: `pagos.registrar`.
+- **Agregar después:** `POST /api/v1/pagos/:id/comprobante` (`adjunto_id`, `Idempotency-Key`), acción `pagos.adjuntar_comprobante` (auditada con pago, archivo, sha256 y origen `despues`). 409 `pago_con_comprobante` si ya tiene uno, 409 `pago_anulado`, 422 por método.
+- **Reemplazar (si se aprueba la pregunta 1):** `POST /api/v1/pagos/:id/comprobante/reemplazar` (`adjunto_id`, `motivo`), acción y permiso `pagos.reemplazar_comprobante`.
+- **Ver y descargar:** `GET /api/v1/pagos/:id/comprobante` (`?descargar=1` para `Content-Disposition: attachment`), permiso `pagos.ver_comprobante`; con el pago anulado sigue respondiendo.
+- **Campos:** `GET /pagos` y `GET /pagos/:id` agregan `comprobante: { id, nombre, tipo, tamano, subido_por, subido_en, origen: 'cobro' | 'despues' } | null` (y `comprobantes_anteriores[]` si se aprueba reemplazar); `GET /pagos?con_comprobante=si|no`.
+- **Tabla:** `billing.pagos_comprobantes` (pago_id, empresa_id, ruta, tipo, tamano, sha256, nombre, subido_por, origen, reemplaza_id, motivo, creado_en), solo inserciones: nada se borra, tampoco al anular el pago. Aparte de `billing.comprobantes` del portal, para que no aparezca en `/comprobantes`.
+- **Permisos nuevos** en `apps/api/app/core/permisos.ts` y en las semillas de roles: `pagos.ver_comprobante`, `pagos.adjuntar_comprobante` (y `pagos.reemplazar_comprobante` si se aprueba).
+- **Evento:** no hace falta uno nuevo. Adjuntar no cambia el estado del pago ni mueve dinero y no hay quién lo consuma; basta la auditoría. Si Iris lo pide más adelante, se agrega `pago.comprobante_agregado` (pago_id, empresa_id, cliente_id, comprobante_id, origen; nunca el archivo).
+- **Multiempresa:** el archivo toma la `empresa_id` del pago y solo se sirve dentro de esa empresa.
+
+## Certificación opcional al cobrar (aprobado 16 dic)
+
+**Aprobado por el PM el 16 dic 2026** («apruebo la certificación opcional como recomiendas»): las 8 preguntas quedan con la recomendación. El plazo del IVA sigue por confirmar con el contador (mientras tanto, mismo mes del cobro y ámbar desde 7 días; Argos no certifica solo).
+
+### Cambio del PM del 16 dic (el interruptor va en la confirmación del cobro)
+
+Texto literal del PM: «me refería cuando cobrar y aparece el modal de confirmación, en ese paso podemos agregar ese interruptor». **Reemplaza al cambio anterior** («el interruptor va en el indicador de la caja», abajo, que queda solo como historial) y a la pregunta 7 («arriba del botón verde»):
+
+- **El indicador de la caja vuelve a ser solo caja, cajero y turno**, sin interruptor y sin desborde: ancho máximo, caja y cajero recortados con «…» y el nombre completo en el globo; el buscador es el que cede (A4 corrige el desborde de hoy en `agente/a4-cobro-fixes`).
+- **El comprobante (foto o PDF) se queda en la pantalla de Cobrar**, como se aprobó en `AdjCobro`.
+- Al tocar «Cobrar» se abre la **confirmación del cobro** (la construye A4 en `agente/a4-cobro-fixes`): resumen con cliente, facturas, método (con la boleta o la referencia), recibido y vuelto (en efectivo) y total; si hay adjunto, su **miniatura con «Comprobante adjunto»** y «Ver»; botones «Volver» y «Confirmar cobro».
+- **Debajo del resumen va el interruptor «Certificar factura (FEL)»**, con las mismas reglas: empresa opcional, caja «El cajero elige» y el permiso `pagos.elegir_certificacion`; viene como diga la caja («Cómo viene el interruptor»).
+- **Si lo apagas**, en la misma ventana aparece «¿Por qué no se certifica? (opcional)» con las tres opciones fijas («No la pidió», «La certifico luego», «Falta el NIT») y el botón cambia a **«Confirmar cobro sin certificar»**. El botón verde de Cobrar sigue diciendo «Cobrar Q 400.00».
+- **Sin interruptor**, la ventana dice **«La factura se certifica al cobrar»** (empresa obligatoria, caja automática, o caja «El cajero elige» y el cajero sin el permiso) o **«La factura se certifica después»** (caja «Después»). **Con la FEL apagada no sale nada.**
+- **Teléfono:** la confirmación es una **hoja que sube desde abajo** con el mismo contenido y «Volver» y «Confirmar cobro» abajo.
+- Tableros `CertCajaCobrar` y `CertCajaCobrarMovil` (estado `{"m":"conf|no"}`: la confirmación abierta o solo Cobrar); imágenes `confirmar-cobro-*` y `cobrar-pantalla-*` en `capturas/certificacion-caja/`. Las imágenes `cobrar-combinado-*` y `cobrar-motivo-menu-*` del cambio anterior se borraron.
+
+### Cambio del PM del 16 dic (el interruptor va en el indicador de la caja) · REEMPLAZADO por el cambio de arriba
+
+Texto literal del PM: «en ese indicador puede ir el switch de factura opcional». Se refiere al indicador de la caja y el turno de arriba en Cobrar (la cápsula junto al buscador que muestra la caja, el cajero y si el turno está abierto). Reemplaza la pregunta 7 («factura electrónica arriba del botón verde»):
+
+- **El interruptor «Certificar factura (FEL)» va dentro de esa cápsula**, a la derecha de la caja y el cajero, separado por una línea. Ya no hay zona FEL arriba del botón verde. Mismas reglas: solo con empresa opcional, caja «El cajero elige» y el permiso `pagos.elegir_certificacion`.
+- Sin interruptor, la cápsula dice **«Factura: se certifica»** (empresa obligatoria, caja automática o sin el permiso) o **«Factura: después»** (caja «Después»). Con la FEL apagada no aparece nada: la cápsula solo muestra la caja y el turno.
+- **Al apagarlo**, la cápsula dice «Sin certificar» en ámbar y junto al interruptor aparece un botón chico (▾) que abre un **menú pequeño** con el motivo opcional: «No la pidió», «La certifico luego», «Falta el NIT» o «Sin motivo» (se abre solo al apagarlo; el motivo elegido se ve en el globo del botón). El botón verde sigue diciendo «Cobrar Q 400.00 sin certificar». Así la columna del cobro queda como en `AdjCobro` y el motivo ya no le quita lugar al comprobante.
+- **Sin desborde** (el indicador de hoy se desborda; A4 lo corrige aparte en `agente/a4-cobro-fixes`): la cápsula tiene un ancho máximo; el nombre de la caja y el del cajero se recortan con «…» y el nombre completo sale en el globo; el buscador es el que cede ancho. Dibujado con nombres largos («Caja Central de Cobros · Mercado Norte de Chimaltenango», «Karla Margarita Ruiz Hernández») en 1280 y 390. En el teléfono la cápsula va a lo ancho, debajo del título, y el menú del motivo se abre debajo de ella.
+- Tableros `CertCajaCobrar` y `CertCajaCobrarMovil` (estado nuevo `{"m":"no|menu"}` para el menú del motivo); imágenes `cobrar-combinado-*`, `cobrar-motivo-menu-*`, `cobrar-fel-obligatoria-*`, `cobrar-fel-apagada-*` en `capturas/certificacion-caja/`.
+
+Propuesta del 16 dic 2026 (rama `lider/diseno-certificacion-caja`). Respuesta a la pregunta del PM de hoy: «la parte de la certificación opcional no la ve integrada». Es correcto: el 9 dic se escribió el contrato `.claude/integration/contratos/certificacion-en-caja.md` («Certificar al cobrar: opcional por empresa, por caja y por operador»), pero quedó como diseño para decisión, sin tableros y sin construir (fases C1 a C3). Estos tableros lo vuelven pantallas; el contrato pasa a «**aprobado por el PM el 16 dic 2026** con las 8 recomendaciones; tableros en `lider/diseno-certificacion-caja`».
+
+Generador `generadores/certificacion_caja.py`, página «Certificación opcional al cobrar: aprobado (16 dic)» de `canvas.json`, imágenes en `capturas/certificacion-caja/` (1280 y 390, claro y oscuro). Sigue `auditoria-2026-11-30.md` y los tableros aprobados de Cobrar (con el adjunto del comprobante, `AdjCobro`), Cajas (`B11*`), cierre de caja (`NuevoCierreCaja`) y Fiscal (`ContaFiscal`). Parte de lo que ya está en `main`: el modo FEL de la empresa (`obligatoria`, `opcional`, `desactivada`) y «primero se cobra y después se certifica» (`localizacion-fiscal.md` §8, `fel-establecimientos.md` R2), «Certificar» a mano (`POST /facturas/:id/certificar`) y en lote (`POST /fel/lotes`), y la caja sin factura (B11), que no cambia: nunca certifica y no tiene este ajuste.
+
+### Cómo queda, en palabras simples
+
+- **Tres niveles; manda el más estricto.** La empresa dice si la factura electrónica es obligatoria, opcional o está apagada. Cada caja con factura dice cuándo certifica. Y solo quien tiene el permiso «Elegir si se certifica al cobrar» decide en el momento.
+- **La caja** (Finanzas › Bancos › Cajas y efectivo › Cajas › una caja), sección «Certificación al cobrar»: **Automática** (de fábrica, como hoy), **El cajero elige** (con «Cómo viene el interruptor»: encendido o apagado) o **Después** (no certifica al cobrar; contabilidad certifica más tarde). Con la empresa **obligatoria** solo queda Automática: las otras dos salen apagadas con el candado y la frase «No se puede: la factura electrónica de Redes del Valle es obligatoria», y si alguien intenta pasar la empresa a obligatoria con cajas que no certifican siempre, no se guarda y se listan esas cajas con «Pasar a Automática» (422 `certificacion_incompatible`). Con la FEL **apagada** el ajuste no aparece.
+- **Cobrar** (el mismo Cobrar con el adjunto aprobado): la factura electrónica va en la confirmación del cobro, debajo del resumen (cambio del PM del 16 dic, arriba). El interruptor «Certificar factura (FEL)» solo aparece con empresa opcional, caja «El cajero elige» y el permiso. Al apagarlo se elige un motivo corto (opcional) en la misma ventana: «No la pidió», «La certifico luego», «Falta el NIT»; y el botón dice «Confirmar cobro sin certificar». Sin interruptor, la ventana dice «La factura se certifica al cobrar» (caja automática, sin el permiso o empresa obligatoria) o «La factura se certifica después». Con la FEL apagada no hay nada.
+- **Convive con el adjunto así:** el comprobante (foto o PDF) depende del **método** (solo transferencia, depósito o remesa, siempre opcional) y va con los datos del método; la factura electrónica depende de **la empresa y la caja** y se decide en la confirmación del cobro, donde también se ve la miniatura del comprobante. No se mezclan: con efectivo no hay comprobante pero sí interruptor; con FEL apagada hay comprobante y no hay interruptor.
+- **Después de cobrar** (el recibo y la ficha del pago): el bloque «Factura electrónica (FEL)» con cada factura y su estado; «Certificar ahora» mientras no esté certificada (permiso «Certificar facturas», la acción de hoy). Estados: certificando, certificada (se imprime la factura), rechazada por la SAT con el mensaje y «Reintentar» (y «Corregir el NIT»), en cola (el certificador no responde: se certifica sola) y sin permiso. En la ficha del pago va junto al comprobante adjunto (Ver y Descargar, o «Agregar comprobante»). Sin certificar, el cliente se lleva su recibo y la factura se le entrega cuando se certifique.
+- **Fiscal › «Por certificar»** (para contabilidad): la alerta arriba del tablero fiscal, lo cobrado sin certificar con su antigüedad (0–7, 8–15, 16–30, más de 30 días), por caja, por cajero (cuántas no certificó de sus cobros y con qué motivo) y por factura, «Certificar» por caja o lo elegido (en lote, con su avance), y el **cuadre con la cuenta 2.1.11 IVA por certificar**: IVA de lo cobrado sin certificar + IVA de los avisos de cobro aún sin pagar = saldo de 2.1.11 en el libro. Si no cuadra, se dice por cuánto y que detiene el cierre del mes (la revisión de cierre que ya existe). El número de cuenta solo sale aquí, nunca en las pantallas del cajero.
+- **Cierre de caja**, paso «Revisar»: además de los métodos, «Facturas de este turno»: certificadas y sin certificar con su total. No detienen el cierre; quedan en Fiscal › Por certificar.
+
+### Tableros
+
+| Tablero | Qué muestra | Estados (`render.js`) |
+| --- | --- | --- |
+| `CertCajaAjuste` (+`Movil`) | Cajas y efectivo › Cajas con la columna «Certifica» y el panel de la caja con «Certificación al cobrar»: las tres opciones, «Cómo viene el interruptor», obligatoria bloqueada, FEL apagada sin el ajuste, 422 al guardar, confirmar «Después» (nivel 1) e isla «Guardado» con «Deshacer» | `{"m":"cfgp\|conf\|err\|hecho\|no"}`, `{"emp":"opc\|obl\|des"}`, `{"c":"auto\|elige\|despues"}`, `{"def":"on\|off"}`; teléfono `{"p":"cfg\|obl\|des\|err\|despues\|hecho\|modo"}` |
+| `CertCajaModoFel` | Ajustes › Factura electrónica: pasar la empresa a «Obligatoria» con cajas que no certifican siempre → «No se cambió» con la lista y «Pasar a Automática» | `{"m":"no\|err"}` |
+| `CertCajaCobrar` (+`Movil`) | **Cobrar combinado** con el adjunto aprobado: comprobante opcional según el método en Cobrar; al tocar «Cobrar», la confirmación con el resumen, la miniatura del comprobante y el interruptor FEL (cambio del PM del 16 dic); indicador de caja sin desborde con nombres largos; opcional con «El cajero elige», FEL obligatoria, FEL apagada, efectivo sin adjunto; interruptor apagado con motivo; caja automática, caja «Después» y sin permiso | `{"esc":"opc\|obl\|des\|efe"}`, `{"m":"conf\|no"}`, `{"t":"on\|off"}`, `{"mo":"nada\|nopidio\|luego\|nit"}`, `{"v":"elige\|auto\|despues\|sinperm"}`, y los de `AdjCobro`: `{"met":…}`, `{"tp":…}`, `{"a":…}` |
+| `CertCajaRecibo` (+`Movil`) | Cobro registrado con su recibo, el comprobante adjunto y el bloque FEL con «Certificar ahora»; la pestaña «Factura» se imprime al certificarse | `{"s":"sin\|cert\|ok\|error\|cola\|lect"}` |
+| `CertCajaPago` | Facturación › Pagos con la columna «SAT» y el filtro «Sin certificar»; ficha del pago con el comprobante adjunto y el bloque FEL | `{"s":…}`, `{"adj":"con\|sin"}`, `{"m":"si\|no"}` |
+| `CertCajaPendientes` (+`Movil`) | Fiscal › «Por certificar»: alerta, antigüedad, por caja, por cajero, por factura con selección (isla), certificar en lote (nivel 1 y avance en la isla), cuadre con 2.1.11 y su descuadre, vacío, error con «Reintentar» (sin totales), cargando y solo lectura | `{"g":"caja\|cajero\|facturas"}`, `{"m":"no\|lote\|proc\|sel"}`, `{"e":"ok\|vacio\|error\|cargando"}`, `{"cu":"ok\|desc"}`, `{"pm":"lectura"}`; teléfono `{"p":"lista\|detalle\|proc\|vacio\|error\|cargando"}` |
+| `CertCajaCierre` (+`Movil`) | Cerrar caja, paso «Revisar», con «Facturas de este turno» certificadas y sin certificar | `{"f":"pend\|todas"}` |
+
+Todos aceptan `{"tema":"osc"}`; los de escritorio, `{"notas":"no"}` (oculta anotaciones y preguntas). Confirmaciones (regla de 4 niveles): apagar el interruptor no pide confirmación (el botón ya dice «sin certificar»); guardar una caja con «Después» confirma con resumen (nivel 1); certificar en lote confirma con resumen (nivel 1); «Certificar ahora» no confirma (se puede reintentar y no deshace nada).
+
+### Preguntas para el PM (cada una con su recomendación)
+
+1. **¿Tres opciones en la caja o solo dos?** (Automática, El cajero elige, Después). Recomiendo las tres, con Automática de fábrica: ninguna caja cambia hasta que alguien lo decida, y «Después» sirve a un punto de cobro donde nunca se entrega factura al momento.
+2. **¿Permiso propio para elegir?** Recomiendo sí: «Elegir si se certifica al cobrar» (`pagos.elegir_certificacion`), de fábrica solo para admin y contabilidad; a un cajero se le da a mano. Sin el permiso, el cajero cobra con lo que diga la caja y no ve el interruptor. Así el reporte por cajero se lee fácil y nadie omite sin querer.
+3. **¿Motivo obligatorio al no certificar?** Recomiendo opcional, de una lista fija corta: «No la pidió», «La certifico luego», «Falta el NIT». Queda en la bitácora con quién y en qué caja; el reporte por cajero los cuenta.
+4. **¿Quién puede «Certificar ahora»?** Es el permiso de hoy, «Certificar facturas» (`fel.certificar`). Recomiendo dárselo también a quien tenga el permiso de elegir: si el cliente cambia de idea, el cajero lo corrige en el momento desde el recibo.
+5. **Hasta cuándo se puede certificar para que el IVA cuente en su periodo** (el contrato lo deja «por confirmar con el contador»). Recomiendo, mientras el contador lo confirma: pedir certificar **dentro del mismo mes en que se cobró**; el reporte pasa a ámbar desde los 7 días y marca aparte lo cobrado en un mes que ya cerró; Argos no certifica nada solo (sin plazo automático). Cuando el contador dé la regla (por ejemplo, el último día del mes o antes de presentar el SAT-2237), se agrega como parámetro fiscal y la alerta la usa.
+6. **¿El cierre de caja se detiene por lo que falta certificar?** Recomiendo no: no es dinero que falte. Se muestra con su total y queda en Fiscal › Por certificar; quien tenga el permiso puede certificarlas ahí mismo.
+7. **Dónde va en Cobrar, junto al adjunto.** Recomiendo lo dibujado: el comprobante con los datos del método (depende de cómo pagó) y la factura electrónica arriba del botón verde (depende de la empresa y la caja), para que el cajero la vea justo antes de cobrar y el botón diga «sin certificar» cuando aplique. **Cambiada por el PM el 16 dic:** el interruptor va en la confirmación del cobro (ver «Cambio del PM del 16 dic (el interruptor va en la confirmación del cobro)»).
+8. **En el teléfono.** Recomiendo construir todo lo dibujado: el interruptor en el cobro, «Certificar ahora» fijo abajo en el recibo y la consulta de «Por certificar» con «Certificar» por caja. El ajuste de la caja también se dibuja en el teléfono, pero puede esperar.
+
+### Lo que necesitaría la API (◆, fases C1 a C3 del contrato; no se construye en esta propuesta)
+
+- **C1 · Caja y validación:** `ledger.cajas.certificacion` (`automatica` de fábrica, `elige_operador`, `manual`) y `certificar_por_defecto` (bool, solo con `elige_operador`); `GET/PUT /cajas/:id` los exponen. 422 `certificacion_incompatible` al guardar una caja que no es automática en una empresa obligatoria, y en `PUT /fel/configuracion` al pasar a `obligatoria` con esas cajas (`errors[]` con `caja_id`, nombre y valor). Una caja sin factura (`fiscal = false`) rechaza el campo.
+- **C1 · Cobro:** `POST /pagos` acepta `certificar` (bool) y `motivo_no_certificar` (`no_la_pidio`, `certificar_luego`, `falta_nit`; opcional), solo si la caja es `elige_operador`, la empresa `opcional` y el usuario tiene `pagos.elegir_certificacion` (si no, se ignora y manda la caja); va con su `Idempotency-Key`. `pago.registrado` suma `certificacion` (`automatica` | `solicitada` | `omitida`), campo aditivo. La caja del cobro expone `certificacion` y `certificar_por_defecto` para que la pantalla sepa qué mostrar.
+- **C1 · Permiso nuevo** en `apps/api/app/core/permisos.ts` y en las semillas: `pagos.elegir_certificacion`.
+- **C2 · Después de cobrar:** `GET /pagos/:id` agrega por factura `fel_accion`, `fel_estado`, el último error del DTE y si está en cola; «Certificar ahora» llama a `POST /facturas/:id/certificar` (ya existe) por cada factura sin certificar.
+- **C3 · Reporte:** `GET /fel/pendientes?agrupar=caja|cajero|factura&hasta=` (permiso `fel.ver`) con total, IVA, antigüedad por tramos, la más vieja, motivo y caja/cajero, más `cuadre: { iva_cobrado_sin_certificar, iva_avisos_sin_pagar, saldo_2111, diferencia }`. «Certificar» por caja o elegidas usa `POST /fel/lotes` (ya existe) con las facturas.
+- **C3 · Cierre de caja:** el resumen del turno agrega `facturas: { certificadas: { cantidad, total }, sin_certificar: { cantidad, total } }`.
+- **Multiempresa:** todo filtrado por la empresa activa; el reporte consolidado solo con alcance global.

@@ -2118,6 +2118,306 @@
       "w": 1280,
       "x": 0,
       "y": 7000
+    },
+    "Aud1216Facturacion.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · «Generar las del mes» pasa a «Facturación del mes»: lo emitido solo (cada hora), lo que falta y por qué, «Emitir ahora» con vista previa y confirmación con números, avance en la isla, resultado con qué hacer, al día, error y la lista de Facturas (estado {\"p\":\"panel\"|\"previa\"|\"conf\"|\"curso\"|\"res\"|\"aldia\"|\"error\"|\"lista\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "Aud1216EmitirPeriodo.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Emitir facturas de un servicio por periodo como el tablero aprobado: periodos con su estado a la izquierda, «Así queda» con el total y el botón con el monto, periodos anteriores con motivo y días para pagar, servicio sin instalar explicado y resultado con «Cobrar» (estado {\"p\":\"normal\"|\"anteriores\"|\"pendiente\"|\"hecho\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "Aud1216ElegirEmpresa.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Una sola forma de pedir la empresa (Ajustes y Finanzas que son de cada empresa): con «Todas», una fila por empresa con el estado de ese ajuste y «Abrir»; dentro, las pastillas de empresa; hoy, las 4 maneras distintas (estado {\"e\":\"todas\"|\"una\"|\"antes\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "Aud1216RegistrarCompra.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Registrar compra en tres secciones (la factura, qué compraste, IVA y pago), el XML o la foto primero, mes del IVA como lista, «Más datos» plegado y «Así queda» con el botón y el monto; factura repetida en el mismo campo (estado {\"p\":\"vacio\"|\"leido\"|\"error\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "Aud1216FacturacionMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Facturación del mes en el teléfono: lo que falta con su motivo, vista previa, confirmación en hoja, avance en la isla y resultado (estado {\"p\":\"panel\"|\"previa\"|\"conf\"|\"curso\"|\"res\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "Aud1216EmitirPeriodoMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Emitir por periodo en el teléfono: lista de periodos con la acción fija «Seguir · 2 · Q 400.00», resumen y servicio sin instalar (estado {\"p\":\"lista\"|\"resumen\"|\"pendiente\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 1000
+    },
+    "Aud1216ElegirEmpresaMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Elegir empresa en el teléfono: una fila grande por empresa con su estado y, dentro, el selector de empresa arriba (estado {\"e\":\"todas\"|\"una\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 2000
+    },
+    "Aud1216RegistrarCompraMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Registrar compra en el teléfono, en 3 pasos (la factura, qué compraste, IVA y pago con «Así queda») y la acción fija con el monto (estado {\"p\":\"1\"|\"2\"|\"3\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
+    },
+    "Aud1216Listas.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Patrón único de listas (pedido del PM): esqueleto del alto de la fila en la carga inicial, barra fina y datos atenuados con «Actualizando…» al cambiar de vista o filtro, «Ver 25 / 50 / 100» recordado por usuario y lista, «Mostrando 51–100 de 1,284» (o «hay más» sin total), Anterior/Siguiente por cursor, error de la página siguiente sin perder lo mostrado, vacío por filtro y vacío de verdad (estado {\"s\":\"inicial\"|\"actualizando\"|\"datos\"|\"sintotal\"|\"errorpag\"|\"vaciofiltro\"|\"vacio\"|\"errorinicial\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 4000
+    },
+    "Aud1216ListasMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Patrón único de listas en el teléfono: esqueleto, barra y «Actualizando…», «25 / 50 / 100» y «51–100 de 1,284» con ‹ ›, error de página sin perder lo mostrado y vacío por filtro (estado {\"s\":\"inicial\"|\"actualizando\"|\"datos\"|\"errorpag\"|\"vaciofiltro\"}, {\"tema\":\"osc\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 4000
+    },
+    "Aud1216Mensajes.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Mensajes según su gravedad (pedido del PM): guía de los 5 niveles (campo, bloquea, sistema, advertencia, éxito) con dónde va cada uno, reglas de ancho, salto de línea y contraste, y cómo traducir un problem+json; y el ejemplo «Editar cliente» en cada nivel y como se ve hoy (estado {\"m\":\"guia\"|\"campo\"|\"bloquea\"|\"sistema\"|\"advertencia\"|\"exito\"|\"antes\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 5000
+    },
+    "Aud1216MensajesMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Mensajes según su gravedad en el teléfono: error del campo bajo el campo, error que bloquea dentro del contenido arriba de la acción fija, sistema, advertencia y éxito en la isla (estado {\"m\":\"campo\"|\"bloquea\"|\"sistema\"|\"advertencia\"|\"exito\"}, {\"tema\":\"osc\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 5000
+    },
+    "Aud1216Avisos.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Avisos de la esquina (decisión del PM del 16 dic, «combinado» con «Importante»): el estilo por la importancia (vidrio de rutina con barra de tiempo: éxito 5 s, información 5 s, a medias 8 s con borde ámbar; sólido para lo que pide atención, que no se cierra solo) y el color por la gravedad, con el botón principal del color de su gravedad; el error que bloquea siempre sólido rojo; máximo 3 apilados (estado {\"a\":\"todos\"|\"error\"|\"medias\"|\"exito\"|\"pila\"|\"importantes\"|\"info\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 6000
+    },
+    "Aud1216AvisosMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Avisos en el teléfono: a lo ancho, arriba de la navegación, vidrio o sólido según la importancia y del color de su gravedad, máximo 3 (estado {\"a\":\"todos\"|\"error\"|\"medias\"|\"exito\"|\"importantes\"}, {\"tema\":\"osc\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 6000
+    },
+    "CertCajaAjuste.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "1 · Ajuste de la caja «Certificación al cobrar»: Automática (de fábrica), El cajero elige (con cómo viene el interruptor) o Después; con la empresa obligatoria las dos últimas bloqueadas y explicadas, con la FEL apagada el ajuste no aparece; 422 al guardar, confirmar «Después» e isla (estados {\"m\":…}, {\"emp\":\"opc|obl|des\"}, {\"c\":…}, {\"def\":\"on|off\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "CertCajaAjusteMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "1 · Ajuste de la caja en el teléfono: las tres opciones, obligatoria bloqueada, apagada sin el ajuste, 422 al guardar, «Después», isla y el 422 al pasar la empresa a obligatoria (estado {\"p\":\"cfg|obl|des|err|despues|hecho|modo\"}, {\"def\":\"on|off\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "CertCajaModoFel.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "1 · Ajustes › Factura electrónica: pasar la empresa a «Obligatoria» con cajas que no certifican siempre se rechaza al guardar (422 certificacion_incompatible) con la lista de cajas y «Pasar a Automática» en cada una (estado {\"m\":\"no|err\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "CertCajaCobrar.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "2 · Cobrar combinado (cambio del PM del 16 dic: el interruptor va en la confirmación del cobro): el Cobrar con adjunto aprobado e indicador de caja sin desborde; al tocar «Cobrar», la confirmación con el resumen, la miniatura del comprobante y el interruptor «Certificar factura (FEL)»; apagado, motivo opcional y «Confirmar cobro sin certificar»; obligatoria o caja automática «La factura se certifica al cobrar», caja «Después» «… después», FEL apagada nada (estados {\"m\":\"conf|no\"}, {\"esc\":\"opc|obl|des|efe\"}, {\"t\":\"on|off\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"}, {\"met\":…}, {\"tp\":…}, {\"a\":…})",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "CertCajaCobrarMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "2 · Cobrar combinado en el teléfono (cambio del PM del 16 dic): Cobrar con el indicador de caja a lo ancho y la foto del comprobante; al tocar «Cobrar», la confirmación sube desde abajo como hoja con el resumen, la miniatura del comprobante y el interruptor «Certificar factura (FEL)» o su línea fija (estado {\"m\":\"conf|no\"}, {\"esc\":\"opc|obl|des|efe\"}, {\"t\":\"on|off\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 2000
+    },
+    "CertCajaRecibo.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "3 · Cobro registrado y su recibo: «Certificar ahora» mientras las facturas no estén certificadas (permiso «Certificar facturas»), con certificando, certificada (se imprime la factura), rechazada por la SAT con «Reintentar», en cola y sin permiso (estado {\"s\":\"sin|cert|ok|error|cola|lect\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "CertCajaReciboMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "3 · Cobro registrado en el teléfono: el bloque de la factura electrónica con «Certificar ahora» fijo abajo y sus estados (estado {\"s\":\"sin|cert|ok|error|cola|lect\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
+    },
+    "CertCajaPago.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "3 · Facturación › Pagos: columna «SAT» y filtro «Sin certificar»; la ficha del pago junta el comprobante adjunto (Ver y Descargar, o «Agregar comprobante» si no tiene) y el bloque «Factura electrónica (FEL)» con «Certificar ahora» y sus estados (estado {\"s\":…}, {\"adj\":\"con|sin\"}, {\"m\":\"si|no\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 4000
+    },
+    "CertCajaPendientes.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "4 · Fiscal › «Por certificar»: alerta arriba, lo cobrado sin certificar con su antigüedad, por caja, por cajero (cuántas no certificó y con qué motivo) y por factura; certificar en lote con confirmación y su avance en la isla; cuadre con la cuenta 2.1.11 (estados {\"g\":…}, {\"m\":…}, {\"e\":…}, {\"cu\":\"ok|desc\"}, {\"pm\":\"lectura\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 5000
+    },
+    "CertCajaPendientesMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "4 · Por certificar en el teléfono: alerta, total con antigüedad, por caja, el cuadre y el detalle de una caja con «Certificar las 12» fijo abajo (estado {\"p\":\"lista|detalle|proc|vacio|error|cargando\"}, {\"pm\":\"lectura\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 5000
+    },
+    "CertCajaCierre.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "4 · Cierre de caja, paso «Revisar»: además de los métodos, las facturas del turno certificadas y sin certificar con su total; no detienen el cierre y quedan en Fiscal › Por certificar (estado {\"f\":\"pend|todas\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 6000
+    },
+    "CertCajaCierreMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "4 · Cierre de caja en el teléfono, paso «Revisar», con las facturas certificadas y sin certificar (estado {\"f\":\"pend|todas\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 6000
+    },
+    "AdjCobro.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "adjunto_cobro",
+      "title": "Cobrar con comprobante adjunto: con Transferencia o Depósito (boleta, agente o remesa), campo opcional «Comprobante (foto o PDF)» con arrastrar o elegir, miniatura, Ver, Quitar, subiendo con su avance, tipo no permitido, más de 5 MB, se cortó con «Reintentar» y cobro listo; con Efectivo o Tarjeta no aparece",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "AdjCobroMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "adjunto_cobro",
+      "title": "Cobrar con comprobante en el teléfono: «Tomar foto» con la cámara o «Elegir archivo», foto lista con Ver, Tomar otra y Quitar, subiendo, más de 5 MB, sin señal con «Reintentar», cobro listo y efectivo sin el campo (estado {\"p\":\"vacio|subiendo|listo|err_tamano|err_red|cobrado|efectivo\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "AdjPago.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "adjunto_cobro",
+      "title": "Facturación › Pagos con el comprobante en la vista rápida del pago: miniatura, Ver (visor) y Descargar con permiso, agregar después a un pago sin comprobante (nivel 1, auditado), subiendo, error con «Reintentar», agregado, reemplazar con motivo (pregunta), pago anulado (el archivo se queda) y sin permiso",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "AdjPagoMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "adjunto_cobro",
+      "title": "El pago en el teléfono con su comprobante: ver y descargar, visor a pantalla completa, agregar después con «Tomar foto», subiendo, error con «Reintentar», pago anulado y sin permiso (estado {\"p\":\"con|visor|sin|agregar|subiendo|error|anulado|sinpermiso\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 1000
     }
   },
   "createdOnFiles": {
@@ -2142,7 +2442,9 @@
     "tituloPortal",
     "tituloCajasB11",
     "tituloSmartoltImportar",
-    "tituloContaB5B10"
+    "tituloContaB5B10",
+    "tituloCertCaja",
+    "tituloAdjuntoCobro"
   ],
   "notes": {
     "titulo": {
@@ -2265,6 +2567,24 @@
       "maxW": 1800,
       "page": "conta_b5b10",
       "text": "Contabilidad B5–B10 · aprobado (14 dic)",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloCertCaja": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "cert_caja_1216",
+      "text": "Certificación opcional al cobrar · propuesta (16 dic), pendiente de aprobar",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloAdjuntoCobro": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "adjunto_cobro",
+      "text": "Adjuntar comprobante al cobrar · propuesta (16 dic), con las respuestas del PM",
       "w": 240,
       "x": 0,
       "y": -300
@@ -2488,7 +2808,37 @@
     "ContaB8AnticiposMovil.dc.html",
     "ContaB10Constancias.dc.html",
     "ContaB10ConstanciasMovil.dc.html",
-    "ContaB10Cobrar.dc.html"
+    "ContaB10Cobrar.dc.html",
+    "Aud1216Facturacion.dc.html",
+    "Aud1216EmitirPeriodo.dc.html",
+    "Aud1216ElegirEmpresa.dc.html",
+    "Aud1216RegistrarCompra.dc.html",
+    "Aud1216FacturacionMovil.dc.html",
+    "Aud1216EmitirPeriodoMovil.dc.html",
+    "Aud1216ElegirEmpresaMovil.dc.html",
+    "Aud1216RegistrarCompraMovil.dc.html",
+    "Aud1216Listas.dc.html",
+    "Aud1216ListasMovil.dc.html",
+    "Aud1216Mensajes.dc.html",
+    "Aud1216MensajesMovil.dc.html",
+    "Aud1216Avisos.dc.html",
+    "Aud1216AvisosMovil.dc.html",
+    "CertCajaAjuste.dc.html",
+    "CertCajaAjusteMovil.dc.html",
+    "CertCajaModoFel.dc.html",
+    "CertCajaCobrar.dc.html",
+    "CertCajaCobrarMovil.dc.html",
+    "CertCajaRecibo.dc.html",
+    "CertCajaReciboMovil.dc.html",
+    "CertCajaPago.dc.html",
+    "CertCajaPendientes.dc.html",
+    "CertCajaPendientesMovil.dc.html",
+    "CertCajaCierre.dc.html",
+    "CertCajaCierreMovil.dc.html",
+    "AdjCobro.dc.html",
+    "AdjCobroMovil.dc.html",
+    "AdjPago.dc.html",
+    "AdjPagoMovil.dc.html"
   ],
   "pages": [
     {
@@ -2574,6 +2924,18 @@
     {
       "id": "conta_b5b10",
       "name": "Contabilidad B5–B10 (aprobado 14 dic)"
+    },
+    {
+      "id": "auditoria_1216",
+      "name": "Auditoría de pantallas 16 dic (aprobado)"
+    },
+    {
+      "id": "cert_caja_1216",
+      "name": "Certificación opcional al cobrar: aprobado (16 dic)"
+    },
+    {
+      "id": "adjunto_cobro",
+      "name": "Adjunto al cobrar (propuesta 16 dic)"
     }
   ],
   "title": "Rediseño ArgosIsp"
