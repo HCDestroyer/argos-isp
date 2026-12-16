@@ -1,4 +1,5 @@
 import { Queue, Worker, type Job, type RedisOptions } from 'bullmq'
+import { limpiarTextoError } from '#shared/error_seguro'
 import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
@@ -321,7 +322,7 @@ export async function estadoReconciliacion(routerId: number, jobId: string): Pro
         salida.estado = salida.error ? 'fallida' : 'completada'
     } else if (estado === 'failed') {
         salida.estado = 'fallida'
-        salida.error = job.failedReason || 'la reconciliación falló'
+        salida.error = limpiarTextoError(job.failedReason) ?? 'la reconciliación falló'
     } else if (estado === 'unknown') {
         salida.estado = 'desconocida'
     } else {

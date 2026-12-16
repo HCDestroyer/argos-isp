@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { Queue, Worker, type RedisOptions } from 'bullmq'
 import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -124,7 +125,7 @@ function errorDe(error: unknown): { codigo: string; mensaje: string } {
             mensaje: 'El archivo subido ya no está en el almacenamiento',
         }
     }
-    return { codigo: 'error', mensaje: e?.message ?? String(error) }
+    return { codigo: 'error', mensaje: mensajeErrorSeguro(error) }
 }
 
 /** Lee el origen de la corrida (volcado del almacenamiento o la API de WispHub). */

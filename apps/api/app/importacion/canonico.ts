@@ -1,4 +1,5 @@
 import { isIPv4 } from 'node:net'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { D, type Dec } from '#ledger/dinero'
 import { decimalDe, leerMonto, type FormatoDecimal, type SeparadorDecimal } from '#importacion/montos'
 import type { FilaCsv } from '#importacion/csv'
@@ -485,7 +486,7 @@ export function normalizarFuente(
                     archivo,
                     linea: fila.linea,
                     id: idDeFila(fila),
-                    mensaje: error.message,
+                    mensaje: mensajeErrorSeguro(error),
                     aviso: false,
                     columna: error.detalle?.columna ?? null,
                     valor: error.detalle?.valor ?? null,

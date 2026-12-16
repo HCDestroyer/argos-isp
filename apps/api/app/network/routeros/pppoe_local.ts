@@ -1,4 +1,5 @@
 import { descifrar } from '#shared/cifrado'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import type { ModoSeguridad } from '#network/modo_seguridad'
 import { rateLimitServicio } from '#network/velocidad'
 import {
@@ -423,7 +424,7 @@ export function passwordDe(servicio: ServicioRed): { clave: string } | { error: 
     try {
         return { clave: descifrar(servicio.pass_ppp!) }
     } catch (error) {
-        return { error: `no se pudo descifrar la contraseña PPP: ${(error as Error).message}` }
+        return { error: `no se pudo descifrar la contraseña PPP: ${mensajeErrorSeguro(error)}` }
     }
 }
 
@@ -522,9 +523,11 @@ export async function reconciliarSecrets(
             fallidos.push({
                 servicio_id: s.servicio_id,
                 operacion: error.operacion ?? 'ppp/secret add',
-                error: error.message,
+                error: mensajeErrorSeguro(error),
             })
-            avisos.push(`servicio ${s.servicio_id}: el router rechazó el secret (${error.message})`)
+            avisos.push(
+                `servicio ${s.servicio_id}: el router rechazó el secret (${mensajeErrorSeguro(error)})`,
+            )
         }
     }
     return { correcciones, avisos, fallidos }
