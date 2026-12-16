@@ -653,7 +653,7 @@ tablero_c('CertCajaCierreMovil.dc.html', '4 · Cierre de caja en el teléfono, p
 
 
 # =====================================================================================
-# canvas.json: página «Certificación opcional al cobrar: propuesta (16 dic)»
+# canvas.json: página «Certificación opcional al cobrar: aprobado (16 dic)»
 # =====================================================================================
 def registrar_canvas():
     ruta = os.path.join(SALIDA, 'canvas.json')
@@ -662,7 +662,7 @@ def registrar_canvas():
     with open(ruta) as f:
         d = json.load(f)
     pid = 'cert_caja_1216'
-    nombre = 'Certificación opcional al cobrar: propuesta (16 dic)'
+    nombre = 'Certificación opcional al cobrar: aprobado (16 dic)'
     if not any(p_.get('id') == pid for p_ in d['pages']):
         d['pages'].append({'id': pid, 'name': nombre})
     d['notes']['tituloCertCaja'] = {'kind': 'title1', 'maxW': 1800, 'page': pid, 'text': 'Certificación opcional al cobrar · propuesta (16 dic), pendiente de aprobar', 'w': 240, 'x': 0, 'y': -300}
