@@ -305,6 +305,24 @@ test.group('B8 · anticipo a proveedor', (group) => {
             201,
         )
         const id = creado.body().id as number
+        // pedidos de A4 (B8): quién lo registró por nombre; el diario filtra por su origen
+        const actor = await db.from('core.usuarios').where('id', e.usuarioId).select('nombre').firstOrFail()
+        assert.containSubset(creado.body(), {
+            registrado_por: e.usuarioId,
+            registrado_por_nombre: actor.nombre,
+        })
+        const diario = await estado(
+            client
+                .get('/api/v1/libro/diario')
+                .bearerToken(e.token)
+                .headers(cabecera)
+                .qs({ origen_tipo: 'anticipo_proveedor', origen_id: id }),
+            200,
+        )
+        assert.deepEqual(
+            diario.body().data.map((a: { id: number }) => a.id),
+            [creado.body().asiento_id],
+        )
         const lista = await estado(
             client
                 .get('/api/v1/anticipos-proveedores')

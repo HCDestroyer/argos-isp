@@ -160,6 +160,25 @@ export const Deposito = definirEsquema(
             archivo_tamano: { ...nulable(entero), description: 'Bytes del archivo de la boleta' },
             archivo_nombre: { ...nulable(texto), description: 'Nombre con que se subió el archivo' },
             registrado_por: nulable(id),
+            registrado_por_nombre: { ...nulable(texto), description: 'Nombre de quien lo registró' },
+            turno_cajero_id: {
+                ...nulable(id),
+                description: 'Cajero del turno del que salió (quien abrió el turno); null desde la custodia',
+            },
+            turno_cajero_nombre: { ...nulable(texto), description: 'Nombre del cajero del turno' },
+            asiento_id: {
+                ...nulable(id),
+                description: 'Asiento del depósito (origen deposito) para «Ver el asiento»',
+            },
+            asiento_reverso_id: {
+                ...nulable(id),
+                description: 'B5: asiento de reverso de la anulación (null si vigente)',
+            },
+            diferencia_pendiente_id: {
+                ...nulable(id),
+                description:
+                    'Diferencia de conciliación que lo usa y espera aprobación («Diferencia por aprobar»): mientras exista, anular responde 409 deposito_en_aprobacion',
+            },
             created_at: instante,
         },
         // B1: siempre vienen; opcionales para no romper clientes tipados
@@ -644,7 +663,19 @@ export const SugerenciasExtracto = definirEsquema(
                             factura_id: id,
                             cliente_id: id,
                             cliente_nombre: nulable(texto),
+                            fel_serie: {
+                                ...nulable(texto),
+                                description:
+                                    'Serie del DTE certificado (null sin DTE: se muestra #factura_id)',
+                            },
+                            fel_numero: { ...nulable(texto), description: 'Número del DTE certificado' },
+                            emitida: { ...fecha, description: 'Fecha de emisión (Guatemala)' },
+                            descripcion: {
+                                ...texto,
+                                description: 'Qué se facturó: concepto de la primera línea y «y N más»',
+                            },
                             vence_en: fecha,
+                            total: { ...Dinero, description: 'Total de la factura' },
                             pendiente: { ...Dinero, description: 'Saldo de la factura (queda en cero)' },
                             retencion_iva: Dinero,
                             retencion_isr: Dinero,
@@ -653,7 +684,21 @@ export const SugerenciasExtracto = definirEsquema(
                                 description: 'Pendiente − retenciones: lo que debe llegar (= la línea)',
                             },
                             retenciones: lista(
-                                objeto({ impuesto: enumerado(['iva', 'isr']), codigo: texto, monto: Dinero }),
+                                objeto({
+                                    impuesto: enumerado(['iva', 'isr']),
+                                    codigo: texto,
+                                    base: {
+                                        ...nulable(Dinero),
+                                        description:
+                                            'IVA de la factura (iva) o lo facturado sin IVA (isr); null si no se conoce',
+                                    },
+                                    tasa: {
+                                        ...nulable(texto),
+                                        description:
+                                            'Porcentaje aplicado sobre la base (15 = 15 %); en ISR, el del tramo',
+                                    },
+                                    monto: Dinero,
+                                }),
                             ),
                         }),
                     ),

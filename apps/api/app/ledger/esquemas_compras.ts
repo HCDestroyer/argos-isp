@@ -257,6 +257,7 @@ export const AnticipoProveedor = definirEsquema(
         motivo_anulacion: nulable(texto),
         asiento_reverso_id: nulable(id),
         registrado_por: nulable(id),
+        registrado_por_nombre: { ...nulable(texto), description: 'Nombre de quien lo registró' },
         created_at: instante,
         aplicaciones: lista(
             objeto({

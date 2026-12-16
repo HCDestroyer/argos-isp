@@ -185,8 +185,31 @@ test.group('B10 · conciliación con retenciones y constancias por recibir', (gr
             [[facturaId, '2800.00', '45.00', '0.00', '2755.00']],
         )
         assert.deepEqual(s.con_retencion[0]!.retenciones, [
-            { impuesto: 'iva', codigo: 'RET_IVA_ESP', monto: '45.00' },
+            { impuesto: 'iva', codigo: 'RET_IVA_ESP', base: '300.00', tasa: '15.00', monto: '45.00' },
         ])
+        // número, qué se facturó y la fecha (pedido de A4 para la tarjeta de la pareja)
+        const emitida = await db
+            .from('billing.facturas')
+            .where('id', facturaId)
+            .select('emitida_en')
+            .firstOrFail()
+        assert.containSubset(s.con_retencion[0], {
+            fel_serie: null,
+            fel_numero: null,
+            emitida: hoyGuatemala(new Date(emitida.emitida_en)),
+            total: '2800.00',
+        })
+        const conceptos = await db
+            .from('billing.facturas_lineas')
+            .where('factura_id', facturaId)
+            .orderBy('id')
+            .select('concepto')
+        assert.equal(
+            s.con_retencion[0]!.descripcion,
+            conceptos.length > 1
+                ? `${conceptos[0].concepto} y ${conceptos.length - 1} más`
+                : conceptos[0].concepto,
+        )
 
         const resultado = await new ConciliarConRetencion().execute(
             { linea_id: lineaId, factura_id: facturaId },
