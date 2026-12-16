@@ -864,3 +864,65 @@ Confirmaciones (regla de 4 niveles): anular depósito, anular devolución, anula
 6. **Constancias que nunca llegan.** Hoy solo se anulan si se anula el pago. Recomiendo avisar en Inicio de contabilidad desde los 30 días (en ámbar, como en el tablero) y decidir con el contador qué hacer después de 60 días (◆ API nueva: pasarla a gasto con motivo).
 7. **Cobrar a un cliente que retiene: qué se elige de fábrica.** Recomiendo que el cajero elija siempre «La trae ahora» o «La entrega después» (ninguna marcada al abrir), para no dejar una constancia «por recibir» sin querer.
 8. **Estas acciones en el teléfono.** La decisión 9 deja en el teléfono la consulta y las aprobaciones. Los tableros dibujan todo en el teléfono; recomiendo construir en el teléfono consultar, anular depósito, marcar constancia recibida y devolver saldo, y dejar «Nueva subcuenta», «Pagar por adelantado» y «Aplicar a compras» solo en la computadora hasta que se pidan.
+
+## Asignar cuentas de ingreso (propuesta, pendiente de aprobar)
+
+Propuesta del 16 dic 2026 (rama `lider/diseno-asignar-cuentas`), **solo diseño, sin código de producto**. Pedido del PM: poder decir «la instalación va a esta cuenta», «el IPTV a esta otra». Generador `generadores/asignar_cuentas.py`, página «Asignar cuentas de ingreso (propuesta, pendiente de aprobar)» de `canvas.json`, imágenes en `capturas/asignar-cuentas/` (`1280-claro-*` y `390-claro-*` con todos los estados; `*-osc-*` con los principales). Sigue `auditoria-2026-11-30.md`.
+
+### Cómo se elige hoy la cuenta (en `main`, 1.41.0)
+
+- `cuentaIngresoDeLinea` (`apps/api/app/billing/facturas.ts`): la `cuenta_codigo` de la línea si la tiene; si no, por tipo: `servicio` → `4.1.01 Ingresos por servicios de internet`, `mora` → `4.1.02 Recargos por mora`, lo demás → `4.1.03 Otros ingresos`. El asiento de la factura y las notas de crédito usan la cuenta **guardada en cada línea** (H50: la nota rebaja la cuenta de ingreso de la línea original).
+- **Planes:** la mensualidad va siempre a 4.1.01 (también los planes de cable, IPTV y mixtos: T4 y las cuentas de cable e IPTV, P-N14 de `contratos/tipos-servicio.md`, siguen pendientes del contador). Los planes son compartidos entre empresas (`catalogo.cambiado` de plan lleva `empresa_id` null).
+- **Conceptos de cargo** (`billing.conceptos_cargo`, por empresa): ya tienen `cuenta_codigo` obligatorio (sembrados en 4.1.03, fila 93 de localización §15) y lo validan con `exigirCuentaIngreso` (ingreso, imputable, activa y de la empresa o del plan). El permiso hoy es `facturas.configurar_conceptos`. Un concepto que no se factura (B11) va a la cuenta interna `4.3.01`.
+- **Adicionales cobrados:** línea `otro` sin cuenta → 4.1.03. La ampliación v3 de `contratos/adicionales.md` y `suscripciones.md` ya prevé `core.adicionales.cuenta_codigo` (null = 4.1.03), aún no construida.
+- **Fijas por código:** promoción de velocidad cobrada → 4.1.01; venta de equipo del inventario (`cobros_equipo`) → 4.1.03; descuentos → 5.1.01 contra la cuenta de la línea; lealtad 4.1.05 y 4.1.06.
+- **Subcuentas (B7):** `POST /libro/cuentas` crea una subcuenta de la empresa dentro de un grupo (p. ej. 4.1 → `4.1.07`, el siguiente número libre); `libro.crear_cuenta` lo tienen admin y contabilidad.
+- **Impuestos y DTE:** todo lo de 4.1 es gravable al 12 % salvo lo que el concepto marque sin IVA; DTE `FACT` (o `FPEQ` en pequeño contribuyente), con «bien o servicio» por línea. La cuenta no cambia nada de esto: solo dónde cae el ingreso en el libro.
+
+### Qué se propone
+
+- **Una pantalla nueva:** Ajustes › Facturación y cobro › «Cuentas de ingreso» (`/configuracion/cuentas-ingreso`), por empresa (selector arriba), con el aviso celeste «Solo cambia lo que se facture desde ahora. Lo ya facturado se queda en su cuenta» y cuatro pestañas segmentadas:
+  - **La de siempre:** una cuenta por tipo de cobro (mensualidad de internet, de cable y de IPTV; servicios adicionales; conceptos de cargo), con cuántos la siguen y «Cambiar». Cable e IPTV muestran «Falta la cuenta del contador» mientras P-N14 esté abierta. Abajo, **«Fijas del sistema»** con candado: mora 4.1.02, promoción de velocidad (la de su plan), cargo que no se factura 4.3.01 (B11, cuenta interna), descuentos 5.1.01 y lealtad.
+  - **Planes · Conceptos de cargo · Adicionales:** cada uno con su cuenta («La de siempre» en gris o «Propia» en índigo, con quién y cuándo la cambió), buscador, filtro Todos / Con cuenta propia / La de siempre y «Cambiar». Un combo (mixto) tiene una cuenta por componente.
+- **Cambiar una cuenta** (ventana corta): «Usar la de siempre» u «Otra cuenta» con un selector con buscador (solo las cuentas permitidas, del plan y de la empresa por separado) y el resumen «Desde: la próxima factura · Lo ya facturado: no cambia · Empresa: solo esta». Nivel 0 de confirmación: se guarda y la isla ofrece «Deshacer».
+- **Crear la subcuenta ahí mismo:** si la búsqueda no encuentra nada, «Crear una subcuenta en 4.1» abre en la misma ventana el nombre (el grupo ya puesto) y «Se crea como 4.1.10 y solo la ve esta empresa»; «Crear y usar» la crea con `POST /libro/cuentas` y la asigna. Necesita `libro.crear_cuenta`.
+- **Varios planes a la vez:** casillas en Planes y la isla «3 planes elegidos · Cambiar cuenta · Usar la de siempre».
+- **El campo en los formularios** (tablero `CuentasIngresoFormularios`): «Cuenta de ingreso» con **«Usar la de siempre» marcado de fábrica** en el plan (en «Precio y cobro», con la empresa activa y lo que usa la otra empresa), en el concepto de cargo y en el adicional. Sin permiso se ve con candado y «La elige contabilidad». Un concepto que no se factura dice «No aplica: va a 4.3.01».
+- **Lo ya facturado no cambia** (libro inmutable): la cuenta se fija en la línea al emitir; las notas de crédito de facturas viejas usan la de la factura original. La pantalla y cada formulario lo dicen.
+- **Multiempresa:** la cuenta es de cada empresa, también para los planes compartidos.
+- **Estados:** con datos, vacío por pestaña, error con «Reintentar» (sin mostrar cuentas), cargando, solo lectura, cuenta inactiva (422 en el campo) y conflicto de versión (isla con «Volver a cargar»). Teléfono: `CuentasIngresoMovil`.
+
+### Tableros
+
+| Tablero | Qué muestra | Estados (`render.js`) |
+| --- | --- | --- |
+| `CuentasIngreso` | La pantalla de Ajustes con las cuatro pestañas, las ventanas y la isla | `{"t":"siempre\|planes\|conceptos\|adicionales"}`, `{"m":"no\|cambiar\|crear\|defecto\|e422\|sel\|guardado\|conflicto"}`, `{"e":"ok\|vacio\|error\|cargando"}`, `{"pm":"lectura"}` |
+| `CuentasIngresoFormularios` | El campo en el plan (uno y mixto), el concepto, el concepto sin factura, el adicional nuevo y sin permiso | `{"f":"plan\|mixto\|concepto\|nofact\|adicional\|lectura"}` |
+| `CuentasIngresoMovil` | Teléfono: lista, planes, cambiar, crear, guardado y el campo del plan | `{"p":"lista\|planes\|cambiar\|crear\|hecho\|form\|vacio\|error\|cargando"}`, `{"pm":"lectura"}` |
+
+Todos aceptan `{"tema":"osc"}` y `{"notas":"no"}`.
+
+### API que necesitaría (no construida)
+
+- **Datos:** tabla `billing.cuentas_ingreso` por empresa: `empresa_id`, `ambito` (`defecto` \| `plan` \| `concepto` \| `adicional`), `clave` (en `defecto`: `internet`, `cable`, `iptv`, `adicional`, `concepto`), `referencia_id` (plan, concepto o adicional; null en `defecto`), `componente` (`internet` \| `cable` \| `iptv` \| null; solo en planes), `cuenta_id`, `version`, `actualizado_por`, `actualizado_en`; única por `(empresa_id, ambito, clave/referencia_id, componente)`. Sin fila = la de siempre; sin fila de `defecto` = la de fábrica de hoy (así nada cambia al instalar). Alternativa equivalente: `cuenta_codigo` nullable en conceptos (null = la de siempre) y en `core.adicionales` (v3 ya lo prevé), y la tabla solo para planes y la de siempre.
+- **Lectura:** `GET /api/v1/libro/cuentas-ingreso?empresa_id=` → `{ defectos: [{ clave, cuenta, de_fabrica, siguen }], fijas: [{ clave, cuenta, motivo }], planes: [{ plan_id, nombre, tipo_servicio, servicios, componentes: [{ componente, cuenta, propia, actualizado_por, actualizado_en, version }] }], conceptos: [...], adicionales: [...] }` (listas con `?q=`, `?propia=` y cursor).
+- **Escritura** (acciones explícitas, con `version`, 409 `conflicto_version`, `Idempotency-Key` y `audit.cambios` por fila): `POST /libro/cuentas-ingreso/defecto/:clave` `{ cuenta_id, version }`; `POST /libro/cuentas-ingreso/asignar` `{ ambito, referencias: [{ id, componente? }], cuenta_id | null (null = la de siempre), versiones }` (uno o varios; cada fila en su auditoría, nunca `query().update()`). Errores 422 en `cuenta_id`: `cuenta_no_permitida` (no es 4.1 o es de sistema), `cuenta_inactiva`, `cuenta_de_otra_empresa`, `componente_inexistente`.
+- **Formularios:** `POST/PUT` de planes, conceptos y adicionales aceptan `cuenta_ingreso: { cuenta_id | null }` (por componente en planes) para la empresa activa; sin `libro.asignar_cuentas` el campo se ignora con 403 si viene distinto.
+- **Selector:** `GET /api/v1/libro/cuentas?tipo=ingreso&asignable=true&q=` (solo las permitidas, del plan y de la empresa).
+- **Emisión:** `cuentaIngresoDeLinea` resuelve propia → la de siempre de la empresa → la de fábrica, y la guarda en `facturas_lineas.cuenta_codigo` de toda línea (plan, componentes, adicional, concepto, promoción y venta de equipo); el snapshot de la factura la lleva. Las notas de crédito no cambian (ya usan la de la línea).
+- **Plan de cuentas (B7):** desactivar una subcuenta asignada responde 409 `cuenta_asignada` con dónde se usa; el plan de cuentas muestra «Dónde se usa».
+- **Permiso nuevo:** `libro.asignar_cuentas` («Elegir a qué cuenta de ingreso va lo que se cobra: la de siempre y la de cada plan, concepto o adicional») para admin y contabilidad; ver la pantalla con `libro.ver`.
+- **Evento:** `libro.cuentas_ingreso_cambiadas` (empresa_id, ambito, clave o referencias[], componente, de, a; códigos de cuenta, nunca montos) para invalidar cualquier caché de la emisión (regla 5) y para el registro de contabilidad.
+- **Paquete fiscal:** si P-N14 trae cuentas de cable e IPTV en el plan, que reserve sus códigos (las subcuentas de empresa toman el siguiente número libre de 4.1 y podrían chocar).
+
+### Preguntas para el PM (cada una con su recomendación)
+
+1. **Dónde vive.** Recomiendo Ajustes › Facturación y cobro › «Cuentas de ingreso», junto a Conceptos y adicionales, con «Ver el plan de cuentas» y, en el plan de cuentas, «Dónde se usa» en cada cuenta de ingreso.
+2. **Qué cuentas se pueden elegir.** Recomiendo solo 4.1 y sus subcuentas, menos las que usa el sistema (4.1.02 mora, 4.1.04 sobrantes, 4.1.05 y 4.1.06 lealtad); nunca 4.2 (no operativos) ni la interna 4.3.01 (B11 sigue igual).
+3. **Conceptos que hoy tienen 4.1.03.** Recomiendo pasarlos a «la de siempre» (mismo resultado hoy) y dejar con cuenta propia solo los que ya tienen otra.
+4. **Cable e IPTV (P-N14).** Recomiendo que el contador las cree aquí como subcuentas de la empresa y las ponga como «la de siempre» de cable e IPTV; mientras tanto siguen en 4.1.01 con el aviso ámbar.
+5. **Varios a la vez.** Recomiendo sí en la computadora (isla con «Cambiar cuenta» y «Usar la de siempre»), sin confirmación extra y con «Deshacer»; no en el teléfono.
+6. **Permiso.** Recomiendo `libro.asignar_cuentas` para admin y contabilidad, también para la cuenta del concepto (hoy la cambia quien tiene `facturas.configurar_conceptos`); con `libro.ver` se ve en solo lectura y en los formularios sale con candado.
+7. **Combos (mixto).** Recomiendo una cuenta por componente, para que la TV no se mezcle con internet.
+8. **Desactivar una subcuenta asignada.** Recomiendo 409 `cuenta_asignada` y que el plan de cuentas diga dónde se usa; nada se mueve solo a la de siempre.
+9. **Promoción de velocidad y venta de equipo.** Recomiendo que la promoción siga la cuenta de la mensualidad de su plan y que el equipo vendido del inventario use la del concepto «Equipo».

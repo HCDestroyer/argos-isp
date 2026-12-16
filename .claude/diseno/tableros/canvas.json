@@ -2118,6 +2118,36 @@
       "w": 1280,
       "x": 0,
       "y": 7000
+    },
+    "CuentasIngreso.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cuentas_ingreso_1216",
+      "title": "Cuentas de ingreso (propuesta): Ajustes › Facturación y cobro, con la de siempre por tipo, planes, conceptos de cargo y adicionales con su cuenta, buscador, cambiar con «Usar la de siempre», crear la subcuenta ahí mismo, varios planes a la vez, lo fijo con candado, lo ya facturado no cambia, cuenta inactiva, conflicto, vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "CuentasIngresoFormularios.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cuentas_ingreso_1216",
+      "title": "Cuentas de ingreso en los formularios (propuesta): el campo «Cuenta de ingreso» con «Usar la de siempre» marcado de fábrica en el plan (y una por componente en un combo), el concepto de cargo y el adicional; la cuenta es de cada empresa; sin permiso, con candado; concepto que no se factura, a 4.3.01",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "CuentasIngresoMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cuentas_ingreso_1216",
+      "title": "Cuentas de ingreso en el teléfono (propuesta): la de siempre y lo fijo, planes con su cuenta, cambiar a pantalla completa con «Usar la de siempre», crear la subcuenta, guardado con «Deshacer» y el campo en el formulario del plan (estado {\"p\":\"lista|planes|cambiar|crear|hecho|form|vacio|error|cargando\"}, {\"pm\":\"lectura\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -2142,7 +2172,8 @@
     "tituloPortal",
     "tituloCajasB11",
     "tituloSmartoltImportar",
-    "tituloContaB5B10"
+    "tituloContaB5B10",
+    "tituloCuentasIngreso"
   ],
   "notes": {
     "titulo": {
@@ -2265,6 +2296,15 @@
       "maxW": 1800,
       "page": "conta_b5b10",
       "text": "Contabilidad B5–B10 · aprobado (14 dic)",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloCuentasIngreso": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "cuentas_ingreso_1216",
+      "text": "Asignar cuentas de ingreso · propuesta (16 dic)",
       "w": 240,
       "x": 0,
       "y": -300
@@ -2488,7 +2528,10 @@
     "ContaB8AnticiposMovil.dc.html",
     "ContaB10Constancias.dc.html",
     "ContaB10ConstanciasMovil.dc.html",
-    "ContaB10Cobrar.dc.html"
+    "ContaB10Cobrar.dc.html",
+    "CuentasIngreso.dc.html",
+    "CuentasIngresoFormularios.dc.html",
+    "CuentasIngresoMovil.dc.html"
   ],
   "pages": [
     {
@@ -2574,6 +2617,10 @@
     {
       "id": "conta_b5b10",
       "name": "Contabilidad B5–B10 (aprobado 14 dic)"
+    },
+    {
+      "id": "cuentas_ingreso_1216",
+      "name": "Asignar cuentas de ingreso (propuesta, pendiente de aprobar)"
     }
   ],
   "title": "Rediseño ArgosIsp"
