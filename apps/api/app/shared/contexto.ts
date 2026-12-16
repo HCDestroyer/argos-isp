@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { ReservaIdempotencia } from '#shared/idempotencia'
 
 /**
  * Contexto que recibe toda acción de dominio: quién la ejecuta, por qué canal y con qué request id.
@@ -78,6 +79,12 @@ export interface ContextoAccion {
      * alcances de ese token (`#core/cobertura_permisos`). Ausente con sesión de login y fuera de HTTP.
      */
     tokenApiId?: number | null
+    /**
+     * Reserva de `Idempotency-Key` de la petición (`#shared/idempotencia`). La acción de nivel
+     * superior marca en su transacción que hizo efecto (`confirmarEfectoIdempotencia`): así una
+     * reserva colgada nunca se retoma si el COMMIT ya ocurrió. Ausente sin la cabecera y fuera de HTTP.
+     */
+    idempotencia?: ReservaIdempotencia | null
 }
 
 /** Vía de una actuación vinculada: con qué token y para qué permiso (= acción de nivel superior). */
