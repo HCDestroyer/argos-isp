@@ -2154,7 +2154,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "cert_caja_1216",
-      "title": "2 · Cobrar combinado: el Cobrar con adjunto aprobado (comprobante opcional con transferencia, depósito o remesa) más el interruptor «Certificar factura (FEL)» arriba del botón; cómo conviven con la empresa opcional y caja «El cajero elige», con FEL obligatoria, con FEL apagada y con efectivo sin adjunto (estados {\"esc\":\"opc|obl|des|efe\"}, {\"t\":\"on|off\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"}, {\"met\":…}, {\"a\":…})",
+      "title": "2 · Cobrar combinado (cambio del PM del 16 dic): el Cobrar con adjunto aprobado y el interruptor «Certificar factura (FEL)» dentro del indicador de la caja y el turno, con el motivo en un menú pequeño; con FEL obligatoria «Factura: se certifica», con FEL apagada nada; nombres largos de caja y cajero sin desborde (estados {\"esc\":\"opc|obl|des|efe\"}, {\"t\":\"on|off\"}, {\"m\":\"no|menu\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"}, {\"met\":…}, {\"tp\":…}, {\"a\":…})",
       "w": 1280,
       "x": 0,
       "y": 2000
@@ -2164,7 +2164,7 @@
       "h": 844,
       "is_interactive": true,
       "page": "cert_caja_1216",
-      "title": "2 · Cobrar combinado en el teléfono: el cobro a pantalla completa con la boleta, la foto del comprobante y el interruptor «Certificar factura (FEL)» (o su línea fija) arriba del botón fijo (estado {\"esc\":\"opc|obl|des|efe\"}, {\"t\":\"on|off\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"})",
+      "title": "2 · Cobrar combinado en el teléfono (cambio del PM del 16 dic): el indicador de la caja y el turno a lo ancho, con el interruptor «Certificar factura (FEL)» y su menú de motivo dentro; boleta, foto del comprobante y el botón fijo que dice «sin certificar» (estado {\"esc\":\"opc|obl|des|efe\"}, {\"t\":\"on|off\"}, {\"m\":\"no|menu\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"})",
       "w": 390,
       "x": 1360,
       "y": 2000
