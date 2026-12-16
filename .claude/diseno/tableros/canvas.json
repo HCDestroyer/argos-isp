@@ -2118,6 +2118,126 @@
       "w": 1280,
       "x": 0,
       "y": 7000
+    },
+    "CertCajaAjuste.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "1 · Ajuste de la caja «Certificación al cobrar»: Automática (de fábrica), El cajero elige (con cómo viene el interruptor) o Después; con la empresa obligatoria las dos últimas bloqueadas y explicadas, con la FEL apagada el ajuste no aparece; 422 al guardar, confirmar «Después» e isla (estados {\"m\":…}, {\"emp\":\"opc|obl|des\"}, {\"c\":…}, {\"def\":\"on|off\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "CertCajaAjusteMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "1 · Ajuste de la caja en el teléfono: las tres opciones, obligatoria bloqueada, apagada sin el ajuste, 422 al guardar, «Después», isla y el 422 al pasar la empresa a obligatoria (estado {\"p\":\"cfg|obl|des|err|despues|hecho|modo\"}, {\"def\":\"on|off\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "CertCajaModoFel.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "1 · Ajustes › Factura electrónica: pasar la empresa a «Obligatoria» con cajas que no certifican siempre se rechaza al guardar (422 certificacion_incompatible) con la lista de cajas y «Pasar a Automática» en cada una (estado {\"m\":\"no|err\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "CertCajaCobrar.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "2 · Cobrar con el interruptor «Certificar factura (FEL)»: solo con caja «El cajero elige», empresa opcional y permiso; apagado pide un motivo corto opcional y el botón dice «sin certificar»; lo que ve el cajero en una caja automática, en una «Después» y sin el permiso (estados {\"t\":\"on|off\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "CertCajaCobrarMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "2 · Cobrar en el teléfono: la pantalla del cobro con el interruptor, el motivo opcional al apagarlo y el botón fijo que dice «sin certificar» (estado {\"p\":\"lista|cobro\"}, {\"t\":\"on|off\"}, {\"v\":\"elige|auto|despues|sinperm\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 2000
+    },
+    "CertCajaRecibo.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "3 · Cobro registrado y su comprobante: «Certificar ahora» mientras las facturas no estén certificadas (permiso «Certificar facturas»), con certificando, certificada (se imprime la factura), rechazada por la SAT con «Reintentar», en cola y sin permiso (estado {\"s\":\"sin|cert|ok|error|cola|lect\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "CertCajaReciboMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "3 · Cobro registrado en el teléfono: el bloque de la factura electrónica con «Certificar ahora» fijo abajo y sus estados (estado {\"s\":\"sin|cert|ok|error|cola|lect\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
+    },
+    "CertCajaPago.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "3 · Facturación › Pagos: columna «SAT» y filtro «Sin certificar»; la ficha del pago trae el mismo bloque «Factura electrónica (FEL)» con «Certificar ahora» y sus estados (estado {\"s\":…}, {\"m\":\"si|no\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 4000
+    },
+    "CertCajaPendientes.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "4 · Fiscal › «Por certificar»: alerta arriba, lo cobrado sin certificar con su antigüedad, por caja, por cajero (cuántas no certificó y con qué motivo) y por factura; certificar en lote con confirmación y su avance en la isla; cuadre con la cuenta 2.1.11 (estados {\"g\":…}, {\"m\":…}, {\"e\":…}, {\"cu\":\"ok|desc\"}, {\"pm\":\"lectura\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 5000
+    },
+    "CertCajaPendientesMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "4 · Por certificar en el teléfono: alerta, total con antigüedad, por caja, el cuadre y el detalle de una caja con «Certificar las 12» fijo abajo (estado {\"p\":\"lista|detalle|proc|vacio|error|cargando\"}, {\"pm\":\"lectura\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 5000
+    },
+    "CertCajaCierre.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "4 · Cierre de caja, paso «Revisar»: además de los métodos, las facturas del turno certificadas y sin certificar con su total; no detienen el cierre y quedan en Fiscal › Por certificar (estado {\"f\":\"pend|todas\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 6000
+    },
+    "CertCajaCierreMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "4 · Cierre de caja en el teléfono, paso «Revisar», con las facturas certificadas y sin certificar (estado {\"f\":\"pend|todas\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 6000
     }
   },
   "createdOnFiles": {
@@ -2142,7 +2262,8 @@
     "tituloPortal",
     "tituloCajasB11",
     "tituloSmartoltImportar",
-    "tituloContaB5B10"
+    "tituloContaB5B10",
+    "tituloCertCaja"
   ],
   "notes": {
     "titulo": {
@@ -2265,6 +2386,15 @@
       "maxW": 1800,
       "page": "conta_b5b10",
       "text": "Contabilidad B5–B10 · aprobado (14 dic)",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloCertCaja": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "cert_caja_1216",
+      "text": "Certificación opcional al cobrar · propuesta (16 dic), pendiente de aprobar",
       "w": 240,
       "x": 0,
       "y": -300
@@ -2488,7 +2618,19 @@
     "ContaB8AnticiposMovil.dc.html",
     "ContaB10Constancias.dc.html",
     "ContaB10ConstanciasMovil.dc.html",
-    "ContaB10Cobrar.dc.html"
+    "ContaB10Cobrar.dc.html",
+    "CertCajaAjuste.dc.html",
+    "CertCajaAjusteMovil.dc.html",
+    "CertCajaModoFel.dc.html",
+    "CertCajaCobrar.dc.html",
+    "CertCajaCobrarMovil.dc.html",
+    "CertCajaRecibo.dc.html",
+    "CertCajaReciboMovil.dc.html",
+    "CertCajaPago.dc.html",
+    "CertCajaPendientes.dc.html",
+    "CertCajaPendientesMovil.dc.html",
+    "CertCajaCierre.dc.html",
+    "CertCajaCierreMovil.dc.html"
   ],
   "pages": [
     {
@@ -2574,6 +2716,10 @@
     {
       "id": "conta_b5b10",
       "name": "Contabilidad B5–B10 (aprobado 14 dic)"
+    },
+    {
+      "id": "cert_caja_1216",
+      "name": "Certificación opcional al cobrar: propuesta (16 dic)"
     }
   ],
   "title": "Rediseño ArgosIsp"
