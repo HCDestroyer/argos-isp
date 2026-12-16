@@ -25595,7 +25595,7 @@
       "post": {
         "operationId": "conceptosCargoCrear",
         "summary": "Crear concepto de cargo único",
-        "description": "422 cuenta_codigo si la cuenta no existe, no es de ingreso, no es imputable o es de otra empresa; 409 concepto_cargo_duplicado.",
+        "description": "Sin cuenta_codigo (o con la de siempre) sigue la de siempre de los conceptos. 422 cuenta_codigo si la cuenta no existe, no es de ingreso, no es imputable o es de otra empresa; 403 si trae una cuenta propia sin libro.asignar_cuentas; 409 concepto_cargo_duplicado.",
         "tags": [
           "facturacion"
         ],
@@ -25636,9 +25636,12 @@
                     "description": "producto = bien, otro = servicio (DTE); por defecto otro"
                   },
                   "cuenta_codigo": {
-                    "type": "string",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
                     "maxLength": 20,
-                    "description": "Cuenta de ingreso imputable del plan (p. ej. 4.1.03)"
+                    "description": "Cuenta de ingreso imputable del plan (p. ej. 4.1.07); null o ausente = la de siempre de los conceptos. Una propia exige libro.asignar_cuentas (403)"
                   },
                   "gravable": {
                     "description": "Lleva IVA (por defecto sí)",
@@ -25661,8 +25664,7 @@
                   }
                 },
                 "required": [
-                  "nombre",
-                  "cuenta_codigo"
+                  "nombre"
                 ],
                 "additionalProperties": false
               }
@@ -25836,8 +25838,12 @@
                     ]
                   },
                   "cuenta_codigo": {
-                    "type": "string",
-                    "maxLength": 20
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20,
+                    "description": "null = la de siempre de los conceptos; ausente = sin cambio. Cambiarla exige libro.asignar_cuentas (403)"
                   },
                   "gravable": {
                     "type": "boolean"
@@ -67544,6 +67550,870 @@
         "x-implementado": true
       }
     },
+    "/api/v1/libro/cuentas-ingreso": {
+      "get": {
+        "operationId": "libroCuentasIngreso",
+        "summary": "Cuentas de ingreso de la empresa: la de siempre, las fijas del sistema y los totales",
+        "description": "La de siempre por tipo de cobro (internet, cable, iptv, adicional, concepto) con cuántos la siguen; cable e IPTV con falta_cuenta_contador mientras sigan en la de fábrica (P-N14). Las fijas del sistema van con candado. Las listas por plan, concepto y adicional están en /libro/cuentas-ingreso/{planes,conceptos,adicionales}. Por empresa: empresa_id o la activa (400 empresa_requerida si hay varias y no se eligió).",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "required": false,
+            "description": "Empresa (por defecto la activa, X-Empresa-Id)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cuentas de ingreso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CuentasIngresoResumen"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/libro/cuentas-ingreso/adicionales": {
+      "get": {
+        "operationId": "libroCuentasIngresoAdicionales",
+        "summary": "Adicionales con su cuenta de ingreso",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "required": false,
+            "description": "Empresa (por defecto la activa, X-Empresa-Id)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Busca por nombre (y código)",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "propia",
+            "in": "query",
+            "required": false,
+            "description": "true = solo con cuenta propia; false = solo los que siguen la de siempre",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Adicionales",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdicionalCuentaIngreso"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/libro/cuentas-ingreso/asignar": {
+      "post": {
+        "operationId": "libroCuentasIngresoAsignar",
+        "summary": "Asignar la cuenta de ingreso de uno o varios planes, conceptos o adicionales",
+        "description": "cuenta_id null = «Usar la de siempre». Varios a la vez (con «Deshacer»: la respuesta trae la cuenta anterior y la version nueva de cada uno); todo o nada. En planes, una cuenta por componente. Solo cambia lo que se facture desde ahora. 422 cuenta_no_permitida, cuenta_inactiva, cuenta_de_otra_empresa (cuenta_id), componente_inexistente, concepto_no_facturable, referencia_de_otra_empresa (referencias.N); 409 conflicto_version. Emite libro.cuentas_ingreso_cambiadas.",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "empresa_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Empresa (por defecto la activa, X-Empresa-Id)"
+                  },
+                  "ambito": {
+                    "type": "string",
+                    "enum": [
+                      "plan",
+                      "concepto",
+                      "adicional"
+                    ]
+                  },
+                  "referencias": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "description": "plan_id, concepto_id o adicional_id"
+                        },
+                        "componente": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "internet",
+                                "cable",
+                                "iptv"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Solo en planes: el componente (sin él, internet o el único que trae el plan)"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "version leída en GET /libro/cuentas-ingreso* (0 = nunca se asignó); si cambió responde 409"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 200
+                  },
+                  "cuenta_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Cuenta de 4.1 (o subcuenta) común o de la empresa, activa y no del sistema; null = usar la de siempre (en la de siempre: la de fábrica)"
+                  }
+                },
+                "required": [
+                  "ambito",
+                  "referencias"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cuentas asignadas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CuentasIngresoAsignadas"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.asignar_cuentas; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.asignar_cuentas",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/libro/cuentas-ingreso/conceptos": {
+      "get": {
+        "operationId": "libroCuentasIngresoConceptos",
+        "summary": "Conceptos de cargo con su cuenta de ingreso",
+        "description": "Conceptos de cargo de la empresa. facturable=false: no aplica, va a 4.3.01 (B11). version = la del concepto.",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "required": false,
+            "description": "Empresa (por defecto la activa, X-Empresa-Id)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Busca por nombre (y código)",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "propia",
+            "in": "query",
+            "required": false,
+            "description": "true = solo con cuenta propia; false = solo los que siguen la de siempre",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conceptos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ConceptoCuentaIngreso"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/libro/cuentas-ingreso/cuentas": {
+      "get": {
+        "operationId": "libroCuentasIngresoSelector",
+        "summary": "Selector: las cuentas de ingreso que se pueden elegir en la empresa",
+        "description": "Solo 4.1 y sus subcuentas, imputables y activas, comunes o de la empresa, menos las del sistema (4.1.02, 4.1.04, 4.1.05, 4.1.06). Nunca 4.2 ni 4.3.01. Sin resultados: crear la subcuenta con POST /libro/cuentas (padre 4.1, libro.crear_cuenta).",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "required": false,
+            "description": "Empresa (por defecto la activa, X-Empresa-Id)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Busca por código o nombre",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cuentas permitidas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CuentaIngresoResumen"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/libro/cuentas-ingreso/defecto/{clave}": {
+      "post": {
+        "operationId": "libroCuentasIngresoDefecto",
+        "summary": "Cambiar la de siempre de un tipo de cobro",
+        "description": "cuenta_id null = volver a la de fábrica. Solo cambia lo que se facture desde ahora; lo ya facturado se queda en su cuenta. 422 cuenta_no_permitida, cuenta_inactiva, cuenta_de_otra_empresa (en cuenta_id); 409 conflicto_version. Emite libro.cuentas_ingreso_cambiadas.",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "clave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "internet",
+                "cable",
+                "iptv",
+                "adicional",
+                "concepto"
+              ]
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "empresa_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Empresa (por defecto la activa, X-Empresa-Id)"
+                  },
+                  "cuenta_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Cuenta de 4.1 (o subcuenta) común o de la empresa, activa y no del sistema; null = usar la de siempre (en la de siempre: la de fábrica)"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "version leída en GET /libro/cuentas-ingreso* (0 = nunca se asignó); si cambió responde 409"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "La de siempre cambiada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CuentasIngresoAsignadas"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.asignar_cuentas; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Petición idempotente en curso",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.asignar_cuentas",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/libro/cuentas-ingreso/planes": {
+      "get": {
+        "operationId": "libroCuentasIngresoPlanes",
+        "summary": "Planes con su cuenta de ingreso por componente",
+        "description": "Planes activos o con servicios de la empresa. Un combo (mixto) trae una cuenta por componente. propia=false: «La de siempre» (cuenta = la de siempre de ese componente). Paginación por id.",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "required": false,
+            "description": "Empresa (por defecto la activa, X-Empresa-Id)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Busca por nombre (y código)",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "propia",
+            "in": "query",
+            "required": false,
+            "description": "true = solo con cuenta propia; false = solo los que siguen la de siempre",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Planes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PlanCuentasIngreso"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.ver",
+        "x-implementado": true
+      }
+    },
     "/api/v1/libro/cuentas/{id}/desactivar": {
       "post": {
         "operationId": "libroCuentasDesactivar",
@@ -67805,6 +68675,82 @@
           }
         },
         "x-permiso": "libro.reactivar_cuenta",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/libro/cuentas/{id}/usos": {
+      "get": {
+        "operationId": "libroCuentasUsos",
+        "summary": "Dónde se usa una cuenta de ingreso (la de siempre, planes, conceptos, adicionales)",
+        "description": "Lo mismo que responde 409 cuenta_asignada al desactivar una subcuenta asignada, en las empresas que ve el usuario.",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Usos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UsoCuentaIngreso"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.ver",
         "x-implementado": true
       }
     },
@@ -101407,6 +102353,7 @@
                         "lealtad.ver",
                         "libro.amortizar_diferidos",
                         "libro.aprobar_asiento",
+                        "libro.asignar_cuentas",
                         "libro.bloquear",
                         "libro.bloquear_duro",
                         "libro.cerrar_apertura",
@@ -101972,6 +102919,7 @@
                         "lealtad.ver",
                         "libro.amortizar_diferidos",
                         "libro.aprobar_asiento",
+                        "libro.asignar_cuentas",
                         "libro.bloquear",
                         "libro.bloquear_duro",
                         "libro.cerrar_apertura",
@@ -121504,6 +122452,7 @@
                             "lealtad.ver",
                             "libro.amortizar_diferidos",
                             "libro.aprobar_asiento",
+                            "libro.asignar_cuentas",
                             "libro.bloquear",
                             "libro.bloquear_duro",
                             "libro.cerrar_apertura",
@@ -124243,6 +125192,74 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "AdicionalCuentaIngreso": {
+        "type": "object",
+        "required": [
+          "adicional_id",
+          "nombre",
+          "codigo",
+          "activo",
+          "cuenta",
+          "propia",
+          "actualizado_por",
+          "actualizado_en",
+          "version"
+        ],
+        "properties": {
+          "adicional_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "activo": {
+            "type": "boolean"
+          },
+          "cuenta": {
+            "$ref": "#/components/schemas/CuentaIngresoResumen",
+            "description": "La cuenta que usa hoy (la propia o la de siempre)"
+          },
+          "propia": {
+            "type": "boolean",
+            "description": "true = cuenta propia («Propia»); false = la de siempre"
+          },
+          "actualizado_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": "string"
+              }
+            },
+            "description": "Quién la cambió por última vez (null = nunca)"
+          },
+          "actualizado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "La que se manda al cambiarla (0 = nunca se asignó)"
           }
         }
       },
@@ -135337,13 +136354,17 @@
           },
           "cuenta_codigo": {
             "type": "string",
-            "description": "Cuenta de ingreso del plan de cuentas"
+            "description": "Cuenta de ingreso que usa hoy: la propia o, si sigue la de siempre, la de siempre de los conceptos de su empresa"
           },
           "cuenta_nombre": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "cuenta_propia": {
+            "type": "boolean",
+            "description": "Cuentas de ingreso: true = cuenta propia; false = sigue la de siempre"
           },
           "gravable": {
             "type": "boolean",
@@ -135379,6 +136400,83 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ConceptoCuentaIngreso": {
+        "type": "object",
+        "required": [
+          "concepto_id",
+          "nombre",
+          "tipo",
+          "activo",
+          "facturable",
+          "cuenta",
+          "propia",
+          "actualizado_por",
+          "actualizado_en",
+          "version"
+        ],
+        "properties": {
+          "concepto_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "producto",
+              "otro"
+            ]
+          },
+          "activo": {
+            "type": "boolean"
+          },
+          "facturable": {
+            "type": "boolean",
+            "description": "false = no se factura: va a 4.3.01 (no aplica)"
+          },
+          "cuenta": {
+            "$ref": "#/components/schemas/CuentaIngresoResumen",
+            "description": "La cuenta que usa hoy (la propia o la de siempre)"
+          },
+          "propia": {
+            "type": "boolean",
+            "description": "true = cuenta propia («Propia»); false = la de siempre"
+          },
+          "actualizado_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": "string"
+              }
+            },
+            "description": "Quién la cambió por última vez (null = nunca)"
+          },
+          "actualizado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "description": "La que se manda al cambiarla (0 = nunca se asignó)"
           }
         }
       },
@@ -140971,6 +142069,26 @@
           }
         }
       },
+      "CuentaIngresoResumen": {
+        "type": "object",
+        "required": [
+          "id",
+          "codigo",
+          "nombre"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          }
+        }
+      },
       "CuentaPasarela": {
         "type": "object",
         "required": [
@@ -141113,6 +142231,242 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "CuentasIngresoAsignadas": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "ambito",
+          "cuenta",
+          "cambios"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "ambito": {
+            "type": "string",
+            "enum": [
+              "defecto",
+              "plan",
+              "concepto",
+              "adicional"
+            ]
+          },
+          "cuenta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CuentaIngresoResumen"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null = la de siempre (o la de fábrica)"
+          },
+          "cambios": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "clave",
+                "referencia_id",
+                "componente",
+                "de",
+                "a",
+                "version"
+              ],
+              "properties": {
+                "clave": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "internet",
+                    "cable",
+                    "iptv",
+                    "adicional",
+                    "concepto"
+                  ]
+                },
+                "referencia_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1
+                },
+                "componente": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "internet",
+                    "cable",
+                    "iptv"
+                  ]
+                },
+                "de": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Código de la cuenta propia antes (null = la de siempre)"
+                },
+                "a": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Código de la cuenta propia después (null = la de siempre)"
+                },
+                "version": {
+                  "type": "integer",
+                  "description": "version nueva (para «Deshacer»)"
+                }
+              }
+            }
+          }
+        }
+      },
+      "CuentasIngresoResumen": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "defectos",
+          "fijas",
+          "totales"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "defectos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "clave",
+                "cuenta",
+                "de_fabrica",
+                "falta_cuenta_contador",
+                "siguen",
+                "version",
+                "actualizado_por",
+                "actualizado_en"
+              ],
+              "properties": {
+                "clave": {
+                  "type": "string",
+                  "enum": [
+                    "internet",
+                    "cable",
+                    "iptv",
+                    "adicional",
+                    "concepto"
+                  ]
+                },
+                "cuenta": {
+                  "$ref": "#/components/schemas/CuentaIngresoResumen"
+                },
+                "de_fabrica": {
+                  "type": "boolean",
+                  "description": "Nadie la cambió: la de fábrica"
+                },
+                "falta_cuenta_contador": {
+                  "type": "boolean",
+                  "description": "Cable e IPTV en la de fábrica (4.1.01): falta la cuenta del contador (P-N14)"
+                },
+                "siguen": {
+                  "type": "integer",
+                  "description": "Cuántos planes, conceptos o adicionales la siguen"
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "actualizado_por": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "id",
+                    "nombre"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "nombre": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "actualizado_en": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "fijas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "clave",
+                "cuenta",
+                "motivo"
+              ],
+              "properties": {
+                "clave": {
+                  "type": "string"
+                },
+                "cuenta": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CuentaIngresoResumen"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "null = la de su plan (promoción)"
+                },
+                "motivo": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "totales": {
+            "type": "object",
+            "required": [
+              "planes",
+              "conceptos",
+              "adicionales"
+            ],
+            "properties": {
+              "planes": {
+                "type": "integer"
+              },
+              "conceptos": {
+                "type": "integer"
+              },
+              "adicionales": {
+                "type": "integer"
+              }
+            }
           }
         }
       },
@@ -159254,6 +160608,7 @@
           "lealtad.ver",
           "libro.amortizar_diferidos",
           "libro.aprobar_asiento",
+          "libro.asignar_cuentas",
           "libro.bloquear",
           "libro.bloquear_duro",
           "libro.cerrar_apertura",
@@ -159711,6 +161066,7 @@
           "Ver el programa de lealtad, reglas, premios, puntos de clientes, canjes y referidos",
           "Amortizar las cuotas vencidas de los gastos pagados por adelantado",
           "Aprobar el borrador de asiento manual de otro usuario (lo registra en el libro; decisión del PM 10)",
+          "Elegir a qué cuenta de ingreso va lo que se cobra: la de siempre y la de cada plan, concepto o adicional",
           "Bloquear el libro hasta una fecha (global, ventas, compras o impuestos); solo avanza",
           "Bloqueo duro del libro (no retrocede); solo admin",
           "Cerrar los saldos de apertura de la importación (2.9.01 a patrimonio)",
@@ -163859,6 +165215,105 @@
               "$ref": "#/components/schemas/Advertencia"
             },
             "description": "Solo al crear o editar: advertencias del tipo de plan (nunca bloquean)"
+          }
+        }
+      },
+      "PlanCuentasIngreso": {
+        "type": "object",
+        "required": [
+          "plan_id",
+          "nombre",
+          "tipo_servicio",
+          "activo",
+          "servicios",
+          "componentes"
+        ],
+        "properties": {
+          "plan_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "tipo_servicio": {
+            "type": "string",
+            "enum": [
+              "internet",
+              "cable",
+              "iptv",
+              "mixto"
+            ]
+          },
+          "activo": {
+            "type": "boolean"
+          },
+          "servicios": {
+            "type": "integer",
+            "description": "Servicios de la empresa con el plan, sin retirar"
+          },
+          "componentes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "componente",
+                "cuenta",
+                "propia",
+                "actualizado_por",
+                "actualizado_en",
+                "version"
+              ],
+              "properties": {
+                "componente": {
+                  "type": "string",
+                  "enum": [
+                    "internet",
+                    "cable",
+                    "iptv"
+                  ]
+                },
+                "cuenta": {
+                  "$ref": "#/components/schemas/CuentaIngresoResumen",
+                  "description": "La cuenta que usa hoy (la propia o la de siempre)"
+                },
+                "propia": {
+                  "type": "boolean",
+                  "description": "true = cuenta propia («Propia»); false = la de siempre"
+                },
+                "actualizado_por": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "id",
+                    "nombre"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "nombre": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "Quién la cambió por última vez (null = nunca)"
+                },
+                "actualizado_en": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "version": {
+                  "type": "integer",
+                  "description": "La que se manda al cambiarla (0 = nunca se asignó)"
+                }
+              }
+            }
           }
         }
       },
@@ -180943,6 +182398,7 @@
               "lealtad.ver",
               "libro.amortizar_diferidos",
               "libro.aprobar_asiento",
+              "libro.asignar_cuentas",
               "libro.bloquear",
               "libro.bloquear_duro",
               "libro.cerrar_apertura",
@@ -181532,6 +182988,7 @@
               "lealtad.ver",
               "libro.amortizar_diferidos",
               "libro.aprobar_asiento",
+              "libro.asignar_cuentas",
               "libro.bloquear",
               "libro.cerrar_apertura",
               "libro.cerrar_ejercicio",
@@ -189814,6 +191271,67 @@
           },
           "absorbido": {
             "$ref": "#/components/schemas/Router"
+          }
+        }
+      },
+      "UsoCuentaIngreso": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "ambito",
+          "clave",
+          "referencia_id",
+          "componente",
+          "nombre"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "ambito": {
+            "type": "string",
+            "enum": [
+              "defecto",
+              "plan",
+              "concepto",
+              "adicional"
+            ]
+          },
+          "clave": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "internet",
+              "cable",
+              "iptv",
+              "adicional",
+              "concepto"
+            ]
+          },
+          "referencia_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "componente": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "internet",
+              "cable",
+              "iptv"
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Para mostrar: «Plan Fibra 50 (internet)», «Concepto de cargo Equipo»…"
           }
         }
       },
