@@ -4,6 +4,7 @@ import { ValidacionFallida } from '#shared/errores'
 import { CERO, aTexto, dec, type Dec } from '#ledger/dinero'
 import { hoyGuatemala } from '#ledger/fechas'
 import { resumenEmpresas } from '#billing/empresa'
+import { LINEA_INTERNA } from '#ledger/estados_financieros'
 
 /**
  * Balance de comprobación (`GET /libro/comprobacion`, contrato de localización fiscal §10.8): por
@@ -14,6 +15,11 @@ import { resumenEmpresas } from '#billing/empresa'
  * Se emite antes y después del cierre anual: `sin_cierre_anual` deja fuera los asientos
  * `cierre_anual` (y sus reversos), así el del 31-dic muestra los resultados antes de cancelarlos.
  * Una sección por empresa (cada NIT tiene su libro) y `total` del grupo en el consolidado.
+ *
+ * H73 (B11, visibilidad): sin `verInternas` (permiso `contabilidad.ver_cuentas_internas`), las cuentas
+ * internas (`4.3 / 4.3.01`, `5.7 / 5.7.01`) se juntan en una línea por tipo «Interno (restringido)»
+ * (`cuenta_id` negativo, código del grupo), colgada del primer grupo no interno: los totales y los
+ * grupos de arriba no cambian, como en el balance de saldos.
  */
 
 interface FilaCuenta {
@@ -23,6 +29,7 @@ interface FilaCuenta {
     tipo: string
     padre_id: number | null
     imputable: boolean
+    interna: boolean
 }
 
 interface Acumulado {
@@ -62,6 +69,40 @@ export interface FiltrosComprobacion {
     desde?: string
     hasta?: string
     sin_cierre_anual?: boolean
+}
+
+/** Línea agregada de las cuentas internas de un tipo (ingreso -1, gasto -2, otro -3). */
+const INTERNA_POR_TIPO: Record<string, { id: number; codigo: string }> = {
+    ingreso: { id: -1, codigo: '4.3' },
+    gasto: { id: -2, codigo: '5.7' },
+}
+const INTERNA_OTRA = { id: -3, codigo: '9' }
+
+/**
+ * Sin permiso: cada cuenta interna pasa a la línea agregada de su tipo, que cuelga del primer
+ * antecesor no interno (así `4 Ingresos` y `5 Gastos` siguen sumando lo mismo).
+ */
+function agruparInternas(catalogo: Map<number, FilaCuenta>): Map<number, number> {
+    const destino = new Map<number, number>()
+    for (const c of [...catalogo.values()]) {
+        if (!c.interna) continue
+        const linea = INTERNA_POR_TIPO[c.tipo] ?? INTERNA_OTRA
+        if (!catalogo.has(linea.id)) {
+            let padre = c.padre_id
+            while (padre !== null && catalogo.get(padre)?.interna) padre = catalogo.get(padre)!.padre_id
+            catalogo.set(linea.id, {
+                id: linea.id,
+                codigo: linea.codigo,
+                nombre: LINEA_INTERNA,
+                tipo: c.tipo,
+                padre_id: padre,
+                imputable: true,
+                interna: true,
+            })
+        }
+        destino.set(c.id, linea.id)
+    }
+    return destino
 }
 
 function columnas(a: Acumulado) {
@@ -151,7 +192,9 @@ export async function balanceComprobacion(
     filtros: FiltrosComprobacion,
     empresas: number[] | null,
     cliente: QueryClientContract = db.connection(),
+    opciones: { verInternas?: boolean } = {},
 ) {
+    const verInternas = opciones.verInternas ?? true
     const hasta = filtros.hasta ?? hoyGuatemala()
     const desde = filtros.desde ?? `${hasta.slice(0, 4)}-01-01`
     if (desde > hasta) {
@@ -178,17 +221,18 @@ export async function balanceComprobacion(
     const catalogo = new Map<number, FilaCuenta>()
     for (const c of (await cliente
         .from('ledger.cuentas')
-        .select('id', 'codigo', 'nombre', 'tipo', 'padre_id', 'imputable')) as FilaCuenta[]) {
+        .select('id', 'codigo', 'nombre', 'tipo', 'padre_id', 'imputable', 'interna')) as FilaCuenta[]) {
         catalogo.set(Number(c.id), {
             ...c,
             id: Number(c.id),
             padre_id: c.padre_id === null ? null : Number(c.padre_id),
         })
     }
+    const internas = verInternas ? new Map<number, number>() : agruparInternas(catalogo)
     const acumular = (lista: typeof filas) => {
         const hojas = new Map<number, Acumulado>()
         for (const f of lista) {
-            const id = Number(f.cuenta_id)
+            const id = internas.get(Number(f.cuenta_id)) ?? Number(f.cuenta_id)
             const a = hojas.get(id) ?? { inicial: CERO, debe: CERO, haber: CERO }
             hojas.set(id, {
                 inicial: a.inicial.plus(dec(f.inicial)),

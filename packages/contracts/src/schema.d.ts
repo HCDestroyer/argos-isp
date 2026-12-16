@@ -4471,7 +4471,7 @@ export interface paths {
         put?: never;
         /**
          * Emitir nota de crédito interna (parcial o total)
-         * @description Reduce el saldo de la factura y la CxC del cliente con un asiento nota_credito (Debe ingresos, IVA, recargos… en proporción a la factura, o por línea con lineas[]; Haber CxC). Suma a pagado (la factura puede quedar pagada), emite nota_credito.emitida y re-evalúa el servicio (puede reactivar: servicios[]). FEL: sobre una factura certificada es una NCRE (IVA a 2.1.02, su DTE en cola; 422 nota_fuera_de_plazo); sobre un aviso sin DTE, nota interna (IVA de 2.1.11). 422 monto si excede el saldo; 409 factura_anulada, factura_sin_saldo, dte_en_proceso, nota_por_linea_no_disponible.
+         * @description B11 (H72): 409 factura_no_fiscal si la factura se cobró solo en cajas sin factura (salió de la SAT). Reduce el saldo de la factura y la CxC del cliente con un asiento nota_credito (Debe ingresos, IVA, recargos… en proporción a la factura, o por línea con lineas[]; Haber CxC). Suma a pagado (la factura puede quedar pagada), emite nota_credito.emitida y re-evalúa el servicio (puede reactivar: servicios[]). FEL: sobre una factura certificada es una NCRE (IVA a 2.1.02, su DTE en cola; 422 nota_fuera_de_plazo); sobre un aviso sin DTE, nota interna (IVA de 2.1.11). 422 monto si excede el saldo; 409 factura_anulada, factura_sin_saldo, dte_en_proceso, nota_por_linea_no_disponible.
          */
         post: operations["facturasNotaCredito"];
         delete?: never;
@@ -8776,7 +8776,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ver un asiento con sus movimientos */
+        /**
+         * Ver un asiento con sus movimientos
+         * @description B11 (H73): sin contabilidad.ver_cuentas_internas, un asiento que toca una cuenta interna (4.3.01, 5.7.01) responde 403 cuenta_interna_restringida.
+         */
         get: operations["libroVerAsiento"];
         put?: never;
         post?: never;
@@ -9111,7 +9114,7 @@ export interface paths {
         };
         /**
          * Balance de comprobación por cuenta y por grupo (antes o después del cierre anual)
-         * @description Por empresa (y total del grupo en el consolidado): saldo inicial antes de desde, debe y haber del rango y saldo final, cada saldo en su columna deudora o acreedora; las cuentas de agrupación suman a sus hijas. cuadra = Σ debe = Σ haber y Σ deudor = Σ acreedor al inicio y al final. sin_cierre_anual=true lo da antes del cierre anual.
+         * @description Por empresa (y total del grupo en el consolidado): saldo inicial antes de desde, debe y haber del rango y saldo final, cada saldo en su columna deudora o acreedora; las cuentas de agrupación suman a sus hijas. cuadra = Σ debe = Σ haber y Σ deudor = Σ acreedor al inicio y al final. sin_cierre_anual=true lo da antes del cierre anual. B11 (H73): sin contabilidad.ver_cuentas_internas, las cuentas internas (4.3 / 4.3.01, 5.7 / 5.7.01) se juntan en una línea por tipo «Interno (restringido)» (cuenta_id negativo, código del grupo): los totales no cambian.
          */
         get: operations["libroComprobacion"];
         put?: never;

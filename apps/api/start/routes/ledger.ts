@@ -41,7 +41,8 @@ import RegistrarEgreso from '#ledger/actions/registrar_egreso'
 import CrearCuenta from '#ledger/actions/crear_cuenta'
 import DesactivarCuenta, { ReactivarCuenta } from '#ledger/actions/desactivar_cuenta'
 import AnularEgreso from '#ledger/actions/anular_egreso'
-import { libroDiario, libroMayor, listarCuentas, verAsiento } from '#ledger/consultas'
+import { veInternas } from '#ledger/ver_internas'
+import { exigirAsientoVisible, libroDiario, libroMayor, listarCuentas, verAsiento } from '#ledger/consultas'
 import RevertirAsiento from '#ledger/actions/revertir_asiento'
 import { listarBancosLibro } from '#ledger/bancos'
 import { listarDiarios, verDiario } from '#ledger/diarios'
@@ -354,18 +355,6 @@ function cajaChicaRutas(): Ruta[] {
     ]
 }
 
-/**
- * B11: ¿el usuario ve las cuentas internas (`contabilidad.ver_cuentas_internas`)? Sin él, el plan de
- * cuentas, el diario, el mayor y los estados las ocultan o las agregan en «Interno (restringido)».
- */
-async function veInternas(ctx: HttpContext): Promise<boolean> {
-    const usuario = ctx.auth.user
-    if (!usuario) return false
-    return Boolean(
-        await alcanceDePermiso(usuario.id, 'contabilidad.ver_cuentas_internas', alcancesDelToken(ctx)),
-    )
-}
-
 /** B11: con lista de usuarios, la caja solo la ven y usan los de la lista (404 a los demás). */
 async function cajaAccesible(ctx: HttpContext, cajaId: number) {
     const dimensiones = await existeCaja(cajaId)
@@ -661,10 +650,13 @@ const libro: Ruta[] = [
         resumen: 'Ver un asiento con sus movimientos',
         etiqueta: 'libro',
         permiso: 'libro.ver',
+        descripcion:
+            'B11 (H73): sin contabilidad.ver_cuentas_internas, un asiento que toca una cuenta interna (4.3.01, 5.7.01) responde 403 cuenta_interna_restringida.',
         respuesta: { status: 200, descripcion: 'Asiento', esquema: Asiento },
         handler: async (ctx, { params }) => {
             const asiento = await verAsiento(Number(params.id))
             exigirEmpresaPeticion(ctx.empresa, asiento.empresa_id)
+            await exigirAsientoVisible(asiento.id, await veInternas(ctx))
             return asiento
         },
     }),
