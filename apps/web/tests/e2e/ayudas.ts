@@ -384,6 +384,8 @@ export async function elegirClienteCobro(page: Page, buscar: string, nombre: Reg
  * Con efectivo, `recibido` (por ejemplo `'Exacto'` o `'Q 500'`) toca ese monto rápido antes.
  */
 export async function cobrarYConfirmar(page: Page, recibido?: string): Promise<void> {
+    // Las facturas ya cargaron (al cargar se limpia el formulario y «Exacto» toma el total).
+    await expect(page.locator('[data-prueba="cobrar"]')).toHaveText(/^Cobrar Q /)
     if (recibido) {
         await page.getByRole('button', { name: recibido, exact: true }).click()
     }
