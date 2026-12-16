@@ -71,11 +71,15 @@ export class AlmacenamientoLocal implements ControladorAlmacenamiento {
                 // `link` falla si el destino existe (el equivalente de `wx` para un rename)
                 try {
                     await link(parcial, destino)
+                    await unlink(parcial)
                 } catch (error) {
-                    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new ArchivoExistente(clave)
-                    throw error
+                    const codigo = (error as NodeJS.ErrnoException).code
+                    if (codigo === 'EEXIST') throw new ArchivoExistente(clave)
+                    // sistemas de archivos sin enlaces duros (algunos NFS/SMB): rename tras comprobar
+                    if (codigo !== 'EPERM' && codigo !== 'ENOTSUP' && codigo !== 'EOPNOTSUPP') throw error
+                    if (await this.info(clave)) throw new ArchivoExistente(clave)
+                    await rename(parcial, destino)
                 }
-                await unlink(parcial)
             }
         } catch (error) {
             await rm(parcial, { force: true }).catch(() => undefined)
