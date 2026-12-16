@@ -155,6 +155,21 @@ function capacidadValida(valor: unknown): boolean {
     return valor === null || valor === undefined || (typeof valor === 'number' && Number.isInteger(valor) && valor >= 1 && valor <= 100_000_000)
 }
 
+/**
+ * Solo en el listado (A1, `agente/a1-datos-inicio`): servicios `activo` o `limitado` del router en
+ * la empresa activa, los PPPoE de ellos y los que tienen sesión abierta.
+ */
+function serviciosDelRouter(router: Schema<'Router'>, empresas: number[] | null): Pick<Schema<'Router'>, 'servicios_activos' | 'servicios_pppoe_activos' | 'servicios_conectados'> {
+    const servicios = bd.servicios.filter(s => s.router_id === router.id && (s.estado === 'activo' || s.estado === 'limitado')
+        && (empresas === null || empresas.includes(s.empresa_id)))
+    const pppoe = servicios.filter(s => (s.tipo_conexion ?? router.tipo_conexion) === 'pppoe')
+    return {
+        servicios_activos: servicios.length,
+        servicios_pppoe_activos: pppoe.length,
+        servicios_conectados: pppoe.filter(s => bd.sesiones.some(sesion => sesion.servicio_id === s.id && sesion.fin === null)).length,
+    }
+}
+
 export const rutasRouters: RutasFixture = {
     // Antes de `/routers/:id`: la primera ruta que coincide responde.
     ...rutasDuplicados,
@@ -168,7 +183,7 @@ export const rutasRouters: RutasFixture = {
             .filter(router => activo === null || String(router.activo) === activo)
             .filter(router => empresas === null || router.empresa_sugerida_id === null || empresas.includes(router.empresa_sugerida_id)
                 || bd.servicios.some(s => s.router_id === router.id && empresas.includes(s.empresa_id)))
-        return { status: 200, cuerpo: paginar(filas.map(conCorteTunel), solicitud) }
+        return { status: 200, cuerpo: paginar(filas.map(router => ({ ...conCorteTunel(router), ...serviciosDelRouter(router, empresas) })), solicitud) }
     }),
 
     'GET /api/v1/routers/:id': conPermiso('routers.ver', (solicitud) => {

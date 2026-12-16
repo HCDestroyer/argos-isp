@@ -14,7 +14,7 @@ export interface EntradaAyuda {
 export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
     '/': {
         titulo: 'Inicio',
-        resumen: 'La primera pantalla al entrar al panel. Te saluda, te muestra el tablero con los números del negocio (si tienes permiso) y te da accesos a las secciones que puedes abrir.',
+        resumen: 'La primera pantalla al entrar al panel. Te saluda y reúne en una sola vista lo que hay que mirar hoy: cuánto se ha cobrado, la cartera vencida, los servicios por estado, si los routers responden, lo pendiente del día, los últimos pagos y la salud del sistema. Cada parte aparece solo si tienes el permiso para verla.',
         pagina: 'general/inicio',
         ancla: null,
         temas: [

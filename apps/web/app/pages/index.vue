@@ -97,7 +97,26 @@ const series = computed(() => (resumen.value ? seriesDashboard(resumen.value) : 
 const conSerie = computed(() => (resumen.value ? haySerie(resumen.value) : false))
 const actualizado = computed(() => (resumen.value ? actualizacionDashboard(resumen.value) : null))
 const mesAB = computed(() => (resumen.value && altasBajas.value ? altasBajasDelMes(altasBajas.value, resumen.value.mes.periodo) : null))
-const partes = computed(() => (resumen.value ? partesServicios(resumen.value.servicios) : null))
+/** Servicios y clientes por estado: del resumen o, sin `reportes.ver`, de `GET /servicios/por-estado`. */
+const porEstado = shallowRef<ServiciosPorEstado | null>(null)
+const problemaPorEstado = ref<Problem | null>(null)
+const cargandoPorEstado = ref(false)
+const conteoSinResumen = computed(() => !verResumen.value && puede('servicios.ver'))
+
+async function cargarPorEstado() {
+    if (!conteoSinResumen.value) {
+        return
+    }
+    cargandoPorEstado.value = true
+    problemaPorEstado.value = null
+    const resultado = await useServicios().porEstado()
+    cargandoPorEstado.value = false
+    porEstado.value = resultado.ok ? resultado.data : null
+    problemaPorEstado.value = resultado.ok ? null : resultado.problema
+}
+
+const conteo = computed(() => resumen.value ?? porEstado.value)
+const partes = computed(() => (conteo.value ? partesServicios(conteo.value.servicios) : null))
 
 /** Teléfono: una sola gráfica corta con el cambio Montos/Conteos (tablero GraficasMovil). */
 const OPCIONES_MOVIL = [
@@ -150,8 +169,13 @@ const cartera = computed(() => {
         return null
     }
     const c = r.cartera_vencida
+    // Tendencia (A1): contra el vencido al cierre del mes anterior; que suba es malo (rojo).
+    const variacion = variacionMonto(c.monto, c.mes_anterior)
+    const vencidos = r.series.map(m => m.vencido)
     return {
         valor: formatearQuetzales(c.monto),
+        tendencias: variacion ? [tendenciaDe(variacion, `${variacion.texto} vs. fin de ${mesCorto(periodoAnterior(r.mes.periodo))}.`, false)] : [],
+        serie: vencidos.every((v): v is string => typeof v === 'string') ? vencidos : null,
         detalle: `${cantidad(c.facturas, 'factura', 'facturas')} de ${cantidad(c.clientes, 'cliente', 'clientes')} · por cobrar en total ${formatearQuetzales(c.pendiente_total)}`,
         detalleMovil: `${cantidad(c.facturas, 'factura', 'facturas')} · ${cantidad(r.promesas_activas.cantidad, 'promesa activa', 'promesas activas')}`,
         acento: new Decimal(c.monto).gt(0) ? 'aviso' as const : null,
@@ -163,10 +187,11 @@ const cartera = computed(() => {
 })
 
 const servicios = computed(() => {
-    const r = resumen.value
+    const r = conteo.value
     if (!r) {
         return null
     }
+    const sinResumen = !resumen.value && porEstado.value
     const neto = mesAB.value?.neto
     const variacion: Variacion | null = neto === undefined ? null : { texto: '', direccion: neto > 0 ? 'sube' : neto < 0 ? 'baja' : 'igual' }
     return {
@@ -178,10 +203,15 @@ const servicios = computed(() => {
             { estado: 'suspendido', texto: 'cortados', cantidad: r.servicios.suspendidos, punto: 'bg-(--ax-error-punto)' },
             { estado: 'retirado', texto: 'retirados', cantidad: r.servicios.retirados, punto: 'bg-(--ui-text-dimmed)' },
         ],
-        filas: [
-            { etiqueta: 'Clientes al día', valor: r.clientes.activos.toLocaleString('es-GT'), prueba: 'servicios-clientes' },
-            { etiqueta: 'Altas y bajas del mes', valor: mesAB.value ? `${mesAB.value.altas.toLocaleString('es-GT')} · ${mesAB.value.bajas.toLocaleString('es-GT')}` : '—', prueba: 'servicios-altas' },
-        ],
+        filas: sinResumen
+            ? [
+                    { etiqueta: 'Instalaciones pendientes', valor: sinResumen.servicios.pendientes_instalacion.toLocaleString('es-GT'), prueba: 'servicios-instalaciones' },
+                    { etiqueta: 'Clientes al día', valor: r.clientes.activos.toLocaleString('es-GT'), prueba: 'servicios-clientes' },
+                ]
+            : [
+                    { etiqueta: 'Clientes al día', valor: r.clientes.activos.toLocaleString('es-GT'), prueba: 'servicios-clientes' },
+                    { etiqueta: 'Altas y bajas del mes', valor: mesAB.value ? `${mesAB.value.altas.toLocaleString('es-GT')} · ${mesAB.value.bajas.toLocaleString('es-GT')}` : '—', prueba: 'servicios-altas' },
+                ],
     }
 })
 
@@ -222,9 +252,14 @@ const red = computed(() => {
     else if (c.total) {
         tendencias.push({ texto: 'Todos en línea', color: 'success', icono: 'i-lucide-circle-check' })
     }
+    // Servicios por router (A1): sin navegar, conectados y % en línea.
+    const s = serviciosRed(c.ordenados)
     let detalle = 'Todavía no hay routers.'
+    let detalleMovil: string | null = null
     if (c.caidos.length) {
-        detalle = `El detalle está abajo, en Salud de los routers.`
+        const routerTexto = c.caidos.length === 1 ? 'el router que no responde' : 'los routers que no responden'
+        detalle = s.sinNavegar === null ? 'El detalle está abajo, en Salud de los routers.' : `${cantidad(s.sinNavegar, 'servicio sin navegar', 'servicios sin navegar')} por ${routerTexto}`
+        detalleMovil = s.sinNavegar === null ? null : `${cantidad(s.sinNavegar, 'servicio sin navegar', 'servicios sin navegar')} · detalle abajo, en Salud de los routers`
     }
     else if (c.sinMedir) {
         detalle = `${cantidad(c.sinMedir, 'router sin RADIUS ni sondeo', 'routers sin RADIUS ni sondeo')} todavía.`
@@ -236,11 +271,13 @@ const red = computed(() => {
         valor: `${c.enLinea} de ${c.total}${mas}`,
         tendencias,
         detalle,
+        detalleMovil,
+        sinNavegar: s.sinNavegar,
         acento: c.caidos.length ? 'error' as const : null,
-        // ◆ Conectados ahora (A2) y servicios en línea: «—» hasta que la API dé el conteo.
+        // Sin PPPoE no hay sesiones que contar: el % queda en «—».
         filas: [
-            { etiqueta: 'Conectados ahora', valor: '—', titulo: 'Pendiente: la API todavía no da el conteo de sesiones activas', prueba: 'red-conectados' },
-            { etiqueta: 'Servicios en línea', valor: '—', titulo: 'Pendiente: la API todavía no da el conteo de sesiones activas', prueba: 'red-servicios' },
+            { etiqueta: 'Conectados ahora', valor: s.conectados === null ? '—' : s.conectados.toLocaleString('es-GT'), prueba: 'red-conectados' },
+            { etiqueta: 'Servicios en línea', valor: s.pctEnLinea === null ? '—' : `${s.pctEnLinea} %`, prueba: 'red-servicios' },
         ],
     }
 })
@@ -297,7 +334,7 @@ const pendientes = computed<PendienteHoy[]>(() => {
             tono: 'error',
             icono: 'i-lucide-router',
             titulo: cantidad(caidos.length, 'router sin respuesta', 'routers sin respuesta'),
-            detalle: caidos.length === 1 ? `${primero.nombre}${desde}` : caidos.map(r => r.nombre).join(', '),
+            detalle: `${caidos.length === 1 ? `${primero.nombre}${desde}` : caidos.map(r => r.nombre).join(', ')}${red.value?.sinNavegar ? ` · ${cantidad(red.value.sinNavegar, 'servicio sin navegar', 'servicios sin navegar')}` : ''}`,
             accion: 'Abrir',
             to: caidos.length === 1 ? `/routers/${primero.id}` : '/routers',
             permiso: 'sesiones.desconectar',
@@ -385,11 +422,12 @@ const ultimosPagos = ref<{ cargar: () => Promise<void> } | null>(null)
 /** Contadores visibles (cada uno con su permiso); con error del resumen o empresa nueva, ninguno. */
 const contadores = computed(() => {
     if (verResumen.value && (problema.value || vacio.value)) {
-        return { resumen: false, red: false, total: 0 }
+        return { resumen: false, servicios: false, red: false, total: 0 }
     }
     const conResumen = verResumen.value
+    const conServicios = conResumen || conteoSinResumen.value
     const conRed = verRed.value
-    return { resumen: conResumen, red: conRed, total: (conResumen ? 3 : 0) + (conRed ? 1 : 0) }
+    return { resumen: conResumen, servicios: conServicios, red: conRed, total: (conResumen ? 2 : 0) + (conServicios ? 1 : 0) + (conRed ? 1 : 0) }
 })
 const COLUMNAS_CONTADORES: Record<number, string> = {
     1: 'sm:grid-cols-2 xl:grid-cols-4',
@@ -398,6 +436,7 @@ const COLUMNAS_CONTADORES: Record<number, string> = {
     4: 'sm:grid-cols-2 xl:grid-cols-4',
 }
 const estadoResumen = computed(() => (resumen.value ? 'datos' : 'cargando'))
+const estadoServicios = computed(() => (conteo.value ? 'datos' : problemaPorEstado.value ? 'error' : 'cargando'))
 const estadoRed = computed(() => (problemaRouters.value ? 'error' : routers.value ? 'datos' : 'cargando'))
 
 const conSalud = computed(() => verSalud.value || verRed.value)
@@ -405,6 +444,7 @@ const conSalud = computed(() => verSalud.value || verRed.value)
 async function cargar() {
     await Promise.all([
         cargarResumen(),
+        cargarPorEstado(),
         cargarRouters(),
         cargarPromesas(),
         puede('comprobantes.ver') ? useComprobantes().actualizarContador() : Promise.resolve(),
@@ -412,10 +452,11 @@ async function cargar() {
     ])
 }
 
-const cargandoTodo = computed(() => cargandoResumen.value || cargandoRouters.value || cargandoPromesas.value)
+const cargandoTodo = computed(() => cargandoResumen.value || cargandoPorEstado.value || cargandoRouters.value || cargandoPromesas.value)
 
 onMounted(() => {
     void cargarResumen()
+    void cargarPorEstado()
     void cargarRouters()
     void cargarPromesas()
 })
@@ -539,72 +580,79 @@ onMounted(() => {
                         :to="enlace('/cartera')"
                         :valor="cartera?.valor"
                         unidad="vencido"
+                        tono-linea="tono-4"
+                        :tendencias="cartera?.tendencias"
+                        :serie="cartera?.serie"
                         :detalle="cartera?.detalle"
                         :detalle-movil="cartera?.detalleMovil"
                         :filas="cartera?.filas"
                         :acento="cartera?.acento"
                         data-prueba="contador-cartera"
                     />
-                    <InicioContador
-                        etiqueta="Clientes y servicios"
-                        icono="i-lucide-wifi"
-                        tono="tono-2"
-                        tono-linea="tono-2"
-                        :estado="estadoResumen"
-                        :to="enlace('/servicios')"
-                        :valor="servicios?.valor"
-                        unidad="activos"
-                        :valor-to="enlace('/servicios?estado=activo')"
-                        :tendencias="servicios?.tendencias"
-                        :serie="servicios?.serie"
-                        :filas="servicios?.filas"
-                        data-prueba="contador-servicios"
-                    >
-                        <template #extra>
-                            <template v-if="servicios && resumen">
-                                <div
-                                    v-if="partes"
-                                    class="flex h-2 overflow-hidden rounded-full bg-(--viz-track)"
-                                    role="img"
-                                    :aria-label="`${resumen.servicios.activos} activos, ${resumen.servicios.limitados} limitados y ${resumen.servicios.suspendidos} cortados`"
-                                    data-prueba="servicios-partes"
-                                >
-                                    <span
-                                        class="bg-(--ax-success-punto)"
-                                        :style="{ width: `${partes.activo}%` }"
-                                    />
-                                    <span
-                                        class="border-s-2 border-(--hf-card) bg-(--ax-warning-punto)"
-                                        :style="{ width: `${partes.limitado}%` }"
-                                    />
-                                    <span
-                                        class="border-s-2 border-(--hf-card) bg-(--ax-error-punto)"
-                                        :style="{ width: `${partes.suspendido}%` }"
-                                    />
-                                </div>
-                                <ul class="flex flex-wrap gap-1.5">
-                                    <li
-                                        v-for="chip in servicios.chips"
-                                        :key="chip.estado"
-                                    >
-                                        <ULink
-                                            :to="enlace(`/servicios?estado=${chip.estado}`)"
-                                            class="inline-flex items-center gap-1.5 rounded-full bg-elevated px-2 py-0.5 text-xs text-default hover:bg-accented"
-                                            :data-prueba="`servicios-${chip.estado}`"
-                                        >
-                                            <span
-                                                class="size-2 rounded-full"
-                                                :class="chip.punto"
-                                            />
-                                            <span class="font-bold tabular-nums text-highlighted">{{ chip.cantidad.toLocaleString('es-GT') }}</span>
-                                            {{ chip.texto }}
-                                        </ULink>
-                                    </li>
-                                </ul>
-                            </template>
-                        </template>
-                    </InicioContador>
                 </template>
+                <InicioContador
+                    v-if="contadores.servicios"
+                    :etiqueta="verResumen ? 'Clientes y servicios' : 'Servicios'"
+                    icono="i-lucide-wifi"
+                    tono="tono-2"
+                    tono-linea="tono-2"
+                    :estado="estadoServicios"
+                    :to="enlace('/servicios')"
+                    :valor="servicios?.valor"
+                    unidad="activos"
+                    :valor-to="enlace('/servicios?estado=activo')"
+                    :tendencias="servicios?.tendencias"
+                    :serie="servicios?.serie"
+                    :filas="servicios?.filas"
+                    error-titulo="No se pudieron leer los servicios"
+                    :reintentando="cargandoPorEstado"
+                    data-prueba="contador-servicios"
+                    @reintentar="cargarPorEstado"
+                >
+                    <template #extra>
+                        <template v-if="servicios && conteo">
+                            <div
+                                v-if="partes"
+                                class="flex h-2 overflow-hidden rounded-full bg-(--viz-track)"
+                                role="img"
+                                :aria-label="`${conteo.servicios.activos} activos, ${conteo.servicios.limitados} limitados y ${conteo.servicios.suspendidos} cortados`"
+                                data-prueba="servicios-partes"
+                            >
+                                <span
+                                    class="bg-(--ax-success-punto)"
+                                    :style="{ width: `${partes.activo}%` }"
+                                />
+                                <span
+                                    class="border-s-2 border-(--hf-card) bg-(--ax-warning-punto)"
+                                    :style="{ width: `${partes.limitado}%` }"
+                                />
+                                <span
+                                    class="border-s-2 border-(--hf-card) bg-(--ax-error-punto)"
+                                    :style="{ width: `${partes.suspendido}%` }"
+                                />
+                            </div>
+                            <ul class="flex flex-wrap gap-1.5">
+                                <li
+                                    v-for="chip in servicios.chips"
+                                    :key="chip.estado"
+                                >
+                                    <ULink
+                                        :to="enlace(`/servicios?estado=${chip.estado}`)"
+                                        class="inline-flex items-center gap-1.5 rounded-full bg-elevated px-2 py-0.5 text-xs text-default hover:bg-accented"
+                                        :data-prueba="`servicios-${chip.estado}`"
+                                    >
+                                        <span
+                                            class="size-2 rounded-full"
+                                            :class="chip.punto"
+                                        />
+                                        <span class="font-bold tabular-nums text-highlighted">{{ chip.cantidad.toLocaleString('es-GT') }}</span>
+                                        {{ chip.texto }}
+                                    </ULink>
+                                </li>
+                            </ul>
+                        </template>
+                    </template>
+                </InicioContador>
                 <InicioContador
                     v-if="contadores.red"
                     etiqueta="Red"
@@ -616,6 +664,7 @@ onMounted(() => {
                     unidad="routers en línea"
                     :tendencias="red?.tendencias"
                     :detalle="red?.detalle"
+                    :detalle-movil="red?.detalleMovil"
                     :filas="red?.filas"
                     :acento="red?.acento"
                     error-titulo="No se pudo leer el estado de los routers"

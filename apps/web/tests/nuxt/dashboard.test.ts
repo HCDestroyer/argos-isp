@@ -130,9 +130,10 @@ describe('inicio · pantalla', () => {
         expect(cartera.text()).toContain('Q 15,840.50')
         expect(cartera.text()).toContain('64 facturas de 41 clientes · por cobrar en total Q 52,059.75')
         expect(cartera.find('[data-prueba="cartera-promesas"]').text()).toContain('7 · Q 2,135.00')
-        // ◆ La tendencia de Cartera todavía no la da la API: no se dibuja.
-        expect(cartera.find('[data-prueba="contador-tendencia"]').exists()).toBe(false)
-        expect(cartera.find('[data-prueba="linea-tendencia"]').exists()).toBe(false)
+        // Tendencia contra el cierre del mes anterior (A1): que suba es malo.
+        expect(cartera.find('[data-prueba="contador-tendencia"]').text()).toContain('+6.4 % vs. fin de sep.')
+        expect(cartera.find('[data-prueba="contador-tendencia"]').classes().join(' ')).toContain('error')
+        expect(cartera.find('[data-prueba="linea-tendencia"]').exists()).toBe(true)
 
         const servicios = vista.find('[data-prueba="contador-servicios"]')
         expect(servicios.find('[data-prueba="contador-valor"]').text()).toBe('412')
@@ -144,12 +145,14 @@ describe('inicio · pantalla', () => {
         await esperar(() => expect(servicios.find('[data-prueba="servicios-altas"]').text()).toContain('2 · 4'))
         expect(servicios.find('[data-prueba="contador-tendencia"]').text()).toContain('−2 en el mes')
 
-        // Red: solo el contador (qué router falla va abajo); los ◆ en «—».
+        // Red: solo el contador (qué router falla va abajo), con los servicios por router de A1.
         const red = vista.find('[data-prueba="contador-red"]')
         expect(red.find('[data-prueba="contador-valor"]').text()).toBe('2 de 3')
         expect(red.find('[data-prueba="contador-tendencia"]').text()).toContain('1 sin respuesta')
         expect(red.text()).not.toContain('CCR-Mixco')
-        expect(red.find('[data-prueba="red-conectados"]').text()).toContain('—')
+        const enMixco = bd.servicios.filter(s => s.router_id === 2 && (s.estado === 'activo' || s.estado === 'limitado')).length
+        expect(red.find('[data-prueba="contador-detalle"]').text()).toContain(`${enMixco} ${enMixco === 1 ? 'servicio' : 'servicios'} sin navegar`)
+        expect(red.find('[data-prueba="red-conectados"]').text()).toMatch(/\d/)
         expect(red.classes()).toContain('contador-acento')
 
         // «Para hoy»: el router y la cola en rojo primero.
@@ -172,6 +175,7 @@ describe('inicio · pantalla', () => {
         expect(routers.findAll('li')[0]?.attributes('data-estado')).toBe('caido')
         expect(routers.findAll('li')[0]?.text()).toContain('CCR-Mixco')
         expect(routers.findAll('li')[0]?.text()).toContain('Sin respuesta')
+        expect(routers.findAll('li')[0]?.text()).toMatch(/· \d+ servicios?/)
         expect(routers.find('[data-prueba="salud-routers-chip"]').text()).toContain('1 de 3 sin respuesta')
         expect(routers.find('[data-prueba="salud-routers-todos"]').text()).toContain('Ver los 3 routers')
         // Salud del sistema: RADIUS, CoA y cortes, sin el renglón de routers.
@@ -225,6 +229,13 @@ describe('inicio · pantalla', () => {
         await esperar(() => expect(vista.find('[data-prueba="contador-red"]').attributes('data-estado')).toBe('datos'))
         expect(vista.find('[data-prueba="contador-cobro"]').exists()).toBe(false)
         expect(vista.find('[data-prueba="contador-cartera"]').exists()).toBe(false)
+        // Sin `reportes.ver`, Servicios sale de `GET /servicios/por-estado` (A1).
+        const servicios = vista.find('[data-prueba="contador-servicios"]')
+        await esperar(() => expect(servicios.attributes('data-estado')).toBe('datos'))
+        expect(servicios.text()).toContain('Servicios')
+        const activos = bd.servicios.filter(s => s.estado === 'activo').length
+        expect(servicios.find('[data-prueba="contador-valor"]').text()).toBe(String(activos))
+        expect(servicios.find('[data-prueba="servicios-instalaciones"]').exists()).toBe(true)
         expect(vista.find('[data-prueba="graficas-inicio"]').exists()).toBe(false)
         expect(vista.find('[data-prueba="salud-sistema"]').exists()).toBe(false)
         // Con un solo permiso de salud, esa tarjeta ocupa la fila entera.
@@ -244,12 +255,14 @@ describe('inicio · pantalla', () => {
         expect(vista.find('[data-prueba="salud-sistema"]').exists()).toBe(false)
     })
 
-    it('el cajero no ve totales: sin reportes.ver no pide el resumen', async () => {
+    it('el cajero no ve montos: sin reportes.ver no pide el resumen (Servicios sale del conteo por estado)', async () => {
         sesionFixture('fixture-cajero')
         useUsuarioActual().value = meCajero
         const vista = await mountSuspended(PaginaInicio, { route: '/' })
         await esperar(() => expect(vista.find('[data-prueba="para-hoy"]').exists()).toBe(true))
-        expect(vista.find('[data-prueba="fila-contadores"]').exists()).toBe(false)
+        expect(vista.find('[data-prueba="contador-cobro"]').exists()).toBe(false)
+        expect(vista.find('[data-prueba="contador-cartera"]').exists()).toBe(false)
+        expect(vista.find('[data-prueba="graficas-inicio"]').exists()).toBe(false)
         expect(vista.find('[data-prueba="tablero-error"]').exists()).toBe(false)
     })
 })

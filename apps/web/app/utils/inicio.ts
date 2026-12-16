@@ -34,6 +34,13 @@ export function nombreMesPeriodo(periodo: string): string {
     return MESES[Number(periodo.slice(5, 7)) - 1] ?? periodo
 }
 
+/** `2026-01` → `2025-12`. */
+export function periodoAnterior(periodo: string): string {
+    const anio = Number(periodo.slice(0, 4))
+    const mes = Number(periodo.slice(5, 7))
+    return mes === 1 ? `${anio - 1}-12` : `${anio}-${String(mes - 1).padStart(2, '0')}`
+}
+
 /** Hora de Guatemala (0–23). */
 function horaGuatemala(fecha: Date): number {
     return Number(new Intl.DateTimeFormat('es-GT', { hour: 'numeric', hourCycle: 'h23', timeZone: ZONA }).format(fecha))
@@ -184,6 +191,25 @@ export function contactoRouters<R extends RouterInicio>(routers: readonly R[]): 
     }
 }
 
+type ServiciosRouter = Pick<Schema<'Router'>, 'en_linea' | 'servicios_activos' | 'servicios_pppoe_activos' | 'servicios_conectados'>
+
+/**
+ * Servicios de la red (`GET /routers`, A1): sin navegar = Σ `servicios_activos` de los routers que no
+ * responden; conectados = Σ `servicios_conectados`; % en línea = conectados / Σ `servicios_pppoe_activos`
+ * (`null` sin PPPoE). Cada dato es `null` si algún router no lo trae (API anterior).
+ */
+export function serviciosRed(routers: readonly ServiciosRouter[]): { sinNavegar: number | null, conectados: number | null, pctEnLinea: number | null } {
+    const suma = (campo: 'servicios_activos' | 'servicios_pppoe_activos' | 'servicios_conectados', lista: readonly ServiciosRouter[]) =>
+        lista.every(r => typeof r[campo] === 'number') ? lista.reduce((t, r) => t + (r[campo] ?? 0), 0) : null
+    const conectados = suma('servicios_conectados', routers)
+    const pppoe = suma('servicios_pppoe_activos', routers)
+    return {
+        sinNavegar: suma('servicios_activos', routers.filter(r => r.en_linea === false)),
+        conectados,
+        pctEnLinea: conectados !== null && pppoe ? Math.floor((conectados / pppoe) * 100) : null,
+    }
+}
+
 /** Tiempo transcurrido corto: «17 min», «2 h 17 min», «3 d 4 h». */
 export function duracionDesde(iso: string, ahora: number = Date.now()): string {
     const minutos = Math.max(0, Math.floor((ahora - new Date(iso).getTime()) / 60_000))
@@ -205,9 +231,14 @@ export function duracionDesde(iso: string, ahora: number = Date.now()): string {
 
 /**
  * Detalle de un router en «Salud de los routers»: «Desde las 09:14 (hace 2 h 17 min)», «Sin RADIUS
- * ni sondeo todavía» o «Último contacto hace 1 min».
+ * ni sondeo todavía» o «Último contacto hace 1 min», más « · 96 servicios» si la API lo trae.
  */
-export function detalleRouterInicio(router: RouterInicio, ahora: number = Date.now()): string {
+export function detalleRouterInicio(router: RouterInicio & Pick<Schema<'Router'>, 'servicios_activos'>, ahora: number = Date.now()): string {
+    const texto = detalleContacto(router, ahora)
+    return typeof router.servicios_activos === 'number' ? `${texto} · ${cantidad(router.servicios_activos, 'servicio', 'servicios')}` : texto
+}
+
+function detalleContacto(router: RouterInicio, ahora: number): string {
     if (router.en_linea === false) {
         if (!router.ultimo_contacto) {
             return 'Nunca respondió'
