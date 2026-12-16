@@ -865,7 +865,9 @@ Confirmaciones (regla de 4 niveles): anular depósito, anular devolución, anula
 7. **Cobrar a un cliente que retiene: qué se elige de fábrica.** Recomiendo que el cajero elija siempre «La trae ahora» o «La entrega después» (ninguna marcada al abrir), para no dejar una constancia «por recibir» sin querer.
 8. **Estas acciones en el teléfono.** La decisión 9 deja en el teléfono la consulta y las aprobaciones. Los tableros dibujan todo en el teléfono; recomiendo construir en el teléfono consultar, anular depósito, marcar constancia recibida y devolver saldo, y dejar «Nueva subcuenta», «Pagar por adelantado» y «Aplicar a compras» solo en la computadora hasta que se pidan.
 
-## Adjuntar comprobante al cobrar (propuesta 16 dic, pendiente de aprobar)
+## Adjuntar comprobante al cobrar (aprobado 16 dic)
+
+**Aprobado por el PM el 16 dic 2026** («si»): reemplazar con motivo (el anterior queda en el historial), reducir fotos en el navegador, permisos `pagos.ver_comprobante` (admin, cajero, contabilidad, soporte) y `pagos.adjuntar_comprobante` (admin, cajero, contabilidad), y pasar los comprobantes a almacenamiento compartido (regla 14). Sin ajuste por empresa para hacerlo obligatorio. El PM pide ver junto a esto la certificación opcional en Cobrar (diseño combinado en `lider/diseno-certificacion-caja`).
 
 Propuesta del 16 dic 2026 (rama `lider/diseno-adjunto-cobro`). El cajero adjunta la foto o el PDF del comprobante (boleta de depósito, captura de la transferencia, recibo de la remesa) al registrar el cobro en Cobrar (`/cobro`), o después desde el pago. Generador `generadores/adjunto_cobro.py`, página «Adjunto al cobrar (propuesta 16 dic)» de `canvas.json`, imágenes en `capturas/adjunto-cobro/` (`1280-claro` y `390-claro` con todos los estados; `*-oscuro` con los principales). Sigue `auditoria-2026-11-30.md` y la distribución del Cobrar aprobado (`NuevoCobro`, `NuevoCobroMovil`). Ese tablero del 21 nov ya dibujaba «Foto de la boleta (obligatoria)» en Depósito y «Captura del comprobante (opcional)» en Transferencia, pero nunca se construyó; las respuestas de abajo lo reemplazan: **opcional en todos**.
 
