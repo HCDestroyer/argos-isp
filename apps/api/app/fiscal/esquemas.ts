@@ -620,7 +620,8 @@ export const PendientesCertificar = definirEsquema(
         hasta: nulable(fecha),
         alerta_dias: {
             ...entero,
-            description: 'Desde cuántos días se marca en ámbar (parámetro fel_certificar_alerta_dias; 7 de fábrica)',
+            description:
+                'Desde cuántos días se marca en ámbar (parámetro fel_certificar_alerta_dias; 7 de fábrica)',
         },
         plazo_dias: {
             ...nulable(entero),
@@ -657,7 +658,8 @@ export const PendientesCertificar = definirEsquema(
                     mas_antigua: instante,
                     omitidas: {
                         ...entero,
-                        description: 'Cuántas quedaron sin certificar por decisión del cobro (caja «Después» o interruptor apagado)',
+                        description:
+                            'Cuántas quedaron sin certificar por decisión del cobro (caja «Después» o interruptor apagado)',
                     },
                     motivos: lista(
                         objeto({

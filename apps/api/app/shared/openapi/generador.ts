@@ -117,7 +117,9 @@ function validarRegistro(rutas: Ruta[]) {
         }
         for (const alterno of ruta.permisosAlternos ?? []) {
             if (ruta.permiso === null || !esPermiso(alterno)) {
-                throw new Error(`${ruta.operacion}: permiso alterno ${alterno} sin permiso principal o inexistente`)
+                throw new Error(
+                    `${ruta.operacion}: permiso alterno ${alterno} sin permiso principal o inexistente`,
+                )
             }
         }
         if (ruta.nodoPortal && (seguridad !== 'sesion' || ruta.permiso !== null)) {

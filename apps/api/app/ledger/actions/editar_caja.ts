@@ -123,7 +123,10 @@ export default class EditarCaja extends DomainAction<EntradaEditarCaja, CajaVist
                 certificacion: input.certificacion,
                 certificar_por_defecto: input.certificar_por_defecto,
             },
-            actual: { certificacion: antes.certificacion, certificar_por_defecto: antes.certificar_por_defecto },
+            actual: {
+                certificacion: antes.certificacion,
+                certificar_por_defecto: antes.certificar_por_defecto,
+            },
         })
         const despues = {
             fiscal,

@@ -54,16 +54,14 @@ export interface CajaIncompatible {
  */
 export class CertificacionIncompatible extends Problema {
     constructor(detalle: string, cajas: CajaIncompatible[], campo = 'certificacion') {
-        const errores = cajas.map(
-            (c): ErrorCampo & CajaIncompatible => ({
-                field: campo,
-                message: `La caja «${c.nombre}» está en «${TEXTO_CERTIFICACION_CAJA[c.certificacion]}»: con la factura electrónica obligatoria solo puede ser «Automática»`,
-                rule: 'certificacion_incompatible',
-                caja_id: c.caja_id,
-                nombre: c.nombre,
-                certificacion: c.certificacion,
-            }),
-        )
+        const errores = cajas.map((c): ErrorCampo & CajaIncompatible => ({
+            field: campo,
+            message: `La caja «${c.nombre}» está en «${TEXTO_CERTIFICACION_CAJA[c.certificacion]}»: con la factura electrónica obligatoria solo puede ser «Automática»`,
+            rule: 'certificacion_incompatible',
+            caja_id: c.caja_id,
+            nombre: c.nombre,
+            certificacion: c.certificacion,
+        }))
         super(422, 'certificacion_incompatible', 'Certificación incompatible', detalle, errores)
     }
 }
@@ -281,14 +279,16 @@ export async function decidirCertificacion(
         certificar_por_defecto: boolean | null
     } | null
     if (!caja || Number(caja.empresa_id) !== datos.empresaId || !caja.fiscal || caja.tipo !== 'cobros') {
-        return { ...automatica, caja_id: caja && Number(caja.empresa_id) === datos.empresaId ? datos.cajaId : null }
+        return {
+            ...automatica,
+            caja_id: caja && Number(caja.empresa_id) === datos.empresaId ? datos.cajaId : null,
+        }
     }
     if (caja.certificacion === 'automatica') return automatica
     if ((await modoFelDe(cliente, datos.empresaId)) !== 'opcional') return automatica
     if (caja.certificacion === 'manual') return { ...automatica, certificacion: 'omitida', aplica: true }
 
-    const puedeElegir =
-        datos.alcanceElegir !== null && permite(datos.alcanceElegir, { caja: [datos.cajaId] })
+    const puedeElegir = datos.alcanceElegir !== null && permite(datos.alcanceElegir, { caja: [datos.cajaId] })
     if (puedeElegir && typeof datos.certificar === 'boolean') {
         return datos.certificar
             ? { ...automatica, certificacion: 'solicitada', eligio_operador: true, aplica: true }

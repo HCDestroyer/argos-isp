@@ -1,6 +1,6 @@
 # Certificar al cobrar: opcional por empresa, por caja y por operador (diseño)
 
-Estado: ****aprobado por el PM el 16 dic 2026** con las 8 recomendaciones; tableros en `lider/diseno-certificacion-caja`** (16 dic 2026). Nada construido. Tableros `CertCaja*` (generador `.claude/diseno/generadores/certificacion_caja.py`, página «Certificación opcional al cobrar: aprobado (16 dic)» de `canvas.json`, imágenes en `.claude/diseno/capturas/certificacion-caja/`); preguntas y API que piden en «Certificación opcional al cobrar (aprobado 16 dic)» de `.claude/diseno/decisiones-pm.md`. En Cobrar se dibuja junto al adjunto del comprobante ya aprobado (`AdjCobro`). Pedido del PM (2026-12-09): cuando la FEL es opcional, que la **caja** también pueda tener su habilitación, y que el operador (o quien tenga el permiso) elija si certifica o no después de cobrar.
+Estado: **aprobado por el PM el 16 dic 2026** con las 8 recomendaciones; tableros en `lider/diseno-certificacion-caja`. **C1 y C3 hechos en la API** (A3, rama `agente/a3-certificacion-caja`, 16 dic 2026; detalle en §6). C2 (pantallas) queda para A4. Tableros `CertCaja*` (generador `.claude/diseno/generadores/certificacion_caja.py`, página «Certificación opcional al cobrar: aprobado (16 dic)» de `canvas.json`, imágenes en `.claude/diseno/capturas/certificacion-caja/`); preguntas y API que piden en «Certificación opcional al cobrar (aprobado 16 dic)» de `.claude/diseno/decisiones-pm.md`. En Cobrar se dibuja junto al adjunto del comprobante ya aprobado (`AdjCobro`); el interruptor va en la ventana de confirmación del cobro (cambio del PM, no cambia la API). Pedido del PM (2026-12-09): cuando la FEL es opcional, que la **caja** también pueda tener su habilitación, y que el operador (o quien tenga el permiso) elija si certifica o no después de cobrar.
 
 Parte de lo que ya existe (`localizacion-fiscal.md` §8 y `fel-establecimientos.md`):
 
@@ -36,7 +36,7 @@ Resultado al cobrar:
 - **No certificar no es borrar la factura.** La factura queda `emitida` y pagada como aviso de cobro; su IVA sigue en `2.1.11 IVA por certificar` hasta que se certifique. No se pierde nada y se puede corregir después.
 - **«Luego de cobrar»:** el recibo y la ficha del pago ofrecen «Certificar ahora» (permiso `fel.certificar`, el de hoy) mientras la factura no esté certificada. Es la misma acción `facturas.certificar`; sin lógica nueva.
 - El evento `pago.registrado` suma `certificacion` (`automatica` | `solicitada` | `omitida`). Campo aditivo: los consumidores que no lo conocen lo ignoran.
-- Cada decisión de omitir queda en `audit.acciones` con quién y desde qué caja. Un motivo corto es opcional (lista fija: «el cliente no lo pidió», «lo certifico luego»).
+- Cada decisión de omitir queda en `audit.acciones` con quién y desde qué caja. Un motivo corto es opcional (lista fija: «No la pidió», «La certifico luego», «Falta el NIT»).
 - Reglas de la SAT que se mantienen: sobre el límite de consumidor final se exige NIT o CUI (`receptor_requerido`) tanto al certificar al cobrar como después.
 
 ## 3. Lo que no se debe dejar pasar
@@ -55,12 +55,42 @@ Resultado al cobrar:
 
 | Fase | Entrega | Criterio |
 | --- | --- | --- |
-| C1 | Migración (`cajas.certificacion`, `certificar_por_defecto`), validación §1, permiso `pagos.elegir_certificacion`, campo en el pago, evento | Pruebas de cada celda de la tabla; ninguna prueba existente cambia con el valor de fábrica |
-| C2 | Interruptor en el cobro rápido y «Certificar ahora» en el recibo | 390 y 1280 px, claro y oscuro; error visible con «Reintentar» |
-| C3 | Reporte y alerta de pendientes de certificar; columna en el cierre de caja | Coincide con `2.1.11` |
+| C1 (**hecho**) | Migración (`cajas.certificacion`, `certificar_por_defecto`), validación §1, permiso `pagos.elegir_certificacion`, campo en el pago, evento | Pruebas de cada celda de la tabla; ninguna prueba existente cambia con el valor de fábrica |
+| C2 (A4) | Interruptor en el cobro rápido y «Certificar ahora» en el recibo | 390 y 1280 px, claro y oscuro; error visible con «Reintentar» |
+| C3 (**hecho**) | Reporte y alerta de pendientes de certificar; columna en el cierre de caja | Coincide con `2.1.11` |
 
 ## 5. Decisiones para el PM
 
 1. ¿Los tres valores de la caja (`automatica`, `elige_operador`, `manual`) o basta con los dos primeros?
 2. ¿El operador necesita permiso propio (`pagos.elegir_certificacion`), o cualquiera que cobre en una caja `elige_operador` puede elegir?
 3. ¿Motivo obligatorio al omitir, o solo opcional?
+
+## 6. Lo construido (C1 y C3, 16 dic 2026)
+
+Decisiones del PM aplicadas: las tres opciones de caja; permiso propio solo para admin y contabilidad; motivo opcional de lista fija; «Certificar ahora» también con el permiso de elegir; plazo como parámetro fiscal sin valor y ámbar desde 7 días; el cierre de caja no se detiene.
+
+**Caja** (`ledger.cajas`, migración `1797450803601_alter_certificacion_cajas_table`):
+
+- `certificacion` (`automatica` de fábrica \| `elige_operador` \| `manual`) y `certificar_por_defecto` (bool, solo con `elige_operador`; sin enviarlo, `true`). Restricciones en la base: el interruptor solo con `elige_operador`; un valor distinto de `automatica` solo en caja de cobros con factura.
+- `POST /cajas` y `PUT /cajas/:id` los aceptan; `GET /cajas`, `/cajas/:id` los devuelven junto con `fel_modo` de la empresa (para que la pantalla sepa qué mostrar).
+- 422 `certificacion_incompatible` con FEL obligatoria (`errors[]`: `field`, `caja_id`, `nombre`, `certificacion`). 422 `rule: caja_sin_factura` / `caja_chica` en `certificacion` y `rule: solo_elige_operador` en `certificar_por_defecto`. Una caja que pasa a sin factura vuelve a `automatica`. `caja.cambiada.campos[]` suma `certificacion` y `certificar_por_defecto`.
+- `PUT /fel/configuracion` a `obligatoria` con cajas `elige_operador` o `manual`: 422 `certificacion_incompatible` con la lista (`field: modo`), sin cambiar nada.
+
+**Cobro** (`POST /pagos`, `RegistrarPago`):
+
+- `certificar` (bool) y `motivo_no_certificar` (`no_la_pidio` \| `certificar_luego` \| `falta_nit`), con `Idempotency-Key`. La caja que decide es la del efectivo o, con otro método, `caja_id` si se envía (de cobros, activa, de la empresa y en el alcance).
+- Solo cuentan con caja `elige_operador`, empresa `opcional` y `pagos.elegir_certificacion` en el alcance de esa caja; si no, manda `certificar_por_defecto`. Caja `manual` con FEL opcional: siempre `omitida`.
+- `billing.pagos_certificacion` (solo inserción, trigger y REVOKE): `pago_id`, `empresa_id`, `caja_id`, `certificacion`, `motivo`, `eligio_operador`. Un pago sin fila cuenta como `automatica`.
+- `pago.registrado.certificacion` (`automatica` \| `solicitada` \| `omitida`) cuando la caja entró en juego; ausente = `automatica` (`contratos/eventos.md`).
+- Auditoría: la fila de `pagos.registrar` lleva `entrada.auditoria.certificacion[]` (`pago_id`, `caja_id`, `certificacion`, `motivo`, `eligio_operador`) con el actor que cobró.
+- La cola `fel` y `fel.certificar` automático no toman una factura cuyo último pago vigente fue `omitida` mientras la FEL sea `opcional` (`certificacion_omitida`). Si la empresa pasa a obligatoria, la cola la certifica.
+
+**Certificar ahora:** `POST /facturas/:id/certificar` (la acción `fel.certificar` de siempre) con `fel.certificar` o con `pagos.elegir_certificacion`; con este último, solo facturas que su cobro dejó sin certificar (403 en las demás). La ruta lo declara con `permisosAlternos` (OpenAPI `x-permisos-alternos`).
+
+**Parámetros fiscales** (paquete `gt-2026.9`): `fel_certificar_plazo_dias` (sin valor, por confirmar con el contador) y `fel_certificar_alerta_dias` (7).
+
+**Por certificar:** `GET /fel/pendientes?agrupar=caja|cajero|factura&hasta=&cursor=&limit=` (permiso `fel.ver`, empresa activa o `empresa_id`): `resumen` (cantidad, total, IVA, `tramos` `0_7` / `8_15` / `16_30` / `mas_30`, `en_alerta`, `mes_cerrado`, `mas_antigua`), `cajas[]`, `cajeros[]` (con `omitidas` y `motivos[]`) o `facturas[]` (la más vieja primero, cursor), `alerta_dias`, `plazo_dias` y `cuadre { iva_cobrado_sin_certificar, iva_avisos_sin_pagar, saldo_2111, diferencia }`. «Certificar» por caja o lo elegido: `POST /fel/lotes` con las facturas (ya existía).
+
+**Cierre de caja:** `GET /cajas/turno-actual/resumen` (paso «Revisar» del cierre) suma `facturas { certificadas: { cantidad, monto }, sin_certificar: { cantidad, monto } }` de los cobros del turno; null en caja sin factura o FEL desactivada. No detiene el cierre.
+
+Pruebas: `apps/api/tests/billing/certificacion_caja.spec.ts` (cada celda del §1, omitida y luego certificada, idempotencia, cuadre con 2.1.11, cierre y lote, «Certificar ahora» con el permiso de elegir).

@@ -32,7 +32,10 @@ import type { ContextoAccion } from '#shared/contexto'
  * certificada», la idempotencia del cobro, el cuadre con 2.1.11, el cierre de caja y el lote.
  */
 
-async function libroCuadra(assert: { equal: (a: unknown, b: unknown, m?: string) => void }, empresaId: number) {
+async function libroCuadra(
+    assert: { equal: (a: unknown, b: unknown, m?: string) => void },
+    empresaId: number,
+) {
     const fila = await db
         .from('ledger.movimientos as m')
         .join('ledger.asientos as a', 'a.id', 'm.asiento_id')
@@ -73,7 +76,12 @@ async function aviso(e: Empresas, empresaId = e.B) {
 
 async function cobrar(
     e: Empresas,
-    datos: { clienteId: number; cajaId: number; certificar?: boolean; motivo?: 'no_la_pidio' | 'certificar_luego' | 'falta_nit' },
+    datos: {
+        clienteId: number
+        cajaId: number
+        certificar?: boolean
+        motivo?: 'no_la_pidio' | 'certificar_luego' | 'falta_nit'
+    },
     ctx: ContextoAccion = e.ctx,
     empresaId = e.B,
 ) {
@@ -143,8 +151,13 @@ test.group('Certificación al cobrar · ajuste de la caja (§1)', (group) => {
         assert,
     }) => {
         const e = await empresasFel('opcional')
-        const [fabrica] = (await listarCajas(undefined, [e.B])).filter((c) => c.id === e.cajas.get(e.B))
-        assert.include(fabrica, { certificacion: 'automatica', certificar_por_defecto: null, fel_modo: 'opcional' })
+        const cajasB = await listarCajas(undefined, [e.B])
+        const [fabrica] = cajasB.filter((c) => c.id === e.cajas.get(e.B))
+        assert.include(fabrica, {
+            certificacion: 'automatica',
+            certificar_por_defecto: null,
+            fel_modo: 'opcional',
+        })
 
         const elige = await cajaCon(e, 'elige_operador')
         assert.include(elige, { certificacion: 'elige_operador', certificar_por_defecto: true })
@@ -156,7 +169,12 @@ test.group('Certificación al cobrar · ajuste de la caja (§1)', (group) => {
         // el interruptor es solo de «El cajero elige»
         const mal = await errorDe(
             new CrearCaja().execute(
-                { nombre: unico('Caja'), empresa_id: e.B, certificacion: 'manual', certificar_por_defecto: true },
+                {
+                    nombre: unico('Caja'),
+                    empresa_id: e.B,
+                    certificacion: 'manual',
+                    certificar_por_defecto: true,
+                },
                 e.ctx,
             ),
         )
@@ -213,7 +231,11 @@ test.group('Certificación al cobrar · ajuste de la caja (§1)', (group) => {
             { caja_id: caja.id, version: caja.version, fiscal: false },
             e.ctx,
         )
-        assert.include(sinFacturaYa, { fiscal: false, certificacion: 'automatica', certificar_por_defecto: null })
+        assert.include(sinFacturaYa, {
+            fiscal: false,
+            certificacion: 'automatica',
+            certificar_por_defecto: null,
+        })
     })
 
     test('FEL obligatoria: «El cajero elige» y «Después» no se permiten (422 certificacion_incompatible)', async ({
@@ -222,12 +244,16 @@ test.group('Certificación al cobrar · ajuste de la caja (§1)', (group) => {
         const e = await empresasFel('obligatoria')
         for (const valor of ['elige_operador', 'manual'] as const) {
             const crear = await errorDe(
-                new CrearCaja().execute({ nombre: unico('Caja'), empresa_id: e.B, certificacion: valor }, e.ctx),
+                new CrearCaja().execute(
+                    { nombre: unico('Caja'), empresa_id: e.B, certificacion: valor },
+                    e.ctx,
+                ),
             )
             assert.equal(crear.status, 422)
             assert.equal(crear.codigo, 'certificacion_incompatible')
         }
-        const caja = (await listarCajas(undefined, [e.B])).find((c) => c.id === e.cajas.get(e.B))!
+        const cajasB = await listarCajas(undefined, [e.B])
+        const caja = cajasB.find((c) => c.id === e.cajas.get(e.B))!
         const editar = await errorDe(
             new EditarCaja().execute(
                 { caja_id: caja.id, version: caja.version, certificacion: 'manual' },
@@ -259,7 +285,12 @@ test.group('Certificación al cobrar · ajuste de la caja (§1)', (group) => {
                 .put('/api/v1/fel/configuracion')
                 .bearerToken(e.token)
                 .header('X-Empresa-Id', String(e.B))
-                .json({ proveedor: 'falso', ambiente: 'pruebas', modo: 'obligatoria', version: actual.body().version }),
+                .json({
+                    proveedor: 'falso',
+                    ambiente: 'pruebas',
+                    modo: 'obligatoria',
+                    version: actual.body().version,
+                }),
             422,
         )
         assert.isTrue(String(r.body().type).endsWith('certificacion_incompatible'))
@@ -351,10 +382,7 @@ test.group('Certificación al cobrar · cobro (§1 y §2)', (group) => {
 
         // aparece en «Por certificar» con su caja, cajero y motivo
         const porCaja = await estado(
-            client
-                .get('/api/v1/fel/pendientes')
-                .bearerToken(e.token)
-                .header('X-Empresa-Id', String(e.B)),
+            client.get('/api/v1/fel/pendientes').bearerToken(e.token).header('X-Empresa-Id', String(e.B)),
             200,
         )
         assert.equal(porCaja.body().agrupar, 'caja')
@@ -416,11 +444,18 @@ test.group('Certificación al cobrar · cobro (§1 y §2)', (group) => {
         await libroCuadra(assert, e.B)
     })
 
-    test('opcional + El cajero elige (con permiso): certificar = solicitada y certifica', async ({ assert }) => {
+    test('opcional + El cajero elige (con permiso): certificar = solicitada y certifica', async ({
+        assert,
+    }) => {
         const e = await empresasFel('opcional')
         const caja = await cajaCon(e, 'elige_operador', false)
         const a = await aviso(e)
-        const pago = await cobrar(e, { clienteId: a.clienteId, cajaId: caja.id, certificar: true, motivo: 'falta_nit' })
+        const pago = await cobrar(e, {
+            clienteId: a.clienteId,
+            cajaId: caja.id,
+            certificar: true,
+            motivo: 'falta_nit',
+        })
         assert.equal(await certificacionDelEvento(pago.id), 'solicitada')
         assert.include(await decision(pago.id), { certificacion: 'solicitada', motivo: null })
         await cola(e)
@@ -436,14 +471,22 @@ test.group('Certificación al cobrar · cobro (§1 y §2)', (group) => {
         const apagada = await cajaCon(e, 'elige_operador', false)
 
         const a1 = await aviso(e)
-        const p1 = await cobrar(e, { clienteId: a1.clienteId, cajaId: encendida.id, certificar: false }, c.ctx)
+        const p1 = await cobrar(
+            e,
+            { clienteId: a1.clienteId, cajaId: encendida.id, certificar: false },
+            c.ctx,
+        )
         assert.equal(await certificacionDelEvento(p1.id), 'automatica')
         assert.include(await decision(p1.id), { certificacion: 'automatica', eligio_operador: false })
 
         const a2 = await aviso(e)
         const p2 = await cobrar(e, { clienteId: a2.clienteId, cajaId: apagada.id, certificar: true }, c.ctx)
         assert.equal(await certificacionDelEvento(p2.id), 'omitida')
-        assert.include(await decision(p2.id), { certificacion: 'omitida', motivo: null, eligio_operador: false })
+        assert.include(await decision(p2.id), {
+            certificacion: 'omitida',
+            motivo: null,
+            eligio_operador: false,
+        })
 
         await cola(e)
         assert.equal(await estadoDte(a1.facturaId), 'certificado')
@@ -519,7 +562,8 @@ test.group('Certificación al cobrar · cobro (§1 y §2)', (group) => {
         assert.isNull(await estadoDte(a.facturaId))
 
         // «la regla más estricta manda»: con FEL obligatoria lo omitido entra solo a la cola
-        const vista = (await listarCajas(undefined, [e.B])).find((x) => x.id === caja.id)!
+        const cajasB = await listarCajas(undefined, [e.B])
+        const vista = cajasB.find((x) => x.id === caja.id)!
         await new EditarCaja().execute(
             { caja_id: caja.id, version: vista.version, certificacion: 'automatica' },
             e.ctx,
@@ -544,7 +588,12 @@ test.group('Certificación al cobrar · cobro (§1 y §2)', (group) => {
         await configurarModo(e, e.C, 'desactivada')
         const caja = await cajaCon(e, 'elige_operador', false, e.C)
         const c = await aviso(e, e.C)
-        const pagoC = await cobrar(e, { clienteId: c.clienteId, cajaId: caja.id, certificar: false }, e.ctx, e.C)
+        const pagoC = await cobrar(
+            e,
+            { clienteId: c.clienteId, cajaId: caja.id, certificar: false },
+            e.ctx,
+            e.C,
+        )
         await cola(e)
         assert.isNull(await estadoDte(c.facturaId))
         assert.isUndefined(await certificacionDelEvento(pagoC.id))
@@ -641,7 +690,7 @@ test.group('Certificación al cobrar · cierre de caja y lote (C3)', (group) => 
             certificadas: { cantidad: 1, monto: '112.00' },
             sin_certificar: { cantidad: 1, monto: '112.00' },
         })
-        const cuadre = (await reportePorCertificar(e.B)).cuadre
+        const { cuadre } = await reportePorCertificar(e.B)
         assert.deepEqual(cuadre, {
             iva_cobrado_sin_certificar: '12.00',
             iva_avisos_sin_pagar: '12.00',
@@ -669,7 +718,11 @@ test.group('Certificación al cobrar · cierre de caja y lote (C3)', (group) => 
         })
         const final = await reportePorCertificar(e.B)
         assert.equal(final.resumen.cantidad, 0)
-        assert.include(final.cuadre, { iva_cobrado_sin_certificar: '0.00', saldo_2111: '12.00', diferencia: '0.00' })
+        assert.include(final.cuadre, {
+            iva_cobrado_sin_certificar: '0.00',
+            saldo_2111: '12.00',
+            diferencia: '0.00',
+        })
         await libroCuadra(assert, e.B)
     })
 

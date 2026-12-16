@@ -131,7 +131,8 @@ const SQL_IVA_2111 = (alias: string) => `(SELECT coalesce(sum(m.haber - m.debe),
             AND a.origen_id IN (SELECT d.id FROM fiscal.dte d
                                  WHERE d.documento_tipo IN ('factura', 'nota_debito') AND d.documento_id = ${alias}.id)))`
 
-const SQL_DOC_TIPO = (alias: string) => `CASE WHEN ${alias}.tipo = 'mora' THEN 'nota_debito' ELSE 'factura' END`
+const SQL_DOC_TIPO = (alias: string) =>
+    `CASE WHEN ${alias}.tipo = 'mora' THEN 'nota_debito' ELSE 'factura' END`
 
 interface FilaPendiente {
     factura_id: string | number
@@ -293,11 +294,13 @@ export async function reportePorCertificar(
     const agrupar = opciones.agrupar ?? 'caja'
     const hoy = opciones.hoy ?? hoyGuatemala()
     const hasta = opciones.hasta ?? null
-    const alerta = (await parametroEntero(empresaId, 'fel_certificar_alerta_dias', hoy)) ?? ALERTA_DIAS_FABRICA
+    const alerta =
+        (await parametroEntero(empresaId, 'fel_certificar_alerta_dias', hoy)) ?? ALERTA_DIAS_FABRICA
     const plazo = await parametroEntero(empresaId, 'fel_certificar_plazo_dias', hoy)
     const mesActual = hoy.slice(0, 7)
 
-    const facturas: FacturaPorCertificar[] = (await pendientes(db.connection(), empresaId, hasta)).map((r) => {
+    const filas = await pendientes(db.connection(), empresaId, hasta)
+    const facturas: FacturaPorCertificar[] = filas.map((r) => {
         const dias = diasEntre(r.cobrada_dia, hoy)
         return {
             factura_id: Number(r.factura_id),
@@ -362,7 +365,10 @@ export async function reportePorCertificar(
                     tramos: porTramos(fs),
                 }
             })
-            .sort((x, y) => dec(y.total).comparedTo(x.total) || x.mas_antigua.getTime() - y.mas_antigua.getTime())
+            .sort(
+                (x, y) =>
+                    dec(y.total).comparedTo(x.total) || x.mas_antigua.getTime() - y.mas_antigua.getTime(),
+            )
     } else if (agrupar === 'cajero') {
         const grupos = new Map<string, FacturaPorCertificar[]>()
         for (const f of facturas) {
@@ -375,7 +381,9 @@ export async function reportePorCertificar(
                 for (const f of fs) a.sumar(f)
                 const omitidas = fs.filter((f) => f.certificacion === 'omitida')
                 const motivos = new Map<string, number>()
-                for (const f of omitidas) motivos.set(String(f.motivo), (motivos.get(String(f.motivo)) ?? 0) + 1)
+                for (const f of omitidas) {
+                    motivos.set(String(f.motivo), (motivos.get(String(f.motivo)) ?? 0) + 1)
+                }
                 return {
                     cajero_id: fs[0]!.cajero_id,
                     cajero_nombre: fs[0]!.cajero_nombre,
@@ -387,13 +395,18 @@ export async function reportePorCertificar(
                             motivo: motivo === 'null' ? null : (motivo as MotivoNoCertificar),
                             cantidad,
                         }))
-                        .sort((x, y) => y.cantidad - x.cantidad || String(x.motivo).localeCompare(String(y.motivo))),
+                        .sort(
+                            (x, y) =>
+                                y.cantidad - x.cantidad || String(x.motivo).localeCompare(String(y.motivo)),
+                        ),
                 }
             })
             .sort((x, y) => y.cantidad - x.cantidad || dec(y.total).comparedTo(x.total))
     } else {
         const limite = opciones.limit ?? 200
-        const desde = opciones.cursor ? facturas.findIndex((f) => String(f.factura_id) === opciones.cursor) + 1 : 0
+        const desde = opciones.cursor
+            ? facturas.findIndex((f) => String(f.factura_id) === opciones.cursor) + 1
+            : 0
         lista = facturas.slice(desde, desde + limite)
         nextCursor =
             desde + limite < facturas.length && lista.length > 0 ? String(lista.at(-1)!.factura_id) : null

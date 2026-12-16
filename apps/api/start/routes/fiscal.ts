@@ -679,7 +679,8 @@ function fel(): Ruta[] {
             metodo: 'get',
             ruta: '/fel/pendientes',
             operacion: 'felPendientes',
-            resumen: 'Lo cobrado sin certificar (Fiscal › Por certificar), con su antigüedad y el cuadre con 2.1.11',
+            resumen:
+                'Lo cobrado sin certificar (Fiscal › Por certificar), con su antigüedad y el cuadre con 2.1.11',
             etiqueta: 'fel',
             permiso: 'fel.ver',
             query: v.pendientesFelValidator,

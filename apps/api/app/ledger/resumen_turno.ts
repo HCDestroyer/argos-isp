@@ -226,7 +226,14 @@ export async function resumenDeTurno(
 /** Facturas certificadas y sin certificar de los cobros del turno (null sin FEL o caja sin factura). */
 async function facturasDelTurno(
     cliente: QueryClientContract,
-    turno: { id: number; caja_id: number; empresa_id: number; abierto_por: number | null; abierto_en: Date; cerrado_en: Date | null },
+    turno: {
+        id: number
+        caja_id: number
+        empresa_id: number
+        abierto_por: number | null
+        abierto_en: Date
+        cerrado_en: Date | null
+    },
 ): Promise<{ certificadas: Conteo; sin_certificar: Conteo } | null> {
     const { rows: config } = (await cliente.rawQuery(
         `SELECT k.fiscal, coalesce(fc.modo, 'desactivada') AS modo
