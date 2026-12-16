@@ -9,6 +9,7 @@ import Decimal from 'decimal.js'
 import type { RespuestaFixture, RutasFixture, SolicitudFixture } from '~/utils/fetchFixtures'
 import type { BaseFixtures } from '../bd'
 import { categoriasEgreso } from '../egresos/datos'
+import { ASIENTO_DEPOSITO_BASE } from '../cobros/datos'
 import { bd, siguienteId } from '../bd'
 import { ahora, conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, empresaActivaDe, idDe, noEncontrado, paginar, problema, problemaTipado, registrarAccion, sinSesion, usuariosPorToken } from '../comun'
 
@@ -566,8 +567,17 @@ export const rutasEfectivo: RutasFixture = {
             archivo_tamano: archivo?.size ?? null,
             archivo_nombre: archivo?.name ?? null,
             registrado_por: yo?.id ?? null,
+            registrado_por_nombre: yo?.nombre ?? null,
+            turno_cajero_id: null,
+            turno_cajero_nombre: null,
+            asiento_id: null,
+            anulado_por: null,
+            anulado_por_nombre: null,
+            asiento_reverso_id: null,
+            diferencia_pendiente_id: null,
             created_at: momento,
         }
+        deposito.asiento_id = ASIENTO_DEPOSITO_BASE + deposito.id
         bd.depositos.push(deposito)
         registrarAccion(solicitud, 'cajas.depositar', { tipo: 'deposito', id: deposito.id }, { monto: deposito.monto, boleta, desde: 'custodia' })
         return { status: 201, cuerpo: deposito }

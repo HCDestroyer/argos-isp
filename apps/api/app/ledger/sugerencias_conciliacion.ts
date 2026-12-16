@@ -6,7 +6,7 @@ import { hoyGuatemala } from '#ledger/fechas'
 import { listarReglas, reglaCoincide, sinParAnulado } from '#ledger/conciliacion'
 import { valorParametro } from '#fiscal/parametros'
 import { ESTADOS_PENDIENTES } from '#billing/facturas'
-import { retencionesDeFacturas, type PerfilFiscalFactura } from '#billing/perfil_fiscal'
+import { detalleRetencionesDeFacturas, type PerfilFiscalFactura } from '#billing/perfil_fiscal'
 import {
     evaluarMotivo,
     leerTopes,
@@ -84,15 +84,29 @@ export interface ParejaConRetencion {
     factura_id: number
     cliente_id: number
     cliente_nombre: string | null
+    /** serie y número del DTE certificado (null sin DTE: el panel muestra `#id`) */
+    fel_serie: string | null
+    fel_numero: string | null
+    /** fecha de emisión (YYYY-MM-DD, Guatemala) */
+    emitida: string
+    /** qué se facturó: el concepto de la primera línea y «y N más» si hay más */
+    descripcion: string
     vence_en: string
+    total: string
     /** saldo pendiente de la factura (lo que el pago deja en cero) */
     pendiente: string
     retencion_iva: string
     retencion_isr: string
     /** pendiente − retenciones: lo que debe llegar al banco (= monto de la línea) */
     a_recibir: string
-    /** códigos de las retenciones esperadas (`RET_IVA_ESP`, `RET_ISR_OPC`) con su monto */
-    retenciones: Array<{ impuesto: 'iva' | 'isr'; codigo: string; monto: string }>
+    /** retenciones esperadas (`RET_IVA_ESP`, `RET_ISR_OPC`) con su base, su tasa (%) y su monto */
+    retenciones: Array<{
+        impuesto: 'iva' | 'isr'
+        codigo: string
+        base: string | null
+        tasa: string | null
+        monto: string
+    }>
 }
 
 export interface SugerenciaLinea {
@@ -127,6 +141,11 @@ interface FacturaRetenible {
     cliente_id: number
     cliente_nombre: string | null
     emitida_en: Date | string
+    emitida: string
+    fel_serie: string | null
+    fel_numero: string | null
+    primer_concepto: string | null
+    lineas: number
     vence_en: string
     total: string
     iva: string
@@ -175,6 +194,21 @@ export async function parejasConRetencion(
             'f.cliente_id',
             'cl.nombre as cliente_nombre',
             'f.emitida_en',
+            cliente.raw(`to_char(f.emitida_en AT TIME ZONE 'America/Guatemala', 'YYYY-MM-DD') as emitida`),
+            // número del DTE vigente (el rechazado no tiene número), como `columnasDte` de facturas
+            ...(['serie', 'numero'] as const).map((campo) =>
+                cliente.raw(
+                    `(SELECT d.${campo} FROM fiscal.dte d WHERE d.documento_id = f.id
+                        AND d.documento_tipo = CASE WHEN f.tipo = 'mora' THEN 'nota_debito' ELSE 'factura' END
+                        AND d.estado <> 'rechazado' ORDER BY d.id DESC LIMIT 1) as fel_${campo}`,
+                ),
+            ),
+            cliente.raw(
+                '(SELECT l.concepto FROM billing.facturas_lineas l WHERE l.factura_id = f.id ORDER BY l.id LIMIT 1) as primer_concepto',
+            ),
+            cliente.raw(
+                '(SELECT count(*)::int FROM billing.facturas_lineas l WHERE l.factura_id = f.id) as lineas',
+            ),
             cliente.raw(`to_char(f.vence_en, 'YYYY-MM-DD') as vence_en`),
             'f.total',
             'f.iva',
@@ -182,21 +216,30 @@ export async function parejasConRetencion(
             'f.perfil_fiscal',
         )) as FacturaRetenible[]
     if (facturas.length === 0) return []
-    const retenciones = await retencionesDeFacturas(facturas, cliente)
+    const retenciones = await detalleRetencionesDeFacturas(facturas, cliente)
     const salida: ParejaConRetencion[] = []
     for (const f of facturas) {
         const r = retenciones.find((x) => x.factura_id === Number(f.id))!
         if (!dec(r.total_retenciones).gt(0) || !dec(r.a_recibir).gt(0)) continue
-        const codigos = (f.perfil_fiscal?.retenciones ?? []).map((x) => ({
+        const codigos = r.retenciones.map((x) => ({
             impuesto: x.impuesto,
             codigo: x.codigo,
+            base: x.base === undefined || x.base === null ? null : aTexto(x.base),
+            tasa: x.tasa ?? null,
             monto: aTexto(x.monto),
         }))
+        const otras = Number(f.lineas) - 1
+        const concepto = f.primer_concepto ?? 'Factura'
         salida.push({
             factura_id: Number(f.id),
             cliente_id: Number(f.cliente_id),
             cliente_nombre: f.cliente_nombre,
+            fel_serie: f.fel_serie,
+            fel_numero: f.fel_numero,
+            emitida: f.emitida,
+            descripcion: otras > 0 ? `${concepto} y ${otras} más` : concepto,
             vence_en: f.vence_en,
+            total: aTexto(f.total),
             pendiente: r.pendiente,
             retencion_iva: r.retencion_iva,
             retencion_isr: r.retencion_isr,
@@ -206,10 +249,26 @@ export async function parejasConRetencion(
                     ? codigos
                     : [
                           ...(dec(r.retencion_iva).gt(0)
-                              ? [{ impuesto: 'iva' as const, codigo: 'RET_IVA_ESP', monto: r.retencion_iva }]
+                              ? [
+                                    {
+                                        impuesto: 'iva' as const,
+                                        codigo: 'RET_IVA_ESP',
+                                        base: null,
+                                        tasa: null,
+                                        monto: r.retencion_iva,
+                                    },
+                                ]
                               : []),
                           ...(dec(r.retencion_isr).gt(0)
-                              ? [{ impuesto: 'isr' as const, codigo: 'RET_ISR_OPC', monto: r.retencion_isr }]
+                              ? [
+                                    {
+                                        impuesto: 'isr' as const,
+                                        codigo: 'RET_ISR_OPC',
+                                        base: null,
+                                        tasa: null,
+                                        monto: r.retencion_isr,
+                                    },
+                                ]
                               : []),
                       ],
         })

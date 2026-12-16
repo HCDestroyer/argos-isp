@@ -212,7 +212,7 @@ test.group('B5 · devolver saldo a favor', (group) => {
                 .bearerToken(cajero),
             403,
         )
-        const { token } = await usuarioConRoles(['contabilidad'])
+        const { token, usuario } = await usuarioConRoles(['contabilidad'])
         const pedir = () =>
             client
                 .post(`/api/v1/clientes/${c.clienteId}/devolver-saldo`)
@@ -235,6 +235,31 @@ test.group('B5 · devolver saldo a favor', (group) => {
         assert.deepEqual(
             lista.body().data.map((d: { id: number; estado: string }) => [d.id, d.estado]),
             [[primera.body().id, 'vigente']],
+        )
+        // pedidos de A4 (B5): quién registró por nombre y el código del cliente
+        const filaCliente = await db
+            .from('core.clientes')
+            .where('id', c.clienteId)
+            .select('codigo')
+            .firstOrFail()
+        const codigo = filaCliente.codigo as string
+        assert.containSubset(lista.body().data[0], {
+            registrado_por: usuario.id,
+            registrado_por_nombre: usuario.nombre,
+            cliente_codigo: codigo,
+        })
+        // el diario filtra por el origen de la devolución
+        const diario = await estado(
+            client
+                .get('/api/v1/libro/diario')
+                .qs({ origen_tipo: 'devolucion_saldo', origen_id: primera.body().id })
+                .header('X-Empresa-Id', String(e.B))
+                .bearerToken(token),
+            200,
+        )
+        assert.deepEqual(
+            diario.body().data.map((a: { id: number; origen_tipo: string }) => [a.id, a.origen_tipo]),
+            [[primera.body().asiento_id, 'devolucion_saldo']],
         )
         await estado(
             client

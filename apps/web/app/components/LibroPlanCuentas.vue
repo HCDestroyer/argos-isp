@@ -588,6 +588,7 @@ const idFormulario = useId()
                     <ConfirmacionResumen
                         :filas="[
                             { etiqueta: 'Saldo del año', valor: formatearQuetzales(saldo(aDesactivar) ?? '0') },
+                            ...(aDesactivar.movimientos === undefined || aDesactivar.movimientos === null ? [] : [{ etiqueta: 'Movimientos', valor: textoMovimientosCuenta(aDesactivar.movimientos, aDesactivar.ultimo_movimiento ?? null) }]),
                             { etiqueta: 'Para el ISR', valor: aDesactivar.categoria_fiscal ? (CATEGORIAS_FISCALES[aDesactivar.categoria_fiscal as CategoriaFiscalCuenta] ?? aDesactivar.categoria_fiscal) : '—' },
                         ]"
                     />

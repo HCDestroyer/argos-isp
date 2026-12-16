@@ -9,7 +9,7 @@ import Decimal from 'decimal.js'
 import type { RespuestaFixture, RutasFixture, SolicitudFixture } from '~/utils/fetchFixtures'
 import { bd, siguienteId } from '../bd'
 import type { LineaGuardada, MovimientoBancoFixture } from '../cobros/datos'
-import { huellaDe } from '../cobros/datos'
+import { ASIENTO_DEPOSITO_BASE, huellaDe } from '../cobros/datos'
 import { conflicto, cuentasBancoFixture, hoy, invalido, regla422, resolverCuenta, siguienteMovimientoBanco } from '../cobros/rutas'
 import { esperadoDelTurno } from '../cajas/rutas'
 import { ahora, conIdempotencia, conPermiso, cuerpoObjeto, deLaEmpresa, empresaActivaDe, idDe, noEncontrado, numeroQuery, paginar, problema, registrarAccion, usuariosPorToken, versionCambiada } from '../comun'
@@ -91,8 +91,17 @@ function depositar(solicitud: SolicitudFixture): RespuestaFixture {
         archivo_tamano: null,
         archivo_nombre: null,
         registrado_por: usuarioDe(solicitud),
+        registrado_por_nombre: solicitud.token ? usuariosPorToken[solicitud.token]?.nombre ?? null : null,
+        turno_cajero_id: turno.abierto_por ?? null,
+        turno_cajero_nombre: turno.abierto_por_nombre ?? bd.usuarios.find(u => u.id === turno.abierto_por)?.nombre ?? null,
+        asiento_id: null,
+        anulado_por: null,
+        anulado_por_nombre: null,
+        asiento_reverso_id: null,
+        diferencia_pendiente_id: null,
         created_at: ahora(),
     }
+    deposito.asiento_id = ASIENTO_DEPOSITO_BASE + deposito.id
     bd.depositos.push(deposito)
     registrarAccion(solicitud, 'cajas.depositar', { tipo: 'caja', id: caja.id }, cuerpo)
     return { status: 201, cuerpo: deposito }

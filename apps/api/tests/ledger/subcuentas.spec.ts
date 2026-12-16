@@ -119,7 +119,17 @@ test.group('B7 · subcuentas de gasto e ingreso', (group) => {
                 },
                 e.ctx,
             )
-        await gasto('50.00')
+        const plan = async () => listarCuentas([e.B])
+        const antes = await plan()
+        const nueva = antes.find((c) => c.id === cuenta.id)!
+        assert.deepEqual([nueva.movimientos, nueva.ultimo_movimiento], [0, null])
+        const primero = await gasto('50.00')
+        // B7 (pedido de A4): el uso de la subcuenta para confirmar «Desactivar»; null en las del plan
+        const despues = await plan()
+        const usada = despues.find((c) => c.id === cuenta.id)!
+        assert.deepEqual([usada.movimientos, usada.ultimo_movimiento], [1, primero.fecha])
+        const delPlan = despues.find((c) => c.codigo === '5.2.01')!
+        assert.deepEqual([delPlan.movimientos, delPlan.ultimo_movimiento], [null, null])
         const conSaldo = await errorDe(new DesactivarCuenta().execute({ cuenta_id: cuenta.id }, e.ctx))
         assert.deepEqual([conSaldo.status, conSaldo.codigo], [409, 'cuenta_con_saldo'])
         await gasto('50.00', true)
@@ -128,6 +138,7 @@ test.group('B7 · subcuentas de gasto e ingreso', (group) => {
             e.ctx,
         )
         assert.isFalse(inactiva.activa)
+        assert.equal(inactiva.movimientos, 2)
         const sinAsientos = await errorDe(gasto('10.00'))
         assert.isAtLeast(sinAsientos.status, 400)
         const otraVez = await errorDe(new DesactivarCuenta().execute({ cuenta_id: cuenta.id }, e.ctx))

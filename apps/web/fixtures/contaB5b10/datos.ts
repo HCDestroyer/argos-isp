@@ -7,6 +7,8 @@
 import type { Schema } from '@argosisp/contracts'
 import Decimal from 'decimal.js'
 import { HOY_FIXTURES } from '../facturacion/datos'
+import { ASIENTO_DEPOSITO_BASE } from '../cobros/datos'
+import { codigoCliente } from '../clientes/datos'
 
 type Deposito = Schema<'Deposito'>
 type DevolucionSaldo = Schema<'DevolucionSaldo'>
@@ -77,6 +79,10 @@ export function depositosB5(): Deposito[] {
         archivo_tamano: 182_400,
         archivo_nombre: 'boleta.jpg',
         registrado_por: 1,
+        registrado_por_nombre: 'Ana Administradora',
+        turno_cajero_id: null,
+        turno_cajero_nombre: null,
+        diferencia_pendiente_id: null,
     } as const
     return [
         {
@@ -96,6 +102,10 @@ export function depositosB5(): Deposito[] {
             acreditado_en: null,
             anulado_en: '2026-10-09T21:02:00.000Z',
             motivo_anulacion: 'La boleta se registró dos veces',
+            anulado_por: 1,
+            anulado_por_nombre: 'Ana Administradora',
+            asiento_id: ASIENTO_DEPOSITO_BASE + 901,
+            asiento_reverso_id: ASIENTO_DEPOSITO_BASE + 1901,
             created_at: '2026-10-09T21:00:00.000Z',
         },
         {
@@ -115,6 +125,10 @@ export function depositosB5(): Deposito[] {
             acreditado_en: '2026-10-12',
             anulado_en: null,
             motivo_anulacion: null,
+            anulado_por: null,
+            anulado_por_nombre: null,
+            asiento_id: ASIENTO_DEPOSITO_BASE + 902,
+            asiento_reverso_id: null,
             created_at: '2026-10-11T18:05:00.000Z',
         },
     ]
@@ -134,6 +148,8 @@ function devolucion(id: number, datos: Partial<DevolucionSaldo> & Pick<Devolucio
         motivo_anulacion: null,
         fuentes: [],
         registrado_por: 1,
+        registrado_por_nombre: 'Ana Administradora',
+        cliente_codigo: codigoCliente(datos.cliente_id),
         created_at: `${datos.fecha}T21:40:00.000Z`,
         ...datos,
     }
@@ -223,6 +239,9 @@ function cuenta(id: number, codigo: string, nombre: string, tipo: Cuenta['tipo']
         libro_inventario: false,
         categoria_flujo: 'operacion',
         interna: false,
+        // como la API: el uso solo viene en las subcuentas de gasto o ingreso de una empresa
+        movimientos: null,
+        ultimo_movimiento: null,
         version: 1,
         created_at: '2026-01-02T12:00:00.000Z',
         updated_at: '2026-01-02T12:00:00.000Z',
@@ -239,11 +258,11 @@ export function cuentasB7(): Cuenta[] {
         cuenta(901, '5.2', 'Gastos de operación', 'gasto', 14, { imputable: false, categoria_fiscal: null }),
         cuenta(902, '5.2.11', 'Sueldos y salarios', 'gasto', 901),
         cuenta(903, '5.2.12', 'Energía de nodos', 'gasto', 901),
-        cuenta(904, '5.2.14', 'Alquiler de torres', 'gasto', 901, { empresa_id: 1 }),
-        cuenta(905, '5.2.15', 'Combustible de cuadrillas', 'gasto', 901, { empresa_id: 1 }),
-        cuenta(906, '5.2.16', 'Publicidad en radio', 'gasto', 901, { empresa_id: 1, activa: false, categoria_fiscal: 'publicidad', version: 2 }),
+        cuenta(904, '5.2.14', 'Alquiler de torres', 'gasto', 901, { empresa_id: 1, movimientos: 10, ultimo_movimiento: '2026-10-01' }),
+        cuenta(905, '5.2.15', 'Combustible de cuadrillas', 'gasto', 901, { empresa_id: 1, movimientos: 38, ultimo_movimiento: '2026-10-12' }),
+        cuenta(906, '5.2.16', 'Publicidad en radio', 'gasto', 901, { empresa_id: 1, activa: false, categoria_fiscal: 'publicidad', version: 2, movimientos: 14, ultimo_movimiento: '2026-06-30' }),
         cuenta(911, '4.1', 'Ingresos por servicios', 'ingreso', 11, { imputable: false }),
-        cuenta(912, '4.1.05', 'Venta de equipos', 'ingreso', 911, { empresa_id: 1 }),
+        cuenta(912, '4.1.05', 'Venta de equipos', 'ingreso', 911, { empresa_id: 1, movimientos: 9, ultimo_movimiento: '2026-10-05' }),
     ]
 }
 
@@ -280,6 +299,7 @@ function anticipo(id: number, datos: Partial<AnticipoProveedor> & Pick<AnticipoP
         motivo_anulacion: null,
         asiento_reverso_id: null,
         registrado_por: 1,
+        registrado_por_nombre: 'Ana Administradora',
         created_at: `${datos.fecha}T17:00:00.000Z`,
         aplicaciones: [],
         ...datos,
