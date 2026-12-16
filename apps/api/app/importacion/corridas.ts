@@ -1,14 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { createWriteStream } from 'node:fs'
-import { mkdir, readFile, rm, stat } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { join } from 'node:path'
 import { Transform } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
 import type { Readable } from 'node:stream'
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import env from '#start/env'
 import { directorioComprobantes } from '#billing/comprobantes_archivos'
+import { espacio } from '#shared/almacenamiento/index'
 import { NoEncontrado, Problema } from '#shared/errores'
 import { paginar, type Pagina } from '#shared/paginacion'
 import { ARCHIVO_SALDOS_A_FAVOR } from '#importacion/origenes/wisphub'
@@ -30,8 +28,8 @@ import {
  * 2026): archivos subidos y corridas.
  *
  * **Almacenamiento compartido (CLAUDE.md §14).** El volcado SQL y el CSV de saldos a favor se guardan
- * en la misma carpeta compartida que los comprobantes y los sorteos (`COMPROBANTES_DIR`), subcarpeta
- * `importacion/<empresa>/`, montada en la API y en `importacion-worker`; nunca en la base. La fila de
+ * en el almacenamiento compartido (`#shared/almacenamiento`: `COMPROBANTES_DIR` en local o un bucket
+ * S3), subcarpeta `importacion/<empresa>/`, que ven la API e `importacion-worker`; nunca en la base. La fila de
  * `importacion.archivos` guarda la ruta relativa, el tamaño y el sha256.
  */
 
@@ -80,15 +78,17 @@ export function directorioImportacion(): string {
     return join(directorioComprobantes(), 'importacion')
 }
 
-/** Ruta absoluta de un archivo guardado; rechaza rutas que salgan de la carpeta. */
+const archivosImportacion = espacio('importacion', {
+    invalida: 'El archivo de la importación no existe',
+    noEsta: 'El archivo subido ya no está en el almacenamiento',
+})
+
+/**
+ * Ruta absoluta de un archivo guardado con el controlador `local` (pruebas y consola); rechaza rutas
+ * que salgan de la carpeta. Con `s3` no hay ruta: usar `conArchivoLocal`.
+ */
 export function rutaAbsoluta(ruta: string): string {
-    const raiz = resolve(directorioImportacion())
-    const destino = resolve(raiz, ruta)
-    const rel = relative(raiz, destino)
-    if (rel === '' || rel.startsWith('..') || isAbsolute(rel) || rel.split(sep).includes('..')) {
-        throw new NoEncontrado('El archivo de la importación no existe')
-    }
-    return destino
+    return join(directorioImportacion(), ...archivosImportacion.clave(ruta).split('/').slice(1))
 }
 
 export interface ArchivoGuardado {
@@ -122,8 +122,6 @@ export async function guardarEnAlmacenamiento(
 ): Promise<ArchivoGuardado> {
     const ahora = new Date()
     const ruta = `${empresaId}/${ahora.getUTCFullYear()}/${String(ahora.getUTCMonth() + 1).padStart(2, '0')}/${randomUUID()}.${extension}`
-    const destino = rutaAbsoluta(ruta)
-    await mkdir(dirname(destino), { recursive: true })
     const hash = createHash('sha256')
     let tamano = 0
     const contar = new Transform({
@@ -134,34 +132,41 @@ export async function guardarEnAlmacenamiento(
             listo(null, trozo)
         },
     })
-    try {
-        await pipeline(contenido, contar, createWriteStream(destino))
-    } catch (error) {
-        await rm(destino, { force: true })
-        throw error
-    }
+    // el controlador publica el archivo solo si el flujo terminó bien (413 o corte: no queda nada)
+    contenido.once('error', (e) => contar.destroy(e))
+    await archivosImportacion.guardar(ruta, contenido.pipe(contar))
     return { ruta, tamano, sha256: hash.digest('hex') }
 }
 
 export async function borrarDelAlmacenamiento(ruta: string): Promise<void> {
-    await rm(rutaAbsoluta(ruta), { force: true })
+    await archivosImportacion.borrar(ruta)
 }
 
+// Sin traducir a 404: el worker clasifica el `ENOENT` (`ArchivoNoEncontrado`) como `archivo_no_disponible`.
 export async function leerDelAlmacenamiento(ruta: string): Promise<string> {
-    return readFile(rutaAbsoluta(ruta), 'utf8')
+    const bytes = await leerBytesDelAlmacenamiento(ruta)
+    return bytes.toString('utf8')
 }
 
 export async function leerBytesDelAlmacenamiento(ruta: string): Promise<Buffer> {
-    return readFile(rutaAbsoluta(ruta))
+    return archivosImportacion.controlador.leer(archivosImportacion.clave(ruta))
 }
 
 /** ¿El archivo sigue en el almacenamiento? (un volumen mal montado en el worker se ve aquí) */
 export async function existeEnAlmacenamiento(ruta: string): Promise<boolean> {
+    return archivosImportacion.existe(ruta)
+}
+
+/**
+ * Corre `fn` con una ruta del disco de esta instancia (el importador lee el volcado con `readFile`).
+ * En local es el archivo mismo; en S3, un temporal que se borra al terminar.
+ */
+export async function conArchivoLocal<T>(ruta: string, fn: (rutaLocal: string) => Promise<T>): Promise<T> {
+    const local = await archivosImportacion.controlador.aRutaLocal(archivosImportacion.clave(ruta))
     try {
-        const info = await stat(rutaAbsoluta(ruta))
-        return info.isFile()
-    } catch {
-        return false
+        return await fn(local.ruta)
+    } finally {
+        await local.liberar()
     }
 }
 

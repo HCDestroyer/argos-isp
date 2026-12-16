@@ -1,14 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { join } from 'node:path'
 import { directorioComprobantes } from '#billing/comprobantes_archivos'
-import { NoEncontrado, ValidacionFallida } from '#shared/errores'
+import { espacio } from '#shared/almacenamiento/index'
+import { ValidacionFallida } from '#shared/errores'
 import { SvgInvalido, sanearSvg } from '#core/svg'
 
 /**
- * Logos de las empresas. Mismo almacenamiento que los comprobantes de depósito (A3): disco local
- * en `COMPROBANTES_DIR`, subcarpeta `logos/` (el mismo volumen persistente y respaldado), nunca en
- * la base. La fila guarda la ruta relativa (`empresas/<id>/<uuid>.png`), el tipo y el ETag
+ * Logos de las empresas. Mismo almacenamiento compartido que los comprobantes de depósito
+ * (`#shared/almacenamiento`), subcarpeta `logos/`, nunca en la base. La fila guarda la ruta relativa (`empresas/<id>/<uuid>.png`), el tipo y el ETag
  * (sha256 del contenido).
  *
  * Solo PNG (por firma) o SVG saneado (`#core/svg`), hasta 512 KB.
@@ -72,33 +71,19 @@ export function nuevaRutaLogo(empresaId: number, tipo: TipoLogo): string {
     return `empresas/${empresaId}/${randomUUID()}.${tipo === 'image/png' ? 'png' : 'svg'}`
 }
 
-function absoluta(ruta: string): string {
-    const raiz = resolve(directorioLogos())
-    const destino = resolve(raiz, ruta)
-    const rel = relative(raiz, destino)
-    if (rel === '' || rel.startsWith('..') || isAbsolute(rel) || rel.split(sep).includes('..')) {
-        throw new NoEncontrado('El logo no existe')
-    }
-    return destino
-}
+const logos = espacio('logos', {
+    invalida: 'El logo no existe',
+    noEsta: 'El logo no está en el almacenamiento',
+})
 
 export async function guardarArchivoLogo(ruta: string, contenido: Uint8Array): Promise<void> {
-    const destino = absoluta(ruta)
-    await mkdir(dirname(destino), { recursive: true })
-    await writeFile(destino, contenido, { flag: 'wx' })
+    await logos.guardar(ruta, contenido, { tipo: ruta.endsWith('.png') ? 'image/png' : 'image/svg+xml' })
 }
 
 export async function leerArchivoLogo(ruta: string): Promise<Buffer> {
-    try {
-        return await readFile(absoluta(ruta))
-    } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-            throw new NoEncontrado('El logo no está en el almacenamiento')
-        }
-        throw error
-    }
+    return logos.leer(ruta)
 }
 
 export async function borrarArchivoLogo(ruta: string): Promise<void> {
-    await rm(absoluta(ruta), { force: true })
+    await logos.borrar(ruta)
 }
