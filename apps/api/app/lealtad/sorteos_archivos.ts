@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { join } from 'node:path'
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { directorioComprobantes, detectarTipoComprobante } from '#billing/comprobantes_archivos'
+import { espacio } from '#shared/almacenamiento/index'
 import { NoEncontrado, ValidacionFallida } from '#shared/errores'
 import { usuarioDelActor } from '#shared/contexto'
 import type { Transaccion } from '#shared/domain_action'
@@ -159,25 +159,13 @@ export function directorioSorteos(): string {
     return join(directorioComprobantes(), 'sorteos')
 }
 
-function absoluta(ruta: string): string {
-    const raiz = resolve(directorioSorteos())
-    const destino = resolve(raiz, ruta)
-    const rel = relative(raiz, destino)
-    if (rel === '' || rel.startsWith('..') || isAbsolute(rel) || rel.split(sep).includes('..')) {
-        throw new NoEncontrado('El archivo no existe')
-    }
-    return destino
-}
+const archivosSorteo = espacio('sorteos', {
+    invalida: 'El archivo no existe',
+    noEsta: 'El archivo no está en el almacenamiento',
+})
 
-async function leerContenido(ruta: string): Promise<Buffer> {
-    try {
-        return await readFile(absoluta(ruta))
-    } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-            throw new NoEncontrado('El archivo no está en el almacenamiento')
-        }
-        throw error
-    }
+function leerContenido(ruta: string): Promise<Buffer> {
+    return archivosSorteo.leer(ruta)
 }
 
 const COLUMNAS = [
@@ -219,9 +207,7 @@ export async function registrarArchivo(
     archivo: ArchivoPreparado,
 ): Promise<ArchivoSorteo> {
     const ruta = `${sorteo.empresa_id}/${sorteo.id}/${randomUUID()}.${EXTENSION[archivo.tipo]}`
-    const destino = absoluta(ruta)
-    await mkdir(dirname(destino), { recursive: true })
-    await writeFile(destino, archivo.contenido, { flag: 'wx' })
+    await archivosSorteo.guardar(ruta, archivo.contenido, { tipo: archivo.tipo })
     try {
         const [fila] = (await t.trx
             .insertQuery()
@@ -242,7 +228,7 @@ export async function registrarArchivo(
             .returning([...COLUMNAS])) as Array<Record<string, unknown>>
         return aVista(fila!)
     } catch (error) {
-        await rm(destino, { force: true })
+        await archivosSorteo.borrar(ruta).catch(() => undefined)
         throw error
     }
 }

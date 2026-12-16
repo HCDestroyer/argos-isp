@@ -18,7 +18,7 @@ import {
     leerArchivoCsv,
     leerCorrida,
     leerDelAlmacenamiento,
-    rutaAbsoluta,
+    conArchivoLocal,
     TABLA_CORRIDAS,
     type FilaCorrida,
 } from '#importacion/corridas'
@@ -138,7 +138,9 @@ async function leerFuenteCorrida(c: FilaCorrida, avance: AvanceCorrida) {
                 code: 'ENOENT',
             })
         }
-        return { fuente: await leerOrigen(c.origen, rutaAbsoluta(archivo.ruta)), nombre: archivo.nombre }
+        const origen = c.origen
+        const fuente = await conArchivoLocal(archivo.ruta, (ruta) => leerOrigen(origen, ruta))
+        return { fuente, nombre: archivo.nombre }
     }
     const conexionGuardada = await leerConexion(db, Number(c.empresa_id), 'wisphub')
     if (!conexionGuardada) {
