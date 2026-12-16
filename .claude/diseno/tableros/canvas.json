@@ -2154,7 +2154,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "cert_caja_1216",
-      "title": "2 · Cobrar con el interruptor «Certificar factura (FEL)»: solo con caja «El cajero elige», empresa opcional y permiso; apagado pide un motivo corto opcional y el botón dice «sin certificar»; lo que ve el cajero en una caja automática, en una «Después» y sin el permiso (estados {\"t\":\"on|off\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"})",
+      "title": "2 · Cobrar combinado: el Cobrar con adjunto aprobado (comprobante opcional con transferencia, depósito o remesa) más el interruptor «Certificar factura (FEL)» arriba del botón; cómo conviven con la empresa opcional y caja «El cajero elige», con FEL obligatoria, con FEL apagada y con efectivo sin adjunto (estados {\"esc\":\"opc|obl|des|efe\"}, {\"t\":\"on|off\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"}, {\"met\":…}, {\"a\":…})",
       "w": 1280,
       "x": 0,
       "y": 2000
@@ -2164,7 +2164,7 @@
       "h": 844,
       "is_interactive": true,
       "page": "cert_caja_1216",
-      "title": "2 · Cobrar en el teléfono: la pantalla del cobro con el interruptor, el motivo opcional al apagarlo y el botón fijo que dice «sin certificar» (estado {\"p\":\"lista|cobro\"}, {\"t\":\"on|off\"}, {\"v\":\"elige|auto|despues|sinperm\"})",
+      "title": "2 · Cobrar combinado en el teléfono: el cobro a pantalla completa con la boleta, la foto del comprobante y el interruptor «Certificar factura (FEL)» (o su línea fija) arriba del botón fijo (estado {\"esc\":\"opc|obl|des|efe\"}, {\"t\":\"on|off\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"})",
       "w": 390,
       "x": 1360,
       "y": 2000
@@ -2174,7 +2174,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "cert_caja_1216",
-      "title": "3 · Cobro registrado y su comprobante: «Certificar ahora» mientras las facturas no estén certificadas (permiso «Certificar facturas»), con certificando, certificada (se imprime la factura), rechazada por la SAT con «Reintentar», en cola y sin permiso (estado {\"s\":\"sin|cert|ok|error|cola|lect\"})",
+      "title": "3 · Cobro registrado y su recibo: «Certificar ahora» mientras las facturas no estén certificadas (permiso «Certificar facturas»), con certificando, certificada (se imprime la factura), rechazada por la SAT con «Reintentar», en cola y sin permiso (estado {\"s\":\"sin|cert|ok|error|cola|lect\"})",
       "w": 1280,
       "x": 0,
       "y": 3000
@@ -2194,7 +2194,7 @@
       "h": 900,
       "is_interactive": true,
       "page": "cert_caja_1216",
-      "title": "3 · Facturación › Pagos: columna «SAT» y filtro «Sin certificar»; la ficha del pago trae el mismo bloque «Factura electrónica (FEL)» con «Certificar ahora» y sus estados (estado {\"s\":…}, {\"m\":\"si|no\"})",
+      "title": "3 · Facturación › Pagos: columna «SAT» y filtro «Sin certificar»; la ficha del pago junta el comprobante adjunto (Ver y Descargar, o «Agregar comprobante» si no tiene) y el bloque «Factura electrónica (FEL)» con «Certificar ahora» y sus estados (estado {\"s\":…}, {\"adj\":\"con|sin\"}, {\"m\":\"si|no\"})",
       "w": 1280,
       "x": 0,
       "y": 4000

@@ -1,6 +1,6 @@
 # Certificar al cobrar: opcional por empresa, por caja y por operador (diseño)
 
-Estado: **diseño para decisión del PM**. Nada construido. Pedido del PM (2026-12-09): cuando la FEL es opcional, que la **caja** también pueda tener su habilitación, y que el operador (o quien tenga el permiso) elija si certifica o no después de cobrar.
+Estado: **tableros listos, pendiente de aprobación** (16 dic 2026). Nada construido. Tableros `CertCaja*` (generador `.claude/diseno/generadores/certificacion_caja.py`, página «Certificación opcional al cobrar: propuesta (16 dic)» de `canvas.json`, imágenes en `.claude/diseno/capturas/certificacion-caja/`); preguntas y API que piden en «Certificación opcional al cobrar (propuesta 16 dic, pendiente de aprobar)» de `.claude/diseno/decisiones-pm.md`. En Cobrar se dibuja junto al adjunto del comprobante ya aprobado (`AdjCobro`). Pedido del PM (2026-12-09): cuando la FEL es opcional, que la **caja** también pueda tener su habilitación, y que el operador (o quien tenga el permiso) elija si certifica o no después de cobrar.
 
 Parte de lo que ya existe (`localizacion-fiscal.md` §8 y `fel-establecimientos.md`):
 
