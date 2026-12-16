@@ -472,7 +472,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -718,7 +718,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1076,7 +1076,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1612,7 +1612,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3405,7 +3405,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3602,7 +3602,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3752,7 +3752,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3877,7 +3877,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6387,7 +6387,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6630,7 +6630,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6734,7 +6734,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7093,7 +7093,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7218,7 +7218,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8024,7 +8024,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8323,7 +8323,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8448,7 +8448,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8807,7 +8807,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9009,7 +9009,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9112,7 +9112,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9438,7 +9438,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9563,7 +9563,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9689,7 +9689,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9822,7 +9822,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10170,7 +10170,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10403,7 +10403,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10962,7 +10962,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11160,7 +11160,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11355,7 +11355,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -12138,7 +12138,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13044,7 +13044,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13190,7 +13190,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13318,7 +13318,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13588,7 +13588,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13724,7 +13724,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14028,7 +14028,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14217,7 +14217,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14527,7 +14527,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14989,7 +14989,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15334,7 +15334,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15472,7 +15472,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15734,7 +15734,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16522,7 +16522,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16644,7 +16644,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -17314,7 +17314,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18065,7 +18065,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18362,7 +18362,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18534,7 +18534,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18965,7 +18965,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -19234,7 +19234,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -19976,7 +19976,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -20106,7 +20106,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -20417,7 +20417,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -20847,7 +20847,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -21238,7 +21238,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -21414,7 +21414,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -22135,7 +22135,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -22332,7 +22332,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -22473,7 +22473,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -22710,7 +22710,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24261,7 +24261,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24673,7 +24673,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24938,7 +24938,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso; o Con el token de Iris: conector Iris apagado (`iris_apagado`)",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir); o Con el token de Iris: conector Iris apagado (`iris_apagado`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -25180,7 +25180,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso; o Con el token de Iris: conector Iris apagado (`iris_apagado`)",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir); o Con el token de Iris: conector Iris apagado (`iris_apagado`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -25316,7 +25316,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -25482,7 +25482,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -26359,7 +26359,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27702,7 +27702,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28149,7 +28149,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28288,7 +28288,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28454,7 +28454,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28559,7 +28559,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28818,7 +28818,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28951,7 +28951,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29155,7 +29155,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29551,7 +29551,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29837,7 +29837,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31199,7 +31199,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31666,7 +31666,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31863,7 +31863,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -32061,7 +32061,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -32776,7 +32776,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -33860,7 +33860,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -34425,7 +34425,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -34659,7 +34659,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -34794,7 +34794,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -34955,7 +34955,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -35197,7 +35197,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -35477,7 +35477,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -35663,7 +35663,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -35773,7 +35773,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -36005,7 +36005,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -36119,7 +36119,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -36487,7 +36487,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -36714,7 +36714,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -36841,7 +36841,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -37132,7 +37132,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -37436,7 +37436,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -37578,7 +37578,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -37701,7 +37701,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -38011,7 +38011,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -38442,7 +38442,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -38702,7 +38702,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -39055,7 +39055,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -39733,7 +39733,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -39887,7 +39887,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -40233,7 +40233,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -41236,7 +41236,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -41659,7 +41659,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -41973,7 +41973,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -42244,7 +42244,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -42434,7 +42434,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -42572,7 +42572,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -46236,7 +46236,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -49265,7 +49265,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -49918,7 +49918,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -50162,7 +50162,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -50966,7 +50966,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -51111,7 +51111,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -52158,7 +52158,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -52404,7 +52404,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -52601,7 +52601,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -52727,7 +52727,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -52882,7 +52882,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -53403,7 +53403,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -53893,7 +53893,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -54279,7 +54279,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -54864,7 +54864,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -55068,7 +55068,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -55275,7 +55275,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -55685,7 +55685,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -55845,7 +55845,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -56246,7 +56246,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -56398,7 +56398,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -56550,7 +56550,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -56914,7 +56914,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -57065,7 +57065,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -58655,7 +58655,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -58901,7 +58901,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -59098,7 +59098,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -59453,7 +59453,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -60036,7 +60036,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -60324,7 +60324,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -60449,7 +60449,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -60701,7 +60701,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -61335,7 +61335,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -61968,7 +61968,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -62428,7 +62428,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -62991,7 +62991,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -63117,7 +63117,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -63221,7 +63221,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -63379,7 +63379,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -63513,7 +63513,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -63764,7 +63764,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -63898,7 +63898,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -64002,7 +64002,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -64397,7 +64397,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -64577,7 +64577,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -64847,7 +64847,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -65018,7 +65018,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -65222,7 +65222,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -65596,7 +65596,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -65728,7 +65728,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -65854,7 +65854,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -66135,7 +66135,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -66260,7 +66260,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -66692,7 +66692,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -66817,7 +66817,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -67062,7 +67062,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -67196,7 +67196,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -67521,7 +67521,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -67653,7 +67653,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -67785,7 +67785,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -68500,7 +68500,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -68620,7 +68620,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -69240,7 +69240,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -69366,7 +69366,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -69515,7 +69515,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -70457,7 +70457,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -70873,7 +70873,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -71961,7 +71961,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -73018,7 +73018,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -74706,6 +74706,7 @@
       "post": {
         "operationId": "pagosRegistrar",
         "summary": "Registrar pago (aplica a la factura más antigua, reactiva si corresponde)",
+        "description": "Con Idempotency-Key: el mismo cobro repetido devuelve la respuesta guardada; mientras sigue en curso, 409 idempotencia_en_curso con Retry-After; si se registró pero su respuesta se perdió, 409 idempotencia_sin_respuesta (revisar los pagos del cliente). Con recibido (solo efectivo), la respuesta trae recibido y vuelto. Types de los 409 y 422 en app/billing/README.md",
         "tags": [
           "pagos"
         ],
@@ -74758,6 +74759,17 @@
                     "type": "string",
                     "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
                     "description": "Monto con hasta 2 decimales, como string",
+                    "examples": [
+                      "150.00"
+                    ]
+                  },
+                  "recibido": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+                    "description": "Solo efectivo (metodo caja): lo que entregó el cliente, ≥ monto (422 recibido_insuficiente). El vuelto = recibido − monto se guarda para el recibo y la auditoría; no es dinero de la caja (no tiene asiento)",
                     "examples": [
                       "150.00"
                     ]
@@ -74938,7 +74950,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -75272,7 +75284,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -75469,7 +75481,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -75666,7 +75678,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -75792,7 +75804,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -75931,7 +75943,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -76076,7 +76088,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -76768,7 +76780,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -77065,7 +77077,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -77659,7 +77671,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -77958,7 +77970,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -78062,7 +78074,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -78166,7 +78178,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -78270,7 +78282,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -80266,7 +80278,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -82329,7 +82341,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -82459,7 +82471,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -82817,7 +82829,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -83222,7 +83234,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -84153,7 +84165,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -84461,7 +84473,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -84812,7 +84824,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -86360,7 +86372,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -86617,7 +86629,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -87319,7 +87331,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -87678,7 +87690,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -88315,7 +88327,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -88933,7 +88945,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -89343,7 +89355,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -90157,7 +90169,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -90493,7 +90505,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -90617,7 +90629,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -90742,7 +90754,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -90867,7 +90879,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -91626,7 +91638,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -92089,7 +92101,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -92223,7 +92235,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -92587,7 +92599,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -92905,7 +92917,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -94972,7 +94984,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -95270,7 +95282,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -97586,7 +97598,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -97690,7 +97702,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -98234,7 +98246,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -99041,7 +99053,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -99150,7 +99162,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -100235,7 +100247,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -100657,7 +100669,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -100862,7 +100874,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -104616,7 +104628,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -105410,7 +105422,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -106341,7 +106353,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -108677,7 +108689,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -109798,7 +109810,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -110669,7 +110681,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -110957,7 +110969,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -111384,7 +111396,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -111520,7 +111532,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -111880,7 +111892,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -112232,7 +112244,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -112520,7 +112532,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -112651,7 +112663,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -112985,7 +112997,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -113119,7 +113131,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -113223,7 +113235,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -113354,7 +113366,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -113591,7 +113603,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -113871,7 +113883,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -114150,7 +114162,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -114643,7 +114655,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -114881,7 +114893,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -115132,7 +115144,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -115255,7 +115267,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -115424,7 +115436,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -115720,7 +115732,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -115932,7 +115944,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -116234,7 +116246,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -116366,7 +116378,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -116803,7 +116815,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -117200,7 +117212,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -117324,7 +117336,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -117522,7 +117534,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -117985,7 +117997,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -118114,7 +118126,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -118218,7 +118230,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -118342,7 +118354,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -118467,7 +118479,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -118655,7 +118667,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -119593,7 +119605,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -119730,7 +119742,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -119992,7 +120004,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -120366,7 +120378,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -120887,7 +120899,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -121104,7 +121116,7 @@
             }
           },
           "409": {
-            "description": "Petición idempotente en curso",
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -131282,6 +131294,14 @@
               "null"
             ]
           },
+          "turno_abierto_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Cuándo se abrió el turno abierto (UTC; el panel lo muestra en Guatemala: «abierta 08:02»); null sin turno abierto"
+          },
           "formato_recibo": {
             "type": "string",
             "enum": [
@@ -134105,6 +134125,28 @@
           "monto": {
             "$ref": "#/components/schemas/Dinero",
             "description": "Total cobrado (suma de los pagos de todas las empresas)"
+          },
+          "recibido": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Efectivo que entregó el cliente (POST /pagos con recibido); null si no se indicó"
+          },
+          "vuelto": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "recibido − efectivo; no es dinero de la caja (sin asiento). null sin recibido"
           },
           "registrado_por": {
             "type": [
@@ -161998,6 +162040,28 @@
             ],
             "description": "Id del pago en su sistema de origen"
           },
+          "recibido": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Efectivo que entregó el cliente en el cobro (POST /pagos con recibido); null si no se indicó. Es del cobro: en un cobro repartido entre empresas, cada pago lo repite"
+          },
+          "vuelto": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "recibido − efectivo del cobro, para el recibo y la auditoría. No es dinero de la caja (sin asiento); null sin recibido"
+          },
           "version": {
             "type": "integer",
             "minimum": 1,
@@ -171019,6 +171083,28 @@
           },
           "monto": {
             "$ref": "#/components/schemas/Dinero"
+          },
+          "recibido": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Efectivo que entregó el cliente en el cobro de este pago; null si no se indicó"
+          },
+          "vuelto": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "recibido − efectivo del cobro (no es dinero de la caja); null sin recibido"
           },
           "motivo": {
             "type": "string",

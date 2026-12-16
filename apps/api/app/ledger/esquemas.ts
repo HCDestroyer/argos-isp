@@ -277,6 +277,11 @@ export const Caja = definirEsquema(
             turno_abierto_id: nulable(id),
             turno_abierto_por: { ...nulable(id), description: 'Usuario que abrió el turno abierto' },
             turno_abierto_por_nombre: nulable(texto),
+            turno_abierto_en: {
+                ...nulable(instante),
+                description:
+                    'Cuándo se abrió el turno abierto (UTC; el panel lo muestra en Guatemala: «abierta 08:02»); null sin turno abierto',
+            },
             formato_recibo: {
                 ...enumerado(['pos_80', 'carta']),
                 description:
@@ -325,6 +330,7 @@ export const Caja = definirEsquema(
             'cajero_nombre',
             'turno_abierto_por',
             'turno_abierto_por_nombre',
+            'turno_abierto_en',
             'empresa_id',
             'formato_recibo',
             'formato_factura',

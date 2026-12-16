@@ -81,6 +81,11 @@ const RESTRICCIONES_UNICAS: Record<string, { codigo: string; detalle: string }> 
         codigo: 'concurrencia',
         detalle: 'Otra operación cambió los prefijos IPv6 del servicio a la vez; reintenta',
     },
+    // dos cobros a la vez con la misma referencia (`exigirReferenciaLibre` no la vio aún)
+    pagos_metodo_referencia: {
+        codigo: 'referencia_duplicada',
+        detalle: 'La referencia ya está registrada en otro pago del mismo método y cuenta bancaria',
+    },
     servicios_user_ppp_unico: {
         codigo: 'user_ppp_duplicado',
         detalle: 'El user_ppp ya existe en otro servicio (también en uno retirado); elige otro',

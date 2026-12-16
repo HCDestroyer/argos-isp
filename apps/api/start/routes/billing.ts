@@ -939,6 +939,9 @@ const pagos: Ruta[] = [
         permiso: 'pagos.registrar',
         cuerpo: v.registrarPagoValidator,
         idempotente: true,
+        textosIdempotencia: 'cobro',
+        descripcion:
+            'Con Idempotency-Key: el mismo cobro repetido devuelve la respuesta guardada; mientras sigue en curso, 409 idempotencia_en_curso con Retry-After; si se registró pero su respuesta se perdió, 409 idempotencia_sin_respuesta (revisar los pagos del cliente). Con recibido (solo efectivo), la respuesta trae recibido y vuelto. Types de los 409 y 422 en app/billing/README.md',
         respuesta: { status: 201, descripcion: 'Pago registrado', esquema: Pago },
         handler: async (ctx, { cuerpo }) => {
             const dimensiones = await dimensionesDeCliente(cuerpo.cliente_id).catch(() => {
