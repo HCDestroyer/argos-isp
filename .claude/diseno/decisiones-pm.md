@@ -1070,9 +1070,11 @@ Todos aceptan `{"tema":"osc"}`; los de escritorio, `{"notas":"no"}` (oculta anot
 - **C3 · Cierre de caja:** el resumen del turno agrega `facturas: { certificadas: { cantidad, total }, sin_certificar: { cantidad, total } }`.
 - **Multiempresa:** todo filtrado por la empresa activa; el reporte consolidado solo con alcance global.
 
-## Abrir y cerrar caja (propuesta 16 dic, pendiente de aprobar)
+## Abrir y cerrar caja (aprobado 16 dic)
 
-Pedido del PM del 16 dic 2026: «la vista de abrir caja no tiene coherencia con la vista de cerrar caja». **Nada de esto es regla hasta que el PM lo apruebe.** Rama `lider/diseno-caja-turno`, generador `generadores/caja_turno_1216.py`, página «Abrir y cerrar caja (propuesta 16 dic, pendiente de aprobar)» de `canvas.json`, imágenes en `capturas/caja-turno-1216/` (`1280-claro` y `390-claro` con todos los estados; `*-oscuro` con los principales). Respeta lo aprobado: `NuevoCierreCaja` (contar y revisar), `PlanCajas` (paso 3 «Entregar»), `CertCajaCierre` (facturas del turno en «Revisar»), `Aud1216Mensajes` y los avisos «Combinado».
+**Aprobado por el PM el 16 dic: «apruebo abrir y cerrar caja como recomiendas».** Valen las 6 recomendaciones: al abrir se cuenta billete por billete con el mismo conteo del cierre; con diferencia al abrir se deja abrir con motivo obligatorio, queda en el turno y en el corte, se avisa a supervisión y no se carga a nadie; se quitan los montos rápidos; no se imprime al abrir (sale en el corte del cierre); la diferencia al abrir la ven quien recibió la entrega anterior, admin y contabilidad; abrir y cerrar a pantalla completa en el teléfono.
+
+Pedido del PM del 16 dic 2026: «la vista de abrir caja no tiene coherencia con la vista de cerrar caja». **Nada de esto es regla hasta que el PM lo apruebe.** Rama `lider/diseno-caja-turno`, generador `generadores/caja_turno_1216.py`, página «Abrir y cerrar caja (aprobado 16 dic)» de `canvas.json`, imágenes en `capturas/caja-turno-1216/` (`1280-claro` y `390-claro` con todos los estados; `*-oscuro` con los principales). Respeta lo aprobado: `NuevoCierreCaja` (contar y revisar), `PlanCajas` (paso 3 «Entregar»), `CertCajaCierre` (facturas del turno en «Revisar»), `Aud1216Mensajes` y los avisos «Combinado».
 
 **Por qué pasa:** el cierre sigue sus tableros aprobados; abrir sigue `NuevoAbrirCaja` (21 nov), que se dibujó antes de la decisión B1 («el fondo ya no se escribe a mano») y nunca se puso junto al cierre. Por eso abrir pide escribir el total y el cierre cuenta billete por billete.
 

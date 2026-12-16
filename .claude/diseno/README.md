@@ -168,9 +168,9 @@ Propuesta del 16 dic 2026 (rama `lider/diseno-certificacion-caja`), sobre el con
 - **Recibo y pago** (`CertCajaRecibo`, `CertCajaPago`): «Certificar ahora» (permiso `fel.certificar`) con certificando, certificada, rechazada por la SAT con «Reintentar», en cola y sin permiso; en la ficha del pago, junto al comprobante adjunto.
 - **Fiscal › Por certificar** (`CertCajaPendientes`) y **cierre de caja** (`CertCajaCierre`): antigüedad, por caja y por cajero, certificar en lote y el cuadre con 2.1.11 (solo aquí aparece el número de cuenta); el cierre muestra certificadas y sin certificar con su total y no se detiene.
 
-## Abrir y cerrar caja (propuesta 16 dic, pendiente de aprobar)
+## Abrir y cerrar caja (aprobado 16 dic)
 
-Pedido del PM: «la vista de abrir caja no tiene coherencia con la vista de cerrar caja». Detalle completo, las 16 incoherencias, la API que falta (◆) y las preguntas en `decisiones-pm.md` (sección del mismo nombre). Generador `generadores/caja_turno_1216.py`, página «Abrir y cerrar caja (propuesta 16 dic, pendiente de aprobar)» de `canvas.json`, imágenes en `capturas/caja-turno-1216/`.
+Pedido del PM: «la vista de abrir caja no tiene coherencia con la vista de cerrar caja». Detalle completo, las 16 incoherencias, la API que falta (◆) y las preguntas en `decisiones-pm.md` (sección del mismo nombre). Generador `generadores/caja_turno_1216.py`, página «Abrir y cerrar caja (aprobado 16 dic)» de `canvas.json`, imágenes en `capturas/caja-turno-1216/`.
 
 - **Antes** (`CajaTurno1216Antes`, `CajaTurno1216AntesMovil`, `CajaTurno1216Diferencias`): las dos ventanas de hoy lado a lado, armadas desde el código, y la tabla hoy contra la propuesta.
 - **El par** (`CajaTurno1216Par`): abrir y cerrar comparten cuatro piezas: encabezado (caja, cajero, fecha, pasos), el mismo conteo por billete y moneda, la misma tarjeta «Efectivo en caja» (Debe haber · Contado · Cuadra/Falta/Sobra) y el mismo pie con la acción en índigo y el monto.
