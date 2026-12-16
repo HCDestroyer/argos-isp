@@ -864,3 +864,54 @@ Confirmaciones (regla de 4 niveles): anular depósito, anular devolución, anula
 6. **Constancias que nunca llegan.** Hoy solo se anulan si se anula el pago. Recomiendo avisar en Inicio de contabilidad desde los 30 días (en ámbar, como en el tablero) y decidir con el contador qué hacer después de 60 días (◆ API nueva: pasarla a gasto con motivo).
 7. **Cobrar a un cliente que retiene: qué se elige de fábrica.** Recomiendo que el cajero elija siempre «La trae ahora» o «La entrega después» (ninguna marcada al abrir), para no dejar una constancia «por recibir» sin querer.
 8. **Estas acciones en el teléfono.** La decisión 9 deja en el teléfono la consulta y las aprobaciones. Los tableros dibujan todo en el teléfono; recomiendo construir en el teléfono consultar, anular depósito, marcar constancia recibida y devolver saldo, y dejar «Nueva subcuenta», «Pagar por adelantado» y «Aplicar a compras» solo en la computadora hasta que se pidan.
+
+## Adjuntar comprobante al cobrar (propuesta 16 dic, pendiente de aprobar)
+
+Propuesta del 16 dic 2026 (rama `lider/diseno-adjunto-cobro`). El cajero adjunta la foto o el PDF del comprobante (boleta de depósito, captura de la transferencia, recibo de la remesa) al registrar el cobro en Cobrar (`/cobro`), o después desde el pago. Generador `generadores/adjunto_cobro.py`, página «Adjunto al cobrar (propuesta 16 dic)» de `canvas.json`, imágenes en `capturas/adjunto-cobro/` (`1280-claro` y `390-claro` con todos los estados; `*-oscuro` con los principales). Sigue `auditoria-2026-11-30.md` y la distribución del Cobrar aprobado (`NuevoCobro`, `NuevoCobroMovil`). Ese tablero del 21 nov ya dibujaba «Foto de la boleta (obligatoria)» en Depósito y «Captura del comprobante (opcional)» en Transferencia, pero nunca se construyó; las respuestas de abajo lo reemplazan: **opcional en todos**.
+
+### Respuestas del PM (16 dic 2026)
+
+Texto literal del PM:
+
+1. ¿Opcional u obligatorio? → «opcional»
+2. ¿Dónde aparece? → «en el pago, pero es cuando el pago es vía transferencias u depósitos, se puede agregar también después de haber hecho el pago»
+3. ¿La remesa entra? → «sí, la remesa también»
+
+Cómo queda:
+
+- **Siempre opcional.** No hay ajuste por empresa para volverlo obligatorio (ver la pregunta 4, que queda abierta y no se dibuja).
+- **Solo con Transferencia (mismo banco y ACH), Depósito (boleta y agente bancario) y Remesa.** Con Efectivo o Tarjeta el campo no aparece.
+- **Solo en el pago.** No entra a Comprobantes (`/comprobantes`), que es la bandeja de revisión de lo que manda el cliente por el portal o Iris: el cajero ya validó el pago al cobrar y no hay nada que aprobar. Un comprobante del portal sigue su camino de siempre.
+- **Se puede agregar después** desde la vista rápida o el detalle del pago, con auditoría (queda en la bitácora del pago con nombre y hora).
+
+### Tableros
+
+| Tablero | Qué muestra | Estados (`render.js`) |
+| --- | --- | --- |
+| `AdjCobro` | Cobrar (`/cobro`): campo «Comprobante (foto o PDF)» con «Opcional», debajo del número de boleta, referencia o código de la remesa. Arrastrar o elegir archivo, miniatura con «Ver» y «Quitar», subiendo con su avance (Cobrar espera y dice «Subiendo el comprobante… 62 %»; cancelar la subida deja cobrar sin él), tipo no permitido, más de 5 MB, se cortó la subida con «Reintentar» («Si cobras ahora, el pago queda sin comprobante») y «¡Cobro listo!» con el adjunto. Efectivo y Tarjeta sin el campo | `{"met":"deposito\|transferencia\|efectivo\|tarjeta"}`, `{"tp":"boleta\|agente\|remesa"}`, `{"a":"vacio\|arrastrar\|subiendo\|listo\|pdf\|err_tipo\|err_tamano\|err_red\|cobrado"}` |
+| `AdjCobroMovil` | El cobro en el teléfono con «Tomar foto» (cámara trasera) y «Elegir archivo»; foto lista con Ver, Tomar otra y Quitar; subiendo; más de 5 MB; sin señal con «Reintentar»; cobro listo; efectivo sin el campo | `{"p":"vacio\|subiendo\|listo\|err_tamano\|err_red\|cobrado\|efectivo"}` |
+| `AdjPago` | Facturación › Pagos con el clip en la fila y el filtro «Con y sin comprobante»; vista rápida del pago con la sección Comprobante: miniatura, «Ver» (visor con acercar, girar y descargar) y «Descargar»; sin comprobante con «Agregar comprobante» (ventana de nivel 1 con resumen); subiendo (y la isla); error con «Reintentar» (misma `Idempotency-Key`); agregado (isla con «Ver»); reemplazar con motivo (pregunta 1); pago anulado (el archivo se queda y se puede ver; no se agrega ni se reemplaza); sin permiso para verlo | `{"v":"con\|visor\|sin\|agregar\|subiendo\|error\|hecho\|reemplazar\|anulado\|sinpermiso"}` |
+| `AdjPagoMovil` | El pago en el teléfono con su comprobante, visor a pantalla completa, agregar después con «Tomar foto», subiendo, error, anulado y sin permiso | `{"p":"con\|visor\|sin\|agregar\|subiendo\|error\|anulado\|sinpermiso"}` |
+
+Todos aceptan `{"tema":"osc"}`; los de escritorio, `{"notas":"no"}`. El detalle completo del pago (`/pagos/:id`) lleva la misma sección Comprobante que la vista rápida. Confirmaciones (regla de 4 niveles): adjuntar al cobrar no pide confirmación (va con el cobro); agregar después confirma con resumen (nivel 1); reemplazar pide motivo (nivel 2).
+
+### Preguntas para el PM (cada una con su recomendación)
+
+1. **Reemplazar un comprobante equivocado.** Si el cajero sube una foto borrosa o de otro pago, hoy no habría cómo corregirlo. Recomiendo permitir «Reemplazar» con motivo (nivel 2): el anterior no se borra y queda en el historial del pago como «reemplazado». Dibujado en `AdjPago` `{"v":"reemplazar"}`.
+2. **Fotos grandes de la cámara.** Una foto del teléfono puede pasar de 5 MB. Recomiendo que el panel reduzca la foto en el navegador antes de subirla (lado mayor de 2000 px, JPG) y que el límite de 5 MB solo frene PDF o archivos ya muy pesados; así el cajero casi nunca ve el error.
+3. **Quién ve y quién agrega.** Recomiendo dos permisos nuevos: «Ver comprobante del pago» (`pagos.ver_comprobante`) para admin, cajero, contabilidad y soporte, y «Agregar comprobante a un pago» (`pagos.adjuntar_comprobante`) para admin, cajero y contabilidad. Adjuntar en el mismo cobro solo pide `pagos.registrar`. Lectura no ve el archivo (puede traer números de cuenta del cliente).
+4. **Ajuste por empresa para exigirlo.** El PM dijo «opcional»; no se dibuja. Recomiendo no hacerlo ahora y volver a preguntarlo solo si contabilidad lo pide al conciliar.
+
+### Lo que necesitaría la API (no se construye en esta propuesta)
+
+- **Almacenamiento compartido (regla 14).** Hoy `billing/comprobantes_archivos.ts` escribe en `COMPROBANTES_DIR`, una carpeta local (en Docker, el volumen `comprobantes` montado en `api` e `importacion-worker` del mismo servidor). Con dos servidores de API, un archivo subido en uno no existe en el otro. Hace falta una capa de almacenamiento compartido (compatible con S3, p. ej. MinIO o el del proveedor, por empresa si se pide; o un volumen de red montado en todas las instancias) detrás de `guardar/leer/borrarHuérfano`, y mover a ella los comprobantes del portal, los de caja chica y los de depósitos, no solo los nuevos. Incluirla en los respaldos (hoy `tar` de `/comprobantes`).
+- **Subida aparte:** `POST /api/v1/pagos/adjuntos` (multipart `archivo`, `Idempotency-Key`) → `{ adjunto_id, nombre, tipo, tamano, sha256 }`. Valida con lo de hoy: tipo por la firma (JPEG, PNG, WebP, PDF) y 5 MB (422 `archivo_tipo_no_permitido`, 413/422 `archivo_muy_grande`). Así la barra de avance y «Reintentar» no tocan el cobro. Un adjunto sin usar se limpia con un cron de huérfanos (no es dato contable).
+- **Cobrar con adjunto:** `POST /api/v1/pagos` acepta `comprobante_adjunto_id` opcional solo con `metodo` ∈ `transferencia`, `ach`, `deposito`, `agente`, `remesa` (422 `comprobante_no_permitido_metodo`, 422 `adjunto_no_encontrado` o de otro usuario o empresa). Permiso: `pagos.registrar`.
+- **Agregar después:** `POST /api/v1/pagos/:id/comprobante` (`adjunto_id`, `Idempotency-Key`), acción `pagos.adjuntar_comprobante` (auditada con pago, archivo, sha256 y origen `despues`). 409 `pago_con_comprobante` si ya tiene uno, 409 `pago_anulado`, 422 por método.
+- **Reemplazar (si se aprueba la pregunta 1):** `POST /api/v1/pagos/:id/comprobante/reemplazar` (`adjunto_id`, `motivo`), acción y permiso `pagos.reemplazar_comprobante`.
+- **Ver y descargar:** `GET /api/v1/pagos/:id/comprobante` (`?descargar=1` para `Content-Disposition: attachment`), permiso `pagos.ver_comprobante`; con el pago anulado sigue respondiendo.
+- **Campos:** `GET /pagos` y `GET /pagos/:id` agregan `comprobante: { id, nombre, tipo, tamano, subido_por, subido_en, origen: 'cobro' | 'despues' } | null` (y `comprobantes_anteriores[]` si se aprueba reemplazar); `GET /pagos?con_comprobante=si|no`.
+- **Tabla:** `billing.pagos_comprobantes` (pago_id, empresa_id, ruta, tipo, tamano, sha256, nombre, subido_por, origen, reemplaza_id, motivo, creado_en), solo inserciones: nada se borra, tampoco al anular el pago. Aparte de `billing.comprobantes` del portal, para que no aparezca en `/comprobantes`.
+- **Permisos nuevos** en `apps/api/app/core/permisos.ts` y en las semillas de roles: `pagos.ver_comprobante`, `pagos.adjuntar_comprobante` (y `pagos.reemplazar_comprobante` si se aprueba).
+- **Evento:** no hace falta uno nuevo. Adjuntar no cambia el estado del pago ni mueve dinero y no hay quién lo consuma; basta la auditoría. Si Iris lo pide más adelante, se agrega `pago.comprobante_agregado` (pago_id, empresa_id, cliente_id, comprobante_id, origen; nunca el archivo).
+- **Multiempresa:** el archivo toma la `empresa_id` del pago y solo se sirve dentro de esa empresa.

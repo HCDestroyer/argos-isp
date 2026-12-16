@@ -2118,6 +2118,46 @@
       "w": 1280,
       "x": 0,
       "y": 7000
+    },
+    "AdjCobro.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "adjunto_cobro",
+      "title": "Cobrar con comprobante adjunto: con Transferencia o Depósito (boleta, agente o remesa), campo opcional «Comprobante (foto o PDF)» con arrastrar o elegir, miniatura, Ver, Quitar, subiendo con su avance, tipo no permitido, más de 5 MB, se cortó con «Reintentar» y cobro listo; con Efectivo o Tarjeta no aparece",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "AdjCobroMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "adjunto_cobro",
+      "title": "Cobrar con comprobante en el teléfono: «Tomar foto» con la cámara o «Elegir archivo», foto lista con Ver, Tomar otra y Quitar, subiendo, más de 5 MB, sin señal con «Reintentar», cobro listo y efectivo sin el campo (estado {\"p\":\"vacio|subiendo|listo|err_tamano|err_red|cobrado|efectivo\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "AdjPago.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "adjunto_cobro",
+      "title": "Facturación › Pagos con el comprobante en la vista rápida del pago: miniatura, Ver (visor) y Descargar con permiso, agregar después a un pago sin comprobante (nivel 1, auditado), subiendo, error con «Reintentar», agregado, reemplazar con motivo (pregunta), pago anulado (el archivo se queda) y sin permiso",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "AdjPagoMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "adjunto_cobro",
+      "title": "El pago en el teléfono con su comprobante: ver y descargar, visor a pantalla completa, agregar después con «Tomar foto», subiendo, error con «Reintentar», pago anulado y sin permiso (estado {\"p\":\"con|visor|sin|agregar|subiendo|error|anulado|sinpermiso\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 1000
     }
   },
   "createdOnFiles": {
@@ -2142,7 +2182,8 @@
     "tituloPortal",
     "tituloCajasB11",
     "tituloSmartoltImportar",
-    "tituloContaB5B10"
+    "tituloContaB5B10",
+    "tituloAdjuntoCobro"
   ],
   "notes": {
     "titulo": {
@@ -2265,6 +2306,15 @@
       "maxW": 1800,
       "page": "conta_b5b10",
       "text": "Contabilidad B5–B10 · aprobado (14 dic)",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloAdjuntoCobro": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "adjunto_cobro",
+      "text": "Adjuntar comprobante al cobrar · propuesta (16 dic), con las respuestas del PM",
       "w": 240,
       "x": 0,
       "y": -300
@@ -2488,7 +2538,11 @@
     "ContaB8AnticiposMovil.dc.html",
     "ContaB10Constancias.dc.html",
     "ContaB10ConstanciasMovil.dc.html",
-    "ContaB10Cobrar.dc.html"
+    "ContaB10Cobrar.dc.html",
+    "AdjCobro.dc.html",
+    "AdjCobroMovil.dc.html",
+    "AdjPago.dc.html",
+    "AdjPagoMovil.dc.html"
   ],
   "pages": [
     {
@@ -2574,6 +2628,10 @@
     {
       "id": "conta_b5b10",
       "name": "Contabilidad B5–B10 (aprobado 14 dic)"
+    },
+    {
+      "id": "adjunto_cobro",
+      "name": "Adjunto al cobrar (propuesta 16 dic)"
     }
   ],
   "title": "Rediseño ArgosIsp"
