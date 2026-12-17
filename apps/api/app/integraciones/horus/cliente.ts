@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import { TABLA_SALUD, type ConfigHorus } from '#integraciones/horus/configuracion'
@@ -212,7 +213,7 @@ export async function llamarHorus<T = unknown>(
 /** `ECONNREFUSED`, `ENOTFOUND`… o el mensaje del error. */
 function causa(error: unknown): string {
     const origen = (error as { cause?: { code?: string; message?: string } }).cause
-    return origen?.code ?? origen?.message ?? (error as Error).message ?? String(error)
+    return origen?.code ?? mensajeErrorSeguro(origen?.message ? origen : error)
 }
 
 /** Mensaje de un problem+json o `{ error }` / `{ message }` de Horus. */

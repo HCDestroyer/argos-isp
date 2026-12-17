@@ -1,4 +1,5 @@
 import logger from '@adonisjs/core/services/logger'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { configCorteVigente, corteUrlVigente } from '#network/routeros/corte_vigente'
 import { cerrarCodigosCorte, sincronizarCodigoCorte } from '#portal/codigos_corte'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
@@ -221,7 +222,7 @@ export default class ReconciliarRouterOS extends DomainAction<EntradaReconciliar
             dnsRouter = await d.cliente.leerDns()
         } catch (error) {
             if (!(error instanceof ErrorRouterOS)) throw error
-            salida.avisos.push(`no se pudo leer /ip dns: ${error.message}`)
+            salida.avisos.push(`no se pudo leer /ip dns: ${mensajeErrorSeguro(error)}`)
         }
         const usaDns = clientesUsanDnsRouter(
             d.lectura.get('/ppp/profile') ?? [],
@@ -543,7 +544,7 @@ export default class ReconciliarRouterOS extends DomainAction<EntradaReconciliar
             }
         } catch (error) {
             if (!(error instanceof ErrorRouterOS) && !(error instanceof RouterSinCredenciales)) throw error
-            salida.error = error.message
+            salida.error = mensajeErrorSeguro(error)
             await registrarFallo({
                 router_id: input.router_id,
                 servicio_id: null,
@@ -556,7 +557,7 @@ export default class ReconciliarRouterOS extends DomainAction<EntradaReconciliar
                 servicio_id: null,
                 router_id: input.router_id,
                 operacion: 'reconciliar',
-                error: error.message,
+                error: mensajeErrorSeguro(error),
             })
             t.alConfirmar(() => marcarPendiente(input.router_id))
             logger.warn({ router_id: input.router_id, err: error }, 'routeros.fallido (reconciliar)')

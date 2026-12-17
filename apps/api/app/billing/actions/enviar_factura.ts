@@ -1,4 +1,5 @@
 import vine from '@vinejs/vine'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { NoEncontrado, ReglaNegocio } from '#shared/errores'
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
@@ -141,7 +142,7 @@ export default class EnviarFactura extends DomainAction<EntradaEnviarFactura, Re
                     canal,
                     estado: 'fallido',
                     destino,
-                    detalle: error instanceof Error ? error.message : String(error),
+                    detalle: mensajeErrorSeguro(error),
                 })
             }
         }

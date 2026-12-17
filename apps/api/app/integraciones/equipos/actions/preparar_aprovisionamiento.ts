@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { descifrar } from '#shared/cifrado'
 import type { CausaAprovisionamiento } from '#shared/eventos'
 import { acsDeEmpresa, type AcsEmpresa } from '#integraciones/equipos/acs'
@@ -230,7 +231,7 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
                 t.anotarAuditoria({ tr069_activado: { perfil: instancia.tr069Perfil, encolado: r.encolada } })
             } catch (error) {
                 if (!(error instanceof smartolt.ErrorSmartOlt || error instanceof ErrorEquipos)) throw error
-                t.anotarAuditoria({ tr069_activado: { error: error.message } })
+                t.anotarAuditoria({ tr069_activado: { error: mensajeErrorSeguro(error) } })
             }
         }
         if (!fila.equipo.pppoe_por_smartolt || !instancia.pppoePorTr069 || !usaTr069(instancia)) return
@@ -257,13 +258,19 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
             t.anotarAuditoria({ pppoe_por: 'smartolt_tr069', encolado: r.encolada })
         } catch (error) {
             if (error instanceof ErrorEquipos) {
-                throw new FalloPaso('equipo', 'olt_sin_respuesta', error.message, error.transitorio, true)
+                throw new FalloPaso(
+                    'equipo',
+                    'olt_sin_respuesta',
+                    mensajeErrorSeguro(error),
+                    error.transitorio,
+                    true,
+                )
             }
             if (!(error instanceof smartolt.ErrorSmartOlt)) throw error
             if (error.codigo === 'onu_busy' || error.status === 429) {
-                throw new FalloPaso('equipo', 'olt_sin_respuesta', error.message, true, true)
+                throw new FalloPaso('equipo', 'olt_sin_respuesta', mensajeErrorSeguro(error), true, true)
             }
-            throw new FalloPaso('equipo', 'otro', error.message, false, true)
+            throw new FalloPaso('equipo', 'otro', mensajeErrorSeguro(error), false, true)
         }
     }
 
@@ -347,7 +354,13 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
         } catch (error) {
             if (error instanceof FalloPaso) throw error
             if (error instanceof ErrorEquipos) {
-                throw new FalloPaso('wifi', 'olt_sin_respuesta', error.message, error.transitorio, true)
+                throw new FalloPaso(
+                    'wifi',
+                    'olt_sin_respuesta',
+                    mensajeErrorSeguro(error),
+                    error.transitorio,
+                    true,
+                )
             }
             if (error instanceof smartolt.ErrorSmartOlt) {
                 const c = error.codigo ?? ''
@@ -358,9 +371,9 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
                     ['onu_offline', 'tr069_device_not_connected', 'onu_busy'].includes(c) ||
                     error.status === 429
                 ) {
-                    throw new FalloPaso('wifi', 'acs_sin_respuesta', error.message, true, true)
+                    throw new FalloPaso('wifi', 'acs_sin_respuesta', mensajeErrorSeguro(error), true, true)
                 }
-                throw new FalloPaso('wifi', 'otro', error.message, false)
+                throw new FalloPaso('wifi', 'otro', mensajeErrorSeguro(error), false)
             }
             throw error
         }
@@ -566,10 +579,16 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
         } catch (error) {
             if (error instanceof FalloPaso) throw error
             if (error instanceof ErrorEquipos) {
-                throw new FalloPaso('equipo', 'olt_sin_respuesta', error.message, error.transitorio, true)
+                throw new FalloPaso(
+                    'equipo',
+                    'olt_sin_respuesta',
+                    mensajeErrorSeguro(error),
+                    error.transitorio,
+                    true,
+                )
             }
             if (error instanceof smartolt.ErrorSmartOlt) {
-                const m = error.message
+                const m = mensajeErrorSeguro(error)
                 if (/PON port is full/i.test(m)) throw new FalloPaso('equipo', 'sin_puerto', m, false)
                 if (/preset/i.test(error.codigo ?? '')) {
                     throw new FalloPaso('equipo', 'perfil_sin_mapear', m, false)
@@ -616,7 +635,13 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
             return disp
         } catch (error) {
             if (error instanceof ErrorEquipos) {
-                throw new FalloPaso('equipo', 'acs_sin_respuesta', error.message, error.transitorio, true)
+                throw new FalloPaso(
+                    'equipo',
+                    'acs_sin_respuesta',
+                    mensajeErrorSeguro(error),
+                    error.transitorio,
+                    true,
+                )
             }
             throw error
         }
@@ -647,7 +672,13 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
                         true,
                     )
                 }
-                throw new FalloPaso(paso, 'acs_sin_respuesta', error.message, error.transitorio, true)
+                throw new FalloPaso(
+                    paso,
+                    'acs_sin_respuesta',
+                    mensajeErrorSeguro(error),
+                    error.transitorio,
+                    true,
+                )
             }
             throw error
         }
@@ -685,7 +716,7 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
                     proximo_intento_en: new Date(Date.now() + espera * 1000),
                     // la causa es del resultado final (§12.2); mientras reintenta solo el detalle
                     causa: null,
-                    detalle: `${error.message} (se reintenta en ${espera} s)`,
+                    detalle: `${mensajeErrorSeguro(error)} (se reintenta en ${espera} s)`,
                     updated_at: new Date(),
                 })
             return { resultado: 'reintentar' }
@@ -697,7 +728,7 @@ export default class PrepararAprovisionamiento extends DomainAction<{ id: number
             {
                 causa: error.causa,
                 reintentable: error.reintentable,
-                detalle: error.message,
+                detalle: mensajeErrorSeguro(error),
             },
         )
         return { resultado: 'fallido' }
