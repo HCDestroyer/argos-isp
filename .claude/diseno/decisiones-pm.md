@@ -1126,7 +1126,9 @@ Todos aceptan `{"tema":"osc"}` y `{"notas":"no"}`.
 8. **Desactivar una subcuenta asignada.** Recomiendo 409 `cuenta_asignada` y que el plan de cuentas diga dónde se usa; nada se mueve solo a la de siempre.
 9. **Promoción de velocidad y venta de equipo.** Recomiendo que la promoción siga la cuenta de la mensualidad de su plan y que el equipo vendido del inventario use la del concepto «Equipo».
 
-## Servicios del cliente (propuesta 17 dic, pendiente de aprobar)
+## Servicios del cliente (aprobada 17 dic)
+
+**Aprobada con las 11 recomendaciones (17 dic 2026):** el PM pidió seguir las recomendaciones de lo pendiente («sigue las recomendaciones… asume y recomienda»). Si el PM cambia alguna respuesta, se ajusta aquí y en el panel.
 
 Pedido del PM (17 dic 2026, texto literal): «el diseño de la vista de clientes en servicios el boton esta demasiado escondido, ademas que no existe opcion para servicios adicionales( como iptv, cable, y otros)». Ampliación del mismo día: «esto puede tambien servir como arregla para la forma en la que estaria trabajando en conjunto con nodo», o sea que el diseño también resuelve cómo se ve en Argos el trabajo con Nodo, la plataforma IPTV (contrato `.claude/integration/contratos/nodo-iptv.md` 0.4.4, rama `lider/contrato-nodo-iptv`; cola de envíos de A6 en `apps/api/app/integraciones/nodo/`, rama `agente/a6-nodo-conector`).
 
