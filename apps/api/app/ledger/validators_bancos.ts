@@ -470,7 +470,15 @@ export const reporteConciliacionValidator = vine.compile(
 | Cartera y diferencias de cobro (§10.9)
 */
 
-export const cerrarDiferenciaValidator = vine.compile(vine.object({ motivo: motivo().nullable().optional() }))
+export const cerrarDiferenciaValidator = vine.compile(
+    vine.object({
+        motivo: motivo().nullable().optional(),
+        version: vine.number().withoutDecimals().min(1).optional().meta({
+            description:
+                'Versión del pago que leíste (también por cabecera If-Match): si otra persona lo cambió, 409 pago_cambiado',
+        }),
+    }),
+)
 
 export const provisionarCarteraValidator = vine.compile(
     vine.object({

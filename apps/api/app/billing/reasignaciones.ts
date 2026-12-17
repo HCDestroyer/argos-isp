@@ -10,6 +10,7 @@ import { sumarAPagado, type FacturaPendiente } from '#billing/cobros'
 import { pendienteDe } from '#billing/facturas'
 import { revertirDiferencias } from '#billing/diferencias'
 import { devolverALaSat, exigirSinPagoMixto } from '#billing/recibos'
+import { subirVersionPago } from '#billing/pagos'
 
 /**
  * Desaplicar y reasignar pagos (tableros «Factura, servicio y empresa», aprobados por el PM el 30 nov
@@ -304,6 +305,8 @@ export async function reasignarAplicacion(t: Transaccion, datos: DatosReasignaci
     await revertirDiferencias(t, [factura.id], motivoLargo)
     await devolverALaSat(t, pago.id, [factura.id], motivoLargo)
 
+    // el pago cambió: quien lo veía con la versión anterior recibe 409 `pago_cambiado`
+    await subirVersionPago(t.trx, pago.id)
     const [fila] = (await t.trx
         .insertQuery()
         .table('billing.pagos_reasignaciones')

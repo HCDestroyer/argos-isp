@@ -201,7 +201,7 @@ onMounted(() => {
             />
         </div>
 
-        <div class="grid gap-4 lg:grid-cols-2">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <section
                 v-if="puede('servicios.ver')"
                 class="flex flex-col gap-2 rounded-xl bg-(--ax-panel) p-4"

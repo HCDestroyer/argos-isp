@@ -66,6 +66,7 @@ export default class RequestIdMiddleware {
                         : {}),
                     ...(ctx.iris ? { iris: ctx.iris } : {}),
                     via: vinculada.via,
+                    ...(ctx.reservaIdempotencia ? { idempotencia: ctx.reservaIdempotencia } : {}),
                 }
             }
             return {
@@ -83,10 +84,13 @@ export default class RequestIdMiddleware {
                     ? { empresaId: ctx.empresa.activa, empresasPermitidas: ctx.empresa.permitidas }
                     : {}),
                 ...(ctx.iris ? { iris: ctx.iris } : {}),
+                ...(ctx.reservaIdempotencia ? { idempotencia: ctx.reservaIdempotencia } : {}),
             }
         }
-        ctx.contextoCliente = (clienteId: number, canalForzado: Canal = 'portal'): ContextoAccion =>
-            contextoCliente(clienteId, requestId, canalForzado)
+        ctx.contextoCliente = (clienteId: number, canalForzado: Canal = 'portal'): ContextoAccion => ({
+            ...contextoCliente(clienteId, requestId, canalForzado),
+            ...(ctx.reservaIdempotencia ? { idempotencia: ctx.reservaIdempotencia } : {}),
+        })
 
         return next()
     }

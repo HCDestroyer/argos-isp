@@ -59,7 +59,17 @@ const OPCIONALES: Record<string, string[]> = {
     ],
     // `coincide_en` solo con el filtro `telefono` (Iris 0.6.0 §7.6)
     // `duplicado` (3 dic, respuesta 4 del PM): solo con `posibles_duplicados=true`, como `coincide_en`
-    Cliente: ['referencia', 'coincide_en', 'duplicado'],
+    // búsqueda avanzada (16 dic): solo en la lista `GET /clientes` y nunca con el token de Iris;
+    // `coincidencias` además solo con `q`
+    Cliente: [
+        'referencia',
+        'coincide_en',
+        'duplicado',
+        'coincidencias',
+        'servicios_resumen',
+        'saldo',
+        'deuda_dias',
+    ],
     // `iris_actor` / `iris_conversacion` (5 nov, Iris 0.6.0 §7.1): la API siempre los envía;
     // obligatorios cuando las fixtures del panel los traigan (fila en `a1.md`); igual
     // `via_token_id` (10 nov, Iris 0.7.0 A23, actuación vinculada)

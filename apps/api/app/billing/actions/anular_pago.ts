@@ -15,7 +15,7 @@ import {
     sumarAPagado,
     type FacturaPendiente,
 } from '#billing/cobros'
-import { verPago, type PagoVista } from '#billing/pagos'
+import { exigirVersionPago, verPago, type PagoVista } from '#billing/pagos'
 import { revertirDiferencias } from '#billing/diferencias'
 import { devolverALaSat } from '#billing/recibos'
 import EvaluarEstadoServicio from '#billing/actions/evaluar_estado_servicio'
@@ -49,6 +49,8 @@ export interface EntradaAnularPago {
      * que se aplican al final (las que se están anulando)
      */
     excluir_facturas?: number[]
+    /** versión del pago que leyó el panel (cuerpo `version` o `If-Match`): distinta → 409 `pago_cambiado` */
+    version?: number | null
 }
 
 /** El pago anulado y cómo quedó cada servicio re-evaluado (puede volver a limitarse o cortarse). */
@@ -72,6 +74,7 @@ export default class AnularPago extends DomainAction<EntradaAnularPago, Resultad
             .where('a.pago_id', input.pago_id)
             .distinct('f.cliente_id')) as Array<{ cliente_id: number }>
         await bloquearClientes(t.trx, [previo.cliente_id, ...duenos.map((d) => d.cliente_id)])
+        await exigirVersionPago(t.trx, input.pago_id, input.version)
 
         const pago = (await t.trx
             .from('billing.pagos')

@@ -39,7 +39,10 @@ import { permisosDeUsuario } from '#core/acl'
 import type { Permiso } from '#core/permisos'
 import EmitirNotaCredito from '#billing/actions/emitir_nota_credito'
 import { listarNotasCredito, verNotaCredito } from '#billing/notas_credito'
-import { dimensionesDePago, listarPagos, verPago } from '#billing/pagos'
+import { dimensionesDePago, listarPagos, verPago, versionEsperada } from '#billing/pagos'
+import { accionesDePago } from '#billing/pago_acciones'
+import { historialDePago } from '#billing/pago_historial'
+import ReimprimirRecibo from '#billing/actions/reimprimir_recibo'
 import { listarRecibos, reciboDePago, verRecibo } from '#billing/recibos'
 import { existeCaja } from '#ledger/cajas'
 import { dimensionesDeCliente } from '#core/consultas/clientes'
@@ -196,6 +199,10 @@ import {
     NotaCreditoEmitida,
     SustitucionFactura,
     Pago,
+    PaginaPagos,
+    PagoDetalle,
+    HistorialPago,
+    ReimpresionRecibo,
     DevolucionSaldo,
     Cobro,
     PlantillaFacturacion,
@@ -244,6 +251,11 @@ async function clienteDelServicio(servicioId: number): Promise<number> {
 async function tienePermiso(ctx: HttpContext, permiso: Permiso): Promise<boolean> {
     if (!ctx.auth.user) return false
     return Boolean(await alcanceDePermiso(ctx.auth.user.id, permiso, alcancesDelToken(ctx)))
+}
+
+/** Cuentas de ingreso: elegir la cuenta del concepto exige `libro.asignar_cuentas` (decisión 5). */
+function puedeAsignarCuentas(ctx: HttpContext): Promise<boolean> {
+    return tienePermiso(ctx, 'libro.asignar_cuentas')
 }
 
 const PERMISO_MODO: Record<ModoPagosAnulacion, Permiso> = {
@@ -864,7 +876,9 @@ const pagos: Ruta[] = [
         etiqueta: 'pagos',
         permiso: 'pagos.ver',
         query: v.listarPagosValidator,
-        respuesta: { status: 200, descripcion: 'Página de pagos', esquema: pagina(Pago) },
+        descripcion:
+            'Diseño Pagos 16 dic: cada pago trae cliente (nombre y código), caja y cajero o, sin caja, su procedencia («En línea · Portal», «Banco · conciliación», «Comprobante aprobado · Portal»…), si tiene comprobante y el resumen SAT (sat: estado, certificadas de facturas). Filtros: q (número de pago o recibo, boleta o referencia, cliente), comprobante con/sin, sat sin_certificar/rechazada (sin anulados), cajero_id, más cliente, caja, método, estado y fechas. Empresa activa y alcance por caja. Paginación por cursor (limit 25/50/100); con_cantidad=1 agrega cantidad (cuántos pagos cumplen el filtro).',
+        respuesta: { status: 200, descripcion: 'Página de pagos', esquema: PaginaPagos },
         handler: (ctx, { query }) =>
             listarPagos(query, ctx.alcance, empresasDeLaLista(ctx.empresa, query.empresas)),
     }),
@@ -872,14 +886,65 @@ const pagos: Ruta[] = [
         metodo: 'get',
         ruta: '/pagos/:id',
         operacion: 'pagosVer',
-        resumen: 'Ver pago con sus aplicaciones',
+        resumen: 'Ver pago con sus aplicaciones y lo que se puede hacer con él',
         etiqueta: 'pagos',
         permiso: 'pagos.ver',
-        respuesta: { status: 200, descripcion: 'Pago', esquema: Pago },
+        descripcion:
+            'Además del pago (con caja, cajero, procedencia, comprobante y resumen SAT), acciones[]: lo que el rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo (el mismo type que respondería la acción). fel_facturas[] con la FEL de cada factura y documento (lo que sale al imprimir). version sirve para If-Match en anular, desaplicar, reasignar y cerrar diferencia.',
+        respuesta: { status: 200, descripcion: 'Pago', esquema: PagoDetalle },
         handler: async (ctx, { params }) => {
             const id = Number(params.id)
             exigirAcceso(ctx, await dimensionesDePago(id))
-            return verPago(id)
+            const pago = await verPago(id)
+            const permisos = new Set(
+                ctx.auth.user ? await permisosDeUsuario(ctx.auth.user.id, alcancesDelToken(ctx)) : [],
+            )
+            return { ...pago, ...(await accionesDePago(db.connection(), pago, permisos)) }
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/pagos/:id/historial',
+        operacion: 'pagosHistorial',
+        resumen: 'Historial del pago: qué pasó, quién, desde qué caja y turno y cuándo',
+        etiqueta: 'pagos',
+        permiso: 'pagos.ver',
+        descripcion:
+            'Pestaña Historial de la ficha (con pagos.ver; la bitácora completa pide bitacora.ver). El cobro sale del propio pago (caja, turno y quién lo registró); después, las acciones auditadas con éxito sobre el pago (anular, mover, cerrar diferencia, reimprimir), la aprobación de su comprobante y los movimientos hechos al anular una factura. Sin datos sensibles: de la entrada solo motivo, monto y facturas; canal y request_id aparte en tecnico.',
+        respuesta: { status: 200, descripcion: 'Historial', esquema: HistorialPago },
+        handler: async (ctx, { params }) => {
+            const id = Number(params.id)
+            exigirAcceso(ctx, await dimensionesDePago(id))
+            return { pago_id: id, data: await historialDePago(id) }
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/pagos/:id/recibo/reimpresion',
+        operacion: 'pagosReimprimirRecibo',
+        resumen: 'Reimprimir el recibo del pago (queda en el historial y sale marcado «REIMPRESIÓN»)',
+        etiqueta: 'pagos',
+        permiso: 'pagos.ver',
+        cuerpo: v.reimprimirReciboValidator,
+        descripcion:
+            'Recomendación 5 del diseño Pagos 16 dic: sin confirmación (no cambia nada). Audita pagos.reimprimir_recibo (sale en GET /pagos/:id/historial) y devuelve el documento a imprimir (recibo, comprobante de cobro o el pago) con reimpresion.marca: «REIMPRESIÓN · fecha y hora de Guatemala · usuario». No emite evento.',
+        respuesta: { status: 200, descripcion: 'Documento a reimprimir', esquema: ReimpresionRecibo },
+        handler: async (ctx, { cuerpo, params }) => {
+            const id = Number(params.id)
+            exigirAcceso(ctx, await dimensionesDePago(id))
+            const r = await new ReimprimirRecibo().execute(
+                { pago_id: id, formato: cuerpo.formato ?? null },
+                ctx.contextoAccion(),
+            )
+            return {
+                ...r,
+                recibo: r.documento === 'recibo' ? await reciboDePago(id) : null,
+                cobro:
+                    r.documento === 'comprobante_cobro' && r.cobro_id !== null
+                        ? await verCobro(r.cobro_id, ctx.empresa?.permitidas ?? null, ctx.alcance)
+                        : null,
+                pago: await verPago(id),
+            }
         },
     }),
     definirRuta({
@@ -940,6 +1005,9 @@ const pagos: Ruta[] = [
         permiso: 'pagos.registrar',
         cuerpo: v.registrarPagoValidator,
         idempotente: true,
+        textosIdempotencia: 'cobro',
+        descripcion:
+            'Con Idempotency-Key: el mismo cobro repetido devuelve la respuesta guardada; mientras sigue en curso, 409 idempotencia_en_curso con Retry-After; si se registró pero su respuesta se perdió, 409 idempotencia_sin_respuesta (revisar los pagos del cliente). Con recibido (solo efectivo), la respuesta trae recibido y vuelto. Types de los 409 y 422 en app/billing/README.md',
         respuesta: { status: 201, descripcion: 'Pago registrado', esquema: Pago },
         handler: async (ctx, { cuerpo }) => {
             const dimensiones = await dimensionesDeCliente(cuerpo.cliente_id).catch(() => {
@@ -991,12 +1059,19 @@ const pagos: Ruta[] = [
         cuerpo: v.anularPagoValidator,
         idempotente: true,
         descripcion:
-            'Revierte los asientos del pago, descuenta lo aplicado de cada factura y re-evalúa los servicios de todos los dueños. La respuesta siempre trae servicios[] (ServicioEvaluado: de, estado final, cambiado, motivo); vacío si el pago no tocó facturas. 422 pago_anulado si ya lo estaba.',
+            'Revierte los asientos del pago, descuenta lo aplicado de cada factura y re-evalúa los servicios de todos los dueños. La respuesta siempre trae servicios[] (ServicioEvaluado: de, estado final, cambiado, motivo); vacío si el pago no tocó facturas. 422 pago_anulado si ya lo estaba; 409 con_devolucion (el saldo a favor ya se devolvió), factura_castigada; con version (o If-Match) distinta de la actual, 409 pago_cambiado.',
         respuesta: { status: 200, descripcion: 'Pago anulado', esquema: Pago },
         handler: async (ctx, { cuerpo, params }) => {
             const id = Number(params.id)
             exigirAcceso(ctx, await dimensionesDePago(id))
-            return new AnularPago().execute({ pago_id: id, motivo: cuerpo.motivo }, ctx.contextoAccion())
+            return new AnularPago().execute(
+                {
+                    pago_id: id,
+                    motivo: cuerpo.motivo,
+                    version: versionEsperada(cuerpo.version, ctx.request.header('if-match')),
+                },
+                ctx.contextoAccion(),
+            )
         },
     }),
     // B5 del plan de contabilidad: devolver el saldo a favor al cliente (y deshacerlo)
@@ -1085,12 +1160,19 @@ const pagos: Ruta[] = [
         cuerpo: v.desaplicarPagoValidator,
         idempotente: true,
         descripcion:
-            'Fila negativa en las aplicaciones del pago (nunca UPDATE), asiento CxC / Anticipos con origen en el pago y evento pago.reasignado. El saldo a favor se aplica enseguida a las otras facturas con saldo del cliente en la empresa (nunca a la misma). Un saldo a favor no puede quedar mientras la factura sigue debiendo: 409 saldo_a_favor_con_deuda (usa POST /pagos/:id/reasignar, o anula la factura con pagos.modo = saldo_a_favor). Re-evalúa los servicios. 422 pago_no_registrado, pago_de_tercero, pago_con_retencion, monto_mayor_al_aplicado; 409 factura_castigada.',
+            'Fila negativa en las aplicaciones del pago (nunca UPDATE), asiento CxC / Anticipos con origen en el pago y evento pago.reasignado. El saldo a favor se aplica enseguida a las otras facturas con saldo del cliente en la empresa (nunca a la misma). Un saldo a favor no puede quedar mientras la factura sigue debiendo: 409 saldo_a_favor_con_deuda (usa POST /pagos/:id/reasignar, o anula la factura con pagos.modo = saldo_a_favor). Re-evalúa los servicios. 422 pago_no_registrado, pago_de_tercero, pago_con_retencion, monto_mayor_al_aplicado; 409 factura_castigada; con version (o If-Match) distinta de la actual, 409 pago_cambiado. Sube la version del pago.',
         respuesta: { status: 200, descripcion: 'Movimiento del pago', esquema: MovimientoPago },
         handler: async (ctx, { cuerpo, params }) => {
             const id = Number(params.id)
             exigirAcceso(ctx, await dimensionesDePago(id))
-            return new DesaplicarPago().execute({ ...cuerpo, pago_id: id }, ctx.contextoAccion())
+            return new DesaplicarPago().execute(
+                {
+                    ...cuerpo,
+                    pago_id: id,
+                    version: versionEsperada(cuerpo.version, ctx.request.header('if-match')),
+                },
+                ctx.contextoAccion(),
+            )
         },
     }),
     definirRuta({
@@ -1103,12 +1185,19 @@ const pagos: Ruta[] = [
         cuerpo: v.reasignarPagoValidator,
         idempotente: true,
         descripcion:
-            'Sale de factura_id (fila negativa) y entra a factura_destino_id: asientos CxC / Anticipos y Anticipos / CxC con origen en el pago, evento pago.reasignado (el aviso destino cubierto se certifica) y re-evaluación de los dos servicios. Por defecto mueve lo aplicado o, si es menos, el saldo de la destino. 422 factura_destino_invalida, monto_mayor_al_saldo_destino, monto_mayor_al_aplicado, pago_de_tercero, pago_con_retencion, pago_caja_sin_factura, pago_mixto_fiscal; 409 anulacion_en_proceso, factura_castigada.',
+            'Sale de factura_id (fila negativa) y entra a factura_destino_id: asientos CxC / Anticipos y Anticipos / CxC con origen en el pago, evento pago.reasignado (el aviso destino cubierto se certifica) y re-evaluación de los dos servicios. Por defecto mueve lo aplicado o, si es menos, el saldo de la destino. 422 factura_destino_invalida, monto_mayor_al_saldo_destino, monto_mayor_al_aplicado, pago_de_tercero, pago_con_retencion, pago_caja_sin_factura, pago_mixto_fiscal; 409 anulacion_en_proceso, factura_castigada; con version (o If-Match) distinta de la actual, 409 pago_cambiado. Sube la version del pago.',
         respuesta: { status: 200, descripcion: 'Movimiento del pago', esquema: MovimientoPago },
         handler: async (ctx, { cuerpo, params }) => {
             const id = Number(params.id)
             exigirAcceso(ctx, await dimensionesDePago(id))
-            return new ReasignarPago().execute({ ...cuerpo, pago_id: id }, ctx.contextoAccion())
+            return new ReasignarPago().execute(
+                {
+                    ...cuerpo,
+                    pago_id: id,
+                    version: versionEsperada(cuerpo.version, ctx.request.header('if-match')),
+                },
+                ctx.contextoAccion(),
+            )
         },
     }),
 ]
@@ -2238,9 +2327,13 @@ const catalogosCargo: Ruta[] = [
         permiso: 'facturas.configurar_conceptos',
         cuerpo: v.crearConceptoCargoValidator,
         descripcion:
-            '422 cuenta_codigo si la cuenta no existe, no es de ingreso, no es imputable o es de otra empresa; 409 concepto_cargo_duplicado.',
+            'Sin cuenta_codigo (o con la de siempre) sigue la de siempre de los conceptos. 422 cuenta_codigo si la cuenta no existe, no es de ingreso, no es imputable o es de otra empresa; 403 si trae una cuenta propia sin libro.asignar_cuentas; 409 concepto_cargo_duplicado.',
         respuesta: { status: 201, descripcion: 'Concepto creado', esquema: ConceptoCargo },
-        handler: (ctx, { cuerpo }) => new CrearConceptoCargo().execute(cuerpo, ctx.contextoAccion()),
+        handler: async (ctx, { cuerpo }) =>
+            new CrearConceptoCargo().execute(
+                { ...cuerpo, puede_asignar_cuenta: await puedeAsignarCuentas(ctx) },
+                ctx.contextoAccion(),
+            ),
     }),
     definirRuta({
         metodo: 'put',
@@ -2252,8 +2345,11 @@ const catalogosCargo: Ruta[] = [
         cuerpo: v.editarConceptoCargoValidator,
         versionada: true,
         respuesta: { status: 200, descripcion: 'Concepto actualizado', esquema: ConceptoCargo },
-        handler: (ctx, { cuerpo, params }) =>
-            new EditarConceptoCargo().execute({ ...cuerpo, id: Number(params.id) }, ctx.contextoAccion()),
+        handler: async (ctx, { cuerpo, params }) =>
+            new EditarConceptoCargo().execute(
+                { ...cuerpo, id: Number(params.id), puede_asignar_cuenta: await puedeAsignarCuentas(ctx) },
+                ctx.contextoAccion(),
+            ),
     }),
     definirRuta({
         metodo: 'get',

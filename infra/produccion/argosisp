@@ -34,6 +34,7 @@
 #                                         usuarios, routers (redes, secretos, WireGuard), planes y config.
 #                                         Pide escribir LIMPIAR; se niega con DTE de FEL de producción
 #   argosisp demo [--router <id|nombre>] [--clientes N] [--meses M] [--agregar N] [--si]
+#                 [--acepto-integraciones-reales [--confirmar-instalacion <nombre>]]
 #                                         clientes de prueba (usuarios PPPoE demo-0001…) en un router ya
 #                                         agregado; 50 y 3 meses por defecto; --agregar suma N más
 #   argosisp desinstalar [--borrar-datos] [--si]
@@ -1368,16 +1369,18 @@ limpiar_terminar() {
 # operacion/demo/router.ts). Solo en una base sin operación real (argosisp limpiar). Usuarios PPPoE
 # demo-0001…; --agregar suma clientes a la demo que ya hay (escalones para medir el router).
 cmd_demo() {
-    local router="" clientes=50 meses=3 agregar=false si=false
+    local router="" clientes=50 meses=3 agregar=false si=false reales=false confirmar=""
     while [ $# -gt 0 ]; do
         case "$1" in
+            --acepto-integraciones-reales) reales=true; shift ;;
+            --confirmar-instalacion) confirmar="${2:-}"; shift 2 ;;
             --router) router="${2:-}"; shift 2 ;;
             --clientes) clientes="${2:-}"; shift 2 ;;
             --meses) meses="${2:-}"; shift 2 ;;
             --agregar) agregar=true; clientes="${2:-}"; shift 2 ;;
             --si) si=true; shift ;;
             -h | --help) uso 0 ;;
-            *) morir "uso: argosisp demo [--router <id|nombre>] [--clientes N] [--meses M] [--agregar N] [--si]" ;;
+            *) morir "uso: argosisp demo [--router <id|nombre>] [--clientes N] [--meses M] [--agregar N] [--si] [--acepto-integraciones-reales [--confirmar-instalacion <nombre>]]" ;;
         esac
     done
     if ! [[ "$clientes" =~ ^[0-9]+$ ]] || [ "$clientes" -lt 1 ] || [ "$clientes" -gt 50000 ]; then
@@ -1424,11 +1427,21 @@ cmd_demo() {
 
     local -a ace=(node ace.js demo:operacion --router "$router" --clientes "$clientes" --meses "$meses" --permitir-produccion)
     $agregar && ace+=(--agregar)
+    # integraciones reales (FEL, correo, Telegram, Iris, Horus): la demo se detiene sola (código 4);
+    # solo sigue a propósito, escribiendo el nombre de la instalación que muestra el aviso
+    if $reales; then
+        if [ -z "$confirmar" ]; then
+            hay_terminal || morir "sin terminal: agrega --confirmar-instalacion <nombre de la instalación>"
+            read -r -p "Nombre de la instalación (el que muestra el aviso de la demo): " confirmar < /dev/tty
+        fi
+        ace+=(--acepto-integraciones-reales --confirmar-instalacion "$confirmar")
+    fi
     local codigo=0
     dc exec -T -w /app/build api "${ace[@]}" || codigo=$?
     case "$codigo" in
         0) ;;
         2) log "la demo se cargó con acciones fallidas (detalle arriba)"; exit 2 ;;
+        4) morir "la demo NO se cargó: la instalación tiene integraciones reales (detalle arriba)" ;;
         *) morir "la demo no se cargó (motivo arriba)" ;;
     esac
 }

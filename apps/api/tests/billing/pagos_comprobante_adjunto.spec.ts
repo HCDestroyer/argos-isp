@@ -248,6 +248,35 @@ test.group('billing · comprobante adjunto al pago (16 dic)', () => {
             200,
         )
         assert.containSubset(r.body().comprobante, { origen: 'despues', tipo: 'application/pdf' })
+        assert.isFalse(pago.tiene_comprobante)
+
+        // el adjunto del cajero cuenta como comprobante (clip de la fila y filtro con/sin); no es boleta
+        const rFicha = await estado(client.get(`/api/v1/pagos/${pago.id}`).bearerToken(token), 200)
+        const ficha = rFicha.body()
+        assert.isTrue(ficha.tiene_comprobante)
+        assert.isNull(ficha.comprobante_id)
+        const ids = async (comprobante: 'con' | 'sin') => {
+            const rLista = await estado(
+                client
+                    .get('/api/v1/pagos')
+                    .bearerToken(token)
+                    .qs({ cliente_id: pago.cliente_id, comprobante }),
+                200,
+            )
+            return rLista.body().data.map((p: { id: number }) => p.id) as number[]
+        }
+        assert.include(await ids('con'), pago.id)
+        assert.notInclude(await ids('sin'), pago.id)
+        const rHistorial = await estado(
+            client.get(`/api/v1/pagos/${pago.id}/historial`).bearerToken(token),
+            200,
+        )
+        const entradas = rHistorial.body().data as Array<{ accion: string; titulo: string }>
+        assert.equal(
+            entradas.find((e) => e.accion === 'pagos.adjuntar_comprobante')?.titulo,
+            'Comprobante agregado',
+        )
+
         const audit = await db
             .from('audit.acciones')
             .where('accion', 'pagos.adjuntar_comprobante')

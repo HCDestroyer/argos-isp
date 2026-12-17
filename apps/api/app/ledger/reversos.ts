@@ -44,6 +44,11 @@ const POR_DOCUMENTO: Record<string, { accion: string; documento: string }> = {
         accion: 'cajas.recibir_entrega',
         documento: 'la entrega con un asiento de ajuste (una entrega recibida no se anula)',
     },
+    // apertura de caja (16 dic): el turno es de solo inserción y guarda su diferencia de apertura
+    apertura_caja: {
+        accion: 'cajas.abrir',
+        documento: 'la apertura con un asiento de ajuste (el turno no se edita)',
+    },
     // B9 (§5.7): la reposición sella sus gastos y el conteo es la diferencia del encargado; los dos
     // son de solo inserción
     reposicion_caja: {

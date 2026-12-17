@@ -2,6 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { VineValidator } from '@vinejs/vine'
 import type { Infer, SchemaTypes } from '@vinejs/vine/types'
 import type { EsquemaJson } from '#shared/openapi/esquemas'
+import type { TextosIdempotencia } from '#shared/idempotencia'
 import { NoImplementado, Problema } from '#shared/errores'
 import { limpiarErroresEnValor } from '#shared/error_seguro'
 import type { Permiso } from '#core/permisos'
@@ -101,6 +102,12 @@ export interface DefinicionRuta<
     seguridad?: Seguridad
     /** permiso del ACL; obligatorio con `seguridad: 'sesion'` salvo `null` explícito (p. ej. `/me`) */
     permiso: Permiso | null
+    /**
+     * Permisos que también abren la ruta si falta `permiso` (se prueba primero `permiso`). El handler
+     * sabe cuál se concedió por `ctx.permisoConcedido` y puede acotar lo que deja hacer con él
+     * (p. ej. «Certificar ahora» con `pagos.elegir_certificacion`, `contratos/certificacion-en-caja.md`).
+     */
+    permisosAlternos?: readonly Permiso[]
     cuerpo?: VC
     /** el cuerpo llega como `multipart/form-data` (con archivos) en vez de JSON */
     multipart?: CuerpoMultipart
@@ -122,6 +129,11 @@ export interface DefinicionRuta<
         status: number
         body: unknown
     }) => Promise<{ status: number; body: unknown } | null>
+    /**
+     * Textos de los 409 de `Idempotency-Key` (`#shared/idempotencia`): `cobro` en `POST /pagos`
+     * («Este cobro todavía se está registrando…»). Por defecto los generales; el `type` no cambia.
+     */
+    textosIdempotencia?: TextosIdempotencia
     /** la edición exige `version` y puede responder 409 */
     versionada?: boolean
     /**

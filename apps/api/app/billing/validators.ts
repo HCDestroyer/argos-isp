@@ -1,3 +1,4 @@
+import { MOTIVOS_NO_CERTIFICAR } from '#billing/certificacion_caja'
 import vine from '@vinejs/vine'
 import { FILTROS_SAT, PESTANAS_FACTURAS } from '#billing/facturas_filtros'
 import { reglasPaginacion } from '#shared/paginacion'
@@ -206,11 +207,20 @@ export const simularAnulacionValidator = vine.compile(
     }),
 )
 
+/** `version` opcional del pago en las acciones que lo mueven o lo anulan (control optimista). */
+export function versionPago() {
+    return vine.number().withoutDecimals().min(1).optional().meta({
+        description:
+            'Versión del pago que leíste (también por cabecera If-Match): si otra persona lo cambió, 409 pago_cambiado',
+    })
+}
+
 export const desaplicarPagoValidator = vine.compile(
     vine.object({
         factura_id: idEntidad().meta({ description: 'Factura de la que sale el pago' }),
         monto: dinero().optional().meta({ description: 'Por defecto todo lo que el pago le aplicó' }),
         motivo: motivo(),
+        version: versionPago(),
     }),
 )
 
@@ -224,6 +234,7 @@ export const reasignarPagoValidator = vine.compile(
             .optional()
             .meta({ description: 'Por defecto lo aplicado o, si es menos, el saldo de la destino' }),
         motivo: motivo(),
+        version: versionPago(),
     }),
 )
 
@@ -312,6 +323,29 @@ export const listarPagosValidator = vine.compile(
         desde: instanteIso().optional(),
         hasta: instanteIso().optional(),
         factura_id: idEntidad().optional().meta({ description: 'Solo los pagos aplicados a esta factura' }),
+        q: vine.string().trim().minLength(1).maxLength(100).optional().meta({
+            description:
+                'Búsqueda libre: número de pago o de recibo («Recibo #12», «#12», «12»), boleta o referencia (del pago o de su comprobante), nombre o código del cliente',
+        }),
+        comprobante: vine
+            .enum(['con', 'sin'] as const)
+            .optional()
+            .meta({
+                description:
+                    'Con o sin comprobante: la boleta aprobada o el adjunto del cajero (igual que tiene_comprobante)',
+            }),
+        sat: vine
+            .enum(['sin_certificar', 'rechazada'] as const)
+            .optional()
+            .meta({
+                description:
+                    'Resumen SAT: sin_certificar (alguna factura sin DTE certificado, incluye las rechazadas) o rechazada. Excluye los pagos anulados',
+            }),
+        cajero_id: idEntidad().optional().meta({ description: 'Quién registró el cobro' }),
+        con_cantidad: vine.boolean().optional().meta({
+            description:
+                '1/true: la respuesta trae cantidad (cuántos pagos cumplen el filtro, no solo la página)',
+        }),
     }),
 )
 
@@ -320,12 +354,17 @@ export const registrarPagoValidator = vine.compile(
         cliente_id: idEntidad(),
         metodo: vine.enum(METODOS_PAGO),
         monto: dinero(),
+        recibido: dinero().nullable().optional().meta({
+            description:
+                'Solo efectivo (metodo caja): lo que entregó el cliente, ≥ monto (422 recibido_insuficiente). El vuelto = recibido − monto se guarda para el recibo y la auditoría; no es dinero de la caja (no tiene asiento)',
+        }),
         referencia: vine.string().trim().maxLength(100).nullable().optional().meta({
             description:
                 'Boleta, número de transferencia/ACH o código de remesa (obligatoria con deposito, transferencia, ach y remesa). Única por método y cuenta bancaria',
         }),
         caja_id: idEntidad().nullable().optional().meta({
-            description: 'Caja del efectivo; sin ella, la del turno abierto del cajero o la principal',
+            description:
+                'Caja del efectivo; sin ella, la del turno abierto del cajero o la principal. Con otro método, la caja desde la que se cobra: decide la certificación al cobrar (certificar)',
         }),
         cuenta_bancaria_id: idEntidad().nullable().optional().meta({
             description:
@@ -382,10 +421,29 @@ export const registrarPagoValidator = vine.compile(
             description:
                 'Comprobante (foto o PDF) subido antes con POST /pagos/adjuntos. Opcional; solo con transferencia, ach, deposito, agente y remesa (422 comprobante_no_permitido_metodo)',
         }),
+        certificar: vine.boolean().nullable().optional().meta({
+            description:
+                'Interruptor «Certificar factura (FEL)»: solo cuenta en una caja elige_operador de una empresa con FEL opcional y con el permiso pagos.elegir_certificacion (si no, se ignora y manda la caja). La caja es la del efectivo o, con otro método, caja_id. false deja la factura en «Por certificar» (Certificar ahora: POST /facturas/:id/certificar)',
+        }),
+        motivo_no_certificar: vine.enum(MOTIVOS_NO_CERTIFICAR).nullable().optional().meta({
+            description:
+                'Motivo opcional al no certificar: no_la_pidio («No la pidió»), certificar_luego («La certifico luego»), falta_nit («Falta el NIT»). Solo queda si el operador apagó el interruptor',
+        }),
     }),
 )
 
-export const anularPagoValidator = vine.compile(vine.object({ motivo: motivo() }))
+export const anularPagoValidator = vine.compile(vine.object({ motivo: motivo(), version: versionPago() }))
+
+/** Reimprimir el recibo del pago (nivel 0: sin confirmación). */
+export const reimprimirReciboValidator = vine.compile(
+    vine.object({
+        formato: vine
+            .enum(['ticket', 'carta'] as const)
+            .nullable()
+            .optional()
+            .meta({ description: 'Formato elegido (por defecto el de la caja); solo se audita' }),
+    }),
+)
 
 /*
 | Comprobante adjunto al pago (diseño del 16 dic 2026)
@@ -1085,8 +1143,9 @@ export const crearConceptoCargoValidator = vine.compile(
             .enum(['producto', 'otro'] as const)
             .optional()
             .meta({ description: 'producto = bien, otro = servicio (DTE); por defecto otro' }),
-        cuenta_codigo: vine.string().trim().maxLength(20).meta({
-            description: 'Cuenta de ingreso imputable del plan (p. ej. 4.1.03)',
+        cuenta_codigo: vine.string().trim().maxLength(20).nullable().optional().meta({
+            description:
+                'Cuenta de ingreso imputable del plan (p. ej. 4.1.07); null o ausente = la de siempre de los conceptos. Una propia exige libro.asignar_cuentas (403)',
         }),
         gravable: vine.boolean().optional().meta({ description: 'Lleva IVA (por defecto sí)' }),
         facturable: vine.boolean().optional().meta({
@@ -1103,7 +1162,10 @@ export const editarConceptoCargoValidator = vine.compile(
         version: versionEsperada(),
         nombre: vine.string().trim().minLength(2).maxLength(100).optional(),
         tipo: vine.enum(['producto', 'otro'] as const).optional(),
-        cuenta_codigo: vine.string().trim().maxLength(20).optional(),
+        cuenta_codigo: vine.string().trim().maxLength(20).nullable().optional().meta({
+            description:
+                'null = la de siempre de los conceptos; ausente = sin cambio. Cambiarla exige libro.asignar_cuentas (403)',
+        }),
         gravable: vine.boolean().optional(),
         facturable: vine.boolean().optional(),
         activo: vine.boolean().optional().meta({
