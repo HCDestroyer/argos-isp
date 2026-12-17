@@ -61,7 +61,12 @@ test.group('Iris 0.15.0 · versión anunciada', (group) => {
                 },
             ],
         })
-        assert.deepEqual(await marcasIris(), { tipo_servicio: false, corte_manual: false, mensajeria: [] })
+        assert.deepEqual(await marcasIris(), {
+            tipo_servicio: false,
+            corte_manual: false,
+            corte_manual_causas_acs: false,
+            mensajeria: [],
+        })
         const cable = await servicioCable()
         const creado = await reenviarAIris(
             await eventoOutbox('servicio.creado', {

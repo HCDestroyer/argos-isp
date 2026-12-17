@@ -27,7 +27,7 @@ export const CAUSAS_CORTE_MANUAL = [
     'smartolt_fallo',
     'catv_no_soportado',
     // T3c (§5 bis): el ACS conoce el equipo pero su modelo no tiene la ruta TR-069 del CATV, o el ACS
-    // agotó sus intentos. A Iris salen como `catv_no_soportado` y `smartolt_fallo` (`causaParaIris`)
+    // agotó sus intentos. A Iris, tal cual con `corte_manual_causas_acs` (0.16.2) o degradadas (`causaParaIris`)
     'acs_sin_parametro',
     'acs_fallo',
 ] as const
@@ -127,10 +127,12 @@ export async function causaSinCatv(
     return via.via === 'respaldo' ? via.causa : null
 }
 
-/** Las causas que Iris conoce (0.15.0 §13.2): las de T3c salen con su equivalente más cercano. */
-export function causaParaIris(
-    causa: CausaCorteManual,
-): 'sin_onu' | 'instancia_no_operativa' | 'smartolt_fallo' | 'catv_no_soportado' {
+/**
+ * La causa que va a Iris (§13.2): tal cual si el conector declara `corte_manual_causas_acs` (0.16.2); si
+ * no, las de T3c salen con su equivalente de 0.15.0 (`catv_no_soportado` y `smartolt_fallo`).
+ */
+export function causaParaIris(causa: CausaCorteManual, aceptaCausasAcs = false): CausaCorteManual {
+    if (aceptaCausasAcs) return causa
     if (causa === 'acs_sin_parametro') return 'catv_no_soportado'
     if (causa === 'acs_fallo') return 'smartolt_fallo'
     return causa

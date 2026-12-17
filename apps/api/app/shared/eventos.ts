@@ -2624,7 +2624,10 @@ export interface PayloadCorteManual {
     cliente_id: number | null
     componente: 'cable'
     accion: 'corte' | 'reconexion'
-    /** `acs_sin_parametro` y `acs_fallo` (T3c) salen a Iris como `catv_no_soportado` y `smartolt_fallo` */
+    /**
+     * `acs_sin_parametro` y `acs_fallo` (T3c) salen a Iris tal cual con la marca `corte_manual_causas_acs`
+     * (0.16.2); sin ella, como `catv_no_soportado` y `smartolt_fallo`
+     */
     causa:
         | 'sin_onu'
         | 'instancia_no_operativa'

@@ -312,7 +312,8 @@ Contrato: `contratos/tipos-servicio.md` §5 y §5 bis. Código: `catv.ts`, `cons
   (1, 2 y 4 min) y luego `fallido` con respaldo `smartolt_fallo` / `acs_fallo`.
 - **Eventos:** emite `catv.estado_cambiado` y `catv.fallido` (con `via`; no van a Iris) y, del catálogo,
   `equipos.config_cambiada` (`accion: modelo_catv`). Consume `servicio.estado_cambiado`. Las causas
-  `acs_sin_parametro` y `acs_fallo` salen a Iris como `catv_no_soportado` y `smartolt_fallo`.
+  `acs_sin_parametro` y `acs_fallo` salen a Iris tal cual si declara `corte_manual_causas_acs` (contrato
+  0.16.2) y, si no, como `catv_no_soportado` y `smartolt_fallo`.
 - **API:** `GET /servicios/:id/catv` (`servicios.ver_equipo`), `POST /servicios/:id/catv/reintentar`
   (`catv.reintentar`, admin y soporte) y `GET|POST /integraciones/acs/modelos-catv`, `PUT|DELETE …/:id`,
   `POST …/:id/probar` (`acs.ver`, `acs.guardar_modelo_catv`, `acs.eliminar_modelo_catv`,

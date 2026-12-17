@@ -119,7 +119,7 @@ API del catálogo (todo en `packages/contracts`):
 
 `ModeloCatvAcs`: `id`, `empresa_id`, `modelo`, `ruta`, `valor_encendido`, `valor_apagado`, `tipo_valor`, `nota`, `probado_en`, `prueba_ok`, `prueba_error`, `prueba_valor`, `version`. Guardar, quitar y una prueba que cambia `prueba_ok` emiten `equipos.config_cambiada` (`sistema: acs`, `accion: modelo_catv`, `modelo_catv_id`, `cambio`). Permisos: los tres de admin (migración `1797547874105`).
 
-**Causas nuevas con Iris.** `acs_sin_parametro` y `acs_fallo` se guardan en Argos y se ven en la ficha, pero el contrato Iris 0.15.0 no las tiene: mientras Iris no las acepte, el webhook `servicio.corte_manual_*` las manda como `catv_no_soportado` y `smartolt_fallo` (`causaParaIris`). Propuesta para Iris anotada en `a6.md`.
+**Causas nuevas con Iris (contrato Iris 0.16.2, aceptado el 17 dic 2026).** `acs_sin_parametro` y `acs_fallo` se guardan en Argos y se ven en la ficha. A Iris salen tal cual solo si el conector declara `corte_manual_causas_acs: true` en `capacidades`; a los demás, como `catv_no_soportado` y `smartolt_fallo` (`causaParaIris`). En Iris la causa es un detalle del panel: al técnico se le muestra un texto sin nombres de sistemas.
 
 ## 6. Respaldo: corte manual avisado a Iris (T3a, A6; Iris 0.15.0 bloque B, aceptado con ajustes)
 

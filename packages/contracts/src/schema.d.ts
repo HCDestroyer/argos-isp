@@ -22000,7 +22000,7 @@ export interface components {
             /** @enum {string} */
             accion: "corte" | "reconexion";
             /**
-             * @description `acs_sin_parametro` (el ACS conoce el equipo pero su modelo no tiene la ruta TR-069 del CATV) y `acs_fallo` (el ACS agotó sus intentos) son de T3c; a Iris salen como `catv_no_soportado` y `smartolt_fallo`
+             * @description `acs_sin_parametro` (el ACS conoce el equipo pero su modelo no tiene la ruta TR-069 del CATV) y `acs_fallo` (el ACS agotó sus intentos) son de T3c; a Iris salen tal cual con su marca `corte_manual_causas_acs` (0.16.2) y, sin ella, como `catv_no_soportado` y `smartolt_fallo`
              * @enum {string}
              */
             causa: "sin_onu" | "instancia_no_operativa" | "smartolt_fallo" | "catv_no_soportado" | "acs_sin_parametro" | "acs_fallo";

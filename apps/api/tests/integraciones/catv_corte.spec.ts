@@ -516,6 +516,7 @@ test.group('CATV por SmartOLT y por el ACS (T3b, T3c)', (group) => {
         assert.include(respaldo, { accion: 'corte', causa: 'acs_sin_parametro' })
         assert.equal(causaParaIris('acs_sin_parametro'), 'catv_no_soportado')
         assert.equal(causaParaIris('acs_fallo'), 'smartolt_fallo')
+        assert.equal(causaParaIris('acs_sin_parametro', true), 'acs_sin_parametro')
     })
 
     test('intentos agotados: fallido, catv.fallido, respaldo smartolt_fallo y reintentar por la API', async ({
