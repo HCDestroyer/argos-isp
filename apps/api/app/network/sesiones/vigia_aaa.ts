@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import type { Redis } from 'ioredis'
@@ -163,7 +164,7 @@ export class VigiaAaa {
                     await sondear(n.url, timeoutMs)
                     return { nodo: n, error: null }
                 } catch (error) {
-                    return { nodo: n, error: (error as Error).message || 'error desconocido' }
+                    return { nodo: n, error: mensajeErrorSeguro(error) || 'error desconocido' }
                 }
             }),
         )

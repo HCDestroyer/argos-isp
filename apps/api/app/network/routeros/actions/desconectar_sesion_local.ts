@@ -1,4 +1,5 @@
 import logger from '@adonisjs/core/services/logger'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { ErrorRouterOS } from '#network/routeros/errores'
 import { RouterSinCredenciales } from '#network/routeros/router'
@@ -102,7 +103,7 @@ export default class DesconectarSesionLocal extends DomainAction<
         } catch (error) {
             if (!(error instanceof ErrorRouterOS) && !(error instanceof RouterSinCredenciales)) throw error
             salida.estado = 'error'
-            salida.error = error.message
+            salida.error = mensajeErrorSeguro(error)
             await registrarFallo({
                 router_id: routerId,
                 servicio_id: servicioId,
@@ -116,7 +117,7 @@ export default class DesconectarSesionLocal extends DomainAction<
                 router_id: routerId,
                 operacion:
                     error instanceof ErrorRouterOS && error.operacion ? error.operacion : 'ppp/active remove',
-                error: error.message,
+                error: mensajeErrorSeguro(error),
             })
             t.alConfirmar(() => marcarPendiente(routerId))
             logger.warn({ sesion_id: input.sesion_id, router_id: routerId, err: error }, 'routeros.fallido')

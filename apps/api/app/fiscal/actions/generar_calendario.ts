@@ -1,4 +1,5 @@
 import logger from '@adonisjs/core/services/logger'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { Problema } from '#shared/errores'
@@ -160,7 +161,7 @@ export default class GenerarCalendario extends DomainAction<EntradaGenerarCalend
                     empresa_id: empresaId,
                     impuesto: def.impuesto,
                     codigo: error instanceof Problema ? (error.tipo.split(':').pop() ?? 'error') : 'error',
-                    detalle: error instanceof Error ? error.message : String(error),
+                    detalle: mensajeErrorSeguro(error),
                 })
                 logger.warn(
                     { empresa_id: empresaId, impuesto: def.impuesto, err: error },
@@ -344,7 +345,7 @@ function deseadasDe(
                     422,
                     'plazo_invalido',
                     'Plazo inválido',
-                    `${def.parametro_plazo}: ${error.message}`,
+                    `${def.parametro_plazo}: ${mensajeErrorSeguro(error)}`,
                 )
             }
             throw error

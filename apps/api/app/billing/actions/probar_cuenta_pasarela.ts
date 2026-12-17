@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { Problema } from '#shared/errores'
 import { ErrorPruebaPasarela, descriptorPasarela } from '#billing/pasarelas/pasarela'
@@ -80,7 +81,7 @@ export default class ProbarCuentaPasarela extends DomainAction<
             }
         } catch (error) {
             if (!(error instanceof ErrorPruebaPasarela) && !(error instanceof Problema)) throw error
-            detalle = error.message
+            detalle = mensajeErrorSeguro(error)
         }
         detalle = sinSecretos(detalle, secretos)
 

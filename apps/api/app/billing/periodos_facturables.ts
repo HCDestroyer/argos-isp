@@ -1,4 +1,5 @@
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { simularEnTransaccion } from '#shared/domain_action'
 import type { ContextoAccion } from '#shared/contexto'
 import { ReglaNegocio } from '#shared/errores'
@@ -477,7 +478,7 @@ export async function vistaPreviaPeriodos(
                         monto: null,
                         pagado: null,
                         bonificacion: false,
-                        error: error instanceof Error ? error.message : String(error),
+                        error: mensajeErrorSeguro(error),
                     })
                 }
             }

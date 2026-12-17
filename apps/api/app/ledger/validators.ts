@@ -534,3 +534,82 @@ export const cambiarActivaCuentaValidator = vine.compile(
         version: versionEsperada(),
     }),
 )
+
+/*
+|--------------------------------------------------------------------------
+| Cuentas de ingreso (aprobado 16 dic; `contratos/cuentas-ingreso.md`)
+|--------------------------------------------------------------------------
+*/
+
+const empresaCuentasIngreso = () =>
+    idEntidad().optional().meta({ description: 'Empresa (por defecto la activa, X-Empresa-Id)' })
+
+export const verCuentasIngresoValidator = vine.compile(vine.object({ empresa_id: empresaCuentasIngreso() }))
+
+export const listarCuentasIngresoValidator = vine.compile(
+    vine.object({
+        ...reglasPaginacion,
+        empresa_id: empresaCuentasIngreso(),
+        q: vine
+            .string()
+            .trim()
+            .maxLength(100)
+            .optional()
+            .meta({ description: 'Busca por nombre (y código)' }),
+        propia: vine.boolean().optional().meta({
+            description: 'true = solo con cuenta propia; false = solo los que siguen la de siempre',
+        }),
+    }),
+)
+
+export const cuentasAsignablesValidator = vine.compile(
+    vine.object({
+        empresa_id: empresaCuentasIngreso(),
+        q: vine.string().trim().maxLength(100).optional().meta({ description: 'Busca por código o nombre' }),
+    }),
+)
+
+const cuentaIngresoElegida = () =>
+    idEntidad().nullable().meta({
+        description:
+            'Cuenta de 4.1 (o subcuenta) común o de la empresa, activa y no del sistema; null = usar la de siempre (en la de siempre: la de fábrica)',
+    })
+
+const versionLeida = () =>
+    vine.number().withoutDecimals().min(0).meta({
+        description:
+            'version leída en GET /libro/cuentas-ingreso* (0 = nunca se asignó); si cambió responde 409',
+    })
+
+export const fijarCuentaDefectoValidator = vine.compile(
+    vine.object({
+        empresa_id: empresaCuentasIngreso(),
+        cuenta_id: cuentaIngresoElegida(),
+        version: versionLeida(),
+    }),
+)
+
+export const asignarCuentasIngresoValidator = vine.compile(
+    vine.object({
+        empresa_id: empresaCuentasIngreso(),
+        ambito: vine.enum(['plan', 'concepto', 'adicional'] as const),
+        referencias: vine
+            .array(
+                vine.object({
+                    id: idEntidad().meta({ description: 'plan_id, concepto_id o adicional_id' }),
+                    componente: vine
+                        .enum(['internet', 'cable', 'iptv'] as const)
+                        .nullable()
+                        .optional()
+                        .meta({
+                            description:
+                                'Solo en planes: el componente (sin él, internet o el único que trae el plan)',
+                        }),
+                    version: versionLeida(),
+                }),
+            )
+            .minLength(1)
+            .maxLength(200),
+        cuenta_id: cuentaIngresoElegida(),
+    }),
+)

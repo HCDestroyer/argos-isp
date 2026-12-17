@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -263,7 +264,7 @@ export async function entregarConsentimientosIris(
                 respuestaIris = leerRespuesta(crudo)
             }
         } catch (e) {
-            error = `Iris no respondió: ${e instanceof Error ? e.message : String(e)}`
+            error = `Iris no respondió: ${mensajeErrorSeguro(e)}`
         }
 
         if (!error) {
