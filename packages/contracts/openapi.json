@@ -77589,6 +77589,7 @@
       "get": {
         "operationId": "pagosListar",
         "summary": "Listar pagos",
+        "description": "Diseño Pagos 16 dic: cada pago trae cliente (nombre y código), caja y cajero o, sin caja, su procedencia («En línea · Portal», «Banco · conciliación», «Comprobante aprobado · Portal»…), si tiene comprobante y el resumen SAT (sat: estado, certificadas de facturas). Filtros: q (número de pago o recibo, boleta o referencia, cliente), comprobante con/sin, sat sin_certificar/rechazada (sin anulados), cajero_id, más cliente, caja, método, estado y fechas. Empresa activa y alcance por caja. Paginación por cursor (limit 25/50/100); con_cantidad=1 agrega cantidad (cuántos pagos cumplen el filtro).",
         "tags": [
           "pagos"
         ],
@@ -77729,6 +77730,62 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Búsqueda libre: número de pago o de recibo («Recibo #12», «#12», «12»), boleta o referencia (del pago o de su comprobante), nombre o código del cliente",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "comprobante",
+            "in": "query",
+            "required": false,
+            "description": "Con o sin comprobante (boleta) aprobado",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "con",
+                "sin"
+              ]
+            }
+          },
+          {
+            "name": "sat",
+            "in": "query",
+            "required": false,
+            "description": "Resumen SAT: sin_certificar (alguna factura sin DTE certificado, incluye las rechazadas) o rechazada. Excluye los pagos anulados",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sin_certificar",
+                "rechazada"
+              ]
+            }
+          },
+          {
+            "name": "cajero_id",
+            "in": "query",
+            "required": false,
+            "description": "Quién registró el cobro",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "con_cantidad",
+            "in": "query",
+            "required": false,
+            "description": "1/true: la respuesta trae cantidad (cuántos pagos cumplen el filtro, no solo la página)",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -77737,25 +77794,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "data",
-                    "nextCursor"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Pago"
-                      }
-                    },
-                    "nextCursor": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    }
-                  }
+                  "$ref": "#/components/schemas/PaginaPagos"
                 }
               }
             }
@@ -78626,7 +78665,8 @@
     "/api/v1/pagos/{id}": {
       "get": {
         "operationId": "pagosVer",
-        "summary": "Ver pago con sus aplicaciones",
+        "summary": "Ver pago con sus aplicaciones y lo que se puede hacer con él",
+        "description": "Además del pago (con caja, cajero, procedencia, comprobante y resumen SAT), acciones[]: lo que el rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo (el mismo type que respondería la acción). fel_facturas[] con la FEL de cada factura y documento (lo que sale al imprimir). version sirve para If-Match en anular, desaplicar, reasignar y cerrar diferencia.",
         "tags": [
           "pagos"
         ],
@@ -78655,7 +78695,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Pago"
+                  "$ref": "#/components/schemas/PagoDetalle"
                 }
               }
             }
@@ -78699,7 +78739,7 @@
       "post": {
         "operationId": "pagosAnular",
         "summary": "Anular pago (asiento de reverso y re-evaluación)",
-        "description": "Revierte los asientos del pago, descuenta lo aplicado de cada factura y re-evalúa los servicios de todos los dueños. La respuesta siempre trae servicios[] (ServicioEvaluado: de, estado final, cambiado, motivo); vacío si el pago no tocó facturas. 422 pago_anulado si ya lo estaba.",
+        "description": "Revierte los asientos del pago, descuenta lo aplicado de cada factura y re-evalúa los servicios de todos los dueños. La respuesta siempre trae servicios[] (ServicioEvaluado: de, estado final, cambiado, motivo); vacío si el pago no tocó facturas. 422 pago_anulado si ya lo estaba; 409 con_devolucion (el saldo a favor ya se devolvió), factura_castigada; con version (o If-Match) distinta de la actual, 409 pago_cambiado.",
         "tags": [
           "pagos"
         ],
@@ -78744,6 +78784,11 @@
                     "type": "string",
                     "minLength": 3,
                     "maxLength": 500
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Versión del pago que leíste (también por cabecera If-Match): si otra persona lo cambió, 409 pago_cambiado"
                   }
                 },
                 "required": [
@@ -78824,7 +78869,7 @@
       "post": {
         "operationId": "pagosCerrarDiferencia",
         "summary": "Cerrar el saldo pequeño que dejó un pago (hasta diferencia_cobro_tope)",
-        "description": "El saldo de cada factura del pago se cierra como gasto: asiento diferencia_cobro 5.3.05 Diferencias de cobro / CxC, sin tocar IVA ni DTE (el DTE va por el total). pagado no cambia (solo dinero cobrado); la factura queda pagada porque pagado + diferencias vigentes = total. Emite pago.diferencia_cerrada y re-evalúa los servicios. Anular el pago revierte la diferencia. 422 diferencia_sobre_tope; 409 sin_diferencia, pago_anulado o anulacion_en_proceso.",
+        "description": "El saldo de cada factura del pago se cierra como gasto: asiento diferencia_cobro 5.3.05 Diferencias de cobro / CxC, sin tocar IVA ni DTE (el DTE va por el total). pagado no cambia (solo dinero cobrado); la factura queda pagada porque pagado + diferencias vigentes = total. Emite pago.diferencia_cerrada y re-evalúa los servicios. Anular el pago revierte la diferencia. 422 diferencia_sobre_tope; 409 sin_diferencia, pago_anulado o anulacion_en_proceso; con version (o If-Match) distinta de la actual, 409 pago_cambiado.",
         "tags": [
           "pagos"
         ],
@@ -78872,6 +78917,11 @@
                     ],
                     "minLength": 3,
                     "maxLength": 500
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Versión del pago que leíste (también por cabecera If-Match): si otra persona lo cambió, 409 pago_cambiado"
                   }
                 },
                 "required": [],
@@ -78950,7 +79000,7 @@
       "post": {
         "operationId": "pagosDesaplicar",
         "summary": "Sacar una parte de un pago de una factura al saldo a favor del cliente",
-        "description": "Fila negativa en las aplicaciones del pago (nunca UPDATE), asiento CxC / Anticipos con origen en el pago y evento pago.reasignado. El saldo a favor se aplica enseguida a las otras facturas con saldo del cliente en la empresa (nunca a la misma). Un saldo a favor no puede quedar mientras la factura sigue debiendo: 409 saldo_a_favor_con_deuda (usa POST /pagos/:id/reasignar, o anula la factura con pagos.modo = saldo_a_favor). Re-evalúa los servicios. 422 pago_no_registrado, pago_de_tercero, pago_con_retencion, monto_mayor_al_aplicado; 409 factura_castigada.",
+        "description": "Fila negativa en las aplicaciones del pago (nunca UPDATE), asiento CxC / Anticipos con origen en el pago y evento pago.reasignado. El saldo a favor se aplica enseguida a las otras facturas con saldo del cliente en la empresa (nunca a la misma). Un saldo a favor no puede quedar mientras la factura sigue debiendo: 409 saldo_a_favor_con_deuda (usa POST /pagos/:id/reasignar, o anula la factura con pagos.modo = saldo_a_favor). Re-evalúa los servicios. 422 pago_no_registrado, pago_de_tercero, pago_con_retencion, monto_mayor_al_aplicado; 409 factura_castigada; con version (o If-Match) distinta de la actual, 409 pago_cambiado. Sube la version del pago.",
         "tags": [
           "pagos"
         ],
@@ -79008,6 +79058,11 @@
                     "type": "string",
                     "minLength": 3,
                     "maxLength": 500
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Versión del pago que leíste (también por cabecera If-Match): si otra persona lo cambió, 409 pago_cambiado"
                   }
                 },
                 "required": [
@@ -79085,11 +79140,84 @@
         "x-implementado": true
       }
     },
+    "/api/v1/pagos/{id}/historial": {
+      "get": {
+        "operationId": "pagosHistorial",
+        "summary": "Historial del pago: qué pasó, quién, desde qué caja y turno y cuándo",
+        "description": "Pestaña Historial de la ficha (con pagos.ver; la bitácora completa pide bitacora.ver). El cobro sale del propio pago (caja, turno y quién lo registró); después, las acciones auditadas con éxito sobre el pago (anular, mover, cerrar diferencia, reimprimir), la aprobación de su comprobante y los movimientos hechos al anular una factura. Sin datos sensibles: de la entrada solo motivo, monto y facturas; canal y request_id aparte en tecnico.",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Historial",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistorialPago"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.ver",
+        "x-implementado": true
+      }
+    },
     "/api/v1/pagos/{id}/reasignar": {
       "post": {
         "operationId": "pagosReasignar",
         "summary": "Pasar una parte de un pago a otra factura del mismo cliente y empresa",
-        "description": "Sale de factura_id (fila negativa) y entra a factura_destino_id: asientos CxC / Anticipos y Anticipos / CxC con origen en el pago, evento pago.reasignado (el aviso destino cubierto se certifica) y re-evaluación de los dos servicios. Por defecto mueve lo aplicado o, si es menos, el saldo de la destino. 422 factura_destino_invalida, monto_mayor_al_saldo_destino, monto_mayor_al_aplicado, pago_de_tercero, pago_con_retencion, pago_caja_sin_factura, pago_mixto_fiscal; 409 anulacion_en_proceso, factura_castigada.",
+        "description": "Sale de factura_id (fila negativa) y entra a factura_destino_id: asientos CxC / Anticipos y Anticipos / CxC con origen en el pago, evento pago.reasignado (el aviso destino cubierto se certifica) y re-evaluación de los dos servicios. Por defecto mueve lo aplicado o, si es menos, el saldo de la destino. 422 factura_destino_invalida, monto_mayor_al_saldo_destino, monto_mayor_al_aplicado, pago_de_tercero, pago_con_retencion, pago_caja_sin_factura, pago_mixto_fiscal; 409 anulacion_en_proceso, factura_castigada; con version (o If-Match) distinta de la actual, 409 pago_cambiado. Sube la version del pago.",
         "tags": [
           "pagos"
         ],
@@ -79152,6 +79280,11 @@
                     "type": "string",
                     "minLength": 3,
                     "maxLength": 500
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Versión del pago que leíste (también por cabecera If-Match): si otra persona lo cambió, 409 pago_cambiado"
                   }
                 },
                 "required": [
@@ -79290,6 +79423,118 @@
           },
           "404": {
             "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/pagos/{id}/recibo/reimpresion": {
+      "post": {
+        "operationId": "pagosReimprimirRecibo",
+        "summary": "Reimprimir el recibo del pago (queda en el historial y sale marcado «REIMPRESIÓN»)",
+        "description": "Recomendación 5 del diseño Pagos 16 dic: sin confirmación (no cambia nada). Audita pagos.reimprimir_recibo (sale en GET /pagos/:id/historial) y devuelve el documento a imprimir (recibo, comprobante de cobro o el pago) con reimpresion.marca: «REIMPRESIÓN · fecha y hora de Guatemala · usuario». No emite evento.",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "formato": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ticket",
+                          "carta"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Formato elegido (por defecto el de la caja); solo se audita"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Documento a reimprimir",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReimpresionRecibo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.ver; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -127239,6 +127484,77 @@
           }
         }
       },
+      "AccionPago": {
+        "type": "object",
+        "required": [
+          "accion",
+          "grupo",
+          "permiso",
+          "permitida",
+          "motivo",
+          "detalle"
+        ],
+        "properties": {
+          "accion": {
+            "type": "string",
+            "enum": [
+              "reimprimir",
+              "historial",
+              "certificar",
+              "reintentar_sat",
+              "cobrar_otra_vez",
+              "contabilidad",
+              "cerrar_diferencia",
+              "mover_a_favor",
+              "mover_a_factura",
+              "anular"
+            ],
+            "description": "reimprimir, historial, certificar (Certificar ahora), reintentar_sat, cobrar_otra_vez, contabilidad (pestaña), cerrar_diferencia, mover_a_favor, mover_a_factura, anular"
+          },
+          "grupo": {
+            "type": "string",
+            "enum": [
+              "principal",
+              "cuenta",
+              "cuidado"
+            ],
+            "description": "principal (arriba del menú), cuenta (cliente y cobro), cuidado (separadas al final)"
+          },
+          "permiso": {
+            "type": "string",
+            "description": "Permiso que la habilita (el usuario lo tiene: lo que no, no aparece)"
+          },
+          "permitida": {
+            "type": "boolean"
+          },
+          "motivo": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "codigo",
+              "texto"
+            ],
+            "properties": {
+              "codigo": {
+                "type": "string"
+              },
+              "texto": {
+                "type": "string"
+              }
+            },
+            "description": "Por qué el estado no lo permite (null si se puede): codigo = el type que respondería la acción (pago_anulado, con_devolucion, factura_castigada, pago_con_retencion, pago_de_tercero, sin_diferencia, diferencia_sobre_tope…) y texto para la persona"
+          },
+          "detalle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Si se puede: aclaración («Quedan Q 0.35 (tope Q 1.00)»)"
+          }
+        }
+      },
       "ActivoFijo": {
         "type": "object",
         "required": [
@@ -151148,6 +151464,148 @@
           }
         }
       },
+      "EntradaHistorialPago": {
+        "type": "object",
+        "required": [
+          "accion",
+          "titulo",
+          "actor",
+          "caja",
+          "turno_id",
+          "detalle",
+          "en",
+          "tecnico"
+        ],
+        "properties": {
+          "accion": {
+            "type": "string"
+          },
+          "titulo": {
+            "type": "string",
+            "description": "Para la persona: «Cobro registrado», «Pago anulado», «Recibo reimpreso»…"
+          },
+          "actor": {
+            "type": "object",
+            "required": [
+              "tipo",
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "tipo": {
+                "type": "string"
+              },
+              "id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "caja": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": "string"
+              }
+            },
+            "description": "Caja del cobro o, en lo demás, la del turno que quien actuó tenía abierto; null sin caja"
+          },
+          "turno_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "detalle": {
+            "type": "object",
+            "required": [
+              "motivo",
+              "monto",
+              "factura_id",
+              "factura_destino_id"
+            ],
+            "properties": {
+              "motivo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "monto": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Dinero"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "factura_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "factura_destino_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              }
+            }
+          },
+          "en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tecnico": {
+            "type": "object",
+            "required": [
+              "canal",
+              "request_id"
+            ],
+            "properties": {
+              "canal": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "request_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "description": "«Detalle técnico» plegado"
+          }
+        }
+      },
       "EntradaRegistro": {
         "type": "object",
         "required": [
@@ -157568,6 +158026,25 @@
                   }
                 }
               }
+            }
+          }
+        }
+      },
+      "HistorialPago": {
+        "type": "object",
+        "required": [
+          "pago_id",
+          "data"
+        ],
+        "properties": {
+          "pago_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntradaHistorialPago"
             }
           }
         }
@@ -165747,6 +166224,31 @@
           }
         }
       },
+      "PaginaPagos": {
+        "type": "object",
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Pago"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cantidad": {
+            "type": "integer",
+            "description": "Solo con ?con_cantidad=1: cuántos pagos cumplen el filtro («Mostrando 1–50 de 1,284»)"
+          }
+        }
+      },
       "PaginaPremiosLealtad": {
         "type": "object",
         "required": [
@@ -165977,6 +166479,10 @@
             "type": "string",
             "description": "Nombre del pagador"
           },
+          "cliente_codigo": {
+            "type": "string",
+            "description": "Código estable del pagador (C-000233)"
+          },
           "metodo": {
             "type": "string",
             "enum": [
@@ -166081,6 +166587,115 @@
               "null"
             ],
             "minimum": 1
+          },
+          "caja_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre de la caja; null sin caja"
+          },
+          "turno_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Turno de la caja abierto al cobrar; null sin turno"
+          },
+          "cajero_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Quién registró el cobro (= registrado_por); null si fue el sistema o el cliente"
+          },
+          "cajero_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "procedencia": {
+            "type": "object",
+            "required": [
+              "tipo",
+              "texto"
+            ],
+            "properties": {
+              "tipo": {
+                "type": "string",
+                "enum": [
+                  "caja",
+                  "en_linea",
+                  "comprobante",
+                  "conciliacion",
+                  "banco",
+                  "debito",
+                  "agente",
+                  "importado",
+                  "manual"
+                ]
+              },
+              "texto": {
+                "type": "string"
+              }
+            },
+            "description": "De dónde vino el pago (columna «Caja o cajero»): la caja si la hubo; sin caja «En línea · Portal», «Banco · conciliación», «Comprobante aprobado · Portal», «Débito automático», «Importado · mikrowisp»…"
+          },
+          "recibo_numero": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Número del «Recibo de pago» (caja sin factura o cargo no facturable); null si no tiene"
+          },
+          "comprobante_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Comprobante (boleta) aprobado que generó el pago (portal, panel o Iris); null si no hay. El adjunto al cobrar (PR #445) lo extenderá"
+          },
+          "tiene_comprobante": {
+            "type": "boolean"
+          },
+          "sat": {
+            "type": "object",
+            "required": [
+              "estado",
+              "certificadas",
+              "facturas",
+              "rechazadas"
+            ],
+            "properties": {
+              "estado": {
+                "type": "string",
+                "enum": [
+                  "certificada",
+                  "sin_certificar",
+                  "rechazada",
+                  "solo_recibo",
+                  "sin_facturas",
+                  "no_aplica"
+                ]
+              },
+              "certificadas": {
+                "type": "integer",
+                "description": "Facturas del pago con DTE certificado"
+              },
+              "facturas": {
+                "type": "integer",
+                "description": "Cuántas facturas del pago van a la SAT"
+              },
+              "rechazadas": {
+                "type": "integer",
+                "description": "Facturas cuyo último DTE rechazó la SAT"
+              }
+            },
+            "description": "Resumen SAT de las facturas que cubre el pago: certificada, sin_certificar («0 de 2»: certificadas de facturas), rechazada, solo_recibo (caja sin factura), sin_facturas (todo a saldo a favor) o no_aplica (la empresa no usa FEL)"
           },
           "pasarela": {
             "type": [
@@ -166417,6 +167032,74 @@
             }
           }
         }
+      },
+      "PagoDetalle": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Pago"
+          },
+          {
+            "type": "object",
+            "required": [],
+            "properties": {
+              "acciones": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AccionPago"
+                },
+                "description": "Qué puede hacer quien lo ve: lo que su rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo"
+              },
+              "fel_facturas": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "factura_id",
+                    "fel_estado",
+                    "fel_accion",
+                    "no_fiscal"
+                  ],
+                  "properties": {
+                    "factura_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "fel_estado": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Último DTE (null si nunca se pidió)"
+                    },
+                    "fel_accion": {
+                      "type": "string",
+                      "enum": [
+                        "ninguna",
+                        "automatica",
+                        "al_cobrar",
+                        "certificar_opcional"
+                      ]
+                    },
+                    "no_fiscal": {
+                      "type": "boolean",
+                      "description": "Fuera de la SAT (caja sin factura)"
+                    }
+                  }
+                },
+                "description": "FEL de cada factura que cubre el pago (Certificar ahora o Reintentar por factura)"
+              },
+              "documento": {
+                "type": "string",
+                "enum": [
+                  "recibo",
+                  "comprobante_cobro",
+                  "pago"
+                ],
+                "description": "Lo que sale al imprimir: recibo (GET /pagos/:id/recibo), comprobante_cobro (GET /cobros/:id) o pago"
+              }
+            }
+          }
+        ]
       },
       "PagoPorLiquidar": {
         "type": "object",
@@ -177599,6 +178282,104 @@
               }
             },
             "description": "Reconexión temporal mientras caja revisa un comprobante pendiente que cubre todo lo vencido. Siempre viene en la respuesta"
+          }
+        }
+      },
+      "ReimpresionRecibo": {
+        "type": "object",
+        "required": [
+          "pago_id",
+          "documento",
+          "recibo_numero",
+          "cobro_id",
+          "reimpresion",
+          "recibo",
+          "cobro",
+          "pago"
+        ],
+        "properties": {
+          "pago_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "documento": {
+            "type": "string",
+            "enum": [
+              "recibo",
+              "comprobante_cobro",
+              "pago"
+            ]
+          },
+          "recibo_numero": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cobro_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "reimpresion": {
+            "type": "object",
+            "required": [
+              "en",
+              "usuario_id",
+              "usuario_nombre",
+              "marca"
+            ],
+            "properties": {
+              "en": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "usuario_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "usuario_nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "marca": {
+                "type": "string",
+                "description": "Texto que lleva la copia: «REIMPRESIÓN · 16/12/2026 10:22 · Ana Pérez»"
+              }
+            }
+          },
+          "recibo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recibo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Con documento recibo: el Recibo de pago a imprimir"
+          },
+          "cobro": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Cobro"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Con documento comprobante_cobro: el cobro a imprimir"
+          },
+          "pago": {
+            "$ref": "#/components/schemas/Pago",
+            "description": "El pago (con documento pago es lo que se imprime)"
           }
         }
       },

@@ -111,6 +111,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'pagos.registrar_historico': 'Pago histórico importado',
     'facturas.anular_saldo_inicial': 'Saldo inicial anulado',
     'pagos.anular': 'Pago anulado',
+    'pagos.reimprimir_recibo': 'Recibo reimpreso',
     'pagos.desaplicar': 'Pago quitado de una factura al saldo a favor',
     'pagos.reasignar': 'Pago pasado de una factura a otra',
     'promesas.crear': 'Promesa de pago creada',

@@ -73,7 +73,7 @@ import { listarCastigos, listarProvisiones } from '#ledger/cartera'
 import ProvisionarCartera from '#ledger/actions/provisionar_cartera'
 import CastigarCartera from '#ledger/actions/castigar_cartera'
 import CerrarDiferenciaPago from '#billing/actions/cerrar_diferencia_pago'
-import { dimensionesDePago } from '#billing/pagos'
+import { dimensionesDePago, versionEsperada } from '#billing/pagos'
 import TrasladarFondos from '#ledger/actions/trasladar_fondos'
 import {
     empresaDeProveedorCobro,
@@ -864,13 +864,17 @@ const cartera: Ruta[] = [
         cuerpo: v.cerrarDiferenciaValidator,
         idempotente: true,
         descripcion:
-            'El saldo de cada factura del pago se cierra como gasto: asiento diferencia_cobro 5.3.05 Diferencias de cobro / CxC, sin tocar IVA ni DTE (el DTE va por el total). pagado no cambia (solo dinero cobrado); la factura queda pagada porque pagado + diferencias vigentes = total. Emite pago.diferencia_cerrada y re-evalúa los servicios. Anular el pago revierte la diferencia. 422 diferencia_sobre_tope; 409 sin_diferencia, pago_anulado o anulacion_en_proceso.',
+            'El saldo de cada factura del pago se cierra como gasto: asiento diferencia_cobro 5.3.05 Diferencias de cobro / CxC, sin tocar IVA ni DTE (el DTE va por el total). pagado no cambia (solo dinero cobrado); la factura queda pagada porque pagado + diferencias vigentes = total. Emite pago.diferencia_cerrada y re-evalúa los servicios. Anular el pago revierte la diferencia. 422 diferencia_sobre_tope; 409 sin_diferencia, pago_anulado o anulacion_en_proceso; con version (o If-Match) distinta de la actual, 409 pago_cambiado.',
         respuesta: { status: 201, descripcion: 'Diferencia cerrada', esquema: DiferenciaCerrada },
         handler: async (ctx, { cuerpo, params }) => {
             const id = Number(params.id)
             exigirAcceso(ctx, await dimensionesDePago(id))
             return new CerrarDiferenciaPago().execute(
-                { pago_id: id, motivo: cuerpo.motivo },
+                {
+                    pago_id: id,
+                    motivo: cuerpo.motivo,
+                    version: versionEsperada(cuerpo.version, ctx.request.header('if-match')),
+                },
                 ctx.contextoAccion(),
             )
         },
