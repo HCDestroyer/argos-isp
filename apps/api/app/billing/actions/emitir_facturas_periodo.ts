@@ -20,6 +20,7 @@ import { claveTramoInicial, sumarDias } from '#billing/periodos'
 import { lineaConIva } from '#billing/facturas'
 import { emitirDocumento } from '#billing/emision'
 import EmitirFactura from '#billing/actions/emitir_factura'
+import { cuentaDePlan } from '#billing/cuentas_ingreso'
 
 /**
  * `facturas.emitir_periodos` (`POST /servicios/:id/facturas-periodo` + `Idempotency-Key`): emite a
@@ -413,13 +414,17 @@ async function cobrarTramoComoCargo(
         clave_unica: claveTramoInicial(servicio.id, tramo.desde),
         vence_en: venceEn,
         lineas: [
-            lineaConIva({
-                concepto: `Servicio de internet ${servicio.plan_nombre} del ${tramo.desde} al ${hasta} (${tramo.dias} días antes del primer periodo)`,
-                tipo: 'servicio',
-                cantidad: '1',
-                gravable: true,
-                total: cobrado,
-            }),
+            {
+                ...lineaConIva({
+                    concepto: `Servicio de internet ${servicio.plan_nombre} del ${tramo.desde} al ${hasta} (${tramo.dias} días antes del primer periodo)`,
+                    tipo: 'servicio',
+                    cantidad: '1',
+                    gravable: true,
+                    total: cobrado,
+                }),
+                // cuentas de ingreso: la de la mensualidad del plan en la empresa, guardada en la línea
+                cuenta_codigo: await cuentaDePlan(t.trx, servicio.empresa_id, servicio.plan_id),
+            },
         ],
         reglas_snapshot: {
             ...config,

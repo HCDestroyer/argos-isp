@@ -181,6 +181,8 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'libro.crear_cuenta': 'Subcuenta contable creada',
     'libro.desactivar_cuenta': 'Subcuenta contable desactivada',
     'libro.reactivar_cuenta': 'Subcuenta contable reactivada',
+    // Cuentas de ingreso (aprobado 16 dic)
+    'libro.asignar_cuentas': 'Cuentas de ingreso asignadas',
     // B9 del plan de contabilidad (A3): caja chica con fondo fijo
     'caja_chica.registrar_gasto': 'Gasto de caja chica registrado',
     'caja_chica.reponer': 'Caja chica repuesta',

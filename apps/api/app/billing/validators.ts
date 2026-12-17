@@ -1050,8 +1050,9 @@ export const crearConceptoCargoValidator = vine.compile(
             .enum(['producto', 'otro'] as const)
             .optional()
             .meta({ description: 'producto = bien, otro = servicio (DTE); por defecto otro' }),
-        cuenta_codigo: vine.string().trim().maxLength(20).meta({
-            description: 'Cuenta de ingreso imputable del plan (p. ej. 4.1.03)',
+        cuenta_codigo: vine.string().trim().maxLength(20).nullable().optional().meta({
+            description:
+                'Cuenta de ingreso imputable del plan (p. ej. 4.1.07); null o ausente = la de siempre de los conceptos. Una propia exige libro.asignar_cuentas (403)',
         }),
         gravable: vine.boolean().optional().meta({ description: 'Lleva IVA (por defecto sí)' }),
         facturable: vine.boolean().optional().meta({
@@ -1068,7 +1069,10 @@ export const editarConceptoCargoValidator = vine.compile(
         version: versionEsperada(),
         nombre: vine.string().trim().minLength(2).maxLength(100).optional(),
         tipo: vine.enum(['producto', 'otro'] as const).optional(),
-        cuenta_codigo: vine.string().trim().maxLength(20).optional(),
+        cuenta_codigo: vine.string().trim().maxLength(20).nullable().optional().meta({
+            description:
+                'null = la de siempre de los conceptos; ausente = sin cambio. Cambiarla exige libro.asignar_cuentas (403)',
+        }),
         gravable: vine.boolean().optional(),
         facturable: vine.boolean().optional(),
         activo: vine.boolean().optional().meta({

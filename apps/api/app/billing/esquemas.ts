@@ -552,8 +552,16 @@ export const ConceptoCargo = definirEsquema(
                 ...enumerado(['producto', 'otro']),
                 description: 'producto = bien, otro = servicio (DTE)',
             },
-            cuenta_codigo: { ...texto, description: 'Cuenta de ingreso del plan de cuentas' },
+            cuenta_codigo: {
+                ...texto,
+                description:
+                    'Cuenta de ingreso que usa hoy: la propia o, si sigue la de siempre, la de siempre de los conceptos de su empresa',
+            },
             cuenta_nombre: nulable(texto),
+            cuenta_propia: {
+                ...booleano,
+                description: 'Cuentas de ingreso: true = cuenta propia; false = sigue la de siempre',
+            },
             gravable: { ...booleano, description: 'Lleva IVA (incluido en el precio)' },
             facturable: {
                 ...booleano,
@@ -571,8 +579,8 @@ export const ConceptoCargo = definirEsquema(
             },
             ...auditable,
         },
-        // B11: siempre viene; opcional para no romper clientes tipados
-        ['facturable'],
+        // B11 y cuentas de ingreso: siempre vienen; opcionales para no romper clientes tipados
+        ['facturable', 'cuenta_propia'],
     ),
 )
 
