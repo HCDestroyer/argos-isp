@@ -19,10 +19,10 @@ defineProps<{
             :key="fila.etiqueta"
             class="flex items-baseline justify-between gap-3"
         >
-            <dt class="text-muted">
+            <dt class="shrink-0 text-muted">
                 {{ fila.etiqueta }}
             </dt>
-            <dd class="text-end font-semibold tabular-nums text-highlighted">
+            <dd class="min-w-0 break-words text-end font-semibold tabular-nums text-highlighted">
                 {{ fila.valor }}
             </dd>
         </div>

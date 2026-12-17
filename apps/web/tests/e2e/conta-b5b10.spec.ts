@@ -255,6 +255,7 @@ test('B10 · cobrar a un cliente que retiene: el cajero elige siempre si trae la
     await expect(retenciones.locator('[data-prueba="debe-llegar"]')).toHaveText('Q 430.71')
     await expect(retenciones.locator('[data-prueba="constancia-ahora"]')).toHaveAttribute('aria-pressed', 'false')
     await expect(retenciones.locator('[data-prueba="constancia-despues"]')).toHaveAttribute('aria-pressed', 'false')
+    await page.getByRole('button', { name: 'Exacto', exact: true }).click()
     await page.locator('[data-prueba="cobrar"]').click()
     await expect(retenciones.locator('[data-prueba="error-constancia"]')).toContainText('Elige si trae la constancia')
     await retenciones.locator('[data-prueba="constancia-despues"]').click()
