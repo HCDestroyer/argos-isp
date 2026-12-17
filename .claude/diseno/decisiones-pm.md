@@ -885,6 +885,7 @@ Cómo queda:
 - **Solo con Transferencia (mismo banco y ACH), Depósito (boleta y agente bancario) y Remesa.** Con Efectivo o Tarjeta el campo no aparece.
 - **Solo en el pago.** No entra a Comprobantes (`/comprobantes`), que es la bandeja de revisión de lo que manda el cliente por el portal o Iris: el cajero ya validó el pago al cobrar y no hay nada que aprobar. Un comprobante del portal sigue su camino de siempre.
 - **Se puede agregar después** desde la vista rápida o el detalle del pago, con auditoría (queda en la bitácora del pago con nombre y hora).
+
 ## Asignar cuentas de ingreso (aprobado 16 dic)
 
 Aprobado por el PM el 16 dic 2026 con todas las recomendaciones («apruebo cuentas de ingreso como recomiendas»). Propuesta del 16 dic 2026 (rama `lider/diseno-asignar-cuentas`), **solo diseño, sin código de producto**. Pedido del PM: poder decir «la instalación va a esta cuenta», «el IPTV a esta otra». Generador `generadores/asignar_cuentas.py`, página «Asignar cuentas de ingreso (aprobado 16 dic)» de `canvas.json`, imágenes en `capturas/asignar-cuentas/` (`1280-claro-*` y `390-claro-*` con todos los estados; `*-osc-*` con los principales). Sigue `auditoria-2026-11-30.md`.
@@ -996,6 +997,7 @@ Todos aceptan `{"tema":"osc"}`; los de escritorio, `{"notas":"no"}` (oculta anot
 - **C3 · Reporte:** `GET /fel/pendientes?agrupar=caja|cajero|factura&hasta=` (permiso `fel.ver`) con total, IVA, antigüedad por tramos, la más vieja, motivo y caja/cajero, más `cuadre: { iva_cobrado_sin_certificar, iva_avisos_sin_pagar, saldo_2111, diferencia }`. «Certificar» por caja o elegidas usa `POST /fel/lotes` (ya existe) con las facturas.
 - **C3 · Cierre de caja:** el resumen del turno agrega `facturas: { certificadas: { cantidad, total }, sin_certificar: { cantidad, total } }`.
 - **Multiempresa:** todo filtrado por la empresa activa; el reporte consolidado solo con alcance global.
+
 | `CuentasIngreso` | La pantalla de Ajustes con las cuatro pestañas, las ventanas y la isla | `{"t":"siempre\|planes\|conceptos\|adicionales"}`, `{"m":"no\|cambiar\|crear\|defecto\|e422\|sel\|guardado\|conflicto"}`, `{"e":"ok\|vacio\|error\|cargando"}`, `{"pm":"lectura"}` |
 | `CuentasIngresoFormularios` | El campo en el plan (uno y mixto), el concepto, el concepto sin factura, el adicional nuevo y sin permiso | `{"f":"plan\|mixto\|concepto\|nofact\|adicional\|lectura"}` |
 | `CuentasIngresoMovil` | Teléfono: lista, planes, cambiar, crear, guardado y el campo del plan | `{"p":"lista\|planes\|cambiar\|crear\|hecho\|form\|vacio\|error\|cargando"}`, `{"pm":"lectura"}` |
