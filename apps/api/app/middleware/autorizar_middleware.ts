@@ -10,14 +10,26 @@ import { NoAutenticado, Prohibido } from '#shared/errores'
  * aplican con `filtrarPorAlcance` (listas) y `exigirAlcance` (un recurso). Va después de `auth`.
  */
 export default class AutorizarMiddleware {
-    async handle(ctx: HttpContext, next: NextFn, opciones: { permiso: string }) {
+    async handle(
+        ctx: HttpContext,
+        next: NextFn,
+        opciones: { permiso: string; alternos?: readonly string[] },
+    ) {
         const usuario = ctx.auth.user
         if (!usuario) throw new NoAutenticado()
 
-        const alcance = await alcanceDePermiso(usuario.id, opciones.permiso, alcancesDelToken(ctx))
-        if (!alcance) throw new Prohibido(`Se requiere el permiso ${opciones.permiso}`)
-        ctx.alcance = alcance
-        return next()
+        // `permisosAlternos` de la ruta: se prueba primero el principal y luego cada alterno
+        for (const permiso of [opciones.permiso, ...(opciones.alternos ?? [])]) {
+            const alcance = await alcanceDePermiso(usuario.id, permiso, alcancesDelToken(ctx))
+            if (alcance) {
+                ctx.alcance = alcance
+                ctx.permisoConcedido = permiso
+                return next()
+            }
+        }
+        throw new Prohibido(
+            `Se requiere el permiso ${[opciones.permiso, ...(opciones.alternos ?? [])].join(' o ')}`,
+        )
     }
 }
 
@@ -31,5 +43,7 @@ declare module '@adonisjs/core/http' {
     interface HttpContext {
         /** Alcance del permiso de la ruta (lo carga `autorizar`). */
         alcance?: Alcance
+        /** el permiso con el que `autorizar` dejó pasar (el principal o uno de `permisosAlternos`) */
+        permisoConcedido?: string
     }
 }

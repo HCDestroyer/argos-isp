@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { ReglaNegocio, ValidacionFallida } from '#shared/errores'
 import { cifrar } from '#shared/cifrado'
 import { errorUrl, origenHorus } from '#integraciones/horus/configuracion'
@@ -93,7 +94,7 @@ export default class ConectarConEnlaceHorus extends DomainAction<EntradaConectar
         } catch (error) {
             const causa = (error as { cause?: { code?: string } }).cause?.code
             throw new HorusRespondioError(
-                `No se pudo conectar con Horus: ${causa ?? (error as Error).message}`,
+                `No se pudo conectar con Horus: ${causa ?? mensajeErrorSeguro(error)}`,
             )
         }
         const texto = await respuesta.text().catch(() => '')

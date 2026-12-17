@@ -1,4 +1,5 @@
 import { Api, GrammyError } from 'grammy'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { ErrorCanal, type Canal, type EstadoEntrega, type ResultadoEnvio } from '#notify/canales/canal'
 
 export interface ConfigTelegram {
@@ -44,7 +45,7 @@ export class CanalTelegram implements Canal {
                     cause: error,
                 })
             }
-            const mensaje = error instanceof Error ? error.message : String(error)
+            const mensaje = mensajeErrorSeguro(error)
             throw new ErrorCanal('telegram', mensaje, false, { cause: error })
         }
     }

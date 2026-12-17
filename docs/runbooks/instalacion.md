@@ -33,6 +33,8 @@ curl -fsSL https://github.com/HCDestroyer/argos-isp/releases/latest/download/ins
 
 La instalación también pregunta si los MikroTik se conectan **por WireGuard** (abajo, «Conectar los routers por WireGuard»); sin preguntas: `--wireguard si` o `--wireguard no` (con `--si` y sin la opción, no).
 
+Los archivos subidos (comprobantes, logos, exportaciones…) quedan por defecto en el volumen `comprobantes` de este servidor. Con `--almacenamiento minio` van al MinIO incluido (S3 en este mismo servidor, listo para tener más de un servidor de API); un S3 externo se activa después con `argosisp almacenamiento s3` (`infra/produccion/README.md`, «Almacenamiento de archivos»).
+
 Otras opciones: `--version 1.4.2` (por defecto la última del canal `estable`), `--dir /ruta` (por defecto `/opt/argosisp`). Dominios distintos del patrón: `ARGOSISP_DOMINIO_PANEL`, `ARGOSISP_DOMINIO_API`, `ARGOSISP_DOMINIO_PORTAL` en el entorno de `sudo`.
 
 Qué hace, en orden:

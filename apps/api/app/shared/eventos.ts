@@ -92,6 +92,14 @@ interface PayloadPago {
      * Iris confirma al cliente en la conversación y notify no avisa al pagador. Ausente en los demás.
      */
     origen?: 'iris'
+    /**
+     * Certificación al cobrar (`contratos/certificacion-en-caja.md` §2), solo en `pago.registrado`:
+     * `automatica` (manda la caja o la empresa: certifica si corresponde, como siempre), `solicitada` (el
+     * operador con `pagos.elegir_certificacion` pidió certificar) u `omitida` (la factura queda sin
+     * certificar: caja «Después», el operador no la pidió o el interruptor venía apagado). Aditivo: los
+     * eventos anteriores no lo traen y equivalen a `automatica`.
+     */
+    certificacion?: 'automatica' | 'solicitada' | 'omitida'
 }
 
 /** Nota de crédito interna (A3, semana 3): reduce el saldo de `factura_id` y la CxC del cliente. */
@@ -1152,6 +1160,26 @@ export interface CatalogoEventos {
         anterior: string | null
     }
     /**
+     * Cambió a qué cuenta de ingreso va lo que se cobra en la empresa (`libro.asignar_cuentas`,
+     * `contratos/cuentas-ingreso.md`). Defecto: `clave`, `de` y `a`; plan, concepto o adicional: una
+     * entrada por cada uno en `referencias[]`. Códigos de la cuenta propia (null = la de siempre o, en
+     * defecto, la de fábrica); nunca montos. Solo afecta las facturas que se emitan desde ahora.
+     */
+    'libro.cuentas_ingreso_cambiadas': {
+        empresa_id: number
+        ambito: 'defecto' | 'plan' | 'concepto' | 'adicional'
+        clave: 'internet' | 'cable' | 'iptv' | 'adicional' | 'concepto' | null
+        referencias: Array<{
+            id: number
+            componente: 'internet' | 'cable' | 'iptv' | null
+            de: string | null
+            a: string | null
+        }>
+        componente: 'internet' | 'cable' | 'iptv' | null
+        de: string | null
+        a: string | null
+    }
+    /**
      * Un cron (`proceso`: `facturas.generar`, `facturas.vencer_pendientes`) no pudo contabilizar
      * `documentos` porque `fecha` cae bajo el bloqueo `tipo` (hasta `hasta`). Quedan pendientes y
      * se reintentan en la siguiente corrida. Uno por corrida, empresa y tipo.
@@ -1785,7 +1813,7 @@ export interface CatalogoEventos {
     'caja.cambiada': {
         caja_id: number
         empresa_id: number
-        campos: Array<'fiscal' | 'cajero_id' | 'usuarios'>
+        campos: Array<'fiscal' | 'cajero_id' | 'usuarios' | 'certificacion' | 'certificar_por_defecto'>
         /** después del cambio */
         fiscal: boolean
         tipo: 'cobros' | 'gastos'
@@ -2637,6 +2665,7 @@ export const EVENTOS = [
     'caja.cerrada',
     'libro.integridad_rota',
     'libro.bloqueo_cambiado',
+    'libro.cuentas_ingreso_cambiadas',
     'libro.proceso_bloqueado',
     'ejercicio.cerrado',
     'ejercicio.reabierto',

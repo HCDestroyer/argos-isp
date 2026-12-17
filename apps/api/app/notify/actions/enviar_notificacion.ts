@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { NoEncontrado } from '#shared/errores'
 import type { CanalNotificacion } from '#shared/eventos'
 import { ErrorCanal } from '#notify/canales/canal'
@@ -181,7 +182,7 @@ export default class EnviarNotificacion extends DomainAction<EntradaEnviar, Resu
             await this.emitir(t, envio, 'enviado')
             return { estado: 'enviado' }
         } catch (error) {
-            const mensaje = (error instanceof Error ? error.message : String(error)).slice(0, 2000)
+            const mensaje = mensajeErrorSeguro(error).slice(0, 2000)
             const permanente = error instanceof ErrorCanal && error.permanente
             const definitivo = permanente || input.intento >= input.maxIntentos
 

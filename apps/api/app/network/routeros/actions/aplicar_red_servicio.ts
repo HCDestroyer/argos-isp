@@ -1,4 +1,5 @@
 import logger from '@adonisjs/core/services/logger'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { ErrorRouterOS, RouterOSInalcanzable, type TipoErrorRouterOS } from '#network/routeros/errores'
 import { RouterSinCredenciales } from '#network/routeros/router'
@@ -413,7 +414,7 @@ export default class AplicarRedServicio extends DomainAction<EntradaAplicarRed, 
                 if (!(error instanceof ErrorRouterOS) && !(error instanceof RouterSinCredenciales)) {
                     throw error
                 }
-                fila.error = error.message
+                fila.error = mensajeErrorSeguro(error)
                 fila.fallo =
                     error instanceof ErrorRouterOS
                         ? {
@@ -421,14 +422,14 @@ export default class AplicarRedServicio extends DomainAction<EntradaAplicarRed, 
                               codigo: error instanceof RouterOSInalcanzable ? error.codigo : null,
                               status: error.status,
                               operacion: error.operacion,
-                              mensaje: error.message,
+                              mensaje: mensajeErrorSeguro(error),
                           }
                         : {
                               tipo: 'sin_credenciales',
                               codigo: null,
                               status: null,
                               operacion: null,
-                              mensaje: error.message,
+                              mensaje: mensajeErrorSeguro(error),
                           }
                 await registrarFallo({
                     router_id: routerId,
@@ -446,7 +447,7 @@ export default class AplicarRedServicio extends DomainAction<EntradaAplicarRed, 
                         error instanceof ErrorRouterOS && error.operacion
                             ? error.operacion
                             : 'credenciales del router',
-                    error: error.message,
+                    error: mensajeErrorSeguro(error),
                 })
                 t.alConfirmar(() => marcarPendiente(routerId))
                 logger.warn(

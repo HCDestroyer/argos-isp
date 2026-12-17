@@ -4,6 +4,7 @@ import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { redis } from '#shared/redis'
 import { directorioComprobantes } from '#billing/comprobantes_archivos'
+import { almacenamiento, type ControladorAlmacenamiento } from '#shared/almacenamiento/index'
 import {
     conTimeout,
     estadoDisco,
@@ -228,7 +229,96 @@ export function directorioRespaldos(): string | null {
     return process.env.BACKUP_DIR?.trim() || null
 }
 
+/**
+ * Categorías de archivos leídas de un almacenamiento S3 (una sola pasada por el listado del bucket;
+ * la primera carpeta de la clave decide la categoría).
+ */
+export async function categoriasObjetos(
+    controlador: ControladorAlmacenamiento,
+    limite: number,
+): Promise<Categoria[]> {
+    const ids = ['comprobantes', ...SUBCARPETAS.map((s) => s.id)]
+    const acc = new Map<string, Acumulado>(
+        ids.map((id) => [
+            id,
+            { bytes: 0, archivos: 0, recientesBytes: 0, recientesArchivos: 0, mayor: null, completo: true },
+        ]),
+    )
+    const porCarpeta = new Map(SUBCARPETAS.map((s) => [s.carpeta, s.id]))
+    const corte = Date.now() - DIAS_CRECIMIENTO * 86_400_000
+    let completo = true
+    let fallo = false
+    try {
+        for await (const o of controlador.listar()) {
+            const [primera, ...resto] = o.clave.split('/')
+            if (primera === '.salud') continue
+            const id = (resto.length > 0 && porCarpeta.get(primera!)) || 'comprobantes'
+            const a = acc.get(id)!
+            a.bytes += o.tamano
+            a.archivos++
+            if (o.modificado.getTime() >= corte) {
+                a.recientesBytes += o.tamano
+                a.recientesArchivos++
+            }
+            const nombre = id === 'comprobantes' ? o.clave : resto.join('/')
+            if (!a.mayor || o.tamano > a.mayor.bytes) a.mayor = { nombre, bytes: o.tamano }
+            if (Date.now() > limite) {
+                completo = false
+                break
+            }
+        }
+    } catch {
+        fallo = true
+    }
+    const nombres = new Map([
+        ['comprobantes', { nombre: 'Comprobantes de depósito', ruta: '.' }],
+        ...SUBCARPETAS.map((s) => [s.id, { nombre: s.nombre, ruta: s.carpeta }] as const),
+    ])
+    return ids.map((id) => {
+        const a = acc.get(id)!
+        const { nombre, ruta } = nombres.get(id)!
+        if (fallo) {
+            return {
+                id,
+                nombre,
+                ruta,
+                estado: 'no_disponible' as const,
+                bytes: 0,
+                archivos: 0,
+                crecimiento_30d_bytes: null,
+                crecimiento_30d_archivos: null,
+                mayor: null,
+                aviso: 'No se pudo leer el almacenamiento S3',
+            }
+        }
+        return {
+            id,
+            nombre,
+            ruta,
+            estado: completo ? ('completo' as const) : ('parcial' as const),
+            bytes: a.bytes,
+            archivos: a.archivos,
+            crecimiento_30d_bytes: a.recientesBytes,
+            crecimiento_30d_archivos: a.recientesArchivos,
+            mayor: a.mayor,
+            aviso: completo ? null : 'Se acabó el tiempo del cálculo: los totales son un mínimo',
+        }
+    })
+}
+
 export async function categoriasArchivos(limite: number): Promise<Categoria[]> {
+    const controlador = almacenamiento()
+    if (!raizFijada && controlador.nombre === 's3') {
+        const salida = await categoriasObjetos(controlador, limite)
+        const respaldos = directorioRespaldos()
+        salida.push(
+            await categoria(
+                { id: 'respaldos', nombre: 'Respaldos locales', ruta: respaldos, absoluta: respaldos },
+                limite,
+            ),
+        )
+        return salida
+    }
     const raiz = raizDatos()
     const propias = SUBCARPETAS.map((s) => join(raiz, s.carpeta))
     // en serie: el presupuesto se reparte por orden; lo que no alcance queda `parcial`

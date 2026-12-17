@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { Queue, Worker, type RedisOptions } from 'bullmq'
 import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -18,7 +19,7 @@ import {
     leerArchivoCsv,
     leerCorrida,
     leerDelAlmacenamiento,
-    rutaAbsoluta,
+    conArchivoLocal,
     TABLA_CORRIDAS,
     type FilaCorrida,
 } from '#importacion/corridas'
@@ -124,7 +125,7 @@ function errorDe(error: unknown): { codigo: string; mensaje: string } {
             mensaje: 'El archivo subido ya no está en el almacenamiento',
         }
     }
-    return { codigo: 'error', mensaje: e?.message ?? String(error) }
+    return { codigo: 'error', mensaje: mensajeErrorSeguro(error) }
 }
 
 /** Lee el origen de la corrida (volcado del almacenamiento o la API de WispHub). */
@@ -138,7 +139,9 @@ async function leerFuenteCorrida(c: FilaCorrida, avance: AvanceCorrida) {
                 code: 'ENOENT',
             })
         }
-        return { fuente: await leerOrigen(c.origen, rutaAbsoluta(archivo.ruta)), nombre: archivo.nombre }
+        const origen = c.origen
+        const fuente = await conArchivoLocal(archivo.ruta, (ruta) => leerOrigen(origen, ruta))
+        return { fuente, nombre: archivo.nombre }
     }
     const conexionGuardada = await leerConexion(db, Number(c.empresa_id), 'wisphub')
     if (!conexionGuardada) {

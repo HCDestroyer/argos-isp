@@ -26,6 +26,7 @@ import {
 } from '#billing/bonificaciones'
 
 import { enPausa, rangosSinCobro } from '#billing/pausas'
+import { cuentaDeAdicional, cuentaDePlan, cuentaDefecto } from '#billing/cuentas_ingreso'
 /**
  * `facturas.emitir`: emite la factura de UN periodo de un servicio. La llama `generarFacturas`
  * (cron o `POST /facturas/generar`), una transacción por factura.
@@ -180,16 +181,22 @@ export default class EmitirFactura extends DomainAction<EntradaEmitirFactura, Re
         const tramoDesde = input.manual?.tramo_desde ?? null
         const cubreDesde = tramoDesde ?? periodo
 
+        // cuentas de ingreso (aprobado 16 dic): la cuenta queda guardada en cada línea al emitir
+        const cuentaPlan = await cuentaDePlan(t.trx, servicio.empresa_id, servicio.plan_id)
+        const cuentaRecurrentes = await cuentaDefecto(t.trx, servicio.empresa_id, 'concepto')
         const lineas: LineaCalculada[] = [
-            lineaConIva({
-                concepto:
-                    `Servicio de internet ${servicio.plan_nombre} del ${cubreDesde} al ${ultimoDia}` +
-                    (prorrateado ? ` (prorrateo ${dias}/${diasCiclo} días)` : ''),
-                tipo: 'servicio',
-                cantidad: '1',
-                gravable: true,
-                total: dec(servicio.precio).times(factor),
-            }),
+            {
+                ...lineaConIva({
+                    concepto:
+                        `Servicio de internet ${servicio.plan_nombre} del ${cubreDesde} al ${ultimoDia}` +
+                        (prorrateado ? ` (prorrateo ${dias}/${diasCiclo} días)` : ''),
+                    tipo: 'servicio',
+                    cantidad: '1',
+                    gravable: true,
+                    total: dec(servicio.precio).times(factor),
+                }),
+                cuenta_codigo: cuentaPlan,
+            },
         ]
         const conceptos = (await t.trx
             .from('billing.conceptos_recurrentes')
@@ -199,8 +206,8 @@ export default class EmitirFactura extends DomainAction<EntradaEmitirFactura, Re
             .orderBy('id', 'asc')
             .select('nombre', 'monto')) as Array<{ nombre: string; monto: string }>
         for (const concepto of conceptos) {
-            lineas.push(
-                lineaConIva({
+            lineas.push({
+                ...lineaConIva({
                     concepto: prorrateado
                         ? `${concepto.nombre} (prorrateo ${dias}/${diasCiclo} días)`
                         : concepto.nombre,
@@ -209,13 +216,15 @@ export default class EmitirFactura extends DomainAction<EntradaEmitirFactura, Re
                     gravable: true,
                     total: dec(concepto.monto).times(factor),
                 }),
-            )
+                cuenta_codigo: cuentaRecurrentes,
+            })
         }
         // adicionales `cobrado` (contrato adicionales.md; decisiones del PM 2 y 3)
         lineas.push(...(await lineasAdicionales(t, servicio, config, input.periodo)))
         // promociones de velocidad con `precio`: diferencia proporcional por los días de sus tramos
         const promociones = await cargosPromocion(t, servicio, config, input.periodo)
-        lineas.push(...promociones.map((c) => lineaPromocion(c, periodo)))
+        // decisión 8: la promoción de velocidad sigue la cuenta de la mensualidad de su plan
+        lineas.push(...promociones.map((c) => lineaPromocion(c, periodo, cuentaPlan)))
         const positivas = lineas.filter((linea) => dec(linea.total).gt(0))
         if (totalesDe(positivas).total.lte(0)) {
             return { factura_id: null, creada: false, motivo: 'monto_cero' }
@@ -238,7 +247,7 @@ export default class EmitirFactura extends DomainAction<EntradaEmitirFactura, Re
         const cobrado = input.manual?.monto ? dec(input.manual.monto) : null
         const editado = cobrado !== null && !cobrado.equals(calculado)
         const conMonto = editado
-            ? conMontoEditado(calculadas, positivas, pedidos, plan, calculado, cobrado)
+            ? conMontoEditado(calculadas, positivas, pedidos, plan, calculado, cobrado, cuentaPlan)
             : calculadas
 
         const venceEn = input.manual?.vence_en ?? sumarDias(periodo, config.dias_gracia)
@@ -325,19 +334,23 @@ function conMontoEditado(
     plan: number,
     calculado: Dec,
     cobrado: Dec,
+    cuentaPlan: string,
 ): LineaCalculada[] {
     const diferencia = cobrado.minus(calculado)
     let lineas: LineaCalculada[]
     if (diferencia.gt(0)) {
         lineas = [
             ...calculadas,
-            lineaConIva({
-                concepto: 'Ajuste del monto del periodo',
-                tipo: 'servicio',
-                cantidad: '1',
-                gravable: true,
-                total: diferencia,
-            }),
+            {
+                ...lineaConIva({
+                    concepto: 'Ajuste del monto del periodo',
+                    tipo: 'servicio',
+                    cantidad: '1',
+                    gravable: true,
+                    total: diferencia,
+                }),
+                cuenta_codigo: cuentaPlan,
+            },
         ]
     } else {
         if (plan < 0) throw montoInvalido('La factura no tiene línea del servicio que rebajar')
@@ -420,6 +433,9 @@ async function bonificarPeriodo(
 
 interface AsignacionCobrada {
     id: number
+    adicional_id: number
+    /** cuenta de ingreso del adicional en la empresa del servicio (la propia o la de siempre) */
+    cuenta_codigo?: string
     nombre: string
     identificador: string | null
     precio: string
@@ -453,6 +469,7 @@ function lineaAdicional(
 ): LineaCalculada {
     return {
         ...lineaConIva({ concepto, tipo: 'otro', cantidad: '1', gravable: true, total }),
+        cuenta_codigo: a.cuenta_codigo ?? null,
         servicio_adicional_id: Number(a.id),
         adicional_periodo: periodo,
     }
@@ -474,7 +491,7 @@ function lineaAdicional(
  */
 async function lineasAdicionales(
     t: Transaccion,
-    servicio: { id: number; inicio: string },
+    servicio: { id: number; inicio: string; empresa_id: number },
     config: ConfigCiclo,
     q: PeriodoFacturable,
 ): Promise<LineaCalculada[]> {
@@ -490,6 +507,7 @@ async function lineasAdicionales(
         .orderBy('sa.id', 'asc')
         .select(
             'sa.id',
+            'sa.adicional_id',
             'a.nombre',
             'sa.identificador',
             'sa.precio',
@@ -509,6 +527,7 @@ async function lineasAdicionales(
     const salida: LineaCalculada[] = []
     const factor = dec(q.factor)
     for (const a of filas) {
+        a.cuenta_codigo = await cuentaDeAdicional(t.trx, servicio.empresa_id, Number(a.adicional_id))
         const nombre = a.identificador ? `${a.nombre} (${a.identificador})` : a.nombre
         const p = periodosHasta(config, servicio.inicio, a.desde).at(-1)
         if (p && a.primer_periodo === 'prorrateado' && p.periodo <= q.periodo) {

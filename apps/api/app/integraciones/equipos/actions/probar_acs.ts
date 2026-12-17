@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { exigirEmpresaActivaDelContexto } from '#shared/empresa_activa'
 import {
     TABLA_ACS,
@@ -48,7 +49,7 @@ export default class ProbarAcs extends DomainAction<Record<string, never>, Resul
         try {
             await genieacs.probar(antes.genieacs)
         } catch (e) {
-            error = (e as Error).message.slice(0, 500)
+            error = mensajeErrorSeguro(e).slice(0, 500)
         }
         const latencia = Date.now() - inicio
         const ahora = new Date()

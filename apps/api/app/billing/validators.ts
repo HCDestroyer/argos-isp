@@ -1,3 +1,4 @@
+import { MOTIVOS_NO_CERTIFICAR } from '#billing/certificacion_caja'
 import vine from '@vinejs/vine'
 import { FILTROS_SAT, PESTANAS_FACTURAS } from '#billing/facturas_filtros'
 import { reglasPaginacion } from '#shared/paginacion'
@@ -320,12 +321,17 @@ export const registrarPagoValidator = vine.compile(
         cliente_id: idEntidad(),
         metodo: vine.enum(METODOS_PAGO),
         monto: dinero(),
+        recibido: dinero().nullable().optional().meta({
+            description:
+                'Solo efectivo (metodo caja): lo que entregó el cliente, ≥ monto (422 recibido_insuficiente). El vuelto = recibido − monto se guarda para el recibo y la auditoría; no es dinero de la caja (no tiene asiento)',
+        }),
         referencia: vine.string().trim().maxLength(100).nullable().optional().meta({
             description:
                 'Boleta, número de transferencia/ACH o código de remesa (obligatoria con deposito, transferencia, ach y remesa). Única por método y cuenta bancaria',
         }),
         caja_id: idEntidad().nullable().optional().meta({
-            description: 'Caja del efectivo; sin ella, la del turno abierto del cajero o la principal',
+            description:
+                'Caja del efectivo; sin ella, la del turno abierto del cajero o la principal. Con otro método, la caja desde la que se cobra: decide la certificación al cobrar (certificar)',
         }),
         cuenta_bancaria_id: idEntidad().nullable().optional().meta({
             description:
@@ -378,6 +384,14 @@ export const registrarPagoValidator = vine.compile(
                 description:
                     'B10 (N6): retenciones que el cliente hizo sin entregar aún la constancia (una por impuesto). Se aplican a la deuda como las constancias; quedan en «Constancias por recibir» y no entran a la declaración hasta marcarlas recibidas',
             }),
+        certificar: vine.boolean().nullable().optional().meta({
+            description:
+                'Interruptor «Certificar factura (FEL)»: solo cuenta en una caja elige_operador de una empresa con FEL opcional y con el permiso pagos.elegir_certificacion (si no, se ignora y manda la caja). La caja es la del efectivo o, con otro método, caja_id. false deja la factura en «Por certificar» (Certificar ahora: POST /facturas/:id/certificar)',
+        }),
+        motivo_no_certificar: vine.enum(MOTIVOS_NO_CERTIFICAR).nullable().optional().meta({
+            description:
+                'Motivo opcional al no certificar: no_la_pidio («No la pidió»), certificar_luego («La certifico luego»), falta_nit («Falta el NIT»). Solo queda si el operador apagó el interruptor',
+        }),
     }),
 )
 
@@ -1050,8 +1064,9 @@ export const crearConceptoCargoValidator = vine.compile(
             .enum(['producto', 'otro'] as const)
             .optional()
             .meta({ description: 'producto = bien, otro = servicio (DTE); por defecto otro' }),
-        cuenta_codigo: vine.string().trim().maxLength(20).meta({
-            description: 'Cuenta de ingreso imputable del plan (p. ej. 4.1.03)',
+        cuenta_codigo: vine.string().trim().maxLength(20).nullable().optional().meta({
+            description:
+                'Cuenta de ingreso imputable del plan (p. ej. 4.1.07); null o ausente = la de siempre de los conceptos. Una propia exige libro.asignar_cuentas (403)',
         }),
         gravable: vine.boolean().optional().meta({ description: 'Lleva IVA (por defecto sí)' }),
         facturable: vine.boolean().optional().meta({
@@ -1068,7 +1083,10 @@ export const editarConceptoCargoValidator = vine.compile(
         version: versionEsperada(),
         nombre: vine.string().trim().minLength(2).maxLength(100).optional(),
         tipo: vine.enum(['producto', 'otro'] as const).optional(),
-        cuenta_codigo: vine.string().trim().maxLength(20).optional(),
+        cuenta_codigo: vine.string().trim().maxLength(20).nullable().optional().meta({
+            description:
+                'null = la de siempre de los conceptos; ausente = sin cambio. Cambiarla exige libro.asignar_cuentas (403)',
+        }),
         gravable: vine.boolean().optional(),
         facturable: vine.boolean().optional(),
         activo: vine.boolean().optional().meta({

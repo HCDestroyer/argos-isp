@@ -6,7 +6,7 @@
         "node": ">=22"
     },
     "scripts": {
-        "lint": "pnpm -r --parallel --if-present lint",
+        "lint": "node scripts/verificar-errores-seguros.mjs && pnpm -r --parallel --if-present lint",
         "typecheck": "pnpm -r --if-present typecheck",
         "test": "pnpm -r --if-present test",
         "build": "pnpm -r --if-present build",

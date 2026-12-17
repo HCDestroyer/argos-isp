@@ -1,4 +1,5 @@
 import pg from 'pg'
+import { limpiarErroresEnValor } from './error_seguro.ts'
 import type { EstadoServicio, ServicioActual } from './decision.ts'
 import type { TipoPaquete } from './nas.ts'
 import type { FuenteRateLimits } from './registro.ts'
@@ -229,12 +230,20 @@ export class AlmacenPg implements Almacen {
             await cliente.query(
                 `INSERT INTO audit.red (tipo, router_id, servicio_id, comando, respuesta, ok)
                  VALUES ($1, $2, $3, $4, $5, $6)`,
-                [fila.tipo, fila.router_id, fila.servicio_id, fila.comando, fila.respuesta, fila.ok],
+                [
+                    fila.tipo,
+                    fila.router_id,
+                    fila.servicio_id,
+                    fila.comando,
+                    // nunca SQL ni secretos en audit.red ni en coa.fallido (copia de #shared/error_seguro)
+                    limpiarErroresEnValor(fila.respuesta),
+                    fila.ok,
+                ],
             )
             if (fallido) {
                 await cliente.query(
                     `INSERT INTO audit.outbox (evento, payload, request_id) VALUES ('coa.fallido', $1, $2)`,
-                    [fallido.payload, fallido.requestId],
+                    [limpiarErroresEnValor(fallido.payload), fallido.requestId],
                 )
             }
             await cliente.query('COMMIT')

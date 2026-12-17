@@ -147,13 +147,18 @@ export async function cargosPromocion(
  * ingresos por internet: es servicio de internet, pero no es «la línea del plan» (descuentos de
  * lealtad y ajustes de monto buscan la primera línea `servicio`).
  */
-export function lineaPromocion(cargo: CargoPromocion, periodoFactura: string): LineaCalculada {
+export function lineaPromocion(
+    cargo: CargoPromocion,
+    periodoFactura: string,
+    /** la cuenta de la mensualidad del plan (cuentas de ingreso, decisión 8); por defecto 4.1.01 */
+    cuenta: string = CUENTAS.INGRESOS_INTERNET,
+): LineaCalculada {
     const dias = cargo.dias === 1 ? '1 día' : `${cargo.dias} días`
     const otroPeriodo = cargo.periodo === periodoFactura ? '' : ` (periodo del ${cargo.periodo})`
     return lineaConIva({
         concepto: `Promoción de velocidad ${cargo.nombre}, ${dias}${otroPeriodo}`,
         tipo: 'otro',
-        cuenta_codigo: CUENTAS.INGRESOS_INTERNET,
+        cuenta_codigo: cuenta,
         cantidad: '1',
         gravable: true,
         total: cargo.monto,

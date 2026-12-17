@@ -259,6 +259,13 @@ test.group('billing · pendientes de A4', () => {
         const caja = cajas.body().find((c: { id: number }) => c.id === cajaId)
         assert.equal(caja.turno_abierto_por, usuario.id)
         assert.equal(caja.turno_abierto_por_nombre, usuario.nombre)
+        // pedido de A4: «abierta 08:02» sale de turno_abierto_en (UTC, el del turno)
+        const turno = await db
+            .from('ledger.cajas_turnos')
+            .where('id', caja.turno_abierto_id)
+            .select('abierto_en')
+            .firstOrFail()
+        assert.equal(new Date(caja.turno_abierto_en).getTime(), new Date(turno.abierto_en).getTime())
         const cerrado = await estado(
             client.post(`/api/v1/cajas/${cajaId}/cerrar`).bearerToken(token).json({ contado: '100.00' }),
             200,
