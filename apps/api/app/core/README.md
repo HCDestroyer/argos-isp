@@ -23,7 +23,7 @@ Contrato: `.claude/integration/contratos/multiempresa.md`. Varios NIT en una ins
 
 - `core.empresas` reemplaza a `core.empresa` (una fila, de A5). La fila existente es la **empresa 1** (principal): `nombre` → `nombre_comercial` y `razon_social`, `direccion` → `direccion_fiscal`. Si nunca se guardó, la 1 existe con `version = 0` y las lecturas de `#portal/empresa` (`verEmpresa`, `leerEmpresa`) devuelven los valores por defecto del entorno, igual que antes. `PUT /empresa` (A5, `empresa.editar`) sigue editando la 1 con los nombres de siempre.
 - `nit` normalizado (sin guion, mayúsculas, módulo 11) y único entre las empresas activas (409 `nit_duplicado`). Una empresa nunca se borra; la principal no se desactiva.
-- Logo: `POST /empresas/:id/logo` (multipart `logo`, con `version`): PNG por firma o SVG saneado con lista blanca (`svg.ts`: fuera scripts, `on*`, `style`, `foreignObject`, `<image>`, `<a>` y toda referencia externa; DOCTYPE, entidades o CDATA → 422), hasta 512 KB. Archivo en el almacenamiento de comprobantes (`COMPROBANTES_DIR/logos/empresas/<id>/<uuid>`, `logos.ts`); la fila guarda ruta, tipo y ETag (sha256). `GET /empresas/:id/logo` es público, con `ETag`, `Cache-Control` y 304; el SVG sale con CSP `default-src 'none'; sandbox`.
+- Logo: `POST /empresas/:id/logo` (multipart `logo`, con `version`): PNG por firma o SVG saneado con lista blanca (`svg.ts`: fuera scripts, `on*`, `style`, `foreignObject`, `<image>`, `<a>` y toda referencia externa; DOCTYPE, entidades o CDATA → 422), hasta 512 KB. Archivo en el almacenamiento compartido (`#shared/almacenamiento`, clave `logos/empresas/<id>/<uuid>`, `logos.ts`); la fila guarda ruta, tipo y ETag (sha256). `GET /empresas/:id/logo` es público, con `ETag`, `Cache-Control` y 304; el SVG sale con CSP `default-src 'none'; sandbox`.
 
 - Empresa del servicio (`core.servicios.empresa_id NOT NULL`, los existentes en la 1). Al crear (`resolverEmpresaServicio` de `empresas.ts`): `empresa_id` explícito > `empresa_sugerida_id` de la zona del cliente > la del router > la empresa activa del contexto (o la única activa) > 422 `empresa_requerida`; el actor necesita acceso (403 `empresa_no_permitida`). Un INSERT directo sin `empresa_id` toma la única empresa activa (trigger `servicios_empresa_por_defecto`); con varias, falla. `PUT /servicios/:id` no la cambia: solo `servicios.cambiar_empresa` (sin saldo pendiente: `saldoPendienteServicio` de `#billing/facturas`).
 - Los eventos de servicio y `asignacion.cambiada` llevan `empresa_id` (`contratos/eventos.md`).
@@ -46,7 +46,7 @@ Contrato: `.claude/integration/contratos/multiempresa.md`. Varios NIT en una ins
 
 - `core.apariencia`: una sola fila global (id 1, la crea la migración `1795239029936`): `tema` (presets `TEMAS` con color de Nuxt UI y hex claro/oscuro con contraste AA verificado en `tests/core/apariencia.spec.ts`), `modo_predeterminado`, `nombre_marca`, `eslogan`, logo y fondo del inicio de sesión (ruta, tipo, tamaño y ETag sha256) y `version`. El logo de cada empresa sigue en `core.empresas`.
 - `GET /apariencia/publica` y `GET /apariencia/archivos/:nombre` son públicos (ETag y 304; los archivos con nombre por huella e `immutable`; solo se sirven los vigentes). `GET /apariencia` (`apariencia.ver`) suma el catálogo `temas`.
-- Archivos en `COMPROBANTES_DIR/logos/apariencia/` con las funciones de `logos.ts`: logo PNG o SVG saneado (512 KB); fondo PNG, JPEG, WebP o SVG saneado (1.5 MB); tipo por firma. El anterior se borra después del COMMIT.
+- Archivos en el almacenamiento compartido (`logos/apariencia/`) con las funciones de `logos.ts`: logo PNG o SVG saneado (512 KB); fondo PNG, JPEG, WebP o SVG saneado (1.5 MB); tipo por firma. El anterior se borra después del COMMIT.
 - Sin evento (no hay caché que invalidar). Propuesto: `apariencia.cambiada`.
 
 | Acción                                  | Permiso                                                                                                                        | Eventos |
@@ -260,6 +260,16 @@ Streaming, IPTV y similares asignados a un servicio: `incluido` (en el plan), `c
 - `GET /bitacora/cambios` trae `actor_nombre` (como `/bitacora/acciones`).
 
 - `auth.login` (`IniciarSesion`): llega anónima y se audita con el usuario que entró (`t.identificarActor`); un login fallido queda como error con actor `sistema`.
+
+## Errores seguros: nunca SQL fuera del log (`app/shared/error_seguro.ts`, PM 16 dic 2026)
+
+Un solo punto convierte un error en texto para todo lo que sale del log interno. Los errores de Postgres de knex/Lucid traen la consulta y sus valores en `message` y el `detail` (`Key (nit)=(…)`); salen como `23505: Registro duplicado (SQLSTATE 23505, restricción x)`. Los mensajes de negocio (`Problema`, `RAISE EXCEPTION` propios, errores de red) se conservan sin stack, recortados y con `clave=valor` sensibles, tokens y credenciales en URLs como `***`.
+
+- `textoErrorSeguro(e)` (con `CODIGO: `) en `audit.acciones.error`; `mensajeErrorSeguro(e)` para armar textos (`Iris no respondió: …`) y columnas de error; `limpiarTextoError(t)` para textos ya guardados; `limpiarErroresEnValor(obj)` en `audit.cambios`, `audit.red`, `insertarEvento`, webhooks salientes, alertas y **toda respuesta JSON de `despachar`** (enmascara al leer las filas viejas de `audit.*`, que no se reescriben).
+- El exception handler nunca muestra el mensaje de un 500 (tampoco en desarrollo) ni el de un `23514`.
+- El log interno conserva el error completo; `config/logger.ts` redacta contraseñas, secretos, tokens y `Authorization`.
+- `pnpm lint` corre `scripts/verificar-errores-seguros.mjs`: prohíbe `(e as Error).message` y `e instanceof Error ? e.message : String(e)`, `.message` en payloads de `t.emit`/`insertarEvento`, escribir en `audit.acciones` fuera de `DomainAction` o en `audit.red` sin limpiar, y exige que `services/coa/src/error_seguro.ts` sea copia idéntica. Exención por línea: `// error-seguro: ok (<motivo>)`.
+- Pruebas: `tests/shared/error_seguro.spec.ts` (duplicado, FK, check y sintaxis reales a través de una acción; outbox; handler; bitácora con filas viejas).
 
 ## Ids externos (`ids_externos.ts`, semana 2)
 

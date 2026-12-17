@@ -1,4 +1,3 @@
-import { rm } from 'node:fs/promises'
 import logger from '@adonisjs/core/services/logger'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { NoEncontrado } from '#shared/errores'
@@ -6,7 +5,7 @@ import { ENTIDADES, type Entidad } from '#importacion/canonico'
 import type { TotalesExportacion } from '#importacion/exportacion/generador'
 import {
     EXPORTACIONES_CONSERVADAS,
-    rutaAbsolutaExportacion,
+    archivosExportacion,
     TABLA_EXPORTACIONES,
     type FilaExportacion,
 } from '#importacion/exportacion/registro'
@@ -112,7 +111,7 @@ export default class TerminarExportacion extends DomainAction<
             t.alConfirmar(async () => {
                 for (const ruta of rutas) {
                     try {
-                        await rm(rutaAbsolutaExportacion(ruta), { force: true })
+                        await archivosExportacion.borrar(ruta)
                     } catch (error) {
                         logger.warn(
                             { err: error, ruta },

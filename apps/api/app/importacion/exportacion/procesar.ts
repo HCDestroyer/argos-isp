@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { mkdir, rename, rm } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
+import { PassThrough, Transform } from 'node:stream'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import type { ContextoAccion } from '#shared/contexto'
@@ -9,7 +8,7 @@ import { escribirExportacion } from '#importacion/exportacion/generador'
 import { ZipMuyGrande } from '#importacion/exportacion/zip'
 import {
     leerExportacion,
-    rutaAbsolutaExportacion,
+    archivosExportacion,
     rutaNueva,
     TABLA_EXPORTACIONES,
     type FilaExportacion,
@@ -23,8 +22,8 @@ import TerminarExportacion from '#importacion/actions/terminar_exportacion'
  *
  * - Lock: advisory lock de Postgres por exportación mientras se genera; otra instancia la omite. Una
  *   `generando` sin dueño del lock es de un worker que murió: se cierra `fallida` (`interrumpida`).
- * - El archivo se escribe como `<archivo>.parcial` y solo al terminar bien se renombra (§9 del contrato:
- *   un archivo incompleto nunca se entrega); si falla, se borra.
+ * - El archivo va en flujo al almacenamiento compartido y solo aparece al terminar bien (§9 del
+ *   contrato: un archivo incompleto nunca se entrega); si falla, se borra.
  * - Toda la lectura en una transacción `REPEATABLE READ READ ONLY`: una sola foto de la empresa.
  */
 
@@ -50,7 +49,7 @@ function errorDe(error: unknown): { codigo: string; mensaje: string } {
     if (e?.code === 'ENOSPC') {
         return { codigo: 'sin_espacio', mensaje: 'No hay espacio en el almacenamiento para la exportación' }
     }
-    return { codigo: 'error', mensaje: e?.message ?? String(error) }
+    return { codigo: 'error', mensaje: mensajeErrorSeguro(error) }
 }
 
 /** Corre una exportación hasta el final. Devuelve su estado final, o null si otra instancia la tiene. */
@@ -83,23 +82,38 @@ export async function procesarExportacion(id: number, ahora = new Date()): Promi
         }
 
         const { ruta, archivo } = rutaNueva(Number(f.empresa_id), id, ahora)
-        const destino = rutaAbsolutaExportacion(ruta)
-        const parcial = `${destino}.parcial`
+        let subida: Promise<number> | null = null
         try {
-            await mkdir(dirname(destino), { recursive: true, mode: 0o750 })
-            await rm(parcial, { force: true })
+            // El .zip va en flujo al almacenamiento compartido mientras se escribe, con su sha256
+            // (el del manifiesto es por archivo de dentro). El controlador solo publica el archivo
+            // cuando el flujo termina bien (local: `.parcial` + enlace; S3: al completar la subida).
+            const hash = createHash('sha256')
+            const salida = new PassThrough()
+            const conHash = new Transform({
+                transform(trozo: Buffer, _c, listo) {
+                    hash.update(trozo)
+                    listo(null, trozo)
+                },
+            })
+            // el generador destruye `salida` sin error si algo falla: la subida tiene que enterarse
+            salida.once('error', (e) => conHash.destroy(e))
+            salida.once('close', () => {
+                if (!salida.writableFinished) conHash.destroy(new Error('La exportación se interrumpió'))
+            })
+            subida = archivosExportacion.guardar(ruta, salida.pipe(conHash), { tipo: 'application/zip' })
+            subida.catch(() => undefined)
             const lectura = await db.transaction({ isolationLevel: 'repeatable read' })
             let resultado
             try {
                 await lectura.rawQuery('SET TRANSACTION READ ONLY')
-                resultado = await escribirExportacion(lectura, Number(f.empresa_id), parcial, ahora)
+                resultado = await escribirExportacion(lectura, Number(f.empresa_id), salida, ahora)
+            } catch (error) {
+                salida.destroy(error as Error)
+                throw error
             } finally {
                 await lectura.rollback()
             }
-            await rename(parcial, destino)
-            // sha256 del .zip completo (el del manifiesto es por archivo de dentro)
-            const hash = createHash('sha256')
-            for await (const trozo of createReadStream(destino)) hash.update(trozo as Buffer)
+            await subida
             await new TerminarExportacion().execute(
                 {
                     id,
@@ -115,8 +129,8 @@ export async function procesarExportacion(id: number, ahora = new Date()): Promi
             )
             return 'lista'
         } catch (error) {
-            await rm(parcial, { force: true }).catch(() => undefined)
-            await rm(destino, { force: true }).catch(() => undefined)
+            if (subida) await subida.catch(() => undefined)
+            await archivosExportacion.borrar(ruta).catch(() => undefined)
             const e = errorDe(error)
             logger.warn({ exportacion: id, codigo: e.codigo, err: error }, 'exportaciones: fallida')
             await new TerminarExportacion().execute(

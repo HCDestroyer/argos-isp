@@ -1,3 +1,4 @@
+import { limpiarErroresEnValor, mensajeErrorSeguro } from '#shared/error_seguro'
 import { isIPv4 } from 'node:net'
 import db from '@adonisjs/lucid/services/db'
 import type { Transaccion } from '#shared/domain_action'
@@ -69,7 +70,7 @@ export const bitacoraRed: Bitacora = {
             router_id: fila.router_id,
             servicio_id: fila.servicio_id,
             comando: JSON.stringify(limpiarCredenciales(fila.comando)),
-            respuesta: JSON.stringify(limpiarCredenciales(fila.respuesta)),
+            respuesta: JSON.stringify(limpiarErroresEnValor(limpiarCredenciales(fila.respuesta))),
             ok: fila.ok,
         })
     },
@@ -550,7 +551,7 @@ export async function intentarPaso(
         return true
     } catch (error) {
         if (!esErrorParcial(error)) throw error
-        errores.push({ operacion, mensaje: error.message })
+        errores.push({ operacion, mensaje: mensajeErrorSeguro(error) })
         return false
     }
 }

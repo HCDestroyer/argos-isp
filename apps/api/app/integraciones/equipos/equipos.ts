@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { NoEncontrado, Problema, ReglaNegocio, type ErrorCampo, type ProblemaJson } from '#shared/errores'
 import type { TipoEquipoCliente } from '#shared/eventos'
@@ -493,7 +494,7 @@ export async function estadoEquipo(
                 ? await smartolt.senal(olt, equipo.smartolt_external_id!, servicioId).catch(() => null)
                 : null
         } catch (error) {
-            errores.push((error as Error).message)
+            errores.push(mensajeErrorSeguro(error))
         }
     }
     let dispositivo: genieacs.DispositivoAcs | null = null
@@ -502,7 +503,7 @@ export async function estadoEquipo(
             dispositivo = await genieacs.porId(acs, equipo.acs_device_id!, servicioId)
             if (!dispositivo) errores.push('El equipo ya no está registrado en el ACS')
         } catch (error) {
-            errores.push((error as Error).message)
+            errores.push(mensajeErrorSeguro(error))
         }
     }
     if (enLineaOlt === null && !dispositivo) {

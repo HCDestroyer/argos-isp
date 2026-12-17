@@ -1,4 +1,5 @@
 import { Queue, Worker, type Job, type RedisOptions } from 'bullmq'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
@@ -163,7 +164,7 @@ export async function ejecutarCron(nombre: string, ahora: Date = new Date()) {
                     try {
                         corridas.push(await new ConciliarPasarela().execute({ cuenta_id: id }, ctx))
                     } catch (error) {
-                        errores.push({ cuenta_id: id, error: (error as Error).message })
+                        errores.push({ cuenta_id: id, error: mensajeErrorSeguro(error) })
                     }
                 }
                 return { corridas, errores }

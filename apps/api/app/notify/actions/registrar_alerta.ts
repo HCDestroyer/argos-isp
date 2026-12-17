@@ -1,4 +1,5 @@
 import { Decimal } from 'decimal.js'
+import { limpiarErroresEnValor } from '#shared/error_seguro'
 import { DateTime } from 'luxon'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { bloquearOrigen } from '#notify/envios'
@@ -210,7 +211,8 @@ export default class RegistrarAlerta extends DomainAction<EntradaAlerta, Resulta
     }
 
     private async procesar(input: EntradaAlerta, t: Transaccion, ahora: DateTime): Promise<ResultadoAlerta> {
-        const p = input.payload
+        // un texto de error con SQL nunca llega a Telegram ni al correo (`#shared/error_seguro`)
+        const p = limpiarErroresEnValor(input.payload)
         const sinAlerta = (incidente: Incidente | null): ResultadoAlerta => ({
             duplicado: false,
             incidenteId: incidente?.id ?? null,
