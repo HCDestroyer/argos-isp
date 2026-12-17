@@ -124,6 +124,6 @@ describe('cobro repartido por empresa', () => {
         expect(abrir).toBeDefined()
         await abrir!.trigger('click')
         await esperar(() => expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Abrir caja'))
-        expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Fondo inicial')
+        expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Cuenta el efectivo')
     })
 })
