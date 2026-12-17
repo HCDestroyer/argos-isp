@@ -1,4 +1,5 @@
 import { configIris } from '#integraciones/iris/configuracion'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import {
     ErrorCanal,
     type Canal,
@@ -138,7 +139,7 @@ export class CanalWhatsappIris implements Canal {
             })
             crudo = await respuesta.text()
         } catch (error) {
-            const mensaje = error instanceof Error ? error.message : String(error)
+            const mensaje = mensajeErrorSeguro(error)
             throw new ErrorCanal('whatsapp', `Iris no respondió: ${mensaje}`, false, { cause: error })
         }
         if (!respuesta.ok) {
@@ -183,7 +184,7 @@ export class CanalWhatsappIris implements Canal {
             })
             crudo = await respuesta.text()
         } catch (error) {
-            const mensaje = error instanceof Error ? error.message : String(error)
+            const mensaje = mensajeErrorSeguro(error)
             throw new ErrorCanal('whatsapp', `Iris no respondió: ${mensaje}`, false, { cause: error })
         }
         if (!respuesta.ok) {

@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { descifrarCampo, type ConfigSmartOlt } from '#integraciones/equipos/configuracion'
 import { nombreUsuario } from '#integraciones/equipos/acs'
@@ -459,7 +460,7 @@ export async function instanciaParaServicio(
         try {
             if (await opciones.buscar(c)) encontradas.push(c)
         } catch (error) {
-            errores.push(`${c.nombre}: ${(error as Error).message}`)
+            errores.push(`${c.nombre}: ${mensajeErrorSeguro(error)}`)
         }
     }
     if (encontradas.length > 1) {

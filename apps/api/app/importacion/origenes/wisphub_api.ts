@@ -1,3 +1,4 @@
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import {
     primeraInstalacion,
     tipoPlan,
@@ -235,7 +236,7 @@ export async function descargarWisphub(
             )
         } catch (error) {
             if (!(error instanceof ErrorWisphub) || error.codigo !== 'wisphub_permiso') throw error
-            planesDetalle.push({ id: p.id, tipo: p.tipo, error: error.message })
+            planesDetalle.push({ id: p.id, tipo: p.tipo, error: mensajeErrorSeguro(error) })
         }
     }
     avisar(`WispHub: ${planes.length} planes`)

@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { Problema } from '#shared/errores'
 import { sqlHostGatewayEfectivo } from '#network/red_acceso/local_address'
 
@@ -170,7 +171,7 @@ async function moduloA2(): Promise<ModuloA2> {
         // Solo si falta el módulo de A2 en sí: «Cannot find module '…/inventario_acceso…' imported
         // from …». Si falta algo que él importa, el mensaje termina en «imported from
         // …/inventario_acceso.js» y no es un 501: es un error del despliegue y se propaga (500).
-        const mensaje = String((error as Error).message ?? error)
+        const mensaje = mensajeErrorSeguro(error)
         const falta = /Cannot find (module|package) '[^']*inventario_acceso[^']*'/.test(mensaje)
         if (!falta) throw error
         return {}
