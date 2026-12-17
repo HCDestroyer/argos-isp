@@ -298,7 +298,8 @@ async function sugerida(
 export async function resolverEmpresaServicio(
     cliente: QueryClientContract,
     ctx: ContextoAccion,
-    datos: { empresa_id?: number | null; zona_id: number | null; router_id: number },
+    /** `router_id` null en un servicio de cable (sin router) */
+    datos: { empresa_id?: number | null; zona_id: number | null; router_id: number | null },
 ): Promise<number> {
     let id: number | null = null
     if (datos.empresa_id) {

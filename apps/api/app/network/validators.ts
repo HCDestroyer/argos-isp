@@ -609,6 +609,23 @@ const camposTipoServicioPlan = () => ({
     precio_iptv: dinero().nullable().optional().meta({
         description: 'Solo mixto: línea de IPTV de la factura (sin internet, es el resto del precio)',
     }),
+    // IPTV con Nodo (`contratos/nodo-iptv.md` §5); se ignoran en un plan sin IPTV
+    pantallas: vine.number().withoutDecimals().min(1).max(100).nullable().optional().meta({
+        description: 'Plan con IPTV: reproducciones a la vez (1 por defecto). Se ignora sin IPTV',
+    }),
+    equipos_max: vine.number().withoutDecimals().min(1).max(200).nullable().optional().meta({
+        description:
+            'Plan con IPTV: decodificadores y apps habilitados a la vez (no menos que pantallas); null = Nodo usa pantallas + 2',
+    }),
+    grupos: vine
+        .array(vine.any().meta({ type: ['string', 'integer'] }))
+        .maxLength(200)
+        .nullable()
+        .optional()
+        .meta({
+            description:
+                'Plan con IPTV: ids de grupos de canales de Nodo (GET /integraciones/nodo/grupos-canales), texto o entero, sin repetir',
+        }),
 })
 
 const camposPlan = {

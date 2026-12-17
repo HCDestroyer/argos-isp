@@ -112,6 +112,12 @@ export const Problem = definirEsquema('Problem', {
                 'Extensión: cuándo se reintenta (UTC) si el servicio externo está en pausa por la ' +
                 'espera exponencial (p. ej. `horus_error`). `detail` lo dice en hora de Guatemala',
         },
+        code: {
+            type: 'string',
+            description:
+                'Extensión: el código del problema (el final de `type`). Solo en las rutas `/iptv/*` que llama Nodo ' +
+                '(`contratos/nodo-iptv.md` §3: Nodo muestra `code` y `detail`)',
+        },
         traslape: {
             type: 'object',
             required: ['red_id', 'cidr', 'router_id', 'router_nombre', 'relacion', 'fuera_de_alcance'],
