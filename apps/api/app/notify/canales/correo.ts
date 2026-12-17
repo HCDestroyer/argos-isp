@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from 'nodemailer'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import {
     ErrorCanal,
     type Canal,
@@ -73,7 +74,7 @@ export class CanalCorreo implements Canal {
             const codigo = (error as { responseCode?: unknown }).responseCode
             // 5xx SMTP: rechazo definitivo (buzón inexistente, dominio inválido). 4xx y red: reintentar.
             const permanente = typeof codigo === 'number' && codigo >= 500
-            const mensaje = error instanceof Error ? error.message : String(error)
+            const mensaje = mensajeErrorSeguro(error)
             throw new ErrorCanal('correo', mensaje, permanente, { cause: error })
         }
     }

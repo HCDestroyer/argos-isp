@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { ControladorAlmacenamiento } from '#shared/almacenamiento/tipos'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 
 /**
  * Copia de archivos entre dos controladores (`node ace almacenamiento:migrar`,
@@ -80,7 +81,7 @@ export async function migrarArchivos(
                 r.bytes_copiados += bytes
             }
         } catch (error) {
-            r.fallidos.push({ clave: archivo.clave, error: (error as Error).message })
+            r.fallidos.push({ clave: archivo.clave, error: mensajeErrorSeguro(error) })
         }
         if (opciones.alAvanzar && r.revisados % cada === 0) opciones.alAvanzar(r)
     }

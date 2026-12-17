@@ -1,4 +1,5 @@
 import { hostname } from 'node:os'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import logger from '@adonisjs/core/services/logger'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
@@ -109,7 +110,7 @@ async function abrir(cron: CronCatalogo, datos: DatosCorrida, jobId: string | nu
 }
 
 function textoError(error: unknown): string {
-    const mensaje = error instanceof Error ? error.message : String(error)
+    const mensaje = mensajeErrorSeguro(error)
     return (enmascararTexto(mensaje) ?? 'Error desconocido').slice(0, 1000)
 }
 

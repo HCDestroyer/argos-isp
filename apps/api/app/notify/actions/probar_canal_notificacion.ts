@@ -1,4 +1,5 @@
 import { nombreRemitente } from '#notify/marca'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { randomUUID } from 'node:crypto'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { ValidacionFallida } from '#shared/errores'
@@ -82,7 +83,7 @@ export default class ProbarCanalNotificacion extends DomainAction<EntradaProbar,
                 const resultado = await canal.enviar(destino, asunto, cuerpo, { remitenteNombre })
                 proveedorId = resultado.id || null
             } catch (falla) {
-                error = (falla instanceof Error ? falla.message : String(falla)).slice(0, 2000)
+                error = mensajeErrorSeguro(falla).slice(0, 2000)
             } finally {
                 const cerrable = canal as { cerrar?: () => Promise<void> }
                 await cerrable.cerrar?.()

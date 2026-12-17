@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import * as XLSX from 'xlsx'
 import { Problema } from '#shared/errores'
 
@@ -101,7 +102,7 @@ export function leerHoja(
         libro = XLSX.read(contenido, { type: 'buffer', cellDates: false, cellNF: true, cellText: false })
     } catch (e) {
         throw problemaArchivo(
-            `No se pudo leer el archivo de Excel: ${e instanceof Error ? e.message.slice(0, 200) : 'formato desconocido'}`,
+            `No se pudo leer el archivo de Excel: ${e instanceof Error ? mensajeErrorSeguro(e, 200) : 'formato desconocido'}`,
         )
     }
     if (libro.SheetNames.length === 0) throw problemaArchivo('El libro no tiene hojas')

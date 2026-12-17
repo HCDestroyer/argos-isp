@@ -1,3 +1,4 @@
+import { limpiarErroresEnValor, mensajeErrorSeguro } from '#shared/error_seguro'
 import { request as solicitudHttp } from 'node:http'
 import { request as solicitudHttps } from 'node:https'
 import db from '@adonisjs/lucid/services/db'
@@ -114,7 +115,7 @@ async function auditarRed(p: PeticionEquipos, respuesta: unknown, ok: boolean, i
                 cuerpo: p.cuerpoAuditado === undefined ? null : limpiarSecretos(p.cuerpoAuditado),
                 intento,
             }),
-            respuesta: JSON.stringify(recortar(limpiarSecretos(respuesta))),
+            respuesta: JSON.stringify(recortar(limpiarErroresEnValor(limpiarSecretos(respuesta)))),
             ok,
         })
     } catch (error) {
@@ -125,7 +126,7 @@ async function auditarRed(p: PeticionEquipos, respuesta: unknown, ok: boolean, i
 /** `ECONNREFUSED`, `ENOTFOUND`… o el mensaje del error. */
 function causa(error: unknown): string {
     const e = error as { code?: string; cause?: { code?: string; message?: string }; message?: string }
-    return e.code ?? e.cause?.code ?? e.cause?.message ?? e.message ?? String(error)
+    return e.code ?? e.cause?.code ?? mensajeErrorSeguro(e.cause?.message ? e.cause : error)
 }
 
 function nombre(sistema: SistemaEquipos) {
@@ -213,7 +214,7 @@ export async function llamar<T = unknown>(p: PeticionEquipos): Promise<Respuesta
             const codigo = causa(error)
             if (codigo in ERRORES_TLS) {
                 ultimo = new ErrorEquipos(mensajeTls(p.sistema, codigo), p.sistema, 'tls')
-                await auditarRed(p, { error: ultimo.message }, false, intento)
+                await auditarRed(p, { error: mensajeErrorSeguro(ultimo) }, false, intento)
                 throw ultimo
             }
             ultimo =
@@ -228,7 +229,7 @@ export async function llamar<T = unknown>(p: PeticionEquipos): Promise<Respuesta
                           p.sistema,
                           'red',
                       )
-            await auditarRed(p, { error: ultimo.message }, false, intento)
+            await auditarRed(p, { error: mensajeErrorSeguro(ultimo) }, false, intento)
             continue
         }
         let datos: unknown = respuesta.texto

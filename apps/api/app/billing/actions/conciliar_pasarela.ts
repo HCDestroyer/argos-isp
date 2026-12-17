@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { usuarioDelActor } from '#shared/contexto'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { aTexto, dec } from '#ledger/dinero'
@@ -151,7 +152,7 @@ export default class ConciliarPasarela extends DomainAction<EntradaConciliar, Re
                     tipo: 'error_consulta',
                     nuestro: null,
                     proveedor: null,
-                    detalle: (error as Error).message,
+                    detalle: mensajeErrorSeguro(error),
                 })
                 continue
             }
