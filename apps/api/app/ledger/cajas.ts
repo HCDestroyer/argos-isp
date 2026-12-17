@@ -26,6 +26,8 @@ export interface CajaVista {
     turno_abierto_id: number | null
     turno_abierto_por: number | null
     turno_abierto_por_nombre: string | null
+    /** cuándo se abrió el turno abierto (UTC); null sin turno abierto (para «abierta 08:02») */
+    turno_abierto_en: Date | null
     /** decisión del PM 20: formato del recibo (`pos_80` de fábrica) y de la factura (`carta`) */
     formato_recibo: FormatoImpresion
     formato_factura: FormatoImpresion
@@ -136,6 +138,7 @@ export async function listarCajas(
             db.raw(
                 '(select u.nombre from core.usuarios u where u.id = t.abierto_por) as turno_abierto_por_nombre',
             ),
+            't.abierto_en as turno_abierto_en',
             'c.formato_recibo',
             'c.formato_factura',
             'c.tipo',

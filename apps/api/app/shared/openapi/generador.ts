@@ -298,7 +298,9 @@ function operacion(ruta: Ruta): EsquemaJson {
     if (ruta.versionada || ruta.idempotente) {
         respuestas['409'] = problema(
             [
-                ruta.versionada ? 'Conflicto de versión' : 'Petición idempotente en curso',
+                ruta.versionada
+                    ? 'Conflicto de versión'
+                    : 'Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)',
                 ruta.actuarComoVinculado
                     ? 'Con el token de Iris: conector Iris apagado (`iris_apagado`)'
                     : null,

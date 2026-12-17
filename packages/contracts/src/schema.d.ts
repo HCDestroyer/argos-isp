@@ -10366,7 +10366,10 @@ export interface paths {
         /** Listar pagos */
         get: operations["pagosListar"];
         put?: never;
-        /** Registrar pago (aplica a la factura más antigua, reactiva si corresponde) */
+        /**
+         * Registrar pago (aplica a la factura más antigua, reactiva si corresponde)
+         * @description Con Idempotency-Key: el mismo cobro repetido devuelve la respuesta guardada; mientras sigue en curso, 409 idempotencia_en_curso con Retry-After; si se registró pero su respuesta se perdió, 409 idempotencia_sin_respuesta (revisar los pagos del cliente). Con recibido (solo efectivo), la respuesta trae recibido y vuelto. Types de los 409 y 422 en app/billing/README.md
+         */
         post: operations["pagosRegistrar"];
         delete?: never;
         options?: never;
@@ -18890,6 +18893,11 @@ export interface components {
             turno_abierto_por?: number | null;
             turno_abierto_por_nombre?: string | null;
             /**
+             * Format: date-time
+             * @description Cuándo se abrió el turno abierto (UTC; el panel lo muestra en Guatemala: «abierta 08:02»); null sin turno abierto
+             */
+            turno_abierto_en?: string | null;
+            /**
              * @description Decisión del PM 20: formato del comprobante de cobro o del recibo de pago de esta caja (pos_80 de fábrica)
              * @enum {string}
              */
@@ -19636,6 +19644,10 @@ export interface components {
             metodo: "caja" | "pasarela" | "deposito" | "transferencia" | "ach" | "remesa" | "agente" | "debito";
             /** @description Total cobrado (suma de los pagos de todas las empresas) */
             monto: components["schemas"]["Dinero"];
+            /** @description Efectivo que entregó el cliente (POST /pagos con recibido); null si no se indicó */
+            recibido?: components["schemas"]["Dinero"] | null;
+            /** @description recibido − efectivo; no es dinero de la caja (sin asiento). null sin recibido */
+            vuelto?: components["schemas"]["Dinero"] | null;
             registrado_por: number | null;
             /** Format: date-time */
             created_at: string;
@@ -26502,6 +26514,10 @@ export interface components {
             origen?: string | null;
             /** @description Id del pago en su sistema de origen */
             id_externo?: string | null;
+            /** @description Efectivo que entregó el cliente en el cobro (POST /pagos con recibido); null si no se indicó. Es del cobro: en un cobro repartido entre empresas, cada pago lo repite */
+            recibido?: components["schemas"]["Dinero"] | null;
+            /** @description recibido − efectivo del cobro, para el recibo y la auditoría. No es dinero de la caja (sin asiento); null sin recibido */
+            vuelto?: components["schemas"]["Dinero"] | null;
             /** @description Control optimista: envíala al editar */
             version: number;
             /** Format: date-time */
@@ -28942,6 +28958,10 @@ export interface components {
             /** @description Código del cliente (`C-000123`) */
             cliente_codigo: string | null;
             monto: components["schemas"]["Dinero"];
+            /** @description Efectivo que entregó el cliente en el cobro de este pago; null si no se indicó */
+            recibido?: components["schemas"]["Dinero"] | null;
+            /** @description recibido − efectivo del cobro (no es dinero de la caja); null sin recibido */
+            vuelto?: components["schemas"]["Dinero"] | null;
             /**
              * @description Cobro en una caja sin factura, o cobro de un cargo no facturable
              * @enum {string}
@@ -34172,7 +34192,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -34310,7 +34330,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -34507,7 +34527,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -34836,7 +34856,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -35767,7 +35787,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -35892,7 +35912,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -35979,7 +35999,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -36055,7 +36075,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -37636,7 +37656,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -37787,7 +37807,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -37857,7 +37877,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -38055,7 +38075,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -38131,7 +38151,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -38476,7 +38496,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -38653,7 +38673,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -38729,7 +38749,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -38893,7 +38913,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -39019,7 +39039,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -39089,7 +39109,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -39272,7 +39292,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -39349,7 +39369,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -39426,7 +39446,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -39504,7 +39524,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -39697,7 +39717,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -39827,7 +39847,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -40121,7 +40141,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -40220,7 +40240,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -40312,7 +40332,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -40634,7 +40654,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -41140,7 +41160,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -41223,7 +41243,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -41303,7 +41323,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -41447,7 +41467,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -41529,7 +41549,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -41690,7 +41710,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -41797,7 +41817,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -41980,7 +42000,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -42249,7 +42269,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -42435,7 +42455,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -42517,7 +42537,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -42685,7 +42705,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -43152,7 +43172,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -43223,7 +43243,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -43486,7 +43506,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -43877,7 +43897,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -44062,7 +44082,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -44156,7 +44176,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -44384,7 +44404,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -44541,7 +44561,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -44983,7 +45003,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -45061,7 +45081,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -45257,7 +45277,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -45465,7 +45485,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -45696,7 +45716,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -45786,7 +45806,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46012,7 +46032,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46137,7 +46157,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46220,7 +46240,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46349,7 +46369,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -46942,7 +46962,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -47123,7 +47143,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -47277,7 +47297,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso; o Con el token de Iris: conector Iris apagado (`iris_apagado`) */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir); o Con el token de Iris: conector Iris apagado (`iris_apagado`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -47420,7 +47440,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso; o Con el token de Iris: conector Iris apagado (`iris_apagado`) */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir); o Con el token de Iris: conector Iris apagado (`iris_apagado`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -47502,7 +47522,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -47597,7 +47617,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -48056,7 +48076,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -48830,7 +48850,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -49071,7 +49091,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -49150,7 +49170,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -49236,7 +49256,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -49306,7 +49326,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -49435,7 +49455,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -49510,7 +49530,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -49636,7 +49656,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -49860,7 +49880,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -49995,7 +50015,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -50820,7 +50840,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -51023,7 +51043,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -51148,7 +51168,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -51277,7 +51297,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -51662,7 +51682,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -52298,7 +52318,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -52597,7 +52617,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -52743,7 +52763,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -52825,7 +52845,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -52915,7 +52935,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -53048,7 +53068,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -53163,7 +53183,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -53281,7 +53301,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -53352,7 +53372,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -53485,7 +53505,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -53552,7 +53572,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -53759,7 +53779,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -53889,7 +53909,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -53961,7 +53981,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -54128,7 +54148,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -54313,7 +54333,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -54396,7 +54416,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -54473,7 +54493,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -54650,7 +54670,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -54905,7 +54925,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -55039,7 +55059,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -55243,7 +55263,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -55601,7 +55621,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -55678,7 +55698,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -55906,7 +55926,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -56362,7 +56382,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -56613,7 +56633,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -56803,7 +56823,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -56964,7 +56984,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -57081,7 +57101,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -57160,7 +57180,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -59197,7 +59217,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -60860,7 +60880,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -61214,7 +61234,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -61349,7 +61369,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -61782,7 +61802,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -61858,7 +61878,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -62385,7 +62405,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -62510,7 +62530,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -62635,7 +62655,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -62712,7 +62732,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -62797,7 +62817,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -63069,7 +63089,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -63284,7 +63304,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -63477,7 +63497,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -63771,7 +63791,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -63897,7 +63917,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -64035,7 +64055,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -64244,7 +64264,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -64321,7 +64341,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -64523,7 +64543,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -64608,7 +64628,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -64689,7 +64709,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -64924,7 +64944,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -65006,7 +65026,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -65944,7 +65964,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -66070,7 +66090,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -66195,7 +66215,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -66350,7 +66370,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -66678,7 +66698,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -66850,7 +66870,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -66926,7 +66946,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -67059,7 +67079,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -67281,7 +67301,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -67593,7 +67613,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -67837,7 +67857,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -68205,7 +68225,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -68282,7 +68302,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -68352,7 +68372,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -68435,7 +68455,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -68512,7 +68532,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -68611,7 +68631,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -68688,7 +68708,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -68758,7 +68778,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -69015,7 +69035,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -69100,7 +69120,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -69258,7 +69278,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -69346,7 +69366,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -69476,7 +69496,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -69702,7 +69722,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -69779,7 +69799,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -69850,7 +69870,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -69988,7 +70008,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -70064,7 +70084,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -70299,7 +70319,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -70375,7 +70395,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -70517,7 +70537,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -70598,7 +70618,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -70775,7 +70795,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -71297,7 +71317,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -71375,7 +71395,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -71780,7 +71800,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -71848,7 +71868,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -72149,7 +72169,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -72218,7 +72238,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -72307,7 +72327,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -72807,7 +72827,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -73043,7 +73063,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -73699,7 +73719,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -74264,7 +74284,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -75221,6 +75241,11 @@ export interface operations {
                      * @example 150.00
                      */
                     monto: string;
+                    /**
+                     * @description Solo efectivo (metodo caja): lo que entregó el cliente, ≥ monto (422 recibido_insuficiente). El vuelto = recibido − monto se guarda para el recibo y la auditoría; no es dinero de la caja (no tiene asiento)
+                     * @example 150.00
+                     */
+                    recibido?: string | null;
                     /** @description Boleta, número de transferencia/ACH o código de remesa (obligatoria con deposito, transferencia, ach y remesa). Única por método y cuenta bancaria */
                     referencia?: string | null;
                     /** @description Caja del efectivo; sin ella, la del turno abierto del cajero o la principal */
@@ -75288,7 +75313,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -75437,7 +75462,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -75562,7 +75587,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -75687,7 +75712,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -75763,7 +75788,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -75846,7 +75871,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -75931,7 +75956,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -76328,7 +76353,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -76504,7 +76529,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -76840,7 +76865,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -76982,7 +77007,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -77052,7 +77077,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -77122,7 +77147,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -77192,7 +77217,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -78076,7 +78101,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -79110,7 +79135,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -79187,7 +79212,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -79381,7 +79406,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -79608,7 +79633,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -80188,7 +80213,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -80367,7 +80392,7 @@ export interface operations {
                     "application/json": components["schemas"]["PortalComprobante"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -80559,7 +80584,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -81579,7 +81604,7 @@ export interface operations {
                     "application/json": components["schemas"]["PortalPagoEnLinea"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -81739,7 +81764,7 @@ export interface operations {
                     "application/json": components["schemas"]["PortalPromesaSolicitada"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -82195,7 +82220,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -82398,7 +82423,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -82761,7 +82786,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -83211,7 +83236,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -83378,7 +83403,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -83748,7 +83773,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -83905,7 +83930,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -83981,7 +84006,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -84057,7 +84082,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -84133,7 +84158,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -84452,7 +84477,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -84723,7 +84748,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -84800,7 +84825,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -84945,7 +84970,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -85088,7 +85113,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -86250,7 +86275,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -86391,7 +86416,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -87529,7 +87554,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -87599,7 +87624,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -87848,7 +87873,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -88249,7 +88274,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -88321,7 +88346,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -88831,7 +88856,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -89076,7 +89101,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -89204,7 +89229,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -90797,7 +90822,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -91263,7 +91288,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -91792,7 +91817,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -92722,7 +92747,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -93258,7 +93283,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -93663,7 +93688,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -93817,7 +93842,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -94051,7 +94076,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -94138,7 +94163,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -94338,7 +94363,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -94563,7 +94588,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -94742,7 +94767,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -94821,7 +94846,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -95040,7 +95065,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -95119,7 +95144,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -95189,7 +95214,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -95268,7 +95293,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -95413,7 +95438,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -95564,7 +95589,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -95708,7 +95733,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -95938,7 +95963,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -96041,7 +96066,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -96148,7 +96173,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -96228,7 +96253,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -96314,7 +96339,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -96435,7 +96460,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -96541,7 +96566,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -96728,7 +96753,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -96806,7 +96831,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -97071,7 +97096,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -97294,7 +97319,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -97370,7 +97395,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -97496,7 +97521,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -97755,7 +97780,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -97833,7 +97858,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -97903,7 +97928,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -97979,7 +98004,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -98055,7 +98080,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -98153,7 +98178,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -98673,7 +98698,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -98770,7 +98795,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -98941,7 +98966,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -99159,7 +99184,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -99442,7 +99467,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -99570,7 +99595,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Petición idempotente en curso */
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
             409: {
                 headers: {
                     [name: string]: unknown;

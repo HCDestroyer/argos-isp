@@ -320,6 +320,10 @@ export const registrarPagoValidator = vine.compile(
         cliente_id: idEntidad(),
         metodo: vine.enum(METODOS_PAGO),
         monto: dinero(),
+        recibido: dinero().nullable().optional().meta({
+            description:
+                'Solo efectivo (metodo caja): lo que entregó el cliente, ≥ monto (422 recibido_insuficiente). El vuelto = recibido − monto se guarda para el recibo y la auditoría; no es dinero de la caja (no tiene asiento)',
+        }),
         referencia: vine.string().trim().maxLength(100).nullable().optional().meta({
             description:
                 'Boleta, número de transferencia/ACH o código de remesa (obligatoria con deposito, transferencia, ach y remesa). Única por método y cuenta bancaria',

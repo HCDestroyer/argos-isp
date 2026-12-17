@@ -95,6 +95,11 @@ export interface EntradaRegistrarPago {
     cliente_id: number
     metodo: MetodoPago
     monto: string
+    /**
+     * solo efectivo (`caja`): lo que entregó el cliente (≥ monto). El vuelto se guarda en el cobro
+     * para el recibo y la auditoría; a la caja entra `monto` y el vuelto no tiene asiento.
+     */
+    recibido?: string | null
     referencia?: string | null
     caja_id?: number | null
     /** cuenta bancaria propia de destino (deposito, transferencia, ach, remesa) */
@@ -171,6 +176,60 @@ export class CajaNoAbierta extends Problema {
     }
 }
 
+/**
+ * Efectivo recibido y vuelto (pedido de A4). Solo con `metodo = caja`; `recibido` < monto es 422 en el
+ * campo (`recibido_insuficiente`). El vuelto es lo que el cajero devuelve del billete del cliente:
+ * nunca entra a la caja, así que no tiene asiento; se guarda en `billing.cobros` para el recibo.
+ */
+export function calcularVuelto(
+    input: Pick<EntradaRegistrarPago, 'metodo' | 'recibido'>,
+    efectivo: Dec,
+): { recibido: Dec; vuelto: Dec } | null {
+    if (input.recibido === undefined || input.recibido === null) return null
+    if (input.metodo !== 'caja') {
+        throw new Problema(
+            422,
+            'recibido_no_aplica',
+            'Datos inválidos',
+            'El efectivo recibido solo aplica a cobros en efectivo',
+            [
+                {
+                    field: 'recibido',
+                    message: 'El efectivo recibido solo aplica a cobros en efectivo (caja)',
+                    rule: 'recibido_no_aplica',
+                },
+            ],
+        )
+    }
+    const recibido = dec(input.recibido)
+    if (!tieneCentavosExactos(recibido) || recibido.lte(0)) {
+        throw new ValidacionFallida([
+            {
+                field: 'recibido',
+                message: 'El efectivo recibido debe ser mayor que 0 con hasta 2 decimales',
+                rule: 'monto',
+            },
+        ])
+    }
+    if (recibido.lt(efectivo)) {
+        const falta = efectivo.minus(recibido)
+        throw new Problema(
+            422,
+            'recibido_insuficiente',
+            'El efectivo no alcanza',
+            `El cliente entregó Q ${aTexto(recibido)} y el cobro es de Q ${aTexto(efectivo)}: faltan Q ${aTexto(falta)}`,
+            [
+                {
+                    field: 'recibido',
+                    message: `El efectivo recibido no alcanza: faltan Q ${aTexto(falta)}`,
+                    rule: 'recibido_insuficiente',
+                },
+            ],
+        )
+    }
+    return { recibido, vuelto: recibido.minus(efectivo) }
+}
+
 export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, ResultadoRegistrarPago> {
     readonly nombre = 'pagos.registrar'
 
@@ -185,6 +244,7 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
                 },
             ])
         }
+        const vuelto = calcularVuelto(input, efectivo)
         const cliente = await t.trx.from('core.clientes').where('id', input.cliente_id).select('id').first()
         if (!cliente) {
             throw new ValidacionFallida([
@@ -283,7 +343,7 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
         }
         const cajas = await this.cajasDelCobro(t, input, plan)
 
-        const cobroId = await this.registrarCobro(t, input, monto)
+        const cobroId = await this.registrarCobro(t, input, monto, vuelto)
         const registrados: number[] = []
         const aplicadas: Aplicacion[] = []
         for (const parte of plan) {
@@ -638,7 +698,12 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
         })
     }
 
-    private async registrarCobro(t: Transaccion, input: EntradaRegistrarPago, monto: Dec): Promise<number> {
+    private async registrarCobro(
+        t: Transaccion,
+        input: EntradaRegistrarPago,
+        monto: Dec,
+        vuelto: { recibido: Dec; vuelto: Dec } | null,
+    ): Promise<number> {
         const [fila] = (await t.trx
             .insertQuery()
             .table('billing.cobros')
@@ -646,6 +711,8 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
                 cliente_id: input.cliente_id,
                 metodo: input.metodo,
                 monto: aTexto(monto),
+                recibido: vuelto ? aTexto(vuelto.recibido) : null,
+                vuelto: vuelto ? aTexto(vuelto.vuelto) : null,
                 registrado_por: usuarioDelActor(t.ctx.actor),
             })
             .returning('id')) as Array<{ id: number }>

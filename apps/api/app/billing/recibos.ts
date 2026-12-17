@@ -358,6 +358,10 @@ export interface ReciboVista {
     /** código del cliente (`C-000123`) */
     cliente_codigo: string | null
     monto: string
+    /** efectivo que entregó el cliente en el cobro del pago (pedido de A4); null si no se indicó */
+    recibido: string | null
+    /** recibido − efectivo del cobro (sin asiento: no es dinero de la caja); null sin recibido */
+    vuelto: string | null
     motivo: MotivoRecibo
     /** el pago se anuló: el recibo queda como historia, anulado */
     anulado: boolean
@@ -407,6 +411,8 @@ function consultaRecibos(cliente: QueryClientContract) {
             cliente.raw('(SELECT k.nombre FROM core.clientes k WHERE k.id = r.cliente_id) AS cliente_nombre'),
             cliente.raw('(SELECT k.codigo FROM core.clientes k WHERE k.id = r.cliente_id) AS cliente_codigo'),
             'r.monto',
+            cliente.raw('(SELECT k.recibido FROM billing.cobros k WHERE k.id = p.cobro_id) AS recibido'),
+            cliente.raw('(SELECT k.vuelto FROM billing.cobros k WHERE k.id = p.cobro_id) AS vuelto'),
             'r.motivo',
             cliente.raw(`(p.estado = 'anulado') AS anulado`),
             'p.metodo',

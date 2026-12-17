@@ -2,6 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { VineValidator } from '@vinejs/vine'
 import type { Infer, SchemaTypes } from '@vinejs/vine/types'
 import type { EsquemaJson } from '#shared/openapi/esquemas'
+import type { TextosIdempotencia } from '#shared/idempotencia'
 import { NoImplementado, Problema } from '#shared/errores'
 import { limpiarErroresEnValor } from '#shared/error_seguro'
 import type { Permiso } from '#core/permisos'
@@ -122,6 +123,11 @@ export interface DefinicionRuta<
         status: number
         body: unknown
     }) => Promise<{ status: number; body: unknown } | null>
+    /**
+     * Textos de los 409 de `Idempotency-Key` (`#shared/idempotencia`): `cobro` en `POST /pagos`
+     * («Este cobro todavía se está registrando…»). Por defecto los generales; el `type` no cambia.
+     */
+    textosIdempotencia?: TextosIdempotencia
     /** la edición exige `version` y puede responder 409 */
     versionada?: boolean
     /**
