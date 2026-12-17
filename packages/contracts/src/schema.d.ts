@@ -1851,7 +1851,7 @@ export interface paths {
         put?: never;
         /**
          * Abrir turno de caja
-         * @description Lo que debe haber sale de `GET /cajas/:id/apertura`. `denominaciones` (el mismo conteo del cierre): lo contado es su suma y queda como `fondo_inicial`; sin conteo ni `fondo_inicial`, abre con lo esperado. Si lo contado por denominaciones no es lo esperado, `motivo` (lista) y `nota` son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). La diferencia queda en el turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`) y en el resumen del turno; no se carga a nadie ni escribe asiento. 409 `turno_abierto` con `turno_id`, `abierto_por`, `abierto_por_nombre` y `abierto_en` (también en `errors[]`): no se guardó nada. Emite caja.abierta.
+         * @description Lo que debe haber sale de `GET /cajas/:id/apertura`. `denominaciones` (el mismo conteo del cierre): lo contado es su suma y queda como `fondo_inicial`; sin conteo ni `fondo_inicial`, abre con lo esperado. Si lo contado por denominaciones no es lo esperado, `motivo` (lista) y `nota` son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). La diferencia queda en el turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`) y en el resumen del turno; no se carga a nadie ni escribe asiento. 409 `turno_abierto` con `turno_id`, `abierto_por`, `abierto_por_nombre`, `abierto_en` y `fondo_inicial` (con cuánto se abrió; también en `errors[]`): no se guardó nada. Emite caja.abierta.
          */
         post: operations["cajasAbrir"];
         delete?: never;
@@ -1869,7 +1869,7 @@ export interface paths {
         };
         /**
          * Lo que debe haber al abrir la caja y si ya está abierta
-         * @description Diseño «Abrir y cerrar caja» (16 dic). `fondo_esperado` = lo que dejó el último turno cerrado (`origen` turno_anterior, con quién lo cerró y cuándo) o, en el primer turno, el fondo fijo de la caja (`origen` fondo_fijo). `turno_abierto`: si la caja ya está abierta, quién y desde cuándo. `motivos`: la lista para explicar una diferencia al abrir. Mismo permiso que abrir; empresa activa y alcance por caja (403/404). 422 caja_chica_sin_turno con una caja chica.
+         * @description Diseño «Abrir y cerrar caja» (16 dic). `fondo_esperado` = lo que dejó el último turno cerrado (`origen` turno_anterior, con quién lo cerró y cuándo) o, en el primer turno, el fondo fijo de la caja (`origen` fondo_fijo). `turno_abierto`: si la caja ya está abierta, quién, desde cuándo y con cuánto (`fondo_inicial`). `motivos`: la lista para explicar una diferencia al abrir. Mismo permiso que abrir; empresa activa y alcance por caja (403/404). 422 caja_chica_sin_turno con una caja chica.
          */
         get: operations["cajasApertura"];
         put?: never;
@@ -1911,7 +1911,7 @@ export interface paths {
         put?: never;
         /**
          * Cerrar turno de caja (esperado vs contado)
-         * @description esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 `sin_turno_abierto` si no hay turno abierto, con quién cerró el último turno y cuándo (`turno_id`, `cerrado_por`, `cerrado_por_nombre`, `cerrado_en`; también en `errors[]`): no se guardó nada.
+         * @description esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 `sin_turno_abierto` si no hay turno abierto, con quién cerró el último turno, su rol, cuándo y desde dónde (`turno_id`, `cerrado_por`, `cerrado_por_nombre`, `cerrado_por_rol`, `cerrado_en`, `cerrado_canal`, `cerrado_desde`; también en `errors[]`): no se guardó nada. `desde` (opcional): la pantalla del panel que cierra (cajas, cajas_y_efectivo, barra_superior); queda en el turno con el canal de la petición.
          */
         post: operations["cajasCerrar"];
         delete?: never;
@@ -9453,6 +9453,26 @@ export interface paths {
          * @description Planes activos o con servicios de la empresa. Un combo (mixto) trae una cuenta por componente. propia=false: «La de siempre» (cuenta = la de siempre de ese componente). Paginación por id.
          */
         get: operations["libroCuentasIngresoPlanes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/libro/cuentas-ingreso/siguiente-codigo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Código que tendrá una subcuenta nueva de 4.1 («Se crea como 4.1.10»)
+         * @description La misma regla que POST /libro/cuentas con padre 4.1 (siguiente número libre de dos dígitos entre las hijas de 4.1 de todas las empresas, sin los reservados 4.1.97 y 4.1.98 ni 4.1.99). Trae `padre_id` para ese POST. Es lo que tocaría ahora: si otra persona crea una antes, el POST responde con el código que tomó. `siguiente_codigo` null = sin números libres.
+         */
+        get: operations["libroCuentasIngresoSiguienteCodigo"];
         put?: never;
         post?: never;
         delete?: never;
@@ -17933,8 +17953,20 @@ export interface components {
                 id: number;
                 cerrado_por: number | null;
                 cerrado_por_nombre: string | null;
+                /** @description Roles de quien cerró, por nombre y separados por coma (los de hoy). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+                cerrado_por_rol?: string | null;
                 /** Format: date-time */
                 cerrado_en: string;
+                /**
+                 * @description Canal de la petición que cerró (panel, api, ia…); null en cierres de antes del 17 dic. Siempre viene; opcional en el esquema
+                 * @enum {string|null}
+                 */
+                cerrado_canal?: "panel" | "portal" | "api" | "ia" | "cron" | "worker" | "webhook" | "interno" | "consola" | "sistema" | null;
+                /**
+                 * @description Pantalla del panel desde la que se cerró (`desde` de POST /cajas/:id/cerrar): cajas, cajas_y_efectivo o barra_superior; null si no se dijo. Siempre viene; opcional en el esquema
+                 * @enum {string|null}
+                 */
+                cerrado_desde?: "cajas" | "cajas_y_efectivo" | "barra_superior" | null;
                 /** @description Lo que quedó en la caja para este turno */
                 fondo_siguiente: components["schemas"]["Dinero"];
                 /** @description Quien recibió (o debe recibir) la entrega del turno anterior */
@@ -17950,6 +17982,8 @@ export interface components {
                 abierto_por_nombre: string | null;
                 /** Format: date-time */
                 abierto_en: string;
+                /** @description Con cuánto se abrió (lo contado al abrir). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+                fondo_inicial?: components["schemas"]["Dinero"];
             } | null;
             /** @description Motivos de una diferencia al abrir (van con nota obligatoria) */
             motivos: {
@@ -22021,6 +22055,13 @@ export interface components {
             /** @enum {string} */
             moneda: "GTQ" | "USD";
         };
+        CuentaIngresoAsignable: {
+            id: number;
+            codigo: string;
+            nombre: string;
+            /** @description null = del plan de cuentas (común a todas las empresas); un id = subcuenta propia de esa empresa. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+            empresa_id?: number | null;
+        };
         CuentaIngresoResumen: {
             id: number;
             codigo: string;
@@ -22112,6 +22153,12 @@ export interface components {
                 motivo: string;
             }[];
             totales: {
+                planes: number;
+                conceptos: number;
+                adicionales: number;
+            };
+            /** @description Cuántos de cada pestaña tienen cuenta propia (los mismos que filtra propia=true). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+            propias?: {
                 planes: number;
                 conceptos: number;
                 adicionales: number;
@@ -27839,6 +27886,13 @@ export interface components {
             nombre: string;
             /** @enum {string} */
             tipo_servicio: "internet" | "cable" | "iptv" | "mixto";
+            /**
+             * @description Tipo comercial del plan. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan
+             * @enum {string}
+             */
+            tipo?: "residencial" | "empresarial" | "dedicado";
+            /** @description Precio de lista del plan (mensualidad con IVA). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+            precio?: components["schemas"]["Dinero"];
             activo: boolean;
             /** @description Servicios de la empresa con el plan, sin retirar */
             servicios: number;
@@ -31900,6 +31954,13 @@ export interface components {
                 valor: "200" | "100" | "50" | "20" | "10" | "5" | "1" | "0.50" | "0.25" | "0.10" | "0.05" | "0.01";
                 cantidad: number;
             }[] | null;
+            /**
+             * @description De dónde salió el «Debe haber» de la apertura (fondo_esperado): lo que dejó el turno anterior de la caja o, en su primer turno, el fondo fijo. null en turnos sin fondo_esperado (antes de B1)
+             * @enum {string|null}
+             */
+            origen_apertura?: "turno_anterior" | "fondo_fijo" | null;
+            /** @description El turno cerrado de la caja que dejó ese fondo (null con fondo_fijo o sin fondo_esperado) */
+            turno_anterior_id?: number | null;
             /** @description Cobros vigentes del turno: en efectivo y por otros medios del cajero */
             cobros: {
                 cantidad: number;
@@ -32609,6 +32670,14 @@ export interface components {
              * @description Tope absoluto: login + `PANEL_SESION_MAXIMA_H`; ahí la sesión vence aunque se use
              */
             expira_max_en: string | null;
+        };
+        SiguienteCodigoIngreso: {
+            empresa_id: number;
+            /** @description El grupo 4.1: `padre_id` de POST /libro/cuentas */
+            padre_id: number;
+            padre_codigo: string;
+            /** @description Código que tendrá la subcuenta nueva de 4.1 si se crea ahora (la regla de POST /libro/cuentas: siguiente número libre entre las hijas de 4.1 de todas las empresas, sin 4.1.97 ni 4.1.98 ni 4.1.99). null = ya no hay números libres (POST respondería 422 sin_numeros_libres). Si otra persona crea una antes, POST responde con el código que tomó */
+            siguiente_codigo: string | null;
         };
         SimulacionAnulacion: {
             /** @constant */
@@ -42787,6 +42856,8 @@ export interface operations {
                     entregado_a?: number | null;
                     /** @description Obligatorio si hay diferencia entre esperado y contado */
                     motivo?: string | null;
+                    /** @description Pantalla del panel desde la que se cierra: cajas, cajas_y_efectivo o barra_superior. Queda en el turno y la dice el 409 sin_turno_abierto a quien llegue tarde */
+                    desde?: ("cajas" | "cajas_y_efectivo" | "barra_superior") | null;
                 };
             };
         };
@@ -72767,7 +72838,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CuentaIngresoResumen"][];
+                    "application/json": components["schemas"]["CuentaIngresoAsignable"][];
                 };
             };
             /** @description No autenticado */
@@ -72910,6 +72981,56 @@ export interface operations {
                         data: components["schemas"]["PlanCuentasIngreso"][];
                         nextCursor: string | null;
                     };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso libro.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    libroCuentasIngresoSiguienteCodigo: {
+        parameters: {
+            query?: {
+                /** @description Empresa (por defecto la activa, X-Empresa-Id) */
+                empresa_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Siguiente código */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiguienteCodigoIngreso"];
                 };
             };
             /** @description No autenticado */

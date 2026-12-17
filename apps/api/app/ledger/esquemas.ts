@@ -1,5 +1,8 @@
 import { DENOMINACIONES } from '#ledger/resumen_turno'
 import { MOTIVOS_APERTURA } from '#ledger/cajas'
+import { DESDE_CIERRE } from '#ledger/apertura_caja'
+import { CANALES } from '#shared/contexto'
+import { TIPOS_PLAN } from '#network/tipos_plan'
 import {
     CLAVES_CATEGORIA_EGRESO,
     CLAVES_CATEGORIA_EGRESO_CONSULTA,
@@ -611,6 +614,16 @@ export const ResumenTurnoCaja = definirEsquema(
                 description: 'Lo que debía haber al abrir (null en turnos de antes de B1)',
             },
             ...CamposApertura,
+            origen_apertura: {
+                ...nulable(enumerado(['turno_anterior', 'fondo_fijo'])),
+                description:
+                    'De dónde salió el «Debe haber» de la apertura (fondo_esperado): lo que dejó el turno anterior de la caja o, en su primer turno, el fondo fijo. null en turnos sin fondo_esperado (antes de B1)',
+            },
+            turno_anterior_id: {
+                ...nulable(id),
+                description:
+                    'El turno cerrado de la caja que dejó ese fondo (null con fondo_fijo o sin fondo_esperado)',
+            },
             cobros: {
                 ...objeto({
                     cantidad: entero,
@@ -654,6 +667,8 @@ export const ResumenTurnoCaja = definirEsquema(
             'nota_apertura',
             'denominaciones_apertura',
             'facturas',
+            'origen_apertura',
+            'turno_anterior_id',
         ],
     ),
 )
@@ -1122,18 +1137,39 @@ export const AperturaCaja = definirEsquema(
         },
         turno_anterior: {
             ...nulable(
-                objeto({
-                    id,
-                    cerrado_por: nulable(id),
-                    cerrado_por_nombre: nulable(texto),
-                    cerrado_en: instante,
-                    fondo_siguiente: { ...Dinero, description: 'Lo que quedó en la caja para este turno' },
-                    entrega_recibe_id: {
-                        ...nulable(id),
-                        description: 'Quien recibió (o debe recibir) la entrega del turno anterior',
+                objeto(
+                    {
+                        id,
+                        cerrado_por: nulable(id),
+                        cerrado_por_nombre: nulable(texto),
+                        cerrado_por_rol: {
+                            ...nulable(texto),
+                            description:
+                                'Roles de quien cerró, por nombre y separados por coma (los de hoy). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan',
+                        },
+                        cerrado_en: instante,
+                        cerrado_canal: {
+                            ...nulable(enumerado(CANALES)),
+                            description:
+                                'Canal de la petición que cerró (panel, api, ia…); null en cierres de antes del 17 dic. Siempre viene; opcional en el esquema',
+                        },
+                        cerrado_desde: {
+                            ...nulable(enumerado(DESDE_CIERRE)),
+                            description:
+                                'Pantalla del panel desde la que se cerró (`desde` de POST /cajas/:id/cerrar): cajas, cajas_y_efectivo o barra_superior; null si no se dijo. Siempre viene; opcional en el esquema',
+                        },
+                        fondo_siguiente: {
+                            ...Dinero,
+                            description: 'Lo que quedó en la caja para este turno',
+                        },
+                        entrega_recibe_id: {
+                            ...nulable(id),
+                            description: 'Quien recibió (o debe recibir) la entrega del turno anterior',
+                        },
+                        entrega_recibe_nombre: nulable(texto),
                     },
-                    entrega_recibe_nombre: nulable(texto),
-                }),
+                    ['cerrado_por_rol', 'cerrado_canal', 'cerrado_desde'],
+                ),
             ),
             description: 'Último turno cerrado (null en el primer turno)',
         },
@@ -1143,12 +1179,20 @@ export const AperturaCaja = definirEsquema(
         },
         turno_abierto: {
             ...nulable(
-                objeto({
-                    id,
-                    abierto_por: nulable(id),
-                    abierto_por_nombre: nulable(texto),
-                    abierto_en: instante,
-                }),
+                objeto(
+                    {
+                        id,
+                        abierto_por: nulable(id),
+                        abierto_por_nombre: nulable(texto),
+                        abierto_en: instante,
+                        fondo_inicial: {
+                            ...Dinero,
+                            description:
+                                'Con cuánto se abrió (lo contado al abrir). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan',
+                        },
+                    },
+                    ['fondo_inicial'],
+                ),
             ),
             description: 'Si la caja ya está abierta: quién y desde cuándo',
         },
@@ -1170,6 +1214,38 @@ export const CuentaIngresoResumen = definirEsquema(
     objeto({ id, codigo: texto, nombre: texto }),
 )
 
+/** Cuenta del selector (`GET /libro/cuentas-ingreso/cuentas`): la de arriba y de quién es. */
+export const CuentaIngresoAsignable = definirEsquema(
+    'CuentaIngresoAsignable',
+    objeto(
+        {
+            id,
+            codigo: texto,
+            nombre: texto,
+            empresa_id: {
+                ...nulable(id),
+                description:
+                    'null = del plan de cuentas (común a todas las empresas); un id = subcuenta propia de esa empresa. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan',
+            },
+        },
+        ['empresa_id'],
+    ),
+)
+
+export const SiguienteCodigoIngreso = definirEsquema(
+    'SiguienteCodigoIngreso',
+    objeto({
+        empresa_id: id,
+        padre_id: { ...id, description: 'El grupo 4.1: `padre_id` de POST /libro/cuentas' },
+        padre_codigo: texto,
+        siguiente_codigo: {
+            ...nulable(texto),
+            description:
+                'Código que tendrá la subcuenta nueva de 4.1 si se crea ahora (la regla de POST /libro/cuentas: siguiente número libre entre las hijas de 4.1 de todas las empresas, sin 4.1.97 ni 4.1.98 ni 4.1.99). null = ya no hay números libres (POST respondería 422 sin_numeros_libres). Si otra persona crea una antes, POST responde con el código que tomó',
+        },
+    }),
+)
+
 const usuarioResumen = nulable(objeto({ id, nombre: texto }))
 const componenteIngreso = enumerado(['internet', 'cable', 'iptv'])
 
@@ -1183,45 +1259,69 @@ const asignacion = {
 
 export const CuentasIngresoResumen = definirEsquema(
     'CuentasIngresoResumen',
-    objeto({
-        empresa_id: id,
-        defectos: lista(
-            objeto({
-                clave: enumerado(['internet', 'cable', 'iptv', 'adicional', 'concepto']),
-                cuenta: CuentaIngresoResumen,
-                de_fabrica: { ...booleano, description: 'Nadie la cambió: la de fábrica' },
-                falta_cuenta_contador: {
-                    ...booleano,
-                    description:
-                        'Cable e IPTV en la de fábrica (4.1.01): falta la cuenta del contador (P-N14)',
-                },
-                siguen: { ...entero, description: 'Cuántos planes, conceptos o adicionales la siguen' },
-                version: entero,
-                actualizado_por: usuarioResumen,
-                actualizado_en: nulable(instante),
-            }),
-        ),
-        fijas: lista(
-            objeto({
-                clave: texto,
-                cuenta: { ...nulable(CuentaIngresoResumen), description: 'null = la de su plan (promoción)' },
-                motivo: texto,
-            }),
-        ),
-        totales: objeto({ planes: entero, conceptos: entero, adicionales: entero }),
-    }),
+    objeto(
+        {
+            empresa_id: id,
+            defectos: lista(
+                objeto({
+                    clave: enumerado(['internet', 'cable', 'iptv', 'adicional', 'concepto']),
+                    cuenta: CuentaIngresoResumen,
+                    de_fabrica: { ...booleano, description: 'Nadie la cambió: la de fábrica' },
+                    falta_cuenta_contador: {
+                        ...booleano,
+                        description:
+                            'Cable e IPTV en la de fábrica (4.1.01): falta la cuenta del contador (P-N14)',
+                    },
+                    siguen: { ...entero, description: 'Cuántos planes, conceptos o adicionales la siguen' },
+                    version: entero,
+                    actualizado_por: usuarioResumen,
+                    actualizado_en: nulable(instante),
+                }),
+            ),
+            fijas: lista(
+                objeto({
+                    clave: texto,
+                    cuenta: {
+                        ...nulable(CuentaIngresoResumen),
+                        description: 'null = la de su plan (promoción)',
+                    },
+                    motivo: texto,
+                }),
+            ),
+            totales: objeto({ planes: entero, conceptos: entero, adicionales: entero }),
+            propias: {
+                ...objeto({ planes: entero, conceptos: entero, adicionales: entero }),
+                description:
+                    'Cuántos de cada pestaña tienen cuenta propia (los mismos que filtra propia=true). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan',
+            },
+        },
+        ['propias'],
+    ),
 )
 
 export const PlanCuentasIngreso = definirEsquema(
     'PlanCuentasIngreso',
-    objeto({
-        plan_id: id,
-        nombre: texto,
-        tipo_servicio: enumerado(['internet', 'cable', 'iptv', 'mixto']),
-        activo: booleano,
-        servicios: { ...entero, description: 'Servicios de la empresa con el plan, sin retirar' },
-        componentes: lista(objeto({ componente: componenteIngreso, ...asignacion })),
-    }),
+    objeto(
+        {
+            plan_id: id,
+            nombre: texto,
+            tipo_servicio: enumerado(['internet', 'cable', 'iptv', 'mixto']),
+            tipo: {
+                ...enumerado(TIPOS_PLAN),
+                description:
+                    'Tipo comercial del plan. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan',
+            },
+            precio: {
+                ...Dinero,
+                description:
+                    'Precio de lista del plan (mensualidad con IVA). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan',
+            },
+            activo: booleano,
+            servicios: { ...entero, description: 'Servicios de la empresa con el plan, sin retirar' },
+            componentes: lista(objeto({ componente: componenteIngreso, ...asignacion })),
+        },
+        ['tipo', 'precio'],
+    ),
 )
 
 export const ConceptoCuentaIngreso = definirEsquema(
