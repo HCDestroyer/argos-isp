@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { alcanceDePermiso, permisosDeUsuario, type Alcance } from '#core/acl'
 import { alcanceEmpresasDeUsuario } from '#core/alcance_empresas'
 import { definicionReporte, motivoNoCompartible, type DefinicionReporte } from '#billing/reportes/catalogo'
@@ -111,7 +112,7 @@ export default class EjecutarEnvioReporte extends DomainAction<EntradaEjecutarEn
             try {
                 filtros = await def.validar((envio.filtros as Record<string, unknown>) ?? {})
             } catch (error) {
-                errorFiltros = error instanceof Error ? error.message : String(error)
+                errorFiltros = mensajeErrorSeguro(error)
             }
         }
         const op: EmpresasReporte =
@@ -124,7 +125,7 @@ export default class EjecutarEnvioReporte extends DomainAction<EntradaEjecutarEn
         try {
             transporte = await transporteReportes(empresaId)
         } catch (error) {
-            errorSmtp = error instanceof Error ? error.message : String(error)
+            errorSmtp = mensajeErrorSeguro(error)
         }
         const empresaNombre = await nombreDeEmpresa(t, empresaId)
         const resultados: ResultadoDestinatario[] = []
@@ -223,8 +224,7 @@ export default class EjecutarEnvioReporte extends DomainAction<EntradaEjecutarEn
                     ...base,
                     estado: 'fallido',
                     motivo: 'error_envio',
-                    detalle:
-                        error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300),
+                    detalle: mensajeErrorSeguro(error, 300),
                 })
             }
         }

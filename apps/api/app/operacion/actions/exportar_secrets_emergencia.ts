@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { NoEncontrado } from '#shared/errores'
 import { descifrar } from '#shared/cifrado'
 import { paginaRegistrosAaa, type RegistroAaa } from '#core/aaa'
@@ -65,7 +66,7 @@ export default class ExportarSecretsEmergencia extends DomainAction<
                 try {
                     return { clave: descifrar(r.pass_ppp) }
                 } catch (error) {
-                    return { error: (error as Error).message }
+                    return { error: mensajeErrorSeguro(error) }
                 }
             },
             {

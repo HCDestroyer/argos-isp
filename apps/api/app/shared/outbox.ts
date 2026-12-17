@@ -1,4 +1,5 @@
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import { limpiarErroresEnValor } from '#shared/error_seguro'
 import { esEvento, type NombreEvento, type PayloadEvento } from '#shared/eventos'
 
 /**
@@ -17,7 +18,12 @@ export async function insertarEvento<E extends NombreEvento>(
     const [fila] = (await cliente
         .insertQuery()
         .table('audit.outbox')
-        .insert({ evento, payload: JSON.stringify(payload), request_id: requestId })
+        .insert({
+            evento,
+            // ningún texto de error con SQL sale a Redis, Iris ni Horus (`#shared/error_seguro`)
+            payload: JSON.stringify(limpiarErroresEnValor(payload)),
+            request_id: requestId,
+        })
         .returning('id')) as Array<{ id: number }>
     return fila!.id
 }

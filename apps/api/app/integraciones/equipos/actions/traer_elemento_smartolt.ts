@@ -1,4 +1,5 @@
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import logger from '@adonisjs/core/services/logger'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { NoEncontrado, Problema, ReglaNegocio, type ProblemaJson } from '#shared/errores'
@@ -119,7 +120,7 @@ export default class TraerElementoSmartOlt extends DomainAction<
                     type: 'urn:argosisp:problema:error_interno',
                     title: 'Error interno',
                     status: 500,
-                    detail: (error as Error).message,
+                    detail: mensajeErrorSeguro(error),
                 }
                 causa = 'error_interno'
                 reintentable = true

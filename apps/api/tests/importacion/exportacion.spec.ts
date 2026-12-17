@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import db from '@adonisjs/lucid/services/db'
@@ -15,7 +15,11 @@ import { leerCsvConEncabezado } from '#importacion/csv'
 import { COLUMNAS, ENTIDADES, type Entidad } from '#importacion/canonico'
 import { escribirExportacion, type ManifiestoExportacion } from '#importacion/exportacion/generador'
 import { procesarExportacion } from '#importacion/exportacion/procesar'
-import { leerExportacion, rutaAbsolutaExportacion } from '#importacion/exportacion/registro'
+import {
+    directorioExportaciones,
+    leerExportacion,
+    rutaAbsolutaExportacion,
+} from '#importacion/exportacion/registro'
 import SolicitarExportacion from '#importacion/actions/solicitar_exportacion'
 import { saldoCliente } from '#ledger/consultas'
 import { saldoAnticipos } from '#billing/cobros'
@@ -71,6 +75,9 @@ test.group('importacion · exportación portable', (group) => {
     group.setup(async () => {
         // la exportación la generan las pruebas con `procesarExportacion`, no el worker
         process.env.IMPORTACION_SIN_COLA = 'true'
+        // los ids se reinician con la base de pruebas: un .zip de una corrida anterior con la misma
+        // ruta haría fallar la escritura única (ArchivoExistente)
+        await rm(directorioExportaciones(), { recursive: true, force: true })
         const usuario = await usuarioConRoles(['admin'])
         admin = usuario.token
         return () => {

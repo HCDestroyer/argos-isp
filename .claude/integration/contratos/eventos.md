@@ -14,6 +14,7 @@ Define cómo viajan los eventos del catálogo (`.claude/CLAUDE.md`, sección "Ca
 | `payload` | JSON del payload tal como se escribió en el outbox |
 | `request_id` | `audit.outbox.request_id` de la acción que lo emitió (puede ir vacío) |
 
+- **Textos de error sin SQL** (PM, 16 dic 2026): `insertarEvento` pasa todo payload por `limpiarErroresEnValor` de `#shared/error_seguro` antes de escribirlo. Los campos de error (`error`, `ultimo_error`, `causa`, `detalle`, `*_error`…) nunca llevan la consulta, parámetros ni el `detail` de Postgres: un error de base de datos llega como `23505: Registro duplicado (SQLSTATE 23505, restricción x)` o `Error de base de datos`, y `clave=valor` sensibles, tokens y credenciales en URLs como `***`. La forma de los payloads no cambia. Los webhooks a Iris y Horus vuelven a limpiar el payload al enviar (filas anteriores al filtro).
 - Después del `XADD` marca `publicado_en`. Si el proceso cae entre ambos pasos, el evento se publica dos veces: **entrega al menos una vez**.
 - El stream se recorta con `XADD … MAXLEN ~ 100000`. No es un mecanismo de consistencia (regla 5): los grupos leen mucho antes de que una entrada se recorte.
 - Un solo relay activo a la vez (lock en Redis `<COLAS_PREFIJO>:lock:eventos-relay` con dueño y renovación, regla 6).

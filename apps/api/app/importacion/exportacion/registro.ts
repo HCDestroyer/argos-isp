@@ -1,9 +1,8 @@
-import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { join } from 'node:path'
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { directorioComprobantes } from '#billing/comprobantes_archivos'
+import { espacio } from '#shared/almacenamiento/index'
 import { NoEncontrado } from '#shared/errores'
 import { codificarCursor, decodificarCursor, LIMITE_MAXIMO, LIMITE_POR_DEFECTO } from '#shared/paginacion'
 import type { Entidad } from '#importacion/canonico'
@@ -11,8 +10,8 @@ import type { TotalesExportacion } from '#importacion/exportacion/generador'
 
 /**
  * Registro de las exportaciones portables (`importacion.exportaciones`, fase X) y su lugar en el
- * almacenamiento compartido: `COMPROBANTES_DIR/exportaciones/<empresa>/` (CLAUDE.md §14), montado en
- * la API (descarga) y en `importacion-worker` (genera). Nunca en la base.
+ * almacenamiento compartido (`#shared/almacenamiento`), carpeta `exportaciones/<empresa>/` (CLAUDE.md §14),
+ * que ven la API (descarga) y `importacion-worker` (genera). Nunca en la base.
  */
 
 export const TABLA_EXPORTACIONES = 'importacion.exportaciones'
@@ -83,26 +82,23 @@ export function rutaNueva(empresaId: number, id: number, ahora: Date): { ruta: s
     return { ruta: `${empresaId}/${archivo}`, archivo }
 }
 
-/** Ruta absoluta de un archivo guardado; rechaza rutas que salgan de la carpeta. */
+/** Las exportaciones en el almacenamiento compartido (local o S3). */
+export const archivosExportacion = espacio('exportaciones', {
+    invalida: 'El archivo de la exportación no existe',
+    noEsta: 'El archivo de la exportación ya no está en el almacenamiento',
+})
+
+/**
+ * Ruta absoluta de un archivo guardado con el controlador `local` (pruebas y consola); rechaza rutas
+ * que salgan de la carpeta.
+ */
 export function rutaAbsolutaExportacion(ruta: string): string {
-    const raiz = resolve(directorioExportaciones())
-    const destino = resolve(raiz, ruta)
-    const rel = relative(raiz, destino)
-    if (rel === '' || rel.startsWith('..') || isAbsolute(rel) || rel.split(sep).includes('..')) {
-        throw new NoEncontrado('El archivo de la exportación no existe')
-    }
-    return destino
+    return join(directorioExportaciones(), ...archivosExportacion.clave(ruta).split('/').slice(1))
 }
 
 /** Flujo de lectura del archivo y su tamaño; 404 si ya no está. */
 export async function abrirArchivo(ruta: string) {
-    const absoluta = rutaAbsolutaExportacion(ruta)
-    try {
-        const s = await stat(absoluta)
-        return { flujo: createReadStream(absoluta), tamano: s.size }
-    } catch {
-        throw new NoEncontrado('El archivo de la exportación ya no está en el almacenamiento')
-    }
+    return archivosExportacion.leerFlujo(ruta)
 }
 
 // ── Lectura ───────────────────────────────────────────────────────────────────────────────────

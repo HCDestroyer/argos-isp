@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { limpiarTextoError, mensajeErrorSeguro } from '#shared/error_seguro'
 import {
     agente,
     agenteConfigurado,
@@ -68,9 +69,9 @@ function datosArchivo(a: RespaldoAgente) {
 function mensaje(error: unknown): string {
     if (error && typeof error === 'object' && 'message' in error) {
         const p = error as { message: string; detail?: string; detalle?: string }
-        return p.detalle ?? p.detail ?? p.message
+        return limpiarTextoError(p.detalle ?? p.detail ?? p.message) ?? mensajeErrorSeguro(error)
     }
-    return String(error)
+    return mensajeErrorSeguro(error)
 }
 
 export default class SincronizarRespaldos extends DomainAction<EntradaSincronizar, SalidaSincronizar> {
@@ -347,10 +348,11 @@ export default class SincronizarRespaldos extends DomainAction<EntradaSincroniza
     private async fallar(
         t: Transaccion,
         f: FilaRespaldo,
-        causa: string,
+        causaCruda: string,
         salida: SalidaSincronizar,
         fin: string | Date | null = null,
     ) {
+        const causa = limpiarTextoError(causaCruda) ?? 'Error desconocido'
         await t.trx
             .from('core.respaldos')
             .where('id', f.id)

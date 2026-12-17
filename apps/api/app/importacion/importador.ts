@@ -1,4 +1,5 @@
 import { acsDeEmpresa } from '#integraciones/equipos/acs'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { randomUUID } from 'node:crypto'
 import { D, type Dec } from '#ledger/dinero'
 import db from '@adonisjs/lucid/services/db'
@@ -2292,5 +2293,5 @@ function mensajeDe(error: unknown): string {
         if (campos.length > 0) return campos.join('; ')
         return error.detalle ?? error.titulo
     }
-    return error instanceof Error ? error.message : String(error)
+    return mensajeErrorSeguro(error)
 }

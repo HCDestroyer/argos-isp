@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { join } from 'node:path'
 import { detectarTipoComprobante, directorioComprobantes } from '#billing/comprobantes_archivos'
+import { espacio } from '#shared/almacenamiento/index'
 import { NoEncontrado, ValidacionFallida } from '#shared/errores'
 
 /**
@@ -153,15 +153,10 @@ export function directorioInventario(): string {
     return join(directorioComprobantes(), 'inventario')
 }
 
-function absoluta(ruta: string): string {
-    const raiz = resolve(directorioInventario())
-    const destino = resolve(raiz, ruta)
-    const rel = relative(raiz, destino)
-    if (rel === '' || rel.startsWith('..') || isAbsolute(rel) || rel.split(sep).includes('..')) {
-        throw new NoEncontrado('El archivo no existe')
-    }
-    return destino
-}
+const archivosInventario = espacio('inventario', {
+    invalida: 'El archivo no existe',
+    noEsta: 'El archivo no está en el almacenamiento',
+})
 
 /** Guarda el archivo en `<carpeta>/AAAA/MM/<uuid>.<ext>` y devuelve la ruta relativa. */
 export async function guardarArchivoInventario(
@@ -173,23 +168,13 @@ export async function guardarArchivoInventario(
     const anio = String(ahora.getUTCFullYear())
     const mes = String(ahora.getUTCMonth() + 1).padStart(2, '0')
     const ruta = `${carpeta}/${anio}/${mes}/${randomUUID()}.${EXTENSION[tipo]}`
-    const destino = absoluta(ruta)
-    await mkdir(dirname(destino), { recursive: true })
-    await writeFile(destino, contenido, { flag: 'wx' })
+    await archivosInventario.guardar(ruta, contenido, { tipo })
     return ruta
 }
 
 /** Lee un archivo y verifica su huella (404 si falta o si cambió en el disco). */
 export async function leerArchivoInventario(ruta: string, huella: string): Promise<Buffer> {
-    let contenido: Buffer
-    try {
-        contenido = await readFile(absoluta(ruta))
-    } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-            throw new NoEncontrado('El archivo no está en el almacenamiento')
-        }
-        throw error
-    }
+    const contenido = await archivosInventario.leer(ruta)
     if (sha256(contenido) !== huella) {
         throw new NoEncontrado('El archivo en el almacenamiento no coincide con su huella')
     }
@@ -198,5 +183,5 @@ export async function leerArchivoInventario(ruta: string, huella: string): Promi
 
 /** Borra un archivo que quedó huérfano (la transacción que lo registraba falló). */
 export async function borrarArchivoInventario(ruta: string): Promise<void> {
-    await rm(absoluta(ruta), { force: true })
+    await archivosInventario.borrar(ruta)
 }

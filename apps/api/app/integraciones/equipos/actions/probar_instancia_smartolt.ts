@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { ErrorEquipos } from '#integraciones/equipos/http'
 import * as smartolt from '#integraciones/equipos/smartolt'
 import { sincronizarTiposOnu } from '#integraciones/equipos/tipos_onu'
@@ -52,7 +53,7 @@ export default class ProbarInstanciaSmartOlt extends DomainAction<{ id: number }
             try {
                 olts = await smartolt.listarOlts(antes.config)
             } catch (e) {
-                error = (e as Error).message.slice(0, 500)
+                error = mensajeErrorSeguro(e).slice(0, 500)
             }
         } else {
             error = 'No se pudo leer el token guardado: vuelve a escribirlo'

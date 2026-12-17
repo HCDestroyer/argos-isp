@@ -1,4 +1,5 @@
 import { routerDispatcher } from '#network/routeros/consultas'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { bitacoraRed, fabricaPorDefecto, type OpcionesDispatcher } from '#network/routeros/dispatcher'
 import { ErrorRouterOS, RouterOSInalcanzable } from '#network/routeros/errores'
 import type {
@@ -77,7 +78,7 @@ async function leer(
             router_id: routerId,
             servicio_id: null,
             comando: { metodo: 'GET', ruta, operacion: 'inventario_acceso', request_id: requestId },
-            respuesta: { error: (error as Error).message },
+            respuesta: { error: mensajeErrorSeguro(error) },
             ok: false,
         })
         throw error
@@ -112,7 +113,10 @@ export async function leerInventarioAcceso(
         return inventarioDe(l as LecturaRedAcceso)
     } catch (error) {
         if (error instanceof RouterOSInalcanzable || error instanceof ErrorRouterOS) {
-            throw new RouterNoResponde(routerId, `el router ${routerId} no respondió: ${error.message}`)
+            throw new RouterNoResponde(
+                routerId,
+                `el router ${routerId} no respondió: ${mensajeErrorSeguro(error)}`,
+            )
         }
         throw error
     } finally {
@@ -216,7 +220,7 @@ export async function vistaPreviaTomarControl(
         if (error instanceof ErrorRouterOS) {
             throw new RouterNoResponde(
                 objeto.router_id,
-                `el router ${objeto.router_id} no respondió: ${error.message}`,
+                `el router ${objeto.router_id} no respondió: ${mensajeErrorSeguro(error)}`,
             )
         }
         throw error

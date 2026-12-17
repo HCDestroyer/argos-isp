@@ -1,4 +1,5 @@
 import logger from '@adonisjs/core/services/logger'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { configIris, contratoAdmite, leerFilaIris } from '#integraciones/iris/configuracion'
 import { mensajeriaIrisDe, type CanalMensajeriaIris } from '#integraciones/iris/capacidades_iris'
 import { ConectorIrisNoDisponible, IrisRespondioError } from '#integraciones/iris/errores'
@@ -191,7 +192,7 @@ export async function leerPlantillasDeIris(empresaId: number): Promise<Plantilla
         const nombre = (error as Error)?.name
         logger.warn({ err: error, empresaId }, 'iris: no respondió a la lectura de plantillas de WhatsApp')
         if (nombre === 'TimeoutError' || nombre === 'AbortError') throw new IrisSinRespuesta()
-        throw new IrisRespondioError(`Iris no respondió: ${(error as Error)?.message ?? 'error de red'}`)
+        throw new IrisRespondioError(`Iris no respondió: ${mensajeErrorSeguro(error)}`)
     }
     const texto = await respuesta.text().catch(() => '')
     let cuerpo: Record<string, unknown> | null = null

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { ValidacionFallida } from '#shared/errores'
 import { ErrorCanal } from '#notify/canales/canal'
@@ -128,7 +129,7 @@ export default class EnviarMensajeDirecto extends DomainAction<
                 proveedorId = resultado.id || null
             } catch (falla) {
                 estado = 'fallido'
-                error = (falla instanceof Error ? falla.message : String(falla)).slice(0, 2000)
+                error = mensajeErrorSeguro(falla).slice(0, 2000)
             }
         }
 

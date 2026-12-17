@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import db from '@adonisjs/lucid/services/db'
 import { redis } from '#shared/redis'
 import { directorioComprobantes } from '#billing/comprobantes_archivos'
+import { almacenamiento } from '#shared/almacenamiento/index'
 import { sqlContactoRouter } from '#network/contacto_router'
 import { COLAS, colasAbiertas, ultimaCorrida } from '#monitoreo/metricas'
 import { versionInstalada } from '#monitoreo/version'
@@ -626,6 +627,31 @@ async function chequeoDisco(): Promise<Componente> {
     )
 }
 
+/**
+ * Almacenamiento de archivos compartido (solo con el controlador `s3`; en local lo cubre «Disco de
+ * datos»). Un HEAD de una clave que no existe: responde si el bucket se alcanza y las credenciales
+ * valen, sin escribir nada.
+ */
+async function chequeoAlmacenamiento(): Promise<Componente[]> {
+    const controlador = almacenamiento()
+    if (controlador.nombre !== 's3') return []
+    const inicio = performance.now()
+    return [
+        await chequear(
+            { id: 'almacenamiento', grupo: 'nucleo', nombre: 'Almacenamiento de archivos (S3)' },
+            async () => {
+                await controlador.info('.salud/sondeo')
+                return {
+                    estado: 'ok',
+                    detalle: 'Responde',
+                    latencia_ms: Math.round(performance.now() - inicio),
+                    metricas: { destino: controlador.describir() },
+                }
+            },
+        ),
+    ]
+}
+
 /** Estado general (contrato §2.1). */
 export function estadoGeneral(componentes: Componente[]): EstadoGeneral {
     const nucleo = componentes.filter((c) => ['api', 'postgres', 'redis'].includes(c.id))
@@ -657,6 +683,7 @@ export async function saludSistema(): Promise<SaludSistema> {
         chequeoMemoria(),
         chequeoDisco(),
     ])
+    componentes.push(...(await chequeoAlmacenamiento()))
     return {
         estado_general: estadoGeneral(componentes),
         generado_en: new Date().toISOString(),
