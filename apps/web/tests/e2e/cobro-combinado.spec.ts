@@ -25,6 +25,12 @@ async function captura(page: Page, nombre: string): Promise<void> {
 async function depositoConBoleta(page: Page, boleta: string): Promise<void> {
     await page.locator('[data-prueba="metodos-cobro"]').getByRole('tab', { name: /Depósito/ }).click()
     await page.getByLabel('Número de boleta').fill(boleta)
+    // Con varias cuentas no hay una de fábrica: se elige la primera.
+    const cuenta = page.getByRole('combobox', { name: 'Cuenta de destino' })
+    if (await cuenta.isVisible() && (await cuenta.textContent())?.includes('Elegir')) {
+        await cuenta.click()
+        await page.getByRole('option').first().click()
+    }
 }
 
 async function adjuntar(page: Page): Promise<void> {
@@ -64,13 +70,14 @@ test('comprobante al cobrar: se sube, se ve en la confirmación y queda en el pa
     const fila = page.locator('[data-prueba="tabla-pagos"] tbody tr').first()
     await expect(fila.locator('[data-prueba="clip-comprobante"]')).toBeVisible()
     await fila.locator('td').nth(2).click()
-    const vista = page.locator('[data-prueba="vista-pago"]')
-    await expect(vista.locator('[data-prueba="pago-comprobante"]')).toHaveAttribute('data-estado', 'con')
-    await expect(vista.locator('[data-prueba="pago-comprobante"]')).toContainText('boleta-88213490.jpg')
+    // La vista rápida se teletransporta a `body`: su sección Comprobante es la única de la página.
+    const comprobante = page.locator('[data-prueba="pago-comprobante"]')
+    await expect(comprobante).toHaveAttribute('data-estado', 'con', { timeout: 15_000 })
+    await expect(comprobante).toContainText('boleta-88213490.jpg')
     await captura(page, 'pagos-vista-rapida')
 
     // La ficha: Resumen con el comprobante e Historial con el cobro.
-    await vista.locator('[data-prueba="abrir-pago"]').click()
+    await page.locator('[data-prueba="abrir-pago"]').click()
     await expect(page).toHaveURL(/\/pagos\/\d+$/)
     await expect(page.locator('[data-prueba="franja-pago"]')).toBeVisible()
     await expect(page.locator('[data-prueba="pago-comprobante"]')).toContainText('lo subió Carlos Cajero al cobrar')
