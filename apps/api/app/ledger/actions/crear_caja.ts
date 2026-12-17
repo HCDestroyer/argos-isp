@@ -6,6 +6,7 @@ import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { exigirEmpresaActiva, resolverEmpresaActiva } from '#core/empresas'
 import { CUENTAS } from '#ledger/plan_cuentas'
 import { listarCajas, type CajaVista } from '#ledger/cajas'
+import { resolverCertificacionCaja, type CertificacionCaja } from '#billing/certificacion_caja'
 
 /**
  * `cajas.crear` (`POST /cajas`): crea una caja de una empresa (multiempresa: cada NIT tiene sus
@@ -24,6 +25,9 @@ import { listarCajas, type CajaVista } from '#ledger/cajas'
  *   primera reposición (`POST /cajas/:id/reponer`) le pone su fondo fijo desde la custodia o el banco.
  * - B11: `fiscal = false` = caja sin factura (de cobros o caja chica; aviso si la empresa tiene FEL
  *   obligatoria) y `usuarios` = quiénes la ven y usan (vacío = todos los del ACL).
+ * - Certificación al cobrar (`contratos/certificacion-en-caja.md` §1): `certificacion` (`automatica` de
+ *   fábrica, `elige_operador`, `manual`) y `certificar_por_defecto`; reglas en `resolverCertificacionCaja`
+ *   (422 `certificacion_incompatible` con FEL obligatoria).
  */
 
 export interface EntradaCrearCaja {
@@ -34,6 +38,9 @@ export interface EntradaCrearCaja {
     fondo_fijo?: string | null
     fiscal?: boolean
     usuarios?: number[]
+    /** certificación al cobrar (`contratos/certificacion-en-caja.md`); de fábrica `automatica` */
+    certificacion?: CertificacionCaja
+    certificar_por_defecto?: boolean | null
 }
 
 /** Mismo lock que las subcuentas de bancos (`crear_cuenta_bancaria`): numeración sin carreras. */
@@ -102,6 +109,18 @@ export default class CrearCaja extends DomainAction<EntradaCrearCaja, CajaVista>
                 )
             }
         }
+        const certificacion = await resolverCertificacionCaja(t.trx, {
+            empresaId,
+            cajaId: null,
+            nombre,
+            fiscal: input.fiscal ?? true,
+            tipo,
+            pedida: {
+                certificacion: input.certificacion,
+                certificar_por_defecto: input.certificar_por_defecto,
+            },
+            actual: { certificacion: 'automatica', certificar_por_defecto: null },
+        })
         const repetida = await t.trx
             .from('ledger.cajas')
             .where('empresa_id', empresaId)
@@ -154,6 +173,8 @@ export default class CrearCaja extends DomainAction<EntradaCrearCaja, CajaVista>
                 fondo_fijo: fondoFijo,
                 fiscal: input.fiscal ?? true,
                 usuarios,
+                certificacion: certificacion.certificacion,
+                certificar_por_defecto: certificacion.certificar_por_defecto,
             })
             .returning('id')) as Array<{ id: number }>
         t.fijarEntidad('caja', fila!.id)
@@ -166,6 +187,8 @@ export default class CrearCaja extends DomainAction<EntradaCrearCaja, CajaVista>
             fondo_fijo: fondoFijo,
             fiscal: input.fiscal ?? true,
             usuarios,
+            // el valor de fábrica no se anota: una caja automática queda igual que antes del ajuste
+            ...(certificacion.certificacion === 'automatica' ? {} : certificacion),
         })
         const cajas = await listarCajas(undefined, [empresaId], t.trx)
         return cajas.find((c) => c.id === fila!.id)!

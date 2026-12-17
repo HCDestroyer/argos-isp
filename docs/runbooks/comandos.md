@@ -23,7 +23,7 @@ Origen: [`infra/produccion/argosisp`](../../infra/produccion/argosisp).
 | `argosisp respaldar`                                             | Hacer un respaldo ahora                                               |
 | `argosisp restaurar [archivo] [--si]`                            | Volver a un respaldo (asistente)                                      |
 | `argosisp limpiar [--si]`                                        | Servidor de pruebas: vaciar la operación y conservar la configuración |
-| `argosisp demo [--router X] [--clientes N] [--agregar N] [--si]` | Servidor de pruebas: clientes de prueba en un router ya agregado      |
+| `argosisp demo [--router X] [--clientes N] [--agregar N] [--si] [--acepto-integraciones-reales]` | Servidor de pruebas: clientes de prueba en un router ya agregado      |
 | `argosisp levantar`                                              | Levantar todo después de editar el `.env`                             |
 | `argosisp reparar-red [--si]`                                    | Rehacer la red de Docker cuando quedó rota                            |
 | `argosisp auto activar\|desactivar\|estado`                      | Parches automáticos                                                   |
@@ -116,6 +116,8 @@ sudo argosisp demo --router "Torre Norte"    # en ese router (id o nombre)
 sudo argosisp demo --clientes 300 --meses 2
 sudo argosisp demo --agregar 500             # suma 500 más a la demo que ya hay
 ```
+
+Antes de crear nada revisa que la instalación no tenga conexiones reales: FEL con INFILE (en pruebas o en producción), un servidor de correo real, Telegram, Iris u Horus. Si encuentra alguna, **no carga nada** y dice qué encontró y qué hacer. Lo correcto es usar un servidor de pruebas o quitar esas conexiones; solo si estás seguro, `sudo argosisp demo --acepto-integraciones-reales` te pide escribir el nombre de la instalación. Con FEL real en la empresa del router no se puede seguir de ninguna forma.
 
 **Solo para un servidor de pruebas.** Carga clientes de prueba, cada uno con un servicio en un router **ya agregado** en el panel, y unos meses de facturas y pagos, todo por las acciones del sistema (quedan en la auditoría y emiten sus eventos). Sin `--router`, si hay un solo router usa ese y si hay varios pregunta cuál.
 

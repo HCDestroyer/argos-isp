@@ -1,4 +1,5 @@
 import { request as httpRequest } from 'node:http'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { BlockList, isIPv6 } from 'node:net'
 import { configCorteVigente, corteUrlVigente } from '#network/routeros/corte_vigente'
 import { codigosAbiertos } from '#portal/codigos_corte'
@@ -254,7 +255,7 @@ export async function vistaPreviaReconciliar(
         }
     } catch (error) {
         if (!(error instanceof ErrorRouterOS) && !(error instanceof RouterSinCredenciales)) throw error
-        salida.error = error.message
+        salida.error = mensajeErrorSeguro(error)
     }
     const menus = new Map<string, VistaPreviaReconciliar['menus'][number]>()
     for (const c of salida.cambios) {
@@ -648,7 +649,7 @@ async function chequeoPortal(
         // RouterOS 7: «failure: Status 404, File not found» (sigue las redirecciones; versiones viejas: «<404 …>»)
         const status = /(?:Status |<)(\d{3})\b/.exec(error.message)?.[1]
         portal.http_status = status ? Number(status) : null
-        portal.detalle = error.message
+        portal.detalle = mensajeErrorSeguro(error)
         if (status?.startsWith('3')) {
             portal.alcanzable = true
             return bien(
@@ -941,7 +942,7 @@ async function chequeoHost(
         return {
             ...bien(
                 'portal_host',
-                `Argos no llega a ${base.origin} para probar el Host (${(error as Error).message}); pruébalo desde la ` +
+                `Argos no llega a ${base.origin} para probar el Host (${mensajeErrorSeguro(error)}); pruébalo desde la ` +
                     `red de clientes: ${curl} debe dar 302 a /corte`,
             ),
             ok: null,
@@ -1191,7 +1192,7 @@ async function chequeoIpCliente(
             clave: 'portal_ip_cliente',
             ok: null,
             codigo: null,
-            detalle: `No se pudo preguntar al portal qué IP ve desde ${gateway}: ${error.message}`,
+            detalle: `No se pudo preguntar al portal qué IP ve desde ${gateway}: ${mensajeErrorSeguro(error)}`,
             comandos: [prueba],
             reconciliar: false,
         }
@@ -1457,7 +1458,7 @@ export async function diagnosticoCorte(
         if (!(error instanceof ErrorRouterOS) && !(error instanceof RouterSinCredenciales)) throw error
         salida.problemas.push({
             codigo: 'router_no_responde',
-            mensaje: `El router no respondió a la API: ${error.message}`,
+            mensaje: `El router no respondió a la API: ${mensajeErrorSeguro(error)}`,
             reconciliar: false,
             comandos: [],
         })

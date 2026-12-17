@@ -1,4 +1,5 @@
 import Mustache from 'mustache'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 
 /**
  * Plantillas Mustache de `notify.plantillas`. El texto es plano para todos los canales: no se
@@ -18,6 +19,6 @@ export function errorDeSintaxis(plantilla: string): string | null {
         Mustache.parse(plantilla)
         return null
     } catch (error) {
-        return error instanceof Error ? error.message : String(error)
+        return mensajeErrorSeguro(error)
     }
 }

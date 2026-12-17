@@ -14,6 +14,11 @@ import { EstadoDemo, ctxSistema, enParalelo, type Progreso } from '#operacion/de
 import { faseEmpresas, faseInventario, fasePlanes, faseRed, faseTesoreria } from '#operacion/demo/preparacion'
 import { altaServicio, cargarIdsExistentes } from '#operacion/demo/altas'
 import { Historia, sellarTodo } from '#operacion/demo/historia'
+import {
+    exigirFelDeLaboratorio,
+    exigirSinIntegracionesReales,
+    type AceptacionIntegracionesReales,
+} from '#operacion/demo/integraciones_reales'
 
 /**
  * `demo:operacion`: arma una operación de ISP realista (por defecto 1 empresa grande, 12 routers,
@@ -48,6 +53,13 @@ export interface OpcionesDemo {
     aislar?: string
     /** archivo del avance (para `--reanudar`) */
     archivoAvance?: string
+    /**
+     * Seguir aunque la instalación tenga integraciones reales (FEL, correo, Telegram, Iris, Horus,
+     * routers en la red de la demo), con el nombre de la instalación escrito por la persona
+     * (`--acepto-integraciones-reales`). Sin esto, la demo se detiene antes de tocar nada
+     * (`IntegracionesReales`). Con FEL real, la demo usa su propia empresa con el certificador falso.
+     */
+    aceptarIntegracionesReales?: AceptacionIntegracionesReales | null
     log?: Progreso
 }
 
@@ -132,6 +144,24 @@ async function rangosLibres(etiqueta: string): Promise<AislamientoDemo> {
 export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo> {
     exigirFueraDeProduccion()
     const log = op.log ?? (() => {})
+    // antes de crear o tocar nada: integraciones reales (FEL, correo, Telegram, Iris, Horus, routers)
+    const reales = await exigirSinIntegracionesReales({
+        modo: 'operacion',
+        aceptar: op.aceptarIntegracionesReales,
+        routers: !op.aislar,
+    })
+    // aceptadas: con FEL real en alguna empresa, la demo factura solo en su propia empresa (con el
+    // certificador falso) y, con canales reales, no manda las notificaciones de muestra
+    const felReal = reales.some((h) => h.tipo === 'fel')
+    const canalesReales = reales.some((h) => ['correo', 'telegram', 'iris'].includes(h.tipo))
+    if (reales.length > 0) {
+        log(`integraciones reales aceptadas: ${reales.map((h) => h.titulo).join('; ')}`)
+        if (felReal) {
+            log('FEL real en la instalación: la demo usa su propia empresa con el certificador falso')
+        }
+        if (canalesReales && op.enviar) log('canales reales: las notificaciones de muestra solo se programan')
+    }
+    const enviar = op.enviar && !canalesReales
     const inicioReal = ahoraReal()
     const ruta = op.archivoAvance ?? app.makePath('tmp', 'demo-operacion', `${env.get('DB_DATABASE')}.json`)
     let avance = op.reanudar ? await leerAvance(ruta) : null
@@ -176,7 +206,7 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
         aislar: a.aislar,
     })
     const e = new EstadoDemo(mundo)
-    const nueva = Boolean(a.aislar) || (op.empresaNueva ?? false)
+    const nueva = Boolean(a.aislar) || (op.empresaNueva ?? false) || felReal
     const fases: Record<string, number> = {}
     const fase = async (nombre: string, fn: () => Promise<void>, siempre = false) => {
         if (!siempre && a.fases.includes(nombre)) {
@@ -197,6 +227,8 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
         // catálogos: siempre (buscan o crean), para tener los ids a mano al reanudar
         fijarDia(mundo.preparacion, '08:00')
         await fase('empresas', () => faseEmpresas(e, a.empresas === 2 ? 2 : 1, log, nueva), true)
+        // última barrera: ninguna empresa de la demo factura con un certificador FEL real
+        await exigirFelDeLaboratorio(e.empresas.values())
         await fase('tesoreria', () => faseTesoreria(e, log), true)
         await fase('red', () => faseRed(e, log), true)
         await fase('planes', () => fasePlanes(e, log), true)
@@ -243,7 +275,7 @@ export async function cargarOperacionDemo(op: OpcionesDemo): Promise<ResumenDemo
         fijarDia(mundo.hoy, '20:00')
         await sellarTodo(e)
         await fase('sesiones', () => sesionesDeHoy(e, op.concurrencia, log))
-        await fase('notificaciones', () => notificacionesDeMuestra(e, op.enviar, log))
+        await fase('notificaciones', () => notificacionesDeMuestra(e, enviar, log))
     } finally {
         restaurarReloj()
     }

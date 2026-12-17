@@ -14,6 +14,7 @@ import EditarMotivoSinCosto from '#billing/actions/editar_motivo_sin_costo'
 import EmitirNotaCredito from '#billing/actions/emitir_nota_credito'
 import RegistrarPago from '#billing/actions/registrar_pago'
 import { bonificacionesPorMotivo } from '#billing/reportes/reportes'
+import { listarConceptosCargo } from '#billing/cargos_unicos'
 import type { ResultadoCargoUnico } from '#billing/actions/emitir_cargo_unico'
 import { verificarLibro } from '#tests/contabilidad/verificar_libro'
 
@@ -71,7 +72,7 @@ async function lineasDe(facturaId: number) {
 test.group('Facturas · cargo único manual', (group) => {
     group.each.teardown(() => soloEmpresaPrincipal())
 
-    test('cada empresa nace con su catálogo de conceptos (4.1.03) y de motivos sin costo', async ({
+    test('cada empresa nace con su catálogo de conceptos (la de siempre, 4.1.03) y de motivos sin costo', async ({
         assert,
     }) => {
         const e = await prepararEmpresas()
@@ -80,14 +81,20 @@ test.group('Facturas · cargo único manual', (group) => {
             .where('empresa_id', e.B)
             .orderBy('nombre')
             .select('nombre', 'tipo', 'cuenta_codigo', 'gravable', 'activo')
+        // cuentas de ingreso (decisión 2): nacen en «la de siempre» (null), que de fábrica es 4.1.03
         assert.deepEqual(
             conceptos.map((c) => [c.nombre, c.tipo, c.cuenta_codigo, c.gravable]),
             [
-                ['Equipo', 'producto', '4.1.03', true],
-                ['Instalación', 'otro', '4.1.03', true],
-                ['Otro', 'otro', '4.1.03', true],
-                ['Visita técnica', 'otro', '4.1.03', true],
+                ['Equipo', 'producto', null, true],
+                ['Instalación', 'otro', null, true],
+                ['Otro', 'otro', null, true],
+                ['Visita técnica', 'otro', null, true],
             ],
+        )
+        const vista = await listarConceptosCargo({}, [e.B])
+        assert.deepEqual(
+            [...new Set(vista.map((c) => `${c.cuenta_codigo}:${c.cuenta_propia}`))],
+            ['4.1.03:false'],
         )
         const motivos = await db.from('billing.motivos_sin_costo').where('empresa_id', e.B).orderBy('nombre')
         assert.deepEqual(

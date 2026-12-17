@@ -2,6 +2,10 @@ import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
+import type { AceptacionIntegracionesReales, ModoRevision } from '#operacion/demo/integraciones_reales'
+
+/** Código de salida cuando la demo se detiene por integraciones reales (FEL, correo, Iris…). */
+export const SALIDA_INTEGRACIONES_REALES = 4
 
 /**
  * `pnpm demo:operacion` (desde la raíz) o `node ace demo:operacion`: carga una operación de ISP
@@ -13,6 +17,12 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
  * Con `--router <id|nombre>` carga en cambio una operación de prueba sobre ese router ya agregado
  * (`app/operacion/demo/router.ts`; en un servidor instalado, `sudo argosisp demo`): 50 clientes y 3
  * meses por defecto, `--agregar` para sumar escalones y `--permitir-produccion` (lo pone `argosisp`).
+ *
+ * Antes de tocar nada revisa las integraciones reales (FEL que no sea el certificador falso,
+ * correo, Telegram, Iris, Horus, routers en la red de la demo) y se detiene con código 4 si hay
+ * alguna. Solo sigue con `--acepto-integraciones-reales` y el nombre de la instalación escrito al
+ * preguntar (sin terminal, `--confirmar-instalacion "<nombre>"`). Ver «Demo e integraciones reales»
+ * en `app/operacion/README.md`.
  */
 export default class DemoOperacion extends BaseCommand {
     static commandName = 'demo:operacion'
@@ -75,6 +85,73 @@ export default class DemoOperacion extends BaseCommand {
     })
     declare permitirProduccion: boolean
 
+    @flags.boolean({
+        description:
+            'Seguir aunque la instalación tenga integraciones REALES (FEL, correo, Telegram, Iris, Horus): pide escribir el nombre de la instalación',
+        default: false,
+    })
+    declare aceptoIntegracionesReales: boolean
+
+    @flags.string({
+        description:
+            'Con --acepto-integraciones-reales y sin terminal: el nombre de la instalación (el que muestra el aviso)',
+    })
+    declare confirmarInstalacion?: string
+
+    /**
+     * Revisa las integraciones reales. Devuelve null si no hay ninguna, la aceptación escrita si se
+     * pasó la opción, o false (con el mensaje ya impreso y el código 4) si hay que detenerse. La
+     * acción vuelve a revisar y compara el nombre: esto solo pregunta.
+     */
+    private async aceptacion(modo: ModoRevision): Promise<AceptacionIntegracionesReales | null | false> {
+        const {
+            revisarIntegracionesReales,
+            nombreInstalacion,
+            mensajeIntegracionesReales,
+            OPCION_CONFIRMAR,
+        } = await import('#operacion/demo/integraciones_reales')
+        const hallazgos = await revisarIntegracionesReales(modo)
+        if (hallazgos.length === 0) return null
+        const nombre = await nombreInstalacion()
+        if (!this.aceptoIntegracionesReales) {
+            this.logger.error(mensajeIntegracionesReales(hallazgos, nombre, { modo }))
+            this.exitCode = SALIDA_INTEGRACIONES_REALES
+            return false
+        }
+        this.logger.warning(
+            [
+                'ATENCIÓN: va a cargar la demo con integraciones REALES encendidas:',
+                ...hallazgos.map((h) => `  • ${h.titulo}: ${h.riesgo}`),
+            ].join('\n'),
+        )
+        let confirmacion = this.confirmarInstalacion
+        if (confirmacion === undefined) {
+            if (!process.stdin.isTTY) {
+                this.logger.error(
+                    `Sin terminal para preguntar: agregue ${OPCION_CONFIRMAR} "${nombre}" para confirmar. No se cargó nada.`,
+                )
+                this.exitCode = SALIDA_INTEGRACIONES_REALES
+                return false
+            }
+            confirmacion = await this.prompt.ask(
+                `Para seguir, escriba el nombre de la instalación («${nombre}»); cualquier otra cosa cancela`,
+            )
+        }
+        return { confirmacion: confirmacion ?? '' }
+    }
+
+    /** Errores de la revisión de integraciones reales: mensaje y código 4. */
+    private async detenidaPorIntegraciones(error: unknown): Promise<boolean> {
+        const { IntegracionesReales, FelRealEnEmpresaDemo } =
+            await import('#operacion/demo/integraciones_reales')
+        if (error instanceof IntegracionesReales || error instanceof FelRealEnEmpresaDemo) {
+            this.logger.error(error.message)
+            this.exitCode = SALIDA_INTEGRACIONES_REALES
+            return true
+        }
+        return false
+    }
+
     async run() {
         if (this.router !== undefined || this.agregar) return this.enRouter()
         const { cargarOperacionDemo, BaseConDatos, EntornoProduccion } =
@@ -102,6 +179,8 @@ export default class DemoOperacion extends BaseCommand {
             this.exitCode = 1
             return
         }
+        const aceptar = await this.aceptacion('operacion')
+        if (aceptar === false) return
         try {
             const resumen = await cargarOperacionDemo({
                 clientes,
@@ -112,6 +191,7 @@ export default class DemoOperacion extends BaseCommand {
                 forzar: this.forzar,
                 reanudar: this.reanudar,
                 enviar: !this.sinEnvios,
+                aceptarIntegracionesReales: aceptar,
                 log: (mensaje) => this.logger.info(mensaje),
             })
             this.logger.info(JSON.stringify(resumen, null, 2))
@@ -126,6 +206,7 @@ export default class DemoOperacion extends BaseCommand {
                 this.exitCode = 1
             }
         } catch (error) {
+            if (await this.detenidaPorIntegraciones(error)) return
             if (error instanceof BaseConDatos || error instanceof EntornoProduccion) {
                 this.logger.error(error.message)
                 this.exitCode = 1
@@ -137,8 +218,7 @@ export default class DemoOperacion extends BaseCommand {
 
     /** `--router`: operación de prueba sobre un router ya agregado (`argosisp demo`). */
     private async enRouter() {
-        const { cargarDemoEnRouter, RouterNoElegido, FelEnProduccion, RouterSinRed } =
-            await import('#operacion/demo/router')
+        const { cargarDemoEnRouter, RouterNoElegido, RouterSinRed } = await import('#operacion/demo/router')
         const { BaseConDatos, EntornoProduccion } = await import('#operacion/demo/operacion')
         const clientes = this.clientes ?? 50
         const meses = this.meses ?? 3
@@ -152,6 +232,8 @@ export default class DemoOperacion extends BaseCommand {
             this.exitCode = 1
             return
         }
+        const aceptar = await this.aceptacion('router')
+        if (aceptar === false) return
         try {
             const r = await cargarDemoEnRouter({
                 router: this.router ?? null,
@@ -161,6 +243,7 @@ export default class DemoOperacion extends BaseCommand {
                 permitirProduccion: this.permitirProduccion,
                 concurrencia: Math.max(1, this.concurrencia ?? 8),
                 semilla: this.semilla ?? 20261212,
+                aceptarIntegracionesReales: aceptar,
                 log: (mensaje) => this.logger.info(mensaje),
             })
             if (this.resumen) {
@@ -191,6 +274,7 @@ export default class DemoOperacion extends BaseCommand {
                 this.exitCode = 2
             }
         } catch (error) {
+            if (await this.detenidaPorIntegraciones(error)) return
             if (error instanceof RouterNoElegido) {
                 this.logger.error(error.message)
                 for (const x of error.routers) this.logger.log(`  ${x.id}\t${x.nombre}\t${x.host}`)
@@ -200,7 +284,6 @@ export default class DemoOperacion extends BaseCommand {
             if (
                 error instanceof BaseConDatos ||
                 error instanceof EntornoProduccion ||
-                error instanceof FelEnProduccion ||
                 error instanceof RouterSinRed
             ) {
                 this.logger.error(error.message)

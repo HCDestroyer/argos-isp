@@ -79,6 +79,12 @@ Dinero: `dinero.ts` (`dec`, `redondear`, `aTexto`) sobre decimal.js; fechas cont
 
 `libro.crear_cuenta` (`POST /libro/cuentas`): subcuenta imputable de la empresa dentro de un grupo de gastos o ingresos (`5.2` → `5.2.NN`, el siguiente número libre sin `99`); solo su empresa la ve. `libro.desactivar_cuenta` / `libro.reactivar_cuenta` (`POST /libro/cuentas/:id/desactivar` y `/reactivar`): solo las subcuentas de una empresa; desactivar exige saldo cero (una cuenta inactiva no recibe ningún movimiento, ni el del cierre anual ni un reverso). Nunca se borran. Diff en `audit.cambios` (`cuenta`).
 
+Desactivar una subcuenta asignada como cuenta de ingreso responde 409 `cuenta_asignada` con dónde se usa en `errors[]` (también `GET /libro/cuentas/:id/usos`). La numeración se salta `4.1.97` y `4.1.98`, reservadas para las cuentas de cable e IPTV del paquete fiscal (P-N14).
+
+### Cuentas de ingreso (aprobado 16 dic 2026)
+
+`GET /libro/cuentas-ingreso` (la de siempre, fijas del sistema, totales), `GET /libro/cuentas-ingreso/{planes,conceptos,adicionales,cuentas}` (`libro.ver`), `POST /libro/cuentas-ingreso/defecto/:clave` y `POST /libro/cuentas-ingreso/asignar` (`libro.asignar_cuentas`, admin y contabilidad). Emite `libro.cuentas_ingreso_cambiadas`. La lógica vive en `app/billing/cuentas_ingreso.ts`; contrato `contratos/cuentas-ingreso.md`.
+
 ### Permisos propios para deshacer (B8 del plan de contabilidad; E9)
 
 Cada ruta pide el permiso con el nombre de su acción: `bancos.anular_conciliacion`, `bancos.crear_regla`, `bancos.editar_regla`, `compras.anular_pago`, `libro.registrar_diferimiento`, `libro.amortizar_diferidos`, `activos.depreciar`, `facturas.vencer_pendientes`, `servicios.corte`, `pasarela.conciliar`. La migración `1797105172269_permisos_deshacer_e9` da cada permiso nuevo a los roles y tokens que tenían el de antes, así nadie pierde acceso.
@@ -184,7 +190,7 @@ Una caja de `tipo = gastos` con **fondo fijo** (`cajas.fondo_fijo` o `cajas_ajus
 | Conteo sorpresa | `caja_chica.contar` (`POST /cajas/:id/contar`) | `ledger.conteos_caja` (a cargo del encargado) | `conteo_caja` solo con diferencia: Faltantes / Caja chica o Caja chica / Sobrantes |
 
 - **Sin tope por gasto** (el PM: «el tope de gastos no se puede definir»): el único límite es el efectivo (422 `efectivo_insuficiente`, con la caja bloqueada para que dos gastos no saquen el mismo efectivo).
-- **Comprobante obligatorio**: foto o PDF en el almacenamiento compartido (`COMPROBANTES_DIR/egresos/…`). Un gasto que nace sin él (la compra al contado pagada con la caja chica) lo recibe con `POST /egresos/:id/comprobante` (`egresos.adjuntar_comprobante`); la reposición no sella gastos sin archivo (422 `gastos_sin_comprobante`).
+- **Comprobante obligatorio**: foto o PDF en el almacenamiento compartido (`#shared/almacenamiento`, clave `egresos/…`). Un gasto que nace sin él (la compra al contado pagada con la caja chica) lo recibe con `POST /egresos/:id/comprobante` (`egresos.adjuntar_comprobante`); la reposición no sella gastos sin archivo (422 `gastos_sin_comprobante`).
 - **Con factura** a nombre de la empresa (`con_factura`): el gasto se registra y la respuesta dice `pasar_a_compras`; `POST /compras/desde-egreso/:egreso_id` lo reclasifica para el IVA sin tocar el efectivo. Una compra al contado también puede salir de la caja chica.
 - **Invariante**: efectivo en el libro + gastos sin reponer − diferencias de conteo sin reponer = fondo de la última reposición (`GET /cajas/:id/caja-chica`, `cuadra`). Un gasto sellado ya no se anula (409 `gasto_repuesto`, también al anular su compra); uno sin reponer sí, y su efectivo vuelve a la caja.
 - **Reposición solo por lo gastado** y nunca desde una caja de cobros: desde la custodia (no más que la de quien repone: 422 `custodia_insuficiente`; la custodia por persona resta las reposiciones) o desde un banco de la misma empresa. `monto` opcional como confirmación (422 `monto_distinto`); 422 `nada_que_reponer`.

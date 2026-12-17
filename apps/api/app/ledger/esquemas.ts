@@ -279,6 +279,11 @@ export const Caja = definirEsquema(
             turno_abierto_id: nulable(id),
             turno_abierto_por: { ...nulable(id), description: 'Usuario que abrió el turno abierto' },
             turno_abierto_por_nombre: nulable(texto),
+            turno_abierto_en: {
+                ...nulable(instante),
+                description:
+                    'Cuándo se abrió el turno abierto (UTC; el panel lo muestra en Guatemala: «abierta 08:02»); null sin turno abierto',
+            },
             formato_recibo: {
                 ...enumerado(['pos_80', 'carta']),
                 description:
@@ -320,6 +325,21 @@ export const Caja = definirEsquema(
                 ...Dinero,
                 description: 'Fondo con el que abre la caja (el propio o el fondo de cambio de la empresa)',
             },
+            certificacion: {
+                ...enumerado(['automatica', 'elige_operador', 'manual']),
+                description:
+                    'Certificación al cobrar: automatica (de fábrica, certifica al cobrar), elige_operador (quien tiene pagos.elegir_certificacion decide; sin el permiso manda certificar_por_defecto) o manual («Después»: no certifica al cobrar). Una caja sin factura o una caja chica es siempre automatica. Con FEL obligatoria solo automatica (422 certificacion_incompatible)',
+            },
+            certificar_por_defecto: {
+                ...nulable(booleano),
+                description:
+                    'Cómo viene el interruptor «Certificar factura (FEL)»: solo con elige_operador; null en las demás',
+            },
+            fel_modo: {
+                ...enumerado(['obligatoria', 'opcional', 'desactivada']),
+                description:
+                    'Modo FEL de la empresa de la caja (sin configurar = desactivada). El interruptor solo aparece con opcional, caja elige_operador y el permiso',
+            },
             ...auditable,
         },
         // empresa_id y los formatos siempre vienen; opcionales para no romper clientes tipados
@@ -327,6 +347,7 @@ export const Caja = definirEsquema(
             'cajero_nombre',
             'turno_abierto_por',
             'turno_abierto_por_nombre',
+            'turno_abierto_en',
             'empresa_id',
             'formato_recibo',
             'formato_factura',
@@ -335,6 +356,9 @@ export const Caja = definirEsquema(
             'fondo_fijo_efectivo',
             'fiscal',
             'usuarios',
+            'certificacion',
+            'certificar_por_defecto',
+            'fel_modo',
             'aviso_sin_factura',
             'certifica_al_emitir',
             'ultimo_cierre',
@@ -616,6 +640,11 @@ export const ResumenTurnoCaja = definirEsquema(
                 description: 'Efectivo que salió: egresos, depósitos al banco y pagos a proveedores',
             },
             esperado: { ...Dinero, description: 'Debe haber en efectivo: fondo + ingresos − retiros' },
+            facturas: {
+                ...nulable(objeto({ certificadas: Conteo, sin_certificar: Conteo })),
+                description:
+                    'Facturas de los cobros del turno (efectivo y otros medios) certificadas y sin certificar, con el total de esas facturas (certificación opcional al cobrar, C3). No detienen el cierre: lo que falta queda en Fiscal › Por certificar (GET /fel/pendientes). null en una caja sin factura o con la FEL desactivada. Siempre viene; opcional en el esquema para no romper clientes tipados',
+            },
         },
         // apertura (16 dic): siempre presentes en la respuesta; opcionales en el tipo como en CajaTurno
         [
@@ -624,6 +653,7 @@ export const ResumenTurnoCaja = definirEsquema(
             'motivo_apertura',
             'nota_apertura',
             'denominaciones_apertura',
+            'facturas',
         ],
     ),
 )
@@ -1125,6 +1155,128 @@ export const AperturaCaja = definirEsquema(
         motivos: {
             ...lista(objeto({ codigo: enumerado(MOTIVOS_APERTURA), nombre: texto })),
             description: 'Motivos de una diferencia al abrir (van con nota obligatoria)',
+        },
+    }),
+)
+
+/*
+|--------------------------------------------------------------------------
+| Cuentas de ingreso (aprobado 16 dic; `contratos/cuentas-ingreso.md`)
+|--------------------------------------------------------------------------
+*/
+
+export const CuentaIngresoResumen = definirEsquema(
+    'CuentaIngresoResumen',
+    objeto({ id, codigo: texto, nombre: texto }),
+)
+
+const usuarioResumen = nulable(objeto({ id, nombre: texto }))
+const componenteIngreso = enumerado(['internet', 'cable', 'iptv'])
+
+const asignacion = {
+    cuenta: { ...CuentaIngresoResumen, description: 'La cuenta que usa hoy (la propia o la de siempre)' },
+    propia: { ...booleano, description: 'true = cuenta propia («Propia»); false = la de siempre' },
+    actualizado_por: { ...usuarioResumen, description: 'Quién la cambió por última vez (null = nunca)' },
+    actualizado_en: nulable(instante),
+    version: { ...entero, description: 'La que se manda al cambiarla (0 = nunca se asignó)' },
+}
+
+export const CuentasIngresoResumen = definirEsquema(
+    'CuentasIngresoResumen',
+    objeto({
+        empresa_id: id,
+        defectos: lista(
+            objeto({
+                clave: enumerado(['internet', 'cable', 'iptv', 'adicional', 'concepto']),
+                cuenta: CuentaIngresoResumen,
+                de_fabrica: { ...booleano, description: 'Nadie la cambió: la de fábrica' },
+                falta_cuenta_contador: {
+                    ...booleano,
+                    description:
+                        'Cable e IPTV en la de fábrica (4.1.01): falta la cuenta del contador (P-N14)',
+                },
+                siguen: { ...entero, description: 'Cuántos planes, conceptos o adicionales la siguen' },
+                version: entero,
+                actualizado_por: usuarioResumen,
+                actualizado_en: nulable(instante),
+            }),
+        ),
+        fijas: lista(
+            objeto({
+                clave: texto,
+                cuenta: { ...nulable(CuentaIngresoResumen), description: 'null = la de su plan (promoción)' },
+                motivo: texto,
+            }),
+        ),
+        totales: objeto({ planes: entero, conceptos: entero, adicionales: entero }),
+    }),
+)
+
+export const PlanCuentasIngreso = definirEsquema(
+    'PlanCuentasIngreso',
+    objeto({
+        plan_id: id,
+        nombre: texto,
+        tipo_servicio: enumerado(['internet', 'cable', 'iptv', 'mixto']),
+        activo: booleano,
+        servicios: { ...entero, description: 'Servicios de la empresa con el plan, sin retirar' },
+        componentes: lista(objeto({ componente: componenteIngreso, ...asignacion })),
+    }),
+)
+
+export const ConceptoCuentaIngreso = definirEsquema(
+    'ConceptoCuentaIngreso',
+    objeto({
+        concepto_id: id,
+        nombre: texto,
+        tipo: enumerado(['producto', 'otro']),
+        activo: booleano,
+        facturable: { ...booleano, description: 'false = no se factura: va a 4.3.01 (no aplica)' },
+        ...asignacion,
+    }),
+)
+
+export const AdicionalCuentaIngreso = definirEsquema(
+    'AdicionalCuentaIngreso',
+    objeto({ adicional_id: id, nombre: texto, codigo: texto, activo: booleano, ...asignacion }),
+)
+
+export const CuentasIngresoAsignadas = definirEsquema(
+    'CuentasIngresoAsignadas',
+    objeto({
+        empresa_id: id,
+        ambito: enumerado(['defecto', 'plan', 'concepto', 'adicional']),
+        cuenta: { ...nulable(CuentaIngresoResumen), description: 'null = la de siempre (o la de fábrica)' },
+        cambios: lista(
+            objeto({
+                clave: nulable(enumerado(['internet', 'cable', 'iptv', 'adicional', 'concepto'])),
+                referencia_id: nulable(id),
+                componente: nulable(componenteIngreso),
+                de: {
+                    ...nulable(texto),
+                    description: 'Código de la cuenta propia antes (null = la de siempre)',
+                },
+                a: {
+                    ...nulable(texto),
+                    description: 'Código de la cuenta propia después (null = la de siempre)',
+                },
+                version: { ...entero, description: 'version nueva (para «Deshacer»)' },
+            }),
+        ),
+    }),
+)
+
+export const UsoCuentaIngreso = definirEsquema(
+    'UsoCuentaIngreso',
+    objeto({
+        empresa_id: id,
+        ambito: enumerado(['defecto', 'plan', 'concepto', 'adicional']),
+        clave: nulable(enumerado(['internet', 'cable', 'iptv', 'adicional', 'concepto'])),
+        referencia_id: nulable(id),
+        componente: nulable(enumerado(['internet', 'cable', 'iptv'])),
+        nombre: {
+            ...texto,
+            description: 'Para mostrar: «Plan Fibra 50 (internet)», «Concepto de cargo Equipo»…',
         },
     }),
 )

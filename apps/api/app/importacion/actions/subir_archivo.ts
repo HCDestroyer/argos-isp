@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { usuarioDelActor } from '#shared/contexto'
 import { ValidacionFallida } from '#shared/errores'
 import { exigirAccesoEmpresa, exigirEmpresaActivaDelContexto } from '#shared/empresa_activa'
@@ -91,7 +92,7 @@ export default class SubirArchivo extends DomainAction<EntradaSubirArchivo, Sali
                 filas = leerSaldosAFavor(await leerDelAlmacenamiento(input.ruta)).length
             } catch (error) {
                 throw new ValidacionFallida([
-                    { field: 'archivo', rule: 'csv', message: (error as Error).message },
+                    { field: 'archivo', rule: 'csv', message: mensajeErrorSeguro(error) },
                 ])
             }
             if (filas === 0) {

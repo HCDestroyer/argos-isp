@@ -2,6 +2,7 @@ import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { NoEncontrado, ReglaNegocio, ValidacionFallida } from '#shared/errores'
 import { PAIS_PLAN } from '#ledger/plan_cuentas'
+import { sqlCuentaDefecto } from '#billing/cuentas_ingreso'
 
 /**
  * Catálogos del cargo único manual (lectura y validación; las acciones están en `actions/`):
@@ -41,8 +42,11 @@ export interface ConceptoCargoVista {
     empresa_id: number
     nombre: string
     tipo: TipoConceptoCargo
+    /** la cuenta que usa hoy: la suya o, sin ella, la de siempre de los conceptos de su empresa */
     cuenta_codigo: string
     cuenta_nombre: string | null
+    /** cuentas de ingreso: true = cuenta propia; false = sigue la de siempre */
+    cuenta_propia: boolean
     gravable: boolean
     /** B11: false = cobro de control (sin DTE, cuenta interna 4.3.01, recibo no fiscal) */
     facturable: boolean
@@ -64,19 +68,21 @@ export interface MotivoSinCostoVista {
     updated_at: Date
 }
 
+/** La cuenta del concepto o, si sigue la de siempre (null), la de siempre de los conceptos de su empresa. */
+const CUENTA_VIGENTE = `coalesce(k.cuenta_codigo, ${sqlCuentaDefecto('k.empresa_id', 'concepto')})`
+
 function consultaConceptos(cliente: QueryClientContract) {
     return cliente
         .from('billing.conceptos_cargo as k')
-        .leftJoin('ledger.cuentas as c', (j) =>
-            j.on('c.codigo', 'k.cuenta_codigo').andOnVal('c.pais', PAIS_PLAN),
-        )
+        .joinRaw(`LEFT JOIN ledger.cuentas AS c ON c.codigo = ${CUENTA_VIGENTE} AND c.pais = '${PAIS_PLAN}'`)
         .select(
             'k.id',
             'k.empresa_id',
             'k.nombre',
             'k.tipo',
-            'k.cuenta_codigo',
+            cliente.raw(`${CUENTA_VIGENTE} as cuenta_codigo`),
             'c.nombre as cuenta_nombre',
+            cliente.raw('(k.cuenta_codigo IS NOT NULL) as cuenta_propia'),
             'k.gravable',
             'k.facturable',
             'k.activo',

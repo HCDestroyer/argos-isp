@@ -4,7 +4,7 @@
 |--------------------------------------------------------------------------
 */
 import { definirRuta, type Ruta } from '#shared/rutas'
-import { lista, objeto, pagina } from '#shared/openapi/esquemas'
+import { enumerado, lista, objeto, pagina } from '#shared/openapi/esquemas'
 import * as v from '#ledger/validators'
 import {
     Asiento,
@@ -31,6 +31,13 @@ import {
     EstadoResultados,
     InicioContabilidad,
     IntegridadLibro,
+    AdicionalCuentaIngreso,
+    ConceptoCuentaIngreso,
+    CuentaIngresoResumen,
+    CuentasIngresoAsignadas,
+    CuentasIngresoResumen,
+    PlanCuentasIngreso,
+    UsoCuentaIngreso,
 } from '#ledger/esquemas'
 import { integridadLibro } from '#ledger/sellos'
 import { listarCierres } from '#ledger/cierres'
@@ -82,6 +89,17 @@ import { NoAutenticado, NoEncontrado, Prohibido } from '#shared/errores'
 import { archivoSubido } from '#ledger/archivo_subido'
 import { EmpresaRequerida } from '#shared/empresa_activa'
 import db from '@adonisjs/lucid/services/db'
+import AsignarCuentasIngreso from '#billing/actions/asignar_cuentas_ingreso'
+import {
+    CLAVES_DEFECTO,
+    cuentasAsignables,
+    listarAdicionalesCuentas,
+    listarConceptosCuentas,
+    listarPlanesCuentas,
+    resumenCuentasIngreso,
+    usosDeCuenta,
+    type ClaveDefecto,
+} from '#billing/cuentas_ingreso'
 import type { HttpContext } from '@adonisjs/core/http'
 import { autorizarLecturaDeCaja } from '#ledger/lectura_caja'
 import { SinTurnoAbierto, resumenTurnoAbierto } from '#ledger/resumen_turno'
@@ -379,6 +397,14 @@ function cajaChicaRutas(): Ruta[] {
             },
         }),
     ]
+}
+
+function claveDefecto(valor: string | number | undefined): ClaveDefecto {
+    const clave = String(valor)
+    if (!(CLAVES_DEFECTO as readonly string[]).includes(clave)) {
+        throw new NoEncontrado(`No existe la de siempre «${clave}»`)
+    }
+    return clave as ClaveDefecto
 }
 
 /** B11: con lista de usuarios, la caja solo la ven y usan los de la lista (404 a los demás). */
@@ -795,6 +821,134 @@ const libro: Ruta[] = [
                 },
                 empresasDeLaLista(ctx.empresa, query.empresas),
             ),
+    }),
+    // Cuentas de ingreso (diseño aprobado por el PM el 16 dic; contratos/cuentas-ingreso.md)
+    definirRuta({
+        metodo: 'get',
+        ruta: '/libro/cuentas-ingreso',
+        operacion: 'libroCuentasIngreso',
+        resumen: 'Cuentas de ingreso de la empresa: la de siempre, las fijas del sistema y los totales',
+        etiqueta: 'libro',
+        permiso: 'libro.ver',
+        query: v.verCuentasIngresoValidator,
+        descripcion:
+            'La de siempre por tipo de cobro (internet, cable, iptv, adicional, concepto) con cuántos la siguen; cable e IPTV con falta_cuenta_contador mientras sigan en la de fábrica (P-N14). Las fijas del sistema van con candado. Las listas por plan, concepto y adicional están en /libro/cuentas-ingreso/{planes,conceptos,adicionales}. Por empresa: empresa_id o la activa (400 empresa_requerida si hay varias y no se eligió).',
+        respuesta: { status: 200, descripcion: 'Cuentas de ingreso', esquema: CuentasIngresoResumen },
+        handler: (ctx, { query }) => resumenCuentasIngreso(empresaDeLectura(ctx, query.empresa_id)),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/libro/cuentas-ingreso/planes',
+        operacion: 'libroCuentasIngresoPlanes',
+        resumen: 'Planes con su cuenta de ingreso por componente',
+        etiqueta: 'libro',
+        permiso: 'libro.ver',
+        query: v.listarCuentasIngresoValidator,
+        descripcion:
+            'Planes activos o con servicios de la empresa. Un combo (mixto) trae una cuenta por componente. propia=false: «La de siempre» (cuenta = la de siempre de ese componente). Paginación por id.',
+        respuesta: { status: 200, descripcion: 'Planes', esquema: pagina(PlanCuentasIngreso) },
+        handler: (ctx, { query }) => listarPlanesCuentas(empresaDeLectura(ctx, query.empresa_id), query),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/libro/cuentas-ingreso/conceptos',
+        operacion: 'libroCuentasIngresoConceptos',
+        resumen: 'Conceptos de cargo con su cuenta de ingreso',
+        etiqueta: 'libro',
+        permiso: 'libro.ver',
+        query: v.listarCuentasIngresoValidator,
+        descripcion:
+            'Conceptos de cargo de la empresa. facturable=false: no aplica, va a 4.3.01 (B11). version = la del concepto.',
+        respuesta: { status: 200, descripcion: 'Conceptos', esquema: pagina(ConceptoCuentaIngreso) },
+        handler: (ctx, { query }) => listarConceptosCuentas(empresaDeLectura(ctx, query.empresa_id), query),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/libro/cuentas-ingreso/adicionales',
+        operacion: 'libroCuentasIngresoAdicionales',
+        resumen: 'Adicionales con su cuenta de ingreso',
+        etiqueta: 'libro',
+        permiso: 'libro.ver',
+        query: v.listarCuentasIngresoValidator,
+        respuesta: { status: 200, descripcion: 'Adicionales', esquema: pagina(AdicionalCuentaIngreso) },
+        handler: (ctx, { query }) => listarAdicionalesCuentas(empresaDeLectura(ctx, query.empresa_id), query),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/libro/cuentas-ingreso/cuentas',
+        operacion: 'libroCuentasIngresoSelector',
+        resumen: 'Selector: las cuentas de ingreso que se pueden elegir en la empresa',
+        etiqueta: 'libro',
+        permiso: 'libro.ver',
+        query: v.cuentasAsignablesValidator,
+        descripcion:
+            'Solo 4.1 y sus subcuentas, imputables y activas, comunes o de la empresa, menos las del sistema (4.1.02, 4.1.04, 4.1.05, 4.1.06). Nunca 4.2 ni 4.3.01. Sin resultados: crear la subcuenta con POST /libro/cuentas (padre 4.1, libro.crear_cuenta).',
+        respuesta: { status: 200, descripcion: 'Cuentas permitidas', esquema: lista(CuentaIngresoResumen) },
+        handler: (ctx, { query }) => cuentasAsignables(empresaDeLectura(ctx, query.empresa_id), query.q),
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/libro/cuentas-ingreso/defecto/:clave',
+        operacion: 'libroCuentasIngresoDefecto',
+        resumen: 'Cambiar la de siempre de un tipo de cobro',
+        etiqueta: 'libro',
+        permiso: 'libro.asignar_cuentas',
+        parametros: { clave: enumerado(['internet', 'cable', 'iptv', 'adicional', 'concepto']) },
+        cuerpo: v.fijarCuentaDefectoValidator,
+        idempotente: true,
+        descripcion:
+            'cuenta_id null = volver a la de fábrica. Solo cambia lo que se facture desde ahora; lo ya facturado se queda en su cuenta. 422 cuenta_no_permitida, cuenta_inactiva, cuenta_de_otra_empresa (en cuenta_id); 409 conflicto_version. Emite libro.cuentas_ingreso_cambiadas.',
+        respuesta: { status: 200, descripcion: 'La de siempre cambiada', esquema: CuentasIngresoAsignadas },
+        handler: (ctx, { cuerpo, params }) =>
+            new AsignarCuentasIngreso().execute(
+                {
+                    empresa_id: cuerpo.empresa_id ?? null,
+                    ambito: 'defecto',
+                    clave: claveDefecto(params.clave),
+                    version: cuerpo.version,
+                    cuenta_id: cuerpo.cuenta_id,
+                },
+                ctx.contextoAccion(),
+            ),
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/libro/cuentas-ingreso/asignar',
+        operacion: 'libroCuentasIngresoAsignar',
+        resumen: 'Asignar la cuenta de ingreso de uno o varios planes, conceptos o adicionales',
+        etiqueta: 'libro',
+        permiso: 'libro.asignar_cuentas',
+        cuerpo: v.asignarCuentasIngresoValidator,
+        idempotente: true,
+        descripcion:
+            'cuenta_id null = «Usar la de siempre». Varios a la vez (con «Deshacer»: la respuesta trae la cuenta anterior y la version nueva de cada uno); todo o nada. En planes, una cuenta por componente. Solo cambia lo que se facture desde ahora. 422 cuenta_no_permitida, cuenta_inactiva, cuenta_de_otra_empresa (cuenta_id), componente_inexistente, concepto_no_facturable, referencia_de_otra_empresa (referencias.N); 409 conflicto_version. Emite libro.cuentas_ingreso_cambiadas.',
+        respuesta: { status: 200, descripcion: 'Cuentas asignadas', esquema: CuentasIngresoAsignadas },
+        handler: (ctx, { cuerpo }) =>
+            new AsignarCuentasIngreso().execute(
+                {
+                    empresa_id: cuerpo.empresa_id ?? null,
+                    ambito: cuerpo.ambito,
+                    referencias: cuerpo.referencias,
+                    cuenta_id: cuerpo.cuenta_id,
+                },
+                ctx.contextoAccion(),
+            ),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/libro/cuentas/:id/usos',
+        operacion: 'libroCuentasUsos',
+        resumen: 'Dónde se usa una cuenta de ingreso (la de siempre, planes, conceptos, adicionales)',
+        etiqueta: 'libro',
+        permiso: 'libro.ver',
+        descripcion:
+            'Lo mismo que responde 409 cuenta_asignada al desactivar una subcuenta asignada, en las empresas que ve el usuario.',
+        respuesta: { status: 200, descripcion: 'Usos', esquema: lista(UsoCuentaIngreso) },
+        handler: async (ctx, { params }) => {
+            const empresas = empresasDeLaLista(ctx.empresa)
+            const usos = await usosDeCuenta(db.connection(), Number(params.id))
+            return usos.filter((u) => empresas === null || empresas.includes(u.empresa_id))
+        },
     }),
 ]
 

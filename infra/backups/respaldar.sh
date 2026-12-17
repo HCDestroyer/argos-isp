@@ -35,6 +35,9 @@
 #   COMPROBANTES_DIR       carpeta de los comprobantes de depósito (los archivos no están en Postgres).
 #                          Vacía = no se respaldan archivos; con valor, la carpeta debe existir.
 #                          El tar se hace DESPUÉS del dump: todo comprobante del dump tiene su archivo.
+#   ALMACENAMIENTO_CONTROLADOR  s3 = los archivos viven en un bucket (ALMACENAMIENTO_S3_*, almacen_s3.sh):
+#                          se copian con rclone a BACKUP_DIR/.archivos-s3 (espejo incremental) y ese
+#                          espejo es el que va al tar, en lugar de COMPROBANTES_DIR.
 #   BACKUP_ORIGEN          programado (por defecto) o manual (pedido desde el panel, fase E). Los manuales
 #                          llevan -manual en el nombre: la retención no los borra (se borran desde el panel)
 #   BACKUP_TRABAJO         id del trabajo ([a-z0-9-]); con valor se escribe .trabajos/<id>.json
@@ -108,6 +111,14 @@ al_salir() {
     fi
 }
 trap al_salir EXIT
+
+# shellcheck source=infra/backups/almacen_s3.sh disable=SC1091
+. "$(dirname "$0")/almacen_s3.sh"
+if almacen_es_s3; then
+    command -v rclone > /dev/null || { log "ALMACENAMIENTO_CONTROLADOR=s3 necesita rclone"; exit 2; }
+    COMPROBANTES="$DIR/.archivos-s3"
+    mkdir -p "$COMPROBANTES"
+fi
 
 if [ -n "$COMPROBANTES" ] && [ ! -d "$COMPROBANTES" ]; then
     fase="comprobantes: COMPROBANTES_DIR no existe"
@@ -183,6 +194,12 @@ log "listo $(basename "$final") ($(du -h "$final" | cut -f1), $(wc -l < "$DIR/$n
 # Archivos de los comprobantes: tar comprimido con dueños numéricos (el usuario node de la imagen de
 # api), contado desde el propio tar y cifrado igual que el dump.
 tarfinal=""
+if almacen_es_s3; then
+    # Después del dump, igual que la carpeta: todo archivo que la base nombra ya está en el bucket
+    fase="copia del almacenamiento S3"
+    log "copiando el bucket $(almacen_ruta | sed 's/^argosarchivos://') a $COMPROBANTES"
+    almacen_espejo "$COMPROBANTES"
+fi
 if [ -n "$COMPROBANTES" ]; then
     fase="tar de los comprobantes"
     tarnombre="$clave.comprobantes.tar.gz"

@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { limpiarErroresEnValor, limpiarTextoError, mensajeErrorSeguro } from '#shared/error_seguro'
 import logger from '@adonisjs/core/services/logger'
 import { cabecerasFirmadas } from '#integraciones/horus/firma'
 
@@ -90,7 +91,8 @@ export async function insertarEnvio(
         id,
         evento: datos.evento,
         ocurrido_en: await instanteDelEvento(datos.outboxId),
-        payload: datos.payload,
+        // filas del outbox anteriores al filtro: Iris y Horus nunca reciben SQL (`#shared/error_seguro`)
+        payload: limpiarErroresEnValor(datos.payload),
     })
     const filas = (await db.rawQuery(
         `INSERT INTO ${tabla} (evento_id, evento, empresa_id, cuerpo, proximo_intento_en)
@@ -195,14 +197,14 @@ async function entregarUno(
             error =
                 (fallo as Error).name === 'TimeoutError'
                     ? `Sin respuesta en ${TIMEOUT_ENVIO_MS} ms`
-                    : `Sin conexión: ${causa ?? (fallo as Error).message}`
+                    : `Sin conexión: ${causa ?? mensajeErrorSeguro(fallo)}`
         }
 
         let estado: EstadoEnvio
         const cambios: Record<string, unknown> = {
             intentos,
             ultimo_status: status,
-            ultimo_error: error,
+            ultimo_error: limpiarTextoError(error),
             updated_at: trx.knexRawQuery('now()'),
         }
         if (error === null) {

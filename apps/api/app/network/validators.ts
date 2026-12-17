@@ -339,6 +339,20 @@ export const editarRedIpv4Validator = conMensajes(
     { ...MENSAJES_RED_IPV4, ...MENSAJE_VERSION },
 )
 
+/** `GET /redes-ipv4/traslapes`: revisar antes de guardar si la red ya existe o se cruza con otra. */
+export const traslapesRedIpv4Validator = conMensajes(
+    vine.compile(
+        vine.object({
+            // Con bits de host se revisa su red (192.168.10.5/24 → 192.168.10.0/24).
+            cidr: cidrV4(),
+            excluir_id: idEntidad()
+                .optional()
+                .meta({ description: 'Red que se está editando: no cuenta como traslape consigo misma' }),
+        }),
+    ),
+    { 'cidr.required': MENSAJES_RED_IPV4['cidr.required'], 'cidr.regex': MENSAJES_RED_IPV4['cidr.regex'] },
+)
+
 const MENSAJES_MIGRAR = {
     ...MENSAJE_VERSION,
     'router_id.required': 'El router de destino es obligatorio: es el router al que pasa el pool',

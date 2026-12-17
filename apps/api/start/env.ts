@@ -232,6 +232,22 @@ export default await Env.create(new URL('../', import.meta.url), {
 
     /*
     |----------------------------------------------------------
+    | Almacenamiento de archivos (`app/shared/almacenamiento`, contratos/almacenamiento.md)
+    | local (por defecto: COMPROBANTES_DIR) o s3 (cualquier compatible: MinIO, B2, Wasabi…)
+    |----------------------------------------------------------
+    */
+    ALMACENAMIENTO_CONTROLADOR: Env.schema.enum.optional(['local', 's3'] as const),
+    ALMACENAMIENTO_S3_ENDPOINT: Env.schema.string.optional(),
+    ALMACENAMIENTO_S3_REGION: Env.schema.string.optional(),
+    ALMACENAMIENTO_S3_BUCKET: Env.schema.string.optional(),
+    ALMACENAMIENTO_S3_PREFIJO: Env.schema.string.optional(),
+    ALMACENAMIENTO_S3_ACCESS_KEY: Env.schema.string.optional(),
+    ALMACENAMIENTO_S3_SECRET_KEY: Env.schema.string.optional(),
+    ALMACENAMIENTO_S3_FORZAR_RUTA: Env.schema.boolean.optional(),
+    ALMACENAMIENTO_S3_CREAR_BUCKET: Env.schema.boolean.optional(),
+
+    /*
+    |----------------------------------------------------------
     | Billing: pasarela de pago en línea (`app/billing/pasarelas`)
     |----------------------------------------------------------
     */
