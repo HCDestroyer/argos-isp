@@ -4,6 +4,7 @@ import type { Infer, SchemaTypes } from '@vinejs/vine/types'
 import type { EsquemaJson } from '#shared/openapi/esquemas'
 import type { TextosIdempotencia } from '#shared/idempotencia'
 import { NoImplementado, Problema } from '#shared/errores'
+import { limpiarErroresEnValor } from '#shared/error_seguro'
 import type { Permiso } from '#core/permisos'
 import { esPermisoActuacionVinculada, type PermisoActuacionVinculada } from '#core/actuacion_vinculada'
 import {
@@ -302,9 +303,13 @@ export async function despachar(ruta: Ruta, ctx: HttpContext) {
         status === 200 && ruta.respuesta.contenido !== undefined && ctx.response.getStatus() === 206
     if (!parcial) ctx.response.status(status)
     if (status === 204) return ctx.response.send('')
-    // contrato Iris 0.6.0 §1.1: el usuario técnico Iris nunca recibe el documento del cliente
-    if (!ruta.respuesta.contenido && esRespuestaJson(resultado) && esTokenIris(ctx)) {
-        return ocultarDocumentoIris(resultado)
+    if (!ruta.respuesta.contenido && esRespuestaJson(resultado)) {
+        // ningún texto de error con SQL sale por la API, tampoco el de filas viejas guardadas antes
+        // del filtro (`#shared/error_seguro`; las de `audit.*` no se pueden reescribir)
+        const seguro = limpiarErroresEnValor(resultado)
+        // contrato Iris 0.6.0 §1.1: el usuario técnico Iris nunca recibe el documento del cliente
+        if (esTokenIris(ctx)) return ocultarDocumentoIris(seguro)
+        return seguro
     }
     return resultado
 }

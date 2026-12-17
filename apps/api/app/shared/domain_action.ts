@@ -5,6 +5,7 @@ import type { Actor, ContextoAccion, ViaActuacion } from '#shared/contexto'
 import { MASCARA, enmascarar, esCampoSensible } from '#shared/enmascarar'
 import { nombreCampo } from '#shared/nombres_campo'
 import { insertarEvento } from '#shared/outbox'
+import { limpiarErroresEnValor, textoErrorSeguro } from '#shared/error_seguro'
 import { confirmarEfectoIdempotencia } from '#shared/idempotencia'
 import type { NombreEvento, PayloadEvento } from '#shared/eventos'
 
@@ -364,8 +365,12 @@ export class Transaccion {
                 entidad_tipo: entidad.tipo,
                 entidad_id: entidad.id,
                 campo,
-                antes: JSON.stringify(sensible && valorAntes !== null ? MASCARA : valorAntes),
-                despues: JSON.stringify(sensible && valorDespues !== null ? MASCARA : valorDespues),
+                antes: JSON.stringify(
+                    sensible && valorAntes !== null ? MASCARA : limpiarErroresEnValor(valorAntes),
+                ),
+                despues: JSON.stringify(
+                    sensible && valorDespues !== null ? MASCARA : limpiarErroresEnValor(valorDespues),
+                ),
                 actor_tipo: this.ctx.actor.tipo,
                 actor_id: this.ctx.actor.id,
                 request_id: this.ctx.requestId,
@@ -416,18 +421,11 @@ async function registrarAccion(
             entidad_id: entidad?.id ?? null,
             entrada: JSON.stringify(entrada ?? null),
             resultado: error ? 'error' : 'ok',
-            error: error ? describirError(error) : null,
+            // nunca SQL ni valores de Postgres en la bitácora (`#shared/error_seguro`)
+            error: error ? textoErrorSeguro(error) : null,
             request_id: ctx.requestId,
             iris_actor: ctx.iris?.actor ?? null,
             iris_conversacion: ctx.iris?.conversacion ?? null,
             via_token_id: ctx.via?.tokenApiId ?? null,
         })
-}
-
-function describirError(error: unknown): string {
-    if (error instanceof Error) {
-        const codigo = (error as { code?: unknown }).code
-        return typeof codigo === 'string' ? `${codigo}: ${error.message}` : error.message
-    }
-    return String(error)
 }

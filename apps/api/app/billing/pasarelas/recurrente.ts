@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import env from '#start/env'
 import { Problema, ValidacionFallida } from '#shared/errores'
 import { CERO, aTexto, dec } from '#ledger/dinero'
@@ -160,7 +161,7 @@ export class PasarelaRecurrente implements Pasarela {
                 body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
             })
         } catch (error) {
-            throw new ErrorRecurrente(`Recurrente no respondió: ${(error as Error).message}`, 503)
+            throw new ErrorRecurrente(`Recurrente no respondió: ${mensajeErrorSeguro(error)}`, 503)
         }
         const texto = await respuesta.text()
         let datos: Record<string, any> = {}
@@ -185,7 +186,7 @@ export class PasarelaRecurrente implements Pasarela {
         try {
             datos = await this.llamar('GET', '/test')
         } catch (error) {
-            throw new ErrorPruebaPasarela((error as Error).message)
+            throw new ErrorPruebaPasarela(mensajeErrorSeguro(error))
         }
         const ambiente = String(datos.environment ?? '')
         return {

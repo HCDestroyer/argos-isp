@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { usuarioDelActor } from '#shared/contexto'
 import { ValidacionFallida, type ErrorCampo } from '#shared/errores'
 import { configIris, errorUrlIris } from '#integraciones/iris/configuracion'
@@ -190,9 +191,9 @@ function problemaDeIris(texto: string): { detalle: string; errores: ErrorCampo[]
 function describirError(error: unknown): string {
     if (error instanceof Error) {
         const causa = (error as Error & { cause?: { code?: string; message?: string } }).cause
-        return causa?.code ?? causa?.message ?? error.message
+        return causa?.code ?? mensajeErrorSeguro(causa?.message ? causa : error)
     }
-    return String(error)
+    return mensajeErrorSeguro(error)
 }
 
 /** `detail` o `title` del problem+json de Iris, o el texto recortado. */
