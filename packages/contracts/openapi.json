@@ -29755,7 +29755,7 @@
       "get": {
         "operationId": "dashboardResumen",
         "summary": "KPIs del dashboard y series de 12 meses (vistas refrescadas por evento)",
-        "description": "Lee solo vistas materializadas que el grupo billing refresca al recibir factura.*, pago.*, promesa.* y servicio.estado_cambiado (nunca por intervalo). actualizado_en dice cuándo se refrescó cada una.",
+        "description": "Lee vistas materializadas que el grupo billing refresca al recibir factura.*, pago.*, promesa.* y servicio.estado_cambiado (nunca por intervalo); actualizado_en dice cuándo se refrescó cada una. La tendencia de cartera (series[].vencido de los meses cerrados y cartera_vencida.mes_anterior) se lee del libro al cierre de cada mes, con la regla del reporte de cartera a un corte pasado.",
         "tags": [
           "reportes"
         ],
@@ -106826,6 +106826,7 @@
       "get": {
         "operationId": "routersListar",
         "summary": "Listar routers",
+        "description": "Cada router del listado trae además servicios_activos, servicios_pppoe_activos y servicios_conectados (servicios de la empresa activa y del alcance del usuario; para Red y Salud de los routers del Inicio). Servicios sin navegar = Σ servicios_activos de los routers con en_linea false; conectados ahora = Σ servicios_conectados; % en línea = Σ servicios_conectados / Σ servicios_pppoe_activos.",
         "tags": [
           "routers"
         ],
@@ -106895,7 +106896,7 @@
                     "data": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/Router"
+                        "$ref": "#/components/schemas/RouterListado"
                       }
                     },
                     "nextCursor": {
@@ -123233,6 +123234,82 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ResumenIpPublicaPendiente"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/por-estado": {
+      "get": {
+        "operationId": "serviciosPorEstado",
+        "summary": "Conteo de servicios y clientes por estado (tarjeta del Inicio con servicios.ver)",
+        "description": "Para quien ve servicios sin `reportes.ver` (soporte, técnico): solo conteos, nunca montos. Mismos nombres que `servicios` y `clientes` de `GET /dashboard/resumen`, más `pendientes_instalacion`. Cuenta en vivo con la empresa activa y el alcance del usuario (router o zona), igual que `GET /servicios`; cada número abre `GET /servicios?estado=`.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "empresas",
+            "in": "query",
+            "required": false,
+            "description": "todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conteos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiciosPorEstado"
                 }
               }
             }
@@ -186904,6 +186981,10 @@
               },
               "pendiente_total": {
                 "$ref": "#/components/schemas/Dinero"
+              },
+              "mes_anterior": {
+                "$ref": "#/components/schemas/Dinero",
+                "description": "Vencido al cierre del mes anterior (último día, desde el auxiliar CxC del libro con la regla del reporte de cartera a un corte pasado); igual a series[10].vencido. Para la flecha de Cartera. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan"
               }
             }
           },
@@ -186968,6 +187049,10 @@
                 },
                 "pagos": {
                   "type": "integer"
+                },
+                "vencido": {
+                  "$ref": "#/components/schemas/Dinero",
+                  "description": "Cartera vencida al cierre del mes (desde el libro, días de atraso > 0; lo que no explica ninguna factura no cuenta). En el mes en curso, la de hoy (cartera_vencida.monto). La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan"
                 }
               }
             },
@@ -189667,6 +189752,41 @@
           }
         }
       },
+      "RouterListado": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Router"
+          },
+          {
+            "type": "object",
+            "required": [
+              "servicios_activos",
+              "servicios_pppoe_activos",
+              "servicios_conectados"
+            ],
+            "properties": {
+              "servicios_activos": {
+                "type": "integer",
+                "minimum": 0,
+                "readOnly": true,
+                "description": "Solo en GET /routers (el listado): servicios activo o limitado del router, de la empresa activa y del alcance del usuario. Son los que se quedan sin navegar si el router no responde (en_linea false): «96 servicios sin navegar» en Red y en Salud de los routers del Inicio"
+              },
+              "servicios_pppoe_activos": {
+                "type": "integer",
+                "minimum": 0,
+                "readOnly": true,
+                "description": "Solo en GET /routers: de servicios_activos, los PPPoE (los únicos que abren sesión). Base del % de servicios en línea: Σ servicios_conectados / Σ servicios_pppoe_activos"
+              },
+              "servicios_conectados": {
+                "type": "integer",
+                "minimum": 0,
+                "readOnly": true,
+                "description": "Solo en GET /routers: servicios activo o limitado con una sesión abierta ahora (accounting o sondeo). «Conectados ahora» del Inicio = Σ de todos los routers"
+              }
+            }
+          }
+        ]
+      },
       "SaludSistema": {
         "type": "object",
         "required": [
@@ -190708,6 +190828,63 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "ServiciosPorEstado": {
+        "type": "object",
+        "required": [
+          "servicios",
+          "clientes"
+        ],
+        "properties": {
+          "servicios": {
+            "type": "object",
+            "required": [
+              "pendientes_instalacion",
+              "activos",
+              "limitados",
+              "suspendidos",
+              "retirados"
+            ],
+            "properties": {
+              "pendientes_instalacion": {
+                "type": "integer"
+              },
+              "activos": {
+                "type": "integer"
+              },
+              "limitados": {
+                "type": "integer"
+              },
+              "suspendidos": {
+                "type": "integer"
+              },
+              "retirados": {
+                "type": "integer"
+              }
+            },
+            "description": "Servicios por estado (suspendidos = cortados). Mismos nombres que servicios de GET /dashboard/resumen"
+          },
+          "clientes": {
+            "type": "object",
+            "required": [
+              "activos",
+              "limitados",
+              "cortados"
+            ],
+            "properties": {
+              "activos": {
+                "type": "integer"
+              },
+              "limitados": {
+                "type": "integer"
+              },
+              "cortados": {
+                "type": "integer"
+              }
+            },
+            "description": "Clientes con al menos un servicio en ese estado (como clientes de GET /dashboard/resumen)"
           }
         }
       },
