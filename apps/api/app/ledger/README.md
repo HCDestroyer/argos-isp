@@ -79,6 +79,12 @@ Dinero: `dinero.ts` (`dec`, `redondear`, `aTexto`) sobre decimal.js; fechas cont
 
 `libro.crear_cuenta` (`POST /libro/cuentas`): subcuenta imputable de la empresa dentro de un grupo de gastos o ingresos (`5.2` → `5.2.NN`, el siguiente número libre sin `99`); solo su empresa la ve. `libro.desactivar_cuenta` / `libro.reactivar_cuenta` (`POST /libro/cuentas/:id/desactivar` y `/reactivar`): solo las subcuentas de una empresa; desactivar exige saldo cero (una cuenta inactiva no recibe ningún movimiento, ni el del cierre anual ni un reverso). Nunca se borran. Diff en `audit.cambios` (`cuenta`).
 
+Desactivar una subcuenta asignada como cuenta de ingreso responde 409 `cuenta_asignada` con dónde se usa en `errors[]` (también `GET /libro/cuentas/:id/usos`). La numeración se salta `4.1.97` y `4.1.98`, reservadas para las cuentas de cable e IPTV del paquete fiscal (P-N14).
+
+### Cuentas de ingreso (aprobado 16 dic 2026)
+
+`GET /libro/cuentas-ingreso` (la de siempre, fijas del sistema, totales), `GET /libro/cuentas-ingreso/{planes,conceptos,adicionales,cuentas}` (`libro.ver`), `POST /libro/cuentas-ingreso/defecto/:clave` y `POST /libro/cuentas-ingreso/asignar` (`libro.asignar_cuentas`, admin y contabilidad). Emite `libro.cuentas_ingreso_cambiadas`. La lógica vive en `app/billing/cuentas_ingreso.ts`; contrato `contratos/cuentas-ingreso.md`.
+
 ### Permisos propios para deshacer (B8 del plan de contabilidad; E9)
 
 Cada ruta pide el permiso con el nombre de su acción: `bancos.anular_conciliacion`, `bancos.crear_regla`, `bancos.editar_regla`, `compras.anular_pago`, `libro.registrar_diferimiento`, `libro.amortizar_diferidos`, `activos.depreciar`, `facturas.vencer_pendientes`, `servicios.corte`, `pasarela.conciliar`. La migración `1797105172269_permisos_deshacer_e9` da cada permiso nuevo a los roles y tokens que tenían el de antes, así nadie pierde acceso.

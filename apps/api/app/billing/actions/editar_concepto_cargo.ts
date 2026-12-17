@@ -1,6 +1,8 @@
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
-import { Conflicto, ConflictoVersion, NoEncontrado } from '#shared/errores'
+import { Conflicto, ConflictoVersion, NoEncontrado, Prohibido } from '#shared/errores'
+import { usuarioDelActor } from '#shared/contexto'
+import { cuentaDefecto } from '#billing/cuentas_ingreso'
 import {
     ConceptoDeSistema,
     exigirCuentaIngreso,
@@ -26,7 +28,13 @@ export interface EntradaEditarConceptoCargo {
     version: number
     nombre?: string
     tipo?: TipoConceptoCargo
-    cuenta_codigo?: string
+    /** null = la de siempre de los conceptos (cuentas de ingreso); ausente = sin cambio */
+    cuenta_codigo?: string | null
+    /**
+     * La ruta lo fija con `libro.asignar_cuentas`: sin él, cambiar la cuenta responde 403. Ausente
+     * (llamadas internas) no se exige.
+     */
+    puede_asignar_cuenta?: boolean
     gravable?: boolean
     facturable?: boolean
     activo?: boolean
@@ -36,16 +44,8 @@ export interface EntradaEditarConceptoCargo {
 
 type FilaConcepto = Pick<
     ConceptoCargoVista,
-    | 'id'
-    | 'nombre'
-    | 'tipo'
-    | 'cuenta_codigo'
-    | 'gravable'
-    | 'facturable'
-    | 'activo'
-    | 'codigo_sistema'
-    | 'version'
-> & { empresa_id: number }
+    'id' | 'nombre' | 'tipo' | 'gravable' | 'facturable' | 'activo' | 'codigo_sistema' | 'version'
+> & { empresa_id: number; cuenta_codigo: string | null }
 
 export default class EditarConceptoCargo extends DomainAction<
     EntradaEditarConceptoCargo,
@@ -92,16 +92,25 @@ export default class EditarConceptoCargo extends DomainAction<
                 'activo',
             )
         }
+        const cuenta = await cuentaPedida(t, input.cuenta_codigo, previo.cuenta_codigo, empresaId)
         const despues = {
             nombre: input.nombre?.trim() ?? previo.nombre,
             tipo: input.tipo ?? previo.tipo,
-            cuenta_codigo: input.cuenta_codigo ?? previo.cuenta_codigo,
+            cuenta_codigo: cuenta,
             gravable: input.gravable ?? previo.gravable,
             facturable: input.facturable ?? previo.facturable,
             activo: input.activo ?? previo.activo,
         }
-        if (despues.cuenta_codigo !== previo.cuenta_codigo) {
-            await exigirCuentaIngreso(t.trx, despues.cuenta_codigo, empresaId)
+        const cambiaCuenta = despues.cuenta_codigo !== previo.cuenta_codigo
+        if (cambiaCuenta) {
+            if (input.puede_asignar_cuenta === false) {
+                throw new Prohibido(
+                    'Cambiar la cuenta de ingreso del concepto requiere el permiso libro.asignar_cuentas',
+                )
+            }
+            if (despues.cuenta_codigo !== null) {
+                await exigirCuentaIngreso(t.trx, despues.cuenta_codigo, empresaId)
+            }
         }
         const repetido = await t.trx
             .from('billing.conceptos_cargo')
@@ -122,6 +131,12 @@ export default class EditarConceptoCargo extends DomainAction<
             .where('id', previo.id)
             .update({
                 ...despues,
+                ...(cambiaCuenta
+                    ? {
+                          cuenta_actualizada_por: usuarioDelActor(t.ctx.actor),
+                          cuenta_actualizada_en: new Date(),
+                      }
+                    : {}),
                 version: t.trx.knexRawQuery('version + 1'),
                 updated_at: t.trx.knexRawQuery('now()'),
             } as Record<string, unknown>)
@@ -137,6 +152,36 @@ export default class EditarConceptoCargo extends DomainAction<
             },
             despues,
         )
+        if (cambiaCuenta) {
+            await t.emit('libro.cuentas_ingreso_cambiadas', {
+                empresa_id: empresaId,
+                ambito: 'concepto',
+                clave: null,
+                referencias: [
+                    { id: previo.id, componente: null, de: previo.cuenta_codigo, a: despues.cuenta_codigo },
+                ],
+                componente: null,
+                de: null,
+                a: despues.cuenta_codigo,
+            })
+        }
         return verConceptoCargo(previo.id, t.trx)
     }
+}
+
+/**
+ * La cuenta que queda en el concepto: ausente = la que tenía; null = la de siempre. Un concepto que
+ * sigue la de siempre y recibe el mismo código que ella (el formulario devuelve lo que leyó) sigue en
+ * la de siempre: no se vuelve propia ni pide el permiso.
+ */
+export async function cuentaPedida(
+    t: Transaccion,
+    pedida: string | null | undefined,
+    actual: string | null,
+    empresaId: number,
+): Promise<string | null> {
+    if (pedida === undefined) return actual
+    if (pedida === null) return null
+    if (actual === null && pedida === (await cuentaDefecto(t.trx, empresaId, 'concepto'))) return null
+    return pedida
 }

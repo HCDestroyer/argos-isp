@@ -170,6 +170,10 @@ Pedido del PM (19 nov): «No puedo agregar facturas siguientes (pago por adelant
 - Reporte `GET /reportes/bonificaciones` (`reportes.ver`): bonificaciones por mes, motivo y origen, con `valor_bruto` y `base`.
 - **Origen Iris** (pedido A4, `contratos/iris.md` §5.1): `origen_tipo = iris_orden` + `origen_id` (la orden de trabajo; 422 si falta uno) se guardan en `billing.facturas` o `billing.bonificaciones` (`origen_externo_tipo`, `origen_externo_id`) y salen en `Factura` y `Bonificacion`. Solo trazabilidad: el asiento no cambia. Iris manda `Idempotency-Key: iris:cargo:<orden_id>`.
 
+## Cuentas de ingreso (`cuentas_ingreso.ts`, `actions/asignar_cuentas_ingreso.ts`; aprobado por el PM el 16 dic 2026)
+
+A qué cuenta de ingreso va lo que se cobra, por empresa: la de siempre por tipo de cobro (`internet`, `cable`, `iptv`, `adicional`, `concepto`; de fábrica 4.1.01 y 4.1.03) y la propia de cada plan (una por componente), concepto de cargo (`conceptos_cargo.cuenta_codigo`, null = la de siempre) y adicional, en `billing.cuentas_ingreso`. Solo se eligen cuentas de 4.1 (menos 4.1.02, 4.1.04, 4.1.05, 4.1.06). La emisión resuelve propia → la de siempre → la de fábrica y la guarda en `facturas_lineas.cuenta_codigo` de cada línea (plan, ajuste, tramo inicial, recurrentes, adicionales, cargos únicos y la promoción, que sigue la de su plan): lo ya facturado no cambia. Acción `libro.asignar_cuentas` (versión, `Idempotency-Key`, `audit.cambios` por fila), evento `libro.cuentas_ingreso_cambiadas`; rutas en `start/routes/ledger.ts` (`/libro/cuentas-ingreso*`). Cambiar la cuenta de un concepto desde su formulario exige `libro.asignar_cuentas`. Contrato: `contratos/cuentas-ingreso.md`.
+
 ## Caja sin factura y recibo no fiscal (B11, `recibos.ts`; decisiones del PM del 25 y 26 nov 2026)
 
 - **Nombres (PM, 30 nov 2026)**: el documento no fiscal es el **«Recibo de pago»** («No es factura»; en el panel «Recibo #N»). El comprobante de un pago con factura (`GET /cobros/:id`, plantilla `recibo_cobro`) es el **«Comprobante de cobro»** (antes «recibo de cobro»; rutas y campos sin cambio).
