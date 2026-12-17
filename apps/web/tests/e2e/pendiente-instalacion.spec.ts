@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { accionCliente, elegirRouter, entrar, hayAccionServicio, ir } from './ayudas'
+import { accionCliente, elegirRouter, elegirTipoYPlan, enlaceServicioCliente, entrar, hayAccionServicio, ir } from './ayudas'
 
 /**
  * Servicio pendiente de instalación (`contratos/instalacion.md`, pedido A1 de Iris): el
@@ -24,8 +24,8 @@ test('alta pendiente de instalación y activación con planta', async ({ page })
     await accionCliente(page, 'Nuevo servicio')
     const alta = page.getByRole('dialog', { name: /^Nuevo servicio/ })
     await expect(alta).toBeVisible()
+    await elegirTipoYPlan(page)
     await elegirRouter(page, 'RB-Centro')
-    await page.getByRole('radio', { name: /Hogar 10 Mbps/ }).click()
     for (let i = 0; i < 2; i++) {
         await alta.getByRole('button', { name: 'Siguiente' }).click()
     }
@@ -37,7 +37,7 @@ test('alta pendiente de instalación y activación con planta', async ({ page })
 
     await expect(alta).toBeHidden()
     await expect(page).toHaveURL(/\/clientes\/\d+\?tab=servicios/)
-    const enlace = page.getByRole('link', { name: /^ramiro\./ })
+    const enlace = enlaceServicioCliente(page)
     await expect(enlace).toBeVisible()
     await enlace.click()
     await expect(page).toHaveURL(/\/servicios\/\d+$/)

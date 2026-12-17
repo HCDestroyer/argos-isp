@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { elegirRouter, entrar, verDatosCliente } from './ayudas'
+import { elegirRouter, elegirTipoYPlan, entrar, verDatosCliente } from './ayudas'
 
 /**
  * Rediseño, fase 2 (tableros NuevoClientes, NuevoClienteFicha y NuevoAltaCliente): contadores que
@@ -143,10 +143,10 @@ test('alta, paso Servicio: router con buscador e IP automática, por red o escri
     await page.locator('[data-prueba="alta-siguiente"]').click()
 
     // Con pocos routers, todos salen como accesos rápidos; el buscador dice las IP libres de cada uno.
+    await elegirTipoYPlan(page)
     await expect(alta.locator('[data-prueba="routers-sugeridos"]')).toContainText('RB-Centro')
     await elegirRouter(page, 'RB-Centro')
     await expect(alta.locator('[data-prueba="selector-router"]')).toContainText('libres')
-    await alta.getByRole('radio', { name: /Hogar 10 Mbps/ }).click()
 
     // IP: Automática de fábrica; el resumen lo dice.
     const ip = alta.locator('[data-prueba="alta-ip"]')

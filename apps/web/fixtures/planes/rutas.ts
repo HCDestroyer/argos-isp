@@ -89,6 +89,15 @@ function guardar(solicitud: SolicitudFixture, base: Plan, accion: string, status
     return { status, cuerpo: { ...plan, warnings: advertenciasPlan(plan) } }
 }
 
+/** Como la API (A40): cada plan trae los routers con implementación propia (`planes_routers`). */
+function vistaPlan(plan: Plan): Plan {
+    const routers = Object.entries(bd.planesPorRouter)
+        .filter(([, ids]) => ids.includes(plan.id))
+        .map(([id]) => Number(id))
+        .sort((a, b) => a - b)
+    return { ...plan, routers }
+}
+
 export const rutasPlanes: RutasFixture = {
     'GET /api/v1/planes': conPermiso('planes.ver', (solicitud) => {
         const activo = solicitud.query.get('activo')
@@ -97,10 +106,17 @@ export const rutasPlanes: RutasFixture = {
         if (tipo && !(TIPOS_PLAN as readonly string[]).includes(tipo)) {
             return datosInvalidos([{ field: 'tipo', message: 'Debe ser residencial, empresarial o dedicado', rule: 'enum' }])
         }
+        const tipoServicio = solicitud.query.get('tipo_servicio')
+        // Como `listarPlanes` (A1): el cable no usa router y no se lista por router (422 `tipo_sin_router`).
+        if (router !== undefined && tipoServicio === 'cable') {
+            return { status: 422, cuerpo: { type: 'urn:argosisp:problema:tipo_sin_router', title: 'Regla de negocio', status: 422, detail: 'Un plan de cable no usa router: no se lista por router' } }
+        }
         const filas = bd.planes
             .filter(plan => !tipo || (plan.tipo ?? 'residencial') === tipo)
+            .filter(plan => !tipoServicio || (plan.tipo_servicio ?? 'internet') === tipoServicio)
             .filter(plan => activo === null || String(plan.activo) === activo)
-            .filter(plan => router === undefined || (bd.planesPorRouter[router] ?? []).includes(plan.id))
+            .filter(plan => router === undefined || ((plan.tipo_servicio ?? 'internet') !== 'cable' && (bd.planesPorRouter[router] ?? []).includes(plan.id)))
+            .map(vistaPlan)
         return { status: 200, cuerpo: paginar(filas, solicitud) }
     }),
 

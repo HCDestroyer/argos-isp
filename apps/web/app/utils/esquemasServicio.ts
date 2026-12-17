@@ -33,10 +33,22 @@ function conPatron(patron: RegExp, mensaje: string) {
         .transform(valor => valor || null)
 }
 
+/** Tipos de servicio del contrato (`contratos/tipos-servicio.md`), en el orden del alta. */
+export const TIPOS_SERVICIO_ALTA = ['internet', 'cable', 'iptv', 'mixto'] as const satisfies readonly NonNullable<CuerpoCrearServicio['tipo_servicio']>[]
+
 export const esquemaServicio = z.object({
     cliente_id: z.number('Elige el cliente').int().min(1, 'Elige el cliente'),
-    router_id: z.number('Elige el router').int().min(1, 'Elige el router'),
-    plan_id: z.number('Elige un plan disponible en el router').int().min(1, 'Elige un plan disponible en el router'),
+    /**
+     * Primero el tipo (tablero ServAlta, 17 dic 2026): filtra los planes. En la API es opcional (es el
+     * del plan); se manda para que un plan de otro tipo responda 422 `tipo_servicio_distinto`. El
+     * alta lo exige en su esquema (`ServicioAltaFormulario`).
+     */
+    tipo_servicio: z.enum(TIPOS_SERVICIO_ALTA).nullable(),
+    /** Cable no usa router (la señal va por la fibra): el router se exige abajo, salvo en cable. */
+    router_id: z.number('Elige el router').int(),
+    plan_id: z.number('Elige un plan').int().min(1, 'Elige un plan'),
+    /** Televisores (informativo, para el técnico); cable y mixto con cable. */
+    puntos: z.number('Solo números').int('Solo números enteros').min(0, 'De 0 a 999').max(999, 'De 0 a 999').nullable(),
     tipo_conexion: z.enum(['pppoe', 'ip_estatica', 'dhcp_fija']),
     amarre_ip_mac: z.boolean(),
     asignacion: z.enum(['automatica', 'fija']),
@@ -66,6 +78,13 @@ export const esquemaServicio = z.object({
     // `contratos/instalacion.md` §1: `activo` por defecto; pendiente no navega ni factura hasta activarlo.
     estado_inicial: z.enum(ESTADOS_INICIALES_SERVICIO),
 }).superRefine((datos, ctx) => {
+    // Cable: sin router, sin IP y sin PPPoE; nada de la conexión aplica.
+    if (datos.tipo_servicio === 'cable') {
+        return
+    }
+    if (datos.router_id < 1) {
+        ctx.addIssue({ code: 'custom', path: ['router_id'], message: 'Elige el router' })
+    }
     if (datos.tipo_conexion === 'pppoe') {
         if (!PATRON_USUARIO_PPP.test(datos.user_ppp)) {
             ctx.addIssue({ code: 'custom', path: ['user_ppp'], message: 'De 3 a 64 caracteres: letras, números, punto, guion, guion bajo o @' })
@@ -104,6 +123,7 @@ export type EntradaServicio = z.input<typeof esquemaServicio>
 
 /** Lo que el alta de servicio va eligiendo, para la línea de resumen del alta de cliente. */
 export interface ResumenAltaServicio {
+    tipo: NonNullable<CuerpoCrearServicio['tipo_servicio']> | null
     router: string | null
     plan: string | null
     precio: string | null
@@ -117,8 +137,10 @@ type CuerpoCrearServicio = paths['/api/v1/servicios']['post']['requestBody']['co
 export function entradaServicioVacia(clienteId?: number): EntradaServicio {
     return {
         cliente_id: clienteId ?? 0,
+        tipo_servicio: null,
         router_id: 0,
         plan_id: 0,
+        puntos: null,
         tipo_conexion: 'pppoe',
         amarre_ip_mac: false,
         asignacion: 'automatica',
@@ -171,6 +193,12 @@ export function cuerpoServicio(datos: SalidaServicio, opciones: OpcionesCuerpoSe
         costo_override: datos.costo_override,
         excluir_firewall: datos.excluir_firewall,
         ipv6_modo: datos.ipv6_modo,
+    }
+    if (datos.tipo_servicio) {
+        cuerpo.tipo_servicio = datos.tipo_servicio
+    }
+    if (datos.puntos !== null) {
+        cuerpo.puntos = datos.puntos
     }
     // Las credenciales solo existen en PPPoE (la API responde 422 si llegan en WISP) y el amarre
     // solo sin PPPoE.

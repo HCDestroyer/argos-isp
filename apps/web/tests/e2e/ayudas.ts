@@ -219,6 +219,23 @@ export async function pestanaRouter(page: Page, nombre: string): Promise<void> {
 }
 
 /**
+ * Pestaña Servicios del cliente (tablero ServCliente): el enlace del primer servicio, por su nombre o
+ * código (la fila ya no se nombra por el usuario PPP). En el teléfono, el de la tarjeta.
+ */
+export function enlaceServicioCliente(page: Page): Locator {
+    return page.locator('[data-prueba^="servicio-fila-"]:visible a, [data-prueba^="servicio-tarjeta-"]:visible a[href^="/servicios/"]').first()
+}
+
+/**
+ * Alta de servicio (tablero ServAlta, 17 dic 2026): primero el tipo y luego el plan de ese tipo; el
+ * router sale después (solo los routers donde está el plan).
+ */
+export async function elegirTipoYPlan(page: Page, plan: RegExp = /Hogar 10 Mbps/, tipo = 'Internet'): Promise<void> {
+    await page.locator('[data-prueba="alta-tipo-servicio"]:visible').getByRole('radio', { name: new RegExp(`^${tipo}`) }).click()
+    await page.locator('[data-prueba="alta-planes"]:visible').getByRole('radio', { name: plan }).click()
+}
+
+/**
  * Alta de servicio: elige el router en el buscador (lista desplegable en escritorio, hoja a
  * pantalla completa en el teléfono). `nombre` es el nombre exacto del router.
  */
