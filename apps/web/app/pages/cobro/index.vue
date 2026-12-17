@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Problem, Schema } from '@argosisp/contracts'
-import type { DropdownMenuItem, FormSubmitEvent } from '@nuxt/ui'
+import type { ButtonProps, DropdownMenuItem, FormSubmitEvent } from '@nuxt/ui'
 import Decimal from 'decimal.js'
 
 /**
@@ -164,7 +164,7 @@ function cajasDeEmpresa(empresaId: number): Caja[] {
 }
 
 async function alAbrirCaja(turno: TurnoCaja) {
-    toast.add({ title: 'Caja abierta', description: `Fondo inicial ${formatearQuetzales(turno.fondo_inicial)}. Ya puedes registrar el cobro.`, icon: 'i-lucide-lock-open', color: 'success' })
+    toast.add(avisoCombinado({ gravedad: 'exito', titulo: 'Caja abierta', descripcion: `Fondo inicial ${formatearQuetzales(turno.fondo_inicial)}. Ya puedes registrar el cobro.`, icono: 'i-lucide-lock-open' }))
     await cargarCajas()
     if (cajasActivas.value.some(c => c.id === turno.caja_id)) {
         estado.caja_id = turno.caja_id
@@ -259,10 +259,22 @@ function notaDelCobro(datos: SalidaCobro): string {
 
 const RECIBIDO = /^\d{0,12}(\.\d{0,2})?$/
 const montoActual = computed(() => (montoValido.value ? new Decimal(estado.monto.trim()) : null))
-const recibidoValor = computed(() => (/^\d{1,12}(\.\d{0,2})?$/.test(recibido.value) ? new Decimal(recibido.value.replace(/\.$/, '')) : null))
-/** Cambio (o lo que falta recibir) en efectivo; sin recibido escrito, se cobra exacto. */
-const cambio = computed(() => (estado.metodo === 'caja' && montoActual.value && recibidoValor.value ? recibidoValor.value.minus(montoActual.value) : null))
-const puedeCobrar = computed(() => Boolean(cliente.value && montoActual.value?.gt(0) && !cambio.value?.lt(0) && !enviando.value))
+/**
+ * Efectivo: «Recibido» es obligatorio y debe cubrir el total (tablero NuevoCobro). Vacío o 0 no
+ * alcanza: antes se cobraba «exacto» sin escribirlo y el cobro salía con Recibido en 0.
+ */
+const revisionRecibido = computed(() => (estado.metodo === 'caja' && montoActual.value?.gt(0) ? revisarRecibido(recibido.value, montoActual.value) : null))
+/** Vuelto a entregar en efectivo (cero si es exacto); `null` si lo recibido no alcanza. */
+const cambio = computed(() => (revisionRecibido.value?.ok ? revisionRecibido.value.vuelto : null))
+/** Error de «Recibido» en el campo («Falta Q 25.00»); vacío, solo una guía hasta que escriba. */
+const errorRecibido = computed(() => (revisionRecibido.value && !revisionRecibido.value.ok && recibido.value.trim() !== '' ? revisionRecibido.value.error : null))
+/** El resto de los datos cumple el esquema (referencia, cuenta y banco según el método). */
+const datosValidos = computed(() => esquemaCobro.safeParse(estado).success)
+const puedeCobrar = computed(() => Boolean(cliente.value
+    && montoActual.value?.gt(0)
+    && datosValidos.value
+    && (estado.metodo !== 'caja' || revisionRecibido.value?.ok)
+    && !enviando.value))
 const textoCobrar = computed(() => (montoActual.value?.gt(0) ? `Cobrar ${formatearQuetzales(montoActual.value)}${cobroSinFactura.value ? ' y dar recibo' : ''}` : 'Marca qué paga'))
 
 /** Montos rápidos de lo recibido: exacto y billetes grandes. */
@@ -464,6 +476,92 @@ const sinCaja = computed(() => {
     return { id, nombre }
 })
 
+/** Iconos y marcas de prueba de los errores que bloquean el cobro, por código de la API. */
+const ICONO_ERROR_COBRO: Record<string, string> = {
+    referencia_duplicada: 'i-lucide-copy-x',
+    pago_mixto_fiscal: 'i-lucide-lock',
+    idempotencia_en_curso: 'i-lucide-hourglass',
+}
+const PRUEBA_ERROR_COBRO: Record<string, string> = {
+    referencia_duplicada: 'referencia-duplicada',
+    pago_mixto_fiscal: 'pago-mixto-fiscal',
+}
+
+/**
+ * Error que bloquea el cobro, según su gravedad (pedido del PM, 16 dic 2026): un 422 que solo
+ * marca campos va en sus campos (`null` aquí); el resto (409, 422 sin campo, 5xx, sin respuesta)
+ * es una alerta roja junto al botón con el motivo y la salida.
+ */
+const errorCobro = computed<(ErrorCobro & { icono: string, prueba: string, codigo: string }) | null>(() => {
+    const problema = problemaPago.value
+    if (!problema) {
+        return null
+    }
+    const codigo = codigoProblema(problema) ?? (problema.type === PROBLEMA_COBRO_SIN_RESPUESTA.type ? 'sin_respuesta' : `http_${problema.status}`)
+    if (esCuentaInactiva(problema)) {
+        return { titulo: 'La cuenta bancaria está desactivada', detalle: MENSAJE_CUENTA_INACTIVA, accion: 'corregir', mismaClave: false, icono: 'i-lucide-landmark', prueba: 'cuenta-inactiva', codigo }
+    }
+    if (sinCaja.value) {
+        return {
+            titulo: `No tienes caja abierta en ${sinCaja.value.nombre}`,
+            detalle: 'Las facturas marcadas incluyen avisos de esa empresa y el efectivo va a su propia caja. No se cobró nada: abre una caja de esa empresa y vuelve a cobrar.',
+            accion: 'abrir_caja',
+            mismaClave: false,
+            icono: 'i-lucide-lock',
+            prueba: 'caja-no-abierta',
+            codigo,
+        }
+    }
+    const soloCampos = problema.status === 422
+        && !['pago_mixto_fiscal', 'caja_no_abierta', 'idempotency_key_reutilizada'].includes(codigo)
+        && (problema.errors?.length ?? 0) > 0
+        && erroresSinCampo.value.length === 0
+    if (soloCampos) {
+        return null
+    }
+    return { ...explicarErrorCobro(problema), icono: ICONO_ERROR_COBRO[codigo] ?? 'i-lucide-circle-alert', prueba: PRUEBA_ERROR_COBRO[codigo] ?? 'error-cobro', codigo }
+})
+
+function reintentarDesdeAlerta() {
+    void reintentarCobro()
+}
+function recargarFacturas() {
+    void elegirCliente(clienteId.value)
+}
+
+/** La salida de cada error: reintentar con la misma clave, recargar, abrir caja o ver los pagos. */
+const accionesErrorCobro = computed<ButtonProps[]>(() => {
+    const error = errorCobro.value
+    if (!error) {
+        return []
+    }
+    switch (error.accion) {
+        case 'reintentar': {
+            const reintentar: ButtonProps = { label: 'Reintentar', icon: 'i-lucide-rotate-cw', color: 'error', variant: 'solid', loading: enviando.value, disabled: enviando.value, onClick: reintentarDesdeAlerta }
+            // Sin respuesta o «sigue en curso»: el cobro pudo quedar; también se puede ir a buscarlo.
+            const verPagos: ButtonProps[] = ['idempotencia_en_curso', 'sin_respuesta'].includes(error.codigo) && puede('pagos.ver') && cliente.value
+                ? [{ label: 'Ver los pagos del cliente', icon: 'i-lucide-receipt', color: 'error', variant: 'outline', to: `/pagos?cliente=${cliente.value.id}` }]
+                : []
+            return [reintentar, ...verPagos]
+        }
+        case 'recargar':
+            return [{ label: 'Recargar las facturas', icon: 'i-lucide-refresh-cw', color: 'error', variant: 'solid', onClick: recargarFacturas }]
+        case 'abrir_caja': {
+            if (!puede('cajas.abrir')) {
+                return []
+            }
+            const opciones = sinCaja.value ? cajasDeEmpresa(sinCaja.value.id) : (avisoSinCaja.value?.opciones ?? cajasActivas.value.filter(c => c.turno_abierto_id === null))
+            return [{ label: 'Abrir caja', icon: 'i-lucide-lock-open', color: 'error', variant: 'solid', onClick: () => abrirCaja(opciones) }]
+        }
+        case 'ver_pagos':
+            return puede('pagos.ver') && cliente.value
+                ? [{ label: 'Ver los pagos del cliente', icon: 'i-lucide-receipt', color: 'error', variant: 'outline', to: `/pagos?cliente=${cliente.value.id}` }]
+                : []
+        default:
+            return []
+    }
+})
+
 /** Cobro repartido: un pago por empresa con el mismo `cobro_id` (solo efectivo). */
 const pagosDelCobro = computed<Pago[]>(() => (pago.value ? (pago.value.pagos?.length ? pago.value.pagos : [pago.value]) : []))
 const cobroRepartido = computed(() => (pago.value?.cobro_id ?? null) !== null && pagosDelCobro.value.length > 1)
@@ -493,6 +591,13 @@ const montoValido = computed(() => /^\d{1,12}(\.\d{1,2})?$/.test(estado.monto.tr
  * Por defecto, las vencidas; el monto sugerido es la suma de las marcadas y sigue editable.
  */
 const marcadas = ref<number[]>([])
+
+/** Un error que se corrige cambiando datos se quita al cambiarlos; uno que se reintenta, no. */
+watch([() => ({ ...estado }), () => [...marcadas.value], recibido], () => {
+    if (problemaPago.value && !enviando.value && !explicarErrorCobro(problemaPago.value).mismaClave) {
+        problemaPago.value = null
+    }
+}, { deep: true })
 const totalMarcadas = computed(() => (resumen.value ? sumaMarcadas(facturasPantalla.value, marcadas.value) : null))
 
 /*
@@ -800,6 +905,8 @@ function limpiarFormulario() {
     problemaPago.value = null
     formulario.value?.clear()
     claveIdempotencia = nuevaClaveIdempotencia()
+    ultimoEnvio = null
+    pendiente.value = null
     modo.value = 'completo'
     foco.value = 'recibido'
     recibido.value = ''
@@ -834,8 +941,20 @@ async function elegirCliente(id: number) {
     limpiarFormulario()
 }
 
-async function registrar(evento: FormSubmitEvent<SalidaCobro>) {
-    if (!cliente.value || enviando.value) {
+/** Tiempo máximo de espera de `POST /pagos`: después se avisa y se reintenta con la misma clave. */
+const ESPERA_COBRO_MS = 30_000
+/** Datos del cobro que se está confirmando (la ventana muestra su resumen). */
+const pendiente = shallowRef<{ datos: SalidaCobro, retenciones: Exclude<ReturnType<typeof retencionesDelCobro>, string> } | null>(null)
+const confirmacionAbierta = ref(false)
+/** Cuerpo del último envío: «Reintentar» lo repite igual, con la misma `Idempotency-Key`. */
+let ultimoEnvio: DatosPago | null = null
+
+/**
+ * «Cobrar» (o Enter) con los datos válidos: abre la confirmación con el resumen. El pago se
+ * registra solo al confirmar.
+ */
+function pedirConfirmacion(evento: FormSubmitEvent<SalidaCobro>) {
+    if (!cliente.value || enviando.value || !puedeCobrar.value) {
         return
     }
     const conRetenciones = retencionesDelCobro()
@@ -844,11 +963,58 @@ async function registrar(evento: FormSubmitEvent<SalidaCobro>) {
         return
     }
     errorConstancia.value = null
-    enviando.value = true
-    problemaPago.value = null
-    const datos = evento.data
-    const resultado = await usePagos().registrar({
-        ...conRetenciones,
+    pendiente.value = { datos: evento.data, retenciones: conRetenciones }
+    confirmacionAbierta.value = true
+}
+
+/** Resumen de la ventana de confirmación. */
+const resumenConfirmacion = computed(() => {
+    const datos = pendiente.value?.datos
+    if (!datos || !cliente.value) {
+        return null
+    }
+    const facturas = facturasPantalla.value
+        .filter(f => marcadas.value.includes(f.id))
+        .map((f) => {
+            const periodo = etiquetaPeriodo(f.periodo)
+            return `${periodo.charAt(0).toUpperCase()}${periodo.slice(1)} · ${numeroFactura(f)}`
+        })
+    // Método en un renglón, como el tablero: «Depósito · Banrural Recaudación · boleta 88213490».
+    const base = datos.metodo === 'debito' ? (notaDelCobro(datos).split(' · ')[0] ?? ETIQUETAS_METODO.debito) : datos.metodo === 'caja' ? 'Efectivo' : ETIQUETAS_METODO[datos.metodo]
+    const cuentaTexto = cuentaElegida.value && pideDato(datos.metodo, 'cuenta_bancaria_id') ? `${cuentaElegida.value.banco_nombre} ${cuentaElegida.value.alias}` : null
+    const referenciaTexto = datos.referencia ? `${REFERENCIA_CORTA[datos.metodo] ?? 'referencia'} ${datos.referencia}` : null
+    const metodo = [base, cuentaTexto, referenciaTexto].filter(Boolean).join(' · ')
+    const otros: ResumenConfirmacion[] = []
+    const efectivo = datos.metodo === 'caja' && revisionRecibido.value?.ok ? revisionRecibido.value : null
+    return {
+        cliente: [cliente.value.nombre, cliente.value.codigo].filter(Boolean).join(' · '),
+        facturas,
+        total: formatearQuetzales(new Decimal(datos.monto)),
+        metodo,
+        recibido: efectivo ? formatearQuetzales(efectivo.recibido) : null,
+        vuelto: efectivo ? formatearQuetzales(efectivo.vuelto) : null,
+        otros,
+    }
+})
+
+/** Nombre corto de la referencia en el resumen («boleta 88213490»). */
+const REFERENCIA_CORTA: Partial<Record<SalidaCobro['metodo'], string>> = {
+    deposito: 'boleta',
+    transferencia: 'referencia',
+    ach: 'referencia',
+    remesa: 'código',
+    debito: 'autorización',
+}
+
+/** «Confirmar cobro»: registra una sola vez (botón en espera y misma clave). */
+async function confirmarCobro() {
+    const actual = pendiente.value
+    if (!actual || !cliente.value || enviando.value) {
+        return
+    }
+    const { datos, retenciones } = actual
+    ultimoEnvio = {
+        ...retenciones,
         cliente_id: cliente.value.id,
         metodo: datos.metodo,
         monto: new Decimal(datos.monto).toFixed(2),
@@ -858,17 +1024,52 @@ async function registrar(evento: FormSubmitEvent<SalidaCobro>) {
         nota: notaDelCobro(datos) || null,
         // En el orden de la pantalla; sin marcadas, la API aplica a la más antigua.
         ...(marcadas.value.length ? { facturas: [...marcadas.value] } : {}),
-    }, claveIdempotencia)
-    enviando.value = false
+    }
+    await registrar(ultimoEnvio, datos)
+}
+
+/** «Reintentar» de la alerta del cobro: el mismo cuerpo con la misma clave (nunca cobra dos veces). */
+async function reintentarCobro() {
+    const actual = pendiente.value
+    if (!ultimoEnvio || !actual) {
+        return
+    }
+    await registrar(ultimoEnvio, actual.datos)
+}
+
+async function registrar(cuerpo: DatosPago, datos: SalidaCobro) {
+    if (!cliente.value || enviando.value) {
+        return
+    }
+    enviando.value = true
+    problemaPago.value = null
+    const espera = new AbortController()
+    const temporizador = setTimeout(() => espera.abort(), ESPERA_COBRO_MS)
+    let resultado: Resultado<Pago>
+    try {
+        resultado = await usePagos().registrar(cuerpo, claveIdempotencia, { signal: espera.signal })
+        if (!resultado.ok && espera.signal.aborted) {
+            resultado = { ok: false, problema: PROBLEMA_COBRO_SIN_RESPUESTA }
+        }
+    }
+    catch {
+        resultado = { ok: false, problema: espera.signal.aborted ? PROBLEMA_COBRO_SIN_RESPUESTA : PROBLEMA_SIN_CONEXION }
+    }
+    finally {
+        clearTimeout(temporizador)
+        // El botón nunca se queda en espera: pase lo que pase, la petición terminó aquí.
+        enviando.value = false
+        confirmacionAbierta.value = false
+    }
 
     if (!resultado.ok) {
         problemaPago.value = resultado.problema
-        // Un rechazo definitivo (4xx salvo 409 "en curso") estrena clave; un error de red o 5xx
-        // la conserva para que reintentar no cobre dos veces. La referencia duplicada también es
-        // definitiva: el cajero corrige la referencia y eso ya es otro pago.
+        // Un rechazo definitivo estrena clave (la API ya liberó la reserva); sin respuesta, un error
+        // de red, un 5xx o el 409 `idempotencia_en_curso` la conservan para que «Reintentar» no
+        // cobre dos veces. La referencia duplicada es definitiva: corregirla ya es otro pago.
         const { status } = resultado.problema
         const duplicada = esReferenciaDuplicada(resultado.problema)
-        if ((status >= 400 && status < 500 && status !== 409) || duplicada) {
+        if (!explicarErrorCobro(resultado.problema).mismaClave) {
             claveIdempotencia = nuevaClaveIdempotencia()
         }
         if (status === 422) {
@@ -885,6 +1086,8 @@ async function registrar(evento: FormSubmitEvent<SalidaCobro>) {
         return
     }
 
+    pendiente.value = null
+    ultimoEnvio = null
     facturasAntes.value = [...(cuenta.value?.facturas_pendientes ?? []), ...grupos.value.flatMap(g => g.cuenta?.facturas_pendientes ?? [])]
     cajaPedida.value = datos.metodo === 'caja' ? datos.caja_id : null
     pago.value = resultado.data
@@ -895,22 +1098,35 @@ async function registrar(evento: FormSubmitEvent<SalidaCobro>) {
         const leido = await useRecibos().dePago(resultado.data.id)
         reciboPago.value = leido.ok ? leido.data : null
     }
+    // El pago ya quedó: lo que sigue (seguimiento, avisos, impresión) nunca lo deshace ni lo bloquea.
     // `Pago.servicios[]` trae cómo quedó cada servicio de cada dueño de factura: la reactivación
     // se ve ya. Sin él, se sondean los del pagador.
     seguimiento.iniciar(cliente.value.id, serviciosPantalla.value, resultado.data.servicios)
     const reactivadosAhora = seguimiento.reactivados.value.length
-    toast.add({
-        title: 'Pago registrado',
-        description: `${formatearQuetzales(totalCobrado.value)}${cobroRepartido.value ? ` en ${pagosDelCobro.value.length} empresas` : ''} · ${cliente.value.nombre}${reactivadosAhora ? ` · ${reactivadosAhora === 1 ? 'servicio reactivado' : `${reactivadosAhora} servicios reactivados`}` : ''}`,
-        icon: 'i-lucide-badge-check',
-        color: 'success',
-    })
+    toast.add(avisoCombinado({
+        gravedad: 'exito',
+        titulo: 'Pago registrado',
+        descripcion: `${formatearQuetzales(totalCobrado.value)}${cobroRepartido.value ? ` en ${pagosDelCobro.value.length} empresas` : ''} · ${cliente.value.nombre}${reactivadosAhora ? ` · ${reactivadosAhora === 1 ? 'servicio reactivado' : `${reactivadosAhora} servicios reactivados`}` : ''}`,
+        icono: 'i-lucide-badge-check',
+    }))
     cambioEntregado.value = cambio.value && cambio.value.gt(0) ? cambio.value : null
     void cargarCuenta()
     void recargarGrupos()
     if (imprimirAlCobrar.value) {
         void imprimirRecibo()
     }
+}
+
+/** Aviso informativo cuando el recibo no se pudo imprimir: el pago ya está registrado. */
+function avisarImpresionFallida(detalle?: string) {
+    // «Salió a medias» (vidrio con borde ámbar, 8 s): el pago sí quedó; se ofrece imprimir otra vez.
+    toast.add(avisoCombinado({
+        gravedad: 'advertencia',
+        titulo: 'Se cobró, pero no se imprimió el recibo',
+        descripcion: `${detalle ? `${detalle.replace(/\.$/, '')}. ` : ''}El cobro sí quedó registrado.`,
+        icono: 'i-lucide-printer',
+        accion: { etiqueta: 'Imprimir otra vez', icono: 'i-lucide-printer', alElegir: () => void imprimirRecibo() },
+    }))
 }
 
 function nuevoCobro() {
@@ -926,14 +1142,21 @@ function nuevoCobro() {
 
 /** Recibo con el formato de la caja (decisión 20): ticket de 80 mm en la impresora o PDF carta. */
 async function imprimirRecibo() {
-    if (reciboPago.value || formatoRecibo.value === 'pos_80' || !pago.value?.cobro_id || !puede('pagos.ver')) {
-        await nextTick()
-        if (typeof window.print === 'function') {
+    try {
+        if (reciboPago.value || formatoRecibo.value === 'pos_80' || !pago.value?.cobro_id || !puede('pagos.ver')) {
+            await nextTick()
+            if (typeof window.print !== 'function') {
+                avisarImpresionFallida('Este navegador no puede imprimir')
+                return
+            }
             window.print()
+            return
         }
-        return
+        await abrirReciboPdf(plantillaCarta.value)
     }
-    await abrirReciboPdf(plantillaCarta.value)
+    catch (error) {
+        avisarImpresionFallida(error instanceof Error ? error.message : undefined)
+    }
 }
 
 /**
@@ -947,10 +1170,15 @@ async function abrirReciboPdf(plantillaId: number | null) {
         return
     }
     generandoRecibo.value = true
-    const problema = await abrirPdf(() => useDocumentos().reciboCobro(cobroId, plantillaId), `recibo-cobro-${cobroId}.pdf`)
-    generandoRecibo.value = false
+    let problema: Problem | null = null
+    try {
+        problema = await abrirPdf(() => useDocumentos().reciboCobro(cobroId, plantillaId), `recibo-cobro-${cobroId}.pdf`)
+    }
+    finally {
+        generandoRecibo.value = false
+    }
     if (problema) {
-        toast.add({ title: 'No se pudo generar el recibo', description: problema.detail ?? problema.title, icon: 'i-lucide-circle-alert', color: 'error' })
+        avisarImpresionFallida(problema.detail ?? problema.title)
     }
 }
 
@@ -964,6 +1192,44 @@ function escribeEnCampo(objetivo: EventTarget | null): boolean {
  * Retroceso van al campo activo (recibido o abono) y Enter cobra. Esc limpia (o empieza otro
  * cobro tras el recibo), salvo que haya un menú o modal abierto.
  */
+/**
+ * Lo que escribe una tecla en «Recibido»: dígitos, punto decimal o borrar. El teclado numérico
+ * cuenta aunque Bloq Num esté apagado (`key` llega como «End», «PageDown»…: se lee `code`,
+ * `Numpad0`…`Numpad9`), y la coma decimal (`NumpadDecimal` con «,» o la tecla «,») es el punto.
+ */
+function teclaDeCobro(evento: KeyboardEvent): string | null {
+    if (evento.key === 'Backspace') {
+        return '⌫'
+    }
+    if (/^[0-9]$/.test(evento.key)) {
+        return evento.key
+    }
+    if (evento.key === '.' || evento.key === ',' || evento.code === 'NumpadDecimal') {
+        return '.'
+    }
+    const numpad = /^Numpad([0-9])$/.exec(evento.code)
+    return numpad?.[1] ?? null
+}
+
+/**
+ * Dentro de «Recibido»: con Bloq Num apagado el teclado numérico no escribe y la coma decimal no
+ * pasa la validación; aquí se agregan como dígito o punto (al final del monto).
+ */
+function teclaEnRecibido(evento: KeyboardEvent) {
+    if (/^[0-9.]$/.test(evento.key) || evento.key === 'Backspace' || evento.ctrlKey || evento.metaKey || evento.altKey) {
+        return
+    }
+    const digito = teclaDeCobro(evento)
+    if (!digito) {
+        return
+    }
+    evento.preventDefault()
+    const siguiente = `${recibido.value}${digito}`
+    if (RECIBIDO.test(siguiente)) {
+        recibido.value = siguiente
+    }
+}
+
 function alTeclear(evento: KeyboardEvent) {
     if (evento.defaultPrevented) {
         return
@@ -980,9 +1246,10 @@ function alTeclear(evento: KeyboardEvent) {
         if (document.querySelector('[role="dialog"], [role="listbox"], [data-state="open"][role="menu"]')) {
             return
         }
-        if (/^[0-9.]$/.test(evento.key) || evento.key === 'Backspace') {
+        const digito = teclaDeCobro(evento)
+        if (digito) {
             evento.preventDefault()
-            tecla(evento.key === 'Backspace' ? '⌫' : evento.key)
+            tecla(digito)
         }
         else if (evento.key === 'Enter' && puedeCobrar.value) {
             evento.preventDefault()
@@ -1056,6 +1323,22 @@ const etiquetaCaja = computed(() => {
     return cajaDestino.value?.nombre ?? 'Caja principal'
 })
 const cajaAbierta = computed(() => Boolean(cajaDestino.value?.turno_abierto_id))
+/** Globo del indicador: caja, cajero y turno, completos aunque el nombre se recorte. */
+const textoIndicadorCaja = computed(() => {
+    const caja = cajaDestino.value
+    const cajero = caja?.turno_abierto_por_nombre ?? caja?.cajero_nombre ?? null
+    const turno = caja ? (caja.turno_abierto_id ? 'turno abierto' : 'turno cerrado') : null
+    return [etiquetaCaja.value, cajero, turno].filter(Boolean).join(' · ')
+})
+/** Segundo renglón del indicador: quién tiene el turno y si está abierta («Ana López · abierta»). */
+const detalleIndicadorCaja = computed(() => {
+    const caja = cajaDestino.value
+    if (!caja) {
+        return ''
+    }
+    const cajero = caja.turno_abierto_por_nombre ?? caja.cajero_nombre ?? null
+    return [cajero, caja.turno_abierto_id ? 'abierta' : 'cerrada'].filter(Boolean).join(' · ')
+})
 const itemsCajaMenu = computed<DropdownMenuItem[][]>(() => [
     [{ label: 'Caja principal (automática)', valor: CAJA_PRINCIPAL }, ...cajasActivas.value.map(c => ({ label: c.turno_abierto_id === null ? `${c.nombre} · cerrada` : c.nombre, valor: String(c.id) }))].map(item => ({
         label: item.label,
@@ -1089,7 +1372,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
             :state="estado"
             :validate-on="['input']"
             class="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_27.5rem] lg:gap-5"
-            @submit="registrar"
+            @submit="pedirConfirmacion"
         >
             <!-- Pantalla 1: buscar, el cliente y lo que paga. -->
             <div
@@ -1098,18 +1381,22 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                 data-prueba="cobro-lista"
             >
                 <div class="flex items-center gap-2 lg:hidden">
-                    <h1 class="flex-1 text-xl font-bold tracking-[-0.02em] text-highlighted lg:hidden">
+                    <h1 class="min-w-0 flex-1 text-xl font-bold tracking-[-0.02em] text-highlighted lg:hidden">
                         Cobrar
-                        <span class="block text-xs font-normal text-muted">{{ etiquetaCaja }} · {{ cajaAbierta ? 'abierta' : 'cerrada' }}</span>
+                        <span
+                            class="block truncate text-xs font-normal text-muted"
+                            :title="textoIndicadorCaja"
+                            data-prueba="caja-cobro-titulo"
+                        >{{ etiquetaCaja }} · {{ cajaAbierta ? 'abierta' : 'cerrada' }}</span>
                     </h1>
                 </div>
                 <h1 class="sr-only hidden lg:block">
                     Cobrar
                 </h1>
 
-                <div class="surface-card flex flex-wrap items-center gap-2 rounded-2xl p-2.5 sm:flex-nowrap sm:p-3">
+                <div class="surface-card flex flex-wrap items-center gap-2 rounded-2xl p-2.5 sm:p-3 xl:flex-nowrap">
                     <div
-                        class="min-w-0 flex-1 max-sm:basis-full"
+                        class="min-w-36 flex-1 max-sm:basis-full"
                         data-prueba="buscar-cliente-cobro"
                     >
                         <ClienteSelector
@@ -1127,30 +1414,53 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                         value="F2"
                         class="hidden lg:inline-flex"
                     />
-                    <UDropdownMenu
+                    <!--
+                        Indicador de la caja (tablero CertCajaCobrar, 16 dic): punto, la caja en negrita y
+                        «cajero · abierta» debajo; los dos renglones se recortan con «…» y el globo dice
+                        caja, cajero y turno completos. Tocarlo abre el menú para elegir otra caja.
+                    -->
+                    <div
                         v-if="puede('cajas.ver')"
-                        v-model:open="menuCajaAbierto"
-                        :items="itemsCajaMenu"
-                        :content="{ align: 'end' }"
+                        class="order-last flex min-w-0 max-w-full shrink items-center max-xl:basis-full xl:order-none xl:max-w-56"
+                        data-prueba="indicador-caja"
                     >
-                        <UButton
-                            :label="etiquetaCaja"
-                            :color="cajaAbierta ? 'success' : 'warning'"
-                            variant="soft"
-                            size="sm"
-                            class="rounded-full"
-                            :aria-label="`Caja del cobro: ${etiquetaCaja}`"
-                            data-prueba="caja-cobro"
+                        <UTooltip
+                            :text="textoIndicadorCaja"
+                            :content="{ side: 'bottom' }"
                         >
-                            <template #leading>
-                                <span
-                                    class="size-2 rounded-full"
-                                    :class="cajaAbierta ? 'bg-success' : 'bg-warning'"
-                                    aria-hidden="true"
-                                />
-                            </template>
-                        </UButton>
-                    </UDropdownMenu>
+                            <UDropdownMenu
+                                v-model:open="menuCajaAbierto"
+                                :items="itemsCajaMenu"
+                                :content="{ align: 'end' }"
+                            >
+                                <UButton
+                                    :color="cajaAbierta ? 'success' : 'warning'"
+                                    variant="soft"
+                                    class="w-full max-w-full min-w-0 justify-start gap-2 rounded-xl px-3 py-1.5 text-start"
+                                    :aria-label="`Caja del cobro: ${textoIndicadorCaja}`"
+                                    :title="textoIndicadorCaja"
+                                    data-prueba="caja-cobro"
+                                >
+                                    <span
+                                        class="size-2 shrink-0 rounded-full"
+                                        :class="cajaAbierta ? 'bg-success' : 'bg-warning'"
+                                        aria-hidden="true"
+                                    />
+                                    <span class="flex min-w-0 flex-1 flex-col leading-tight">
+                                        <span
+                                            class="truncate text-sm font-semibold"
+                                            data-prueba="caja-cobro-nombre"
+                                        >{{ etiquetaCaja }}</span>
+                                        <span
+                                            v-if="detalleIndicadorCaja"
+                                            class="truncate text-xs font-normal"
+                                            data-prueba="caja-cobro-detalle"
+                                        >{{ detalleIndicadorCaja }}</span>
+                                    </span>
+                                </UButton>
+                            </UDropdownMenu>
+                        </UTooltip>
+                    </div>
                     <UBadge
                         v-if="cobroSinFactura"
                         label="Sin factura"
@@ -1548,7 +1858,32 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                     />
                     <div class="flex min-w-0 flex-col">
                         <span class="truncate text-base font-bold text-highlighted">Cobrar a {{ cliente?.nombre ?? '…' }}</span>
-                        <span class="text-xs text-muted">{{ marcadas.length }} {{ marcadas.length === 1 ? 'factura' : 'facturas' }} · {{ etiquetaCaja }}</span>
+                        <span class="truncate text-xs text-muted">{{ estado.metodo === 'caja' ? 'Efectivo' : ETIQUETAS_METODO[estado.metodo] }} · {{ marcadas.length }} {{ marcadas.length === 1 ? 'factura' : 'facturas' }}</span>
+                    </div>
+                </div>
+                <!-- Teléfono (tablero CertCajaCobrarMovil): la caja a lo ancho, en dos renglones recortados. -->
+                <div
+                    v-if="puede('cajas.ver')"
+                    class="border-b border-(--ax-borde) px-4 py-2 lg:hidden"
+                >
+                    <div
+                        class="flex min-w-0 items-center gap-2 rounded-xl px-3 py-1.5"
+                        :class="cajaAbierta ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'"
+                        :title="textoIndicadorCaja"
+                        data-prueba="indicador-caja-movil"
+                    >
+                        <span
+                            class="size-2 shrink-0 rounded-full"
+                            :class="cajaAbierta ? 'bg-success' : 'bg-warning'"
+                            aria-hidden="true"
+                        />
+                        <span class="flex min-w-0 flex-1 flex-col leading-tight">
+                            <span class="truncate text-sm font-semibold">{{ etiquetaCaja }}</span>
+                            <span
+                                v-if="detalleIndicadorCaja"
+                                class="truncate text-xs"
+                            >{{ detalleIndicadorCaja }}</span>
+                        </span>
                     </div>
                 </div>
 
@@ -1846,22 +2181,26 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                     aria-label="Recibido del cliente"
                                     :variant="modo === 'completo' || foco === 'recibido' ? 'outline' : 'soft'"
                                     class="w-full"
-                                    :ui="{ base: modo === 'completo' || foco === 'recibido' ? 'h-16 rounded-2xl border-2 border-primary ps-24 text-end text-cifra font-bold tabular-nums ring-4 ring-primary/10' : 'h-11 rounded-xl border border-dashed border-(--ax-borde) ps-24 text-end text-base font-semibold tabular-nums', leading: 'ps-4' }"
+                                    :ui="{ base: modo === 'completo' || foco === 'recibido' ? (errorRecibido ? 'h-16 rounded-2xl border-2 border-error ps-24 text-end text-cifra font-bold tabular-nums ring-4 ring-error/10' : 'h-16 rounded-2xl border-2 border-primary ps-24 text-end text-cifra font-bold tabular-nums ring-4 ring-primary/10') : (errorRecibido ? 'h-11 rounded-xl border border-error ps-24 text-end text-base font-semibold tabular-nums' : 'h-11 rounded-xl border border-dashed border-(--ax-borde) ps-24 text-end text-base font-semibold tabular-nums'), leading: 'ps-4' }"
+                                    :color="errorRecibido ? 'error' : 'primary'"
+                                    :aria-invalid="errorRecibido ? 'true' : undefined"
+                                    aria-describedby="recibido-ayuda"
                                     data-prueba="campo-recibido"
                                     @focus="foco = 'recibido'"
+                                    @keydown="teclaEnRecibido"
                                 >
                                     <template #leading>
                                         <span class="text-sm font-semibold text-primary">Recibido</span>
                                     </template>
                                 </UInput>
                                 <p
-                                    v-if="cambio"
-                                    class="text-end text-sm font-bold"
-                                    :class="cambio.lt(0) ? 'text-error' : 'text-success'"
+                                    id="recibido-ayuda"
+                                    class="text-end text-sm"
+                                    :class="errorRecibido ? 'font-bold text-error' : cambio ? 'font-bold text-success' : 'text-muted'"
                                     aria-live="polite"
-                                    data-prueba="cambio"
+                                    :data-prueba="errorRecibido ? 'error-recibido' : cambio ? 'cambio' : 'guia-recibido'"
                                 >
-                                    {{ cambio.lt(0) ? `Falta recibir ${formatearQuetzales(cambio.abs())}` : `Cambio a entregar: ${formatearQuetzales(cambio)}` }}
+                                    {{ errorRecibido ?? (cambio ? `Cambio a entregar: ${formatearQuetzales(cambio)}` : montoActual?.gt(0) ? 'Escribe cuánto te dio el cliente' : '') }}
                                 </p>
                             </div>
                             <div class="grid grid-cols-4 gap-2">
@@ -2115,62 +2454,32 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                 </li>
                             </ul>
                         </div>
+                    </div>
 
+                    <div class="flex flex-col gap-3 border-t border-(--ax-borde) p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
+                        <!--
+                            Error que bloquea el cobro (409 o 422 del pago, sin conexión, 5xx): rojo, junto al
+                            botón y siempre a la vista, con el motivo y su salida; se queda hasta que se resuelve.
+                            Los errores de un campo van en su campo; los avisos informativos, en un aviso que se cierra solo.
+                        -->
                         <UAlert
-                            v-if="problemaPago && esReferenciaDuplicada(problemaPago)"
+                            v-if="errorCobro"
                             color="error"
                             variant="subtle"
-                            icon="i-lucide-copy-x"
-                            title="Esa referencia ya se registró"
-                            :description="`${problemaPago.detail ?? ''}. No se cobró de nuevo: revisa el comprobante o busca el pago anterior en Pagos.`"
-                            data-prueba="referencia-duplicada"
-                        />
-                        <ProblemaAlerta
-                            v-else-if="problemaPago && problemaPago.status !== 422"
-                            :problema="problemaPago"
-                        />
-                        <UAlert
-                            v-else-if="esCuentaInactiva(problemaPago)"
-                            color="error"
-                            variant="subtle"
-                            icon="i-lucide-landmark"
-                            title="La cuenta bancaria está desactivada"
-                            :description="MENSAJE_CUENTA_INACTIVA"
-                            data-prueba="cuenta-inactiva"
-                        />
-                        <UAlert
-                            v-else-if="sinCaja"
-                            color="warning"
-                            variant="subtle"
-                            icon="i-lucide-lock"
-                            :title="`No tienes caja abierta en ${sinCaja.nombre}`"
-                            description="Las facturas marcadas incluyen avisos de esa empresa y el efectivo va a su propia caja. Abre una caja de esa empresa y vuelve a registrar el cobro."
-                            :actions="puede('cajas.abrir') ? [{ label: 'Abrir caja', icon: 'i-lucide-lock-open', color: 'warning', variant: 'solid', onClick: () => abrirCaja(cajasDeEmpresa(sinCaja!.id)) }] : []"
-                            data-prueba="caja-no-abierta"
-                        />
-                        <UAlert
-                            v-else-if="problemaPago && codigoProblema(problemaPago) === 'pago_mixto_fiscal'"
-                            color="error"
-                            variant="subtle"
-                            icon="i-lucide-lock"
-                            title="No se cobró nada: una factura quedaría a medias"
-                            :description="problemaPago.detail ?? 'Una misma factura no se cobra una parte en una caja con factura y otra en una caja sin factura.'"
-                            data-prueba="pago-mixto-fiscal"
-                        />
-                        <UAlert
-                            v-else-if="problemaPago"
-                            color="error"
-                            variant="subtle"
-                            icon="i-lucide-circle-alert"
-                            :title="problemaPago.title"
-                            :description="problemaPago.detail ?? 'Corrige los campos marcados.'"
+                            :icon="errorCobro.icono"
+                            :title="errorCobro.titulo"
+                            :actions="accionesErrorCobro"
+                            role="alert"
+                            class="min-w-0"
+                            :ui="{ title: 'break-words', description: 'break-words', actions: 'flex-wrap' }"
+                            :data-prueba="errorCobro.prueba"
                         >
-                            <template
-                                v-if="erroresSinCampo.length"
-                                #description
-                            >
-                                <p>{{ problemaPago.detail ?? 'Corrige los campos marcados.' }}</p>
+                            <template #description>
+                                <p data-prueba="error-cobro-detalle">
+                                    {{ errorCobro.detalle }}
+                                </p>
                                 <ul
+                                    v-if="erroresSinCampo.length"
                                     class="mt-1 list-disc ps-4"
                                     data-prueba="errores-sin-campo"
                                 >
@@ -2183,9 +2492,6 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                 </ul>
                             </template>
                         </UAlert>
-                    </div>
-
-                    <div class="flex flex-col gap-3 border-t border-(--ax-borde) p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
                         <div class="flex flex-wrap items-center gap-2">
                             <UButton
                                 :label="presentacionFormato(formatoRecibo).corta"
@@ -2224,6 +2530,21 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                 </template>
             </section>
         </UForm>
+
+        <!-- Confirmación del cobro: resumen y «Confirmar cobro» (Enter). -->
+        <CobroConfirmacion
+            v-if="resumenConfirmacion"
+            v-model:open="confirmacionAbierta"
+            :cliente="resumenConfirmacion.cliente"
+            :facturas="resumenConfirmacion.facturas"
+            :total="resumenConfirmacion.total"
+            :metodo="resumenConfirmacion.metodo"
+            :recibido="resumenConfirmacion.recibido"
+            :vuelto="resumenConfirmacion.vuelto"
+            :otros="resumenConfirmacion.otros"
+            :enviando="enviando"
+            @confirmar="confirmarCobro"
+        />
 
         <!-- Recibo para imprimir (ticket de 80 mm): fuera de la vista, sale solo al imprimir. -->
         <div

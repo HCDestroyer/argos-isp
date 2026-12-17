@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { abrirCuenta, accionServicio, elegirEmpresa, empresaActiva, entrar, fijarHoyFixtures, ir, opcionesEmpresaCuenta } from './ayudas'
+import { abrirCuenta, accionServicio, elegirEmpresa, empresaActiva, entrar, fijarHoyFixtures, ir, opcionesEmpresaCuenta, cobrarYConfirmar } from './ayudas'
 
 /**
  * Multiempresa con fixtures de dos empresas: ArgosNet (1) y Fibra del Sur (2, las sucursales de los
@@ -77,7 +77,7 @@ test('cobro repartido: un pago por empresa y el recibo con una sección por empr
         await continuar.click()
     }
     await expect(page.locator('[data-prueba="reparto-empresas"]')).toContainText('Fibra del Sur')
-    await page.locator('[data-prueba="cobrar"]').click()
+    await cobrarYConfirmar(page, 'Exacto')
 
     const partes = page.locator('[data-prueba="pagos-por-empresa"]')
     await expect(partes).toContainText('ArgosNet')

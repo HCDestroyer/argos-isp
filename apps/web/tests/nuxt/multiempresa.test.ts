@@ -12,6 +12,7 @@ import PaginaCobro from '~/pages/cobro/index.vue'
 import PaginaEmpresas from '~/pages/configuracion/empresas/index.vue'
 import PaginaServicio from '~/pages/servicios/[id]/index.vue'
 import { opcionesMasServicio } from '../ayudas/fichaServicio'
+import { sinGlobos } from '../ayudas/cobro'
 import { esperar } from '../ayudas/esperar'
 import { fijarHoyFixtures, soltarReloj } from '../ayudas/reloj'
 
@@ -260,7 +261,7 @@ describe('multiempresa · pantallas', () => {
     })
 
     it('cobro: facturas de dos empresas se muestran como un pago por empresa', async () => {
-        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=3' })
+        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=3', ...sinGlobos })
         await esperar(() => expect(vista.find('[data-factura="410"]').exists()).toBe(true))
         expect(vista.find('[data-prueba="reparto-empresas"]').exists()).toBe(false)
         await vista.get('[data-factura="310"] button[role="checkbox"]').trigger('click')

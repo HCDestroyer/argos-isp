@@ -380,6 +380,24 @@ export async function elegirClienteCobro(page: Page, buscar: string, nombre: Reg
 }
 
 /**
+ * «Cobrar» y luego «Confirmar cobro» en la ventana de confirmación (pedido del PM, 16 dic 2026).
+ * Con efectivo, `recibido` (por ejemplo `'Exacto'` o `'Q 500'`) toca ese monto rápido antes.
+ */
+export async function cobrarYConfirmar(page: Page, recibido?: string): Promise<void> {
+    // Las facturas ya cargaron (al cargar se limpia el formulario y «Exacto» toma el total).
+    await expect(page.locator('[data-prueba="cobrar"]')).toHaveText(/^Cobrar Q /)
+    if (recibido) {
+        await page.getByRole('button', { name: recibido, exact: true }).click()
+    }
+    const cobrar = page.locator('[data-prueba="cobrar"]')
+    await expect(cobrar).toBeEnabled()
+    await cobrar.click()
+    const confirmar = page.locator('[data-prueba="confirmar-cobro"]')
+    await expect(confirmar).toBeVisible()
+    await confirmar.click()
+}
+
+/**
  * Escribe una fecha (`YYYY-MM-DD`, la de la API) en un `CampoFecha`, que se ve y se escribe en
  * dd/mm/aaaa. `campo` es el `<input>` (por su etiqueta o su `data-prueba`) o un elemento que lo
  * contiene.
