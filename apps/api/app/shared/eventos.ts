@@ -764,6 +764,31 @@ export interface CatalogoEventos {
      * `sin_iris` cuando no hay un Iris ≥ 0.15.0 con la marca `corte_manual` (alerta interna).
      */
     'servicio.corte_manual_solicitado': PayloadCorteManual
+    /**
+     * CATV por SmartOLT (T3b) o por el ACS (T3c), `contratos/tipos-servicio.md` §5 y §5 bis: cambió lo
+     * confirmado del CATV del servicio (`equipos_servicio.catv_estado`). No va a Iris.
+     */
+    'catv.estado_cambiado': {
+        servicio_id: number
+        empresa_id: number
+        cliente_id: number | null
+        de: 'habilitado' | 'deshabilitado' | 'no_soportado' | null
+        a: 'habilitado' | 'deshabilitado' | 'no_soportado' | null
+        orden_id: number
+        via: 'smartolt' | 'acs'
+    }
+    /**
+     * Una orden de CATV no se pudo hacer (SmartOLT dijo «CATV not supported», el equipo rechazó el
+     * parámetro o se agotaron los intentos); sale antes del respaldo a Iris. No va a Iris.
+     */
+    'catv.fallido': {
+        servicio_id: number
+        empresa_id: number
+        orden_id: number
+        accion: 'cortar' | 'reconectar'
+        via: 'smartolt' | 'acs'
+        error: string
+    }
     /** La misma solicitud cancelada (el servicio se reactivó antes de que Iris la resolviera). */
     'servicio.corte_manual_cancelado': PayloadCorteManual
     /**
@@ -2256,11 +2281,15 @@ export interface CatalogoEventos {
             | 'olt_vinculada'
             | 'tr069_detectada'
             | 'limites_senal'
+            | 'modelo_catv'
         campos: string[]
         /** operativa (encendida y probada) después del cambio; en `senal` siempre true */
         operativa: boolean
         /** solo con `sistema: senal`: la tecnología cuyos límites cambiaron */
         tecnologia?: 'fibra' | 'inalambrico'
+        /** solo con `accion: modelo_catv` (T3c): la fila de `acs_modelos_catv` y qué le pasó */
+        modelo_catv_id?: number
+        cambio?: 'creado' | 'editado' | 'eliminado' | 'probado'
     }
     /**
      * Se hizo una acción sobre el equipo del cliente desde el panel (`contratos/equipos-olt-acs.md` §10.5):
@@ -2595,7 +2624,14 @@ export interface PayloadCorteManual {
     cliente_id: number | null
     componente: 'cable'
     accion: 'corte' | 'reconexion'
-    causa: 'sin_onu' | 'instancia_no_operativa' | 'smartolt_fallo' | 'catv_no_soportado'
+    /** `acs_sin_parametro` y `acs_fallo` (T3c) salen a Iris como `catv_no_soportado` y `smartolt_fallo` */
+    causa:
+        | 'sin_onu'
+        | 'instancia_no_operativa'
+        | 'smartolt_fallo'
+        | 'catv_no_soportado'
+        | 'acs_sin_parametro'
+        | 'acs_fallo'
     /** interno: `solicitada` (va a Iris) o `sin_iris`; nunca sale a Iris */
     estado_argos: 'solicitada' | 'sin_iris'
 }
@@ -2819,6 +2855,8 @@ export const EVENTOS = [
     'servicio.corte_manual_solicitado',
     'servicio.corte_manual_cancelado',
     'corte_manual.estado_aplicado',
+    'catv.estado_cambiado',
+    'catv.fallido',
     'servicio.promocion_velocidad_iniciada',
     'servicio.promocion_velocidad_terminada',
     'promocion_velocidad.cambiada',

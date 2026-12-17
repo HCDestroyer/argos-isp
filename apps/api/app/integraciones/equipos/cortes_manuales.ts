@@ -3,8 +3,7 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { capacidadesDe, type ComponenteServicio, type TipoServicio } from '#core/tipos_servicio'
 import { conectorAdmite, destinoWebhooksIris } from '#integraciones/iris/configuracion'
 import { CONTRATO_MARCAS_0150, irisDeclara } from '#integraciones/iris/capacidades_iris'
-import { equipoGestionado } from '#integraciones/equipos/equipos'
-import { instanciaParaServicio } from '#integraciones/equipos/smartolt_instancias'
+import { resolverViaCatv } from '#integraciones/equipos/catv'
 
 /**
  * Respaldo del corte de cable avisado a Iris (lote T3a, `contratos/tipos-servicio.md` §6; contrato Iris
@@ -27,6 +26,10 @@ export const CAUSAS_CORTE_MANUAL = [
     'instancia_no_operativa',
     'smartolt_fallo',
     'catv_no_soportado',
+    // T3c (§5 bis): el ACS conoce el equipo pero su modelo no tiene la ruta TR-069 del CATV, o el ACS
+    // agotó sus intentos. A Iris salen como `catv_no_soportado` y `smartolt_fallo` (`causaParaIris`)
+    'acs_sin_parametro',
+    'acs_fallo',
 ] as const
 export type CausaCorteManual = (typeof CAUSAS_CORTE_MANUAL)[number]
 
@@ -111,23 +114,26 @@ export async function servicioParaCorte(
 }
 
 /**
- * Causa del respaldo cuando el CATV **no es gestionable** por SmartOLT (§5.1 y §6): sin ONU registrada
- * (`sin_onu`) o su instancia no operativa (`instancia_no_operativa`). null si es gestionable: lo hace
- * SmartOLT (lote T3b), que pide el respaldo con `smartolt_fallo` o `catv_no_soportado` si falla.
+ * Causa del respaldo cuando el CATV **no se puede cortar a distancia** (§5 bis): sin ONU (`sin_onu`),
+ * SmartOLT o el ACS no operativos (`instancia_no_operativa`), CATV no soportado o el modelo sin ruta
+ * TR-069 (`acs_sin_parametro`). null si lo hace SmartOLT (T3b) o el ACS (T3c), que piden el respaldo
+ * con `smartolt_fallo`, `acs_fallo` o `catv_no_soportado` si fallan.
  */
 export async function causaSinCatv(
     servicio: DatosServicioCable,
     cliente: QueryClientContract = db.connection(),
 ): Promise<CausaCorteManual | null> {
-    const equipo = await equipoGestionado(servicio.id, servicio.empresa_id, cliente)
-    if (!equipo?.smartolt_external_id) return 'sin_onu'
-    // sin buscar en SmartOLT: la instancia guardada del equipo o la de su OLT (§4.2, pasos 1 y 2)
-    const eleccion = await instanciaParaServicio({ id: servicio.id, empresa_id: servicio.empresa_id }, null, {
-        instanciaGuardada: equipo.smartolt_instancia_id,
-        cliente,
-    })
-    if (!eleccion.instancia?.operativa) return 'instancia_no_operativa'
-    return null
+    const via = await resolverViaCatv(servicio, cliente)
+    return via.via === 'respaldo' ? via.causa : null
+}
+
+/** Las causas que Iris conoce (0.15.0 §13.2): las de T3c salen con su equivalente más cercano. */
+export function causaParaIris(
+    causa: CausaCorteManual,
+): 'sin_onu' | 'instancia_no_operativa' | 'smartolt_fallo' | 'catv_no_soportado' {
+    if (causa === 'acs_sin_parametro') return 'catv_no_soportado'
+    if (causa === 'acs_fallo') return 'smartolt_fallo'
+    return causa
 }
 
 /** Payload de `servicio.corte_manual_*` (§13.2) a partir de la fila. */

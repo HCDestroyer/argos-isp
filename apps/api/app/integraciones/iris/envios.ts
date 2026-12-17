@@ -1266,7 +1266,15 @@ function payloadCorteManual(p: Payload): WebhookIris | null {
     const empresaId = entero(p.empresa_id)
     const version = entero(p.version)
     const accion = unoDe(p.accion, ACCIONES_CORTE)
-    const causa = unoDe(p.causa, CAUSAS_CORTE)
+    // T3c: `acs_sin_parametro` y `acs_fallo` no están en 0.15.0; salen con su equivalente
+    const causa = unoDe(
+        p.causa === 'acs_sin_parametro'
+            ? 'catv_no_soportado'
+            : p.causa === 'acs_fallo'
+              ? 'smartolt_fallo'
+              : p.causa,
+        CAUSAS_CORTE,
+    )
     if (p.estado_argos === 'sin_iris') return null
     if (!solicitudId || !servicioId || !empresaId || !version || !accion || !causa) return null
     return {
