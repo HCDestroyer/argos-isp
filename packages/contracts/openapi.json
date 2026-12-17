@@ -12837,6 +12837,682 @@
         "x-implementado": true
       }
     },
+    "/api/v1/busquedas-guardadas": {
+      "get": {
+        "operationId": "busquedasGuardadasListar",
+        "summary": "Búsquedas guardadas: las mías y las compartidas por el equipo",
+        "description": "De la lista pedida (por defecto clientes), en las empresas que puede ver. Primero las propias. Pide el permiso de ver esa lista (`clientes.ver`).",
+        "tags": [
+          "clientes"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "lista",
+            "in": "query",
+            "required": false,
+            "description": "Por defecto clientes",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "clientes"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Búsquedas guardadas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BusquedaGuardada"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "busquedasGuardadasCrear",
+        "summary": "Guardar una búsqueda (criterios con nombre)",
+        "description": "Se guardan los criterios, nunca los resultados. Los criterios se validan con el validador de la lista (lo desconocido se descarta; sin cursor ni limit). Pide `busquedas.guardar` y ver la lista; `compartida: true` pide además `busquedas.compartir`. 409 `busqueda_repetida` si ya tienes una con ese nombre.",
+        "tags": [
+          "clientes"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lista": {
+                    "type": "string",
+                    "enum": [
+                      "clientes"
+                    ]
+                  },
+                  "nombre": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "criterios": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "description": "Los mismos parámetros de la lista (sin cursor ni limit); se validan con su validador"
+                  },
+                  "compartida": {
+                    "description": "true: la ve el equipo de la empresa; pide busquedas.compartir",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "lista",
+                  "nombre",
+                  "criterios"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Búsqueda guardada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusquedaGuardada"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso busquedas.guardar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "busquedas.guardar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/busquedas-guardadas/{id}": {
+      "delete": {
+        "operationId": "busquedasGuardadasEliminar",
+        "summary": "Borrar una búsqueda guardada propia",
+        "tags": [
+          "clientes"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "description": "version leída; si cambió responde 409",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Búsqueda borrada"
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso busquedas.eliminar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "busquedas.eliminar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/busquedas-guardadas/{id}/compartir": {
+      "post": {
+        "operationId": "busquedasGuardadasCompartir",
+        "summary": "Compartir (o dejar de compartir) con el equipo una búsqueda guardada propia",
+        "tags": [
+          "clientes"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  },
+                  "compartida": {
+                    "description": "true: compartirla con el equipo; false: dejar de compartirla",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "version",
+                  "compartida"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Búsqueda guardada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusquedaGuardada"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso busquedas.compartir; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "busquedas.compartir",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/busquedas-guardadas/{id}/criterios": {
+      "post": {
+        "operationId": "busquedasGuardadasCambiarCriterios",
+        "summary": "Guardar criterios nuevos en una búsqueda guardada propia",
+        "tags": [
+          "clientes"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  },
+                  "criterios": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "description": "Criterios nuevos (reemplazan a los anteriores)"
+                  }
+                },
+                "required": [
+                  "version",
+                  "criterios"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Búsqueda guardada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusquedaGuardada"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso busquedas.cambiar_criterios; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "busquedas.cambiar_criterios",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/busquedas-guardadas/{id}/renombrar": {
+      "post": {
+        "operationId": "busquedasGuardadasRenombrar",
+        "summary": "Renombrar una búsqueda guardada propia",
+        "tags": [
+          "clientes"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "version leída; si cambió responde 409"
+                  },
+                  "nombre": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "version",
+                  "nombre"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Búsqueda guardada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusquedaGuardada"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso busquedas.renombrar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "busquedas.renombrar",
+        "x-implementado": true
+      }
+    },
     "/api/v1/cajas": {
       "get": {
         "operationId": "cajasListar",
@@ -16965,7 +17641,7 @@
       "get": {
         "operationId": "clientesListar",
         "summary": "Buscar clientes",
-        "description": "Busca por nombre, NIT/CUI, teléfono, user_ppp o IP. `telefono` es otro filtro, exacto (contrato Iris 0.6.0 §7.6). Con el token del usuario técnico Iris, `q` no busca por NIT/CUI y `nit_cui` sale como `***`; con `telefono`, exige `X-Iris-Actor` y `X-Iris-Conversacion`.",
+        "description": "Busca por nombre, NIT/CUI, teléfono, user_ppp, IP, dirección y referencia (del cliente y de sus servicios, sin tildes y por partes) y número de factura o recibo (búsqueda avanzada, 16 dic). `telefono` es otro filtro, exacto (contrato Iris 0.6.0 §7.6). Cada fila trae `servicios_resumen`, `saldo`, `deuda_dias` y, con `q`, `coincidencias[]`; con `q` que es una sola factura, `factura_exacta`. Con el token del usuario técnico Iris, como en el contrato 0.8.1: `q` no busca por NIT/CUI, dirección ni factura, `nit_cui` sale como `***`, la fila no trae lo de la búsqueda avanzada y con `telefono` exige `X-Iris-Actor` y `X-Iris-Conversacion`.",
         "tags": [
           "clientes"
         ],
@@ -17015,7 +17691,7 @@
             "name": "q",
             "in": "query",
             "required": false,
-            "description": "Busca por nombre, código, NIT/CUI, teléfono, user_ppp o IP",
+            "description": "Busca por nombre, código, NIT/CUI, teléfono, user_ppp, IP, dirección y referencia (del cliente y de sus servicios; sin tildes y por partes) y número de factura o recibo (con `facturas.ver` o `pagos.ver`, en la empresa activa y su alcance). Con el token de Iris, como en el contrato 0.8.1: sin dirección, factura ni NIT/CUI",
             "schema": {
               "type": "string",
               "maxLength": 100
@@ -17142,6 +17818,248 @@
             }
           },
           {
+            "name": "direccion",
+            "in": "query",
+            "required": false,
+            "description": "Dirección o referencia contiene (sin tildes ni mayúsculas, por partes: «5a calle zona 1» encuentra «5ta. Calle 0-41, Zona 1»)",
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "direccion_en",
+            "in": "query",
+            "required": false,
+            "description": "Dónde busca `direccion`: cliente, servicio o ambas (por defecto ambas)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cliente",
+                "servicio",
+                "ambas"
+              ]
+            }
+          },
+          {
+            "name": "zonas",
+            "in": "query",
+            "required": false,
+            "description": "Varias zonas a la vez (se repite el parámetro); se suma a `zona_id`",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "estados_servicio",
+            "in": "query",
+            "required": false,
+            "description": "Clientes con al menos un servicio en alguno de estos estados (se repite el parámetro); el mismo servicio que cumpla router, plan, tipo y alta",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "pendiente_instalacion",
+                  "activo",
+                  "limitado",
+                  "suspendido",
+                  "retirado"
+                ]
+              }
+            }
+          },
+          {
+            "name": "tipos_servicio",
+            "in": "query",
+            "required": false,
+            "description": "Con al menos un servicio de alguno de estos tipos",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "internet",
+                  "cable",
+                  "iptv",
+                  "mixto"
+                ]
+              }
+            }
+          },
+          {
+            "name": "servicio_alta_desde",
+            "in": "query",
+            "required": false,
+            "description": "Servicio dado de alta desde (instalado, o creado si aún no se instala)",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+              "format": "date"
+            }
+          },
+          {
+            "name": "servicio_alta_hasta",
+            "in": "query",
+            "required": false,
+            "description": "Servicio dado de alta hasta (inclusive)",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+              "format": "date"
+            }
+          },
+          {
+            "name": "cliente_desde",
+            "in": "query",
+            "required": false,
+            "description": "Cliente creado desde (zona Guatemala)",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+              "format": "date"
+            }
+          },
+          {
+            "name": "cliente_hasta",
+            "in": "query",
+            "required": false,
+            "description": "Cliente creado hasta (inclusive)",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+              "format": "date"
+            }
+          },
+          {
+            "name": "saldo_min",
+            "in": "query",
+            "required": false,
+            "description": "Saldo pendiente desde (auxiliar CxC de las empresas de la lista); pide clientes.estado_cuenta",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+              "examples": [
+                "150.00"
+              ]
+            }
+          },
+          {
+            "name": "saldo_max",
+            "in": "query",
+            "required": false,
+            "description": "Saldo pendiente hasta; pide clientes.estado_cuenta",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+              "examples": [
+                "150.00"
+              ]
+            }
+          },
+          {
+            "name": "deuda_dias_min",
+            "in": "query",
+            "required": false,
+            "description": "Días de la deuda vencida más vieja, desde; pide clientes.estado_cuenta",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 36500
+            }
+          },
+          {
+            "name": "deuda_dias_max",
+            "in": "query",
+            "required": false,
+            "description": "Días de la deuda vencida más vieja, hasta; pide clientes.estado_cuenta",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 36500
+            }
+          },
+          {
+            "name": "metodos_pago",
+            "in": "query",
+            "required": false,
+            "description": "«Paga con»: el método más usado en sus pagos no anulados de los últimos 12 meses (recomendación 4 del PM); pide pagos.ver",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "caja",
+                  "pasarela",
+                  "deposito",
+                  "transferencia",
+                  "ach",
+                  "remesa",
+                  "agente",
+                  "debito"
+                ]
+              }
+            }
+          },
+          {
+            "name": "con_correo",
+            "in": "query",
+            "required": false,
+            "description": "true: con correo; false: sin correo",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "con_telefono",
+            "in": "query",
+            "required": false,
+            "description": "true: con teléfono o móvil; false: sin ninguno",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "campo_personalizado",
+            "in": "query",
+            "required": false,
+            "description": "Clave de un dato propio del cliente (con `campo_valor`: igual a ese valor; sin él: lo tiene)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]{1,60}$"
+            }
+          },
+          {
+            "name": "campo_valor",
+            "in": "query",
+            "required": false,
+            "description": "Valor del dato propio (sin distinguir mayúsculas)",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "required": false,
+            "description": "Clientes con servicios en estas empresas (dentro de las que puede ver; 403 `empresa_no_permitida` si pide otra)",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "maxItems": 50
+            }
+          },
+          {
             "name": "X-Iris-Actor",
             "in": "header",
             "required": false,
@@ -17168,25 +18086,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "data",
-                    "nextCursor"
-                  ],
-                  "properties": {
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Cliente"
-                      }
-                    },
-                    "nextCursor": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    }
-                  }
+                  "$ref": "#/components/schemas/PaginaClientes"
                 }
               }
             }
@@ -20617,6 +21517,946 @@
           }
         },
         "x-permiso": "clientes.vincular_telegram",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/clientes/contar": {
+      "get": {
+        "operationId": "clientesContar",
+        "summary": "Contar clientes sin traer filas («Ver 37 clientes»)",
+        "description": "Mismos filtros que `GET /clientes` (empresa activa y alcance del usuario incluidos). Saldo y días de deuda piden `clientes.estado_cuenta`; «paga con», `pagos.ver` (403 sin ellos).",
+        "tags": [
+          "clientes"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "empresas",
+            "in": "query",
+            "required": false,
+            "description": "todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Busca por nombre, código, NIT/CUI, teléfono, user_ppp, IP, dirección y referencia (del cliente y de sus servicios; sin tildes y por partes) y número de factura o recibo (con `facturas.ver` o `pagos.ver`, en la empresa activa y su alcance). Con el token de Iris, como en el contrato 0.8.1: sin dirección, factura ni NIT/CUI",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "buscar_red",
+            "in": "query",
+            "required": false,
+            "description": "false: `q` no coincide por datos de red (IPv4, prefijo IPv6, user_ppp); solo nombre, código, nombre fiscal, NIT/CUI, teléfono, móvil y correo. Por defecto true (contrato Iris 0.8.1)",
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "zona_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "estado_servicio",
+            "in": "query",
+            "required": false,
+            "description": "Clientes con al menos un servicio en este estado",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pendiente_instalacion",
+                "activo",
+                "limitado",
+                "suspendido",
+                "retirado"
+              ]
+            }
+          },
+          {
+            "name": "router_id",
+            "in": "query",
+            "required": false,
+            "description": "Clientes con al menos un servicio en este router",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "plan_id",
+            "in": "query",
+            "required": false,
+            "description": "Clientes con al menos un servicio en este plan",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "con_deuda_vencida",
+            "in": "query",
+            "required": false,
+            "description": "true: con alguna factura vencida; false: sin ninguna",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "excluir_retirados",
+            "in": "query",
+            "required": false,
+            "description": "true: solo clientes con al menos un servicio no retirado (con estado_servicio, router_id o plan_id, ese mismo servicio). Por defecto false (contrato Iris 0.8.0)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "nit_cui_invalido",
+            "in": "query",
+            "required": false,
+            "description": "true: clientes con el NIT/CUI marcado inválido (migración de la localización fiscal)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "posibles_duplicados",
+            "in": "query",
+            "required": false,
+            "description": "true: «Posibles duplicados», los clientes que comparten DPI (CUI) o NIT con otro de las mismas empresas (sin espacios ni guiones; nunca CF ni pasaporte). Cada fila trae `duplicado` { grupo_id, clientes[] } y cada grupo sale junto (orden por grupo y luego por id). Solo lee: nunca los une. No disponible con el token de Iris (422)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "con_promesa_activa",
+            "in": "query",
+            "required": false,
+            "description": "true: con alguna promesa de pago activa; false: sin ninguna",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "responsable_pago_id",
+            "in": "query",
+            "required": false,
+            "description": "Dependientes de este responsable de pago",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "telefono",
+            "in": "query",
+            "required": false,
+            "description": "Coincidencia exacta del número (contrato Iris 0.6.0 §7.6) sobre `telefono` y `movil` del cliente y `contacto_telefono` de sus servicios no retirados; se normaliza con la regla de los teléfonos (`422 validacion`, `rule: telefono`, si no es válido). Cada fila trae `coincide_en[]`. Con el token de Iris exige `X-Iris-Actor` y `X-Iris-Conversacion`",
+            "schema": {
+              "type": "string",
+              "maxLength": 30
+            }
+          },
+          {
+            "name": "direccion",
+            "in": "query",
+            "required": false,
+            "description": "Dirección o referencia contiene (sin tildes ni mayúsculas, por partes: «5a calle zona 1» encuentra «5ta. Calle 0-41, Zona 1»)",
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "direccion_en",
+            "in": "query",
+            "required": false,
+            "description": "Dónde busca `direccion`: cliente, servicio o ambas (por defecto ambas)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cliente",
+                "servicio",
+                "ambas"
+              ]
+            }
+          },
+          {
+            "name": "zonas",
+            "in": "query",
+            "required": false,
+            "description": "Varias zonas a la vez (se repite el parámetro); se suma a `zona_id`",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "estados_servicio",
+            "in": "query",
+            "required": false,
+            "description": "Clientes con al menos un servicio en alguno de estos estados (se repite el parámetro); el mismo servicio que cumpla router, plan, tipo y alta",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "pendiente_instalacion",
+                  "activo",
+                  "limitado",
+                  "suspendido",
+                  "retirado"
+                ]
+              }
+            }
+          },
+          {
+            "name": "tipos_servicio",
+            "in": "query",
+            "required": false,
+            "description": "Con al menos un servicio de alguno de estos tipos",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "internet",
+                  "cable",
+                  "iptv",
+                  "mixto"
+                ]
+              }
+            }
+          },
+          {
+            "name": "servicio_alta_desde",
+            "in": "query",
+            "required": false,
+            "description": "Servicio dado de alta desde (instalado, o creado si aún no se instala)",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+              "format": "date"
+            }
+          },
+          {
+            "name": "servicio_alta_hasta",
+            "in": "query",
+            "required": false,
+            "description": "Servicio dado de alta hasta (inclusive)",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+              "format": "date"
+            }
+          },
+          {
+            "name": "cliente_desde",
+            "in": "query",
+            "required": false,
+            "description": "Cliente creado desde (zona Guatemala)",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+              "format": "date"
+            }
+          },
+          {
+            "name": "cliente_hasta",
+            "in": "query",
+            "required": false,
+            "description": "Cliente creado hasta (inclusive)",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+              "format": "date"
+            }
+          },
+          {
+            "name": "saldo_min",
+            "in": "query",
+            "required": false,
+            "description": "Saldo pendiente desde (auxiliar CxC de las empresas de la lista); pide clientes.estado_cuenta",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+              "examples": [
+                "150.00"
+              ]
+            }
+          },
+          {
+            "name": "saldo_max",
+            "in": "query",
+            "required": false,
+            "description": "Saldo pendiente hasta; pide clientes.estado_cuenta",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+              "examples": [
+                "150.00"
+              ]
+            }
+          },
+          {
+            "name": "deuda_dias_min",
+            "in": "query",
+            "required": false,
+            "description": "Días de la deuda vencida más vieja, desde; pide clientes.estado_cuenta",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 36500
+            }
+          },
+          {
+            "name": "deuda_dias_max",
+            "in": "query",
+            "required": false,
+            "description": "Días de la deuda vencida más vieja, hasta; pide clientes.estado_cuenta",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 36500
+            }
+          },
+          {
+            "name": "metodos_pago",
+            "in": "query",
+            "required": false,
+            "description": "«Paga con»: el método más usado en sus pagos no anulados de los últimos 12 meses (recomendación 4 del PM); pide pagos.ver",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "caja",
+                  "pasarela",
+                  "deposito",
+                  "transferencia",
+                  "ach",
+                  "remesa",
+                  "agente",
+                  "debito"
+                ]
+              }
+            }
+          },
+          {
+            "name": "con_correo",
+            "in": "query",
+            "required": false,
+            "description": "true: con correo; false: sin correo",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "con_telefono",
+            "in": "query",
+            "required": false,
+            "description": "true: con teléfono o móvil; false: sin ninguno",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "campo_personalizado",
+            "in": "query",
+            "required": false,
+            "description": "Clave de un dato propio del cliente (con `campo_valor`: igual a ese valor; sin él: lo tiene)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]{1,60}$"
+            }
+          },
+          {
+            "name": "campo_valor",
+            "in": "query",
+            "required": false,
+            "description": "Valor del dato propio (sin distinguir mayúsculas)",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "required": false,
+            "description": "Clientes con servicios en estas empresas (dentro de las que puede ver; 403 `empresa_no_permitida` si pide otra)",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "maxItems": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Total",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConteoClientes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso clientes.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "clientes.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/clientes/exportar": {
+      "get": {
+        "operationId": "clientesExportar",
+        "summary": "Exportar la lista de clientes (XLSX o CSV)",
+        "description": "Mismos filtros que `GET /clientes` (empresa activa y alcance del usuario incluidos). Saldo y días de deuda piden `clientes.estado_cuenta`; «paga con», `pagos.ver` (403 sin ellos). Columnas a elegir (nunca contraseñas PPPoE ni la identidad registrada); NIT/CUI solo si se pide. Queda en la bitácora con los criterios y el número de filas. Hasta 20,000 filas al momento; más: 422 `exportacion_muy_grande` (afinar los criterios).",
+        "tags": [
+          "clientes"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "empresas",
+            "in": "query",
+            "required": false,
+            "description": "todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Busca por nombre, código, NIT/CUI, teléfono, user_ppp, IP, dirección y referencia (del cliente y de sus servicios; sin tildes y por partes) y número de factura o recibo (con `facturas.ver` o `pagos.ver`, en la empresa activa y su alcance). Con el token de Iris, como en el contrato 0.8.1: sin dirección, factura ni NIT/CUI",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "buscar_red",
+            "in": "query",
+            "required": false,
+            "description": "false: `q` no coincide por datos de red (IPv4, prefijo IPv6, user_ppp); solo nombre, código, nombre fiscal, NIT/CUI, teléfono, móvil y correo. Por defecto true (contrato Iris 0.8.1)",
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "zona_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "estado_servicio",
+            "in": "query",
+            "required": false,
+            "description": "Clientes con al menos un servicio en este estado",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pendiente_instalacion",
+                "activo",
+                "limitado",
+                "suspendido",
+                "retirado"
+              ]
+            }
+          },
+          {
+            "name": "router_id",
+            "in": "query",
+            "required": false,
+            "description": "Clientes con al menos un servicio en este router",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "plan_id",
+            "in": "query",
+            "required": false,
+            "description": "Clientes con al menos un servicio en este plan",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "con_deuda_vencida",
+            "in": "query",
+            "required": false,
+            "description": "true: con alguna factura vencida; false: sin ninguna",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "excluir_retirados",
+            "in": "query",
+            "required": false,
+            "description": "true: solo clientes con al menos un servicio no retirado (con estado_servicio, router_id o plan_id, ese mismo servicio). Por defecto false (contrato Iris 0.8.0)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "nit_cui_invalido",
+            "in": "query",
+            "required": false,
+            "description": "true: clientes con el NIT/CUI marcado inválido (migración de la localización fiscal)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "posibles_duplicados",
+            "in": "query",
+            "required": false,
+            "description": "true: «Posibles duplicados», los clientes que comparten DPI (CUI) o NIT con otro de las mismas empresas (sin espacios ni guiones; nunca CF ni pasaporte). Cada fila trae `duplicado` { grupo_id, clientes[] } y cada grupo sale junto (orden por grupo y luego por id). Solo lee: nunca los une. No disponible con el token de Iris (422)",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "con_promesa_activa",
+            "in": "query",
+            "required": false,
+            "description": "true: con alguna promesa de pago activa; false: sin ninguna",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "responsable_pago_id",
+            "in": "query",
+            "required": false,
+            "description": "Dependientes de este responsable de pago",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "telefono",
+            "in": "query",
+            "required": false,
+            "description": "Coincidencia exacta del número (contrato Iris 0.6.0 §7.6) sobre `telefono` y `movil` del cliente y `contacto_telefono` de sus servicios no retirados; se normaliza con la regla de los teléfonos (`422 validacion`, `rule: telefono`, si no es válido). Cada fila trae `coincide_en[]`. Con el token de Iris exige `X-Iris-Actor` y `X-Iris-Conversacion`",
+            "schema": {
+              "type": "string",
+              "maxLength": 30
+            }
+          },
+          {
+            "name": "direccion",
+            "in": "query",
+            "required": false,
+            "description": "Dirección o referencia contiene (sin tildes ni mayúsculas, por partes: «5a calle zona 1» encuentra «5ta. Calle 0-41, Zona 1»)",
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "direccion_en",
+            "in": "query",
+            "required": false,
+            "description": "Dónde busca `direccion`: cliente, servicio o ambas (por defecto ambas)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cliente",
+                "servicio",
+                "ambas"
+              ]
+            }
+          },
+          {
+            "name": "zonas",
+            "in": "query",
+            "required": false,
+            "description": "Varias zonas a la vez (se repite el parámetro); se suma a `zona_id`",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "estados_servicio",
+            "in": "query",
+            "required": false,
+            "description": "Clientes con al menos un servicio en alguno de estos estados (se repite el parámetro); el mismo servicio que cumpla router, plan, tipo y alta",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "pendiente_instalacion",
+                  "activo",
+                  "limitado",
+                  "suspendido",
+                  "retirado"
+                ]
+              }
+            }
+          },
+          {
+            "name": "tipos_servicio",
+            "in": "query",
+            "required": false,
+            "description": "Con al menos un servicio de alguno de estos tipos",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "internet",
+                  "cable",
+                  "iptv",
+                  "mixto"
+                ]
+              }
+            }
+          },
+          {
+            "name": "servicio_alta_desde",
+            "in": "query",
+            "required": false,
+            "description": "Servicio dado de alta desde (instalado, o creado si aún no se instala)",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+              "format": "date"
+            }
+          },
+          {
+            "name": "servicio_alta_hasta",
+            "in": "query",
+            "required": false,
+            "description": "Servicio dado de alta hasta (inclusive)",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+              "format": "date"
+            }
+          },
+          {
+            "name": "cliente_desde",
+            "in": "query",
+            "required": false,
+            "description": "Cliente creado desde (zona Guatemala)",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+              "format": "date"
+            }
+          },
+          {
+            "name": "cliente_hasta",
+            "in": "query",
+            "required": false,
+            "description": "Cliente creado hasta (inclusive)",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$",
+              "format": "date"
+            }
+          },
+          {
+            "name": "saldo_min",
+            "in": "query",
+            "required": false,
+            "description": "Saldo pendiente desde (auxiliar CxC de las empresas de la lista); pide clientes.estado_cuenta",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+              "examples": [
+                "150.00"
+              ]
+            }
+          },
+          {
+            "name": "saldo_max",
+            "in": "query",
+            "required": false,
+            "description": "Saldo pendiente hasta; pide clientes.estado_cuenta",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+              "examples": [
+                "150.00"
+              ]
+            }
+          },
+          {
+            "name": "deuda_dias_min",
+            "in": "query",
+            "required": false,
+            "description": "Días de la deuda vencida más vieja, desde; pide clientes.estado_cuenta",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 36500
+            }
+          },
+          {
+            "name": "deuda_dias_max",
+            "in": "query",
+            "required": false,
+            "description": "Días de la deuda vencida más vieja, hasta; pide clientes.estado_cuenta",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 36500
+            }
+          },
+          {
+            "name": "metodos_pago",
+            "in": "query",
+            "required": false,
+            "description": "«Paga con»: el método más usado en sus pagos no anulados de los últimos 12 meses (recomendación 4 del PM); pide pagos.ver",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "caja",
+                  "pasarela",
+                  "deposito",
+                  "transferencia",
+                  "ach",
+                  "remesa",
+                  "agente",
+                  "debito"
+                ]
+              }
+            }
+          },
+          {
+            "name": "con_correo",
+            "in": "query",
+            "required": false,
+            "description": "true: con correo; false: sin correo",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "con_telefono",
+            "in": "query",
+            "required": false,
+            "description": "true: con teléfono o móvil; false: sin ninguno",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "campo_personalizado",
+            "in": "query",
+            "required": false,
+            "description": "Clave de un dato propio del cliente (con `campo_valor`: igual a ese valor; sin él: lo tiene)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]{1,60}$"
+            }
+          },
+          {
+            "name": "campo_valor",
+            "in": "query",
+            "required": false,
+            "description": "Valor del dato propio (sin distinguir mayúsculas)",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "required": false,
+            "description": "Clientes con servicios en estas empresas (dentro de las que puede ver; 403 `empresa_no_permitida` si pide otra)",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "description": "Por defecto xlsx",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "xlsx",
+                "csv"
+              ]
+            }
+          },
+          {
+            "name": "columnas",
+            "in": "query",
+            "required": false,
+            "description": "Columnas a exportar (se repite el parámetro); por defecto las de la lista sin NIT/CUI. `saldo` y `deuda_dias` piden clientes.estado_cuenta",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "codigo",
+                  "nombre",
+                  "tipo",
+                  "nit_cui",
+                  "nombre_fiscal",
+                  "email",
+                  "telefono",
+                  "movil",
+                  "direccion",
+                  "referencia",
+                  "zona",
+                  "servicios",
+                  "saldo",
+                  "deuda_dias",
+                  "cliente_desde"
+                ]
+              },
+              "minItems": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Archivo",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso clientes.exportar",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "clientes.exportar",
         "x-implementado": true
       }
     },
@@ -102599,6 +104439,11 @@
                         "bodegas.crear",
                         "bodegas.desactivar",
                         "bodegas.editar",
+                        "busquedas.cambiar_criterios",
+                        "busquedas.compartir",
+                        "busquedas.eliminar",
+                        "busquedas.guardar",
+                        "busquedas.renombrar",
                         "caja_chica.contar",
                         "caja_chica.registrar_gasto",
                         "caja_chica.reponer",
@@ -102629,6 +104474,7 @@
                         "clientes.desvincular_telegram",
                         "clientes.editar",
                         "clientes.estado_cuenta",
+                        "clientes.exportar",
                         "clientes.quitar_responsable_pago",
                         "clientes.registrar_identidad",
                         "clientes.restaurar_contrasena_portal",
@@ -103166,6 +105012,11 @@
                         "bodegas.crear",
                         "bodegas.desactivar",
                         "bodegas.editar",
+                        "busquedas.cambiar_criterios",
+                        "busquedas.compartir",
+                        "busquedas.eliminar",
+                        "busquedas.guardar",
+                        "busquedas.renombrar",
                         "caja_chica.contar",
                         "caja_chica.registrar_gasto",
                         "caja_chica.reponer",
@@ -103196,6 +105047,7 @@
                         "clientes.desvincular_telegram",
                         "clientes.editar",
                         "clientes.estado_cuenta",
+                        "clientes.exportar",
                         "clientes.quitar_responsable_pago",
                         "clientes.registrar_identidad",
                         "clientes.restaurar_contrasena_portal",
@@ -122700,6 +124552,11 @@
                             "bodegas.crear",
                             "bodegas.desactivar",
                             "bodegas.editar",
+                            "busquedas.cambiar_criterios",
+                            "busquedas.compartir",
+                            "busquedas.eliminar",
+                            "busquedas.guardar",
+                            "busquedas.renombrar",
                             "caja_chica.contar",
                             "caja_chica.registrar_gasto",
                             "caja_chica.reponer",
@@ -122730,6 +124587,7 @@
                             "clientes.desvincular_telegram",
                             "clientes.editar",
                             "clientes.estado_cuenta",
+                            "clientes.exportar",
                             "clientes.quitar_responsable_pago",
                             "clientes.registrar_identidad",
                             "clientes.restaurar_contrasena_portal",
@@ -132768,6 +134626,82 @@
           }
         }
       },
+      "BusquedaGuardada": {
+        "type": "object",
+        "required": [
+          "id",
+          "usuario_id",
+          "usuario_nombre",
+          "empresa_id",
+          "lista",
+          "nombre",
+          "criterios",
+          "compartida",
+          "propia",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "usuario_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "usuario_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "empresa_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Empresa activa al guardarla; null = sin empresa activa"
+          },
+          "lista": {
+            "type": "string",
+            "enum": [
+              "clientes"
+            ]
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "criterios": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Los parámetros de la lista, ya validados (sin cursor ni limit)"
+          },
+          "compartida": {
+            "type": "boolean",
+            "description": "La ve el equipo de la empresa"
+          },
+          "propia": {
+            "type": "boolean",
+            "description": "Es de quien consulta: puede renombrarla, compartirla y borrarla"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Control optimista: envíala al editar"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CaidaRepetida": {
         "type": "object",
         "required": [
@@ -135710,6 +137644,65 @@
             },
             "description": "Solo con el filtro `telefono` de `GET /clientes` (contrato Iris 0.6.0 §7.6): dónde coincidió el número. `contacto_servicio` = contacto en sitio de un servicio no retirado, que puede no ser el titular"
           },
+          "coincidencias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoincidenciaCliente"
+            },
+            "description": "Búsqueda avanzada (16 dic): por qué coincidió con `q` (campo, etiqueta y texto a resaltar). Solo en `GET /clientes` con `q`; no con el token de Iris"
+          },
+          "servicios_resumen": {
+            "type": "object",
+            "required": [
+              "pendiente_instalacion",
+              "activo",
+              "limitado",
+              "suspendido",
+              "retirado"
+            ],
+            "properties": {
+              "pendiente_instalacion": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "activo": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "limitado": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "suspendido": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "retirado": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "description": "Búsqueda avanzada: servicios del cliente por estado (empresas de la lista). Solo en `GET /clientes`; no con el token de Iris"
+          },
+          "saldo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dinero"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Búsqueda avanzada: saldo del auxiliar CxC en las empresas de la lista (positivo = debe). null sin `clientes.estado_cuenta`. Solo en `GET /clientes`; no con el token de Iris"
+          },
+          "deuda_dias": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Búsqueda avanzada: días de la factura pendiente vencida más vieja; null si no debe vencido o sin `clientes.estado_cuenta`. Solo en `GET /clientes`; no con el token de Iris"
+          },
           "version": {
             "type": "integer",
             "minimum": 1,
@@ -136261,6 +138254,61 @@
           },
           "vigencia_min": {
             "type": "integer"
+          }
+        }
+      },
+      "CoincidenciaCliente": {
+        "type": "object",
+        "required": [
+          "campo",
+          "etiqueta",
+          "texto",
+          "servicio_id",
+          "factura_id"
+        ],
+        "properties": {
+          "campo": {
+            "type": "string",
+            "enum": [
+              "nombre",
+              "codigo",
+              "codigo_externo",
+              "nombre_fiscal",
+              "email",
+              "nit_cui",
+              "telefono",
+              "movil",
+              "direccion",
+              "referencia",
+              "servicio_direccion",
+              "servicio_referencia",
+              "user_ppp",
+              "ip",
+              "factura",
+              "recibo"
+            ]
+          },
+          "etiqueta": {
+            "type": "string",
+            "description": "«Dirección», «Servicio S-000530», «Factura», «Recibo»…"
+          },
+          "texto": {
+            "type": "string",
+            "description": "Lo que coincidió, para resaltar; NIT/CUI siempre `***`"
+          },
+          "servicio_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "factura_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
           }
         }
       },
@@ -140710,6 +142758,19 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ConteoClientes": {
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Clientes que cumplen los filtros"
           }
         }
       },
@@ -153599,6 +155660,28 @@
           }
         ]
       },
+      "FacturaExactaCliente": {
+        "type": "object",
+        "required": [
+          "id",
+          "numero",
+          "cliente_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "numero": {
+            "type": "string",
+            "description": "Serie y número del DTE (`A 004512`) o `#9101` sin DTE"
+          },
+          "cliente_id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
       "FacturaLinea": {
         "type": "object",
         "required": [
@@ -161259,6 +163342,11 @@
           "bodegas.crear",
           "bodegas.desactivar",
           "bodegas.editar",
+          "busquedas.cambiar_criterios",
+          "busquedas.compartir",
+          "busquedas.eliminar",
+          "busquedas.guardar",
+          "busquedas.renombrar",
           "caja_chica.contar",
           "caja_chica.registrar_gasto",
           "caja_chica.reponer",
@@ -161289,6 +163377,7 @@
           "clientes.desvincular_telegram",
           "clientes.editar",
           "clientes.estado_cuenta",
+          "clientes.exportar",
           "clientes.quitar_responsable_pago",
           "clientes.registrar_identidad",
           "clientes.restaurar_contrasena_portal",
@@ -161718,6 +163807,11 @@
           "Crear bodegas y bodegas de técnico",
           "Desactivar bodegas (sin existencias)",
           "Editar bodegas",
+          "Guardar criterios nuevos en una búsqueda guardada propia",
+          "Compartir con el equipo una búsqueda guardada (o dejar de compartirla)",
+          "Borrar una búsqueda guardada propia",
+          "Guardar una búsqueda propia (criterios con nombre de una lista que puede ver)",
+          "Renombrar una búsqueda guardada propia",
           "Contar la caja chica sin aviso; la diferencia queda a cargo de su encargado",
           "Registrar un gasto de la caja chica con su comprobante (foto o PDF); sin tope por gasto, hasta su efectivo",
           "Reponer la caja chica por lo gastado desde tu custodia o desde el banco (sella sus comprobantes)",
@@ -161748,6 +163842,7 @@
           "Quitar el chat de Telegram de un cliente",
           "Editar datos de clientes",
           "Ver el estado de cuenta de un cliente",
+          "Exportar la lista de clientes con sus criterios (XLSX o CSV, columnas a elegir; nunca contraseñas PPPoE); queda en la bitácora",
           "Quitar el responsable de pago de un cliente",
           "Registrar la identidad del titular (foto del documento, número y nombre; contrato Iris 0.10.0 §3.4.3)",
           "Restaurar la contraseña del portal de un cliente a la de por defecto de la empresa (cierra sus sesiones del portal)",
@@ -163471,6 +165566,38 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PaginaClientes": {
+        "type": "object",
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Cliente"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "factura_exacta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FacturaExactaCliente"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Con `q` en la primera página: la única factura (empresa activa, alcance y `facturas.ver`) cuyo número es el texto («4512», «A-4512», «FAC-A 004512», UUID, id de importación, `#9101`); null si son varias o ninguna. No con el token de Iris"
           }
         }
       },
@@ -183756,6 +185883,11 @@
               "bodegas.crear",
               "bodegas.desactivar",
               "bodegas.editar",
+              "busquedas.cambiar_criterios",
+              "busquedas.compartir",
+              "busquedas.eliminar",
+              "busquedas.guardar",
+              "busquedas.renombrar",
               "caja_chica.contar",
               "caja_chica.registrar_gasto",
               "caja_chica.reponer",
@@ -183786,6 +185918,7 @@
               "clientes.desvincular_telegram",
               "clientes.editar",
               "clientes.estado_cuenta",
+              "clientes.exportar",
               "clientes.quitar_responsable_pago",
               "clientes.registrar_identidad",
               "clientes.restaurar_contrasena_portal",
@@ -184169,6 +186302,10 @@
             "descripcion": "Cobro en caja: pagos, turnos y promesas",
             "permisos": [
               "adicionales.ver",
+              "busquedas.cambiar_criterios",
+              "busquedas.eliminar",
+              "busquedas.guardar",
+              "busquedas.renombrar",
               "caja_chica.registrar_gasto",
               "cajas.abrir",
               "cajas.cerrar",
@@ -184217,6 +186354,11 @@
             "permisos": [
               "adicionales.ver",
               "bitacora.ver",
+              "busquedas.cambiar_criterios",
+              "busquedas.compartir",
+              "busquedas.eliminar",
+              "busquedas.guardar",
+              "busquedas.renombrar",
               "clientes.asignar_responsable_pago",
               "clientes.crear",
               "clientes.desvincular_telegram",
@@ -184310,6 +186452,10 @@
               "antenas.desactivar",
               "antenas.editar",
               "antenas.eliminar",
+              "busquedas.cambiar_criterios",
+              "busquedas.eliminar",
+              "busquedas.guardar",
+              "busquedas.renombrar",
               "clientes.registrar_identidad",
               "clientes.ver",
               "equipos_cliente.agregar",
@@ -184431,6 +186577,11 @@
               "bodegas.crear",
               "bodegas.desactivar",
               "bodegas.editar",
+              "busquedas.cambiar_criterios",
+              "busquedas.compartir",
+              "busquedas.eliminar",
+              "busquedas.guardar",
+              "busquedas.renombrar",
               "caja_chica.contar",
               "caja_chica.registrar_gasto",
               "caja_chica.reponer",
@@ -184451,6 +186602,7 @@
               "cierres.verificar",
               "clientes.asignar_perfil_fiscal",
               "clientes.estado_cuenta",
+              "clientes.exportar",
               "clientes.ver",
               "cobros.configurar",
               "cobros.liquidar",
@@ -184617,6 +186769,10 @@
               "apariencia.ver",
               "bancos.ver",
               "bitacora.ver",
+              "busquedas.cambiar_criterios",
+              "busquedas.eliminar",
+              "busquedas.guardar",
+              "busquedas.renombrar",
               "cajas.ver",
               "clientes.estado_cuenta",
               "clientes.ver",

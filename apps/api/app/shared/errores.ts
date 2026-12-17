@@ -93,6 +93,7 @@ const NOMBRES_ENTIDAD: Record<string, string> = {
     'core.servicios': 'El servicio',
     servicio: 'El servicio',
     'core.clientes': 'El cliente',
+    'core.busquedas_guardadas': 'La búsqueda guardada',
     'core.empresas': 'La empresa',
     'core.usuarios': 'El usuario',
     'core.roles': 'El rol',
