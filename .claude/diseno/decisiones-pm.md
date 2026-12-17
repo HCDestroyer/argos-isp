@@ -912,6 +912,7 @@ Aprobado por el PM el 16 dic 2026 con todas las recomendaciones («apruebo cuent
 - **Multiempresa:** la cuenta es de cada empresa, también para los planes compartidos.
 - **Estados:** con datos, vacío por pestaña, error con «Reintentar» (sin mostrar cuentas), cargando, solo lectura, cuenta inactiva (422 en el campo) y conflicto de versión (isla con «Volver a cargar»). Teléfono: `CuentasIngresoMovil`.
 
+
 ### Tableros
 
 | Tablero | Qué muestra | Estados (`render.js`) |
@@ -1026,3 +1027,4 @@ Todos aceptan `{"tema":"osc"}` y `{"notas":"no"}`.
 7. **Combos (mixto).** Recomiendo una cuenta por componente, para que la TV no se mezcle con internet.
 8. **Desactivar una subcuenta asignada.** Recomiendo 409 `cuenta_asignada` y que el plan de cuentas diga dónde se usa; nada se mueve solo a la de siempre.
 9. **Promoción de velocidad y venta de equipo.** Recomiendo que la promoción siga la cuenta de la mensualidad de su plan y que el equipo vendido del inventario use la del concepto «Equipo».
+
