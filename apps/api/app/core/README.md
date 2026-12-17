@@ -272,6 +272,16 @@ Streaming, IPTV y similares asignados a un servicio: `incluido` (en el plan), `c
 
 - `auth.login` (`IniciarSesion`): llega anónima y se audita con el usuario que entró (`t.identificarActor`); un login fallido queda como error con actor `sistema`.
 
+## Errores seguros: nunca SQL fuera del log (`app/shared/error_seguro.ts`, PM 16 dic 2026)
+
+Un solo punto convierte un error en texto para todo lo que sale del log interno. Los errores de Postgres de knex/Lucid traen la consulta y sus valores en `message` y el `detail` (`Key (nit)=(…)`); salen como `23505: Registro duplicado (SQLSTATE 23505, restricción x)`. Los mensajes de negocio (`Problema`, `RAISE EXCEPTION` propios, errores de red) se conservan sin stack, recortados y con `clave=valor` sensibles, tokens y credenciales en URLs como `***`.
+
+- `textoErrorSeguro(e)` (con `CODIGO: `) en `audit.acciones.error`; `mensajeErrorSeguro(e)` para armar textos (`Iris no respondió: …`) y columnas de error; `limpiarTextoError(t)` para textos ya guardados; `limpiarErroresEnValor(obj)` en `audit.cambios`, `audit.red`, `insertarEvento`, webhooks salientes, alertas y **toda respuesta JSON de `despachar`** (enmascara al leer las filas viejas de `audit.*`, que no se reescriben).
+- El exception handler nunca muestra el mensaje de un 500 (tampoco en desarrollo) ni el de un `23514`.
+- El log interno conserva el error completo; `config/logger.ts` redacta contraseñas, secretos, tokens y `Authorization`.
+- `pnpm lint` corre `scripts/verificar-errores-seguros.mjs`: prohíbe `(e as Error).message` y `e instanceof Error ? e.message : String(e)`, `.message` en payloads de `t.emit`/`insertarEvento`, escribir en `audit.acciones` fuera de `DomainAction` o en `audit.red` sin limpiar, y exige que `services/coa/src/error_seguro.ts` sea copia idéntica. Exención por línea: `// error-seguro: ok (<motivo>)`.
+- Pruebas: `tests/shared/error_seguro.spec.ts` (duplicado, FK, check y sintaxis reales a través de una acción; outbox; handler; bitácora con filas viejas).
+
 ## Ids externos (`ids_externos.ts`, semana 2)
 
 - `core.ids_externos (sistema, entidad_tipo, externo_id, entidad_id)`, único por (sistema, tipo, id externo) y por (sistema, tipo, entidad). Tipos: `cliente`, `router`, `plan`, `servicio`.

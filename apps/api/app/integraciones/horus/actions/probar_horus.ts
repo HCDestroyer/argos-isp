@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { desdeFila, TABLA_CONECTOR, type FilaConector } from '#integraciones/horus/configuracion'
 import { ErrorHorus, llamarHorus } from '#integraciones/horus/cliente'
@@ -43,7 +44,7 @@ export default class ProbarHorus extends DomainAction<Record<string, never>, Res
             api.ok = true
             api.status = respuesta.status
         } catch (error) {
-            api.error = error instanceof Error ? error.message : String(error)
+            api.error = mensajeErrorSeguro(error)
             api.status = error instanceof ErrorHorus ? error.status : null
         }
         api.latencia_ms = Date.now() - inicio
@@ -77,7 +78,7 @@ export default class ProbarHorus extends DomainAction<Record<string, never>, Res
                 webhook = {
                     ok: false,
                     status: null,
-                    error: `Sin conexión: ${causa ?? (error as Error).message}`,
+                    error: `Sin conexión: ${causa ?? mensajeErrorSeguro(error)}`,
                 }
             }
         }

@@ -215,7 +215,7 @@ export class ConsumidorStream {
                 requestId: datos.request_id || null,
             })
         } catch (e) {
-            const mensaje = (e as Error).message
+            const mensaje = (e as Error).message // error-seguro: ok (solo va al log interno)
             // Payload que no cumple el contrato: reintentarlo no lo arregla.
             if (e instanceof EventoInvalido) {
                 log.error(

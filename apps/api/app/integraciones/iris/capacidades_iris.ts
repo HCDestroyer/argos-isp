@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import logger from '@adonisjs/core/services/logger'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { configIris, contratoAdmite, leerFilaIris } from '#integraciones/iris/configuracion'
@@ -206,7 +207,7 @@ export async function leerCapacidadesDeIris(): Promise<Omit<CapacidadesIrisGuard
             signal: AbortSignal.timeout(PLAZO_MS),
         })
     } catch (error) {
-        throw new CapacidadesIrisNoDisponibles(`Iris no respondió: ${(error as Error).message}`)
+        throw new CapacidadesIrisNoDisponibles(`Iris no respondió: ${mensajeErrorSeguro(error)}`)
     }
     if (!respuesta.ok) throw new CapacidadesIrisNoDisponibles(`Iris respondió ${respuesta.status}`)
     let cuerpo: Record<string, unknown>

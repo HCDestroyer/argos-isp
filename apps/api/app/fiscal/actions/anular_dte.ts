@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import AnularFactura from '#billing/actions/anular_factura'
 import EvaluarEstadoServicio from '#billing/actions/evaluar_estado_servicio'
@@ -71,7 +72,7 @@ export default class AnularDte extends DomainAction<
                 .consultar(dte.identificador, cred, dte.ambiente)
                 .catch((error) => ({
                     encontrado: null as null,
-                    error: (error as Error).message,
+                    error: mensajeErrorSeguro(error),
                     respuesta: {},
                 }))
             await registrarIntento(
@@ -99,7 +100,7 @@ export default class AnularDte extends DomainAction<
             const certificado = { ...dteCertificado(dte), emisor_nit: await nitEmisor(t.trx, dte.empresa_id) }
             resultado = await proveedor.anular(certificado, motivo, cred, dte.ambiente).catch((error) => ({
                 resultado: 'error_temporal' as const,
-                error: (error as Error).message,
+                error: mensajeErrorSeguro(error),
                 respuesta: {},
             }))
             await registrarIntento(

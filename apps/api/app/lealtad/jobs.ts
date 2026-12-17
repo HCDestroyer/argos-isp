@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { textoErrorSeguro } from '#shared/error_seguro'
 import type { ContextoAccion } from '#shared/contexto'
 import { hoyGuatemala } from '#ledger/fechas'
 import RegistrarCorrida from '#billing/actions/registrar_corrida'
@@ -22,11 +23,7 @@ export interface FallaEmpresa {
 }
 
 function describir(error: unknown): string {
-    if (error instanceof Error) {
-        const codigo = (error as { code?: unknown }).code
-        return typeof codigo === 'string' ? `${codigo}: ${error.message}` : error.message
-    }
-    return String(error)
+    return textoErrorSeguro(error)
 }
 
 /** `lealtad:vencer`: vence lo vencido hasta hoy y avisa lo que vence pronto, por empresa y lotes de 500. */
