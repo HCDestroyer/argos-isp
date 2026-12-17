@@ -120,12 +120,14 @@ test('ficha y vista rápida con datos largos: nada se desborda', async ({ page }
     await ir(page, 'Clientes', /\/clientes$/)
     await page.getByLabel(/Buscar clientes/).fill('Cooperativa')
     const filas = page.locator('[data-prueba="lista-fija-filas"]')
+    const fila = filas.locator('tbody tr', { hasText: 'Cooperativa Integral' })
     await expect(filas.locator('tbody tr')).toHaveCount(1)
+    await expect(fila).toBeVisible()
     const desplazable = filas.locator('> div').first()
     await sinRecorte(desplazable, 'tabla sin scroll horizontal')
 
     // Vista rápida: el nombre en dos líneas dentro de la tarjeta.
-    await filas.locator('tbody tr td').last().click({ position: { x: 4, y: 4 } })
+    await fila.locator('td').last().click({ position: { x: 4, y: 4 } })
     const vista = page.getByRole('dialog', { name: /Cooperativa Integral/ })
     // Espera a que termine de entrar (se desliza desde la derecha).
     await expect(vista).toBeInViewport({ ratio: 1 })
