@@ -152,6 +152,8 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     // LibroCierres solo se abre desde /libro/cierres (página con `libro.ver`): ya lo comprobó quien la abrió.
     // La ficha de la declaración (fase 7 PR B) la muestra con `tipo="impuestos"` solo con `libro.ver`.
     'CierreChecklist.vue': { permisos: ['libro.ver'], desde: ['components/LibroCierres.vue', 'pages/declaraciones/[id].vue'], exentos: { 'components/LibroCierres.vue': ['libro.ver'] } },
+    // Cuentas de ingreso (16 dic): la ventana lee el selector y el plan de cuentas con el `libro.ver` de la página y guarda con el `libro.asignar_cuentas` que ella comprueba.
+    'CuentaIngresoModal.vue': { permisos: ['libro.ver', 'libro.asignar_cuentas'], desde: ['pages/configuracion/cuentas-ingreso.vue'] },
     'ProcesosDetenidos.vue': { permisos: ['facturas.ver'], desde: ['pages/libro/bloqueos.vue'] },
     'BloqueoLibroModal.vue': { permisos: ['libro.bloquear', 'libro.desbloquear'], desde: ['pages/libro/bloqueos.vue'] },
     'BloqueoDuroModal.vue': { permisos: ['libro.bloquear_duro'], desde: ['pages/libro/bloqueos.vue'] },
