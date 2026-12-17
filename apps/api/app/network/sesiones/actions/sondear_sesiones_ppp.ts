@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { ErrorRouterOS } from '#network/routeros/errores'
 import { RouterSinCredenciales } from '#network/routeros/router'
 import type { ObjetoRouterOS } from '#network/routeros/cliente'
@@ -121,7 +122,7 @@ export default class SondearSesionesPpp extends DomainAction<EntradaSondearPpp, 
             }
         } catch (error) {
             if (!(error instanceof ErrorRouterOS) && !(error instanceof RouterSinCredenciales)) throw error
-            salida.error = error.message
+            salida.error = mensajeErrorSeguro(error)
             return salida
         }
         salida.activas = activas.length

@@ -667,6 +667,8 @@ export const PERMISOS = {
     'pasarela.conciliar': 'Conciliar los cobros de la pasarela en línea con los pagos registrados',
     // B7 del plan de contabilidad (decisión 11 del PM): subcuentas de gasto e ingreso desde el panel
     'libro.crear_cuenta': 'Crear subcuentas de gasto o de ingreso de la empresa dentro de un grupo del plan',
+    'libro.asignar_cuentas':
+        'Elegir a qué cuenta de ingreso va lo que se cobra: la de siempre y la de cada plan, concepto o adicional',
     'libro.desactivar_cuenta':
         'Desactivar una subcuenta de la empresa sin saldo (no se borra; no recibe asientos)',
     'libro.reactivar_cuenta': 'Volver a activar una subcuenta de la empresa desactivada',
@@ -1060,6 +1062,8 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'libro.crear_cuenta',
             'libro.desactivar_cuenta',
             'libro.reactivar_cuenta',
+            // cuentas de ingreso (aprobado 16 dic): la de siempre y la de cada plan, concepto o adicional
+            'libro.asignar_cuentas',
             'libro.amortizar_diferidos',
             'libro.revertir_asiento',
             'libro.aprobar_asiento',

@@ -46,6 +46,7 @@ export function montarRuta(ruta: Ruta) {
             middleware.idempotencia({
                 actorIris: idempotenciaPorActorIris(ruta),
                 releerRepeticion: ruta.releerRepeticion,
+                textos: ruta.textosIdempotencia,
             }),
         )
     }

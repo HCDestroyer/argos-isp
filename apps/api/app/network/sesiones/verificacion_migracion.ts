@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import type { Redis } from 'ioredis'
 import { prefijoAaa } from '#core/aaa'
 import { descifrar } from '#shared/cifrado'
@@ -312,7 +313,7 @@ async function comprobarRedis(
             clave: 'redis',
             titulo: 'Registros `aaa:user:*` en Redis',
             resultado: 'falla',
-            resumen: `Redis no respondió: ${(e as Error).message}`,
+            resumen: `Redis no respondió: ${mensajeErrorSeguro(e)}`,
             detalles: [],
         }
     }

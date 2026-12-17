@@ -1,5 +1,6 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
-import { Conflicto, NoEncontrado, ReglaNegocio } from '#shared/errores'
+import { Conflicto, NoEncontrado, Problema, ReglaNegocio } from '#shared/errores'
+import { campoDeUso, usosDeCuenta } from '#billing/cuentas_ingreso'
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { aTexto, dec } from '#ledger/dinero'
 import { verCuenta } from '#ledger/consultas'
@@ -15,6 +16,8 @@ import { verCuenta } from '#ledger/consultas'
  *   recibe movimientos, ni el del cierre ni un reverso): 409 `cuenta_con_saldo`. 409
  *   `cuenta_inactiva` / `cuenta_activa` si ya estaba así.
  * - Una cuenta inactiva se sigue viendo en el plan y en los reportes; solo no recibe asientos.
+ * - Asignada como cuenta de ingreso (la de siempre, un plan, concepto o adicional): 409
+ *   `cuenta_asignada` con dónde se usa en `errors[]` (`defecto.internet`, `plan.12.cable`…).
  * - `version` (409 `conflicto_version`) y diff en `audit.cambios` (`cuenta`, `activa`).
  */
 
@@ -71,6 +74,20 @@ abstract class CambiarActivaCuenta extends DomainAction<
             )
         }
         if (!this.activar) {
+            // cuentas de ingreso (decisión 7): nada se mueve solo a la de siempre
+            const usos = await usosDeCuenta(t.trx, Number(cuenta.id))
+            if (usos.length > 0) {
+                throw new Problema(
+                    409,
+                    'cuenta_asignada',
+                    'Cuenta asignada',
+                    `La cuenta ${cuenta.codigo} está asignada en ${usos.length} ${usos.length === 1 ? 'lugar' : 'lugares'} (${usos
+                        .slice(0, 3)
+                        .map((u) => u.nombre)
+                        .join('; ')}${usos.length > 3 ? '…' : ''}): cámbiala ahí antes de desactivarla`,
+                    usos.map((u) => ({ field: campoDeUso(u), message: u.nombre, rule: 'cuenta_asignada' })),
+                )
+            }
             const fila = (await t.trx
                 .from('ledger.movimientos')
                 .where('cuenta_id', cuenta.id)

@@ -24,6 +24,7 @@ import { prepararVentas, registrarVentas } from '#inventario/ventas'
 import { origenExternoDe, type OrigenExternoTipo } from '#inventario/origen_externo'
 import { marcarCargoNoFacturable } from '#billing/recibos'
 import { CUENTAS_GT } from '#fiscal/l10n/gt/cuentas'
+import { cuentaDefecto } from '#billing/cuentas_ingreso'
 
 /**
  * `facturas.emitir_cargo_unico` (`POST /facturas/cargo-unico`): factura manual de un cargo que no es
@@ -109,7 +110,8 @@ interface ConceptoFila {
     empresa_id: number
     nombre: string
     tipo: TipoConceptoCargo
-    cuenta_codigo: string
+    /** null = la de siempre de los conceptos (cuentas de ingreso) */
+    cuenta_codigo: string | null
     gravable: boolean
     facturable: boolean
     activo: boolean
@@ -216,6 +218,7 @@ export default class EmitirCargoUnico extends DomainAction<EntradaEmitirCargoUni
             )
         }
         const facturable = input.facturable ?? (marcas.size === 0 ? true : [...marcas][0]!)
+        const cuentaConceptos = await cuentaDefecto(t.trx, empresaId, 'concepto')
         const errores: ErrorCampo[] = []
         const lineas: LineaCalculada[] = []
         const descuentos: DescuentoPedido[] = []
@@ -288,7 +291,10 @@ export default class EmitirCargoUnico extends DomainAction<EntradaEmitirCargoUni
                     total: bruto,
                 }),
                 precio_unitario: precio.toFixed(2),
-                cuenta_codigo: facturable ? concepto.cuenta_codigo : CUENTAS_GT.INGRESOS_INTERNOS,
+                // cuentas de ingreso: la del concepto o, sin ella, la de siempre de los conceptos
+                cuenta_codigo: facturable
+                    ? (concepto.cuenta_codigo ?? cuentaConceptos)
+                    : CUENTAS_GT.INGRESOS_INTERNOS,
                 concepto_cargo_id: Number(l.concepto_id),
                 ...(l.producto_id
                     ? {

@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import db from '@adonisjs/lucid/services/db'
 import { configHorus } from '#integraciones/horus/configuracion'
 import { ErrorHorus, llamarHorus, reintentarEnDe } from '#integraciones/horus/cliente'
@@ -589,5 +590,5 @@ function vacio(
 }
 
 export function mensajeDe(error: unknown): string {
-    return error instanceof Error ? error.message : String(error)
+    return mensajeErrorSeguro(error)
 }

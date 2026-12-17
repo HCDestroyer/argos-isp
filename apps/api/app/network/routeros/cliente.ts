@@ -1,4 +1,5 @@
 import { Agent as AgenteHttp, request as solicitudHttp, type IncomingMessage } from 'node:http'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { Agent as AgenteHttps, request as solicitudHttps } from 'node:https'
 import {
     ErrorRouterOS,
@@ -652,7 +653,7 @@ export class ClienteRouterOS {
             await registrar(
                 {
                     status: error.status ?? null,
-                    error: error.message,
+                    error: mensajeErrorSeguro(error),
                     tipo_error: error.tipo ?? 'inalcanzable',
                     ...(error instanceof RouterOSSolicitud ? { detalle: error.detalle } : {}),
                     reintentable: error.reintentable ?? false,

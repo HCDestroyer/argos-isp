@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { ErrorRouterOS } from '#network/routeros/errores'
 import { RouterSinCredenciales } from '#network/routeros/router'
 import { routerDispatcher } from '#network/routeros/consultas'
@@ -95,7 +96,7 @@ export default class CompletarPrefijoDelegado extends DomainAction<
             }
         } catch (error) {
             if (!(error instanceof ErrorRouterOS) && !(error instanceof RouterSinCredenciales)) throw error
-            return { ...salida, estado: 'error', error: error.message }
+            return { ...salida, estado: 'error', error: mensajeErrorSeguro(error) }
         }
         if (!prefijo) return { ...salida, estado: 'sin_binding' }
 

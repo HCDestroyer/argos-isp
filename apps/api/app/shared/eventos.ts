@@ -1160,6 +1160,26 @@ export interface CatalogoEventos {
         anterior: string | null
     }
     /**
+     * Cambió a qué cuenta de ingreso va lo que se cobra en la empresa (`libro.asignar_cuentas`,
+     * `contratos/cuentas-ingreso.md`). Defecto: `clave`, `de` y `a`; plan, concepto o adicional: una
+     * entrada por cada uno en `referencias[]`. Códigos de la cuenta propia (null = la de siempre o, en
+     * defecto, la de fábrica); nunca montos. Solo afecta las facturas que se emitan desde ahora.
+     */
+    'libro.cuentas_ingreso_cambiadas': {
+        empresa_id: number
+        ambito: 'defecto' | 'plan' | 'concepto' | 'adicional'
+        clave: 'internet' | 'cable' | 'iptv' | 'adicional' | 'concepto' | null
+        referencias: Array<{
+            id: number
+            componente: 'internet' | 'cable' | 'iptv' | null
+            de: string | null
+            a: string | null
+        }>
+        componente: 'internet' | 'cable' | 'iptv' | null
+        de: string | null
+        a: string | null
+    }
+    /**
      * Un cron (`proceso`: `facturas.generar`, `facturas.vencer_pendientes`) no pudo contabilizar
      * `documentos` porque `fecha` cae bajo el bloqueo `tipo` (hasta `hasta`). Quedan pendientes y
      * se reintentan en la siguiente corrida. Uno por corrida, empresa y tipo.
@@ -2645,6 +2665,7 @@ export const EVENTOS = [
     'caja.cerrada',
     'libro.integridad_rota',
     'libro.bloqueo_cambiado',
+    'libro.cuentas_ingreso_cambiadas',
     'libro.proceso_bloqueado',
     'ejercicio.cerrado',
     'ejercicio.reabierto',
