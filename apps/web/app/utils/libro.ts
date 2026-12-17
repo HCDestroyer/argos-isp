@@ -10,6 +10,7 @@ export const ORIGENES_ASIENTO: Record<Origen, { etiqueta: string, icono: string 
     mora: { etiqueta: 'Mora', icono: 'i-lucide-calendar-x' },
     nota_credito: { etiqueta: 'Nota de crédito', icono: 'i-lucide-file-minus' },
     egreso: { etiqueta: 'Egreso', icono: 'i-lucide-arrow-up-right' },
+    apertura_caja: { etiqueta: 'Apertura de caja', icono: 'i-lucide-lock-open' },
     cierre_caja: { etiqueta: 'Cierre de caja', icono: 'i-lucide-lock' },
     entrega_caja: { etiqueta: 'Entrega de caja recibida', icono: 'i-lucide-hand-coins' },
     reposicion_caja: { etiqueta: 'Reposición de caja chica', icono: 'i-lucide-wallet' },

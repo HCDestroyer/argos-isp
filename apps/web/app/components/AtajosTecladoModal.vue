@@ -9,7 +9,7 @@ const urlManual = computed(() => (clave.value ? urlAyuda(String(config.public.do
 
 const ATAJOS: { teclas: string[], que: string }[] = [
     { teclas: ['meta', 'K'], que: 'Buscar una sección (también desde un campo)' },
-    { teclas: ['alt', '1…9'], que: 'Abrir tus accesos rápidos (en el orden de «Personalizar»)' },
+    { teclas: ['alt', '1…9'], que: 'Abrir tus accesos rápidos (en el orden de «Personalizar»; números de arriba o teclado numérico)' },
     { teclas: ['F2'], que: 'En Cobrar: buscar otro cliente' },
     { teclas: ['0…9', '.'], que: 'En Cobrar: escribir el monto recibido o el abono' },
     { teclas: ['Esc'], que: 'En Cobrar: limpiar o empezar el siguiente cobro; en ventanas y menús: cerrar' },

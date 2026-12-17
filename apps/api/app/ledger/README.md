@@ -79,6 +79,12 @@ Dinero: `dinero.ts` (`dec`, `redondear`, `aTexto`) sobre decimal.js; fechas cont
 
 `libro.crear_cuenta` (`POST /libro/cuentas`): subcuenta imputable de la empresa dentro de un grupo de gastos o ingresos (`5.2` → `5.2.NN`, el siguiente número libre sin `99`); solo su empresa la ve. `libro.desactivar_cuenta` / `libro.reactivar_cuenta` (`POST /libro/cuentas/:id/desactivar` y `/reactivar`): solo las subcuentas de una empresa; desactivar exige saldo cero (una cuenta inactiva no recibe ningún movimiento, ni el del cierre anual ni un reverso). Nunca se borran. Diff en `audit.cambios` (`cuenta`).
 
+Desactivar una subcuenta asignada como cuenta de ingreso responde 409 `cuenta_asignada` con dónde se usa en `errors[]` (también `GET /libro/cuentas/:id/usos`). La numeración se salta `4.1.97` y `4.1.98`, reservadas para las cuentas de cable e IPTV del paquete fiscal (P-N14).
+
+### Cuentas de ingreso (aprobado 16 dic 2026)
+
+`GET /libro/cuentas-ingreso` (la de siempre, fijas del sistema, totales), `GET /libro/cuentas-ingreso/{planes,conceptos,adicionales,cuentas}` (`libro.ver`), `POST /libro/cuentas-ingreso/defecto/:clave` y `POST /libro/cuentas-ingreso/asignar` (`libro.asignar_cuentas`, admin y contabilidad). Emite `libro.cuentas_ingreso_cambiadas`. La lógica vive en `app/billing/cuentas_ingreso.ts`; contrato `contratos/cuentas-ingreso.md`.
+
 ### Permisos propios para deshacer (B8 del plan de contabilidad; E9)
 
 Cada ruta pide el permiso con el nombre de su acción: `bancos.anular_conciliacion`, `bancos.crear_regla`, `bancos.editar_regla`, `compras.anular_pago`, `libro.registrar_diferimiento`, `libro.amortizar_diferidos`, `activos.depreciar`, `facturas.vencer_pendientes`, `servicios.corte`, `pasarela.conciliar`. La migración `1797105172269_permisos_deshacer_e9` da cada permiso nuevo a los roles y tokens que tenían el de antes, así nadie pierde acceso.
@@ -139,6 +145,13 @@ El libro ya es inmutable frente a la aplicación (triggers y `REVOKE`); la caden
 - Nombres para el panel: `CajaTurno.abierto_por_nombre`/`cerrado_por_nombre`; `Caja.cajero_nombre`, `turno_abierto_por` y `turno_abierto_por_nombre`.
 - Un pago anulado después de cerrar su turno no cambia ese cierre (el reverso sale de la caja en el libro).
 - Un turno cerrado es inmutable (hallazgo H3): el trigger `cajas_turnos_inmutable` rechaza DELETE, cualquier UPDATE de un turno con `cerrado_en` y, en el abierto, todo UPDATE que no sea su cierre o que cambie los datos de apertura; TRUNCATE también se rechaza. `argosisp_app` no tiene DELETE ni TRUNCATE y su UPDATE se limita a las columnas del cierre.
+
+### Abrir y cerrar caja (diseño aprobado por el PM el 16 dic 2026, `apertura_caja.ts`)
+
+- `GET /cajas/:id/apertura` (permiso `cajas.abrir`, alcance por caja): `fondo_esperado`, `origen` (`turno_anterior` con id, quién lo cerró, cuándo y a quién entregó, o `fondo_fijo` en el primer turno), `fondo_fijo`, `turno_abierto` (quién y desde cuándo) y `motivos` (`falto_al_cerrar`, `se_tomo_cambio`, `error_al_contar`, `otro`).
+- `POST /cajas/:id/abrir` acepta `denominaciones` (el conteo del cierre; lo contado queda en `fondo_inicial`), `motivo` y `nota`. Si lo contado por denominaciones no es `fondo_esperado`, motivo y nota son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). Con solo `fondo_inicial` (clientes de antes) el motivo es opcional. La diferencia de apertura (`fondo_inicial − fondo_esperado`) queda en `CajaTurno` y en el resumen del turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`, `denominaciones_apertura`), no se le carga a nadie y, con motivo, deja su asiento en la misma transacción (decisión del líder, 16 dic; mismos bloqueos que el cierre): faltante `5.2.06 Faltantes de caja / Caja`, sobrante `Caja / 4.1.04 Sobrantes de caja`, origen `apertura_caja` (origen_id = el turno; no se revierte directo: 422 `reverso_por_documento`, se corrige con un ajuste). Así la cuenta de la caja sigue igual al efectivo. Con solo `fondo_inicial` y sin motivo (cliente de antes) no hay asiento, como antes. El cierre parte de lo contado al abrir. Emite `caja.abierta`.
+- 409 `turno_abierto` (abrir) y `sin_turno_abierto` (cerrar) traen quién abrió o cerró la caja y cuándo como miembros de extensión del problem+json (`turno_id`, `abierto_por`/`abierto_por_nombre`/`abierto_en` o `cerrado_por`/`cerrado_por_nombre`/`cerrado_en`) y en `errors[]`.
+- El trigger `cajas_turnos_inmutable` protege también las columnas de apertura.
 
 ### Caja de cobros → custodia → banco (B1 del plan de contabilidad, §5.7; corrige E1)
 
@@ -381,6 +394,6 @@ Detalle y desvíos en §19 del contrato. Todo de solo inserción (trigger y `REV
 
 ## Eventos
 
-Emite: `ejercicio.cerrado`, `ejercicio.reabierto`, `libro.checks_verificados { empresa_id, tipo, periodo, anomalias }` y `libro.bloqueo_cambiado` (fase 6, arriba); `compra.registrada`, `compra.anulada`, `activo.dado_de_baja` (fase 5, arriba); `cobros.liquidados`, `caja.depositada`, `banco.extracto_importado`, `banco.conciliado` y `cartera.castigada` (fase 4, arriba); `banco.diferencia_pendiente`, `banco.diferencia_aprobada`, `banco.diferencia_rechazada` y `banco.diferencias_config_cambiada` (B3, arriba); `caja.cerrada` (`caja_id`, `empresa_id`, `cajero_id` = cajero asignado o quien abrió, `esperado`, `contado`, `diferencia`) y `libro.integridad_rota` (`empresa_id`, `sello`, `asiento_id`, `esperado`, `obtenido`; sellador y verificación diaria, una vez por empresa y sello). Consume: ninguno.
+Emite: `ejercicio.cerrado`, `ejercicio.reabierto`, `libro.checks_verificados { empresa_id, tipo, periodo, anomalias }` y `libro.bloqueo_cambiado` (fase 6, arriba); `compra.registrada`, `compra.anulada`, `activo.dado_de_baja` (fase 5, arriba); `cobros.liquidados`, `caja.depositada`, `banco.extracto_importado`, `banco.conciliado` y `cartera.castigada` (fase 4, arriba); `banco.diferencia_pendiente`, `banco.diferencia_aprobada`, `banco.diferencia_rechazada` y `banco.diferencias_config_cambiada` (B3, arriba); `caja.abierta` (`caja_id`, `empresa_id`, `turno_id`, `cajero_id`, `esperado`, `contado`, `diferencia`, `motivo`, `turno_anterior_id`, `entrega_recibe_id`), `caja.cerrada` (`caja_id`, `empresa_id`, `cajero_id` = cajero asignado o quien abrió, `esperado`, `contado`, `diferencia`) y `libro.integridad_rota` (`empresa_id`, `sello`, `asiento_id`, `esperado`, `obtenido`; sellador y verificación diaria, una vez por empresa y sello). Consume: ninguno.
 - `GET /bancos/depositos?caja_id=&turno_id=` (permiso `bancos.ver` **o** `cajas.ver`, `autorizarLecturaDeCaja` de `lectura_caja.ts`): con `bancos.ver`, todos; con solo `cajas.ver` (el cajero), `caja_id` o `turno_id` obligatorio y la caja en su alcance (403; sin filtro 422); sin ninguno, 403.
 - `GET /egresos?caja_id=&turno_id=` (permiso `egresos.ver` **o** `cajas.ver`, mismo patrón): con solo `cajas.ver` el cajero lee los egresos de su caja o turno para el esperado provisional de /caja.

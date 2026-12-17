@@ -1,7 +1,8 @@
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
-import { Problema } from '#shared/errores'
-import { CERO, aTexto, dec, type Dec } from '#ledger/dinero'
+import { Problema, ValidacionFallida } from '#shared/errores'
+import { CERO, aTexto, dec, tieneCentavosExactos, type Dec } from '#ledger/dinero'
+import { sqlNoFiscalVigente } from '#billing/recibos'
 
 /**
  * Resumen de un turno de caja (rediseño del panel, `a4.md` fila del 21 nov: menú de la caja en la
@@ -39,7 +40,15 @@ export interface ResumenTurno {
     abierto_por_nombre: string | null
     /** null mientras está abierto */
     cerrado_en: Date | null
+    /** lo contado al abrir */
     fondo_inicial: string
+    /** lo que debía haber al abrir (null en turnos de antes de B1) */
+    fondo_esperado: string | null
+    /** apertura (16 dic): contado − esperado al abrir; no se carga a nadie */
+    diferencia_apertura: string | null
+    motivo_apertura: string | null
+    nota_apertura: string | null
+    denominaciones_apertura: Array<{ valor: string; cantidad: number }> | null
     /** todos los cobros vigentes del turno (efectivo y otros medios), por método */
     cobros: Conteo & { por_metodo: CobroPorMetodo[] }
     /** cobros en efectivo: `monto − retenido` */
@@ -52,6 +61,13 @@ export interface ResumenTurno {
     retiros: Conteo & { egresos: Conteo; depositos: Conteo; pagos_proveedores: Conteo }
     /** lo que debe haber en efectivo: fondo + ingresos − retiros */
     esperado: string
+    /**
+     * Certificación al cobrar (`contratos/certificacion-en-caja.md` C3): facturas que cubrieron los
+     * cobros del turno (efectivo y otros medios), certificadas (con DTE certificado) y sin certificar,
+     * con el total de esas facturas. No detienen el cierre: lo que falta queda en Fiscal › Por
+     * certificar. null en una caja sin factura o con la FEL de la empresa desactivada.
+     */
+    facturas: { certificadas: Conteo; sin_certificar: Conteo } | null
 }
 
 interface FilaConteo {
@@ -107,6 +123,10 @@ export async function resumenDeTurno(
             ),
             't.cerrado_en',
             't.fondo_inicial',
+            't.fondo_esperado',
+            't.motivo_apertura',
+            't.nota_apertura',
+            't.denominaciones_apertura',
         )
         .first()) as {
         id: number
@@ -118,6 +138,10 @@ export async function resumenDeTurno(
         abierto_por_nombre: string | null
         cerrado_en: Date | null
         fondo_inicial: string
+        fondo_esperado: string | null
+        motivo_apertura: string | null
+        nota_apertura: string | null
+        denominaciones_apertura: Array<{ valor: string; cantidad: number }> | null
     } | null
     if (!turno) throw new Problema(404, 'no_encontrado', 'No encontrado', `El turno ${turnoId} no existe`)
 
@@ -176,6 +200,8 @@ export async function resumenDeTurno(
         )) as { rows: FilaConteo[] }
     ).rows[0]!
 
+    const facturas = await facturasDelTurno(cliente, turno)
+
     const efectivoCobrado = conteo(efectivo)
     const porMetodo: CobroPorMetodo[] = []
     if (efectivoCobrado.cantidad > 0) porMetodo.push({ metodo: 'caja', ...efectivoCobrado })
@@ -198,6 +224,14 @@ export async function resumenDeTurno(
         abierto_por_nombre: turno.abierto_por_nombre,
         cerrado_en: turno.cerrado_en,
         fondo_inicial: aTexto(turno.fondo_inicial),
+        fondo_esperado: turno.fondo_esperado === null ? null : aTexto(turno.fondo_esperado),
+        diferencia_apertura:
+            turno.fondo_esperado === null
+                ? null
+                : aTexto(dec(turno.fondo_inicial).minus(turno.fondo_esperado)),
+        motivo_apertura: turno.motivo_apertura,
+        nota_apertura: turno.nota_apertura,
+        denominaciones_apertura: turno.denominaciones_apertura,
         cobros: { ...sumarConteos(efectivoCobrado, otrosMedios), por_metodo: porMetodo },
         efectivo_cobrado: efectivoCobrado,
         otros_medios: otrosMedios,
@@ -209,6 +243,70 @@ export async function resumenDeTurno(
             pagos_proveedores: retirosProveedores,
         },
         esperado: aTexto(esperado),
+        facturas,
+    }
+}
+
+/** Facturas certificadas y sin certificar de los cobros del turno (null sin FEL o caja sin factura). */
+async function facturasDelTurno(
+    cliente: QueryClientContract,
+    turno: {
+        id: number
+        caja_id: number
+        empresa_id: number
+        abierto_por: number | null
+        abierto_en: Date
+        cerrado_en: Date | null
+    },
+): Promise<{ certificadas: Conteo; sin_certificar: Conteo } | null> {
+    const { rows: config } = (await cliente.rawQuery(
+        `SELECT k.fiscal, coalesce(fc.modo, 'desactivada') AS modo
+           FROM ledger.cajas k LEFT JOIN fiscal.fel_configuracion fc ON fc.empresa_id = k.empresa_id
+          WHERE k.id = ?`,
+        [turno.caja_id],
+    )) as { rows: Array<{ fiscal: boolean; modo: string }> }
+    if (!config[0]?.fiscal || config[0].modo === 'desactivada') return null
+    const { rows } = (await cliente.rawQuery(
+        `WITH pagos AS (
+             SELECT p.id FROM billing.pagos p WHERE p.turno_id = ? AND p.estado <> 'anulado'
+             ${
+                 turno.abierto_por === null
+                     ? ''
+                     : `UNION
+             SELECT p.id FROM billing.pagos p
+              WHERE p.turno_id IS NULL AND p.metodo <> 'caja'
+                AND p.estado = 'registrado' AND p.historico = false AND p.empresa_id = ?
+                AND p.registrado_por = ? AND p.created_at >= ?
+                ${turno.cerrado_en === null ? '' : 'AND p.created_at <= ?'}`
+             }
+         ), facturas AS (
+             SELECT DISTINCT f.id, f.total,
+                    EXISTS (SELECT 1 FROM fiscal.dte d
+                             WHERE d.documento_id = f.id
+                               AND d.documento_tipo = CASE WHEN f.tipo = 'mora' THEN 'nota_debito' ELSE 'factura' END
+                               AND d.estado IN ('certificado', 'anulacion_pendiente', 'anulado')) AS certificada
+               FROM billing.pagos_aplicaciones pa
+               JOIN pagos ON pagos.id = pa.pago_id
+               JOIN billing.facturas f ON f.id = pa.factura_id
+              WHERE pa.monto > 0 AND f.total > 0 AND f.estado <> 'anulada'
+                AND NOT ${sqlNoFiscalVigente('f')}
+         )
+         SELECT certificada, count(*) AS cantidad, sum(total)::text AS monto FROM facturas GROUP BY certificada`,
+        [
+            turno.id,
+            ...(turno.abierto_por === null
+                ? []
+                : [
+                      turno.empresa_id,
+                      turno.abierto_por,
+                      turno.abierto_en,
+                      ...(turno.cerrado_en === null ? [] : [turno.cerrado_en]),
+                  ]),
+        ],
+    )) as { rows: Array<FilaConteo & { certificada: boolean }> }
+    return {
+        certificadas: conteo(rows.find((r) => r.certificada)),
+        sin_certificar: conteo(rows.find((r) => !r.certificada)),
     }
 }
 
@@ -269,4 +367,61 @@ export function totalDenominaciones(lineas: readonly LineaDenominacion[]): Dec {
     let total: Dec = CERO
     for (const l of lineas) total = total.plus(dec(l.valor).times(l.cantidad))
     return total
+}
+
+/**
+ * Contado de un conteo de caja (cierre y, desde el 16 dic, apertura): el total escrito, la suma de las
+ * denominaciones, o los dos si coinciden (422 rule `denominaciones`). Denominación inválida o repetida:
+ * 422 en `denominaciones.N.valor`. Sin ninguno de los dos devuelve null (cada acción decide).
+ */
+export function contadoDelConteo(
+    total: string | null | undefined,
+    lineas: readonly LineaDenominacion[] | null | undefined,
+    campoTotal: string,
+): Dec | null {
+    const filas = lineas ?? []
+    const vistas = new Set<string>()
+    for (const [i, l] of filas.entries()) {
+        if (!(DENOMINACIONES as readonly string[]).includes(l.valor)) {
+            throw new ValidacionFallida([
+                {
+                    field: `denominaciones.${i}.valor`,
+                    message: `Denominación inválida (${DENOMINACIONES.join(', ')})`,
+                    rule: 'enum',
+                },
+            ])
+        }
+        if (vistas.has(l.valor)) {
+            throw new ValidacionFallida([
+                { field: `denominaciones.${i}.valor`, message: 'Denominación repetida', rule: 'distinct' },
+            ])
+        }
+        vistas.add(l.valor)
+    }
+    const suma = filas.length > 0 ? totalDenominaciones(filas) : null
+    if (total === undefined || total === null || total === '') return suma
+    const contado = dec(total)
+    if (contado.isNegative() || !tieneCentavosExactos(contado)) {
+        throw new ValidacionFallida([
+            { field: campoTotal, message: 'Monto inválido (≥ 0, 2 decimales)', rule: 'monto' },
+        ])
+    }
+    if (suma && !suma.eq(contado)) {
+        throw new ValidacionFallida([
+            {
+                field: campoTotal,
+                message: `El contado (Q${aTexto(contado)}) no es la suma de las denominaciones (Q${aTexto(suma)})`,
+                rule: 'denominaciones',
+            },
+        ])
+    }
+    return contado
+}
+
+/** Conteo para guardar: sin líneas en cero, de mayor a menor. */
+export function ordenarDenominaciones(lineas: readonly LineaDenominacion[]): LineaDenominacion[] {
+    return [...lineas]
+        .filter((l) => l.cantidad > 0)
+        .sort((a, b) => DENOMINACIONES.indexOf(a.valor) - DENOMINACIONES.indexOf(b.valor))
+        .map((l) => ({ valor: l.valor, cantidad: l.cantidad }))
 }

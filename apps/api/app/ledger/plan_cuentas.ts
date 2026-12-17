@@ -58,6 +58,16 @@ export const CUENTAS = {
 
 export type CodigoCuenta = (typeof CUENTAS)[keyof typeof CUENTAS]
 
+/**
+ * Códigos reservados para el paquete fiscal (cuentas de ingreso, decisión 3 del PM del 16 dic): las
+ * cuentas de cable e IPTV que el contador confirme (P-N14) entrarán con estos códigos en el plan
+ * común. `libro.crear_cuenta` se los salta, para que una subcuenta de empresa nunca choque con ellas.
+ */
+export const CODIGOS_RESERVADOS_PAQUETE: Readonly<Record<string, string>> = {
+    '4.1.97': 'Ingresos por servicio de cable (reservada: P-N14)',
+    '4.1.98': 'Ingresos por servicio de IPTV (reservada: P-N14)',
+}
+
 /** En orden: cada padre aparece antes que sus hijas. */
 export const PLAN_CUENTAS: readonly DefinicionCuenta[] = [
     { codigo: '1', nombre: 'Activo', tipo: 'activo', padre: null, imputable: false },
