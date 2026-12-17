@@ -46,23 +46,43 @@ export const ResumenDashboard = definirEsquema(
             description: 'Clientes con al menos un servicio en ese estado',
         },
         mes: objeto({ periodo: texto, facturado: Dinero, cobrado: Dinero, cobranza_pct: porcentaje }),
-        cartera_vencida: objeto({
-            monto: Dinero,
-            facturas: entero,
-            clientes: entero,
-            pendiente_total: Dinero,
-        }),
+        cartera_vencida: objeto(
+            {
+                monto: Dinero,
+                facturas: entero,
+                clientes: entero,
+                pendiente_total: Dinero,
+                mes_anterior: {
+                    ...Dinero,
+                    description:
+                        'Vencido al cierre del mes anterior (último día, desde el auxiliar CxC del libro con la regla del ' +
+                        'reporte de cartera a un corte pasado); igual a series[10].vencido. Para la flecha de Cartera. ' +
+                        'La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan',
+                },
+            },
+            ['mes_anterior'],
+        ),
         hoy: objeto({ fecha: { type: 'string', format: 'date' }, cobrado: Dinero, pagos: entero }),
         promesas_activas: objeto({ cantidad: entero, monto: Dinero }),
         series: {
             ...lista(
-                objeto({
-                    periodo: texto,
-                    facturado: Dinero,
-                    cobrado: Dinero,
-                    facturas: entero,
-                    pagos: entero,
-                }),
+                objeto(
+                    {
+                        periodo: texto,
+                        facturado: Dinero,
+                        cobrado: Dinero,
+                        facturas: entero,
+                        pagos: entero,
+                        vencido: {
+                            ...Dinero,
+                            description:
+                                'Cartera vencida al cierre del mes (desde el libro, días de atraso > 0; lo que no ' +
+                                'explica ninguna factura no cuenta). En el mes en curso, la de hoy (cartera_vencida.monto). ' +
+                                'La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan',
+                        },
+                    },
+                    ['vencido'],
+                ),
             ),
             description: 'Últimos 12 meses (YYYY-MM), el actual al final',
         },

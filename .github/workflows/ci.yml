@@ -420,19 +420,19 @@ jobs:
   # Flujos críticos del panel con Playwright (A4), en modo fixtures (sin backend): el webServer de
   # apps/web/playwright.config.ts levanta `nuxt dev` con NUXT_PUBLIC_USE_FIXTURES=true.
   #
-  # Escritorio y teléfono corren en paralelo y cada uno en tres partes (--shard), cada parte en su
-  # runner: un proyecto entero ya pasaba los 25 minutos y una mitad llegó a 25 en un runner lento.
+  # Escritorio y teléfono corren en paralelo y cada uno en cuatro partes (--shard), cada parte en su
+  # runner: un proyecto entero ya pasaba los 25 minutos y una tercera parte llegó a 35 en un runner lento (#454).
   # El trabajo «Playwright del panel (fixtures)» de abajo reúne todas las partes y conserva el
   # nombre del chequeo de siempre.
   e2e-panel-proyecto:
-    name: Playwright del panel (${{ matrix.proyecto }} ${{ matrix.parte }}/3)
+    name: Playwright del panel (${{ matrix.proyecto }} ${{ matrix.parte }}/4)
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         proyecto: [escritorio, telefono]
-        parte: [1, 2, 3]
+        parte: [1, 2, 3, 4]
     env:
       CI: "true"
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.cache/ms-playwright
@@ -470,7 +470,7 @@ jobs:
         run: pnpm --filter @argosisp/web exec playwright install-deps chromium
 
       - name: Playwright
-        run: pnpm --filter @argosisp/web test:e2e --project=${{ matrix.proyecto }} --shard=${{ matrix.parte }}/3
+        run: pnpm --filter @argosisp/web test:e2e --project=${{ matrix.proyecto }} --shard=${{ matrix.parte }}/4
 
       - name: Reporte de Playwright
         if: failure()
@@ -488,7 +488,7 @@ jobs:
     needs: e2e-panel-proyecto
     if: always()
     steps:
-      - name: Escritorio y teléfono en verde, las tres partes
+      - name: Escritorio y teléfono en verde, las cuatro partes
         env:
           RESULTADO: ${{ needs.e2e-panel-proyecto.result }}
         run: |

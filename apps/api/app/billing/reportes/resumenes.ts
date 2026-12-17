@@ -3,6 +3,7 @@ import db from '@adonisjs/lucid/services/db'
 import type { ConsumidorEventos, EventoEntrante } from '#shared/eventos_bus'
 import { aTexto, dec } from '#ledger/dinero'
 import { ZONA_NEGOCIO, hoyGuatemala } from '#ledger/fechas'
+import { fuenteCarteraHistorica } from '#billing/reportes/reportes'
 
 /**
  * Resúmenes del dashboard (`GET /dashboard/resumen`): vistas materializadas de
@@ -77,13 +78,25 @@ export interface SerieMensual {
     cobrado: string
     facturas: number
     pagos: number
+    /**
+     * Cartera vencida al cierre del mes (último día, desde el auxiliar CxC del libro, B6). En el mes
+     * en curso es la de hoy: `cartera_vencida.monto`.
+     */
+    vencido: string
 }
 
 export interface ResumenDashboard {
     servicios: { activos: number; limitados: number; suspendidos: number; retirados: number }
     clientes: { activos: number; limitados: number; cortados: number }
     mes: { periodo: string; facturado: string; cobrado: string; cobranza_pct: number }
-    cartera_vencida: { monto: string; facturas: number; clientes: number; pendiente_total: string }
+    cartera_vencida: {
+        monto: string
+        facturas: number
+        clientes: number
+        pendiente_total: string
+        /** vencido al cierre del mes anterior (= `series[10].vencido`), para la flecha de Cartera */
+        mes_anterior: string
+    }
     hoy: { fecha: string; cobrado: string; pagos: number }
     promesas_activas: { cantidad: number; monto: string }
     series: SerieMensual[]
@@ -91,7 +104,36 @@ export interface ResumenDashboard {
 }
 
 /**
- * Lee solo las vistas materializadas (nada en vivo): lo que muestran es lo del último evento.
+ * Cartera vencida al último día de cada mes de `meses` (primer día de cada mes, ya terminados), con la
+ * misma regla que el reporte de cartera a un corte pasado (B6, `fuenteCarteraHistorica`): el saldo CxC
+ * del auxiliar a esa fecha repartido entre las facturas vigentes; vencido = días de atraso > 0. Lo que
+ * ninguna factura explica (sin factura) no tiene antigüedad y no cuenta como vencido.
+ *
+ * Es una lectura del libro, no una caché: los meses cerrados solo cambian con un asiento con fecha
+ * pasada, y entonces la lectura siguiente ya lo trae (sin TTL ni invalidación que olvidar).
+ */
+async function vencidoAlCierre(meses: string[], empresas: number[] | null): Promise<string[]> {
+    return Promise.all(
+        meses.map(async (mes) => {
+            const corte = DateTime.fromISO(mes, { zone: ZONA_NEGOCIO }).endOf('month').toISODate()!
+            const fila = (await db
+                // knex acepta una subconsulta cruda con alias; el tipo de Lucid solo declara el nombre
+                .from(fuenteCarteraHistorica(corte, { empresas, consolidado: false }) as unknown as string)
+                .select(
+                    db.raw(
+                        'coalesce(sum(f.pendiente) filter (where ?::date - f.vence_en > 0), 0)::text as vencido',
+                        [corte],
+                    ),
+                )
+                .first()) as { vencido: string } | null
+            return aTexto(fila?.vencido ?? '0')
+        }),
+    )
+}
+
+/**
+ * Lee las vistas materializadas (lo que muestran es lo del último evento); la tendencia de cartera
+ * (`series[].vencido` de los meses cerrados y `cartera_vencida.mes_anterior`) se lee del libro.
  * Multiempresa: las vistas van por empresa; se suman las de `empresas` (null = todas, el
  * consolidado). Un cliente con servicios en dos empresas cuenta en cada una.
  */
@@ -127,17 +169,7 @@ export async function resumenDashboard(
             db.raw('sum(pagos)::int as pagos'),
             db.raw('sum(cobrado)::text as cobrado'),
         )) as Array<{ mes: string; facturas: number; facturado: string; pagos: number; cobrado: string }>
-    const series = meses.map((mes) => {
-        const fila = mensual.find((m) => m.mes === mes)
-        return {
-            periodo: mes.slice(0, 7),
-            facturado: aTexto(fila?.facturado ?? '0'),
-            cobrado: aTexto(fila?.cobrado ?? '0'),
-            facturas: fila?.facturas ?? 0,
-            pagos: fila?.pagos ?? 0,
-        }
-    })
-    const actual = series.at(-1)!
+    const cierres = await vencidoAlCierre(meses.slice(0, -1), empresas)
     const cartera = (await deEmpresas(db.from('billing.resumen_cartera'))
         .select(
             db.raw('coalesce(sum(vencida), 0)::text as vencida'),
@@ -151,6 +183,19 @@ export async function resumenDashboard(
         clientes_morosos: number
         pendiente: string
     } | null
+    const vencidaHoy = aTexto(cartera?.vencida ?? '0')
+    const series = meses.map((mes, i) => {
+        const fila = mensual.find((m) => m.mes === mes)
+        return {
+            periodo: mes.slice(0, 7),
+            facturado: aTexto(fila?.facturado ?? '0'),
+            cobrado: aTexto(fila?.cobrado ?? '0'),
+            facturas: fila?.facturas ?? 0,
+            pagos: fila?.pagos ?? 0,
+            vencido: cierres[i] ?? vencidaHoy,
+        }
+    })
+    const actual = series.at(-1)!
     const diario = (await deEmpresas(db.from('billing.resumen_cobros_diarios'))
         .where('dia', hoy)
         .select(
@@ -195,10 +240,11 @@ export async function resumenDashboard(
                 : cobrado.times(100).div(facturado).toDecimalPlaces(2).toNumber(),
         },
         cartera_vencida: {
-            monto: aTexto(cartera?.vencida ?? '0'),
+            monto: vencidaHoy,
             facturas: cartera?.facturas_vencidas ?? 0,
             clientes: cartera?.clientes_morosos ?? 0,
             pendiente_total: aTexto(cartera?.pendiente ?? '0'),
+            mes_anterior: series.at(-2)!.vencido,
         },
         hoy: { fecha: hoy, cobrado: aTexto(diario?.cobrado ?? '0'), pagos: diario?.pagos ?? 0 },
         promesas_activas: { cantidad: promesa?.promesas ?? 0, monto: aTexto(promesa?.monto ?? '0') },

@@ -102,15 +102,16 @@ describe('contacto de los routers', () => {
 
     // Tablero RedRouters: el que nunca respondió está «Por conectar» y debajo dice «nunca respondió».
     it('la lista muestra «Por conectar» mientras nada lo mide', async () => {
-        const router = bd.routers[0]
+        // RB-Centro (1) sigue sin fuente que lo mida; CCR-Mixco (2) pasa a responder hace 2 min.
+        const router = bd.routers.find(r => r.id === 2)
         if (router) {
             Object.assign(router, { en_linea: true, ultimo_contacto: new Date(Date.now() - 120_000).toISOString() })
         }
         const pagina = await mountSuspended(conApp(PaginaRouters))
         await esperar(() => expect(pagina.find('[data-prueba="contacto-2"]').exists()).toBe(true))
-        expect(pagina.find('[data-prueba="en-linea-1"]').text()).toBe('En línea')
-        expect(pagina.find('[data-prueba="ultimo-contacto-1"]').text()).toBe('contacto hace 2 min')
-        expect(pagina.find('[data-prueba="en-linea-2"]').text()).toBe('Por conectar')
-        expect(pagina.find('[data-prueba="ultimo-contacto-2"]').text()).toBe('nunca respondió')
+        expect(pagina.find('[data-prueba="en-linea-2"]').text()).toBe('En línea')
+        expect(pagina.find('[data-prueba="ultimo-contacto-2"]').text()).toBe('contacto hace 2 min')
+        expect(pagina.find('[data-prueba="en-linea-1"]').text()).toBe('Por conectar')
+        expect(pagina.find('[data-prueba="ultimo-contacto-1"]').text()).toBe('nunca respondió')
     })
 })

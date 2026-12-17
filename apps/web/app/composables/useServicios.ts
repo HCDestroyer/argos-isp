@@ -41,6 +41,8 @@ export const RUTAS_ACCION_SERVICIO: Record<AccionServicio, RutaAccion> = {
 }
 
 /** Servicios PPPoE: lista, ficha, alta, credenciales y acciones de estado. */
+export type ServiciosPorEstado = Schema<'ServiciosPorEstado'>
+
 export function useServicios() {
     const api = useApi()
 
@@ -173,5 +175,13 @@ export function useServicios() {
         return resolver(api.GET('/api/v1/servicios/ip-publica-pendiente/resumen', { params: { query: routerId ? { router_id: routerId } : {} } }))
     }
 
-    return { resumenIpPublicaPendiente, eliminable, eliminar, listar, ver, crear, editar, credenciales, ejecutar, asignaciones, cambiarEmpresa, configuracionEfectiva, codigoCorte, activarInstalacion, sincronizarRouter }
+    /**
+     * `GET /servicios/por-estado` (`servicios.ver`): cuántos servicios hay en cada estado y cuántos
+     * clientes tienen alguno así. Inicio lo usa sin `reportes.ver` (soporte, técnico).
+     */
+    function porEstado(): Promise<Resultado<ServiciosPorEstado>> {
+        return resolver(api.GET('/api/v1/servicios/por-estado'))
+    }
+
+    return { porEstado, resumenIpPublicaPendiente, eliminable, eliminar, listar, ver, crear, editar, credenciales, ejecutar, asignaciones, cambiarEmpresa, configuracionEfectiva, codigoCorte, activarInstalacion, sincronizarRouter }
 }
