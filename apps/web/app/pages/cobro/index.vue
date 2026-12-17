@@ -1453,7 +1453,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                                         >{{ etiquetaCaja }}</span>
                                         <span
                                             v-if="detalleIndicadorCaja"
-                                            class="truncate text-xs font-normal opacity-80"
+                                            class="truncate text-xs font-normal"
                                             data-prueba="caja-cobro-detalle"
                                         >{{ detalleIndicadorCaja }}</span>
                                     </span>
@@ -1881,7 +1881,7 @@ const itemsRecientes = computed<DropdownMenuItem[][]>(() => [recientes.value.len
                             <span class="truncate text-sm font-semibold">{{ etiquetaCaja }}</span>
                             <span
                                 v-if="detalleIndicadorCaja"
-                                class="truncate text-xs opacity-80"
+                                class="truncate text-xs"
                             >{{ detalleIndicadorCaja }}</span>
                         </span>
                     </div>
