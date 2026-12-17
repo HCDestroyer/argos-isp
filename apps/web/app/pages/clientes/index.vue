@@ -86,7 +86,14 @@ const estado = computed({
     },
 })
 
-const lista = usePaginacionCursor(cursor => clientesApi.listar(filtrosApiClientes(filtros), cursor))
+/** «Ver 25 / 50 / 100», recordado por usuario (patrón `Aud1216Listas`). */
+const limite = useLimiteLista('clientes')
+const lista = usePaginacionCursor(cursor => clientesApi.listar({ ...filtrosApiClientes(filtros), limit: limite.value }, cursor))
+watch(limite, () => void lista.recargar())
+
+/** Teléfono: «Filtros (n)» cuenta todo lo puesto, también los accesos rápidos. */
+const filtrosPuestos = computed(() => contarFiltrosClientes(filtros))
+const filtrosTelefono = ref(false)
 
 const columnas = computed<TableColumn<Cliente>[]>(() => {
     const base: TableColumn<Cliente>[] = [
@@ -206,337 +213,347 @@ onMounted(async () => {
             />
         </template>
 
-        <div class="flex flex-col gap-4">
-            <!-- Contadores que filtran (tablero NuevoClientes). -->
-            <div
-                class="grid grid-cols-2 gap-3 lg:grid-cols-4"
-                role="group"
-                aria-label="Filtrar por estado de cuenta"
-                data-prueba="contadores-clientes"
-            >
+        <ListaFija
+            v-model:filtros-abiertos="filtrosTelefono"
+            :filtros-activos="filtrosPuestos"
+            etiqueta="Buscar y filtrar clientes"
+        >
+            <!-- Contadores que filtran (tablero NuevoClientes). Aquí se montará la búsqueda avanzada. -->
+            <template #encima>
+                <div
+                    class="grid grid-cols-2 gap-3 lg:grid-cols-4"
+                    role="group"
+                    aria-label="Filtrar por estado de cuenta"
+                    data-prueba="contadores-clientes"
+                >
+                    <UButton
+                        v-for="contador in contadores"
+                        :key="contador.acceso"
+                        color="neutral"
+                        variant="ghost"
+                        :aria-pressed="acceso === contador.acceso"
+                        class="surface-card items-center gap-3 rounded-2xl p-3 text-start sm:p-4"
+                        :class="acceso === contador.acceso ? 'ring-2 ring-primary' : ''"
+                        :data-contador="contador.acceso"
+                        @click="elegirAcceso(acceso === contador.acceso ? 'todos' : contador.acceso)"
+                    >
+                        <span
+                            class="pastilla-icono pastilla-tono size-10 shrink-0 rounded-xl"
+                            :class="contador.tono"
+                        >
+                            <UIcon
+                                :name="contador.icono"
+                                class="size-5"
+                            />
+                        </span>
+                        <span class="flex min-w-0 flex-col">
+                            <span class="truncate text-meta font-semibold text-highlighted sm:text-base">{{ contador.etiqueta }}</span>
+                            <span class="hidden truncate text-xs font-normal text-muted sm:block">{{ contador.detalle }}</span>
+                        </span>
+                    </UButton>
+                </div>
+            </template>
+
+            <template #busqueda>
+                <UInput
+                    v-model="filtros.q"
+                    icon="i-lucide-search"
+                    placeholder="Nombre, NIT, teléfono o IP"
+                    aria-label="Buscar clientes por nombre, NIT, teléfono, usuario PPP o IP"
+                    class="w-full sm:w-80"
+                    :ui="{ base: 'rounded-full' }"
+                    :loading="lista.cargando.value"
+                >
+                    <template
+                        v-if="filtros.q"
+                        #trailing
+                    >
+                        <UButton
+                            icon="i-lucide-x"
+                            color="neutral"
+                            variant="link"
+                            size="sm"
+                            aria-label="Borrar búsqueda"
+                            @click="filtros.q = ''"
+                        />
+                    </template>
+                </UInput>
+            </template>
+
+            <template #filtros>
                 <UButton
-                    v-for="contador in contadores"
-                    :key="contador.acceso"
+                    v-for="pestanaLista in pestanas"
+                    :key="pestanaLista.acceso"
+                    :label="pestanaLista.etiqueta"
+                    :color="acceso === pestanaLista.acceso ? 'primary' : 'neutral'"
+                    :variant="acceso === pestanaLista.acceso ? 'solid' : 'outline'"
+                    :aria-pressed="acceso === pestanaLista.acceso"
+                    size="sm"
+                    class="rounded-full"
+                    @click="elegirAcceso(pestanaLista.acceso)"
+                />
+                <UButton
+                    icon="i-lucide-filter"
+                    label="Más filtros"
+                    color="neutral"
+                    :variant="panelAbierto ? 'subtle' : 'outline'"
+                    :aria-expanded="panelAbierto"
+                    aria-controls="filtros-clientes"
+                    size="sm"
+                    class="rounded-full"
+                    data-prueba="mas-filtros"
+                    @click="panelAbierto = !panelAbierto"
+                >
+                    <template
+                        v-if="masFiltros"
+                        #trailing
+                    >
+                        <UBadge
+                            :label="String(masFiltros)"
+                            size="sm"
+                            variant="solid"
+                            data-prueba="contador-filtros"
+                        />
+                    </template>
+                </UButton>
+                <UButton
+                    v-if="hayFiltros"
+                    label="Limpiar"
+                    icon="i-lucide-filter-x"
                     color="neutral"
                     variant="ghost"
-                    :aria-pressed="acceso === contador.acceso"
-                    class="surface-card items-center gap-3 rounded-2xl p-3 text-start sm:p-4"
-                    :class="acceso === contador.acceso ? 'ring-2 ring-primary' : ''"
-                    :data-contador="contador.acceso"
-                    @click="elegirAcceso(acceso === contador.acceso ? 'todos' : contador.acceso)"
-                >
-                    <span
-                        class="pastilla-icono pastilla-tono size-10 shrink-0 rounded-xl"
-                        :class="contador.tono"
-                    >
-                        <UIcon
-                            :name="contador.icono"
-                            class="size-5"
-                        />
-                    </span>
-                    <span class="flex min-w-0 flex-col">
-                        <span class="truncate text-meta font-semibold text-highlighted sm:text-base">{{ contador.etiqueta }}</span>
-                        <span class="hidden truncate text-xs font-normal text-muted sm:block">{{ contador.detalle }}</span>
-                    </span>
-                </UButton>
-            </div>
+                    size="sm"
+                    data-prueba="limpiar-filtros"
+                    @click="limpiarFiltros"
+                />
+            </template>
 
-            <div class="surface-card flex min-w-0 flex-col overflow-hidden rounded-2xl">
-                <div class="flex flex-col gap-3 p-3 sm:p-4">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <UInput
-                            v-model="filtros.q"
-                            icon="i-lucide-search"
-                            placeholder="Nombre, NIT, teléfono o IP"
-                            aria-label="Buscar clientes por nombre, NIT, teléfono, usuario PPP o IP"
-                            class="w-full sm:w-80"
-                            :ui="{ base: 'rounded-full' }"
-                            :loading="lista.cargando.value"
-                        >
-                            <template
-                                v-if="filtros.q"
-                                #trailing
-                            >
-                                <UButton
-                                    icon="i-lucide-x"
-                                    color="neutral"
-                                    variant="link"
-                                    size="sm"
-                                    aria-label="Borrar búsqueda"
-                                    @click="filtros.q = ''"
-                                />
-                            </template>
-                        </UInput>
-                        <div
-                            class="flex flex-wrap gap-1.5"
-                            role="group"
-                            aria-label="Accesos rápidos"
-                        >
-                            <UButton
-                                v-for="pestanaLista in pestanas"
-                                :key="pestanaLista.acceso"
-                                :label="pestanaLista.etiqueta"
-                                :color="acceso === pestanaLista.acceso ? 'primary' : 'neutral'"
-                                :variant="acceso === pestanaLista.acceso ? 'solid' : 'outline'"
-                                :aria-pressed="acceso === pestanaLista.acceso"
-                                size="sm"
-                                class="rounded-full"
-                                @click="elegirAcceso(pestanaLista.acceso)"
-                            />
-                            <UButton
-                                icon="i-lucide-filter"
-                                label="Más filtros"
-                                color="neutral"
-                                :variant="panelAbierto ? 'subtle' : 'outline'"
-                                :aria-expanded="panelAbierto"
-                                aria-controls="filtros-clientes"
-                                size="sm"
-                                class="rounded-full"
-                                data-prueba="mas-filtros"
-                                @click="panelAbierto = !panelAbierto"
-                            >
-                                <template
-                                    v-if="masFiltros"
-                                    #trailing
-                                >
-                                    <UBadge
-                                        :label="String(masFiltros)"
-                                        size="sm"
-                                        variant="solid"
-                                        data-prueba="contador-filtros"
-                                    />
-                                </template>
-                            </UButton>
-                            <UButton
-                                v-if="hayFiltros"
-                                label="Limpiar"
-                                icon="i-lucide-filter-x"
-                                color="neutral"
-                                variant="ghost"
-                                size="sm"
-                                data-prueba="limpiar-filtros"
-                                @click="limpiarFiltros"
-                            />
-                        </div>
-                    </div>
-
-                    <div
-                        v-show="panelAbierto"
-                        id="filtros-clientes"
-                        class="grid gap-3 rounded-xl bg-(--ax-panel) p-3 sm:grid-cols-2 lg:grid-cols-4"
-                        role="group"
-                        aria-label="Filtros de clientes"
-                    >
-                        <UFormField label="Estado del servicio">
-                            <USelect
-                                v-model="estado"
-                                :items="itemsEstado"
-                                icon="i-lucide-activity"
-                                aria-label="Filtrar por estado del servicio"
-                                class="w-full"
-                            />
-                        </UFormField>
-                        <UFormField
-                            v-if="verZonas"
-                            label="Zona"
-                        >
-                            <USelect
-                                v-model="zona"
-                                :items="itemsZona"
-                                icon="i-lucide-map-pin"
-                                aria-label="Filtrar por zona"
-                                class="w-full"
-                            />
-                        </UFormField>
-                        <UFormField
-                            v-if="verRouters"
-                            label="Router"
-                        >
-                            <USelect
-                                v-model="routerElegido"
-                                :items="itemsRouter"
-                                icon="i-lucide-router"
-                                aria-label="Filtrar por router"
-                                class="w-full"
-                            />
-                        </UFormField>
-                        <UFormField
-                            v-if="verPlanes"
-                            label="Plan"
-                        >
-                            <USelect
-                                v-model="plan"
-                                :items="itemsPlan"
-                                icon="i-lucide-gauge"
-                                aria-label="Filtrar por plan"
-                                class="w-full"
-                            />
-                        </UFormField>
-                        <div class="flex flex-col gap-3 sm:col-span-2 sm:flex-row sm:gap-6 lg:col-span-4">
-                            <USwitch
-                                v-model="filtros.conDeuda"
-                                label="Con deuda vencida"
-                                description="Algún aviso de cobro vencido"
-                            />
-                            <USwitch
-                                v-model="filtros.conPromesa"
-                                label="Con promesa activa"
-                                description="Promesa de pago vigente"
-                            />
-                            <USwitch
-                                v-model="filtros.nitInvalido"
-                                label="NIT o CUI por corregir"
-                                description="No pasó la validación fiscal"
-                            />
-                            <USwitch
-                                v-model="filtros.posiblesDuplicados"
-                                label="Posibles duplicados"
-                                description="Mismo DPI o NIT: se unen a mano"
-                                data-prueba="filtro-posibles-duplicados"
-                            />
-                        </div>
-                    </div>
-                </div>
-
+            <template
+                v-if="panelAbierto"
+                #panel
+            >
                 <div
-                    v-if="lista.problema.value"
-                    class="p-3 sm:p-4"
+                    id="filtros-clientes"
+                    class="grid gap-3 rounded-xl bg-(--ax-panel) p-3 sm:grid-cols-2 lg:grid-cols-4"
+                    role="group"
+                    aria-label="Filtros de clientes"
                 >
-                    <ProblemaAlerta
-                        :problema="lista.problema.value"
-                        :reintentar="lista.recargar"
-                        :reintentando="lista.cargando.value"
-                    />
-                </div>
-
-                <template v-else>
-                    <UContextMenu :items="menuFila.items.value">
-                        <UTable
-                            :data="lista.filas.value"
-                            :columns="columnas"
-                            :loading="lista.cargando.value"
-                            sticky
-                            class="flex-1"
-                            :ui="{ thead: 'bg-(--ax-cabecera-tabla)', th: 'text-xs', td: 'py-3' }"
-                            data-menu-contextual
-                            @select="alElegirFila"
-                            @contextmenu="menuFila.alContextmenu"
-                        >
-                            <template #nombre-cell="{ row }">
-                                <div class="flex min-w-48 items-center gap-3">
-                                    <AvatarIniciales :nombre="row.original.nombre" />
-                                    <div class="flex min-w-0 flex-col">
-                                        <ULink
-                                            :to="`/clientes/${row.original.id}`"
-                                            class="font-semibold text-highlighted hover:text-primary"
-                                        >
-                                            {{ row.original.nombre }}
-                                        </ULink>
-                                        <span class="flex items-center gap-1.5 text-xs text-muted">
-                                            <span class="font-mono">{{ row.original.codigo }}</span>
-                                            <UBadge
-                                                v-if="row.original.tipo === 'empresa'"
-                                                label="Empresa"
-                                                color="neutral"
-                                                variant="outline"
-                                                size="sm"
-                                            />
-                                            <UBadge
-                                                v-if="row.original.duplicado"
-                                                :label="`Grupo ${row.original.duplicado.grupo_id} · ${row.original.duplicado.clientes.length} clientes`"
-                                                icon="i-lucide-users"
-                                                color="warning"
-                                                variant="soft"
-                                                size="sm"
-                                                data-prueba="grupo-duplicado"
-                                            />
-                                        </span>
-                                        <span
-                                            v-if="row.original.telefono"
-                                            class="text-xs text-muted sm:hidden"
-                                        >{{ row.original.telefono }}</span>
-                                    </div>
-                                </div>
-                            </template>
-
-                            <template #acciones-cell="{ row }">
-                                <div class="flex items-center justify-end gap-1">
-                                    <UButton
-                                        v-if="puede('pagos.registrar')"
-                                        :to="`/cobro?cliente=${row.original.id}`"
-                                        :icon="ICONOS.cobrar"
-                                        label="Cobrar"
-                                        color="success"
-                                        variant="soft"
-                                        size="sm"
-                                        class="rounded-full"
-                                        :aria-label="`Cobrar a ${row.original.nombre}`"
-                                        :ui="{ label: 'hidden md:inline' }"
-                                    />
-                                    <UDropdownMenu
-                                        :items="menuFila.itemsDe(row.original)"
-                                        :content="{ align: 'end' }"
-                                    >
-                                        <UButton
-                                            icon="i-lucide-ellipsis"
-                                            color="neutral"
-                                            variant="ghost"
-                                            size="sm"
-                                            :aria-label="`Más acciones: ${row.original.nombre}`"
-                                            data-prueba="acciones-cliente"
-                                        />
-                                    </UDropdownMenu>
-                                </div>
-                            </template>
-
-                            <template #nit_cui-cell="{ row }">
-                                <span class="font-mono text-sm">{{ row.original.nit_cui ?? '—' }}</span>
-                            </template>
-
-                            <template #telefono-cell="{ row }">
-                                <div class="flex flex-col text-sm">
-                                    <span>{{ row.original.telefono ?? '—' }}</span>
-                                    <span
-                                        v-if="row.original.movil"
-                                        class="text-xs text-muted"
-                                    >{{ row.original.movil }}</span>
-                                </div>
-                            </template>
-
-                            <template #zona_id-cell="{ row }">
-                                {{ row.original.zona_id ? (nombresZona.get(row.original.zona_id) ?? `Zona ${row.original.zona_id}`) : '—' }}
-                            </template>
-
-                            <template #created_at-cell="{ row }">
-                                <span class="whitespace-nowrap text-sm text-muted">{{ formatearFecha(row.original.created_at) }}</span>
-                            </template>
-
-                            <template #empty>
-                                <UEmpty
-                                    icon="i-lucide-search-x"
-                                    :title="hayFiltros ? 'Ningún cliente coincide' : 'Todavía no hay clientes'"
-                                    :description="hayFiltros ? 'Prueba con otra búsqueda o quita algún filtro.' : undefined"
-                                    :actions="hayFiltros ? [{ label: 'Limpiar filtros', icon: 'i-lucide-filter-x', color: 'neutral', variant: 'subtle', onClick: limpiarFiltros }] : puede('clientes.crear') && !lista.cargando.value ? [{ label: 'Crear el primer cliente', icon: 'i-lucide-user-plus', to: '/clientes/nuevo' }] : undefined"
-                                    variant="naked"
-                                />
-                            </template>
-                        </UTable>
-                    </UContextMenu>
-
-                    <div class="border-t border-(--ax-borde) px-3 py-2 sm:px-4">
-                        <PaginacionCursor
-                            :pagina="lista.pagina.value"
-                            :hay-anterior="lista.hayAnterior.value"
-                            :hay-siguiente="lista.haySiguiente.value"
-                            :cargando="lista.cargando.value"
-                            :filas="lista.filas.value.length"
-                            @anterior="lista.anterior"
-                            @siguiente="lista.siguiente"
+                    <UFormField label="Estado del servicio">
+                        <USelect
+                            v-model="estado"
+                            :items="itemsEstado"
+                            icon="i-lucide-activity"
+                            aria-label="Filtrar por estado del servicio"
+                            class="w-full"
+                        />
+                    </UFormField>
+                    <UFormField
+                        v-if="verZonas"
+                        label="Zona"
+                    >
+                        <USelect
+                            v-model="zona"
+                            :items="itemsZona"
+                            icon="i-lucide-map-pin"
+                            aria-label="Filtrar por zona"
+                            class="w-full"
+                        />
+                    </UFormField>
+                    <UFormField
+                        v-if="verRouters"
+                        label="Router"
+                    >
+                        <USelect
+                            v-model="routerElegido"
+                            :items="itemsRouter"
+                            icon="i-lucide-router"
+                            aria-label="Filtrar por router"
+                            class="w-full"
+                        />
+                    </UFormField>
+                    <UFormField
+                        v-if="verPlanes"
+                        label="Plan"
+                    >
+                        <USelect
+                            v-model="plan"
+                            :items="itemsPlan"
+                            icon="i-lucide-gauge"
+                            aria-label="Filtrar por plan"
+                            class="w-full"
+                        />
+                    </UFormField>
+                    <div class="flex flex-col gap-3 sm:col-span-2 sm:flex-row sm:gap-6 lg:col-span-4">
+                        <USwitch
+                            v-model="filtros.conDeuda"
+                            label="Con deuda vencida"
+                            description="Algún aviso de cobro vencido"
+                        />
+                        <USwitch
+                            v-model="filtros.conPromesa"
+                            label="Con promesa activa"
+                            description="Promesa de pago vigente"
+                        />
+                        <USwitch
+                            v-model="filtros.nitInvalido"
+                            label="NIT o CUI por corregir"
+                            description="No pasó la validación fiscal"
+                        />
+                        <USwitch
+                            v-model="filtros.posiblesDuplicados"
+                            label="Posibles duplicados"
+                            description="Mismo DPI o NIT: se unen a mano"
+                            data-prueba="filtro-posibles-duplicados"
                         />
                     </div>
-                </template>
+                </div>
+            </template>
+
+            <div
+                v-if="lista.problema.value"
+                class="p-3 sm:p-4"
+            >
+                <ProblemaAlerta
+                    :problema="lista.problema.value"
+                    :reintentar="lista.recargar"
+                    :reintentando="lista.cargando.value"
+                />
             </div>
-        </div>
+
+            <template v-else>
+                <UContextMenu :items="menuFila.items.value">
+                    <UTable
+                        :data="lista.filas.value"
+                        :columns="columnas"
+                        :loading="lista.cargando.value"
+                        sticky
+                        class="min-h-0 flex-1"
+                        :ui="{ thead: 'bg-(--ax-cabecera-tabla)', th: 'text-xs', td: 'py-3' }"
+                        data-menu-contextual
+                        @select="alElegirFila"
+                        @contextmenu="menuFila.alContextmenu"
+                    >
+                        <template #nombre-cell="{ row }">
+                            <!-- Nombre largo: hasta dos líneas, sin ensanchar la tabla. -->
+                            <div class="flex max-w-md min-w-48 items-center gap-3">
+                                <AvatarIniciales :nombre="row.original.nombre" />
+                                <div class="flex min-w-0 flex-col">
+                                    <ULink
+                                        :to="`/clientes/${row.original.id}`"
+                                        class="line-clamp-2 font-semibold wrap-anywhere whitespace-normal text-highlighted hover:text-primary"
+                                        :title="row.original.nombre"
+                                    >
+                                        {{ row.original.nombre }}
+                                    </ULink>
+                                    <span class="flex items-center gap-1.5 text-xs text-muted">
+                                        <span class="font-mono">{{ row.original.codigo }}</span>
+                                        <UBadge
+                                            v-if="row.original.tipo === 'empresa'"
+                                            label="Empresa"
+                                            color="neutral"
+                                            variant="outline"
+                                            size="sm"
+                                        />
+                                        <UBadge
+                                            v-if="row.original.duplicado"
+                                            :label="`Grupo ${row.original.duplicado.grupo_id} · ${row.original.duplicado.clientes.length} clientes`"
+                                            icon="i-lucide-users"
+                                            color="warning"
+                                            variant="soft"
+                                            size="sm"
+                                            data-prueba="grupo-duplicado"
+                                        />
+                                    </span>
+                                    <span
+                                        v-if="row.original.telefono"
+                                        class="text-xs text-muted sm:hidden"
+                                    >{{ row.original.telefono }}</span>
+                                </div>
+                            </div>
+                        </template>
+
+                        <template #acciones-cell="{ row }">
+                            <div class="flex items-center justify-end gap-1">
+                                <UButton
+                                    v-if="puede('pagos.registrar')"
+                                    :to="`/cobro?cliente=${row.original.id}`"
+                                    :icon="ICONOS.cobrar"
+                                    label="Cobrar"
+                                    color="success"
+                                    variant="soft"
+                                    size="sm"
+                                    class="rounded-full"
+                                    :aria-label="`Cobrar a ${row.original.nombre}`"
+                                    :ui="{ label: 'hidden md:inline' }"
+                                />
+                                <UDropdownMenu
+                                    :items="menuFila.itemsDe(row.original)"
+                                    :content="{ align: 'end' }"
+                                >
+                                    <UButton
+                                        icon="i-lucide-ellipsis"
+                                        color="neutral"
+                                        variant="ghost"
+                                        size="sm"
+                                        :aria-label="`Más acciones: ${row.original.nombre}`"
+                                        data-prueba="acciones-cliente"
+                                    />
+                                </UDropdownMenu>
+                            </div>
+                        </template>
+
+                        <template #nit_cui-cell="{ row }">
+                            <span class="font-mono text-sm">{{ row.original.nit_cui ?? '—' }}</span>
+                        </template>
+
+                        <template #telefono-cell="{ row }">
+                            <div class="flex flex-col text-sm">
+                                <span>{{ row.original.telefono ?? '—' }}</span>
+                                <span
+                                    v-if="row.original.movil"
+                                    class="text-xs text-muted"
+                                >{{ row.original.movil }}</span>
+                            </div>
+                        </template>
+
+                        <template #zona_id-cell="{ row }">
+                            {{ row.original.zona_id ? (nombresZona.get(row.original.zona_id) ?? `Zona ${row.original.zona_id}`) : '—' }}
+                        </template>
+
+                        <template #created_at-cell="{ row }">
+                            <span class="whitespace-nowrap text-sm text-muted">{{ formatearFecha(row.original.created_at) }}</span>
+                        </template>
+
+                        <template #empty>
+                            <UEmpty
+                                icon="i-lucide-search-x"
+                                :title="hayFiltros ? 'Ningún cliente coincide' : 'Todavía no hay clientes'"
+                                :description="hayFiltros ? 'Prueba con otra búsqueda o quita algún filtro.' : undefined"
+                                :actions="hayFiltros ? [{ label: 'Limpiar filtros', icon: 'i-lucide-filter-x', color: 'neutral', variant: 'subtle', onClick: limpiarFiltros }] : puede('clientes.crear') && !lista.cargando.value ? [{ label: 'Crear el primer cliente', icon: 'i-lucide-user-plus', to: '/clientes/nuevo' }] : undefined"
+                                variant="naked"
+                            />
+                        </template>
+                    </UTable>
+                </UContextMenu>
+            </template>
+
+            <template
+                v-if="!lista.problema.value"
+                #pie
+            >
+                <PaginacionCursor
+                    :pagina="lista.pagina.value"
+                    :hay-anterior="lista.hayAnterior.value"
+                    :hay-siguiente="lista.haySiguiente.value"
+                    :cargando="lista.cargando.value"
+                    :filas="lista.filas.value.length"
+                    :limite="limite"
+                    @update:limite="limite = $event"
+                    @anterior="lista.anterior"
+                    @siguiente="lista.siguiente"
+                />
+            </template>
+        </ListaFija>
         <ClienteVistaRapida
             v-model:open="vistaAbierta"
             :cliente="vistaCliente"
