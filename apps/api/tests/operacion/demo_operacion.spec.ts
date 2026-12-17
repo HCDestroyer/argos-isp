@@ -172,6 +172,18 @@ test.group('operacion · demo:operacion', (group) => {
                 BaseConDatos,
             )
         } finally {
+            // los routers inventados (API con hosts inalcanzables) quedan inactivos: lo que reconcilia
+            // todos los routers en otras suites (portal_corte) no espera el timeout de cada uno
+            await db
+                .from('network.routers')
+                .whereIn(
+                    'id',
+                    db
+                        .from('core.ids_externos')
+                        .where({ sistema: `demo_${etiqueta}`, entidad_tipo: 'router' })
+                        .select('entidad_id'),
+                )
+                .update({ activo: false })
             // como las demás pruebas de multiempresa: la empresa de la demo no queda activa
             await soloEmpresaPrincipal()
             await rm(dir, { recursive: true, force: true })

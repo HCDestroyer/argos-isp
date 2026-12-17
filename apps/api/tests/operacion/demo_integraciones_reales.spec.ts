@@ -90,6 +90,21 @@ function opcionesDemo(dir: string, extra: Partial<OpcionesDemo> = {}): OpcionesD
     }
 }
 
+/**
+ * Los routers inventados de una corrida quedan inactivos al terminar: tienen API con hosts
+ * inalcanzables, y lo que reconcilia todos los routers (`portal.config_cambiada` en
+ * `tests/portal/portal_corte.spec.ts`) esperaría el timeout de cada uno.
+ */
+async function apagarRoutersDeLaDemo(sistema: string) {
+    await db
+        .from('network.routers')
+        .whereIn(
+            'id',
+            db.from('core.ids_externos').where({ sistema, entidad_tipo: 'router' }).select('entidad_id'),
+        )
+        .update({ activo: false })
+}
+
 async function existe(ruta: string): Promise<boolean> {
     return stat(ruta).then(
         () => true,
@@ -219,6 +234,7 @@ test.group('operacion · demo e integraciones reales', (group) => {
             const facturas = await db.from('billing.facturas').where('empresa_id', empresaInfile)
             assert.lengthOf(facturas, 0)
         } finally {
+            await apagarRoutersDeLaDemo(`demo_${op.aislar}`)
             await soloEmpresaPrincipal()
             await rm(dir, { recursive: true, force: true })
         }
@@ -265,6 +281,11 @@ test.group('operacion · demo e integraciones reales', (group) => {
         assert.include((error as Error).message, 'no se puede saltar')
         assert.deepEqual(await foto(), antes)
         await assert.rejects(() => exigirFelDeLaboratorio([empresaId]), FelRealEnEmpresaDemo)
+        // sin historial: se elimina (no dejar un router inalcanzable con API a las demás suites)
+        await new EliminarRouter().execute(
+            { id: Number(router.id), version: Number(router.version) },
+            contextoPrueba(),
+        )
     })
 
     test('correo, Telegram, Iris y Horus reales también la detienen; Mailpit no', async ({ assert }) => {
