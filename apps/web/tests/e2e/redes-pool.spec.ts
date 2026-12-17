@@ -112,12 +112,14 @@ test('una red repetida o que se cruza se avisa en el campo y no deja agregar', a
 
     await page.locator('[data-prueba="red-cidr"]').fill('100.64.20.128/25')
     await expect(aviso).toHaveText('Está dentro de 100.64.20.0/23 de CCR-Mixco: comparten 100.64.20.128 – 100.64.20.255.')
+    await expect(page.locator('[data-prueba="red-siguiente-libre"]')).toContainText('La siguiente red libre del mismo tamaño es 100.64.22.0/25.')
     await capturar(page, 'red-agregar-traslapada', info.project.name)
 
     // «Abrir» la repetida de este router: la elige en su lista.
     await page.locator('[data-prueba="red-cidr"]').fill('100.64.11.0/24')
     await page.locator('[data-prueba="red-dup-abrir"]').click()
-    await expect(page.locator('[data-prueba="vista-rapida-red"]:visible')).toContainText('100.64.11.0/24')
+    // La vista rápida de esa red (en el teléfono, a pantalla completa con la red en su título).
+    await expect(page.locator('[data-prueba="vista-rapida-red"]:visible')).toContainText('Mapa · 100.64.11.0 –')
 })
 
 test('guardar una red que otro agregó al mismo tiempo: el motivo arriba, con «Abrir esa red»', async ({ page }, info) => {
@@ -146,7 +148,7 @@ test('agregar una red libre: la isla lo dice con las IP libres y «Ver»', async
     await page.locator('[data-prueba="red-guardar"]').click()
     await expect(page.getByText('Red 10.20.12.0/24 agregada a RB-Centro · 253 IP libres')).toBeVisible()
     await page.locator('[data-prueba="isla-ver-red"]').click()
-    await expect(page.locator('[data-prueba="vista-rapida-red"]:visible')).toContainText('10.20.12.0/24')
+    await expect(page.locator('[data-prueba="vista-rapida-red"]:visible')).toContainText('Mapa · 10.20.12.0 –')
     const fila = page.locator('[data-prueba="lista-redes"] tr').filter({ hasText: '10.20.12.0/24' })
     await expect(fila).toContainText('Clientes Tecpán')
     await expect(fila).toContainText('Sin usar')
