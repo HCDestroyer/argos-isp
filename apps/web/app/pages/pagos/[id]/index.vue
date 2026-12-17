@@ -16,6 +16,7 @@ const route = useRoute()
 const { puede, enlace } = usePermisos()
 const toast = useToast()
 const { reimprimir, reimprimiendo } = useReimpresionPago()
+const telefono = useTelefono()
 
 const pagoId = computed(() => Number(route.params.id))
 
@@ -376,7 +377,10 @@ function lineaHistorial(entrada: EntradaHistorialPago): string {
                         </dd>
                     </div>
                 </dl>
-                <div class="flex shrink-0 items-center gap-2 max-sm:hidden">
+                <div
+                    v-if="!telefono"
+                    class="flex shrink-0 items-center gap-2"
+                >
                     <UButton
                         label="Reimprimir recibo"
                         :icon="ICONOS.imprimir"
@@ -788,7 +792,10 @@ function lineaHistorial(entrada: EntradaHistorialPago): string {
             </div>
 
             <!-- Teléfono: «Reimprimir recibo» fijo abajo y «Más». -->
-            <div class="sticky bottom-0 z-10 flex items-center gap-2 bg-(--ax-fondo)/90 py-2 backdrop-blur sm:hidden">
+            <div
+                v-if="telefono"
+                class="sticky bottom-0 z-10 flex items-center gap-2 bg-(--ax-fondo)/90 py-2 backdrop-blur"
+            >
                 <UButton
                     label="Reimprimir recibo"
                     :icon="ICONOS.imprimir"
@@ -810,6 +817,7 @@ function lineaHistorial(entrada: EntradaHistorialPago): string {
                         size="lg"
                         class="rounded-full"
                         aria-label="Más acciones del pago"
+                        data-prueba="mas-pago"
                     />
                 </UDropdownMenu>
             </div>
