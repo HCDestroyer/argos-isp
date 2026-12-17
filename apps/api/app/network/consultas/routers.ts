@@ -5,7 +5,7 @@ import { paginar, type OpcionesPaginacion, type Pagina } from '#shared/paginacio
 import { filtrarPorAlcance, type Alcance } from '#core/acl'
 import { filtrarPorEmpresa } from '#shared/empresa_activa'
 import type { ControlVelocidad } from '#network/velocidad'
-import type { TipoConexion } from '#core/consultas/servicios'
+import { dimensionesServicio, servicioEnEmpresas, type TipoConexion } from '#core/consultas/servicios'
 import { estrategiasDeFila, type EstrategiasRouter } from '#network/estrategia_velocidad'
 import { sqlContactoRouter } from '#network/contacto_router'
 import { sqlGatewayEfectivo, sqlOcupacionRedV4, type Ocupacion } from '#network/ocupacion'
@@ -42,6 +42,8 @@ export interface RouterVista {
      * (el proxy del router redirige a `/corte?c=`)
      */
     corte_identificacion: 'ip' | 'codigo'
+    /** «No usar IPv6 en este router» (decisión del PM, 17 dic): sin avisos de IPv6 en el direccionamiento */
+    ipv6_desactivado: boolean
     /** cola simple por servicio o árbol con PCQ por plan (`contratos/velocidad.md`) */
     control_velocidad: ControlVelocidad
     /** estrategia de control de velocidad por tipo de conexión (`contratos/control-velocidad.md`) */
@@ -92,6 +94,24 @@ export interface RouterVista {
     updated_at: string
 }
 
+export type UsoRedIpv4 = 'clientes' | 'publica' | 'gestion'
+
+/**
+ * Lo que agrega `GET /routers` (el listado) a cada router para el Inicio (Red y Salud de los routers):
+ * servicios de la empresa activa y del alcance del usuario. No va en `verRouter` ni en las respuestas de
+ * las acciones.
+ */
+export interface ServiciosRouter {
+    /** servicios `activo` o `limitado` del router: los que se quedan sin navegar si no responde */
+    servicios_activos: number
+    /** de ellos, los PPPoE: los únicos que abren sesión (base del % de servicios en línea) */
+    servicios_pppoe_activos: number
+    /** servicios `activo` o `limitado` con una sesión abierta (`network.sesiones.fin IS NULL`) */
+    servicios_conectados: number
+}
+
+export type RouterListado = RouterVista & ServiciosRouter
+
 export interface RedIpv4Vista {
     id: number
     router_id: number
@@ -111,6 +131,11 @@ export interface RedIpv4Vista {
     dns_secundario: string | null
     /** red de IPs públicas (decisión del PM 30) */
     publica: boolean
+    /**
+     * Para qué es la red (decisión del PM, 17 dic): `clientes`, `publica` (= `publica`) o `gestion`
+     * (equipos propios: no se entrega a servicios ni suma en las cifras de clientes)
+     */
+    uso: UsoRedIpv4
     ocupacion: Ocupacion
     version: number
     created_at: string
@@ -138,6 +163,7 @@ const COLUMNAS_ROUTER = [
     'modo_seguridad',
     'tipo_conexion',
     'corte_identificacion',
+    'ipv6_desactivado',
     'control_velocidad',
     'estrategia_velocidad',
     'routeros_version',
@@ -170,7 +196,7 @@ export async function listarRouters(
     filtros: OpcionesPaginacion & { activo?: boolean },
     alcance?: Alcance,
     empresas: number[] | null = null,
-): Promise<Pagina<RouterVista>> {
+): Promise<Pagina<RouterListado>> {
     const consulta = db.from('network.routers').select(columnasRouter())
     if (filtros.activo !== undefined) consulta.where('activo', filtros.activo)
     filtrarPorAlcance(consulta, alcance, { router: (q, ids) => q.whereIn('id', ids) })
@@ -188,7 +214,65 @@ export async function listarRouters(
         ),
     )
     const pagina = await paginar<FilaRouter>(consulta, filtros)
-    return { ...pagina, data: pagina.data.map(conEstrategia) }
+    const conteos = await serviciosPorRouter(
+        pagina.data.map((r) => r.id),
+        alcance,
+        empresas,
+    )
+    return {
+        ...pagina,
+        data: pagina.data.map((fila) => ({
+            ...conEstrategia(fila),
+            ...(conteos.get(Number(fila.id)) ?? SIN_SERVICIOS),
+        })),
+    }
+}
+
+const SIN_SERVICIOS: ServiciosRouter = {
+    servicios_activos: 0,
+    servicios_pppoe_activos: 0,
+    servicios_conectados: 0,
+}
+
+/**
+ * Conteos de `ServiciosRouter` de esos routers, con la empresa activa (`empresas`, null = todas) y el
+ * alcance del usuario sobre los servicios (router o zona del cliente), igual que `GET /servicios`.
+ * Lectura en vivo (índices `servicios(router_id)` y `sesiones_servicio_activa`): sin caché.
+ */
+export async function serviciosPorRouter(
+    routers: number[],
+    alcance?: Alcance,
+    empresas: number[] | null = null,
+): Promise<Map<number, ServiciosRouter>> {
+    if (routers.length === 0) return new Map()
+    const consulta = db
+        .from('core.servicios as s')
+        .whereIn('s.router_id', routers)
+        .whereIn('s.estado', ['activo', 'limitado'])
+        .groupBy('s.router_id')
+        .select(
+            's.router_id',
+            db.raw('count(*)::int AS servicios_activos'),
+            db.raw(`(count(*) FILTER (WHERE s.tipo_conexion = 'pppoe'))::int AS servicios_pppoe_activos`),
+            db.raw(
+                `(count(*) FILTER (WHERE EXISTS (
+                    SELECT 1 FROM network.sesiones ses WHERE ses.servicio_id = s.id AND ses.fin IS NULL
+                )))::int AS servicios_conectados`,
+            ),
+        )
+    filtrarPorAlcance(consulta, alcance, dimensionesServicio)
+    filtrarPorEmpresa(consulta, empresas, servicioEnEmpresas)
+    const filas = (await consulta) as Array<ServiciosRouter & { router_id: number }>
+    return new Map(
+        filas.map((f) => [
+            Number(f.router_id),
+            {
+                servicios_activos: Number(f.servicios_activos),
+                servicios_pppoe_activos: Number(f.servicios_pppoe_activos),
+                servicios_conectados: Number(f.servicios_conectados),
+            },
+        ]),
+    )
 }
 
 type FilaRouter = Omit<RouterVista, 'corte_por_tunel' | 'corte_por_tunel_motivo'> & {
@@ -235,6 +319,7 @@ const COLUMNAS_RED = [
     db.raw('host(r.dns_primario) AS dns_primario'),
     db.raw('host(r.dns_secundario) AS dns_secundario'),
     'r.publica',
+    db.raw(`CASE WHEN r.gestion THEN 'gestion' WHEN r.publica THEN 'publica' ELSE 'clientes' END AS uso`),
     db.raw(`host(${sqlGatewayEfectivo('r')}) AS gateway_efectivo`),
     db.raw('r.gateway IS NULL AS gateway_derivado'),
     db.raw(

@@ -842,6 +842,9 @@ export const listarServiciosValidator = vine.compile(
         router_id: idEntidad().optional(),
         plan_id: idEntidad().optional(),
         punto_acceso_id: idEntidad().optional().meta({ description: 'Servicios de ese puerto PON o antena' }),
+        red_ipv4_id: idEntidad().optional().meta({
+            description: 'Servicios con una IPv4 vigente de esa red («Ver sus servicios» de la red)',
+        }),
         ip_publica_pendiente: vine
             .boolean()
             .optional()
@@ -871,6 +874,8 @@ export const listarServiciosValidator = vine.compile(
 )
 
 /** `GET /servicios/ip-publica-pendiente/resumen` (Red › Direcciones IP). */
+export const serviciosPorEstadoValidator = vine.compile(vine.object({ empresas: empresasConsulta() }))
+
 export const resumenIpPublicaPendienteValidator = vine.compile(
     vine.object({
         empresas: empresasConsulta(),

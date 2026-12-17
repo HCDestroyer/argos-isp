@@ -712,6 +712,18 @@ export const rutasServicios: RutasFixture = {
     'POST /api/v1/servicios/:id/sincronizar-router': conPermiso('servicios.sincronizar_router', conIdempotencia(sincronizarRouter)),
     'POST /api/v1/servicios/:id/activar-instalacion': conPermiso('servicios.activar_instalacion', conIdempotenciaObligatoria(activarInstalacion)),
     'POST /api/v1/servicios/:id/cambiar-empresa': conPermiso('servicios.cambiar_empresa', conIdempotencia(cambiarEmpresa)),
+    // Inicio (A1, `agente/a1-datos-inicio`): conteo por estado con `servicios.ver`. Va antes de `:id`.
+    'GET /api/v1/servicios/por-estado': conPermiso('servicios.ver', (solicitud) => {
+        const empresas = empresasDeLista(solicitud)
+        const filas = bd.servicios.filter(s => empresas === null || empresas.includes(s.empresa_id))
+        const contar = (estado: Schema<'Servicio'>['estado']) => filas.filter(s => s.estado === estado).length
+        const clientes = (estado: Schema<'Servicio'>['estado']) => new Set(filas.filter(s => s.estado === estado).map(s => s.cliente_id)).size
+        const cuerpo: Schema<'ServiciosPorEstado'> = {
+            servicios: { pendientes_instalacion: contar('pendiente_instalacion'), activos: contar('activo'), limitados: contar('limitado'), suspendidos: contar('suspendido'), retirados: contar('retirado') },
+            clientes: { activos: clientes('activo'), limitados: clientes('limitado'), cortados: clientes('suspendido') },
+        }
+        return { status: 200, cuerpo }
+    }),
     'GET /api/v1/servicios': conPermiso('servicios.ver', (solicitud) => {
         const q = normalizar(solicitud.query.get('q')?.trim())
         const cliente = numeroQuery(solicitud, 'cliente_id')

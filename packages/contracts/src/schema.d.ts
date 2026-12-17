@@ -3550,7 +3550,7 @@ export interface paths {
         };
         /**
          * KPIs del dashboard y series de 12 meses (vistas refrescadas por evento)
-         * @description Lee solo vistas materializadas que el grupo billing refresca al recibir factura.*, pago.*, promesa.* y servicio.estado_cambiado (nunca por intervalo). actualizado_en dice cuándo se refrescó cada una.
+         * @description Lee vistas materializadas que el grupo billing refresca al recibir factura.*, pago.*, promesa.* y servicio.estado_cambiado (nunca por intervalo); actualizado_en dice cuándo se refrescó cada una. La tendencia de cartera (series[].vencido de los meses cerrados y cartera_vencida.mes_anterior) se lee del libro al cierre de cada mes, con la regla del reporte de cartera a un corte pasado.
          */
         get: operations["dashboardResumen"];
         put?: never;
@@ -14471,7 +14471,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Listar routers */
+        /**
+         * Listar routers
+         * @description Cada router del listado trae además servicios_activos, servicios_pppoe_activos y servicios_conectados (servicios de la empresa activa y del alcance del usuario; para Red y Salud de los routers del Inicio). Servicios sin navegar = Σ servicios_activos de los routers con en_linea false; conectados ahora = Σ servicios_conectados; % en línea = Σ servicios_conectados / Σ servicios_pppoe_activos.
+         */
         get: operations["routersListar"];
         put?: never;
         /**
@@ -14720,7 +14723,10 @@ export interface paths {
         /** Bloques IPv6 del router */
         get: operations["ipv6BloquesListar"];
         put?: never;
-        /** Agregar bloque IPv6 al router */
+        /**
+         * Agregar bloque IPv6 al router (y, si se pide, sus 2 pools sugeridos)
+         * @description Con `crear_pools_sugeridos: true` crea también el pool de enlace /64 y el de delegación de `tamano_delegado` (/56 por defecto) que sugiere POST /ipv6-bloques/vista-previa, en la misma transacción: si uno no se puede crear (409 `pool_traslapado`, 422 si el bloque es muy chico) no queda nada. `pools` trae los creados (vacío sin `crear_pools_sugeridos`). Traslape con otro bloque: 409 `bloque_traslapado`.
+         */
         post: operations["ipv6BloquesCrear"];
         delete?: never;
         options?: never;
@@ -16540,6 +16546,26 @@ export interface paths {
          * @description Servicios no retirados que cambiaron de router sin IP pública libre en el nuevo (`ip_publica_pendiente_desde`, `contratos/antenas.md` §4). La lista es `GET /servicios?ip_publica_pendiente=true`. Mismo alcance y empresa activa que la lista.
          */
         get: operations["serviciosIpPublicaPendienteResumen"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/servicios/por-estado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Conteo de servicios y clientes por estado (tarjeta del Inicio con servicios.ver)
+         * @description Para quien ve servicios sin `reportes.ver` (soporte, técnico): solo conteos, nunca montos. Mismos nombres que `servicios` y `clientes` de `GET /dashboard/resumen`, más `pendientes_instalacion`. Cuenta en vivo con la empresa activa y el alcance del usuario (router o zona), igual que `GET /servicios`; cada número abre `GET /servicios?estado=`.
+         */
+        get: operations["serviciosPorEstado"];
         put?: never;
         post?: never;
         delete?: never;
@@ -23058,11 +23084,14 @@ export interface components {
         Dinero: string;
         DireccionamientoRouter: {
             router_id: number;
+            /** @description «No usar IPv6 en este router» (decisión del PM, 17 dic): `planes[].avisos` sale sin avisos de IPv6 y el resumen dice «No se usa». La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
+            ipv6_desactivado?: boolean;
             redes_ipv4: components["schemas"]["RedIpv4"][];
             bloques_ipv6: (components["schemas"]["Ipv6Bloque"] & {
                 pools: components["schemas"]["Ipv6Pool"][];
             })[];
             ocupacion: {
+                /** @description Redes de clientes y públicas; sin las de gestión */
                 ipv4: components["schemas"]["OcupacionPool"];
                 ipv6: {
                     /** @enum {string} */
@@ -23072,7 +23101,7 @@ export interface components {
                     ocupacion: components["schemas"]["OcupacionPool"];
                 }[];
             };
-            /** @description Qué recibe un servicio nuevo de cada plan disponible en el router (modo IPv6 radius_servicio) */
+            /** @description Qué recibe un servicio nuevo de cada plan disponible en el router (modo IPv6 radius_servicio). Las redes `uso: gestion` no cuentan en `ipv4.libres` ni en `ocupacion.ipv4` */
             planes: {
                 plan_id: number;
                 nombre: string;
@@ -25763,6 +25792,10 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        Ipv6BloqueCreado: components["schemas"]["Ipv6Bloque"] & {
+            /** @description Pools creados con el bloque (enlace y delegación); vacío sin crear_pools_sugeridos */
+            pools: components["schemas"]["Ipv6Pool"][];
         };
         Ipv6Pool: {
             id: number;
@@ -29092,8 +29125,12 @@ export interface components {
                 cidr: string;
                 router_id: number | null;
                 router_nombre: string | null;
+                /** @description Nombre de la otra red; null sin nombre o fuera de tu alcance */
+                nombre?: string | null;
                 /** @enum {string} */
                 relacion: "igual" | "contiene" | "dentro";
+                /** @description La siguiente red libre del mismo tamaño (null si no queda) */
+                siguiente_libre?: string | null;
                 fuera_de_alcance: boolean;
             };
             errors?: {
@@ -29889,6 +29926,11 @@ export interface components {
             dns_secundario: string | null;
             /** @description Red de IPs públicas (decisión del PM 30): solo la usan el adicional «IP pública» y los planes que la incluyen */
             publica?: boolean;
+            /**
+             * @description Para qué es la red (decisión del PM, 17 dic): clientes (privadas que reciben los servicios), publica (igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes del direccionamiento). La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan
+             * @enum {string}
+             */
+            uso?: "clientes" | "publica" | "gestion";
             ocupacion: components["schemas"]["OcupacionPool"];
             /** @description Control optimista: envíala al editar */
             version: number;
@@ -31694,6 +31736,8 @@ export interface components {
                 facturas: number;
                 clientes: number;
                 pendiente_total: components["schemas"]["Dinero"];
+                /** @description Vencido al cierre del mes anterior (último día, desde el auxiliar CxC del libro con la regla del reporte de cartera a un corte pasado); igual a series[10].vencido. Para la flecha de Cartera. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
+                mes_anterior?: components["schemas"]["Dinero"];
             };
             hoy: {
                 /** Format: date */
@@ -31712,6 +31756,8 @@ export interface components {
                 cobrado: components["schemas"]["Dinero"];
                 facturas: number;
                 pagos: number;
+                /** @description Cartera vencida al cierre del mes (desde el libro, días de atraso > 0; lo que no explica ninguna factura no cuenta). En el mes en curso, la de hoy (cartera_vencida.monto). La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
+                vencido?: components["schemas"]["Dinero"];
             }[];
             /** @description Último refresco de cada vista (por evento) */
             actualizado_en: {
@@ -32111,6 +32157,8 @@ export interface components {
              * @enum {string}
              */
             corte_identificacion: "ip" | "codigo";
+            /** @description «No usar IPv6 en este router» (decisión del PM, 17 dic): el direccionamiento no avisa que faltan pools IPv6. Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
+            ipv6_desactivado?: boolean;
             /**
              * @description Obsoleto, derivado de estrategia_velocidad: arbol_pcq si PPPoE va por árbol, si no simple
              * @enum {string}
@@ -32173,6 +32221,14 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        RouterListado: components["schemas"]["Router"] & {
+            /** @description Solo en GET /routers (el listado): servicios activo o limitado del router, de la empresa activa y del alcance del usuario. Son los que se quedan sin navegar si el router no responde (en_linea false): «96 servicios sin navegar» en Red y en Salud de los routers del Inicio */
+            readonly servicios_activos: number;
+            /** @description Solo en GET /routers: de servicios_activos, los PPPoE (los únicos que abren sesión). Base del % de servicios en línea: Σ servicios_conectados / Σ servicios_pppoe_activos */
+            readonly servicios_pppoe_activos: number;
+            /** @description Solo en GET /routers: servicios activo o limitado con una sesión abierta ahora (accounting o sondeo). «Conectados ahora» del Inicio = Σ de todos los routers */
+            readonly servicios_conectados: number;
         };
         SaludSistema: {
             /** @enum {string} */
@@ -32463,6 +32519,22 @@ export interface components {
             ultima_sesion_inicio: string | null;
             /** Format: date-time */
             ultima_sesion_fin: string | null;
+        };
+        ServiciosPorEstado: {
+            /** @description Servicios por estado (suspendidos = cortados). Mismos nombres que servicios de GET /dashboard/resumen */
+            servicios: {
+                pendientes_instalacion: number;
+                activos: number;
+                limitados: number;
+                suspendidos: number;
+                retirados: number;
+            };
+            /** @description Clientes con al menos un servicio en ese estado (como clientes de GET /dashboard/resumen) */
+            clientes: {
+                activos: number;
+                limitados: number;
+                cortados: number;
+            };
         };
         ServidorPppoe: {
             id: number;
@@ -33763,11 +33835,15 @@ export interface components {
             router_id: number | null;
             /** @description null si el router queda fuera de tu alcance */
             router_nombre: string | null;
+            /** @description Nombre de la red con la que choca («Clientes fibra»); null si no tiene o si el router queda fuera de tu alcance. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
+            nombre?: string | null;
             /**
              * @description `igual`: la red ya está agregada; `contiene`: la red revisada cabe dentro de esta; `dentro`: esta cabe dentro de la revisada
              * @enum {string}
              */
             relacion: "igual" | "contiene" | "dentro";
+            /** @description La siguiente red libre del mismo tamaño, después de la revisada, que no choca con ninguna red de la instalación (para «Usar 10.20.12.0/24»); una red privada no sale de su rango (10/8, 172.16/12, 192.168/16, 100.64/10). null si no queda. La misma en todos los choques; también fuera de tu alcance. Opcional en el esquema hasta que las fixtures del panel la traigan */
+            siguiente_libre?: string | null;
             fuera_de_alcance: boolean;
         };
         UnidadEquipoIris: {
@@ -88847,8 +88923,13 @@ export interface operations {
                     dns_primario?: string | null;
                     /** Format: ipv4 */
                     dns_secundario?: string | null;
-                    /** @description Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false */
+                    /** @description Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false. Con `uso` no hace falta */
                     publica?: boolean;
+                    /**
+                     * @description Para qué es la red (decisión del PM, 17 dic): clientes (por defecto), publica (igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes). Con publica distinto de lo que dice uso: 422 en publica. Pasar a gestion una red con IPs asignadas: 422 red_gestion_con_servicios con la lista
+                     * @enum {string}
+                     */
+                    uso?: "clientes" | "publica" | "gestion";
                 };
             };
         };
@@ -91709,7 +91790,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["Router"][];
+                        data: components["schemas"]["RouterListado"][];
                         nextCursor: string | null;
                     };
                 };
@@ -91781,6 +91862,8 @@ export interface operations {
                      * @enum {string}
                      */
                     corte_identificacion?: "ip" | "codigo";
+                    /** @description No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false */
+                    ipv6_desactivado?: boolean;
                     /** @description Empresa por defecto de los servicios nuevos (servicio > zona > router > empresa activa) */
                     empresa_sugerida_id?: number | null;
                     /** @description Zona del router (opcional); 422 si no existe */
@@ -91943,6 +92026,8 @@ export interface operations {
                      * @enum {string}
                      */
                     corte_identificacion?: "ip" | "codigo";
+                    /** @description No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false */
+                    ipv6_desactivado?: boolean;
                     /** @description Empresa por defecto de los servicios nuevos (servicio > zona > router > empresa activa) */
                     empresa_sugerida_id?: number | null;
                     /** @description Zona del router (opcional); 422 si no existe */
@@ -92819,6 +92904,13 @@ export interface operations {
                     nombre?: string | null;
                     /** @description Proveedor que asignó el bloque (un router puede tener bloques de varios proveedores) */
                     proveedor?: string | null;
+                    /** @description true: crea también los 2 pools sugeridos (enlace /64 y delegación de `tamano_delegado`, los de POST /ipv6-bloques/vista-previa) en la misma transacción; si alguno no se puede crear no se crea nada. Por defecto false */
+                    crear_pools_sugeridos?: boolean;
+                    /**
+                     * @description Con crear_pools_sugeridos: prefijo delegado por cliente del pool de delegación (/56 por defecto)
+                     * @enum {integer}
+                     */
+                    tamano_delegado?: 64 | 56 | 48;
                 };
             };
         };
@@ -92829,7 +92921,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Ipv6Bloque"];
+                    "application/json": components["schemas"]["Ipv6BloqueCreado"];
                 };
             };
             /** @description No autenticado */
@@ -93553,8 +93645,13 @@ export interface operations {
                     dns_primario?: string | null;
                     /** Format: ipv4 */
                     dns_secundario?: string | null;
-                    /** @description Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false */
+                    /** @description Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false. Con `uso` no hace falta */
                     publica?: boolean;
+                    /**
+                     * @description Para qué es la red (decisión del PM, 17 dic): clientes (por defecto), publica (igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes). Con publica distinto de lo que dice uso: 422 en publica. Pasar a gestion una red con IPs asignadas: 422 red_gestion_con_servicios con la lista
+                     * @enum {string}
+                     */
+                    uso?: "clientes" | "publica" | "gestion";
                 };
             };
         };
@@ -94664,6 +94761,8 @@ export interface operations {
                 plan_id?: number;
                 /** @description Servicios de ese puerto PON o antena */
                 punto_acceso_id?: number;
+                /** @description Servicios con una IPv4 vigente de esa red («Ver sus servicios» de la red) */
+                red_ipv4_id?: number;
                 /** @description true: servicios no retirados con la IP pública pendiente (cambiaron de router sin IP pública libre en el nuevo, `ip_publica_pendiente_desde`); false: sin ella */
                 ip_publica_pendiente?: boolean;
                 estado?: "pendiente_instalacion" | "activo" | "limitado" | "suspendido" | "retirado";
@@ -100334,6 +100433,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResumenIpPublicaPendiente"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso servicios.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    serviciosPorEstado: {
+        parameters: {
+            query?: {
+                /** @description todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa */
+                empresas?: "todas";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Conteos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiciosPorEstado"];
                 };
             };
             /** @description No autenticado */
