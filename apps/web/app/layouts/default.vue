@@ -31,10 +31,15 @@ onMounted(actualizarContadores)
  * combinaciones de teclas no hacen nada»):
  * - Buscar: `UDashboardSearch` registra `meta_k` (⌘K en Mac, Ctrl+K en Windows y Linux). En Mac
  *   también se acepta Ctrl+K, que es lo que el panel anunciaba y no hacía nada.
- * - Alt+1…9 (⌥1…9 en Mac) abre el acceso rápido de ese número. Por la tecla física (`code`), así
- *   funciona aunque Opción+número escriba otro carácter, y también con el foco en un campo: Alt+número
- *   no escribe nada en Windows ni en Linux (antes se ignoraba dentro de un campo, como el buscador
- *   de Clientes, y el atajo «no hacía nada»).
+ * - Alt+1…9 (⌥1…9 en Mac) abre el acceso rápido de ese número, con la fila de números y con el
+ *   teclado numérico. Por la tecla física (`code`), así funciona aunque Opción+número escriba otro
+ *   carácter, con Bloq Num apagado, y también con el foco en un campo: el atajo no escribe nada
+ *   (antes se ignoraba dentro de un campo, como el buscador de Clientes, y el atajo «no hacía nada»).
+ * - El teclado numérico va aparte (falla del 16 dic 2026: «solo reaccionan con los números del
+ *   teclado alfanumérico»): `defineShortcuts` convierte `alt_1` en `Digit1` y no acepta `Numpad1`,
+ *   así que `alTeclearNumpad` lee `Numpad1…9` con `numeroAccesoNumpad`. En Windows, Alt+número del
+ *   teclado numérico es además un código Alt que escribe un carácter al soltar Alt: ese carácter se
+ *   descarta (`tragarCodigoAlt`) para que no aparezca en el campo con el foco.
  */
 const accesosRapidos = useAccesosRapidos()
 watch(() => useUsuarioActual().value?.id, () => void accesosRapidos.cargar(), { immediate: true })
@@ -47,6 +52,63 @@ function abrirAcceso(numero: number) {
         void navigateTo(seccion.ruta)
     }
 }
+
+/** Tras Alt+Numpad: descartar el carácter del código Alt de Windows hasta soltar Alt. */
+let tragarCodigoAlt = false
+
+let finTragar: ReturnType<typeof setTimeout> | undefined
+
+function dejarDeTragar(espera: number) {
+    clearTimeout(finTragar)
+    finTragar = setTimeout(() => {
+        tragarCodigoAlt = false
+    }, espera)
+}
+
+function alTeclearNumpad(evento: KeyboardEvent) {
+    const numero = numeroAccesoNumpad(evento)
+    if (numero === null) {
+        if (!evento.altKey) {
+            // Alt ya se soltó (se perdió su keyup, p. ej. al cambiar de ventana): se escribe normal.
+            clearTimeout(finTragar)
+            tragarCodigoAlt = false
+        }
+        return
+    }
+    evento.preventDefault()
+    tragarCodigoAlt = true
+    // Respaldo por si nunca llega el keyup de Alt: nunca se bloquea la escritura más de 2 s.
+    dejarDeTragar(2000)
+    abrirAcceso(numero)
+}
+
+function alSoltarTecla(evento: KeyboardEvent) {
+    if (evento.key === 'Alt' && tragarCodigoAlt) {
+        // El carácter del código Alt llega justo después de soltar Alt.
+        dejarDeTragar(100)
+    }
+}
+
+function descartarCodigoAlt(evento: Event) {
+    if (tragarCodigoAlt) {
+        evento.preventDefault()
+        evento.stopPropagation()
+    }
+}
+
+onMounted(() => {
+    window.addEventListener('keydown', alTeclearNumpad)
+    window.addEventListener('keyup', alSoltarTecla)
+    window.addEventListener('keypress', descartarCodigoAlt, true)
+    window.addEventListener('beforeinput', descartarCodigoAlt, true)
+})
+onBeforeUnmount(() => {
+    window.removeEventListener('keydown', alTeclearNumpad)
+    window.removeEventListener('keyup', alSoltarTecla)
+    window.removeEventListener('keypress', descartarCodigoAlt, true)
+    window.removeEventListener('beforeinput', descartarCodigoAlt, true)
+    clearTimeout(finTragar)
+})
 
 defineShortcuts(computed(() => ({
     ...(esMac.value ? { ctrl_k: { usingInput: true, handler: () => { buscando.value = !buscando.value } } } : {}),
