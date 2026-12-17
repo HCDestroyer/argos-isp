@@ -73,7 +73,7 @@ function notaGrupo(grupo: GrupoAvisoIpv6): string | null {
             </span>
             <p class="min-w-0 flex-1 basis-64 text-sm text-default">
                 <b class="text-highlighted">{{ tituloAvisoIpv6(aviso) }}</b>
-                <span class="hidden sm:inline"> {{ explicacion }}</span>
+                <span class="hidden sm:inline">{{ ` ${explicacion}` }}</span>
             </p>
             <div class="flex flex-wrap items-center gap-2">
                 <template v-if="puede('ipv6.crear')">

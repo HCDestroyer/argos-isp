@@ -137,7 +137,9 @@ export function ocupacionRed(red: RedIpv4): Schema<'OcupacionPool'> {
             fueraDeRango++
         }
     }
-    const gateway = red.gateway && IPV4.test(red.gateway) && utilizable(red.cidr, numeroIpv4(red.gateway)) ? 1 : 0
+    // Como la API (`network/ocupacion.ts`): el gateway solo descuenta si cae dentro del rango; fuera ya está entre las reservadas.
+    const gw = red.gateway && IPV4.test(red.gateway) ? numeroIpv4(red.gateway) : null
+    const gateway = gw !== null && utilizable(red.cidr, gw) && gw >= rangoInicio && gw <= rangoFin ? 1 : 0
     const reservadas = Math.min(total - asignadas, fueraDeRango + gateway)
     const libres = Math.max(0, total - asignadas - reservadas)
     return { total, asignadas, libres, reservadas, porcentaje: porcentaje(asignadas, libres) }

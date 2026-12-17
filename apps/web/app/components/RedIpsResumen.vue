@@ -73,7 +73,7 @@ const acceso = computed(() => {
                 />IPv4
             </span>
             <span class="text-lg font-bold text-highlighted tabular-nums sm:text-xl">
-                {{ formatearEntero(ipv4.usadas) }} <small class="text-xs font-medium text-muted">de {{ formatearEntero(ipv4.total) }}<span class="hidden sm:inline"> usadas</span></small>
+                {{ formatearEntero(ipv4.usadas) }} <small class="text-xs font-medium text-muted">de {{ formatearEntero(ipv4.total) }}<span class="hidden sm:inline">{{ ' usadas' }}</span></small>
             </span>
             <UProgress
                 :model-value="Math.min(100, ipv4.porcentaje)"
@@ -91,7 +91,7 @@ const acceso = computed(() => {
                 /><span class="sm:hidden">Llenas</span><span class="hidden sm:inline">Redes llenas</span>
             </span>
             <span class="text-lg font-bold text-highlighted tabular-nums sm:text-xl">
-                {{ ipv4.agotadas + ipv4.casiLlenas }} <small class="text-xs font-medium text-muted">de {{ ipv4.redes }}<span class="hidden sm:inline"> {{ ipv4.redes === 1 ? 'red' : 'redes' }}</span></small>
+                {{ ipv4.agotadas + ipv4.casiLlenas }} <small class="text-xs font-medium text-muted">de {{ ipv4.redes }}<span class="hidden sm:inline">{{ ipv4.redes === 1 ? ' red' : ' redes' }}</span></small>
             </span>
             <span
                 v-if="ipv4.agotadas || ipv4.casiLlenas"
@@ -182,7 +182,7 @@ const acceso = computed(() => {
             />
             <template v-else>
                 <span class="text-lg font-bold text-highlighted tabular-nums sm:text-xl">
-                    {{ acceso.vlans }} <small class="text-xs font-medium text-muted">VLAN<span class="hidden sm:inline"> · {{ acceso.servidores }} {{ acceso.servidores === 1 ? 'servidor' : 'servidores' }} PPPoE</span></small>
+                    {{ acceso.vlans }} <small class="text-xs font-medium text-muted">VLAN<span class="hidden sm:inline">{{ ` · ${acceso.servidores} ${acceso.servidores === 1 ? 'servidor' : 'servidores'} PPPoE` }}</span></small>
                 </span>
                 <span
                     v-if="acceso.chip"

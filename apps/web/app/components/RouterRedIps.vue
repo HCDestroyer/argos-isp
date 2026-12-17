@@ -67,7 +67,15 @@ const soloLectura = computed(() => !puede('redes.crear') && !puede('redes.editar
 
 /* Secciones: IPv4 · IPv6 · Red de acceso (`?seccion=`). */
 type Seccion = 'v4' | 'v6' | 'acc'
-const seccion = ref<Seccion>(['v4', 'v6', 'acc'].includes(String(route.query.seccion)) ? route.query.seccion as Seccion : 'v4')
+/** La sección pedida: `?seccion=` o, desde el enlace viejo `?pestana=red-acceso`, la red de acceso. */
+function seccionInicial(): Seccion {
+    const pedida = String(route.query.seccion ?? '')
+    if (pedida === 'v4' || pedida === 'v6' || pedida === 'acc') {
+        return pedida
+    }
+    return route.query.pestana === 'red-acceso' && puede('red_acceso.ver') ? 'acc' : 'v4'
+}
+const seccion = ref<Seccion>(seccionInicial())
 watch(seccion, (valor) => {
     void navigateTo({ query: { ...route.query, seccion: valor === 'v4' ? undefined : valor } }, { replace: true })
 })
@@ -268,29 +276,15 @@ const textoError = computed(() => {
                     class="hidden sm:flex"
                     data-prueba="filtro-redes"
                 />
+                <!-- En el teléfono la barra fija de abajo ya es de la ficha (Probar conexión): aquí, a todo lo ancho. -->
                 <UButton
                     v-if="puede('redes.crear')"
                     label="Agregar red"
                     icon="i-lucide-plus"
-                    class="hidden rounded-full lg:inline-flex"
+                    class="rounded-full max-sm:w-full max-sm:justify-center"
                     data-prueba="agregar-red"
                     @click="agregarRed"
                 />
-                <div
-                    v-if="puede('redes.crear')"
-                    class="lg:hidden"
-                >
-                    <PanelBarraAccion estirar>
-                        <UButton
-                            label="Agregar red"
-                            icon="i-lucide-plus"
-                            size="lg"
-                            class="justify-center rounded-full"
-                            data-prueba="agregar-red-movil"
-                            @click="agregarRed"
-                        />
-                    </PanelBarraAccion>
-                </div>
             </template>
             <UButton
                 v-else-if="seccion === 'v6' && puede('ipv6.crear') && bloques.length"

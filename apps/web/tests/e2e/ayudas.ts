@@ -432,3 +432,25 @@ export async function guardarEnIsla(page: Page): Promise<void> {
 export async function esperarGuardado(page: Page, texto: string | RegExp = 'Guardado'): Promise<void> {
     await expect(page.locator('[data-prueba="isla-dinamica"][data-estado="aviso"]')).toContainText(texto)
 }
+
+/** Ficha del router › «Red e IPs»: elige la sección (IPv4, IPv6 o Red de acceso). */
+export async function seccionRed(page: Page, nombre: RegExp): Promise<void> {
+    await page.locator('[data-prueba="secciones-red"]').getByRole('tab', { name: nombre }).click()
+}
+
+/**
+ * Una acción sobre una red de la lista (tableros `Redes1216*`): en escritorio, en el menú ⋯ de la
+ * fila; en el teléfono la fila abre la vista rápida a pantalla completa y la acción va abajo.
+ */
+export async function accionRed(page: Page, cidr: string, escritorio: RegExp, telefono: string): Promise<void> {
+    const fila = page.locator('[data-prueba="lista-redes"] tr').filter({ hasText: cidr })
+    const menu = fila.getByRole('button', { name: `Más acciones: ${cidr}` })
+    if (await menu.isVisible()) {
+        await menu.click()
+        await page.getByRole('menuitem', { name: escritorio }).click()
+        return
+    }
+    await fila.click()
+    const rapida = page.getByRole('dialog', { name: cidr })
+    await rapida.getByRole('button', { name: telefono, exact: true }).click()
+}

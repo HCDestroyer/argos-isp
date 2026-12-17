@@ -54,14 +54,14 @@ test('alta de un router sin RADIUS y de un servicio PPPoE en él, con su sesión
 
     // Una red IPv4 para las IP de los servicios.
     await pestanaRouter(page, 'Red e IPs')
-    const direccionamiento = page.locator('[data-prueba="router-direccionamiento"]')
-    await direccionamiento.locator('[data-prueba="agregar-red"]').click()
+    const redIps = page.locator('[data-prueba="router-red-ips"]')
+    await redIps.locator('[data-prueba="agregar-red"]:visible').first().click()
     const red = page.getByRole('dialog', { name: 'Agregar red IPv4' })
     await campo(red, 'red-cidr').fill('100.64.40.0/24')
-    await red.getByRole('combobox', { name: /Tipo/ }).click()
-    await page.getByRole('option', { name: /Estático/ }).click()
+    await red.getByText('IP fija o pública').click()
+    await expect(red.locator('[data-prueba="red-cidr-libre"]')).toBeVisible()
     await red.locator('[data-prueba="red-guardar"]').click()
-    await expect(direccionamiento.locator('[data-prueba="redes-router"]')).toContainText('100.64.40.0/24')
+    await expect(redIps.locator('[data-prueba="lista-redes"]')).toContainText('100.64.40.0/24')
 
     // Lista: el distintivo del modo junto al nombre.
     await ir(page, 'Routers', /\/routers$/)

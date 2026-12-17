@@ -145,7 +145,7 @@ function usoGrupo(grupo: GrupoRedes) {
                             />
                         </span>
                         <span class="truncate text-xs text-muted">
-                            {{ row.original.nombre || 'Sin nombre' }} · {{ entregaRed(row.original) }}<span class="sm:hidden"> · {{ TIPOS_RED[tipoRed(row.original)].etiqueta }}</span>
+                            {{ row.original.nombre || 'Sin nombre' }} · {{ entregaRed(row.original) }}<span class="sm:hidden">{{ ` · ${TIPOS_RED[tipoRed(row.original)].etiqueta}` }}</span>
                         </span>
                         <RedUso
                             :ocupacion="row.original.ocupacion"

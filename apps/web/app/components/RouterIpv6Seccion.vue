@@ -98,9 +98,21 @@ const columnas: TableColumn<Ipv6Pool>[] = [
                 title="Este router no entrega IPv6 todavía"
                 description="Agrega el bloque que te dio tu proveedor y Argos crea los dos pools que piden tus planes. Mientras tanto, los servicios solo reciben IPv4."
                 variant="naked"
-                :actions="puede('ipv6.crear') ? [{ label: 'Agregar bloque IPv6', icon: 'i-lucide-plus', class: 'rounded-full', onClick: () => emit('agregarBloque') }] : undefined"
                 data-prueba="ipv6-vacio"
-            />
+            >
+                <template
+                    v-if="puede('ipv6.crear')"
+                    #actions
+                >
+                    <UButton
+                        label="Agregar bloque IPv6"
+                        icon="i-lucide-plus"
+                        class="rounded-full"
+                        data-prueba="agregar-bloque"
+                        @click="emit('agregarBloque')"
+                    />
+                </template>
+            </UEmpty>
             <p class="max-w-xl rounded-xl border border-dashed border-(--ax-borde) px-3.5 py-2.5 text-xs text-default">
                 <b>Cómo funciona, en corto.</b> Tu proveedor te da un bloque (por ejemplo un /40). Argos lo parte en dos pools:
                 <b>enlace /64</b> (la dirección del router del cliente, Framed-IPv6-Prefix) y <b>delegación /56</b> (las redes de su casa,
