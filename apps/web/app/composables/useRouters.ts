@@ -2,6 +2,8 @@ import type { Schema, paths } from '@argosisp/contracts'
 
 /** `Router` a secas choca con el tipo de vue-router. */
 export type RouterNas = Schema<'Router'>
+/** Fila de `GET /routers` (el listado): el router más sus conteos de servicios (Inicio). */
+export type RouterListado = Schema<'RouterListado'>
 export type RedIpv4 = Schema<'RedIpv4'>
 export type Ipv6Bloque = Schema<'Ipv6Bloque'>
 export type FiltrosRouters = Omit<NonNullable<paths['/api/v1/routers']['get']['parameters']['query']>, 'cursor'>
@@ -43,7 +45,7 @@ export type Eliminable = Schema<'Eliminable'>
 export function useRouters() {
     const api = useApi()
 
-    function listar(filtros: FiltrosRouters = {}, cursor?: string): Promise<Resultado<Pagina<RouterNas>>> {
+    function listar(filtros: FiltrosRouters = {}, cursor?: string): Promise<Resultado<Pagina<RouterListado>>> {
         const query: FiltrosRouters & { cursor?: string } = { limit: 200, ...filtros }
         if (cursor) {
             query.cursor = cursor

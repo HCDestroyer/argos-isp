@@ -202,6 +202,10 @@ Datos de ubicación y contacto (Iris 0.5.0, pedidos A10, A12 y A13): `direccion`
 - Interfaces públicas (solo lectura): `obtenerConfiguracionEfectiva(servicio_id, trx?)` (`actions/obtener_configuracion_efectiva.ts`): servicio, plan efectivo, plantilla, excepciones y `facturacion` (plantilla con las excepciones aplicadas por `aplicarExcepciones` de A3; null sin plantilla). Por HTTP: `GET /servicios/:id/configuracion-efectiva` (`servicios.ver`) → `{ servicio_id, plantilla_facturacion_id, plan, facturacion, excepciones }`.
 - Historial de asignaciones (tarea 12, `app/network/historial.ts`): `GET /servicios/:id/asignaciones` (`servicios.ver`, cursor), del tramo más reciente al más viejo. Ver el README de `network`.
 
+### Conteo por estado (`GET /servicios/por-estado`, Inicio del 16 dic)
+
+`servicios.ver`: la tarjeta de servicios del Inicio para soporte y técnico (sin `reportes.ver`). `{ servicios: { pendientes_instalacion, activos, limitados, suspendidos, retirados }, clientes: { activos, limitados, cortados } }`, los mismos nombres que `GET /dashboard/resumen`; solo conteos, nunca montos. Cuenta en vivo `core.servicios` con la empresa activa y el alcance (router o zona), como `GET /servicios` (`serviciosPorEstado` en `consultas/servicios.ts`); no usa la vista `billing.resumen_servicios`, que no conoce el alcance. No emite ni consume eventos.
+
 ### Excepciones a la plantilla (tarea 11, `excepciones_servicio.ts`)
 
 - `POST /servicios` y `PUT /servicios/:id` aceptan `excepciones: { campo: valor }`. Los campos y la validación son de A3 (`app/billing/excepciones.ts`: `CAMPOS_EXCEPCION`, `validarExcepcion`); A1 no repite la lista. Errores 422 por `excepciones.<campo>` (campo no exceptuable o valor inválido).
