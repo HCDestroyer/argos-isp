@@ -1,6 +1,6 @@
 # Contrato: Argos ↔ Nodo (plataforma IPTV)
 
-Versión **0.2.0-propuesta** (17 dic 2026) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
+Versión **0.3.0-propuesta** (17 dic 2026; aceptada por Nodo con las observaciones de 0.3.0) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
 
 No confundir con `nodo-portal.md`, que trata del servidor remoto del portal del cliente de Argos.
 
@@ -67,7 +67,7 @@ Nodo es la plataforma IPTV del operador: headend, apps de TV y portal de operaci
 | `POST /integracion/abonados/{servicio_id}/estado` | Cada cambio de estado o de la marca de mora | `estado`, `aviso_mora` (bool), `version` |
 | `POST /integracion/abonados/{servicio_id}/credenciales` | Restablecer la contraseña (botón en Argos, o a pedido de Nodo §4.2) | `usuario`, `contrasena`, `version` |
 | `DELETE /integracion/abonados/{servicio_id}` | Servicio eliminado sin historial en Argos | — |
-| `PUT /integracion/paquetes/{plan_id}` | Al crear o cambiar un plan `iptv` o `mixto` con IPTV (§5) | `plan_id`, `empresa_id` (o null = compartido), nombre, `pantallas`, `grupos[]` (ids de Nodo), `activo`, `version` |
+| `PUT /integracion/paquetes/{plan_id}` | Al crear o cambiar un plan `iptv` o `mixto` con IPTV (§5) | `plan_id`, `empresa_id` (o null = compartido), nombre, `pantallas`, `equipos_max` (o null), `grupos[]` (ids de Nodo), `activo`, `version` (por plan) |
 | `GET /integracion/grupos-canales` | Al armar el plan en Argos | — |
 | `GET /integracion/abonados/{servicio_id}` | Conciliación, y para leer equipos y primer ingreso | — |
 
@@ -85,8 +85,8 @@ Nodo es la plataforma IPTV del operador: headend, apps de TV y portal de operaci
 | Operación | Permiso en Argos | Para qué |
 | --- | --- | --- |
 | `GET /iptv/abonados?empresa=&cursor=&limit=&actualizado_desde=` | `iptv.ver` | Conciliación: servicios con IPTV con su estado, `aviso_mora`, paquete y `version` |
-| `GET /iptv/abonados/{servicio_id}/estado-cuenta` | `iptv.ver` | Pantalla de pago de la TV: saldo, facturas vencidas (número, total, vencimiento), referencia de pago y `enlace_pago` (o null si la empresa no tiene pasarela) |
-| `POST /iptv/abonados/{servicio_id}/equipos` | `iptv.reportar` | Decodificador o app habilitado, configurado o revocado: `mac`, `serie` (o null), `modo` (`stb` \| `app`), `accion` (`habilitado` \| `configurado` \| `revocado`), `ocurrido_en` |
+| `GET /iptv/abonados/{servicio_id}/estado-cuenta` | `iptv.ver` | Pantalla de pago de la TV: saldo, facturas vencidas (número, total, vencimiento), referencia de pago y `enlace_pago` (o null si la empresa no tiene pasarela). Nodo la llama solo al mostrar el recordatorio o la pantalla de pago y la guarda unos minutos. Si Argos no responde, la TV muestra el último dato y el teléfono de soporte. Límite: 1200 por minuto por token y 30 por minuto por servicio; si se pasa, `429` con `Retry-After` |
+| `POST /iptv/abonados/{servicio_id}/equipos` | `iptv.reportar` | Decodificador o app habilitado, configurado o revocado: `equipo_id` (el id de Nodo, siempre), `mac` (o null: en teléfonos no hay MAC legible), `serie` (o null), `modo` (`stb` \| `app`), `tipo` (opcional: `android_tv`, `fire_tv`, `webos`, `tizen`, `roku`, `ios`, `android_movil`, `otro`), `accion` (`habilitado` \| `configurado` \| `revocado`), `ocurrido_en`. Argos usa `equipo_id` como llave del equipo (0.3.0) |
 | `POST /iptv/abonados/{servicio_id}/primer-ingreso` | `iptv.reportar` | Fecha del primer ingreso, una sola vez (idempotente) |
 | `POST /iptv/abonados/{servicio_id}/restablecer-credenciales` | `iptv.solicitar` | Pedir a Argos una contraseña nueva. Argos la genera y la manda por §4.1 |
 | `POST /iptv/vincular` | `iptv.solicitar` | Ligar un abonado propio de Nodo a un `servicio_id`: Argos responde con sus datos y desde ahí manda Argos |
@@ -107,7 +107,8 @@ Solo traen ids y nombres de campos. Las llamadas de §4.1 ya llevan el estado co
 
 - El plan de IPTV se arma en Argos, como cualquier plan:
   - nombre, precio, empresa;
-  - `pantallas`: número de pantallas a la vez;
+  - `pantallas`: reproducciones a la vez. Un canal de más se rechaza con un mensaje en la TV;
+  - `equipos_max` (opcional, 0.3.0): equipos habilitados a la vez (decodificadores y apps). Si viene null, Nodo usa `pantallas + 2`, configurable en Nodo;
   - `grupos[]`: los grupos de canales, elegidos del catálogo de Nodo (`GET /integracion/grupos-canales`).
 - Argos lo sincroniza a Nodo con `PUT /integracion/paquetes/{plan_id}` cada vez que se crea o cambia. En Nodo, el paquete se identifica por `argos_plan_id`.
 - Los paquetes propios de Nodo (para sus abonados propios, §0.2) siguen siendo de Nodo y Argos no los ve.
@@ -143,7 +144,7 @@ En IPTV no existe `limitado`: el servicio pasa de `activo` a `suspendido` (`tipo
   - si no vienen, Argos los genera;
   - en los dos casos Argos los guarda (contraseña cifrada) y se los manda a Nodo (§4.1).
 - **Formato** (propuesta; Nodo debe confirmarlo; Argos, Iris y Nodo validan igual):
-  - usuario: 4 a 32 caracteres de `[a-z0-9._-]`, único por empresa;
+  - usuario: 4 a 32 caracteres de `[a-z0-9._-]`, **único por Nodo** (0.3.0): el inicio de sesión de la TV y de Xtream no lleva empresa. Argos lo revisa entre todas las empresas cuyo conector apunta al mismo Nodo (misma URL), y Nodo también responde `422 iptv_usuario_ocupado`. Argos trata ese error igual que el suyo. Una empresa con su propio Nodo tiene su propio espacio de usuarios;
   - contraseña: 8 a 64 caracteres ASCII imprimibles sin espacios.
   Si no cumple: `422`, con `errors[]` en el campo `iptv.usuario` o `iptv.contrasena`. Un usuario ya tomado responde `422 iptv_usuario_ocupado`.
 - **Reintento con la misma `Idempotency-Key` pero otras credenciales:** `409 clave_reutilizada`, como en el contrato de Iris §3.1. Para cambiar la contraseña se hace un pedido nuevo con clave nueva.
@@ -185,7 +186,11 @@ En IPTV no existe `limitado`: el servicio pasa de `activo` a `suspendido` (`tipo
 | N-N4 | Pantallas de la TV de §6 (recordatorio y pantalla de pago con `estado-cuenta`) |
 | N-N5 | Entorno de prueba y credenciales por canal seguro |
 
-## 10. Preguntas resueltas
+## 10. Preguntas
+
+- P3 (hoteles, pendiente del PM): ¿se facturan en Argos? Y si sí, ¿un servicio con N habitaciones (`pantallas` = habitaciones) o un servicio por habitación? Mientras se decide, Nodo los maneja como abonados solo de Nodo (§0.2).
+
+### Resueltas
 
 - P1 (pantallas): van en el plan de IPTV de Argos y se sincronizan a Nodo (§5). Decisión del PM, 17 dic.
 - P2 (envío de la contraseña): opcional, lo decide el operador, y puede hacerlo Iris (§7). Decisión del PM, 17 dic.
