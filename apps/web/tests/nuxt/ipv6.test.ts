@@ -2,7 +2,9 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { reiniciarFixtures, sesionFixture } from '~~/fixtures'
 import { meAdmin } from '~~/fixtures/auth/sesiones'
-import RouterDireccionamiento from '~/components/RouterDireccionamiento.vue'
+import { bd } from '~~/fixtures/bd'
+import RouterIpv6Seccion from '~/components/RouterIpv6Seccion.vue'
+import RouterRedIps from '~/components/RouterRedIps.vue'
 import { esperar } from '../ayudas/esperar'
 
 /** Aritmética de prefijos del direccionamiento del router (`utils/ipv6.ts`). */
@@ -64,28 +66,33 @@ describe('direccionamiento del router explicado', () => {
         useUsuarioActual().value = null
     })
 
-    it('muestra la ocupación de redes y pools, el bloque a escala y lo que recibe cada cliente', async () => {
-        const vista = await mountSuspended(RouterDireccionamiento, { props: { routerId: 1 } })
-        await esperar(() => expect(vista.find('[data-prueba="clientes-bloque-1"]').exists()).toBe(true))
+    it('Red e IPs: resumen, lista con uso legible y el bloque IPv6 a escala con lo que entrega cada pool', async () => {
+        const router = structuredClone(bd.routers.find(r => r.id === 1)!)
+        const vista = await mountSuspended(RouterRedIps, { props: { router } })
+        await esperar(() => expect(vista.find('[data-prueba="resumen-red"]').exists()).toBe(true))
         // Red 1: 254 hosts, el gateway reservado; los servicios del RB-Centro tienen IP en ella.
-        const red = vista.get('[data-prueba="ocupacion-red-1"]')
-        expect(red.text()).toMatch(/% · Con espacio/)
-        expect(red.text()).toContain('de 253 IP en uso · 1 reservadas')
-        expect(vista.get('[data-prueba="clientes-bloque-1"]').text()).toBe('Caben 32,768 clientes')
-        expect(vista.get('[data-prueba="ocupacion-pool-1"]').text()).toContain('de 1,048,576 prefijos en uso')
-        expect(vista.get('[data-prueba="entrega-pool-2"]').text()).toContain('Delegated-IPv6-Prefix')
-        expect(vista.get('[data-prueba="entrega-pool-2"]').text()).toContain('256 redes /64 en su casa')
-        expect(vista.get('[data-bloque="1"]').text()).toContain('de Tigo Business')
-        expect(vista.findAll('[data-prueba="barra-bloque-1"] span')).toHaveLength(2)
-        const explicacion = vista.get('[data-prueba="ipv6-explicacion"]')
-        expect(explicacion.text()).toContain('Cliente 1: 2001:db8:1000::/64')
-        expect(explicacion.text()).toContain('Cliente 1: 2001:db8:1080::/56')
-        expect(vista.get('[data-prueba="ipv6-capacidad"]').text()).toContain('Caben 32,768 clientes con IPv6 completa')
+        const fila = vista.get('[data-red="1"]').element.closest('tr')!
+        expect(fila.textContent).toContain('Con espacio')
+        expect(fila.textContent).toMatch(/\d+ de 253 · \d+ libres/)
+        expect(vista.get('[data-prueba="resumen-red"]').text()).toContain('Redes llenas')
+
+        // Sección IPv6: el bloque de Tigo Business partido en enlace y delegación.
+        const leido = await useRouters().direccionamiento(1)
+        expect(leido.ok).toBe(true)
+        const bloques = leido.ok ? leido.data.bloques_ipv6 : []
+        const v6 = await mountSuspended(RouterIpv6Seccion, { props: { bloques, planesIpv6: 3, planesPendientes: 0 } })
+        expect(v6.get('[data-prueba="clientes-bloque-1"]').text()).toContain('De Tigo Business')
+        expect(v6.get('[data-prueba="clientes-bloque-1"]').text()).toContain('caben 32,768 clientes')
+        expect(v6.get('[data-prueba="ocupacion-pool-1"]').text()).toContain('de 1,048,576')
+        expect(v6.get('[data-prueba="entrega-pool-2"]').text()).toContain('un /56 por cliente · 256 redes en su casa')
+        expect(v6.findAll('[data-prueba="barra-bloque-1"] span')).toHaveLength(2)
+        expect(v6.text()).toContain('Listo para 3 planes')
     })
 
-    it('sin bloques explica con un bloque de ejemplo', async () => {
-        const vista = await mountSuspended(RouterDireccionamiento, { props: { routerId: 3 } })
-        await esperar(() => expect(vista.find('[data-prueba="ipv6-explicacion"]').exists()).toBe(true))
-        expect(vista.get('[data-prueba="ipv6-capacidad"]').text()).toContain('Ejemplo con un bloque 2001:db8:100::/40')
+    it('sin bloques: el vacío explica IPv6 en corto, con «Leer más en el manual»', async () => {
+        const vista = await mountSuspended(RouterIpv6Seccion, { props: { bloques: [], planesIpv6: 2, planesPendientes: 2 } })
+        expect(vista.get('[data-prueba="ipv6-vacio"]').text()).toContain('Este router no entrega IPv6 todavía')
+        expect(vista.text()).toContain('Cómo funciona, en corto.')
+        expect(vista.text()).toContain('Leer más en el manual')
     })
 })

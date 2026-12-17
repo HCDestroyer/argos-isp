@@ -497,26 +497,11 @@ async function alProbar() {
                         </div>
                     </div>
 
-                    <div
+                    <RouterRedIps
                         v-else-if="pestana === 'red'"
-                        class="grid gap-4 2xl:grid-cols-2"
-                    >
-                        <RouterDireccionamiento
-                            :key="lecturas"
-                            :router-id="nas.id"
-                        />
-                        <RouterRedAcceso
-                            v-if="puede('red_acceso.ver')"
-                            :router="nas"
-                        />
-                        <UEmpty
-                            v-else
-                            icon="i-lucide-lock"
-                            title="Sin permiso para ver la red de acceso"
-                            description="Pide a un administrador el permiso «red_acceso.ver»."
-                            variant="naked"
-                        />
-                    </div>
+                        :key="lecturas"
+                        :router="nas"
+                    />
 
                     <RouterVelocidadPanel
                         v-else-if="pestana === 'velocidad'"

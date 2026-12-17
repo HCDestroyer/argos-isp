@@ -257,7 +257,7 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     // Núcleo de routers: el control de velocidad, la salud y la red de acceso van en la ficha (`routers.ver`) y el panel lateral.
     'RouterControlVelocidad.vue': { permisos: ['routers.ver'], desde: ['components/RouterVelocidad.vue'], exentos: { 'components/RouterVelocidad.vue': ['routers.ver'] } },
     // Red de acceso (`contratos/red-acceso.md`, A1): la pestaña con `red_acceso.ver`; cada modal con el permiso de su acción.
-    'RouterRedAcceso.vue': { permisos: ['red_acceso.ver', 'routers.ver'], desde: ['pages/routers/[id].vue'] },
+    'RouterRedAcceso.vue': { permisos: ['red_acceso.ver', 'routers.ver'], desde: ['components/RouterRedIps.vue'], exentos: { 'components/RouterRedIps.vue': ['routers.ver'] } },
     'OltsSlideover.vue': { permisos: ['red_acceso.ver', 'olts.crear', 'olts.editar'], desde: ['components/RouterRedAcceso.vue', 'pages/red/acceso/olts.vue'], exentos: { 'components/RouterRedAcceso.vue': ['olts.crear', 'olts.editar'] } },
     'RedAccesoDescubrir.vue': { permisos: ['red_acceso.descubrir', 'red_acceso.adoptar'], desde: ['components/RouterRedAcceso.vue', 'pages/red/acceso/olts.vue'], exentos: { 'components/RouterRedAcceso.vue': ['red_acceso.adoptar'], 'pages/red/acceso/olts.vue': ['red_acceso.adoptar'] } },
     'VlanModal.vue': { permisos: ['vlans.crear', 'vlans.editar'], desde: ['components/RouterRedAcceso.vue'] },
@@ -268,11 +268,11 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'RouterAcciones.vue': { permisos: ['routers.ver'], desde: ['pages/routers/index.vue', 'pages/routers/[id].vue'] },
     // Direccionamiento del router (contratos/pools.md): lo monta la ficha (`routers.ver`) y abre los
     // modales solo con el permiso de cada acción; `redes.ver` lo da quien puede editar la red.
-    'RouterDireccionamiento.vue': { permisos: ['routers.ver'], desde: ['pages/routers/[id].vue'] },
-    'RedIpv4Modal.vue': { permisos: ['redes.crear', 'redes.editar', 'redes.ver'], desde: ['components/RouterDireccionamiento.vue', 'pages/red/ips.vue'], exentos: { 'components/RouterDireccionamiento.vue': ['redes.ver'] } },
-    'Ipv6BloqueModal.vue': { permisos: ['ipv6.crear', 'ipv6.editar'], desde: ['components/RouterDireccionamiento.vue'] },
-    'Ipv6PoolModal.vue': { permisos: ['ipv6.crear', 'ipv6.editar'], desde: ['components/RouterDireccionamiento.vue'] },
-    'PoolMigrarModal.vue': { permisos: ['redes.migrar', 'ipv6.migrar', 'routers.ver'], desde: ['components/RouterDireccionamiento.vue'], exentos: { 'components/RouterDireccionamiento.vue': ['routers.ver'] } },
+    'RouterRedIps.vue': { permisos: ['routers.ver'], desde: ['pages/routers/[id].vue'] },
+    'RedIpv4Panel.vue': { permisos: ['redes.crear', 'redes.editar', 'redes.ver'], desde: ['components/RouterRedIps.vue', 'pages/red/ips.vue'], exentos: { 'components/RouterRedIps.vue': ['redes.ver'] } },
+    'Ipv6BloqueModal.vue': { permisos: ['ipv6.crear', 'ipv6.editar'], desde: ['components/RouterRedIps.vue'] },
+    'Ipv6PoolModal.vue': { permisos: ['ipv6.crear', 'ipv6.editar'], desde: ['components/RouterRedIps.vue'] },
+    'PoolMigrarModal.vue': { permisos: ['redes.migrar', 'ipv6.migrar', 'routers.ver'], desde: ['components/RouterRedIps.vue', 'pages/red/ips.vue'], exentos: { 'components/RouterRedIps.vue': ['routers.ver'] } },
     // Conexión por WireGuard (contratos/conexion-routers.md): la ficha monta la sección (`routers.ver`) y
     // cada botón comprueba su permiso; el script lo abren la sección y el menú de acciones.
     'RouterConexionSeccion.vue': { permisos: ['routers.ver'], desde: ['pages/routers/[id].vue'] },
