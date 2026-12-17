@@ -124,6 +124,7 @@ const DIARIO_POR_ORIGEN: Record<string, string> = {
     pago: 'COB',
     egreso: 'COM',
     cierre_caja: 'VAR',
+    apertura_caja: 'VAR',
     ajuste: 'VAR',
     // fase 4 (§10.3, §10.9): si tocan una caja o una cuenta bancaria propia caen en su CAJ-n o BAN-n
     liquidacion_cobro: 'COB',

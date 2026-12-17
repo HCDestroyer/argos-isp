@@ -1757,8 +1757,31 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Abrir turno de caja */
+        /**
+         * Abrir turno de caja
+         * @description Lo que debe haber sale de `GET /cajas/:id/apertura`. `denominaciones` (el mismo conteo del cierre): lo contado es su suma y queda como `fondo_inicial`; sin conteo ni `fondo_inicial`, abre con lo esperado. Si lo contado por denominaciones no es lo esperado, `motivo` (lista) y `nota` son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). La diferencia queda en el turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`) y en el resumen del turno; no se carga a nadie ni escribe asiento. 409 `turno_abierto` con `turno_id`, `abierto_por`, `abierto_por_nombre` y `abierto_en` (también en `errors[]`): no se guardó nada. Emite caja.abierta.
+         */
         post: operations["cajasAbrir"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cajas/{id}/apertura": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lo que debe haber al abrir la caja y si ya está abierta
+         * @description Diseño «Abrir y cerrar caja» (16 dic). `fondo_esperado` = lo que dejó el último turno cerrado (`origen` turno_anterior, con quién lo cerró y cuándo) o, en el primer turno, el fondo fijo de la caja (`origen` fondo_fijo). `turno_abierto`: si la caja ya está abierta, quién y desde cuándo. `motivos`: la lista para explicar una diferencia al abrir. Mismo permiso que abrir; empresa activa y alcance por caja (403/404). 422 caja_chica_sin_turno con una caja chica.
+         */
+        get: operations["cajasApertura"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1796,7 +1819,7 @@ export interface paths {
         put?: never;
         /**
          * Cerrar turno de caja (esperado vs contado)
-         * @description esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 si no hay turno abierto.
+         * @description esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 `sin_turno_abierto` si no hay turno abierto, con quién cerró el último turno y cuándo (`turno_id`, `cerrado_por`, `cerrado_por_nombre`, `cerrado_en`; también en `errors[]`): no se guardó nada.
          */
         post: operations["cajasCerrar"];
         delete?: never;
@@ -17595,6 +17618,49 @@ export interface components {
             fondo_login_url: string | null;
             version: number;
         };
+        AperturaCaja: {
+            caja_id: number;
+            caja_nombre: string;
+            empresa_id: number;
+            /** @description Una caja inactiva no abre (422 caja_inactiva) */
+            activa: boolean;
+            /** @description Debe haber al abrir */
+            fondo_esperado: components["schemas"]["Dinero"];
+            /**
+             * @description De dónde sale: lo que dejó el turno anterior o, en el primer turno, el fondo fijo
+             * @enum {string}
+             */
+            origen: "turno_anterior" | "fondo_fijo";
+            /** @description Último turno cerrado (null en el primer turno) */
+            turno_anterior: {
+                id: number;
+                cerrado_por: number | null;
+                cerrado_por_nombre: string | null;
+                /** Format: date-time */
+                cerrado_en: string;
+                /** @description Lo que quedó en la caja para este turno */
+                fondo_siguiente: components["schemas"]["Dinero"];
+                /** @description Quien recibió (o debe recibir) la entrega del turno anterior */
+                entrega_recibe_id: number | null;
+                entrega_recibe_nombre: string | null;
+            } | null;
+            /** @description Fondo fijo de la caja (el propio o el de cobros de la empresa) */
+            fondo_fijo: components["schemas"]["Dinero"];
+            /** @description Si la caja ya está abierta: quién y desde cuándo */
+            turno_abierto: {
+                id: number;
+                abierto_por: number | null;
+                abierto_por_nombre: string | null;
+                /** Format: date-time */
+                abierto_en: string;
+            } | null;
+            /** @description Motivos de una diferencia al abrir (van con nota obligatoria) */
+            motivos: {
+                /** @enum {string} */
+                codigo: "falto_al_cerrar" | "se_tomo_cambio" | "error_al_contar" | "otro";
+                nombre: string;
+            }[];
+        };
         AplicacionPago: {
             factura_id: number;
             monto: components["schemas"]["Dinero"];
@@ -17740,7 +17806,7 @@ export interface components {
             fecha: string;
             descripcion: string;
             /** @enum {string} */
-            origen_tipo: "factura" | "pago" | "mora" | "nota_credito" | "egreso" | "cierre_caja" | "entrega_caja" | "reposicion_caja" | "conteo_caja" | "recibo_interno" | "ajuste" | "reclasificacion" | "liquidacion_cobro" | "deposito" | "traslado" | "banco" | "provision" | "castigo" | "diferencia_cobro" | "compra" | "pago_proveedor" | "depreciacion" | "baja_activo" | "diferido" | "alta_activo" | "lealtad" | "sorteo" | "bonificacion" | "diferencia_conciliacion" | "cierre_anual" | "liquidacion_impuesto" | "pago_impuesto" | "inventario" | "devolucion_saldo" | "anticipo_proveedor" | "aplicacion_anticipo" | "constancia_recibida";
+            origen_tipo: "factura" | "pago" | "mora" | "nota_credito" | "egreso" | "cierre_caja" | "apertura_caja" | "entrega_caja" | "reposicion_caja" | "conteo_caja" | "recibo_interno" | "ajuste" | "reclasificacion" | "liquidacion_cobro" | "deposito" | "traslado" | "banco" | "provision" | "castigo" | "diferencia_cobro" | "compra" | "pago_proveedor" | "depreciacion" | "baja_activo" | "diferido" | "alta_activo" | "lealtad" | "sorteo" | "bonificacion" | "diferencia_conciliacion" | "cierre_anual" | "liquidacion_impuesto" | "pago_impuesto" | "inventario" | "devolucion_saldo" | "anticipo_proveedor" | "aplicacion_anticipo" | "constancia_recibida";
             origen_id: number | null;
             /** @description Asiento que este revierte (correcciones por reverso) */
             reversa_de: number | null;
@@ -19028,6 +19094,21 @@ export interface components {
              * @enum {string|null}
              */
             entrega_estado?: "por_recibir" | "recibida" | null;
+            /** @description fondo_inicial (lo contado al abrir) − fondo_esperado; negativo = faltó. No se carga a nadie. null en turnos sin fondo_esperado */
+            diferencia_apertura?: components["schemas"]["Dinero"] | null;
+            /**
+             * @description Motivo de la diferencia al abrir (null si cuadró)
+             * @enum {string|null}
+             */
+            motivo_apertura?: "falto_al_cerrar" | "se_tomo_cambio" | "error_al_contar" | "otro" | null;
+            /** @description Explicación de la diferencia al abrir */
+            nota_apertura?: string | null;
+            /** @description Conteo de apertura por billete y moneda (null si se abrió sin contar) */
+            denominaciones_apertura?: {
+                /** @enum {string} */
+                valor: "200" | "100" | "50" | "20" | "10" | "5" | "1" | "0.50" | "0.25" | "0.10" | "0.05" | "0.01";
+                cantidad: number;
+            }[] | null;
             /** @description Control optimista: envíala al editar */
             version: number;
             /** Format: date-time */
@@ -31254,7 +31335,25 @@ export interface components {
             abierto_por_nombre: string | null;
             /** Format: date-time */
             cerrado_en: string | null;
+            /** @description Lo contado al abrir */
             fondo_inicial: components["schemas"]["Dinero"];
+            /** @description Lo que debía haber al abrir (null en turnos de antes de B1) */
+            fondo_esperado?: components["schemas"]["Dinero"] | null;
+            /** @description fondo_inicial (lo contado al abrir) − fondo_esperado; negativo = faltó. No se carga a nadie. null en turnos sin fondo_esperado */
+            diferencia_apertura?: components["schemas"]["Dinero"] | null;
+            /**
+             * @description Motivo de la diferencia al abrir (null si cuadró)
+             * @enum {string|null}
+             */
+            motivo_apertura?: "falto_al_cerrar" | "se_tomo_cambio" | "error_al_contar" | "otro" | null;
+            /** @description Explicación de la diferencia al abrir */
+            nota_apertura?: string | null;
+            /** @description Conteo de apertura por billete y moneda (null si se abrió sin contar) */
+            denominaciones_apertura?: {
+                /** @enum {string} */
+                valor: "200" | "100" | "50" | "20" | "10" | "5" | "1" | "0.50" | "0.25" | "0.10" | "0.05" | "0.01";
+                cantidad: number;
+            }[] | null;
             /** @description Cobros vigentes del turno: en efectivo y por otros medios del cajero */
             cobros: {
                 cantidad: number;
@@ -41500,10 +41599,20 @@ export interface operations {
             content: {
                 "application/json": {
                     /**
-                     * @description Ya no se escribe a mano (B1): sin él, el turno abre con lo que quedó al cerrar el anterior o con el fondo fijo de la caja
+                     * @description Ya no se escribe a mano (B1): sin él ni `denominaciones`, el turno abre con lo que quedó al cerrar el anterior o con el fondo fijo de la caja. Con `denominaciones`, debe ser su suma (422 rule denominaciones)
                      * @example 150.00
                      */
                     fondo_inicial?: string | null;
+                    /** @description Conteo de apertura por billete y moneda (Q200 … 1¢), el mismo formato del cierre. Lo contado es su suma */
+                    denominaciones?: {
+                        /** @enum {string} */
+                        valor: "200" | "100" | "50" | "20" | "10" | "5" | "1" | "0.50" | "0.25" | "0.10" | "0.05" | "0.01";
+                        cantidad: number;
+                    }[] | null;
+                    /** @description Motivo de la diferencia al abrir (obligatorio con `nota` si lo contado por denominaciones no es lo esperado: 422 motivo_apertura_requerido) */
+                    motivo?: ("falto_al_cerrar" | "se_tomo_cambio" | "error_al_contar" | "otro") | null;
+                    /** @description Explicación de la diferencia al abrir (mínimo 3 caracteres; va con `motivo`) */
+                    nota?: string | null;
                 };
             };
         };
@@ -41555,6 +41664,55 @@ export interface operations {
             };
             /** @description Datos inválidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cajasApertura: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Apertura de la caja */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AperturaCaja"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso cajas.abrir */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -71753,7 +71911,7 @@ export interface operations {
                 limit?: number;
                 desde?: string;
                 hasta?: string;
-                origen_tipo?: "factura" | "pago" | "mora" | "nota_credito" | "egreso" | "cierre_caja" | "entrega_caja" | "reposicion_caja" | "conteo_caja" | "recibo_interno" | "ajuste" | "reclasificacion" | "liquidacion_cobro" | "deposito" | "traslado" | "banco" | "provision" | "castigo" | "diferencia_cobro" | "compra" | "pago_proveedor" | "depreciacion" | "baja_activo" | "diferido" | "alta_activo" | "lealtad" | "sorteo" | "bonificacion" | "diferencia_conciliacion" | "cierre_anual" | "liquidacion_impuesto" | "pago_impuesto" | "inventario" | "devolucion_saldo" | "anticipo_proveedor" | "aplicacion_anticipo" | "constancia_recibida";
+                origen_tipo?: "factura" | "pago" | "mora" | "nota_credito" | "egreso" | "cierre_caja" | "apertura_caja" | "entrega_caja" | "reposicion_caja" | "conteo_caja" | "recibo_interno" | "ajuste" | "reclasificacion" | "liquidacion_cobro" | "deposito" | "traslado" | "banco" | "provision" | "castigo" | "diferencia_cobro" | "compra" | "pago_proveedor" | "depreciacion" | "baja_activo" | "diferido" | "alta_activo" | "lealtad" | "sorteo" | "bonificacion" | "diferencia_conciliacion" | "cierre_anual" | "liquidacion_impuesto" | "pago_impuesto" | "inventario" | "devolucion_saldo" | "anticipo_proveedor" | "aplicacion_anticipo" | "constancia_recibida";
                 /** @description Asientos de este origen (con origen_tipo: la factura, el pago…) */
                 origen_id?: number;
             };

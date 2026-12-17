@@ -662,7 +662,8 @@ async function verificarLibroCon(
            LEFT JOIN billing.facturas f ON a.origen_tipo IN ('factura', 'mora') AND f.id = a.origen_id
            LEFT JOIN billing.notas_credito n ON a.origen_tipo = 'nota_credito' AND n.id = a.origen_id
            LEFT JOIN ledger.egresos e ON a.origen_tipo = 'egreso' AND e.id = a.origen_id
-           LEFT JOIN ledger.cajas_turnos t ON a.origen_tipo = 'cierre_caja' AND t.id = a.origen_id
+           -- la apertura con diferencia (16 dic) también es del turno: su empresa es la de su caja
+           LEFT JOIN ledger.cajas_turnos t ON a.origen_tipo IN ('cierre_caja', 'apertura_caja') AND t.id = a.origen_id
            LEFT JOIN ledger.cajas cj ON cj.id = t.caja_id
            LEFT JOIN billing.saldos_iniciales s ON a.origen_tipo = 'ajuste' AND s.id = a.origen_id
            -- inventario fase A: el asiento propio del kardex es de la empresa de su movimiento
@@ -670,7 +671,8 @@ async function verificarLibroCon(
           WHERE ${E('a.empresa_id')}
             AND (a.empresa_id <> coalesce(p.empresa_id, f.empresa_id, n.empresa_id, e.empresa_id, cj.empresa_id,
                                           s.empresa_id, im.empresa_id, a.empresa_id)
-                 OR (a.origen_tipo IN ('pago', 'factura', 'mora', 'nota_credito', 'egreso', 'cierre_caja', 'inventario')
+                 OR (a.origen_tipo IN ('pago', 'factura', 'mora', 'nota_credito', 'egreso', 'cierre_caja', 'apertura_caja',
+                                       'inventario')
                      AND coalesce(p.id, f.id, n.id, e.id, t.id, im.id) IS NULL))`,
     )
     await revisar(
@@ -1158,7 +1160,10 @@ async function verificarLibroCon(
                                       'anticipo_proveedor', 'aplicacion_anticipo',
                                       -- B10 (§5.8): llegó la constancia de una retención por recibir: pasa la
                                       -- etiqueta en 1.1.05 / 1.1.06 (inv. 15.constancia_*)
-                                      'constancia_recibida')`,
+                                      'constancia_recibida',
+                                      -- abrir caja (16 dic): diferencia de apertura con motivo, sin cargo a
+                                      -- nadie (5.2.06 / Caja o Caja / 4.1.04), inv. 4.apertura_*
+                                      'apertura_caja')`,
     )
     await revisar(
         '9.devolucion_saldo_mal_contabilizada (B5: cada devolución de saldo a favor tiene exactamente un asiento devolucion_saldo de su empresa y fecha: Anticipos debe = monto con su cliente y la cuenta de su banco haber = monto, nada más; anulada ⇔ ese asiento tiene reverso y la anulación apunta a él; ningún asiento devolucion_saldo sin su devolución)',
@@ -1412,9 +1417,64 @@ async function verificarLibroCon(
             '4.apertura_con_fondo_distinto_del_esperado (B1: el turno abrió con un fondo distinto del que quedó al cerrar el anterior)',
             `SELECT t.id AS turno_id, t.caja_id, t.fondo_inicial::text, t.fondo_esperado::text
                FROM ledger.cajas_turnos t JOIN ledger.cajas cj ON cj.id = t.caja_id
-              WHERE ${E('cj.empresa_id')} AND t.fondo_esperado IS NOT NULL AND t.fondo_inicial <> t.fondo_esperado`,
+              WHERE ${E('cj.empresa_id')} AND t.fondo_esperado IS NOT NULL AND t.fondo_inicial <> t.fondo_esperado
+                -- abrir caja (16 dic): la diferencia contada con motivo y su asiento apertura_caja por
+                -- fondo_inicial − fondo_esperado en la cuenta de la caja es legítima (inv. 4.apertura_*)
+                AND NOT (t.motivo_apertura IS NOT NULL AND EXISTS (
+                        SELECT 1 FROM ledger.asientos a
+                          JOIN ledger.movimientos m ON m.asiento_id = a.id AND m.cuenta_id = cj.cuenta_id
+                         WHERE a.origen_tipo = 'apertura_caja' AND a.origen_id = t.id AND a.reversa_de IS NULL
+                           AND a.empresa_id = cj.empresa_id
+                         GROUP BY a.id HAVING sum(m.debe - m.haber) = t.fondo_inicial - t.fondo_esperado))`,
         )
     }
+    await revisar(
+        '4.apertura_mal_contabilizada (abrir caja, 16 dic: un turno con motivo_apertura tiene diferencia ≠ 0 y exactamente un asiento apertura_caja de su empresa, con la fecha de la apertura en Guatemala, sin reverso y con dos líneas: faltante 5.2.06 debe / caja haber, sobrante caja debe / 4.1.04 haber, por |fondo_inicial − fondo_esperado|, sin cliente; un turno sin motivo no tiene asiento de apertura; ningún asiento apertura_caja sin su turno)',
+        `WITH t AS (
+             SELECT t.id, t.fondo_inicial, t.fondo_esperado, t.motivo_apertura, t.abierto_en,
+                    cj.empresa_id, cj.cuenta_id AS cuenta_caja
+               FROM ledger.cajas_turnos t JOIN ledger.cajas cj ON cj.id = t.caja_id
+              WHERE ${E('cj.empresa_id')}
+         ), asi AS (
+             SELECT a.origen_id AS turno_id, count(*) AS asientos, min(a.id) AS asiento_id,
+                    bool_and(a.empresa_id = t.empresa_id) AS misma_empresa,
+                    bool_and(a.fecha = (t.abierto_en AT TIME ZONE 'America/Guatemala')::date) AS misma_fecha,
+                    count(*) FILTER (WHERE EXISTS (SELECT 1 FROM ledger.asientos r WHERE r.reversa_de = a.id)) AS reversos
+               FROM ledger.asientos a JOIN t ON t.id = a.origen_id
+              WHERE a.origen_tipo = 'apertura_caja' AND a.reversa_de IS NULL
+              GROUP BY a.origen_id
+         ), mov AS (
+             SELECT asi.turno_id, count(*) AS lineas,
+                    coalesce(sum(m.debe) FILTER (WHERE m.cuenta_id = t.cuenta_caja), 0) AS caja_debe,
+                    coalesce(sum(m.haber) FILTER (WHERE m.cuenta_id = t.cuenta_caja), 0) AS caja_haber,
+                    coalesce(sum(m.debe) FILTER (WHERE c.codigo = '${CUENTAS.FALTANTES_CAJA}'), 0) AS faltante,
+                    coalesce(sum(m.haber) FILTER (WHERE c.codigo = '${CUENTAS.SOBRANTES_CAJA}'), 0) AS sobrante,
+                    count(*) FILTER (WHERE m.cliente_id IS NOT NULL) AS con_cliente
+               FROM asi JOIN t ON t.id = asi.turno_id
+               JOIN ledger.movimientos m ON m.asiento_id = asi.asiento_id
+               JOIN ledger.cuentas c ON c.id = m.cuenta_id
+              GROUP BY asi.turno_id
+         )
+         SELECT t.id AS turno_id, t.fondo_inicial::text, t.fondo_esperado::text, t.motivo_apertura,
+                coalesce(asi.asientos, 0)::int AS asientos, mov.lineas::int, mov.caja_debe::text, mov.caja_haber::text,
+                mov.faltante::text, mov.sobrante::text
+           FROM t LEFT JOIN asi ON asi.turno_id = t.id LEFT JOIN mov ON mov.turno_id = t.id
+          WHERE (t.motivo_apertura IS NULL AND coalesce(asi.asientos, 0) <> 0)
+             OR (t.motivo_apertura IS NOT NULL AND (
+                    t.fondo_esperado IS NULL OR t.fondo_inicial = t.fondo_esperado
+                 OR coalesce(asi.asientos, 0) <> 1 OR asi.reversos <> 0 OR NOT asi.misma_empresa OR NOT asi.misma_fecha
+                 OR mov.lineas <> 2 OR mov.con_cliente <> 0
+                 OR mov.caja_debe <> greatest(t.fondo_inicial - t.fondo_esperado, 0)
+                 OR mov.sobrante <> greatest(t.fondo_inicial - t.fondo_esperado, 0)
+                 OR mov.caja_haber <> greatest(t.fondo_esperado - t.fondo_inicial, 0)
+                 OR mov.faltante <> greatest(t.fondo_esperado - t.fondo_inicial, 0)))
+         UNION ALL
+         SELECT a.origen_id, NULL, NULL, 'sin_turno', 1, NULL, NULL, NULL, NULL, NULL
+           FROM ledger.asientos a
+          WHERE a.origen_tipo = 'apertura_caja' AND ${E('a.empresa_id')}
+            AND NOT EXISTS (SELECT 1 FROM ledger.cajas_turnos t JOIN ledger.cajas cj ON cj.id = t.caja_id
+                             WHERE t.id = a.origen_id AND cj.empresa_id = a.empresa_id)`,
+    )
     await revisar(
         '4.entrega_de_turno_mal_calculada (B1: un turno cerrado con entregado_a deja fondo_siguiente + entregado_monto = contado y una entrega de ese monto (o más de una solo si las anteriores fueron rechazadas); un turno sin entregado_a no tiene entregas)',
         `WITH t AS (
@@ -1441,7 +1501,7 @@ async function verificarLibroCon(
           WHERE t.cerrado_en IS NULL AND ${E('cj.empresa_id')} GROUP BY caja_id HAVING count(*) > 1`,
     )
     await revisar(
-        '4.saldo_de_caja_o_banco_distinto_de_sus_documentos (mayor = pagos (sin lo retenido) − egresos ± diferencias de cierre ± reposiciones y conteos de caja chica (B9) + liquidaciones − entregas recibidas (B1) ± depósitos (sin los anulados, B5), traslados, devoluciones de saldo a favor vigentes (B5), partidas del extracto y diferencias al conciliar (B3) − pagos y anticipos vigentes (B8) a proveedores + ventas de activos − pagos de declaraciones)',
+        '4.saldo_de_caja_o_banco_distinto_de_sus_documentos (mayor = pagos (sin lo retenido) − egresos ± diferencias de cierre y de apertura con motivo ± reposiciones y conteos de caja chica (B9) + liquidaciones − entregas recibidas (B1) ± depósitos (sin los anulados, B5), traslados, devoluciones de saldo a favor vigentes (B5), partidas del extracto y diferencias al conciliar (B3) − pagos y anticipos vigentes (B8) a proveedores + ventas de activos − pagos de declaraciones)',
         `WITH docs AS (
              SELECT empresa_id, cuenta_id, sum(monto) AS saldo FROM (
                  SELECT p.empresa_id, p.monto - p.comision - p.retenido AS monto,
@@ -1463,6 +1523,12 @@ async function verificarLibroCon(
                  SELECT cj.empresa_id, t.diferencia, cj.cuenta_id
                    FROM ledger.cajas_turnos t JOIN ledger.cajas cj ON cj.id = t.caja_id
                   WHERE t.cerrado_en IS NOT NULL AND ${E('cj.empresa_id')}
+                 UNION ALL
+                 -- abrir caja (16 dic): la diferencia de apertura con motivo ajusta el efectivo de la caja
+                 -- (sin motivo, cliente de antes, no tiene asiento ni cuenta aquí)
+                 SELECT cj.empresa_id, t.fondo_inicial - t.fondo_esperado, cj.cuenta_id
+                   FROM ledger.cajas_turnos t JOIN ledger.cajas cj ON cj.id = t.caja_id
+                  WHERE t.motivo_apertura IS NOT NULL AND ${E('cj.empresa_id')}
                  UNION ALL
                  -- asientos manuales (ajuste) contra caja o bancos y sus reversos: son su propio documento
                  SELECT a.empresa_id, m.debe - m.haber, m.cuenta_id

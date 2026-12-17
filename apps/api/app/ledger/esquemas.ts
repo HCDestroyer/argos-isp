@@ -1,4 +1,5 @@
 import { DENOMINACIONES } from '#ledger/resumen_turno'
+import { MOTIVOS_APERTURA } from '#ledger/cajas'
 import {
     CLAVES_CATEGORIA_EGRESO,
     CLAVES_CATEGORIA_EGRESO_CONSULTA,
@@ -137,6 +138,7 @@ export const Asiento = definirEsquema(
                 'nota_credito',
                 'egreso',
                 'cierre_caja',
+                'apertura_caja',
                 'entrega_caja',
                 'reposicion_caja',
                 'conteo_caja',
@@ -412,6 +414,24 @@ export const BancoLibro = definirEsquema(
     ),
 )
 
+/** Abrir y cerrar caja (aprobado el 16 dic 2026): lo que se contó al abrir y por qué no cuadró. */
+const CamposApertura = {
+    diferencia_apertura: {
+        ...nulable(Dinero),
+        description:
+            'fondo_inicial (lo contado al abrir) − fondo_esperado; negativo = faltó. No se carga a nadie. null en turnos sin fondo_esperado',
+    },
+    motivo_apertura: {
+        ...nulable(enumerado(MOTIVOS_APERTURA)),
+        description: 'Motivo de la diferencia al abrir (null si cuadró)',
+    },
+    nota_apertura: { ...nulable(texto), description: 'Explicación de la diferencia al abrir' },
+    denominaciones_apertura: {
+        ...nulable(lista(objeto({ valor: enumerado(DENOMINACIONES), cantidad: entero }))),
+        description: 'Conteo de apertura por billete y moneda (null si se abrió sin contar)',
+    },
+}
+
 export const CajaTurno = definirEsquema(
     'CajaTurno',
     objeto(
@@ -453,6 +473,7 @@ export const CajaTurno = definirEsquema(
                 description: 'B1: entrega vigente del turno (GET /cajas/entregas)',
             },
             entrega_estado: { ...nulable(enumerado(['por_recibir', 'recibida'])), description: 'B1' },
+            ...CamposApertura,
             ...auditable,
         },
         [
@@ -468,6 +489,10 @@ export const CajaTurno = definirEsquema(
             'fondo_esperado',
             'entrega_id',
             'entrega_estado',
+            'diferencia_apertura',
+            'motivo_apertura',
+            'nota_apertura',
+            'denominaciones_apertura',
         ],
     ),
 )
@@ -580,7 +605,12 @@ export const ResumenTurnoCaja = definirEsquema(
             abierto_por: nulable(id),
             abierto_por_nombre: nulable(texto),
             cerrado_en: nulable(instante),
-            fondo_inicial: Dinero,
+            fondo_inicial: { ...Dinero, description: 'Lo contado al abrir' },
+            fondo_esperado: {
+                ...nulable(Dinero),
+                description: 'Lo que debía haber al abrir (null en turnos de antes de B1)',
+            },
+            ...CamposApertura,
             cobros: {
                 ...objeto({
                     cantidad: entero,
@@ -616,7 +646,15 @@ export const ResumenTurnoCaja = definirEsquema(
                     'Facturas de los cobros del turno (efectivo y otros medios) certificadas y sin certificar, con el total de esas facturas (certificación opcional al cobrar, C3). No detienen el cierre: lo que falta queda en Fiscal › Por certificar (GET /fel/pendientes). null en una caja sin factura o con la FEL desactivada. Siempre viene; opcional en el esquema para no romper clientes tipados',
             },
         },
-        ['facturas'],
+        // apertura (16 dic): siempre presentes en la respuesta; opcionales en el tipo como en CajaTurno
+        [
+            'fondo_esperado',
+            'diferencia_apertura',
+            'motivo_apertura',
+            'nota_apertura',
+            'denominaciones_apertura',
+            'facturas',
+        ],
     ),
 )
 
@@ -1067,6 +1105,57 @@ export const InicioContabilidad = definirEsquema(
             dinero_disponible: IndicadorInicio,
             impuestos_mes: IndicadorInicio,
         }),
+    }),
+)
+
+export const AperturaCaja = definirEsquema(
+    'AperturaCaja',
+    objeto({
+        caja_id: id,
+        caja_nombre: texto,
+        empresa_id: id,
+        activa: { ...booleano, description: 'Una caja inactiva no abre (422 caja_inactiva)' },
+        fondo_esperado: { ...Dinero, description: 'Debe haber al abrir' },
+        origen: {
+            ...enumerado(['turno_anterior', 'fondo_fijo']),
+            description: 'De dónde sale: lo que dejó el turno anterior o, en el primer turno, el fondo fijo',
+        },
+        turno_anterior: {
+            ...nulable(
+                objeto({
+                    id,
+                    cerrado_por: nulable(id),
+                    cerrado_por_nombre: nulable(texto),
+                    cerrado_en: instante,
+                    fondo_siguiente: { ...Dinero, description: 'Lo que quedó en la caja para este turno' },
+                    entrega_recibe_id: {
+                        ...nulable(id),
+                        description: 'Quien recibió (o debe recibir) la entrega del turno anterior',
+                    },
+                    entrega_recibe_nombre: nulable(texto),
+                }),
+            ),
+            description: 'Último turno cerrado (null en el primer turno)',
+        },
+        fondo_fijo: {
+            ...Dinero,
+            description: 'Fondo fijo de la caja (el propio o el de cobros de la empresa)',
+        },
+        turno_abierto: {
+            ...nulable(
+                objeto({
+                    id,
+                    abierto_por: nulable(id),
+                    abierto_por_nombre: nulable(texto),
+                    abierto_en: instante,
+                }),
+            ),
+            description: 'Si la caja ya está abierta: quién y desde cuándo',
+        },
+        motivos: {
+            ...lista(objeto({ codigo: enumerado(MOTIVOS_APERTURA), nombre: texto })),
+            description: 'Motivos de una diferencia al abrir (van con nota obligatoria)',
+        },
     }),
 )
 
