@@ -1,6 +1,6 @@
 # Contrato: Argos ↔ Nodo (plataforma IPTV)
 
-Versión **0.1.0-propuesta** (17 dic 2026) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
+Versión **0.2.0-propuesta** (17 dic 2026) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
 
 No confundir con `nodo-portal.md`, que trata del servidor remoto del portal del cliente de Argos.
 
@@ -14,13 +14,17 @@ Nodo es la plataforma IPTV del operador: headend, apps de TV y portal de operaci
    - el estado comercial;
    - **las credenciales de TV**: Argos las genera y las restablece, porque es quien cobra.
 2. **Nodo también puede tener abonados propios** que no existen en Argos, por ejemplo los que factura Nodo o las cortesías. Argos los ignora: no los concilia, no los factura y no los corta.
+3. **Los planes de IPTV se arman en Argos y se sincronizan con Nodo** (§5): los dos sistemas tienen la misma información del plan.
+4. **El técnico puede crear el usuario y la contraseña de TV desde Iris y asignar el plan**, igual que en la instalación de internet (§7). Si Iris no los manda, Argos los genera.
+5. **Enviar las credenciales al cliente es opcional y lo decide el operador.** Iris puede enviarlas (§7).
 
 ## 1. Quién es dueño de qué
 
 | Dato | Abonado ligado a Argos | Abonado solo de Nodo |
 | --- | --- | --- |
 | Nombre, contacto, dirección y empresa | Argos | Nodo |
-| Paquete (el plan del servicio en Argos) | Argos | Nodo |
+| Plan de IPTV (nombre, pantallas y grupos de canales) | Argos (se sincroniza a Nodo, §5) | Nodo |
+| Catálogo de canales y grupos de canales | Nodo | Nodo |
 | Estado comercial (activo, aviso de mora, corte, baja) | Argos | Nodo |
 | Usuario y contraseña de TV | Argos (genera y restablece) | Nodo |
 | Facturas, pagos y saldo | Argos | Nodo (fuera de este contrato) |
@@ -59,11 +63,12 @@ Nodo es la plataforma IPTV del operador: headend, apps de TV y portal de operaci
 
 | Operación | Cuándo | Cuerpo mínimo |
 | --- | --- | --- |
-| `PUT /integracion/abonados/{servicio_id}` | Alta, o cambio de datos o paquete de un servicio `iptv` o `mixto` con IPTV | `servicio_id`, `cliente_id`, `empresa_id`, nombre, contacto, zona, `paquete_id` (de la tabla §5), `estado` (§6), `version`, y `credenciales {usuario, contrasena}` solo en el alta y al restablecer |
+| `PUT /integracion/abonados/{servicio_id}` | Alta, o cambio de datos o paquete de un servicio `iptv` o `mixto` con IPTV | `servicio_id`, `cliente_id`, `empresa_id`, nombre, contacto, zona, `plan_id` (el paquete en Nodo es el plan de Argos, §5), `estado` (§6), `version`, y `credenciales {usuario, contrasena}` solo en el alta y al restablecer |
 | `POST /integracion/abonados/{servicio_id}/estado` | Cada cambio de estado o de la marca de mora | `estado`, `aviso_mora` (bool), `version` |
 | `POST /integracion/abonados/{servicio_id}/credenciales` | Restablecer la contraseña (botón en Argos, o a pedido de Nodo §4.2) | `usuario`, `contrasena`, `version` |
 | `DELETE /integracion/abonados/{servicio_id}` | Servicio eliminado sin historial en Argos | — |
-| `GET /integracion/paquetes` | Al configurar la tabla §5 | — |
+| `PUT /integracion/paquetes/{plan_id}` | Al crear o cambiar un plan `iptv` o `mixto` con IPTV (§5) | `plan_id`, `empresa_id` (o null = compartido), nombre, `pantallas`, `grupos[]` (ids de Nodo), `activo`, `version` |
+| `GET /integracion/grupos-canales` | Al armar el plan en Argos | — |
 | `GET /integracion/abonados/{servicio_id}` | Conciliación, y para leer equipos y primer ingreso | — |
 
 **`version`**
@@ -98,10 +103,16 @@ Argos ya emite estos eventos y los puede mandar como webhook a Nodo:
 
 Solo traen ids y nombres de campos. Las llamadas de §4.1 ya llevan el estado completo, así que los avisos son opcionales para Nodo.
 
-## 5. Tabla de paquetes
+## 5. Planes de IPTV (decisión del PM, 17 dic)
 
-- Se configura en Argos por empresa: `plan_id` → `paquete_id` de Nodo.
-- Un plan `iptv` o `mixto` con IPTV sin paquete asignado no se puede usar en un servicio: Argos responde `422 iptv_sin_paquete`.
+- El plan de IPTV se arma en Argos, como cualquier plan:
+  - nombre, precio, empresa;
+  - `pantallas`: número de pantallas a la vez;
+  - `grupos[]`: los grupos de canales, elegidos del catálogo de Nodo (`GET /integracion/grupos-canales`).
+- Argos lo sincroniza a Nodo con `PUT /integracion/paquetes/{plan_id}` cada vez que se crea o cambia. En Nodo, el paquete se identifica por `argos_plan_id`.
+- Los paquetes propios de Nodo (para sus abonados propios, §0.2) siguen siendo de Nodo y Argos no los ve.
+- Un plan con IPTV que todavía no se sincronizó no se puede asignar a un servicio: Argos responde `422 iptv_plan_sin_sincronizar`, y la pantalla del plan muestra el estado de la sincronización con «Reintentar».
+- Si Nodo cambia o borra un grupo de canales que usa un plan, Nodo responde `409 grupo_en_uso` o avisa a Argos para que el plan se corrija. Nunca deja un plan a medias.
 
 ## 6. Estados
 
@@ -126,7 +137,17 @@ En IPTV no existe `limitado`: el servicio pasa de `activo` a `suspendido` (`tipo
   - con un bloque `iptv` en `instalacion.aprovisionada`, que lleva usuario, estado y equipos, **nunca** la contraseña;
   - con el decodificador en `equipos[]`.
 - Iris puede reintentar **solo** el paso de Nodo, sin repetir la ONU ni el comodato ya hechos (`equipos[].aprovisionado`, clave de idempotencia por paso).
-- Si el técnico debe entregarle la contraseña al cliente, la pantalla del servicio en Argos la muestra a quien tenga `iptv.ver_credenciales`, o se le manda al cliente por notify.
+- **Credenciales desde campo (decisión del PM, 17 dic):**
+  - igual que en la instalación de internet, el técnico puede escribir en Iris el usuario y la contraseña de TV y elegir o confirmar el plan de IPTV;
+  - Iris los manda en el pedido de activación (`iptv.usuario`, `iptv.contrasena`, opcionales);
+  - si no vienen, Argos los genera;
+  - en los dos casos Argos los guarda (contraseña cifrada) y se los manda a Nodo (§4.1).
+- **La contraseña viaja solo en el pedido de Iris a Argos.** Nunca de regreso, nunca en webhooks ni eventos, y en la auditoría queda como `***`. `instalacion.aprovisionada` lleva el usuario, nunca la contraseña.
+- **Envío al cliente: opcional, lo decide el operador** por empresa, con el ajuste `iptv.entrega_credenciales`:
+  - `ninguno`: el técnico las entrega en persona;
+  - `iris`: Iris las envía por su mensajería. Solo es posible cuando el técnico las escribió en Iris, porque Iris nunca recibe una contraseña generada por Argos;
+  - `argos`: notify de Argos las envía por WhatsApp o correo.
+- Quien tenga `iptv.ver_credenciales` puede ver la contraseña en la ficha del servicio de Argos, y esa consulta queda auditada.
 
 ## 8. Conciliación
 
@@ -144,22 +165,22 @@ En IPTV no existe `limitado`: el servicio pasa de `activo` a `suspendido` (`tipo
 | --- | --- | --- |
 | N-A1 | Conector Nodo por empresa (URL, token, secreto) y cliente HTTP con cola, reintentos y `version` por servicio | A6 |
 | N-A2 | Credenciales de TV: generar, guardar cifrada, restablecer, `iptv.ver_credenciales`; `servicio.config_cambiada` con `credenciales` | A1 |
-| N-A3 | Tabla plan → paquete por empresa y `422 iptv_sin_paquete` | A1 |
+| N-A3 | Plan de IPTV con `pantallas` y `grupos[]`, sincronizado a Nodo; `422 iptv_plan_sin_sincronizar` | A1 |
 | N-A4 | Rutas `/iptv/*` de §4.2, permisos `iptv.*` y usuario de integración | A1 (equipos y vincular), A3 (estado de cuenta) |
 | N-A5 | Rol de equipo `decodificador` (equipos del cliente e inventario) | A1 |
-| N-A6 | Paso Nodo en el aprovisionamiento (§7) | A1 |
+| N-A6 | Paso Nodo en el aprovisionamiento (§7), con credenciales opcionales desde Iris y el ajuste `iptv.entrega_credenciales` | A1 (y A6 para el envío por notify) |
 | N-A7 | Pantallas: conector, tabla de paquetes, bloque IPTV en la ficha del servicio, conciliación | A4 |
 
 ### A Nodo
 | # | Pedido |
 | --- | --- |
-| N-N1 | API de §4.1 con `version`, firma e idempotencia; OpenAPI publicado |
+| N-N1 | API de §4.1 con `version`, firma e idempotencia; paquetes por `argos_plan_id` y catálogo de grupos de canales; OpenAPI publicado |
 | N-N2 | Abonados solo de Nodo con `argos_servicio_id` nulo, y vinculación |
 | N-N3 | Llamadas de §4.2 cuando cambian equipos o hay primer ingreso |
 | N-N4 | Pantallas de la TV de §6 (recordatorio y pantalla de pago con `estado-cuenta`) |
 | N-N5 | Entorno de prueba y credenciales por canal seguro |
 
-## 10. Preguntas abiertas
+## 10. Preguntas resueltas
 
-- P1: ¿Cuántas pantallas por abonado? ¿Las fija el paquete de Nodo o hacen falta en el plan de Argos?
-- P2: ¿Cómo entrega Argos la contraseña al cliente: ficha del servicio, aviso por WhatsApp o correo, o los dos?
+- P1 (pantallas): van en el plan de IPTV de Argos y se sincronizan a Nodo (§5). Decisión del PM, 17 dic.
+- P2 (envío de la contraseña): opcional, lo decide el operador, y puede hacerlo Iris (§7). Decisión del PM, 17 dic.
