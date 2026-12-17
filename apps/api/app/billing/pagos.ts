@@ -8,6 +8,11 @@ import { CUENTAS } from '#ledger/plan_cuentas'
 import { aTexto } from '#ledger/dinero'
 import { EMPRESA_PRINCIPAL } from '#core/empresas'
 import { filtrarPorEmpresa } from '#shared/empresa_activa'
+import {
+    comprobantesDePagos,
+    type ComprobanteAnterior,
+    type ComprobantePago,
+} from '#billing/pagos_comprobantes'
 
 /**
  * Pagos: lectura (lista, detalle para el recibo) y la caja principal.
@@ -73,6 +78,14 @@ export interface PagoVista {
     id_externo: string | null
     /** cliente_id/cliente_nombre: dueño de la factura (en un pago de terceros, no es el pagador) */
     aplicaciones: Array<{ factura_id: number; monto: string; cliente_id: number; cliente_nombre: string }>
+    /**
+     * Comprobante (foto o PDF) adjunto por el cajero al cobrar o después (diseño del 16 dic 2026); null
+     * si no tiene. Solo los datos del archivo: el contenido sale por `GET /pagos/:id/comprobante`
+     * (`pagos.ver_comprobante`). No es la boleta del portal (`billing.comprobantes`).
+     */
+    comprobante: ComprobantePago | null
+    /** los reemplazados, el más reciente primero (nunca se borran) */
+    comprobantes_anteriores: ComprobanteAnterior[]
     version: number
     created_at: Date
     updated_at: Date
@@ -119,7 +132,12 @@ const COLUMNAS = [
 
 async function conAplicaciones(
     cliente: QueryClientContract,
-    pagos: Array<Omit<PagoVista, 'aplicaciones' | 'constancias' | 'por_recibir'>>,
+    pagos: Array<
+        Omit<
+            PagoVista,
+            'aplicaciones' | 'constancias' | 'por_recibir' | 'comprobante' | 'comprobantes_anteriores'
+        >
+    >,
 ): Promise<PagoVista[]> {
     if (pagos.length === 0) return []
     const filas = (await cliente
@@ -176,8 +194,13 @@ async function conAplicaciones(
         .select('k.id', 'k.pago_id', 'k.impuesto', 'k.impuesto_codigo', 'k.monto')) as Array<
         PagoVista['por_recibir'][number] & { pago_id: number }
     >
+    const comprobantes = await comprobantesDePagos(
+        cliente,
+        pagos.map((p) => Number(p.id)),
+    )
     return pagos.map((pago) => ({
         ...pago,
+        ...(comprobantes.get(Number(pago.id)) ?? { comprobante: null, comprobantes_anteriores: [] }),
         por_recibir: porRecibir
             .filter((c) => Number(c.pago_id) === Number(pago.id))
             .map(({ pago_id: _p, ...c }) => ({ ...c, id: Number(c.id) })),

@@ -50,6 +50,7 @@ import AsignarPerfilFiscal from '#billing/actions/asignar_perfil_fiscal'
 import { simularRetenciones, vistaPerfilFiscal } from '#billing/perfil_fiscal'
 import { exigirContactoIris } from '#billing/contacto_iris'
 import cobranza from '#start/routes/cobranza'
+import pagosComprobantes from '#start/routes/pagos_comprobantes'
 import { ComprobanteAprobado } from '#billing/esquemas_cobro'
 
 import { dimensionesDeBonificacion, listarBonificaciones, verBonificacion } from '#billing/bonificaciones'
@@ -2408,6 +2409,7 @@ export default [
     ...facturas,
     ...notasCredito,
     ...pagos,
+    ...pagosComprobantes,
     ...promesas,
     ...comprobantes,
     ...bancos,

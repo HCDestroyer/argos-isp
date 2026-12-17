@@ -378,10 +378,45 @@ export const registrarPagoValidator = vine.compile(
                 description:
                     'B10 (N6): retenciones que el cliente hizo sin entregar aún la constancia (una por impuesto). Se aplican a la deuda como las constancias; quedan en «Constancias por recibir» y no entran a la declaración hasta marcarlas recibidas',
             }),
+        comprobante_adjunto_id: idEntidad().nullable().optional().meta({
+            description:
+                'Comprobante (foto o PDF) subido antes con POST /pagos/adjuntos. Opcional; solo con transferencia, ach, deposito, agente y remesa (422 comprobante_no_permitido_metodo)',
+        }),
     }),
 )
 
 export const anularPagoValidator = vine.compile(vine.object({ motivo: motivo() }))
+
+/*
+| Comprobante adjunto al pago (diseño del 16 dic 2026)
+*/
+
+export const adjuntarComprobantePagoValidator = vine.compile(
+    vine.object({
+        adjunto_id: idEntidad().meta({ description: 'Adjunto subido con POST /pagos/adjuntos' }),
+    }),
+)
+
+export const reemplazarComprobantePagoValidator = vine.compile(
+    vine.object({
+        adjunto_id: idEntidad().meta({ description: 'Archivo nuevo, subido con POST /pagos/adjuntos' }),
+        comprobante_id: idEntidad().meta({
+            description: 'Comprobante vigente que se reemplaza (comprobante.id del pago); si ya cambió, 409',
+        }),
+        motivo: vine.string().trim().minLength(5).maxLength(500),
+    }),
+)
+
+export const verComprobantePagoValidator = vine.compile(
+    vine.object({
+        comprobante_id: idEntidad().optional().meta({
+            description: 'Un comprobante anterior (reemplazado) del pago; sin él, el vigente',
+        }),
+        descargar: vine.boolean().optional().meta({
+            description: 'true: Content-Disposition attachment (descargar) en lugar de inline (ver)',
+        }),
+    }),
+)
 
 /*
 |--------------------------------------------------------------------------

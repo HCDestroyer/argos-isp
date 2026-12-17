@@ -275,6 +275,19 @@ Auditoría (decisión del PM, 2026-10-16): `servicios.evaluar_estado` solo escri
 - **Pago de terceros** (decisión del PM): `cliente_id` es el pagador y `facturas[]` puede traer facturas pendientes de cualquier cliente (422 `facturas.<i>` si no existe o no tiene saldo). Se aplican en ese orden y lo que sobra, a las del pagador de la más antigua a la más nueva; el excedente, a Anticipos del pagador. Un solo asiento: débito por el total y crédito en el auxiliar CxC de **cada dueño** por lo aplicado a sus facturas. Se re-evalúan los servicios de todos (`servicios[]`); `aplicaciones[]` trae `cliente_id`/`cliente_nombre` del dueño; `pago.registrado`/`pago.anulado` traen `clientes` (pagador + dueños). En el estado de cuenta del dueño el movimiento dice "pagado por <pagador>". Anular revierte todos los auxiliares, aplica de nuevo los anticipos del pagador **y de cada dueño** a sus facturas que vuelven a deber (asiento `Anticipos / CxC`; hallazgo H2 del auditor) y re-evalúa todos los servicios. La referencia sigue siendo única por (método, cuenta, referencia).
 - Concurrencia: advisory lock por cliente (`bloquearCliente`/`bloquearClientes`, en orden ascendente: pagador y dueños) en toda acción que aplica dinero.
 
+## Comprobante adjunto al pago (`pagos_comprobantes.ts`; diseño del 16 dic 2026)
+
+La foto o el PDF de la boleta, la transferencia o la remesa que el cajero adjunta al cobrar o después. Siempre opcional y solo con `transferencia`, `ach`, `deposito`, `agente` y `remesa` (otro método: 422 `comprobante_no_permitido_metodo`). No entra a `billing.comprobantes` (la bandeja del portal e Iris).
+
+- `POST /pagos/adjuntos` (`pagos.subir_adjunto`, ruta con `pagos.registrar`, multipart `archivo`): sube aparte. Tipo por la firma (JPG, PNG, WebP, PDF; 422 `archivo_tipo_no_permitido`), hasta 5 MB (422 `archivo_muy_grande`). Archivo en el almacenamiento compartido (`pagos/AAAA/MM/<uuid>.<ext>`), fila en `billing.pagos_adjuntos` con usuario y empresa activa.
+- `POST /pagos` con `comprobante_adjunto_id`: lo liga al cobrar (origen `cobro`, en la misma transacción).
+- `POST /pagos/:id/comprobante` (`pagos.adjuntar_comprobante`): agregar después (origen `despues`); 409 `pago_con_comprobante`, `pago_anulado`, `adjunto_usado`; 422 `adjunto_no_encontrado` (no existe, otro usuario u otra empresa).
+- `POST /pagos/:id/comprobante/reemplazar` (`pagos.reemplazar_comprobante`): con `comprobante_id` (el vigente; si cambió, 409 `comprobante_cambio`) y `motivo`. El anterior queda en `comprobantes_anteriores`.
+- `GET /pagos/:id/comprobante` (`pagos.ver_comprobante`, `?comprobante_id=` para uno anterior, `?descargar=true`): el archivo por la API con su permiso, el alcance por caja y la empresa del pago; con el pago anulado sigue respondiendo.
+- `Pago.comprobante` / `Pago.comprobantes_anteriores` en lista, detalle y cobro.
+- `billing.pagos_comprobantes` solo inserciones (trigger); nada se borra al anular el pago. El cron diario `billing.adjuntos` (`pagos.limpiar_adjuntos`, 03:40) borra los adjuntos que nadie ligó en 24 h.
+- Sin evento: no cambia el estado del pago ni mueve dinero (diseño); queda la auditoría con el pago como entidad.
+
 ## Cuentas bancarias y bancos (`cuentas_bancarias.ts`)
 
 - `billing.bancos`: catálogo de bancos de Guatemala (sembrado en su migración). `GET /bancos` (cualquier usuario con sesión).

@@ -982,6 +982,53 @@ export const SustitucionFactura = definirEsquema(
     }),
 )
 
+const TIPOS_ARCHIVO_COMPROBANTE = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const
+
+const camposComprobantePago = {
+    id: { ...id, description: 'Comprobante del pago (billing.pagos_comprobantes); se pasa al reemplazar' },
+    adjunto_id: { ...id, description: 'Archivo subido con POST /pagos/adjuntos' },
+    nombre: { ...nulable(texto), description: 'Nombre original del archivo' },
+    tipo: {
+        ...enumerado(TIPOS_ARCHIVO_COMPROBANTE),
+        description: 'Tipo decidido por el contenido (firma), no por la extensión',
+    },
+    tamano: { ...entero, description: 'Bytes' },
+    sha256: { ...texto, description: 'Huella sha256 del archivo' },
+    origen: {
+        ...enumerado(['cobro', 'despues', 'reemplazo']),
+        description: 'cobro: adjuntado al cobrar; despues: agregado después; reemplazo: reemplazó a otro',
+    },
+    subido_por: { ...nulable(id), description: 'Usuario que lo adjuntó' },
+    subido_por_nombre: { ...nulable(texto), description: 'Nombre de quien lo adjuntó' },
+    subido_en: instante,
+    reemplaza_id: { ...nulable(id), description: 'Solo en un reemplazo: el comprobante que reemplazó' },
+    motivo: { ...nulable(texto), description: 'Solo en un reemplazo: por qué se reemplazó' },
+}
+
+export const ComprobantePago = definirEsquema('ComprobantePago', objeto(camposComprobantePago))
+
+export const ComprobantePagoAnterior = definirEsquema(
+    'ComprobantePagoAnterior',
+    objeto({
+        ...camposComprobantePago,
+        reemplazado_por_id: { ...id, description: 'El comprobante que lo reemplazó' },
+    }),
+)
+
+export const AdjuntoPago = definirEsquema(
+    'AdjuntoPago',
+    objeto({
+        adjunto_id: {
+            ...id,
+            description: 'Se pasa en POST /pagos (comprobante_adjunto_id) o en /pagos/:id/comprobante',
+        },
+        nombre: nulable(texto),
+        tipo: enumerado(TIPOS_ARCHIVO_COMPROBANTE),
+        tamano: { ...entero, description: 'Bytes' },
+        sha256: texto,
+    }),
+)
+
 export const Pago = definirEsquema(
     'Pago',
     objeto(
@@ -1088,6 +1135,15 @@ export const Pago = definirEsquema(
                     'Sistema de origen del pago histórico (mikrowisp, smartisp, csv…); null si es de ArgosIsp',
             },
             id_externo: { ...nulable(texto), description: 'Id del pago en su sistema de origen' },
+            comprobante: {
+                ...nulable(ComprobantePago),
+                description:
+                    'Comprobante (foto o PDF) que adjuntó el cajero al cobrar o después; null si no tiene. El archivo: GET /pagos/:id/comprobante (pagos.ver_comprobante). No es la boleta del portal',
+            },
+            comprobantes_anteriores: {
+                ...lista(ComprobantePagoAnterior),
+                description: 'Comprobantes reemplazados (nunca se borran), el más reciente primero',
+            },
             ...auditable,
         },
         [
@@ -1109,6 +1165,9 @@ export const Pago = definirEsquema(
             'cuenta_bancaria_id',
             'cuenta_bancaria_nombre',
             'pagos',
+            // la API siempre los trae; opcionales hasta que los fixtures del panel los agreguen (A4)
+            'comprobante',
+            'comprobantes_anteriores',
         ],
     ),
 )

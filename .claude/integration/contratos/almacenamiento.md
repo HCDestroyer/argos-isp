@@ -22,6 +22,7 @@ Prohibido en `apps/api/app`: `writeFile`, `createWriteStream`, `readFile` o `rm`
 | --- | --- | --- |
 | (raíz) `AAAA/MM/` | billing | comprobantes del portal, del panel y de Iris |
 | `gestiones/`, `depositos/`, `egresos/` | billing, ledger | adjuntos de gestiones de cobro, boletas de depósito (turno y custodia), comprobantes de egreso y caja chica (siguen bajo `guardarArchivoComprobante`) |
+| `pagos/` | billing | comprobantes (foto o PDF) que el cajero adjunta al pago (`billing.pagos_adjuntos`; diseño del 16 dic). En «Almacenamiento» cuentan dentro de «Comprobantes de depósito» |
 | `logos/` | core | logos de empresa y archivos de apariencia |
 | `anuncios/` | portal | imágenes de anuncios |
 | `sorteos/` | lealtad | evidencias, actas y fotos de premios |

@@ -214,6 +214,11 @@ export const PERMISOS = {
     'pagos.desaplicar':
         'Sacar una parte de un pago de una factura y dejarla como saldo a favor del cliente (también al anular una factura pagada)',
     'pagos.reasignar': 'Pasar una parte de un pago a otra factura del mismo cliente y empresa',
+    // adjuntar comprobante al cobrar (PM, 16 dic 2026): lectura no ve el archivo
+    'pagos.ver_comprobante': 'Ver y descargar el comprobante (foto o PDF) adjunto a un pago',
+    'pagos.adjuntar_comprobante': 'Agregar el comprobante (foto o PDF) a un pago ya registrado',
+    'pagos.reemplazar_comprobante':
+        'Reemplazar con motivo el comprobante de un pago (el anterior queda en el historial)',
     'cajas.ver': 'Ver cajas y turnos',
     'cajas.crear': 'Crear cajas de una empresa (multiempresa: cada NIT tiene sus cajas)',
     'cajas.abrir': 'Abrir turno de caja',
@@ -761,6 +766,10 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             // imprimir con otra plantilla (POS 80 mm): ver cuáles hay activas
             'documentos.ver',
             'pagos.registrar',
+            // comprobante adjunto al pago (PM, 16 dic 2026)
+            'pagos.ver_comprobante',
+            'pagos.adjuntar_comprobante',
+            'pagos.reemplazar_comprobante',
             'cajas.ver',
             'cajas.abrir',
             'cajas.cerrar',
@@ -856,6 +865,8 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'facturas.ver',
             'facturas.emitir_cargo_unico',
             'pagos.ver',
+            // ve el comprobante adjunto al pago, no lo agrega (PM, 16 dic 2026)
+            'pagos.ver_comprobante',
             // imprimir con otra plantilla (POS 80 mm): ver cuáles hay activas
             'documentos.ver',
             'promesas.ver',
@@ -1024,6 +1035,10 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             // imprimir con otra plantilla (POS 80 mm): ver cuáles hay activas
             'documentos.ver',
             'pagos.registrar',
+            // comprobante adjunto al pago (PM, 16 dic 2026)
+            'pagos.ver_comprobante',
+            'pagos.adjuntar_comprobante',
+            'pagos.reemplazar_comprobante',
             'pagos.anular',
             // anular una factura pagada (PM, 30 nov 2026): saldo a favor, otra factura o anular el pago
             'pagos.desaplicar',
