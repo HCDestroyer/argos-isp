@@ -9,7 +9,6 @@
 import { readFile } from 'node:fs/promises'
 import type { HttpContext } from '@adonisjs/core/http'
 import { definirRuta, etagCoincide, sinCambios, type Ruta } from '#shared/rutas'
-import { FORMATO_TELEFONO, normalizarTelefono } from '#core/telefonos'
 import { esTokenIris } from '#integraciones/iris/atencion'
 import { empresasDeLaLista, exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { exigirCliente, exigirServicio } from '#core/acceso_empresa'
@@ -103,6 +102,11 @@ import { listarTramos } from '#network/historial'
 import { TramoAsignacion } from '#network/esquemas'
 import * as v from '#core/validators'
 import adicionales from '#start/routes/adicionales'
+import busquedaClientes, {
+    empresasDeBusqueda,
+    filtrosDeConsulta,
+    permisosBusqueda,
+} from '#start/routes/busqueda_clientes'
 import operacionPm from '#start/routes/operacion_pm'
 import iris from '#start/routes/iris'
 import contactos from '#start/routes/contactos'
@@ -124,6 +128,7 @@ import {
     VinculacionExterna,
     CambioAuditoria,
     Cliente,
+    PaginaClientes,
     ConfiguracionEfectivaServicio,
     DependientePago,
     CredencialesPpp,
@@ -575,36 +580,23 @@ const clientes: Ruta[] = [
         operacion: 'clientesListar',
         resumen: 'Buscar clientes',
         descripcion:
-            'Busca por nombre, NIT/CUI, teléfono, user_ppp o IP. `telefono` es otro filtro, exacto (contrato ' +
-            'Iris 0.6.0 §7.6). Con el token del usuario técnico Iris, `q` no busca por NIT/CUI y `nit_cui` ' +
-            'sale como `***`; con `telefono`, exige `X-Iris-Actor` y `X-Iris-Conversacion`.',
+            'Busca por nombre, NIT/CUI, teléfono, user_ppp, IP, dirección y referencia (del cliente y de sus ' +
+            'servicios, sin tildes y por partes) y número de factura o recibo (búsqueda avanzada, 16 dic). ' +
+            '`telefono` es otro filtro, exacto (contrato Iris 0.6.0 §7.6). Cada fila trae `servicios_resumen`, ' +
+            '`saldo`, `deuda_dias` y, con `q`, `coincidencias[]`; con `q` que es una sola factura, ' +
+            '`factura_exacta`. Con el token del usuario técnico Iris, como en el contrato 0.8.1: `q` no busca ' +
+            'por NIT/CUI, dirección ni factura, `nit_cui` sale como `***`, la fila no trae lo de la búsqueda ' +
+            'avanzada y con `telefono` exige `X-Iris-Actor` y `X-Iris-Conversacion`.',
         etiqueta: 'clientes',
         permiso: 'clientes.ver',
         query: v.listarClientesValidator,
         cabecerasIris: (ctx) => typeof ctx.request.qs().telefono === 'string',
-        respuesta: { status: 200, descripcion: 'Página de clientes', esquema: pagina(Cliente) },
-        handler: (ctx, { query }) => {
-            const { telefono, ...filtros } = query
-            let normalizado: string | undefined
-            if (telefono !== undefined) {
-                normalizado = normalizarTelefono(telefono) ?? undefined
-                if (normalizado === undefined) {
-                    throw new ValidacionFallida([
-                        {
-                            field: 'telefono',
-                            message: `Teléfono inválido: ${FORMATO_TELEFONO}`,
-                            rule: 'telefono',
-                        },
-                    ])
-                }
-            }
-            return buscarClientes(
-                { ...filtros, telefono: normalizado },
-                ctx.alcance,
-                empresasDeLaLista(ctx.empresa, query.empresas),
-                { sinDocumento: esTokenIris(ctx) },
-            )
-        },
+        respuesta: { status: 200, descripcion: 'Página de clientes', esquema: PaginaClientes },
+        handler: async (ctx, { query }) =>
+            buscarClientes(filtrosDeConsulta(query), ctx.alcance, empresasDeBusqueda(ctx, query), {
+                sinDocumento: esTokenIris(ctx),
+                permisos: await permisosBusqueda(ctx),
+            }),
     }),
     definirRuta({
         metodo: 'post',
@@ -1661,6 +1653,7 @@ export default [
     ...usuarios,
     ...empresas,
     ...clientes,
+    ...busquedaClientes,
     ...contactos,
     ...servicios,
     ...instalacionIris,

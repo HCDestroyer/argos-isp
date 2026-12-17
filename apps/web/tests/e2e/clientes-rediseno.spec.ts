@@ -23,7 +23,12 @@ test('lista: los contadores filtran y la vista rápida flota con saldo y Cobrar'
     // «Al día» manda con_deuda_vencida=false (`al_dia=1` en la URL).
     await contadores.locator('[data-contador="al_dia"]').click()
     await expect(page).toHaveURL(/al_dia=1/)
-    await page.getByRole('button', { name: 'Todos', exact: true }).click()
+    // Teléfono: los accesos rápidos van plegados en «Filtros (n)» (decisión del PM del 16 dic).
+    const filtrosTelefono = page.locator('[data-prueba="filtros-telefono"]')
+    if (await filtrosTelefono.isVisible()) {
+        await filtrosTelefono.click()
+    }
+    await page.locator('#lista-fija-accesos').getByRole('button', { name: 'Todos', exact: true }).click()
     await expect(page).toHaveURL(/\/clientes$/)
 
     // Vista rápida: clic en la fila (fuera del nombre) y se cierra con Esc.

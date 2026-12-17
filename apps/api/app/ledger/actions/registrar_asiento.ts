@@ -46,6 +46,8 @@ export const ORIGENES_ASIENTO = [
     'nota_credito',
     'egreso',
     'cierre_caja',
+    // apertura de caja con diferencia (16 dic, decisión del líder); origen_id = `ledger.cajas_turnos.id`
+    'apertura_caja',
     'ajuste',
     'reclasificacion',
     // fase 4 (§10.3, §10.9): cobros y bancos, cartera

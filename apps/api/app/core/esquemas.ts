@@ -25,6 +25,7 @@ import { ESTADOS_SERVICIO } from '#shared/eventos'
 import { REGIMENES_ISR } from '#core/empresas'
 import { TIPOS_DOCUMENTO_FISCAL } from '#core/nit_cui'
 import { COINCIDENCIAS_TELEFONO } from '#core/telefonos'
+import { CAMPOS_COINCIDENCIA } from '#core/consultas/busqueda_clientes'
 import { TIPOS_CAMPO_PERSONALIZADO } from '#core/campos_personalizados'
 import { NOMBRES_PERMISOS, PERMISOS, ROLES_BASE, type Permiso as NombreDePermiso } from '#core/permisos'
 
@@ -286,6 +287,23 @@ export const CampoPersonalizado = definirEsquema(
     }),
 )
 
+/** Un «por qué coincidió» de la búsqueda de clientes (búsqueda avanzada, 16 dic 2026). */
+export const CoincidenciaCliente = definirEsquema(
+    'CoincidenciaCliente',
+    objeto({
+        campo: enumerado([...CAMPOS_COINCIDENCIA]),
+        etiqueta: { ...texto, description: '«Dirección», «Servicio S-000530», «Factura», «Recibo»…' },
+        texto: { ...texto, description: 'Lo que coincidió, para resaltar; NIT/CUI siempre `***`' },
+        servicio_id: nulable(id),
+        factura_id: nulable(id),
+    }),
+)
+
+/** Servicios del cliente por estado (búsqueda avanzada). */
+const ResumenServiciosCliente = objeto(
+    Object.fromEntries(ESTADOS_SERVICIO.map((e) => [e, { type: 'integer', minimum: 0 }])),
+)
+
 export const Cliente = definirEsquema(
     'Cliente',
     objeto(
@@ -414,12 +432,103 @@ export const Cliente = definirEsquema(
                     'coincidió el número. `contacto_servicio` = contacto en sitio de un servicio no ' +
                     'retirado, que puede no ser el titular',
             },
+            coincidencias: {
+                ...lista(CoincidenciaCliente),
+                description:
+                    'Búsqueda avanzada (16 dic): por qué coincidió con `q` (campo, etiqueta y texto a resaltar). ' +
+                    'Solo en `GET /clientes` con `q`; no con el token de Iris',
+            },
+            servicios_resumen: {
+                ...ResumenServiciosCliente,
+                description:
+                    'Búsqueda avanzada: servicios del cliente por estado (empresas de la lista). Solo en ' +
+                    '`GET /clientes`; no con el token de Iris',
+            },
+            saldo: {
+                ...nulable(Dinero),
+                description:
+                    'Búsqueda avanzada: saldo del auxiliar CxC en las empresas de la lista (positivo = debe). null ' +
+                    'sin `clientes.estado_cuenta`. Solo en `GET /clientes`; no con el token de Iris',
+            },
+            deuda_dias: {
+                ...nulable({ type: 'integer', minimum: 0 }),
+                description:
+                    'Búsqueda avanzada: días de la factura pendiente vencida más vieja; null si no debe vencido o ' +
+                    'sin `clientes.estado_cuenta`. Solo en `GET /clientes`; no con el token de Iris',
+            },
             ...auditable,
         },
         // `referencia` (Iris 0.5.0): la API siempre la envía; opcional en el esquema hasta que las
         // fixtures del panel la traigan (pedido a A4 en `a1.md`). `coincide_en` solo sale con `telefono`.
-        ['referencia', 'coincide_en', 'duplicado'],
+        // Lo de la búsqueda avanzada solo sale en la lista (no en `GET /clientes/:id`).
+        [
+            'referencia',
+            'coincide_en',
+            'duplicado',
+            'coincidencias',
+            'servicios_resumen',
+            'saldo',
+            'deuda_dias',
+        ],
     ),
+)
+
+/** `factura_exacta` de `GET /clientes`: el texto buscado es una sola factura. */
+export const FacturaExactaCliente = definirEsquema(
+    'FacturaExactaCliente',
+    objeto({
+        id,
+        numero: { ...texto, description: 'Serie y número del DTE (`A 004512`) o `#9101` sin DTE' },
+        cliente_id: id,
+    }),
+)
+
+/** Página de `GET /clientes` (búsqueda avanzada). */
+export const PaginaClientes = definirEsquema(
+    'PaginaClientes',
+    objeto(
+        {
+            data: lista(Cliente),
+            nextCursor: { type: ['string', 'null'] },
+            factura_exacta: {
+                ...nulable(FacturaExactaCliente),
+                description:
+                    'Con `q` en la primera página: la única factura (empresa activa, alcance y `facturas.ver`) cuyo ' +
+                    'número es el texto («4512», «A-4512», «FAC-A 004512», UUID, id de importación, `#9101`); ' +
+                    'null si son varias o ninguna. No con el token de Iris',
+            },
+        },
+        ['factura_exacta'],
+    ),
+)
+
+/** `GET /clientes/contar`. */
+export const ConteoClientes = definirEsquema(
+    'ConteoClientes',
+    objeto({ total: { type: 'integer', minimum: 0, description: 'Clientes que cumplen los filtros' } }),
+)
+
+/** Búsqueda guardada (búsqueda avanzada, 16 dic): criterios con nombre, nunca resultados. */
+export const BusquedaGuardada = definirEsquema(
+    'BusquedaGuardada',
+    objeto({
+        id,
+        usuario_id: id,
+        usuario_nombre: nulable(texto),
+        empresa_id: { ...nulable(id), description: 'Empresa activa al guardarla; null = sin empresa activa' },
+        lista: enumerado(['clientes']),
+        nombre: texto,
+        criterios: {
+            ...jsonLibre,
+            description: 'Los parámetros de la lista, ya validados (sin cursor ni limit)',
+        },
+        compartida: { ...booleano, description: 'La ve el equipo de la empresa' },
+        propia: {
+            ...booleano,
+            description: 'Es de quien consulta: puede renombrarla, compartirla y borrarla',
+        },
+        ...auditable,
+    }),
 )
 
 /** Fila de `GET /clientes/:id/dependientes`. */

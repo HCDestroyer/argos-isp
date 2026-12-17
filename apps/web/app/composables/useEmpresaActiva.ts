@@ -32,6 +32,8 @@ export const LISTAS_CONSOLIDABLES: readonly string[] = [
     '/api/v1/cartera/castigos',
     '/api/v1/cartera/provisiones',
     '/api/v1/clientes',
+    '/api/v1/clientes/contar',
+    '/api/v1/clientes/exportar',
     '/api/v1/cobros/liquidaciones',
     '/api/v1/cobros/por-liquidar',
     '/api/v1/cobros/proveedores',

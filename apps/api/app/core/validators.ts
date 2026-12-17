@@ -21,7 +21,12 @@ import { TIPOS_EXCEPCION } from '#core/esquemas'
 import { REGIMENES_ISR } from '#core/empresas'
 import { TIPOS_DOCUMENTO_FISCAL } from '#core/nit_cui'
 import { CONECTORES_SSO, FORMATO_ID_EXTERNO_IRIS, TIPOS_DESTINO_SSO } from '#core/sso'
-import { ESTADOS_SERVICIO, MODALIDADES_ADICIONAL, PRIMEROS_PERIODOS_ADICIONAL } from '#shared/eventos'
+import {
+    ESTADOS_SERVICIO,
+    METODOS_PAGO,
+    MODALIDADES_ADICIONAL,
+    PRIMEROS_PERIODOS_ADICIONAL,
+} from '#shared/eventos'
 import { ESTADOS_INICIALES_SERVICIO } from '#core/instalacion'
 import { TIPOS_PLAN } from '#network/tipos_plan'
 import { TIPOS_SERVICIO } from '#core/tipos_servicio'
@@ -170,83 +175,304 @@ export const editarClienteValidator = vine.compile(
     }),
 )
 
+/** `?x=a` (uno) o `?x=a&x=b` (varios) → lista. */
+const repetible = (valor: unknown) =>
+    valor === undefined || valor === null || Array.isArray(valor) ? valor : [valor]
+
+/** Lugar donde busca `direccion`: la del cliente, la de sus servicios o las dos (por defecto). */
+export const LUGARES_DIRECCION = ['cliente', 'servicio', 'ambas'] as const
+
+/**
+ * Filtros de la lista de clientes (`GET /clientes`, `/clientes/contar`, `/clientes/exportar` y los
+ * criterios de una búsqueda guardada). Todos se cumplen a la vez (Y); en los de varios valores, cada
+ * valor vale como «o» (búsqueda avanzada, 16 dic 2026).
+ */
+const filtrosClientes = {
+    empresas: empresasConsulta(),
+    q: vine
+        .string()
+        .trim()
+        .maxLength(100)
+        .optional()
+        .meta({
+            description:
+                'Busca por nombre, código, NIT/CUI, teléfono, user_ppp, IP, dirección y referencia (del cliente ' +
+                'y de sus servicios; sin tildes y por partes) y número de factura o recibo (con `facturas.ver` ' +
+                'o `pagos.ver`, en la empresa activa y su alcance). Con el token de Iris, como en el contrato ' +
+                '0.8.1: sin dirección, factura ni NIT/CUI',
+        }),
+    buscar_red: vine
+        .boolean()
+        .optional()
+        .meta({
+            description:
+                'false: `q` no coincide por datos de red (IPv4, prefijo IPv6, user_ppp); solo nombre, código, ' +
+                'nombre fiscal, NIT/CUI, teléfono, móvil y correo. Por defecto true (contrato Iris 0.8.1)',
+            default: true,
+        }),
+    zona_id: idEntidad().optional(),
+    estado_servicio: vine
+        .enum(ESTADOS_SERVICIO)
+        .optional()
+        .meta({ description: 'Clientes con al menos un servicio en este estado' }),
+    router_id: idEntidad()
+        .optional()
+        .meta({ description: 'Clientes con al menos un servicio en este router' }),
+    plan_id: idEntidad().optional().meta({ description: 'Clientes con al menos un servicio en este plan' }),
+    con_deuda_vencida: vine
+        .boolean()
+        .optional()
+        .meta({ description: 'true: con alguna factura vencida; false: sin ninguna' }),
+    excluir_retirados: vine
+        .boolean()
+        .optional()
+        .meta({
+            description:
+                'true: solo clientes con al menos un servicio no retirado (con estado_servicio, router_id o ' +
+                'plan_id, ese mismo servicio). Por defecto false (contrato Iris 0.8.0)',
+        }),
+    nit_cui_invalido: vine.boolean().optional().meta({
+        description: 'true: clientes con el NIT/CUI marcado inválido (migración de la localización fiscal)',
+    }),
+    posibles_duplicados: vine
+        .boolean()
+        .optional()
+        .meta({
+            description:
+                'true: «Posibles duplicados», los clientes que comparten DPI (CUI) o NIT con otro de las mismas ' +
+                'empresas (sin espacios ni guiones; nunca CF ni pasaporte). Cada fila trae `duplicado` ' +
+                '{ grupo_id, clientes[] } y cada grupo sale junto (orden por grupo y luego por id). Solo lee: ' +
+                'nunca los une. No disponible con el token de Iris (422)',
+        }),
+    con_promesa_activa: vine
+        .boolean()
+        .optional()
+        .meta({ description: 'true: con alguna promesa de pago activa; false: sin ninguna' }),
+    responsable_pago_id: idEntidad()
+        .optional()
+        .meta({ description: 'Dependientes de este responsable de pago' }),
+    telefono: vine
+        .string()
+        .trim()
+        .maxLength(30)
+        .optional()
+        .meta({
+            description:
+                'Coincidencia exacta del número (contrato Iris 0.6.0 §7.6) sobre `telefono` y `movil` del ' +
+                'cliente y `contacto_telefono` de sus servicios no retirados; se normaliza con la regla de ' +
+                'los teléfonos (`422 validacion`, `rule: telefono`, si no es válido). Cada fila trae ' +
+                '`coincide_en[]`. Con el token de Iris exige `X-Iris-Actor` y `X-Iris-Conversacion`',
+        }),
+    direccion: vine
+        .string()
+        .trim()
+        .minLength(2)
+        .maxLength(100)
+        .optional()
+        .meta({
+            description:
+                'Dirección o referencia contiene (sin tildes ni mayúsculas, por partes: «5a calle zona 1» ' +
+                'encuentra «5ta. Calle 0-41, Zona 1»)',
+        }),
+    direccion_en: vine
+        .enum(LUGARES_DIRECCION)
+        .optional()
+        .meta({ description: 'Dónde busca `direccion`: cliente, servicio o ambas (por defecto ambas)' }),
+    zonas: vine
+        .array(idEntidad())
+        .parse(repetible)
+        .maxLength(50)
+        .optional()
+        .meta({ description: 'Varias zonas a la vez (se repite el parámetro); se suma a `zona_id`' }),
+    estados_servicio: vine
+        .array(vine.enum(ESTADOS_SERVICIO))
+        .parse(repetible)
+        .optional()
+        .meta({
+            description:
+                'Clientes con al menos un servicio en alguno de estos estados (se repite el parámetro); ' +
+                'el mismo servicio que cumpla router, plan, tipo y alta',
+        }),
+    tipos_servicio: vine
+        .array(vine.enum(TIPOS_SERVICIO))
+        .parse(repetible)
+        .optional()
+        .meta({ description: 'Con al menos un servicio de alguno de estos tipos' }),
+    servicio_alta_desde: fechaIso()
+        .optional()
+        .meta({ description: 'Servicio dado de alta desde (instalado, o creado si aún no se instala)' }),
+    servicio_alta_hasta: fechaIso()
+        .optional()
+        .meta({ description: 'Servicio dado de alta hasta (inclusive)' }),
+    cliente_desde: fechaIso().optional().meta({ description: 'Cliente creado desde (zona Guatemala)' }),
+    cliente_hasta: fechaIso().optional().meta({ description: 'Cliente creado hasta (inclusive)' }),
+    saldo_min: dinero().optional().meta({
+        description:
+            'Saldo pendiente desde (auxiliar CxC de las empresas de la lista); pide clientes.estado_cuenta',
+    }),
+    saldo_max: dinero()
+        .optional()
+        .meta({ description: 'Saldo pendiente hasta; pide clientes.estado_cuenta' }),
+    deuda_dias_min: vine
+        .number()
+        .withoutDecimals()
+        .range([0, 36500])
+        .optional()
+        .meta({ description: 'Días de la deuda vencida más vieja, desde; pide clientes.estado_cuenta' }),
+    deuda_dias_max: vine
+        .number()
+        .withoutDecimals()
+        .range([0, 36500])
+        .optional()
+        .meta({ description: 'Días de la deuda vencida más vieja, hasta; pide clientes.estado_cuenta' }),
+    metodos_pago: vine
+        .array(vine.enum(METODOS_PAGO))
+        .parse(repetible)
+        .optional()
+        .meta({
+            description:
+                '«Paga con»: el método más usado en sus pagos no anulados de los últimos 12 meses ' +
+                '(recomendación 4 del PM); pide pagos.ver',
+        }),
+    con_correo: vine.boolean().optional().meta({ description: 'true: con correo; false: sin correo' }),
+    con_telefono: vine
+        .boolean()
+        .optional()
+        .meta({ description: 'true: con teléfono o móvil; false: sin ninguno' }),
+    campo_personalizado: vine
+        .string()
+        .trim()
+        .regex(/^[a-z0-9_]{1,60}$/)
+        .optional()
+        .meta({
+            description:
+                'Clave de un dato propio del cliente (con `campo_valor`: igual a ese valor; sin él: lo tiene)',
+        }),
+    campo_valor: vine.string().trim().maxLength(200).optional().meta({
+        description: 'Valor del dato propio (sin distinguir mayúsculas)',
+    }),
+    empresa_id: vine
+        .array(idEntidad())
+        .parse(repetible)
+        .maxLength(50)
+        .optional()
+        .meta({
+            description:
+                'Clientes con servicios en estas empresas (dentro de las que puede ver; 403 ' +
+                '`empresa_no_permitida` si pide otra)',
+        }),
+}
+
 export const listarClientesValidator = vine.compile(
     vine.object({
         ...reglasPaginacion,
-        empresas: empresasConsulta(),
-        q: vine
-            .string()
-            .trim()
-            .maxLength(100)
+        ...filtrosClientes,
+    }),
+)
+
+/** `GET /clientes/contar`: los mismos filtros, sin traer filas. */
+export const contarClientesValidator = vine.compile(vine.object(filtrosClientes))
+
+/** Columnas que se pueden exportar (`GET /clientes/exportar`). Nunca contraseñas PPPoE. */
+export const COLUMNAS_EXPORTAR_CLIENTES = [
+    'codigo',
+    'nombre',
+    'tipo',
+    'nit_cui',
+    'nombre_fiscal',
+    'email',
+    'telefono',
+    'movil',
+    'direccion',
+    'referencia',
+    'zona',
+    'servicios',
+    'saldo',
+    'deuda_dias',
+    'cliente_desde',
+] as const
+
+/** Columnas por defecto: las de la lista, sin NIT/CUI (apagado de fábrica). */
+export const COLUMNAS_EXPORTAR_POR_DEFECTO = [
+    'codigo',
+    'nombre',
+    'telefono',
+    'direccion',
+    'zona',
+    'servicios',
+    'saldo',
+    'deuda_dias',
+] as const
+
+export const exportarClientesValidator = vine.compile(
+    vine.object({
+        ...filtrosClientes,
+        formato: vine
+            .enum(['xlsx', 'csv'] as const)
             .optional()
-            .meta({ description: 'Busca por nombre, código, NIT/CUI, teléfono, user_ppp o IP' }),
-        buscar_red: vine
-            .boolean()
-            .optional()
-            .meta({
-                description:
-                    'false: `q` no coincide por datos de red (IPv4, prefijo IPv6, user_ppp); solo nombre, código, ' +
-                    'nombre fiscal, NIT/CUI, teléfono, móvil y correo. Por defecto true (contrato Iris 0.8.1)',
-                default: true,
-            }),
-        zona_id: idEntidad().optional(),
-        estado_servicio: vine
-            .enum(ESTADOS_SERVICIO)
-            .optional()
-            .meta({ description: 'Clientes con al menos un servicio en este estado' }),
-        router_id: idEntidad()
-            .optional()
-            .meta({ description: 'Clientes con al menos un servicio en este router' }),
-        plan_id: idEntidad()
-            .optional()
-            .meta({ description: 'Clientes con al menos un servicio en este plan' }),
-        con_deuda_vencida: vine
-            .boolean()
-            .optional()
-            .meta({ description: 'true: con alguna factura vencida; false: sin ninguna' }),
-        excluir_retirados: vine
-            .boolean()
-            .optional()
-            .meta({
-                description:
-                    'true: solo clientes con al menos un servicio no retirado (con estado_servicio, router_id o ' +
-                    'plan_id, ese mismo servicio). Por defecto false (contrato Iris 0.8.0)',
-            }),
-        nit_cui_invalido: vine.boolean().optional().meta({
-            description:
-                'true: clientes con el NIT/CUI marcado inválido (migración de la localización fiscal)',
-        }),
-        posibles_duplicados: vine
-            .boolean()
-            .optional()
-            .meta({
-                description:
-                    'true: «Posibles duplicados», los clientes que comparten DPI (CUI) o NIT con otro de las mismas ' +
-                    'empresas (sin espacios ni guiones; nunca CF ni pasaporte). Cada fila trae `duplicado` ' +
-                    '{ grupo_id, clientes[] } y cada grupo sale junto (orden por grupo y luego por id). Solo lee: ' +
-                    'nunca los une. No disponible con el token de Iris (422)',
-            }),
-        con_promesa_activa: vine
-            .boolean()
-            .optional()
-            .meta({ description: 'true: con alguna promesa de pago activa; false: sin ninguna' }),
-        responsable_pago_id: idEntidad()
-            .optional()
-            .meta({ description: 'Dependientes de este responsable de pago' }),
-        telefono: vine
-            .string()
-            .trim()
-            .maxLength(30)
+            .meta({ description: 'Por defecto xlsx' }),
+        columnas: vine
+            .array(vine.enum(COLUMNAS_EXPORTAR_CLIENTES))
+            .parse(repetible)
+            .minLength(1)
             .optional()
             .meta({
                 description:
-                    'Coincidencia exacta del número (contrato Iris 0.6.0 §7.6) sobre `telefono` y `movil` del ' +
-                    'cliente y `contacto_telefono` de sus servicios no retirados; se normaliza con la regla de ' +
-                    'los teléfonos (`422 validacion`, `rule: telefono`, si no es válido). Cada fila trae ' +
-                    '`coincide_en[]`. Con el token de Iris exige `X-Iris-Actor` y `X-Iris-Conversacion`',
+                    'Columnas a exportar (se repite el parámetro); por defecto las de la lista sin NIT/CUI. ' +
+                    '`saldo` y `deuda_dias` piden clientes.estado_cuenta',
             }),
     }),
 )
+
+/** Listas que aceptan búsquedas guardadas (genérica; hoy solo clientes). */
+export const LISTAS_BUSQUEDA = ['clientes'] as const
+
+export const listarBusquedasGuardadasValidator = vine.compile(
+    vine.object({
+        lista: vine.enum(LISTAS_BUSQUEDA).optional().meta({ description: 'Por defecto clientes' }),
+    }),
+)
+
+const nombreBusqueda = () => vine.string().trim().minLength(1).maxLength(80)
+
+export const crearBusquedaGuardadaValidator = vine.compile(
+    vine.object({
+        lista: vine.enum(LISTAS_BUSQUEDA),
+        nombre: nombreBusqueda(),
+        criterios: vine.record(vine.any()).meta({
+            description:
+                'Los mismos parámetros de la lista (sin cursor ni limit); se validan con su validador',
+        }),
+        compartida: vine
+            .boolean()
+            .optional()
+            .meta({ description: 'true: la ve el equipo de la empresa; pide busquedas.compartir' }),
+    }),
+)
+
+export const renombrarBusquedaGuardadaValidator = vine.compile(
+    vine.object({ version: versionEsperada(), nombre: nombreBusqueda() }),
+)
+
+export const criteriosBusquedaGuardadaValidator = vine.compile(
+    vine.object({
+        version: versionEsperada(),
+        criterios: vine
+            .record(vine.any())
+            .meta({ description: 'Criterios nuevos (reemplazan a los anteriores)' }),
+    }),
+)
+
+export const compartirBusquedaGuardadaValidator = vine.compile(
+    vine.object({
+        version: versionEsperada(),
+        compartida: vine
+            .boolean()
+            .meta({ description: 'true: compartirla con el equipo; false: dejar de compartirla' }),
+    }),
+)
+
+export const eliminarBusquedaGuardadaValidator = vine.compile(vine.object({ version: versionEsperada() }))
 
 /** `POST /clientes/:id/responsable-pago`. */
 export const asignarResponsablePagoValidator = vine.compile(

@@ -12,6 +12,19 @@ import type { CertificacionCaja } from '#billing/certificacion_caja'
  * en `actions/`. Alcance ACL por caja: un cajero con rol acotado a su caja solo la ve y la opera.
  */
 
+/**
+ * Motivos de una diferencia al abrir el turno (diseño «Abrir y cerrar caja», aprobado el 16 dic 2026):
+ * van con una nota obligatoria. El panel los lee de `GET /cajas/:id/apertura` (`motivos`).
+ */
+export const MOTIVOS_APERTURA = ['falto_al_cerrar', 'se_tomo_cambio', 'error_al_contar', 'otro'] as const
+export type MotivoApertura = (typeof MOTIVOS_APERTURA)[number]
+export const NOMBRES_MOTIVO_APERTURA: Record<MotivoApertura, string> = {
+    falto_al_cerrar: 'Faltó al cerrar el turno anterior',
+    se_tomo_cambio: 'Se tomó cambio',
+    error_al_contar: 'Error al contar',
+    otro: 'Otro',
+}
+
 export const FORMATOS_IMPRESION = ['pos_80', 'carta'] as const
 export type FormatoImpresion = (typeof FORMATOS_IMPRESION)[number]
 
@@ -89,6 +102,15 @@ export interface TurnoVista {
     /** B1: la entrega vigente del turno (por recibir o recibida), o null */
     entrega_id: number | null
     entrega_estado: 'por_recibir' | 'recibida' | null
+    /**
+     * Abrir y cerrar caja (16 dic): lo contado al abrir es `fondo_inicial`; la diferencia de apertura
+     * es `fondo_inicial − fondo_esperado` (null en turnos sin `fondo_esperado`). No se carga a nadie.
+     */
+    diferencia_apertura: string | null
+    motivo_apertura: MotivoApertura | null
+    nota_apertura: string | null
+    /** conteo de apertura por billete y moneda (null si se abrió sin contar) */
+    denominaciones_apertura: Array<{ valor: string; cantidad: number }> | null
     version: number
     created_at: Date
     updated_at: Date
@@ -120,6 +142,12 @@ const COLUMNAS_TURNO = [
     db.raw(
         `(SELECT CASE WHEN r.id IS NULL THEN 'por_recibir' ELSE 'recibida' END FROM ledger.entregas e LEFT JOIN ledger.entregas_recepciones r ON r.entrega_id = e.id WHERE e.turno_id = t.id AND (r.id IS NULL OR r.resultado = 'recibida') ORDER BY e.id DESC LIMIT 1) AS entrega_estado`,
     ),
+    db.raw(
+        `CASE WHEN t.fondo_esperado IS NULL THEN NULL ELSE (t.fondo_inicial - t.fondo_esperado)::text END AS diferencia_apertura`,
+    ),
+    't.motivo_apertura',
+    't.nota_apertura',
+    't.denominaciones_apertura',
     't.version',
     't.created_at',
     't.updated_at',

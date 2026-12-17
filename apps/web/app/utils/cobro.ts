@@ -271,3 +271,171 @@ export function datosBancarios(datos: SalidaCobro): { cuenta_bancaria_id?: numbe
         ...(pideDato(datos.metodo, 'banco_origen_id') ? { banco_origen_id: datos.banco_origen_id } : {}),
     }
 }
+
+const RECIBIDO_VALIDO = /^\d{1,12}(\.\d{0,2})?$/
+
+/** Lo que el cliente entregó en efectivo frente al total: el vuelto, o por qué no alcanza. */
+export type RevisionRecibido
+    = | { ok: true, recibido: Decimal, vuelto: Decimal }
+        | { ok: false, error: string, falta: Decimal | null }
+
+/**
+ * Regla de «Recibido» en efectivo (tablero NuevoCobro: el botón se apaga si falta dinero):
+ * obligatorio, con hasta 2 decimales y mayor o igual al total. El error va en el campo y dice
+ * cuánto falta («Falta Q 25.00»). Nunca se cobra «exacto» por omisión: vacío o 0 no alcanza.
+ */
+export function revisarRecibido(texto: string, total: Decimal): RevisionRecibido {
+    const limpio = texto.trim().replace(/\.$/, '')
+    if (!limpio) {
+        return { ok: false, error: `Escribe cuánto te dio el cliente (mínimo ${formatearQuetzales(total)})`, falta: total }
+    }
+    if (!RECIBIDO_VALIDO.test(limpio)) {
+        return { ok: false, error: 'Escribe un monto con hasta 2 decimales, sin comas (ej. 500.00)', falta: null }
+    }
+    const recibido = new Decimal(limpio)
+    if (recibido.lt(total)) {
+        const falta = total.minus(recibido)
+        return { ok: false, error: `Falta ${formatearQuetzales(falta)}`, falta }
+    }
+    return { ok: true, recibido, vuelto: recibido.minus(total) }
+}
+
+/** Qué puede hacer el cajero ante un error que bloquea el cobro. */
+export type AccionErrorCobro = 'reintentar' | 'recargar' | 'abrir_caja' | 'ver_pagos' | 'corregir'
+
+/** Un error que bloquea el cobro, en palabras simples y con su salida. */
+export interface ErrorCobro {
+    titulo: string
+    detalle: string
+    accion: AccionErrorCobro
+    /** Reintentar con la misma `Idempotency-Key` (nunca cobra dos veces). */
+    mismaClave: boolean
+}
+
+/** Sin respuesta de `POST /pagos` en el tiempo de espera (la petición se cortó en el navegador). */
+export const PROBLEMA_COBRO_SIN_RESPUESTA = {
+    type: 'urn:argosisp:panel:cobro_sin_respuesta',
+    title: 'El servidor no respondió',
+    status: 0,
+    detail: 'El cobro pudo haberse registrado o no.',
+}
+
+/** El `detail` de la API como frase para anteponer: termina en punto y espacio, o vacío. */
+function frase(detalle: string | undefined): string {
+    const limpio = detalle?.trim().replace(/\.$/, '')
+    return limpio ? `${limpio}. ` : ''
+}
+
+/**
+ * Explica un error de `POST /pagos` (409, 422 sin campo, 5xx o sin conexión) para la alerta de la
+ * tarjeta de cobro. Nunca deja solo «Conflicto»: cada caso dice qué pasó y qué hacer. Un caso sin
+ * código conocido usa el `detail` de la API y ofrece recargar las facturas.
+ */
+export function explicarErrorCobro(problema: { status: number, type: string, title: string, detail?: string }): ErrorCobro {
+    const codigo = codigoProblema(problema)
+    if (problema.type === PROBLEMA_COBRO_SIN_RESPUESTA.type) {
+        return {
+            titulo: 'El servidor no respondió a tiempo',
+            detalle: 'No sabemos si el cobro quedó registrado. «Reintentar» lo consulta con la misma operación: si ya se registró, lo muestra; si no, lo registra una sola vez.',
+            accion: 'reintentar',
+            mismaClave: true,
+        }
+    }
+    if (problema.status === 0) {
+        return {
+            titulo: 'Sin conexión con el servidor',
+            detalle: 'No se pudo enviar el cobro. Revisa la conexión y pulsa «Reintentar»: no se cobra dos veces.',
+            accion: 'reintentar',
+            mismaClave: true,
+        }
+    }
+    if (problema.status >= 500) {
+        return {
+            titulo: 'El servidor tuvo un error',
+            detalle: `${frase(problema.detail)}No se cobró nada. Pulsa «Reintentar»: no se cobra dos veces.`,
+            accion: 'reintentar',
+            mismaClave: true,
+        }
+    }
+    switch (codigo) {
+        case 'idempotencia_en_curso':
+            return {
+                titulo: 'Este cobro todavía se está registrando',
+                detalle: 'El servidor sigue procesando el mismo cobro que enviaste antes. Espera unos segundos y pulsa «Reintentar»: si ya quedó, se muestra; no se cobra dos veces.',
+                accion: 'reintentar',
+                mismaClave: true,
+            }
+        case 'idempotency_key_reutilizada':
+            return {
+                titulo: 'Cambiaste el cobro mientras se enviaba',
+                detalle: 'El cobro anterior se envió con otros datos. Revisa «Recientes» por si ya quedó registrado antes de cobrar otra vez.',
+                accion: 'ver_pagos',
+                mismaClave: false,
+            }
+        case 'referencia_duplicada':
+            return {
+                titulo: 'Esa referencia ya se registró',
+                detalle: `${frase(problema.detail)}No se cobró de nuevo: revisa el comprobante o busca el pago anterior en Pagos.`,
+                accion: 'ver_pagos',
+                mismaClave: false,
+            }
+        case 'anulacion_en_proceso':
+            return {
+                titulo: 'Una factura se está anulando en la SAT',
+                detalle: `${frase(problema.detail)}No se cobró nada. Recarga las facturas y cobra las demás.`,
+                accion: 'recargar',
+                mismaClave: false,
+            }
+        case 'constancia_duplicada':
+            return {
+                titulo: 'Esa constancia ya está en otro pago',
+                detalle: `${frase(problema.detail)}No se cobró nada. Revisa el número de la constancia.`,
+                accion: 'corregir',
+                mismaClave: false,
+            }
+        case 'conflicto_version':
+            return {
+                titulo: 'Las facturas cambiaron mientras cobrabas',
+                detalle: 'Otra persona las cambió o las cobró. No se cobró nada: recarga las facturas y revisa lo que debe.',
+                accion: 'recargar',
+                mismaClave: false,
+            }
+        case 'caja_no_abierta':
+            return {
+                titulo: 'No tienes la caja abierta',
+                detalle: `${frase(problema.detail)}No se cobró nada: abre la caja y vuelve a cobrar.`,
+                accion: 'abrir_caja',
+                mismaClave: false,
+            }
+        case 'bloqueo_duro':
+            return {
+                titulo: 'La contabilidad de esta fecha está cerrada',
+                detalle: `${frase(problema.detail)}No se cobró nada. Pide a contabilidad que revise el bloqueo del libro.`,
+                accion: 'corregir',
+                mismaClave: false,
+            }
+        case 'pago_mixto_fiscal':
+            return {
+                titulo: 'No se cobró nada: una factura quedaría a medias',
+                detalle: problema.detail ?? 'Una misma factura no se cobra una parte en una caja con factura y otra en una caja sin factura.',
+                accion: 'recargar',
+                mismaClave: false,
+            }
+        default:
+            break
+    }
+    if (problema.status === 409) {
+        return {
+            titulo: problema.title && problema.title !== 'Conflicto' ? problema.title : 'No se pudo registrar el cobro',
+            detalle: `${frase(problema.detail)}No se cobró nada. Recarga las facturas y vuelve a intentarlo.`,
+            accion: 'recargar',
+            mismaClave: false,
+        }
+    }
+    return {
+        titulo: problema.title || 'No se pudo registrar el cobro',
+        detalle: problema.detail ?? 'No se cobró nada. Corrige lo marcado y vuelve a intentarlo.',
+        accion: 'corregir',
+        mismaClave: false,
+    }
+}
