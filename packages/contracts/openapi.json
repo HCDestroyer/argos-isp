@@ -77746,7 +77746,7 @@
             "name": "comprobante",
             "in": "query",
             "required": false,
-            "description": "Con o sin comprobante (boleta) aprobado",
+            "description": "Con o sin comprobante: la boleta aprobada o el adjunto del cajero (igual que tiene_comprobante)",
             "schema": {
               "type": "string",
               "enum": [
@@ -78036,6 +78036,14 @@
                     },
                     "maxItems": 2,
                     "description": "B10 (N6): retenciones que el cliente hizo sin entregar aún la constancia (una por impuesto). Se aplican a la deuda como las constancias; quedan en «Constancias por recibir» y no entran a la declaración hasta marcarlas recibidas"
+                  },
+                  "comprobante_adjunto_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Comprobante (foto o PDF) subido antes con POST /pagos/adjuntos. Opcional; solo con transferencia, ach, deposito, agente y remesa (422 comprobante_no_permitido_metodo)"
                   },
                   "certificar": {
                     "anyOf": [
@@ -78996,6 +79004,370 @@
         "x-implementado": true
       }
     },
+    "/api/v1/pagos/{id}/comprobante": {
+      "get": {
+        "operationId": "pagosVerComprobante",
+        "summary": "Ver o descargar el comprobante (foto o PDF) de un pago",
+        "description": "Responde el archivo con su Content-Type (image/jpeg, image/png, image/webp o application/pdf), inline o, con descargar=true, attachment. Sin comprobante_id, el vigente; con él, uno anterior del mismo pago. Con el pago anulado sigue respondiendo. Respeta el alcance por caja y la empresa del pago. 404 si el pago no tiene comprobante o el pedido es de otro pago.",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "comprobante_id",
+            "in": "query",
+            "required": false,
+            "description": "Un comprobante anterior (reemplazado) del pago; sin él, el vigente",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "descargar",
+            "in": "query",
+            "required": false,
+            "description": "true: Content-Disposition attachment (descargar) en lugar de inline (ver)",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Archivo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary",
+                  "description": "Foto (image/jpeg, image/png, image/webp) o PDF. La respuesta real lleva el Content-Type del archivo (el generador de OpenAPI declara application/json)"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.ver_comprobante",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.ver_comprobante",
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "pagosAdjuntarComprobante",
+        "summary": "Agregar después el comprobante (foto o PDF) a un pago",
+        "description": "Liga un adjunto de POST /pagos/adjuntos al pago (origen despues; queda en su historial). Solo transferencia, ach, deposito, agente y remesa: otro método 422 comprobante_no_permitido_metodo. 409 pago_con_comprobante si ya tiene uno (se reemplaza con motivo); 409 pago_anulado (se puede ver, no cambiar); 422 adjunto_no_encontrado (no existe, se borró o es de otro usuario u otra empresa); 409 adjunto_usado.",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "adjunto_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Adjunto subido con POST /pagos/adjuntos"
+                  }
+                },
+                "required": [
+                  "adjunto_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pago con su comprobante",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pago"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.adjuntar_comprobante; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.adjuntar_comprobante",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/pagos/{id}/comprobante/reemplazar": {
+      "post": {
+        "operationId": "pagosReemplazarComprobante",
+        "summary": "Reemplazar con motivo el comprobante de un pago (el anterior queda en el historial)",
+        "description": "El anterior no se borra: pasa a comprobantes_anteriores y se puede ver con ?comprobante_id=. comprobante_id es el vigente que se ve en pantalla: si otra sesión ya lo cambió, 409 comprobante_cambio. 409 pago_sin_comprobante, pago_anulado, adjunto_usado; 422 comprobante_no_permitido_metodo, adjunto_no_encontrado, motivo (5 a 500 caracteres).",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "adjunto_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Archivo nuevo, subido con POST /pagos/adjuntos"
+                  },
+                  "comprobante_id": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Comprobante vigente que se reemplaza (comprobante.id del pago); si ya cambió, 409"
+                  },
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "adjunto_id",
+                  "comprobante_id",
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pago con el comprobante nuevo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pago"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.reemplazar_comprobante; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.reemplazar_comprobante",
+        "x-implementado": true
+      }
+    },
     "/api/v1/pagos/{id}/desaplicar": {
       "post": {
         "operationId": "pagosDesaplicar",
@@ -79545,6 +79917,112 @@
           }
         },
         "x-permiso": "pagos.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/pagos/adjuntos": {
+      "post": {
+        "operationId": "pagosSubirAdjunto",
+        "summary": "Subir la foto o el PDF del comprobante de un pago (antes de cobrar o de agregarlo)",
+        "description": "Acción pagos.subir_adjunto. Sube el archivo aparte para que la barra de avance y «Reintentar» no toquen el cobro; luego se liga con POST /pagos (comprobante_adjunto_id) o POST /pagos/:id/comprobante (adjunto_id). Queda a nombre del usuario y de la empresa activa: solo ese usuario lo liga y solo a un pago de esa empresa. Un adjunto que nadie liga en 24 h lo borra el cron billing.adjuntos_huerfanos. 422 archivo con rule required; 422 archivo_tipo_no_permitido (se revisa la firma: JPG, PNG, WebP o PDF, no la extensión); 422 archivo_muy_grande (más de 5 MB; el panel achica las fotos antes de subir).",
+        "tags": [
+          "pagos"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "archivo": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Foto (JPG, PNG o WebP) o PDF de la boleta, la transferencia o la remesa, hasta 5 MB"
+                  }
+                },
+                "required": [
+                  "archivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Adjunto subido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdjuntoPago"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso pagos.registrar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "pagos.registrar",
         "x-implementado": true
       }
     },
@@ -104917,6 +105395,7 @@
                         "olts.crear",
                         "olts.editar",
                         "olts.eliminar",
+                        "pagos.adjuntar_comprobante",
                         "pagos.anular",
                         "pagos.anular_devolucion",
                         "pagos.cerrar_diferencia",
@@ -104924,8 +105403,10 @@
                         "pagos.devolver_saldo",
                         "pagos.elegir_certificacion",
                         "pagos.reasignar",
+                        "pagos.reemplazar_comprobante",
                         "pagos.registrar",
                         "pagos.ver",
+                        "pagos.ver_comprobante",
                         "panel_financiero.configurar",
                         "panel_financiero.ver",
                         "pasarela.conciliar",
@@ -105490,6 +105971,7 @@
                         "olts.crear",
                         "olts.editar",
                         "olts.eliminar",
+                        "pagos.adjuntar_comprobante",
                         "pagos.anular",
                         "pagos.anular_devolucion",
                         "pagos.cerrar_diferencia",
@@ -105497,8 +105979,10 @@
                         "pagos.devolver_saldo",
                         "pagos.elegir_certificacion",
                         "pagos.reasignar",
+                        "pagos.reemplazar_comprobante",
                         "pagos.registrar",
                         "pagos.ver",
+                        "pagos.ver_comprobante",
                         "panel_financiero.configurar",
                         "panel_financiero.ver",
                         "pasarela.conciliar",
@@ -125030,6 +125514,7 @@
                             "olts.crear",
                             "olts.editar",
                             "olts.eliminar",
+                            "pagos.adjuntar_comprobante",
                             "pagos.anular",
                             "pagos.anular_devolucion",
                             "pagos.cerrar_diferencia",
@@ -125037,8 +125522,10 @@
                             "pagos.devolver_saldo",
                             "pagos.elegir_certificacion",
                             "pagos.reasignar",
+                            "pagos.reemplazar_comprobante",
                             "pagos.registrar",
                             "pagos.ver",
+                            "pagos.ver_comprobante",
                             "panel_financiero.configurar",
                             "panel_financiero.ver",
                             "pasarela.conciliar",
@@ -128110,6 +128597,45 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "AdjuntoPago": {
+        "type": "object",
+        "required": [
+          "adjunto_id",
+          "nombre",
+          "tipo",
+          "tamano",
+          "sha256"
+        ],
+        "properties": {
+          "adjunto_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Se pasa en POST /pagos (comprobante_adjunto_id) o en /pagos/:id/comprobante"
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/pdf"
+            ]
+          },
+          "tamano": {
+            "type": "integer",
+            "description": "Bytes"
+          },
+          "sha256": {
+            "type": "string"
           }
         }
       },
@@ -139427,6 +139953,206 @@
             }
           }
         ]
+      },
+      "ComprobantePago": {
+        "type": "object",
+        "required": [
+          "id",
+          "adjunto_id",
+          "nombre",
+          "tipo",
+          "tamano",
+          "sha256",
+          "origen",
+          "subido_por",
+          "subido_por_nombre",
+          "subido_en",
+          "reemplaza_id",
+          "motivo"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Comprobante del pago (billing.pagos_comprobantes); se pasa al reemplazar"
+          },
+          "adjunto_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Archivo subido con POST /pagos/adjuntos"
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre original del archivo"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/pdf"
+            ],
+            "description": "Tipo decidido por el contenido (firma), no por la extensión"
+          },
+          "tamano": {
+            "type": "integer",
+            "description": "Bytes"
+          },
+          "sha256": {
+            "type": "string",
+            "description": "Huella sha256 del archivo"
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "cobro",
+              "despues",
+              "reemplazo"
+            ],
+            "description": "cobro: adjuntado al cobrar; despues: agregado después; reemplazo: reemplazó a otro"
+          },
+          "subido_por": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Usuario que lo adjuntó"
+          },
+          "subido_por_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre de quien lo adjuntó"
+          },
+          "subido_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reemplaza_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Solo en un reemplazo: el comprobante que reemplazó"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo en un reemplazo: por qué se reemplazó"
+          }
+        }
+      },
+      "ComprobantePagoAnterior": {
+        "type": "object",
+        "required": [
+          "id",
+          "adjunto_id",
+          "nombre",
+          "tipo",
+          "tamano",
+          "sha256",
+          "origen",
+          "subido_por",
+          "subido_por_nombre",
+          "subido_en",
+          "reemplaza_id",
+          "motivo",
+          "reemplazado_por_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Comprobante del pago (billing.pagos_comprobantes); se pasa al reemplazar"
+          },
+          "adjunto_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Archivo subido con POST /pagos/adjuntos"
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre original del archivo"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/pdf"
+            ],
+            "description": "Tipo decidido por el contenido (firma), no por la extensión"
+          },
+          "tamano": {
+            "type": "integer",
+            "description": "Bytes"
+          },
+          "sha256": {
+            "type": "string",
+            "description": "Huella sha256 del archivo"
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "cobro",
+              "despues",
+              "reemplazo"
+            ],
+            "description": "cobro: adjuntado al cobrar; despues: agregado después; reemplazo: reemplazó a otro"
+          },
+          "subido_por": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Usuario que lo adjuntó"
+          },
+          "subido_por_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre de quien lo adjuntó"
+          },
+          "subido_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reemplaza_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Solo en un reemplazo: el comprobante que reemplazó"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo en un reemplazo: por qué se reemplazó"
+          },
+          "reemplazado_por_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "El comprobante que lo reemplazó"
+          }
+        }
       },
       "ConceptoCargo": {
         "type": "object",
@@ -164052,6 +164778,7 @@
           "olts.crear",
           "olts.editar",
           "olts.eliminar",
+          "pagos.adjuntar_comprobante",
           "pagos.anular",
           "pagos.anular_devolucion",
           "pagos.cerrar_diferencia",
@@ -164059,8 +164786,10 @@
           "pagos.devolver_saldo",
           "pagos.elegir_certificacion",
           "pagos.reasignar",
+          "pagos.reemplazar_comprobante",
           "pagos.registrar",
           "pagos.ver",
+          "pagos.ver_comprobante",
           "panel_financiero.configurar",
           "panel_financiero.ver",
           "pasarela.conciliar",
@@ -164517,6 +165246,7 @@
           "Registrar OLT",
           "Editar OLT y sus puertos PON",
           "Eliminar una OLT sin VLAN asignadas",
+          "Agregar el comprobante (foto o PDF) a un pago ya registrado",
           "Anular pagos",
           "Anular una devolución de saldo a favor que el banco aún no muestra",
           "Cerrar el saldo pequeño que deja un pago (hasta diferencia_cobro_tope)",
@@ -164524,8 +165254,10 @@
           "Devolver al cliente su saldo a favor por transferencia o cheque desde una cuenta bancaria de la empresa",
           "Elegir si se certifica la factura (FEL) al cobrar, en una caja «El cajero elige» con FEL opcional; también «Certificar ahora» de las facturas que el cobro dejó sin certificar",
           "Pasar una parte de un pago a otra factura del mismo cliente y empresa",
+          "Reemplazar con motivo el comprobante de un pago (el anterior queda en el historial)",
           "Registrar pagos",
           "Ver pagos",
+          "Ver y descargar el comprobante (foto o PDF) adjunto a un pago",
           "Cambiar los ajustes del panel financiero de la empresa (días de suspensión para contar una baja y aviso de pequeño contribuyente)",
           "Ver el panel financiero: ingreso mensual recurrente, bajas, ingreso promedio, efectivo (con libro.ver) y alertas",
           "Conciliar los cobros de la pasarela en línea con los pagos registrados",
@@ -166657,10 +167389,11 @@
               "null"
             ],
             "minimum": 1,
-            "description": "Comprobante (boleta) aprobado que generó el pago (portal, panel o Iris); null si no hay. El adjunto al cobrar (PR #445) lo extenderá"
+            "description": "Comprobante (boleta) aprobado que generó el pago (portal, panel o Iris); null si no hay. El adjunto del cajero va en comprobante"
           },
           "tiene_comprobante": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "El pago tiene comprobante: la boleta aprobada (comprobante_id) o el adjunto del cajero (comprobante). Es el clip de la fila y el filtro comprobante=con|sin"
           },
           "sat": {
             "type": "object",
@@ -166820,6 +167553,24 @@
               "null"
             ],
             "description": "Id del pago en su sistema de origen"
+          },
+          "comprobante": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComprobantePago"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Comprobante (foto o PDF) que adjuntó el cajero al cobrar o después; null si no tiene. El archivo: GET /pagos/:id/comprobante (pagos.ver_comprobante). No es la boleta del portal"
+          },
+          "comprobantes_anteriores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComprobantePagoAnterior"
+            },
+            "description": "Comprobantes reemplazados (nunca se borran), el más reciente primero"
           },
           "recibido": {
             "anyOf": [
@@ -186897,6 +187648,7 @@
               "olts.crear",
               "olts.editar",
               "olts.eliminar",
+              "pagos.adjuntar_comprobante",
               "pagos.anular",
               "pagos.anular_devolucion",
               "pagos.cerrar_diferencia",
@@ -186904,8 +187656,10 @@
               "pagos.devolver_saldo",
               "pagos.elegir_certificacion",
               "pagos.reasignar",
+              "pagos.reemplazar_comprobante",
               "pagos.registrar",
               "pagos.ver",
+              "pagos.ver_comprobante",
               "panel_financiero.configurar",
               "panel_financiero.ver",
               "pasarela.conciliar",
@@ -187118,8 +187872,11 @@
               "inventario.ver",
               "lealtad.canjear",
               "lealtad.ver",
+              "pagos.adjuntar_comprobante",
+              "pagos.reemplazar_comprobante",
               "pagos.registrar",
               "pagos.ver",
+              "pagos.ver_comprobante",
               "planes.ver",
               "promesas.crear",
               "promesas.ver",
@@ -187171,6 +187928,7 @@
               "notificaciones.ver",
               "notificaciones.ver_plantillas_iris",
               "pagos.ver",
+              "pagos.ver_comprobante",
               "planes.ver",
               "plantillas.ver",
               "promesas.crear",
@@ -187491,6 +188249,7 @@
               "libros.emitir",
               "libros.habilitar",
               "libros.ver",
+              "pagos.adjuntar_comprobante",
               "pagos.anular",
               "pagos.anular_devolucion",
               "pagos.cerrar_diferencia",
@@ -187498,8 +188257,10 @@
               "pagos.devolver_saldo",
               "pagos.elegir_certificacion",
               "pagos.reasignar",
+              "pagos.reemplazar_comprobante",
               "pagos.registrar",
               "pagos.ver",
+              "pagos.ver_comprobante",
               "panel_financiero.configurar",
               "panel_financiero.ver",
               "pasarela.conciliar",

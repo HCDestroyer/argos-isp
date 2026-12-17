@@ -5,6 +5,7 @@ import { reiniciarFixtures, sesionFixture } from '~~/fixtures'
 import { bd } from '~~/fixtures/bd'
 import { meAdmin } from '~~/fixtures/auth/sesiones'
 import PaginaCobro from '~/pages/cobro/index.vue'
+import { cobrarYConfirmar, sinGlobos } from '../ayudas/cobro'
 import { esperar } from '../ayudas/esperar'
 import { fijarHoyFixtures, soltarReloj } from '../ayudas/reloj'
 
@@ -89,13 +90,13 @@ describe('cobro repartido por empresa', () => {
     })
 
     it('en pantalla: el cobro muestra los pagos por empresa y el recibo con las dos empresas', async () => {
-        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=3' })
+        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=3', ...sinGlobos })
         await esperar(() => expect(vista.find('[data-factura="410"]').exists()).toBe(true))
         await vista.get('[data-factura="310"] button[role="checkbox"]').trigger('click')
         await vista.get('[data-factura="410"] button[role="checkbox"]').trigger('click')
         await esperar(() => expect(vista.find('[data-prueba="reparto-empresas"]').exists()).toBe(true))
 
-        await vista.get('form').trigger('submit')
+        await cobrarYConfirmar(vista, '900')
         // La ventana «¡Cobro listo!» (teleportada al body) lista el pago de cada empresa.
         await esperar(() => expect(document.body.querySelector('[data-prueba="pagos-por-empresa"]')).not.toBeNull())
         const partes = document.body.querySelector('[data-prueba="pagos-por-empresa"]')?.textContent ?? ''
@@ -109,12 +110,12 @@ describe('cobro repartido por empresa', () => {
 
     it('en pantalla: sin caja abierta en una empresa, el aviso la nombra y ofrece abrir caja', async () => {
         cerrarCajaSur()
-        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=3' })
+        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=3', ...sinGlobos })
         await esperar(() => expect(vista.find('[data-factura="410"]').exists()).toBe(true))
         await vista.get('[data-factura="310"] button[role="checkbox"]').trigger('click')
         await vista.get('[data-factura="410"] button[role="checkbox"]').trigger('click')
         await flushPromises()
-        await vista.get('form').trigger('submit')
+        await cobrarYConfirmar(vista, '900')
         await esperar(() => expect(vista.find('[data-prueba="caja-no-abierta"]').exists()).toBe(true))
         const aviso = vista.get('[data-prueba="caja-no-abierta"]')
         expect(aviso.text()).toContain('No tienes caja abierta en Fibra del Sur')

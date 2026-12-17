@@ -30,6 +30,11 @@ test('registrar pago y ver el servicio reactivarse', async ({ page }) => {
     await expect(page.locator('[data-prueba="cambio"]')).toHaveText('Cambio a entregar: Q 200.00')
     await expect(cobrar).toHaveText('Cobrar Q 300.00')
     await cobrar.click()
+    // Confirmación con el resumen antes de registrar (pedido del PM, 16 dic 2026).
+    const confirmacion = page.locator('[data-prueba="confirmacion-cobro"]')
+    await expect(confirmacion).toContainText('Juan Carlos Ramírez')
+    await expect(page.locator('[data-prueba="confirmacion-vuelto"]')).toHaveText('Q 200.00')
+    await page.locator('[data-prueba="confirmar-cobro"]').click()
 
     const listo = page.locator('[data-prueba="cobro-listo"]')
     await expect(listo).toContainText('¡Cobro listo!')

@@ -17,8 +17,10 @@ async function cobrarJuanCarlos(page: Page) {
 async function cobrar(page: Page) {
     await ir(page, 'Cobrar', /\/cobro/)
     const boton = await elegirClienteCobro(page, 'Juan Carlos', /Juan Carlos Ramírez/)
+    await expect(page.locator('[data-prueba="a-cobrar"]')).toHaveText('Q 300.00')
     await page.getByRole('button', { name: 'Q 500', exact: true }).click()
     await boton.click()
+    await page.locator('[data-prueba="confirmar-cobro"]').click()
     await expect(page.locator('[data-prueba="cobro-listo"]')).toContainText('¡Cobro listo!')
 }
 

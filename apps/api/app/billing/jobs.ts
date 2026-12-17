@@ -20,6 +20,7 @@ import { cronAntiguedad, cronVencer } from '#lealtad/jobs'
 import { correrJobCron } from '#monitoreo/crons/corridas'
 import EjecutarEnvioReporte from '#billing/actions/ejecutar_envio_reporte'
 import { enviosPendientes } from '#billing/reportes/envios'
+import LimpiarAdjuntosPago from '#billing/actions/limpiar_adjuntos_pago'
 
 /**
  * Crons de facturación con BullMQ (`node ace billing:worker`).
@@ -41,6 +42,7 @@ import { enviosPendientes } from '#billing/reportes/envios'
  * | `diferir` | 02:40 Guatemala | `AmortizarDiferidos` (cuotas de diferidos hasta el mes anterior; único diferimiento + mes) |
  * | `lealtad:antiguedad` | 03:05 Guatemala | `OtorgarAntiguedad` (aniversarios pendientes hasta hoy, por empresa y lotes de 500) |
  * | `lealtad:vencer` | 03:20 Guatemala | `VencerPuntos` (lotes vencidos hasta hoy y avisos de puntos por vencer) |
+ * | `adjuntos` | 03:40 Guatemala | `LimpiarAdjuntosPago` (comprobantes subidos que nadie ligó a un pago en 24 h) |
  *
  * Lock: el worker tiene concurrencia 1 y además cada job toma un advisory lock de Postgres
  * (`pg_try_advisory_xact_lock`) mientras corre; si otra instancia ya lo tiene, el disparo se
@@ -67,6 +69,7 @@ export const CRONS_DIARIOS = {
     diferir: { pattern: '40 2 * * *', tz: 'America/Guatemala' },
     'lealtad:antiguedad': { pattern: '5 3 * * *', tz: 'America/Guatemala' },
     'lealtad:vencer': { pattern: '20 3 * * *', tz: 'America/Guatemala' },
+    adjuntos: { pattern: '40 3 * * *', tz: 'America/Guatemala' },
 } as const
 export type NombreCron = keyof typeof CRONS | keyof typeof CRONS_DIARIOS
 
@@ -208,6 +211,8 @@ export async function ejecutarCron(nombre: string, ahora: Date = new Date()) {
             return conLock(nombre, () => cronAntiguedad(ctx, ahora))
         case 'lealtad:vencer':
             return conLock(nombre, () => cronVencer(ctx, ahora))
+        case 'adjuntos':
+            return conLock(nombre, () => new LimpiarAdjuntosPago().execute({ ahora }, ctx))
         default:
             throw new Error(`Cron de billing desconocido: ${nombre}`)
     }

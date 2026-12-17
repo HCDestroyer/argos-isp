@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { reiniciarFixtures, sesionFixture } from '~~/fixtures'
 import ReciboPago from '~/components/ReciboPago.vue'
 import PaginaCobro from '~/pages/cobro/index.vue'
+import { cobrarYConfirmar, sinGlobos } from '../ayudas/cobro'
 import { esperar } from '../ayudas/esperar'
 
 /**
@@ -79,7 +80,7 @@ describe('cobro · cinco métodos', () => {
     })
 
     it('la pantalla pide banco y cuenta con transferencia, muestra el 409 junto a la referencia', async () => {
-        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=2' })
+        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=2', ...sinGlobos })
         await esperar(() => expect(vista.find('[data-factura="209"]').exists()).toBe(true))
         await usePagos().registrar({ cliente_id: 4, metodo: 'deposito', monto: '1.00', cuenta_bancaria_id: 1, referencia: 'BOL-55' }, nuevaClaveIdempotencia())
 
@@ -98,7 +99,7 @@ describe('cobro · cinco métodos', () => {
         expect(vista.text()).not.toContain('Banco de origen')
         estado.cuenta_bancaria_id = 1
         estado.referencia = 'BOL-55'
-        await vista.get('form').trigger('submit')
+        await cobrarYConfirmar(vista)
         await esperar(() => expect(vista.find('[data-prueba="referencia-duplicada"]').exists()).toBe(true))
         expect(vista.text()).toContain('Ya está registrada en otro pago')
         expect(vista.find('[aria-label="Comprobante de cobro"]').exists()).toBe(false)

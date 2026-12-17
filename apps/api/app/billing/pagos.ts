@@ -8,6 +8,11 @@ import { CUENTAS } from '#ledger/plan_cuentas'
 import { aTexto } from '#ledger/dinero'
 import { EMPRESA_PRINCIPAL } from '#core/empresas'
 import { filtrarPorEmpresa } from '#shared/empresa_activa'
+import {
+    comprobantesDePagos,
+    type ComprobanteAnterior,
+    type ComprobantePago,
+} from '#billing/pagos_comprobantes'
 import { sqlNoFiscalVigente } from '#billing/recibos'
 
 /**
@@ -171,6 +176,10 @@ export interface PagoVista {
     recibo_numero: number | null
     /** comprobante (boleta) aprobado que generó el pago (portal, panel o Iris); null si no hay */
     comprobante_id: number | null
+    /**
+     * el pago tiene comprobante: la boleta aprobada (`comprobante_id`) o el adjunto del cajero
+     * (`comprobante`). Es el clip de la fila de Pagos (diseño `AdjPago`, 16 dic)
+     */
     tiene_comprobante: boolean
     /** resumen de la SAT de las facturas que cubre el pago (ver `EstadoSatPago`) */
     sat: { estado: EstadoSatPago; certificadas: number; facturas: number; rechazadas: number }
@@ -205,6 +214,14 @@ export interface PagoVista {
     id_externo: string | null
     /** cliente_id/cliente_nombre: dueño de la factura (en un pago de terceros, no es el pagador) */
     aplicaciones: Array<{ factura_id: number; monto: string; cliente_id: number; cliente_nombre: string }>
+    /**
+     * Comprobante (foto o PDF) adjunto por el cajero al cobrar o después (diseño del 16 dic 2026); null
+     * si no tiene. Solo los datos del archivo: el contenido sale por `GET /pagos/:id/comprobante`
+     * (`pagos.ver_comprobante`). No es la boleta del portal (`billing.comprobantes`).
+     */
+    comprobante: ComprobantePago | null
+    /** los reemplazados, el más reciente primero (nunca se borran) */
+    comprobantes_anteriores: ComprobanteAnterior[]
     version: number
     created_at: Date
     updated_at: Date
@@ -249,6 +266,12 @@ const SQL_COMPROBANTE = `LEFT JOIN LATERAL (
      WHERE co.pago_id = p.id ORDER BY co.id DESC LIMIT 1
 ) comp ON true`
 
+/**
+ * Hay comprobante adjunto por el cajero (`billing.pagos_comprobantes`, solo inserciones: si hay fila,
+ * hay uno vigente). Cuenta para `tiene_comprobante` y el filtro `comprobante=con|sin`.
+ */
+const SQL_CON_ADJUNTO = 'exists (select 1 from billing.pagos_comprobantes pcx where pcx.pago_id = p.id)'
+
 const COLUMNAS = [
     'p.id',
     'p.empresa_id',
@@ -269,6 +292,7 @@ const COLUMNAS = [
     'rec.numero as recibo_numero',
     'comp.id as comprobante_id',
     'comp.canal as comprobante_canal',
+    db.raw(`${SQL_CON_ADJUNTO} as con_adjunto`),
     db.raw('(select pc.canal from billing.pasarela_cobros pc where pc.pago_id = p.id) as pasarela_canal'),
     db.raw(`exists (select 1 from ledger.asientos ax
         join ledger.movimientos mx on mx.asiento_id = ax.id
@@ -311,9 +335,18 @@ const COLUMNAS = [
 /** Fila cruda de `COLUMNAS` (antes de armar `procedencia` y `sat`). */
 type FilaPago = Omit<
     PagoVista,
-    'aplicaciones' | 'constancias' | 'por_recibir' | 'procedencia' | 'sat' | 'tiene_comprobante'
+    | 'aplicaciones'
+    | 'constancias'
+    | 'por_recibir'
+    | 'procedencia'
+    | 'sat'
+    | 'tiene_comprobante'
+    | 'comprobante'
+    | 'comprobantes_anteriores'
 > & {
     comprobante_canal: string | null
+    /** hay comprobante adjunto por el cajero (`billing.pagos_comprobantes`) */
+    con_adjunto: boolean
     pasarela_canal: string | null
     conciliado: boolean
     sat_facturas: number | null
@@ -322,9 +355,15 @@ type FilaPago = Omit<
     sat_estado: EstadoSatPago
 }
 
-function aVista(fila: FilaPago): Omit<PagoVista, 'aplicaciones' | 'constancias' | 'por_recibir'> {
+function aVista(
+    fila: FilaPago,
+): Omit<
+    PagoVista,
+    'aplicaciones' | 'constancias' | 'por_recibir' | 'comprobante' | 'comprobantes_anteriores'
+> {
     const {
         comprobante_canal: comprobanteCanal,
+        con_adjunto: conAdjunto,
         pasarela_canal: pasarelaCanal,
         conciliado,
         sat_facturas: satFacturas,
@@ -339,7 +378,8 @@ function aVista(fila: FilaPago): Omit<PagoVista, 'aplicaciones' | 'constancias' 
         cajero_id: pago.cajero_id === null ? null : Number(pago.cajero_id),
         recibo_numero: pago.recibo_numero === null ? null : Number(pago.recibo_numero),
         comprobante_id: pago.comprobante_id === null ? null : Number(pago.comprobante_id),
-        tiene_comprobante: pago.comprobante_id !== null,
+        // la boleta aprobada (portal, panel o Iris) o el adjunto del cajero (diseño AdjPago: el clip)
+        tiene_comprobante: pago.comprobante_id !== null || Boolean(conAdjunto),
         procedencia: procedenciaDe({
             caja_nombre: pago.caja_nombre,
             metodo: pago.metodo,
@@ -432,8 +472,13 @@ async function conAplicaciones(cliente: QueryClientContract, filasPago: FilaPago
         .select('k.id', 'k.pago_id', 'k.impuesto', 'k.impuesto_codigo', 'k.monto')) as Array<
         PagoVista['por_recibir'][number] & { pago_id: number }
     >
+    const comprobantes = await comprobantesDePagos(
+        cliente,
+        pagos.map((p) => Number(p.id)),
+    )
     return pagos.map((pago) => ({
         ...pago,
+        ...(comprobantes.get(Number(pago.id)) ?? { comprobante: null, comprobantes_anteriores: [] }),
         por_recibir: porRecibir
             .filter((c) => Number(c.pago_id) === Number(pago.id))
             .map(({ pago_id: _p, ...c }) => ({ ...c, id: Number(c.id) })),
@@ -478,7 +523,7 @@ export interface FiltrosPagos extends OpcionesPaginacion {
     hasta?: Date
     /** búsqueda libre: número de pago o de recibo, boleta o referencia, nombre o código del cliente */
     q?: string
-    /** con o sin comprobante (boleta) */
+    /** con o sin comprobante: la boleta aprobada o el adjunto del cajero (igual que `tiene_comprobante`) */
     comprobante?: 'con' | 'sin'
     /** SAT: `sin_certificar` (incluye las rechazadas) o `rechazada`; nunca trae pagos anulados */
     sat?: 'sin_certificar' | 'rechazada'
@@ -514,8 +559,8 @@ export async function listarPagos(
         .if(filtros.desde, (c) => c.where('p.created_at', '>=', filtros.desde!))
         .if(filtros.hasta, (c) => c.where('p.created_at', '<=', filtros.hasta!))
         .if(filtros.cajero_id, (c) => c.where('p.registrado_por', filtros.cajero_id!))
-        .if(filtros.comprobante === 'con', (c) => c.whereNotNull('comp.id'))
-        .if(filtros.comprobante === 'sin', (c) => c.whereNull('comp.id'))
+        .if(filtros.comprobante === 'con', (c) => c.whereRaw(`(comp.id IS NOT NULL OR ${SQL_CON_ADJUNTO})`))
+        .if(filtros.comprobante === 'sin', (c) => c.whereRaw(`(comp.id IS NULL AND NOT ${SQL_CON_ADJUNTO})`))
         .if(filtros.sat, (c) =>
             c
                 .whereNot('p.estado', 'anulado')

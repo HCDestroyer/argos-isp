@@ -13,6 +13,7 @@ import PaginaRecibo from '~/pages/recibos/pago/[id].vue'
 import PaginaReporte from '~/pages/reportes/recibos.vue'
 import PaginaAjustes from '~/pages/configuracion/cajas.vue'
 import PaginaConceptos from '~/pages/configuracion/plantillas-conceptos.vue'
+import { sinGlobos } from '../ayudas/cobro'
 import { esperar } from '../ayudas/esperar'
 
 type Factura = Schema<'Factura'>
@@ -225,7 +226,7 @@ describe('caja sin factura y recibo de pago (B11)', () => {
         sesionFixture('fixture-cajero')
         useUsuarioActual().value = meCajero
         await flushPromises()
-        const vista = await montar(PaginaCobro, { route: '/cobro?cliente=2' })
+        const vista = await montar(PaginaCobro, { route: '/cobro?cliente=2', ...sinGlobos })
         await esperar(() => expect(vista.find('[data-factura="209"]').exists()).toBe(true))
         const estado = (vista.vm as unknown as { $: { setupState: { estado: { caja_id: number | null } } } }).$.setupState
         estado.estado.caja_id = CAJA_SIN_FACTURA_ID

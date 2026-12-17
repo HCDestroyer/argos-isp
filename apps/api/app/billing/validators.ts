@@ -330,7 +330,10 @@ export const listarPagosValidator = vine.compile(
         comprobante: vine
             .enum(['con', 'sin'] as const)
             .optional()
-            .meta({ description: 'Con o sin comprobante (boleta) aprobado' }),
+            .meta({
+                description:
+                    'Con o sin comprobante: la boleta aprobada o el adjunto del cajero (igual que tiene_comprobante)',
+            }),
         sat: vine
             .enum(['sin_certificar', 'rechazada'] as const)
             .optional()
@@ -414,6 +417,10 @@ export const registrarPagoValidator = vine.compile(
                 description:
                     'B10 (N6): retenciones que el cliente hizo sin entregar aún la constancia (una por impuesto). Se aplican a la deuda como las constancias; quedan en «Constancias por recibir» y no entran a la declaración hasta marcarlas recibidas',
             }),
+        comprobante_adjunto_id: idEntidad().nullable().optional().meta({
+            description:
+                'Comprobante (foto o PDF) subido antes con POST /pagos/adjuntos. Opcional; solo con transferencia, ach, deposito, agente y remesa (422 comprobante_no_permitido_metodo)',
+        }),
         certificar: vine.boolean().nullable().optional().meta({
             description:
                 'Interruptor «Certificar factura (FEL)»: solo cuenta en una caja elige_operador de una empresa con FEL opcional y con el permiso pagos.elegir_certificacion (si no, se ignora y manda la caja). La caja es la del efectivo o, con otro método, caja_id. false deja la factura en «Por certificar» (Certificar ahora: POST /facturas/:id/certificar)',
@@ -435,6 +442,37 @@ export const reimprimirReciboValidator = vine.compile(
             .nullable()
             .optional()
             .meta({ description: 'Formato elegido (por defecto el de la caja); solo se audita' }),
+    }),
+)
+
+/*
+| Comprobante adjunto al pago (diseño del 16 dic 2026)
+*/
+
+export const adjuntarComprobantePagoValidator = vine.compile(
+    vine.object({
+        adjunto_id: idEntidad().meta({ description: 'Adjunto subido con POST /pagos/adjuntos' }),
+    }),
+)
+
+export const reemplazarComprobantePagoValidator = vine.compile(
+    vine.object({
+        adjunto_id: idEntidad().meta({ description: 'Archivo nuevo, subido con POST /pagos/adjuntos' }),
+        comprobante_id: idEntidad().meta({
+            description: 'Comprobante vigente que se reemplaza (comprobante.id del pago); si ya cambió, 409',
+        }),
+        motivo: vine.string().trim().minLength(5).maxLength(500),
+    }),
+)
+
+export const verComprobantePagoValidator = vine.compile(
+    vine.object({
+        comprobante_id: idEntidad().optional().meta({
+            description: 'Un comprobante anterior (reemplazado) del pago; sin él, el vigente',
+        }),
+        descargar: vine.boolean().optional().meta({
+            description: 'true: Content-Disposition attachment (descargar) en lugar de inline (ver)',
+        }),
     }),
 )
 

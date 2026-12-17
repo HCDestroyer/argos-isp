@@ -726,6 +726,33 @@ export const rutasFacturacion: RutasFixture = {
     'GET /api/v1/cajas': conPermiso('cajas.ver', solicitud => ({
         status: 200,
         cuerpo: cajasVisibles(deLaEmpresa(bd.cajas, solicitud), solicitud)
-            .map(c => ({ ...c, certifica_al_emitir: certificaAlEmitir(c.empresa_id), ultimo_cierre: ultimoCierre(c.id) })),
+            .map(c => ({ ...c, ...parcheCaja(c.id), certifica_al_emitir: certificaAlEmitir(c.empresa_id), ultimo_cierre: ultimoCierre(c.id) })),
     })),
+}
+
+/**
+ * Para Playwright: `localStorage.argos_fixtures_parche_cajas = '{"1":{"nombre":"…"}}'` cambia el
+ * nombre de la caja o de su cajero al listarlas (indicador de caja con nombres largos).
+ */
+export const CLAVE_PARCHE_CAJAS = 'argos_fixtures_parche_cajas'
+
+function parcheCaja(id: number): Partial<Pick<Schema<'Caja'>, 'nombre' | 'cajero_nombre' | 'turno_abierto_por_nombre'>> {
+    try {
+        const texto = globalThis.localStorage?.getItem(CLAVE_PARCHE_CAJAS)
+        const valor: unknown = texto ? JSON.parse(texto) : null
+        if (typeof valor !== 'object' || valor === null) {
+            return {}
+        }
+        const parche: unknown = (valor as Record<string, unknown>)[String(id)]
+        if (typeof parche !== 'object' || parche === null) {
+            return {}
+        }
+        const campos = parche as Record<string, unknown>
+        return Object.fromEntries((['nombre', 'cajero_nombre', 'turno_abierto_por_nombre'] as const)
+            .filter(campo => typeof campos[campo] === 'string')
+            .map(campo => [campo, campos[campo]]))
+    }
+    catch {
+        return {}
+    }
 }

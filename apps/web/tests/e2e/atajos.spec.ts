@@ -153,7 +153,9 @@ test('cobro: F2, números, punto, Retroceso, Enter y Esc', async ({ page }) => {
         await page.keyboard.press(tecla)
     }
     await expect(page.locator('[data-prueba="cambio"]')).toHaveText('Cambio a entregar: Q 50.00')
-    // Enter registra el pago.
+    // Enter abre la confirmación del cobro y Enter otra vez la confirma (el foco está en «Confirmar cobro»).
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-prueba="confirmar-cobro"]')).toBeFocused()
     await page.keyboard.press('Enter')
     const listo = page.locator('[data-prueba="cobro-listo"]')
     await expect(listo).toContainText('¡Cobro listo!')

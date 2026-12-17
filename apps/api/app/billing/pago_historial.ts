@@ -47,6 +47,8 @@ const TITULOS: Record<string, string> = {
     'pagos.reasignar': 'Movido a otra factura',
     'pagos.cerrar_diferencia': 'Diferencia cerrada',
     'pagos.reimprimir_recibo': 'Recibo reimpreso',
+    'pagos.adjuntar_comprobante': 'Comprobante agregado',
+    'pagos.reemplazar_comprobante': 'Comprobante reemplazado',
     'comprobantes.aprobar': 'Comprobante aprobado',
     'facturas.anular': 'Movido al anular la factura',
 }

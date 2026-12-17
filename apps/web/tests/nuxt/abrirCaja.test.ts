@@ -6,6 +6,7 @@ import { bd } from '~~/fixtures/bd'
 import { meCajero } from '~~/fixtures/auth/sesiones'
 import PaginaCaja from '~/pages/caja/index.vue'
 import PaginaCobro from '~/pages/cobro/index.vue'
+import { sinGlobos } from '../ayudas/cobro'
 import { esperar } from '../ayudas/esperar'
 
 /** Abrir la caja es evidente: estado vacío con «Abrir caja» y aviso en el cobro con el modal. */
@@ -39,7 +40,7 @@ describe('abrir caja', () => {
     })
 
     it('al cobrar en efectivo sin caja abierta, avisa y abre la caja en un modal sin salir del cobro', async () => {
-        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=1' })
+        const vista = await mountSuspended(PaginaCobro, { route: '/cobro?cliente=1', ...sinGlobos })
         await esperar(() => expect(vista.find('[data-prueba="aviso-sin-caja"]').exists()).toBe(true))
         const aviso = vista.get('[data-prueba="aviso-sin-caja"]')
         expect(aviso.text()).toContain('No tienes una caja abierta')
