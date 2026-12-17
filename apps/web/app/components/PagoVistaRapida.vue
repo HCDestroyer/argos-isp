@@ -37,7 +37,7 @@ async function cargarFacturas(actual: PagoDetalle) {
     for (const leida of leidas) {
         if (leida.ok) {
             const periodo = leida.data.periodo ? etiquetaPeriodo(leida.data.periodo) : ''
-            nuevas[leida.data.id] = [numeroFactura(leida.data), periodo ? `${periodo.charAt(0).toUpperCase()}${periodo.slice(1)}` : null].filter(Boolean).join(' · ')
+            nuevas[leida.data.id] = [periodo ? `${periodo.charAt(0).toUpperCase()}${periodo.slice(1)}` : null, numeroFactura(leida.data)].filter(Boolean).join(' · ')
             estados[leida.data.id] = leida.data.estado
         }
     }

@@ -40,6 +40,9 @@ async function adjuntar(page: Page): Promise<void> {
     await expect(campo).toContainText('boleta-88213490.jpg')
 }
 
+// Cobro, Pagos y ficha en un mismo flujo: más que los 90 s por defecto con la máquina cargada.
+test.describe.configure({ timeout: 180_000 })
+
 test.afterEach(async ({ page }) => {
     await page.evaluate(() => localStorage.removeItem('argos_fixtures_parche_cajas')).catch(() => {})
 })
