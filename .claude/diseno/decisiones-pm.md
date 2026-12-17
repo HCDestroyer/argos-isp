@@ -307,7 +307,7 @@ Lo que dice la API real de SmartOLT (`openapi.json`, oct 2026) y Argos ya usa o 
 6. **Dónde se entra.** Recomendación: botón y aviso en la cuenta de SmartOLT y en Red › OLT vacía; sin avisos automáticos (SmartOLT pide no consultar en sondeo: se ve al «Probar conexión»).
 ## Factura, servicio y empresa (aprobada por el PM, 30 nov 2026)
 
-Propuesta del 30 nov 2026 a tres pedidos del PM: estados y acciones de la factura (4), «Nueva factura» y promesa desde el servicio (5) y la empresa en un solo lugar (2). **Nada de esto es regla hasta que el PM lo apruebe.** Generador `generadores/factura_servicio_empresa.py`. Página «Factura, servicio y empresa: propuesta (pendiente de aprobación)» de `canvas.json`. Imágenes claras y oscuras, en 1280 y 390, en `capturas/factura-servicio-empresa/`.
+Propuesta del 30 nov 2026 a tres pedidos del PM: estados y acciones de la factura (4), «Nueva factura» y promesa desde el servicio (5) y la empresa en un solo lugar (2). Aprobado el 17 dic (ver arriba). Generador `generadores/factura_servicio_empresa.py`. Página «Factura, servicio y empresa: propuesta (pendiente de aprobación)» de `canvas.json`. Imágenes claras y oscuras, en 1280 y 390, en `capturas/factura-servicio-empresa/`.
 
 Lo que se propone:
 
@@ -865,9 +865,11 @@ Confirmaciones (regla de 4 niveles): anular depósito, anular devolución, anula
 7. **Cobrar a un cliente que retiene: qué se elige de fábrica.** Recomiendo que el cajero elija siempre «La trae ahora» o «La entrega después» (ninguna marcada al abrir), para no dejar una constancia «por recibir» sin querer.
 8. **Estas acciones en el teléfono.** La decisión 9 deja en el teléfono la consulta y las aprobaciones. Los tableros dibujan todo en el teléfono; recomiendo construir en el teléfono consultar, anular depósito, marcar constancia recibida y devolver saldo, y dejar «Nueva subcuenta», «Pagar por adelantado» y «Aplicar a compras» solo en la computadora hasta que se pidan.
 
-## Redes (propuesta 16 dic, pendiente de aprobar)
+## Redes (aprobada 17 dic)
 
-Pedido del PM (16 dic 2026): «esa vista se puede mejorar y organizar de una mejor manera», sumado a su reporte anterior: «cuando quiero agregar 1 pool no identifica si ya está agregado, además que si agrego el pool la calculadora podría rellenar los campos de gw, primer y última ip; ahora mismo cuando guardo la misma red solo devuelve un error pero no indica por qué». Rama `lider/diseno-redes`; generador `generadores/redes_1216.py`; página «Redes (propuesta 16 dic, pendiente de aprobar)» de `canvas.json`; imágenes en `capturas/redes-1216/` (`antes/` con la captura del PM `antes-pm-1280.png` y el panel de hoy en fixtures; `despues/` con los tableros en 1280 y 390, claro y oscuro). **Nada de esto es regla hasta que el PM lo apruebe.**
+**Decisión del PM (17 dic 2026): «apruebo como recomiendas».** Las 8 preguntas quedan con su recomendación: aviso de IPv6 agrupado; ajuste «No usar IPv6 en este router» (◆4); la calculadora rellena sola sin pisar lo escrito; gateway = primera utilizable y rango de la segunda a la última, con «Dejar IPs al inicio para equipos»; red repetida o que se cruza avisada en el campo antes de guardar; tipo «Gestión» (◆5); «Agregar red» en panel lateral desde la ficha y desde Direcciones IP; «Red de acceso» como tercera sección de «Red e IPs». Lo de abajo es regla.
+
+Pedido del PM (16 dic 2026): «esa vista se puede mejorar y organizar de una mejor manera», sumado a su reporte anterior: «cuando quiero agregar 1 pool no identifica si ya está agregado, además que si agrego el pool la calculadora podría rellenar los campos de gw, primer y última ip; ahora mismo cuando guardo la misma red solo devuelve un error pero no indica por qué». Rama `lider/diseno-redes`; generador `generadores/redes_1216.py`; página «Redes (propuesta 16 dic, pendiente de aprobar)» de `canvas.json`; imágenes en `capturas/redes-1216/` (`antes/` con la captura del PM `antes-pm-1280.png` y el panel de hoy en fixtures; `despues/` con los tableros en 1280 y 390, claro y oscuro). Aprobado el 17 dic (ver arriba).
 
 ### Qué se veía mal (captura del PM y panel de hoy)
 
