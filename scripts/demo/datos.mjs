@@ -24,6 +24,13 @@
 //   a un cliente con servicio activo (facturado hasta hoy).
 // DEMO_FEL=falso (y DEMO_FEL_MODO) configura la FEL con el certificador falso de pruebas; sin ella
 // no se toca la FEL.
+//
+// Integraciones reales (pedido del PM, 16 dic 2026): antes de crear nada revisa por la API la FEL de
+// cada empresa (cualquier certificador que no sea el falso), el correo y Telegram, Iris y Horus, y se
+// detiene (código 4) si alguno es real. La FEL real nunca se salta: las facturas de la demo irían a
+// ese certificador. Lo demás solo con `pnpm demo:datos --acepto-integraciones-reales`, escribiendo el
+// nombre de la instalación (sin terminal: `--confirmar-instalacion "<nombre>"`). Detalle en
+// apps/api/app/operacion/README.md («Demo e integraciones reales»).
 const B = (process.env.API_URL ?? 'http://localhost:3333') + '/api/v1'
 let token
 async function api(m, p, body) {
@@ -73,12 +80,144 @@ function nit(base) {
 }
 const sinGuion = (valor) => valor.replace(/-/g, '').toUpperCase()
 
+const SALIDA_INTEGRACIONES_REALES = 4
+function smtpDeLaboratorio(host) {
+    if (!host) return true
+    const h = String(host)
+        .trim()
+        .toLowerCase()
+        .replace(/^\[|\]$/g, '')
+    return (
+        h === 'localhost' ||
+        h === '::1' ||
+        /^127\./.test(h) ||
+        h.endsWith('.localhost') ||
+        /(^|[-.])(mailpit|mailhog)([-.]|$)/.test(h)
+    )
+}
+function detener(lineas) {
+    console.error(lineas.join('\n'))
+    process.exit(SALIDA_INTEGRACIONES_REALES)
+}
+/**
+ * Revisión de integraciones reales (espejo de apps/api/app/operacion/demo/integraciones_reales.ts,
+ * leída por la API). Si algo no se puede leer, se detiene: nunca se sigue a ciegas.
+ */
+async function revisarIntegracionesReales() {
+    const hallazgos = []
+    let felReal = false
+    try {
+        const empresas = (await api('GET', '/empresas')).filter((e) => e.activa)
+        const nombreDe = (e) => `«${e.nombre_comercial || e.razon_social || `empresa ${e.id}`}» (id ${e.id})`
+        for (const e of empresas) {
+            const fel = await api('GET', `/fel/configuracion?empresa_id=${e.id}`)
+            if (fel.proveedor && fel.proveedor !== 'falso') {
+                felReal = true
+                const prod = fel.ambiente === 'produccion'
+                hallazgos.push(
+                    `Facturación electrónica (FEL) con ${fel.proveedor === 'infile' ? 'INFILE' : fel.proveedor} en ${prod ? 'PRODUCCIÓN' : 'pruebas'} en la empresa ${nombreDe(e)}: ${prod ? 'las facturas inventadas se certificarían ante la SAT como facturas reales.' : 'las facturas inventadas se mandarían a certificar a ese certificador.'}`,
+                )
+            }
+        }
+        const filas = (r) => (Array.isArray(r) ? r : (r?.data ?? []))
+        const canales = [
+            await api('GET', '/notificaciones/configuracion'),
+            ...filas(await api('GET', '/notificaciones/configuracion/empresas')),
+        ]
+        for (const c of canales) {
+            if (c.empresa_id !== null && c.hereda) continue
+            const donde = c.empresa_id === null ? 'para toda la instalación' : `de la empresa ${c.empresa_id}`
+            if (c.correo?.activo && !smtpDeLaboratorio(c.correo.host))
+                hallazgos.push(
+                    `Correo real (servidor ${c.correo.host}) ${donde}: saldrían correos de facturas y pagos inventados.`,
+                )
+            if (c.telegram?.token && (c.telegram.clientes_activo || c.telegram.alertas_activo))
+                hallazgos.push(
+                    `Bot de Telegram encendido ${donde}: el chat del equipo recibiría alertas inventadas.`,
+                )
+        }
+        const iris = await api('GET', '/integraciones/iris')
+        if (iris.activo && !iris.desconectado_en && (iris.url_base || iris.webhook_salida_url))
+            hallazgos.push(
+                `Conexión con Iris encendida (${iris.webhook_salida_url ?? iris.url_base}): Iris recibiría los datos inventados y podría mandar WhatsApp.`,
+            )
+        const horus = await api('GET', '/integraciones/horus')
+        if (horus.activo && (horus.url_base || horus.webhook_salida_url))
+            hallazgos.push(
+                `Conexión con Horus encendida (${horus.webhook_salida_url ?? horus.url_base}): Horus recibiría servicios e IPs inventados.`,
+            )
+        if (hallazgos.length === 0) return
+        const nombre = empresas[0]?.nombre_comercial || empresas[0]?.razon_social || 'Argos'
+        const texto = [
+            'La demo NO se cargó: esta instalación tiene conexiones reales configuradas.',
+            '',
+            'La demo crea clientes, facturas y pagos inventados. Con estas conexiones encendidas, esos datos falsos saldrían de Argos:',
+            '',
+            ...hallazgos.map((h) => `  • ${h}`),
+            '',
+            'Qué hacer:',
+            '  1. Lo recomendado: cargue la demo en una instalación de pruebas, separada de la que usa con sus clientes.',
+            '  2. O quite esas conexiones: Configuración → FEL (sin certificador o «Certificador de laboratorio (falso)»), Configuración → Notificaciones (correo de prueba como Mailpit, Telegram apagado), Configuración → Integraciones (Iris y Horus apagados).',
+        ]
+        if (felReal) {
+            detener([
+                ...texto,
+                '  La FEL real no se puede saltar: las facturas de la demo irían a ese certificador.',
+            ])
+        }
+        texto.push(
+            `  3. Solo si está seguro: repita con --acepto-integraciones-reales y escriba el nombre de la instalación («${nombre}») (sin terminal: --confirmar-instalacion "${nombre}").`,
+        )
+        const argv = process.argv.slice(2)
+        if (!argv.includes('--acepto-integraciones-reales')) detener(texto)
+        const i = argv.indexOf('--confirmar-instalacion')
+        let confirmacion = i >= 0 ? argv[i + 1] : undefined
+        if (confirmacion === undefined) {
+            if (!process.stdin.isTTY)
+                detener([
+                    ...texto,
+                    '',
+                    'Sin terminal para preguntar: agregue --confirmar-instalacion. No se cargó nada.',
+                ])
+            const { createInterface } = await import('node:readline/promises')
+            const rl = createInterface({ input: process.stdin, output: process.stdout })
+            console.warn(
+                [
+                    'ATENCIÓN: va a cargar la demo con integraciones REALES encendidas:',
+                    ...hallazgos.map((h) => `  • ${h}`),
+                ].join('\n'),
+            )
+            confirmacion = await rl.question(
+                `Para seguir, escriba el nombre de la instalación («${nombre}»): `,
+            )
+            rl.close()
+        }
+        const norm = (t) =>
+            String(t)
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .toLowerCase()
+        if (norm(confirmacion) !== norm(nombre))
+            detener([...texto, '', `El nombre escrito no coincide con «${nombre}»: no se cargó nada.`])
+    } catch (error) {
+        detener([
+            'La demo NO se cargó: no se pudieron revisar las integraciones de la instalación (FEL, correo, Iris, Horus).',
+            `Detalle: ${error instanceof Error ? error.message : String(error)}`,
+            'Use un usuario administrador (DEMO_EMAIL, DEMO_PASSWORD) con permiso para ver la configuración.',
+        ])
+    }
+}
+
 token = (
     await api('POST', '/auth/login', {
         email: process.env.DEMO_EMAIL ?? 'admin@argosisp.local',
         password: process.env.DEMO_PASSWORD ?? 'admin12345',
     })
 ).token
+await revisarIntegracionesReales()
+
 // FEL (fase 3): sin DEMO_FEL la empresa queda como esté (sin configuración = FEL desactivada) y
 // nada se certifica. Con DEMO_FEL=falso se configura el certificador falso en ambiente de pruebas
 // (nunca INFILE ni producción) con el modo DEMO_FEL_MODO (opcional por defecto; obligatoria u
@@ -172,7 +311,10 @@ const redesCentro = await api('GET', `/routers/${router.id}/redes-ipv4`)
 let rangoSector = redesCentro.find((r) => r.cidr === '100.64.11.0/26')
 if (!rangoSector) {
     contar('redes_ipv4')
-    rangoSector = await api('POST', `/routers/${router.id}/redes-ipv4`, { cidr: '100.64.11.0/26', tipo: 'estatico' })
+    rangoSector = await api('POST', `/routers/${router.id}/redes-ipv4`, {
+        cidr: '100.64.11.0/26',
+        tipo: 'estatico',
+    })
 }
 const antenasExistentes = await todas(`/antenas?router_id=${router.id}`)
 for (const antena of [

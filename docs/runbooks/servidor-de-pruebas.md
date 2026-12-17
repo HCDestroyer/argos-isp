@@ -25,6 +25,8 @@ Cada comando se escribe en el servidor y empieza con `sudo`.
     sudo argosisp demo
     ```
 
+    Antes de crear nada revisa que el servidor no tenga conexiones reales (facturación electrónica con INFILE, correo real, Telegram, Iris u Horus). Si las tiene, **no carga nada** y te dice qué quitar: la demo crea facturas inventadas y no deben llegar a la SAT ni a clientes.
+
     Crea 50 clientes, cada uno con un servicio PPPoE en tu router y 3 meses de facturas y pagos. Si tienes varios routers te pregunta cuál (o dilo con `--router <id o nombre>`). Te muestra lo que va a hacer y pregunta «¿Seguir?»: escribe `s`.
 
     Al terminar imprime cuántos clientes, servicios, facturas y pagos creó, y el total de servicios de prueba en el router.

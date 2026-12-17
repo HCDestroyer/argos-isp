@@ -39,7 +39,9 @@ export const versionEsperada = () =>
 
 export const ipv4 = () => vine.string().trim().ipAddress(4)
 
-const CIDR_V4 = /^(\d{1,3}\.){3}\d{1,3}\/([0-9]|[12][0-9]|3[0-2])$/
+/** Cada octeto de 0 a 255: `999.1.1.1/24` es 422 aquí y no un error de Postgres (500). */
+const OCTETO_V4 = '(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)'
+const CIDR_V4 = new RegExp(`^${OCTETO_V4}(\\.${OCTETO_V4}){3}\\/([0-9]|[12][0-9]|3[0-2])$`)
 const CIDR_V6 = /^[0-9a-fA-F:]+\/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8])$/
 
 export const cidrV4 = () =>

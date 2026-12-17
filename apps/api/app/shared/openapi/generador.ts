@@ -115,6 +115,13 @@ function validarRegistro(rutas: Ruta[]) {
         if (ruta.permiso !== null && !esPermiso(ruta.permiso)) {
             throw new Error(`${ruta.operacion}: el permiso ${ruta.permiso} no está en app/core/permisos.ts`)
         }
+        for (const alterno of ruta.permisosAlternos ?? []) {
+            if (ruta.permiso === null || !esPermiso(alterno)) {
+                throw new Error(
+                    `${ruta.operacion}: permiso alterno ${alterno} sin permiso principal o inexistente`,
+                )
+            }
+        }
         if (ruta.nodoPortal && (seguridad !== 'sesion' || ruta.permiso !== null)) {
             throw new Error(`${ruta.operacion}: nodoPortal solo en rutas con sesión y sin permiso`)
         }
@@ -275,7 +282,9 @@ function operacion(ruta: Ruta): EsquemaJson {
     } else if (seguridad !== 'publico') respuestas['401'] = problema('No autenticado')
     if (seguridad === 'sesion') {
         const csrf = ruta.metodo === 'get' ? null : 'CSRF inválido con la cookie del panel (`csrf_invalido`)'
-        const permiso = ruta.permiso ? `Sin el permiso ${ruta.permiso}` : null
+        const permiso = ruta.permiso
+            ? `Sin el permiso ${[ruta.permiso, ...(ruta.permisosAlternos ?? [])].join(' ni ')}`
+            : null
         const vinculado = ruta.actuarComoVinculado
             ? 'Con el token de Iris (actuación vinculada, contrato 0.7.0): `actor_ia_no_permitido` con `asistente_ia`, ' +
               '`actor_sin_vinculo`, `actor_inactivo`, `actor_sin_permiso` o `actor_sin_empresa`'
@@ -298,7 +307,9 @@ function operacion(ruta: Ruta): EsquemaJson {
     if (ruta.versionada || ruta.idempotente) {
         respuestas['409'] = problema(
             [
-                ruta.versionada ? 'Conflicto de versión' : 'Petición idempotente en curso',
+                ruta.versionada
+                    ? 'Conflicto de versión'
+                    : 'Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)',
                 ruta.actuarComoVinculado
                     ? 'Con el token de Iris: conector Iris apagado (`iris_apagado`)'
                     : null,
@@ -339,6 +350,7 @@ function operacion(ruta: Ruta): EsquemaJson {
     }
     op.responses = respuestas
     if (ruta.permiso) op['x-permiso'] = ruta.permiso
+    if (ruta.permisosAlternos?.length) op['x-permisos-alternos'] = [...ruta.permisosAlternos]
     op['x-implementado'] = Boolean(ruta.handler)
     return op
 }

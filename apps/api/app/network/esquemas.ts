@@ -523,6 +523,23 @@ const AvisoDireccionamiento = objeto({
     mensaje: texto,
 })
 
+/** Red registrada que choca con una red que se quiere agregar (`GET /redes-ipv4/traslapes`). */
+export const TraslapeRedIpv4 = definirEsquema(
+    'TraslapeRedIpv4',
+    objeto({
+        red_id: { ...nulable(id), description: 'null si el router queda fuera de tu alcance' },
+        cidr: texto,
+        router_id: { ...nulable(id), description: 'null si el router queda fuera de tu alcance' },
+        router_nombre: { ...nulable(texto), description: 'null si el router queda fuera de tu alcance' },
+        relacion: {
+            ...enumerado(['igual', 'contiene', 'dentro']),
+            description:
+                '`igual`: la red ya está agregada; `contiene`: la red revisada cabe dentro de esta; `dentro`: esta cabe dentro de la revisada',
+        },
+        fuera_de_alcance: booleano,
+    }),
+)
+
 export const CeldaMapaIpv4 = definirEsquema(
     'CeldaMapaIpv4',
     objeto({

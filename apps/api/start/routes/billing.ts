@@ -245,6 +245,11 @@ async function tienePermiso(ctx: HttpContext, permiso: Permiso): Promise<boolean
     return Boolean(await alcanceDePermiso(ctx.auth.user.id, permiso, alcancesDelToken(ctx)))
 }
 
+/** Cuentas de ingreso: elegir la cuenta del concepto exige `libro.asignar_cuentas` (decisión 5). */
+function puedeAsignarCuentas(ctx: HttpContext): Promise<boolean> {
+    return tienePermiso(ctx, 'libro.asignar_cuentas')
+}
+
 const PERMISO_MODO: Record<ModoPagosAnulacion, Permiso> = {
     saldo_a_favor: 'pagos.desaplicar',
     otra_factura: 'pagos.reasignar',
@@ -939,6 +944,9 @@ const pagos: Ruta[] = [
         permiso: 'pagos.registrar',
         cuerpo: v.registrarPagoValidator,
         idempotente: true,
+        textosIdempotencia: 'cobro',
+        descripcion:
+            'Con Idempotency-Key: el mismo cobro repetido devuelve la respuesta guardada; mientras sigue en curso, 409 idempotencia_en_curso con Retry-After; si se registró pero su respuesta se perdió, 409 idempotencia_sin_respuesta (revisar los pagos del cliente). Con recibido (solo efectivo), la respuesta trae recibido y vuelto. Types de los 409 y 422 en app/billing/README.md',
         respuesta: { status: 201, descripcion: 'Pago registrado', esquema: Pago },
         handler: async (ctx, { cuerpo }) => {
             const dimensiones = await dimensionesDeCliente(cuerpo.cliente_id).catch(() => {
@@ -2237,9 +2245,13 @@ const catalogosCargo: Ruta[] = [
         permiso: 'facturas.configurar_conceptos',
         cuerpo: v.crearConceptoCargoValidator,
         descripcion:
-            '422 cuenta_codigo si la cuenta no existe, no es de ingreso, no es imputable o es de otra empresa; 409 concepto_cargo_duplicado.',
+            'Sin cuenta_codigo (o con la de siempre) sigue la de siempre de los conceptos. 422 cuenta_codigo si la cuenta no existe, no es de ingreso, no es imputable o es de otra empresa; 403 si trae una cuenta propia sin libro.asignar_cuentas; 409 concepto_cargo_duplicado.',
         respuesta: { status: 201, descripcion: 'Concepto creado', esquema: ConceptoCargo },
-        handler: (ctx, { cuerpo }) => new CrearConceptoCargo().execute(cuerpo, ctx.contextoAccion()),
+        handler: async (ctx, { cuerpo }) =>
+            new CrearConceptoCargo().execute(
+                { ...cuerpo, puede_asignar_cuenta: await puedeAsignarCuentas(ctx) },
+                ctx.contextoAccion(),
+            ),
     }),
     definirRuta({
         metodo: 'put',
@@ -2251,8 +2263,11 @@ const catalogosCargo: Ruta[] = [
         cuerpo: v.editarConceptoCargoValidator,
         versionada: true,
         respuesta: { status: 200, descripcion: 'Concepto actualizado', esquema: ConceptoCargo },
-        handler: (ctx, { cuerpo, params }) =>
-            new EditarConceptoCargo().execute({ ...cuerpo, id: Number(params.id) }, ctx.contextoAccion()),
+        handler: async (ctx, { cuerpo, params }) =>
+            new EditarConceptoCargo().execute(
+                { ...cuerpo, id: Number(params.id), puede_asignar_cuenta: await puedeAsignarCuentas(ctx) },
+                ctx.contextoAccion(),
+            ),
     }),
     definirRuta({
         metodo: 'get',

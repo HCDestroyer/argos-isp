@@ -133,6 +133,9 @@ Decisión del PM (5 nov): `network.routers.tipo_conexion` (`pppoe` por defecto) 
 - **Unicidad en la base** (5 nov, «reúso a prueba de bugs»): `ipv4_asignaciones_ip_vigente` (una IP vigente, un servicio) y `ipv4_asignaciones_servicio_vigente` (un servicio, a lo sumo una IPv4 vigente). Si una carrera se salta el lock, el 23505 sale como 409 `ip_ocupada` (`app/exceptions/handler.ts`).
 - **Cuarentena sin TTL**: una IP liberada no se entrega a otro servicio mientras haya una sesión abierta (`network.sesiones.fin IS NULL`) con esa IPv4: a mano 409 `ip_en_sesion`, en la automática se salta. Queda libre en cuanto la sesión se cierra (Stop, Disconnect o `sesiones.cerrar_colgadas`). Las sesiones del propio servicio no cuentan (puede volver a su IP). Motivo: el NAS no cerró todavía la sesión vieja y dos clientes quedarían con la misma IP; un plazo fijo («N minutos») no garantiza nada y sería un TTL.
 - Redes: no se traslapan (409 `red_traslapada`), el CIDR debe venir normalizado y el gateway dentro de la red.
+- El 409 `red_traslapada` (al crear y al editar) dice el motivo en palabras simples: `detail` y `errors[]` con `field: cidr` («Esta red ya está agregada en el router «X»» o «Se traslapa con 10.0.0.0/22 del router «X»»), y la extensión `traslape` (`red_id`, `cidr`, `router_id`, `router_nombre`, `relacion`: `igual`, `contiene` o `dentro`). Antes el panel lo confundía con un conflicto de versión (reporte del PM, 16 dic; cambio de A4 con permiso del líder).
+- `GET /redes-ipv4/traslapes?cidr=&excluir_id=` (`redes.ver`): las redes de cualquier router que chocan con `cidr` (con bits de host se revisa su red), para avisar mientras se escribe. Un router fuera del alcance sale con `fuera_de_alcance: true`, sin red ni router. Lectura sin auditoría.
+- El CIDR IPv4 de los validadores exige octetos de 0 a 255: `999.1.1.0/24` es 422 en `cidr` y no un 500 de Postgres.
 
 ## IPAM IPv6 (`ipam_v6.ts`, `ipv6.ts`)
 
