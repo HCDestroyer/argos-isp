@@ -23,6 +23,7 @@ import { listarRedesIpv4, listarRouters, verRouter } from '#network/consultas/ro
 import { empresasDeLaLista } from '#shared/empresa_activa'
 import {
     Ipv6Bloque,
+    Ipv6BloqueCreado,
     Ipv6Pool,
     Plan,
     PlanEfectivo,
@@ -444,11 +445,17 @@ const routers: Ruta[] = [
         metodo: 'post',
         ruta: '/routers/:id/ipv6-bloques',
         operacion: 'ipv6BloquesCrear',
-        resumen: 'Agregar bloque IPv6 al router',
+        resumen: 'Agregar bloque IPv6 al router (y, si se pide, sus 2 pools sugeridos)',
+        descripcion:
+            'Con `crear_pools_sugeridos: true` crea también el pool de enlace /64 y el de delegación de ' +
+            '`tamano_delegado` (/56 por defecto) que sugiere POST /ipv6-bloques/vista-previa, en la misma ' +
+            'transacción: si uno no se puede crear (409 `pool_traslapado`, 422 si el bloque es muy chico) no queda ' +
+            'nada. `pools` trae los creados (vacío sin `crear_pools_sugeridos`). Traslape con otro bloque: 409 ' +
+            '`bloque_traslapado`.',
         etiqueta: 'ipam',
         permiso: 'ipv6.crear',
         cuerpo: v.crearBloqueIpv6Validator,
-        respuesta: { status: 201, descripcion: 'Bloque creado', esquema: Ipv6Bloque },
+        respuesta: { status: 201, descripcion: 'Bloque creado', esquema: Ipv6BloqueCreado },
         handler: (ctx, { cuerpo, params }) => {
             exigirAlcance(ctx.alcance, { router: [Number(params.id)] })
             return new CrearBloqueIpv6().execute(

@@ -42,6 +42,8 @@ export interface RouterVista {
      * (el proxy del router redirige a `/corte?c=`)
      */
     corte_identificacion: 'ip' | 'codigo'
+    /** «No usar IPv6 en este router» (decisión del PM, 17 dic): sin avisos de IPv6 en el direccionamiento */
+    ipv6_desactivado: boolean
     /** cola simple por servicio o árbol con PCQ por plan (`contratos/velocidad.md`) */
     control_velocidad: ControlVelocidad
     /** estrategia de control de velocidad por tipo de conexión (`contratos/control-velocidad.md`) */
@@ -92,6 +94,8 @@ export interface RouterVista {
     updated_at: string
 }
 
+export type UsoRedIpv4 = 'clientes' | 'publica' | 'gestion'
+
 export interface RedIpv4Vista {
     id: number
     router_id: number
@@ -111,6 +115,11 @@ export interface RedIpv4Vista {
     dns_secundario: string | null
     /** red de IPs públicas (decisión del PM 30) */
     publica: boolean
+    /**
+     * Para qué es la red (decisión del PM, 17 dic): `clientes`, `publica` (= `publica`) o `gestion`
+     * (equipos propios: no se entrega a servicios ni suma en las cifras de clientes)
+     */
+    uso: UsoRedIpv4
     ocupacion: Ocupacion
     version: number
     created_at: string
@@ -138,6 +147,7 @@ const COLUMNAS_ROUTER = [
     'modo_seguridad',
     'tipo_conexion',
     'corte_identificacion',
+    'ipv6_desactivado',
     'control_velocidad',
     'estrategia_velocidad',
     'routeros_version',
@@ -235,6 +245,7 @@ const COLUMNAS_RED = [
     db.raw('host(r.dns_primario) AS dns_primario'),
     db.raw('host(r.dns_secundario) AS dns_secundario'),
     'r.publica',
+    db.raw(`CASE WHEN r.gestion THEN 'gestion' WHEN r.publica THEN 'publica' ELSE 'clientes' END AS uso`),
     db.raw(`host(${sqlGatewayEfectivo('r')}) AS gateway_efectivo`),
     db.raw('r.gateway IS NULL AS gateway_derivado'),
     db.raw(
