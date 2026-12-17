@@ -19,8 +19,9 @@ import type { Permiso } from '#core/permisos'
  * - Las reglas son las de las acciones (`pagos.anular`, `pagos.desaplicar`, `pagos.reasignar`,
  *   `pagos.cerrar_diferencia`, `fel.certificar`). Las que dependen de lo que se escriba en la ventana
  *   (monto, factura destino, `saldo_a_favor_con_deuda`) siguen respondiendo su 409/422 con su `type`.
- * - El adjunto del comprobante (`pagos.adjuntar_comprobante`) llega con la tarea del almacenamiento
- *   compartido (PR #445): aún no sale aquí.
+ * - El comprobante adjunto (diseño `AdjPago`, 16 dic) no va en este menú: es la sección Comprobante de
+ *   la vista rápida y la ficha, que el panel arma con `Pago.comprobante`, el estado del pago y los
+ *   permisos `pagos.ver_comprobante`, `pagos.adjuntar_comprobante` y `pagos.reemplazar_comprobante`.
  */
 
 export const ACCIONES_PAGO = [
