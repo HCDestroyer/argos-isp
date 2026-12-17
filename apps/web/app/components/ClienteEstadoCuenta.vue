@@ -146,7 +146,7 @@ onMounted(cargar)
         v-else
         class="flex flex-col gap-6"
     >
-        <div class="grid gap-4 sm:grid-cols-3">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <UPageCard
                 variant="subtle"
                 :ui="{ container: 'gap-1 sm:p-4' }"
