@@ -1125,3 +1125,89 @@ Todos aceptan `{"tema":"osc"}` y `{"notas":"no"}`.
 7. **Combos (mixto).** Recomiendo una cuenta por componente, para que la TV no se mezcle con internet.
 8. **Desactivar una subcuenta asignada.** Recomiendo 409 `cuenta_asignada` y que el plan de cuentas diga dónde se usa; nada se mueve solo a la de siempre.
 9. **Promoción de velocidad y venta de equipo.** Recomiendo que la promoción siga la cuenta de la mensualidad de su plan y que el equipo vendido del inventario use la del concepto «Equipo».
+
+## Servicios del cliente (propuesta 17 dic, pendiente de aprobar)
+
+Pedido del PM (17 dic 2026, texto literal): «el diseño de la vista de clientes en servicios el boton esta demasiado escondido, ademas que no existe opcion para servicios adicionales( como iptv, cable, y otros)». Ampliación del mismo día: «esto puede tambien servir como arregla para la forma en la que estaria trabajando en conjunto con nodo», o sea que el diseño también resuelve cómo se ve en Argos el trabajo con Nodo, la plataforma IPTV (contrato `.claude/integration/contratos/nodo-iptv.md` 0.4.4, rama `lider/contrato-nodo-iptv`; cola de envíos de A6 en `apps/api/app/integraciones/nodo/`, rama `agente/a6-nodo-conector`).
+
+Propuesta del 17 dic 2026 (rama `lider/diseno-servicios-cliente`), **solo diseño, sin código del panel**. Generador `generadores/servicios_cliente_1217.py`, página «Servicios del cliente (propuesta 17 dic, pendiente de aprobar)» de `canvas.json`, tableros `ServCliente*` y `ServAlta*`. Imágenes en `capturas/servicios-cliente-1217/`: `antes/` es el panel de hoy (modo fixtures, cliente con 2 servicios y cliente sin servicios, 1280 y 390) y `despues/` son los tableros en 1280 y 390, claro y oscuro, un archivo por estado (`*-con-notas` lleva las preguntas encima). Sigue `auditoria-2026-11-30.md` y la ficha del cliente de hoy (franja con Cobrar, Nueva factura y Más; contadores Saldo, Próximo y Servicios; pestañas segmentadas).
+
+### Qué se ve mal hoy (en `main`)
+
+1. **El botón está escondido.** «Agregar servicio» solo aparece dentro de la tabla cuando el cliente no tiene ningún servicio. Con uno o más, la única forma es abrir «Más ▾» de la franja y buscar «Nuevo servicio» (`antes/con-servicios-1280-claro.png`).
+2. **Con varias empresas, un cliente sin servicios ve la pestaña en blanco**: ni el mensaje de vacío ni el botón (`antes/sin-servicios-1280-claro.png`). `ClienteServicios.vue` agrupa por empresa y con cero servicios no queda ningún grupo que dibujar. Es un error del panel (A4), no de la API.
+3. **No existe el tipo de servicio en el panel.** La API ya devuelve `tipo_servicio` (`internet`, `cable`, `iptv`, `mixto`) y `componentes[]` en cada servicio y plan, y `GET /planes?tipo_servicio=` filtra, pero ninguna pantalla los usa. El vacío dice «Este cliente todavía no tiene servicios de internet». El alta lista todos los planes y siempre pide router, PPPoE e IP, también para un cable.
+4. **Los adicionales no se ven desde el cliente.** Existen (`ServicioAdicionales.vue` en la ficha del servicio), pero en la pestaña Servicios no aparecen ni se pueden agregar.
+5. **Nada de Nodo.** No hay usuario de TV, ni estado del envío a Nodo, ni decodificadores.
+6. **La fila habla en técnico.** El nombre del servicio es el usuario PPPoE (`hotel.posada11`), luego IPv4 e IPv6 y la fecha de instalación; lo que el cliente compró (qué es y qué incluye) no se ve.
+
+### Qué cambia (lo dibujado)
+
+- **Pestaña Servicios** (`ServCliente`, `ServClienteMovil`):
+  - Debajo de las pestañas, una línea «Servicios · 4 · 3 activos, 1 suspendido» con **«Agregar servicio» (botón principal) a la derecha, siempre visible**. Sigue también en «Más». En el teléfono, abajo y fijo: «Cobrar» y «Agregar servicio».
+  - Cada servicio es una fila: **tipo** (ícono + texto + color: Internet índigo, Cable celeste, IPTV cian, Mixto violeta; en mixto, debajo, lo que incluye: «Internet 20 Mbps + Cable»), **servicio** (nombre y código, con el router y la IP o «Sin router · ONU» en cable, o el usuario de TV en IPTV), **plan** con su precio al mes, **adicionales** como cápsulas («IP pública · cobrado Q 50.00», «HBO Max · incluido en el plan», «Canales premium · cortesía») con «+ Adicional» al final, **estado** y el menú `⋯`.
+  - En IPTV (y mixto con IPTV), debajo del estado, la conexión con Nodo **solo cuando no está al día** («Enviando a Nodo · reintento 2», «Nodo lo rechazó», «Nodo no respondió», «Nodo apagado: no se envió»).
+  - Menú `⋯`: Abrir el servicio, **Agregar adicional**, Cambiar de plan (solo planes del mismo tipo), Ver sus facturas y, separado y en rojo, Retirar servicio.
+  - «Agregar adicional» abre la ventana corta que ya existe en la ficha del servicio (adicional del catálogo, cobrado o cortesía, precio, este mes prorrateado o sin costo, identificador opcional) y al terminar la isla dice «Netflix Estándar agregado a S-000412 · cobrado Q 85.00 · Deshacer».
+  - Estados: vacío («Este cliente no tiene servicios», con el botón; también con varias empresas), error con «Reintentar» y sin ningún estado ni precio, cargando y solo lectura (sin el botón ni «+ Adicional», con el aviso del permiso que falta).
+- **IPTV en la vista rápida** (`ServClienteIptv`, `ServClienteIptvMovil`): al tocar la fila de un IPTV se abre la vista rápida, sin salir de la lista:
+  - **Conexión con Nodo**, con el último envío de la cola de A6:
+
+    | Cola de A6 | Se ve | Qué dice |
+    | --- | --- | --- |
+    | `enviado` | «En Nodo · al día» (verde) | último envío y hora; «Ver envíos» |
+    | `pendiente` | «Enviando a Nodo · reintento 2» (ámbar) | cuándo es el próximo intento (1 min, 5 min, 30 min, 2 h y 12 h); el servicio ya existe y se cobra, la TV conserva su último estado |
+    | `rechazado` | «Nodo lo rechazó» (rojo) | el `code` de Nodo y «Reintentar»; no se reintenta solo |
+    | `fallido` | «Nodo no respondió» (rojo) | 5 intentos en 15 h; Nodo nunca corta por falta de comunicación; «Reintentar» |
+    | `descartado` | «Nodo apagado: no se envió» (gris) | al encender el conector, «Conciliar ahora» lo manda |
+    | sin conector | «Nodo sin configurar» (gris) | se cobra igual; «Configurar Nodo» |
+    | ligado (§4.2) | «Ligado desde Nodo» (verde) | ya existía en Nodo y lo ligaron; desde entonces manda Argos |
+
+  - **Acceso a la TV**: usuario de TV y contraseña oculta. «Ver contraseña» (permiso `iptv.ver_credenciales`) la muestra 30 s y la isla avisa «quedó registrado en la bitácora». «Restablecer» genera una nueva, la manda a Nodo y dice cómo se entrega (ajuste de la empresa). Un abonado ligado desde Nodo muestra **«Contraseña puesta en Nodo»** con «Restablecer»: Argos no la conoce. Sin el permiso, el botón no sale y se dice cuál falta.
+  - **Decodificadores y apps** que reporta Nodo (modo, tipo, MAC o «sin MAC» en teléfonos, serie, desde cuándo y última conexión) y cuántos de los permitidos usa.
+- **Nuevo servicio** (`ServAlta`, `ServAltaMovil`), en panel lateral (en el teléfono, por pasos):
+  1. **¿Qué servicio?**: Internet, Cable, IPTV o Mixto, cada uno con una línea que lo explica. Sin elegir, el plan está apagado («Elige primero el tipo»).
+  2. **Plan**, solo los de ese tipo, con su precio. En mixto, lo que incluye y el precio de cada parte (internet, cable e IPTV, de `precio_cable` y `precio_iptv`).
+  3. **Conexión** según el tipo: Internet pide router (el tipo de conexión es el del router), usuario PPPoE generado e IP automática; **Cable no pide router ni IP** (la señal va por la fibra, se corta desde la ONU, la ONU se asigna al instalar) y pide televisores (`puntos`); **Mixto** muestra cada componente con «Cambiar».
+  4. **Datos**: nombre opcional («Casa», «Negocio») y plantilla de facturación.
+- **Nuevo servicio de IPTV con Nodo** (`ServAltaIptv`, `ServAltaIptvMovil`):
+  - Plan de IPTV: **solo los que ya están en Nodo**. Uno sin sincronizar sale apagado con «Aún no está en Nodo: no se puede asignar»; si se intenta, el error de la API (`iptv_plan_sin_sincronizar`) dice qué hacer, con «Ir al plan».
+  - **Acceso a la TV**: usuario y contraseña ya generados al abrir, editables a mano o con «Generar». Formato de §7: usuario de 4 a 32 minúsculas, números, punto, guion o guion bajo, único en Nodo; contraseña de 8 a 64 sin espacios. Usuario ya usado: en el mismo campo, «“amorales” ya lo usa otro servicio en este Nodo»; formato malo: en el mismo campo. Debajo, cómo se entrega según el ajuste de la empresa.
+  - **Red**: router (IPTV va por internet).
+  - **Decodificador**: no se escribe aquí; queda como equipo del cliente (rol «Decodificador») cuando Nodo avisa que se activó, o cuando el técnico lo registra en Iris.
+  - **Nodo apagado o sin configurar**: aviso arriba; el servicio se crea y se cobra igual.
+  - **Creado**: la isla dice «creado y enviado a Nodo», o «creado en Argos · Nodo no respondió: se reintenta solo». El servicio nunca se pierde porque Nodo no conteste (§4.1).
+- **Qué es tipo y qué es adicional** (como está en la API): cable, IPTV y mixto son **tipos de servicio** con su propio plan, su factura y su corte; los **adicionales** (streaming, IP pública, canales premium, cuentas de IPTV extra) cuelgan de un servicio que ya existe.
+
+### Preguntas para el PM
+
+1. **¿Dónde va «Agregar servicio»?** Recomiendo un botón principal a la derecha, justo debajo de las pestañas de la ficha, siempre visible; también se queda en «Más». En el teléfono, fijo abajo junto a «Cobrar».
+2. **Cable e IPTV, ¿servicio propio o adicional?** Un servicio tiene su plan, su factura y se corta si no paga; un adicional (Netflix, IP pública) va encima de un servicio que ya existe. Recomiendo: cable e IPTV como **servicio propio** (tipo Cable o IPTV, con su plan) cuando son una línea que se vende por sí sola; como **adicional** solo lo que se suma a otro servicio.
+3. **Paquetes: ¿un servicio mixto o varios servicios?** Recomiendo **un solo servicio Mixto** cuando se vende como paquete con un precio (una factura, un estado). Si cada cosa se cobra por aparte, servicios separados.
+4. **Usuario y contraseña de TV: ¿los inventa Argos o se escriben?** Recomiendo que Argos los proponga al abrir el alta (con el nombre del cliente) y que se puedan cambiar a mano o con «Generar».
+5. **¿Se puede crear un IPTV si Nodo está apagado o sin configurar?** Recomiendo **sí**, con aviso claro: el servicio se crea y se cobra, y la TV se activa cuando Nodo esté encendido («Conciliar ahora» lo manda).
+6. **Planes de TV que aún no están en Nodo: ¿esconderlos o mostrarlos apagados?** Recomiendo mostrarlos **apagados con su motivo** («Aún no está en Nodo»), para que nadie piense que el plan no existe.
+7. **¿Se elige el decodificador al dar de alta?** Recomiendo **no**: lo reporta Nodo cuando se activa (o el técnico en Iris al instalar), y queda como equipo del cliente sin que nadie escriba la MAC dos veces.
+8. **¿Quién puede ver la contraseña de TV?** Recomiendo solo quien tenga «Ver credenciales de IPTV» (admin y soporte), 30 segundos y queda en la bitácora con su nombre.
+9. **¿Quién puede reenviar a Nodo cuando falla?** Recomiendo admin y soporte («Reintentar» con el permiso `nodo.reintentar_envio`), desde la vista rápida del servicio.
+10. **¿El estado de Nodo se ve siempre en la fila?** Recomiendo **solo cuando no está al día** (enviando, rechazado, no respondió, apagado); el detalle completo, en la vista rápida. Así la lista no se llena de verde.
+11. **¿Cuántos adicionales se ven en la fila?** Recomiendo hasta 3 cápsulas y «+N más»; todos, en la vista rápida o la ficha del servicio.
+
+### Qué necesitaría la API (◆)
+
+Revisado en `main` (validadores de `apps/api/app/core/validators.ts`, rutas de `apps/api/start/routes/`, `permisos.ts`, `packages/contracts/openapi.json`) y en `agente/a6-nodo-conector`.
+
+| ◆ | Qué falta | Hoy | Dueño |
+| --- | --- | --- | --- |
+| 1 | **Cable sin router en el alta**: `router_id` opcional (null) en `POST /servicios` cuando el plan es de cable | `crearServicioValidator` exige `router_id` y `CrearServicio` lo usa siempre, aunque `Servicio.router_id` ya dice «null solo en cable» y el contrato lo pide (T2 de `tipos-servicio.md`) | A1 (T2) |
+| 2 | **Adicionales en la lista de servicios del cliente**: `adicionales[]` resumido en `Servicio` (asignacion_id, adicional_id, nombre, modalidad, precio, estado, bloqueo) o `GET /clientes/:id/adicionales` | Solo `GET /servicios/:id/adicionales`, uno por servicio | A1 |
+| 3 | **Estado de Nodo por servicio** en `Servicio` (IPTV y mixto con IPTV): `nodo: { estado, envio_id, intentos, proximo_intento_en, code, detail, actualizado_en } \| null` y si la empresa tiene conector | `GET /integraciones/nodo/envios?servicio_id=` (rama de A6, permiso `nodo.ver`), una llamada por servicio. Estados reales de A6: `pendiente`, `enviado`, `rechazado`, `fallido`, `descartado` (es `enviado`, no `entregado`) | A6 + A1 |
+| 4 | **Plan sincronizado con Nodo** en `Plan` (`nodo: { estado, envio_id } \| null`) para apagarlo en el alta; `pantallas`, `equipos_max` y `grupos[]` del plan; `422 iptv_plan_sin_sincronizar` en `POST /servicios` | `Plan` no tiene nada de IPTV salvo `precio_iptv` | A1 (N-A3) |
+| 5 | **Credenciales de TV en el alta**: `iptv: { usuario?, contrasena? }` en `POST /servicios` (formato §7), generadas si no vienen; `422 credenciales_invalidas` e `iptv_usuario_ocupado` en `errors[].field = iptv.usuario` | No existe | A1 (N-A2) |
+| 6 | **«Generar»**: `GET /iptv/usuario-sugerido?cliente_id=` (o `POST /servicios/iptv/sugerir-credenciales`) que propone un usuario libre en todas las empresas que comparten ese Nodo | No existe; el panel no puede saber si está libre | A1 |
+| 7 | **Ver y restablecer la contraseña**: `GET /servicios/:id/iptv` (usuario, `abonado_id`, origen de la contraseña: `argos` o `nodo` si se ligó, `vinculado_en`); `POST /servicios/:id/iptv/ver-credenciales` (auditada) y `POST /servicios/:id/iptv/restablecer-credenciales` (`Idempotency-Key`); permisos `iptv.ver_credenciales` y uno para restablecer | No existe ninguno de los `iptv.*` en `permisos.ts` | A1 (N-A2, N-A4) |
+| 8 | **Rol `decodificador`** en equipos del cliente, con `equipo_id` de Nodo, `modo` (`stb` \| `app`), `tipo`, `habilitado_en` y `ultima_conexion` | `ROLES_EQUIPO` = `antena_cliente`, `router_cliente`, `onu` | A1 (N-A5) |
+| 9 | **Ajuste `iptv.entrega_credenciales`** por empresa (`ninguno`, `iris`, `argos`) para decir cómo se entrega | No existe | A1 (N-A6) |
+| 10 | Reintentar un envío: `POST /integraciones/nodo/envios/:id/reintentar` (`nodo.reintentar_envio`) | Hecho en la rama de A6; falta fusionar y que el servicio traiga su `envio_id` (◆3) | A6 |
+
+Ya existe y se usa tal cual: `tipo_servicio` y `componentes[]` en `Servicio` y `Plan`; `GET /planes?tipo_servicio=`; `precio_cable` y `precio_iptv` del mixto; `puntos` (televisores); `POST /servicios/:id/adicionales` y el catálogo `GET /adicionales` con `servicios.agregar_adicional` y `servicios.adicional_cortesia`.

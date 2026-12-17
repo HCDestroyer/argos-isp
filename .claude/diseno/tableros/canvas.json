@@ -2408,6 +2408,86 @@
       "w": 390,
       "x": 1360,
       "y": 2832
+    },
+    "ServCliente.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "Ficha del cliente › Servicios: «Agregar servicio» arriba a la derecha, cada servicio con su tipo (ícono + texto), plan y precio, adicionales con «+ Adicional», estado y la conexión con Nodo en IPTV; menú ⋯ con «Agregar adicional», ventana del adicional, isla, vacío, error con «Reintentar», cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "ServClienteMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "Servicios del cliente en el teléfono: «Agregar servicio» fijo abajo, tarjetas con tipo, plan, precio, estado, Nodo y adicionales, hoja de acciones y agregar adicional a pantalla completa (estado {\"p\":\"lista|vacio|error|cargando|lectura|menu|adic\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "ServClienteIptv.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "El servicio IPTV en la vista rápida de la pestaña Servicios: conexión con Nodo (enviado, enviando con reintentos, rechazado con «Reintentar», no respondió, conector apagado, sin configurar, ligado desde Nodo), usuario y contraseña de TV (ver auditado, «Contraseña puesta en Nodo», restablecer) y los decodificadores y apps que reporta Nodo",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "ServClienteIptvMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "El servicio IPTV en el teléfono: conexión con Nodo con sus estados, acceso a la TV (ver auditado, restablecer, «Contraseña puesta en Nodo») y decodificadores (estado {\"n\":\"enviado|pendiente|rechazado|fallido|apagado|sinconf|vinculado|ver|restablecer|sinpermiso\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 1000
+    },
+    "ServAlta.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "Nuevo servicio en panel lateral: 1 el tipo (Internet, Cable, IPTV, Mixto), 2 el plan filtrado por tipo, 3 la conexión (Internet con router; Cable sin router ni IP, por la ONU; Mixto con lo que incluye y el precio de cada parte) y 4 los datos; el servicio creado en la isla",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "ServAltaMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "Nuevo servicio en el teléfono por pasos: el tipo en 4 botones grandes, luego los planes de ese tipo; cable sin router y mixto con lo que incluye (estado {\"p\":\"tipo|plan|cable|mixto\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 2000
+    },
+    "ServAltaIptv.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "Alta de un servicio IPTV con Nodo: solo los planes que ya están en Nodo (el que no, apagado con su motivo y el 422), usuario y contraseña de TV escritos o «Generar», usuario ocupado y formato inválido en el campo, router, decodificador (lo reporta Nodo), Nodo apagado o sin configurar, y el servicio creado con el envío a Nodo hecho o pendiente",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "ServAltaIptvMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "servicios_cliente_1217",
+      "title": "Alta de IPTV en el teléfono: planes sincronizados con Nodo, usuario y contraseña con «Generar», usuario ocupado, plan sin sincronizar, Nodo apagado y el servicio creado con el envío a Nodo en curso (estado {\"i\":\"listo|ocupado|nosinc|apagado|creado\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
     }
   },
   "createdOnFiles": {
@@ -2435,7 +2515,8 @@
     "tituloContaB5B10",
     "tituloCuentasIngreso",
     "tituloCertCaja",
-    "tituloAdjuntoCobro"
+    "tituloAdjuntoCobro",
+    "tituloServCliente1217"
   ],
   "notes": {
     "titulo": {
@@ -2585,6 +2666,15 @@
       "maxW": 1800,
       "page": "adjunto_cobro",
       "text": "Adjuntar comprobante al cobrar · propuesta (16 dic), con las respuestas del PM",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloServCliente1217": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "servicios_cliente_1217",
+      "text": "Servicios del cliente · propuesta (17 dic): botón visible, tipos de servicio, adicionales y Nodo",
       "w": 240,
       "x": 0,
       "y": -300
@@ -2837,7 +2927,15 @@
     "AdjCobro.dc.html",
     "AdjCobroMovil.dc.html",
     "AdjPago.dc.html",
-    "AdjPagoMovil.dc.html"
+    "AdjPagoMovil.dc.html",
+    "ServCliente.dc.html",
+    "ServClienteMovil.dc.html",
+    "ServClienteIptv.dc.html",
+    "ServClienteIptvMovil.dc.html",
+    "ServAlta.dc.html",
+    "ServAltaMovil.dc.html",
+    "ServAltaIptv.dc.html",
+    "ServAltaIptvMovil.dc.html"
   ],
   "pages": [
     {
@@ -2939,6 +3037,10 @@
     {
       "id": "adjunto_cobro",
       "name": "Adjunto al cobrar (propuesta 16 dic)"
+    },
+    {
+      "id": "servicios_cliente_1217",
+      "name": "Servicios del cliente (propuesta 17 dic, pendiente de aprobar)"
     }
   ],
   "title": "Rediseño ArgosIsp"
