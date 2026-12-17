@@ -731,7 +731,7 @@ export const rutasFacturacion: RutasFixture = {
                 // C1 (#446): la certificación al cobrar de la caja y el modo FEL de su empresa.
                 certificacion: c.certificacion ?? 'automatica',
                 certificar_por_defecto: c.certificacion === 'elige_operador' ? (c.certificar_por_defecto ?? true) : null,
-                fel_modo: bd.fel.configuraciones[c.empresa_id]?.modo ?? 'desactivada',
+                fel_modo: bd.fel.configuraciones[c.empresa_id ?? 1]?.modo ?? 'desactivada',
                 ...parcheCaja(c.id),
                 certifica_al_emitir: certificaAlEmitir(c.empresa_id),
                 ultimo_cierre: ultimoCierre(c.id),
