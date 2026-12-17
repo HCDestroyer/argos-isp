@@ -19,6 +19,7 @@ Esta carpeta guarda **el diseño que el PM fue aprobando (21 nov 2026)** para qu
 - `generadores/asignar_cuentas.py` (página «Asignar cuentas de ingreso (aprobado 16 dic)», **aprobado por el PM el 16 dic 2026, con las recomendaciones**): Ajustes › Facturación y cobro › «Cuentas de ingreso» con la de siempre por tipo, planes, conceptos de cargo y adicionales con su cuenta, crear la subcuenta ahí mismo y el campo «Cuenta de ingreso» con «Usar la de siempre» en los formularios. Tableros `CuentasIngreso`, `CuentasIngresoFormularios` y `CuentasIngresoMovil`; imágenes en `capturas/asignar-cuentas/`. Propuesta, API y preguntas: «Asignar cuentas de ingreso (aprobado 16 dic)» en `decisiones-pm.md`.
 - `auditoria-2026-11-30.md` (**aprobada por el PM el 30 nov 2026; fuente de verdad del sistema visual**): auditoría del sistema visual del panel (pestañas, paleta viva de estados, alertas, agrupación, confirmaciones que faltan), con el tablero `AuditoriaTokens` (generador `generadores/auditoria_1130.py`) e imágenes en `capturas/auditoria-1130/` (`antes/` tiene el panel de hoy en 1280 y 390, claro y oscuro).
 - `generadores/factura_servicio_empresa.py` (página «Factura, servicio y empresa: aprobada», aprobada por el PM el 30 nov 2026): estados de cobro y SAT juntos, barra de acciones de la factura, «Anular factura» guiado con el pago, barra del servicio (Cobrar, Nueva factura del servicio, Promesa) y la empresa en un solo lugar con «Agente de retención del IVA». Tableros `PlanFactura*`, `PlanServicioAcciones*`, `PlanEmpresaConfig*`; imágenes en `capturas/factura-servicio-empresa/`. Propuesta, pedidos a la API y preguntas: «Factura, servicio y empresa» en `decisiones-pm.md`.
+- `generadores/dashboard_1216.py` (página «Dashboard: aprobado (16 dic)», **aprobado por el PM el 16 dic 2026**): se construye `Dashboard1216Final` (estados `{"e":"datos|cargando|error|parcial|vacio"}`) y `Dashboard1216FinalMovil`: franja en degradado compacta con el saludo, Cobro, Cartera, Clientes y servicios (con limitados, cortados y retirados) y Red en tarjetas separadas del mismo alto, «Para hoy» y «Últimos pagos», las gráficas de 12 meses y, al fondo, Salud del sistema y Salud de los routers. `{"notas":"no"}` oculta la caja de estados. Imágenes `capturas/dashboard-1216/final-*`; los demás `Dashboard1216*` son la historia de la propuesta. Respuestas del PM, lista final y API: «Dashboard (aprobado 16 dic)» en `decisiones-pm.md`.
 - `herramientas/render.js`: dibuja un tablero en PNG con Playwright para revisarlo: `node render.js <tablero> <png> <ancho> <alto> '<estado json>'` (el estado activa pestañas, pasos y ventanas; ver `renderVals()` de cada tablero).
 
 ## Sistema visual
@@ -146,6 +147,47 @@ Propuesta del 14 dic 2026 (rama `lider/diseno-conta-b5b10`). Dónde vive cada pa
 - **Subcuentas (B7):** Libro contable › Plan de cuentas, con las del plan (candado) y las de la empresa. «Nueva subcuenta» en ventana (3 campos, código automático); desactivar con resumen y motivo opcional, solo con saldo cero; reactivar sin confirmar, con «Deshacer».
 - **Anticipos a proveedores (B8):** pestaña «Anticipos» en Finanzas › Compras › Pagos a proveedores. «Pagar por adelantado» y «Aplicar a compras» en panel lateral; anular el anticipo y deshacer una aplicación, con motivo.
 - **Constancias por recibir (B10):** pestaña «Por recibir» en Finanzas › Compras › Constancias de retención, con «Marcar recibida» (número y fecha). En Cobrar, con un cliente que retiene: «La trae ahora» o «La entrega después».
+
+## Dashboard (aprobado 16 dic)
+
+Respuestas del PM (16 dic 2026), textuales: «el dashboard mejorarlo ya que mando un grupo de totales hasta abajo y en 1 sola card horizontal (se ve mal, se puede mejorar y organizar)»; «el degradado se ve bien, sería de mantenerlo pero compactarlo»; «además los contadores se pueden mejorar, integrarlos»; «los contadores me refería también a los que estaban hasta abajo»; «La B, pero separada, además la salud del router abajo también junto a la salud del sistema, lo que sí veo mal es que no tengan el mismo alto algunas cards».
+
+Se construye `Dashboard1216Final` y `Dashboard1216FinalMovil` (imágenes `final-*`), de arriba abajo:
+
+1. Franja en degradado compacta (80 px; 52 px en el teléfono) con el saludo, la fecha y la empresa; sin Cobrar.
+2. Cobro, Cartera, Clientes y servicios y Red en **tarjetas separadas del mismo alto**. Limitados, cortados y retirados dentro de «Clientes y servicios», cada uno abre su lista filtrada. Red solo como contador (cuántos en línea y la alerta); qué router falla y desde cuándo, abajo.
+3. «Para hoy» y «Últimos pagos», del mismo alto.
+4. Las dos gráficas de 12 meses, del mismo alto.
+5. Al fondo, **Salud del sistema** y **Salud de los routers** (en línea, sin respuesta con desde cuándo, sin medir), del mismo alto.
+6. Salen Accesos rápidos y Registro del sistema.
+7. **Mismo alto en cada fila** (rejilla con `align-items: stretch` y pie de cada tarjeta abajo), en todos los estados y en oscuro; en el teléfono, una columna con 10 px entre tarjetas y el mismo relleno.
+
+Preguntas: 1, 2, 5, 6, 7 y 8 con la recomendación; 3 resuelta (degradado compacto); 4 cambia (Salud se queda; Accesos rápidos y Registro se quitan); 9 la B, separada.
+
+API que falta (◆): tendencia de Cartera (`cartera_vencida.mes_anterior`, `series[].vencido`, A3); conectados ahora (A2); servicios sin navegar por router caído (A1); conteo de servicios por estado con `servicios.ver` (A1/A3). Detalle en `decisiones-pm.md`.
+
+### Historia de la propuesta
+
+Pedido del PM: «el dashboard mejorarlo ya que mando un grupo de totales hasta abajo y en 1 sola card horizontal». La tarjeta es «Servicios por estado» (4 totales en una fila, al final de Inicio); no estaba en ningún tablero aprobado y quedó sola abajo cuando la PR #414 subió las gráficas. Detalle completo en `decisiones-pm.md`.
+
+- **Arriba, 4 tarjetas por tema con tendencia:** Cobro, Cartera, Clientes y servicios (aquí van los 4 estados del servicio, como barra de partes y enlaces) y Red (routers en línea). Número grande, flecha contra el periodo anterior y línea de 12 meses; sin cajas dentro de la tarjeta. Barra de color a la izquierda cuando hay algo urgente.
+- **«Para hoy»** (del Inicio compacto del 11 dic) con lo pendiente, rojo primero, y **Últimos pagos** al lado; las **gráficas de 12 meses** bajan a la tercera fila.
+- **Bienvenida en degradado, compacta** (respuesta del PM, 16 dic): 80 px en lugar de 180 (52 px y una línea en el teléfono), con saludo, fecha y empresa, sin el botón Cobrar.
+- **Salen de Inicio:** Accesos rápidos (están en el encabezado) y Salud y Registro del sistema (lo que falla entra en «Para hoy»).
+- **Teléfono:** una columna con «Para hoy» arriba, las 4 tarjetas, una gráfica corta y los últimos pagos.
+- **Estados:** cargando, error del resumen sin ningún total y con «Reintentar», falla de una sola tarjeta y empresa nueva. **Por rol:** cada tarjeta con su permiso; admin y dueño con las tarjetas arriba, los demás con «Para hoy» primero; el cajero sigue entrando a su caja.
+
+Preguntas abiertas, con su recomendación:
+
+1. ¿4 tarjetas por tema con tendencia en lugar de la franja de abajo? Recomiendo sí.
+2. ¿Tarjetas primero para admin y dueño, y «Para hoy» primero en el teléfono y para los demás roles? Recomiendo sí.
+3. Bienvenida en degradado: **resuelta** (PM, 16 dic: «el degradado se ve bien, sería de mantenerlo pero compactarlo»). Se queda compacta: 80 px, y 52 px en el teléfono.
+4. ¿Quitar Accesos rápidos, Salud y Registro de Inicio? Recomiendo sí.
+5. ¿Tarjeta nueva «Red»? Recomiendo sí para admin, soporte y lectura.
+6. ¿Gráficas de 12 meses en la tercera fila? Recomiendo sí.
+7. ¿Contabilidad y lectura ven los indicadores según su permiso? Recomiendo sí.
+8. ¿«Últimos pagos» en lugar de «Lo último» (bitácora)? Recomiendo dejar «Últimos pagos».
+9. Contadores integrados (PM: «además los contadores se pueden mejorar, integrarlos», también los de «Servicios por estado»): **A**, los 4 contadores dentro de la franja en degradado (120 px; en el teléfono, 2×2), con limitados, cortados y retirados como cápsulas que abren su lista, y el detalle en tarjetas bajas sin repetir el número; o **B**, franja de 80 px y los 4 contadores en una sola tarjeta con divisores. Recomiendo A. Tableros `Dashboard1216VarA`, `Dashboard1216VarB` (+`Movil`); imágenes `varA-*` y `varB-*`.
 
 ## Adjuntar comprobante al cobrar (aprobado 16 dic)
 

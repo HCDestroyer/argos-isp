@@ -3550,7 +3550,7 @@ export interface paths {
         };
         /**
          * KPIs del dashboard y series de 12 meses (vistas refrescadas por evento)
-         * @description Lee solo vistas materializadas que el grupo billing refresca al recibir factura.*, pago.*, promesa.* y servicio.estado_cambiado (nunca por intervalo). actualizado_en dice cuándo se refrescó cada una.
+         * @description Lee vistas materializadas que el grupo billing refresca al recibir factura.*, pago.*, promesa.* y servicio.estado_cambiado (nunca por intervalo); actualizado_en dice cuándo se refrescó cada una. La tendencia de cartera (series[].vencido de los meses cerrados y cartera_vencida.mes_anterior) se lee del libro al cierre de cada mes, con la regla del reporte de cartera a un corte pasado.
          */
         get: operations["dashboardResumen"];
         put?: never;
@@ -14471,7 +14471,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Listar routers */
+        /**
+         * Listar routers
+         * @description Cada router del listado trae además servicios_activos, servicios_pppoe_activos y servicios_conectados (servicios de la empresa activa y del alcance del usuario; para Red y Salud de los routers del Inicio). Servicios sin navegar = Σ servicios_activos de los routers con en_linea false; conectados ahora = Σ servicios_conectados; % en línea = Σ servicios_conectados / Σ servicios_pppoe_activos.
+         */
         get: operations["routersListar"];
         put?: never;
         /**
@@ -16543,6 +16546,26 @@ export interface paths {
          * @description Servicios no retirados que cambiaron de router sin IP pública libre en el nuevo (`ip_publica_pendiente_desde`, `contratos/antenas.md` §4). La lista es `GET /servicios?ip_publica_pendiente=true`. Mismo alcance y empresa activa que la lista.
          */
         get: operations["serviciosIpPublicaPendienteResumen"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/servicios/por-estado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Conteo de servicios y clientes por estado (tarjeta del Inicio con servicios.ver)
+         * @description Para quien ve servicios sin `reportes.ver` (soporte, técnico): solo conteos, nunca montos. Mismos nombres que `servicios` y `clientes` de `GET /dashboard/resumen`, más `pendientes_instalacion`. Cuenta en vivo con la empresa activa y el alcance del usuario (router o zona), igual que `GET /servicios`; cada número abre `GET /servicios?estado=`.
+         */
+        get: operations["serviciosPorEstado"];
         put?: never;
         post?: never;
         delete?: never;
@@ -31713,6 +31736,8 @@ export interface components {
                 facturas: number;
                 clientes: number;
                 pendiente_total: components["schemas"]["Dinero"];
+                /** @description Vencido al cierre del mes anterior (último día, desde el auxiliar CxC del libro con la regla del reporte de cartera a un corte pasado); igual a series[10].vencido. Para la flecha de Cartera. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
+                mes_anterior?: components["schemas"]["Dinero"];
             };
             hoy: {
                 /** Format: date */
@@ -31731,6 +31756,8 @@ export interface components {
                 cobrado: components["schemas"]["Dinero"];
                 facturas: number;
                 pagos: number;
+                /** @description Cartera vencida al cierre del mes (desde el libro, días de atraso > 0; lo que no explica ninguna factura no cuenta). En el mes en curso, la de hoy (cartera_vencida.monto). La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
+                vencido?: components["schemas"]["Dinero"];
             }[];
             /** @description Último refresco de cada vista (por evento) */
             actualizado_en: {
@@ -32195,6 +32222,14 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        RouterListado: components["schemas"]["Router"] & {
+            /** @description Solo en GET /routers (el listado): servicios activo o limitado del router, de la empresa activa y del alcance del usuario. Son los que se quedan sin navegar si el router no responde (en_linea false): «96 servicios sin navegar» en Red y en Salud de los routers del Inicio */
+            readonly servicios_activos: number;
+            /** @description Solo en GET /routers: de servicios_activos, los PPPoE (los únicos que abren sesión). Base del % de servicios en línea: Σ servicios_conectados / Σ servicios_pppoe_activos */
+            readonly servicios_pppoe_activos: number;
+            /** @description Solo en GET /routers: servicios activo o limitado con una sesión abierta ahora (accounting o sondeo). «Conectados ahora» del Inicio = Σ de todos los routers */
+            readonly servicios_conectados: number;
+        };
         SaludSistema: {
             /** @enum {string} */
             estado_general: "ok" | "degradado" | "caido";
@@ -32484,6 +32519,22 @@ export interface components {
             ultima_sesion_inicio: string | null;
             /** Format: date-time */
             ultima_sesion_fin: string | null;
+        };
+        ServiciosPorEstado: {
+            /** @description Servicios por estado (suspendidos = cortados). Mismos nombres que servicios de GET /dashboard/resumen */
+            servicios: {
+                pendientes_instalacion: number;
+                activos: number;
+                limitados: number;
+                suspendidos: number;
+                retirados: number;
+            };
+            /** @description Clientes con al menos un servicio en ese estado (como clientes de GET /dashboard/resumen) */
+            clientes: {
+                activos: number;
+                limitados: number;
+                cortados: number;
+            };
         };
         ServidorPppoe: {
             id: number;
@@ -91739,7 +91790,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["Router"][];
+                        data: components["schemas"]["RouterListado"][];
                         nextCursor: string | null;
                     };
                 };
@@ -100382,6 +100433,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResumenIpPublicaPendiente"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso servicios.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    serviciosPorEstado: {
+        parameters: {
+            query?: {
+                /** @description todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa */
+                empresas?: "todas";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Conteos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiciosPorEstado"];
                 };
             };
             /** @description No autenticado */

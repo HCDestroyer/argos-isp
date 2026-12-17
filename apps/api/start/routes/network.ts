@@ -31,6 +31,7 @@ import {
     VistaPreviaVelocidad,
     RedIpv4,
     Router,
+    RouterListado,
     Sesion,
     EventoRed,
     ResumenSesionesRouter,
@@ -153,10 +154,15 @@ const routers: Ruta[] = [
         ruta: '/routers',
         operacion: 'routersListar',
         resumen: 'Listar routers',
+        descripcion:
+            'Cada router del listado trae además servicios_activos, servicios_pppoe_activos y servicios_conectados ' +
+            '(servicios de la empresa activa y del alcance del usuario; para Red y Salud de los routers del Inicio). ' +
+            'Servicios sin navegar = Σ servicios_activos de los routers con en_linea false; conectados ahora = ' +
+            'Σ servicios_conectados; % en línea = Σ servicios_conectados / Σ servicios_pppoe_activos.',
         etiqueta: 'routers',
         permiso: 'routers.ver',
         query: v.listarRoutersValidator,
-        respuesta: { status: 200, descripcion: 'Página de routers', esquema: pagina(Router) },
+        respuesta: { status: 200, descripcion: 'Página de routers', esquema: pagina(RouterListado) },
         handler: (ctx, { query }) =>
             listarRouters(query, ctx.alcance, empresasDeLaLista(ctx.empresa, query.empresas)),
     }),

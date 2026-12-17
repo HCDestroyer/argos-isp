@@ -263,6 +263,44 @@ export const Router = definirEsquema(
     ),
 )
 
+/**
+ * Fila de `GET /routers` (el listado): el `Router` más los conteos de servicios del Inicio (Red y Salud de
+ * los routers). Esquema propio porque solo el listado los calcula; `GET /routers/:id` y las acciones
+ * devuelven `Router`.
+ */
+export const RouterListado = definirEsquema('RouterListado', {
+    allOf: [
+        Router,
+        objeto({
+            servicios_activos: {
+                ...entero,
+                minimum: 0,
+                readOnly: true,
+                description:
+                    'Solo en GET /routers (el listado): servicios activo o limitado del router, de la empresa activa y ' +
+                    'del alcance del usuario. Son los que se quedan sin navegar si el router no responde ' +
+                    '(en_linea false): «96 servicios sin navegar» en Red y en Salud de los routers del Inicio',
+            },
+            servicios_pppoe_activos: {
+                ...entero,
+                minimum: 0,
+                readOnly: true,
+                description:
+                    'Solo en GET /routers: de servicios_activos, los PPPoE (los únicos que abren sesión). Base del % ' +
+                    'de servicios en línea: Σ servicios_conectados / Σ servicios_pppoe_activos',
+            },
+            servicios_conectados: {
+                ...entero,
+                minimum: 0,
+                readOnly: true,
+                description:
+                    'Solo en GET /routers: servicios activo o limitado con una sesión abierta ahora (accounting o ' +
+                    'sondeo). «Conectados ahora» del Inicio = Σ de todos los routers',
+            },
+        }),
+    ],
+})
+
 const numero: EsquemaJson = { type: 'number' }
 
 export const OcupacionPool = definirEsquema('OcupacionPool', {

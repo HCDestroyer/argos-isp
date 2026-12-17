@@ -445,6 +445,62 @@ export async function dimensionesDeServicio(
     return { router: fila.router_id === null ? [] : [fila.router_id], zona: [fila.zona_id] }
 }
 
+/**
+ * `GET /servicios/por-estado`: la tarjeta de servicios del Inicio para quien tiene `servicios.ver` sin
+ * `reportes.ver` (soporte, técnico). Mismos nombres que `servicios` y `clientes` de
+ * `GET /dashboard/resumen`, más `pendientes_instalacion`; solo conteos, nunca montos.
+ */
+export interface ServiciosPorEstado {
+    servicios: {
+        pendientes_instalacion: number
+        activos: number
+        limitados: number
+        suspendidos: number
+        retirados: number
+    }
+    /** clientes con al menos un servicio en ese estado */
+    clientes: { activos: number; limitados: number; cortados: number }
+}
+
+/**
+ * Conteo en vivo de `core.servicios` por estado, con la empresa activa y el alcance del usuario (router
+ * o zona del cliente) igual que `listarServicios`. A diferencia de `resumen_servicios` (vista por
+ * empresa, sin alcance), respeta el alcance; es un `count` agrupado y no se guarda en ninguna caché.
+ */
+export async function serviciosPorEstado(
+    alcance?: Alcance,
+    empresas: number[] | null = null,
+): Promise<ServiciosPorEstado> {
+    const consulta = db
+        .from('core.servicios as s')
+        .groupBy('s.estado')
+        .select(
+            's.estado',
+            db.raw('count(*)::int AS servicios'),
+            db.raw('count(DISTINCT s.cliente_id)::int AS clientes'),
+        )
+    filtrarPorAlcance(consulta, alcance, dimensionesServicio)
+    filtrarPorEmpresa(consulta, empresas, servicioEnEmpresas)
+    const filas = (await consulta) as Array<{ estado: string; servicios: number; clientes: number }>
+    const de = (estado: string) => filas.find((f) => f.estado === estado)
+    const servicios = (estado: string) => Number(de(estado)?.servicios ?? 0)
+    const clientes = (estado: string) => Number(de(estado)?.clientes ?? 0)
+    return {
+        servicios: {
+            pendientes_instalacion: servicios('pendiente_instalacion'),
+            activos: servicios('activo'),
+            limitados: servicios('limitado'),
+            suspendidos: servicios('suspendido'),
+            retirados: servicios('retirado'),
+        },
+        clientes: {
+            activos: clientes('activo'),
+            limitados: clientes('limitado'),
+            cortados: clientes('suspendido'),
+        },
+    }
+}
+
 /** `core.servicios as s` en alguna de esas empresas. */
 export function servicioEnEmpresas(q: DatabaseQueryBuilderContract<any>, ids: number[]) {
     q.whereIn('s.empresa_id', ids)

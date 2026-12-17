@@ -1824,7 +1824,7 @@ const reportes: Ruta[] = [
         etiqueta: 'reportes',
         permiso: 'reportes.ver',
         descripcion:
-            'Lee solo vistas materializadas que el grupo billing refresca al recibir factura.*, pago.*, promesa.* y servicio.estado_cambiado (nunca por intervalo). actualizado_en dice cuándo se refrescó cada una.',
+            'Lee vistas materializadas que el grupo billing refresca al recibir factura.*, pago.*, promesa.* y servicio.estado_cambiado (nunca por intervalo); actualizado_en dice cuándo se refrescó cada una. La tendencia de cartera (series[].vencido de los meses cerrados y cartera_vencida.mes_anterior) se lee del libro al cierre de cada mes, con la regla del reporte de cartera a un corte pasado.',
         query: v.dashboardValidator,
         respuesta: { status: 200, descripcion: 'Resumen', esquema: ResumenDashboard },
         handler: (ctx, { query }) =>
