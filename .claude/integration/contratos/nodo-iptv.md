@@ -57,6 +57,7 @@ Nodo es la plataforma IPTV del operador: headend, apps de TV y portal de operaci
   - `408`, `429` (respetando `Retry-After`) y `5xx`: se reintenta;
   - cualquier otro `4xx`: rechazado, no se reintenta solo y queda a la vista con «Reintentar» (panel de Nodo o de Argos).
   - Por eso cada lado responde `4xx` solo cuando repetir no sirve, en RFC 9457 y con `code`.
+  - «Reintentar» a mano (después de un rechazo o de agotar la cola) manda el mismo cuerpo y la misma `version` con un `X-Webhook-Id` nuevo, porque el receptor pudo guardar la respuesta 4xx bajo el id anterior. La `version` evita aplicar dos veces.
 - Todo lo que cambia algo lleva `Idempotency-Key`. Repetir una llamada nunca duplica nada.
 - Errores en RFC 9457 (`application/problem+json`) en los dos lados.
 - **Credenciales:**
