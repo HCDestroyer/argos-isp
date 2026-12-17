@@ -323,6 +323,21 @@ export const Caja = definirEsquema(
                 ...Dinero,
                 description: 'Fondo con el que abre la caja (el propio o el fondo de cambio de la empresa)',
             },
+            certificacion: {
+                ...enumerado(['automatica', 'elige_operador', 'manual']),
+                description:
+                    'Certificación al cobrar: automatica (de fábrica, certifica al cobrar), elige_operador (quien tiene pagos.elegir_certificacion decide; sin el permiso manda certificar_por_defecto) o manual («Después»: no certifica al cobrar). Una caja sin factura o una caja chica es siempre automatica. Con FEL obligatoria solo automatica (422 certificacion_incompatible)',
+            },
+            certificar_por_defecto: {
+                ...nulable(booleano),
+                description:
+                    'Cómo viene el interruptor «Certificar factura (FEL)»: solo con elige_operador; null en las demás',
+            },
+            fel_modo: {
+                ...enumerado(['obligatoria', 'opcional', 'desactivada']),
+                description:
+                    'Modo FEL de la empresa de la caja (sin configurar = desactivada). El interruptor solo aparece con opcional, caja elige_operador y el permiso',
+            },
             ...auditable,
         },
         // empresa_id y los formatos siempre vienen; opcionales para no romper clientes tipados
@@ -339,6 +354,9 @@ export const Caja = definirEsquema(
             'fondo_fijo_efectivo',
             'fiscal',
             'usuarios',
+            'certificacion',
+            'certificar_por_defecto',
+            'fel_modo',
             'aviso_sin_factura',
             'certifica_al_emitir',
             'ultimo_cierre',
@@ -552,45 +570,54 @@ const Conteo = objeto({ cantidad: entero, monto: Dinero })
 
 export const ResumenTurnoCaja = definirEsquema(
     'ResumenTurnoCaja',
-    objeto({
-        caja_id: id,
-        caja_nombre: texto,
-        empresa_id: id,
-        turno_id: id,
-        abierto_en: instante,
-        abierto_por: nulable(id),
-        abierto_por_nombre: nulable(texto),
-        cerrado_en: nulable(instante),
-        fondo_inicial: Dinero,
-        cobros: {
-            ...objeto({
-                cantidad: entero,
-                monto: Dinero,
-                por_metodo: lista(objeto({ metodo: texto, cantidad: entero, monto: Dinero })),
-            }),
-            description: 'Cobros vigentes del turno: en efectivo y por otros medios del cajero',
+    objeto(
+        {
+            caja_id: id,
+            caja_nombre: texto,
+            empresa_id: id,
+            turno_id: id,
+            abierto_en: instante,
+            abierto_por: nulable(id),
+            abierto_por_nombre: nulable(texto),
+            cerrado_en: nulable(instante),
+            fondo_inicial: Dinero,
+            cobros: {
+                ...objeto({
+                    cantidad: entero,
+                    monto: Dinero,
+                    por_metodo: lista(objeto({ metodo: texto, cantidad: entero, monto: Dinero })),
+                }),
+                description: 'Cobros vigentes del turno: en efectivo y por otros medios del cajero',
+            },
+            efectivo_cobrado: { ...Conteo, description: 'Cobros en efectivo (monto − retenido)' },
+            otros_medios: {
+                ...Conteo,
+                description:
+                    'Cobros por otros medios que registró el cajero mientras el turno estuvo abierto',
+            },
+            ingresos: {
+                ...objeto({ cantidad: entero, monto: Dinero, cobros_efectivo: Conteo }),
+                description: 'Efectivo que entró a la caja (sin el fondo)',
+            },
+            retiros: {
+                ...objeto({
+                    cantidad: entero,
+                    monto: Dinero,
+                    egresos: Conteo,
+                    depositos: Conteo,
+                    pagos_proveedores: Conteo,
+                }),
+                description: 'Efectivo que salió: egresos, depósitos al banco y pagos a proveedores',
+            },
+            esperado: { ...Dinero, description: 'Debe haber en efectivo: fondo + ingresos − retiros' },
+            facturas: {
+                ...nulable(objeto({ certificadas: Conteo, sin_certificar: Conteo })),
+                description:
+                    'Facturas de los cobros del turno (efectivo y otros medios) certificadas y sin certificar, con el total de esas facturas (certificación opcional al cobrar, C3). No detienen el cierre: lo que falta queda en Fiscal › Por certificar (GET /fel/pendientes). null en una caja sin factura o con la FEL desactivada. Siempre viene; opcional en el esquema para no romper clientes tipados',
+            },
         },
-        efectivo_cobrado: { ...Conteo, description: 'Cobros en efectivo (monto − retenido)' },
-        otros_medios: {
-            ...Conteo,
-            description: 'Cobros por otros medios que registró el cajero mientras el turno estuvo abierto',
-        },
-        ingresos: {
-            ...objeto({ cantidad: entero, monto: Dinero, cobros_efectivo: Conteo }),
-            description: 'Efectivo que entró a la caja (sin el fondo)',
-        },
-        retiros: {
-            ...objeto({
-                cantidad: entero,
-                monto: Dinero,
-                egresos: Conteo,
-                depositos: Conteo,
-                pagos_proveedores: Conteo,
-            }),
-            description: 'Efectivo que salió: egresos, depósitos al banco y pagos a proveedores',
-        },
-        esperado: { ...Dinero, description: 'Debe haber en efectivo: fondo + ingresos − retiros' },
-    }),
+        ['facturas'],
+    ),
 )
 
 export const CategoriaEgreso = definirEsquema(

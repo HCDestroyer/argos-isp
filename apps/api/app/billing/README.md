@@ -502,6 +502,15 @@ Japa contra Postgres real; después de cada paso, el SELECT de control del libro
 
 Correr solo las del módulo: `DB_DATABASE=argosisp_test_a3 PORT=343 node ace test --files='billing/*' --files='ledger/*'` (el filtro de Japa compara por segmentos: `tests/billing` sola no selecciona nada).
 
+## Certificación opcional al cobrar (C1 y C3, PM 16 dic 2026)
+
+Contrato `contratos/certificacion-en-caja.md` (§6 con lo construido). Tres niveles y manda el más estricto: modo FEL de la empresa, `ledger.cajas.certificacion` (`automatica` de fábrica, `elige_operador`, `manual`) y el permiso `pagos.elegir_certificacion` (admin y contabilidad).
+
+- `certificacion_caja.ts`: reglas del §1 al configurar (`resolverCertificacionCaja`, 422 `certificacion_incompatible`), la decisión de cada cobro (`decidirCertificacion`) y `sqlCertificacionOmitida` (la usan la cola `fel` y `fel.certificar` automático para no certificar solas las facturas omitidas con FEL opcional).
+- `RegistrarPago` acepta `certificar` y `motivo_no_certificar`, guarda `billing.pagos_certificacion` (solo inserción), anota cada decisión en la auditoría y emite `pago.registrado.certificacion` (`automatica` \| `solicitada` \| `omitida`) cuando la caja entra en juego.
+- «Certificar ahora»: `POST /facturas/:id/certificar` con `fel.certificar` o con `pagos.elegir_certificacion` (este solo para lo omitido).
+- `por_certificar.ts`: `GET /fel/pendientes` (por caja, cajero o factura, tramos 0–7 / 8–15 / 16–30 / +30, ámbar desde `fel_certificar_alerta_dias`, mes cerrado y cuadre con 2.1.11). El resumen del turno (`ledger/resumen_turno.ts`) suma `facturas` certificadas y sin certificar.
+
 ## Endpoints
 
 | Método   | Ruta                                                              | Permiso                                                                                          |

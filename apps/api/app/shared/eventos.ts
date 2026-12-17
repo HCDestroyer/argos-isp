@@ -92,6 +92,14 @@ interface PayloadPago {
      * Iris confirma al cliente en la conversación y notify no avisa al pagador. Ausente en los demás.
      */
     origen?: 'iris'
+    /**
+     * Certificación al cobrar (`contratos/certificacion-en-caja.md` §2), solo en `pago.registrado`:
+     * `automatica` (manda la caja o la empresa: certifica si corresponde, como siempre), `solicitada` (el
+     * operador con `pagos.elegir_certificacion` pidió certificar) u `omitida` (la factura queda sin
+     * certificar: caja «Después», el operador no la pidió o el interruptor venía apagado). Aditivo: los
+     * eventos anteriores no lo traen y equivalen a `automatica`.
+     */
+    certificacion?: 'automatica' | 'solicitada' | 'omitida'
 }
 
 /** Nota de crédito interna (A3, semana 3): reduce el saldo de `factura_id` y la CxC del cliente. */
@@ -1805,7 +1813,7 @@ export interface CatalogoEventos {
     'caja.cambiada': {
         caja_id: number
         empresa_id: number
-        campos: Array<'fiscal' | 'cajero_id' | 'usuarios'>
+        campos: Array<'fiscal' | 'cajero_id' | 'usuarios' | 'certificacion' | 'certificar_por_defecto'>
         /** después del cambio */
         fiscal: boolean
         tipo: 'cobros' | 'gastos'

@@ -214,6 +214,8 @@ export const PERMISOS = {
     'pagos.desaplicar':
         'Sacar una parte de un pago de una factura y dejarla como saldo a favor del cliente (también al anular una factura pagada)',
     'pagos.reasignar': 'Pasar una parte de un pago a otra factura del mismo cliente y empresa',
+    'pagos.elegir_certificacion':
+        'Elegir si se certifica la factura (FEL) al cobrar, en una caja «El cajero elige» con FEL opcional; también «Certificar ahora» de las facturas que el cobro dejó sin certificar',
     'cajas.ver': 'Ver cajas y turnos',
     'cajas.crear': 'Crear cajas de una empresa (multiempresa: cada NIT tiene sus cajas)',
     'cajas.abrir': 'Abrir turno de caja',
@@ -1030,6 +1032,8 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             // anular una factura pagada (PM, 30 nov 2026): saldo a favor, otra factura o anular el pago
             'pagos.desaplicar',
             'pagos.reasignar',
+            // certificación opcional al cobrar (PM, 16 dic 2026): de fábrica solo admin y contabilidad
+            'pagos.elegir_certificacion',
             'facturas.enviar',
             'cajas.ver',
             'cajas.crear',
