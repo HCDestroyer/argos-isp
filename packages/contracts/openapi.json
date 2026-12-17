@@ -97106,7 +97106,7 @@
                   },
                   "cidr": {
                     "type": "string",
-                    "pattern": "^(\\d{1,3}\\.){3}\\d{1,3}\\/([0-9]|[12][0-9]|3[0-2])$",
+                    "pattern": "^(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(\\.(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}\\/([0-9]|[12][0-9]|3[0-2])$",
                     "description": "Agrandar o achicar la red; 422 con la lista si alguna IP asignada quedaría fuera"
                   },
                   "tipo": {
@@ -97558,6 +97558,93 @@
           }
         },
         "x-permiso": "redes.migrar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/redes-ipv4/traslapes": {
+      "get": {
+        "operationId": "redesIpv4Traslapes",
+        "summary": "Redes IPv4 que se traslapan con una red (antes de agregarla o editarla)",
+        "description": "Las redes de cualquier router que chocan con `cidr` (la misma red primero), las mismas que harían responder 409 `red_traslapada` al guardar. `excluir_id`: la red que se edita. Una red de un router fuera de tu alcance sale con `fuera_de_alcance` y sin red ni router. Lectura sin fila de auditoría.",
+        "tags": [
+          "ipam"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cidr",
+            "in": "query",
+            "required": true,
+            "description": "Red IPv4 en notación CIDR",
+            "schema": {
+              "type": "string",
+              "pattern": "^(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(\\.(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}\\/([0-9]|[12][0-9]|3[0-2])$"
+            }
+          },
+          {
+            "name": "excluir_id",
+            "in": "query",
+            "required": false,
+            "description": "Red que se está editando: no cuenta como traslape consigo misma",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Redes que se traslapan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TraslapeRedIpv4"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso redes.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "redes.ver",
         "x-implementado": true
       }
     },
@@ -106769,7 +106856,7 @@
                 "properties": {
                   "cidr": {
                     "type": "string",
-                    "pattern": "^(\\d{1,3}\\.){3}\\d{1,3}\\/([0-9]|[12][0-9]|3[0-2])$",
+                    "pattern": "^(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(\\.(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}\\/([0-9]|[12][0-9]|3[0-2])$",
                     "description": "Red IPv4 en notación CIDR"
                   },
                   "tipo": {
@@ -170866,6 +170953,52 @@
             "format": "date-time",
             "description": "Extensión: cuándo se reintenta (UTC) si el servicio externo está en pausa por la espera exponencial (p. ej. `horus_error`). `detail` lo dice en hora de Guatemala"
           },
+          "traslape": {
+            "type": "object",
+            "required": [
+              "red_id",
+              "cidr",
+              "router_id",
+              "router_nombre",
+              "relacion",
+              "fuera_de_alcance"
+            ],
+            "properties": {
+              "red_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "cidr": {
+                "type": "string"
+              },
+              "router_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "router_nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "relacion": {
+                "type": "string",
+                "enum": [
+                  "igual",
+                  "contiene",
+                  "dentro"
+                ]
+              },
+              "fuera_de_alcance": {
+                "type": "boolean"
+              }
+            },
+            "description": "Extensión de 409 `red_traslapada`: la red registrada con la que choca (`relacion` `igual` = ya está agregada). El motivo va también en `detail` y en `errors[]` con `field: cidr`. Con un router fuera de tu alcance: `fuera_de_alcance: true` y sin red ni router"
+          },
           "errors": {
             "type": "array",
             "items": {
@@ -190881,6 +191014,57 @@
               "$ref": "#/components/schemas/MovimientoInventario"
             },
             "description": "Todos los movimientos (un par por unidad de serie)"
+          }
+        }
+      },
+      "TraslapeRedIpv4": {
+        "type": "object",
+        "required": [
+          "red_id",
+          "cidr",
+          "router_id",
+          "router_nombre",
+          "relacion",
+          "fuera_de_alcance"
+        ],
+        "properties": {
+          "red_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "null si el router queda fuera de tu alcance"
+          },
+          "cidr": {
+            "type": "string"
+          },
+          "router_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "null si el router queda fuera de tu alcance"
+          },
+          "router_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null si el router queda fuera de tu alcance"
+          },
+          "relacion": {
+            "type": "string",
+            "enum": [
+              "igual",
+              "contiene",
+              "dentro"
+            ],
+            "description": "`igual`: la red ya está agregada; `contiene`: la red revisada cabe dentro de esta; `dentro`: esta cabe dentro de la revisada"
+          },
+          "fuera_de_alcance": {
+            "type": "boolean"
           }
         }
       },

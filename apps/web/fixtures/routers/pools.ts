@@ -1,6 +1,7 @@
 import type { Problem, Schema } from '@argosisp/contracts'
 import type { RespuestaFixture, RutasFixture, SolicitudFixture } from '~/utils/fetchFixtures'
 import { contiene, cuantosCaben, prefijoV6, seSolapan, subprefijo, textoPrefijo } from '../../app/utils/ipv6'
+import { calcularRedIpv4, textoTraslape } from '../../app/utils/calculadoraIpv4'
 import { bd } from '../bd'
 import { ahora, conPermiso, cuerpoObjeto, datosInvalidos, idDe, noEncontrado, problemaTipado, registrarAccion } from '../comun'
 
@@ -30,6 +31,56 @@ function redV4(cidr: string): { inicio: number, fin: number, largo: number } {
     const tamano = 2 ** (32 - largo)
     const inicio = Math.floor(numeroIpv4(ip) / tamano) * tamano
     return { inicio, fin: inicio + tamano - 1, largo }
+}
+
+/**
+ * Como `buscarTraslapesRedIpv4` (A1): redes de cualquier router que chocan con `cidr` (con bits de
+ * host, su red), la misma primero y luego las más grandes.
+ */
+export function traslapesRed(cidr: string, excluirId?: number): Schema<'TraslapeRedIpv4'>[] {
+    const nueva = redV4(cidr)
+    return bd.redesIpv4
+        .filter(r => r.id !== excluirId)
+        .map(r => ({ red: r, rango: redV4(r.cidr) }))
+        .filter(({ rango }) => rango.inicio <= nueva.fin && nueva.inicio <= rango.fin)
+        .map(({ red, rango }) => {
+            const relacion: Schema<'TraslapeRedIpv4'>['relacion'] = rango.inicio === nueva.inicio && rango.largo === nueva.largo
+                ? 'igual'
+                : (rango.largo < nueva.largo ? 'contiene' : 'dentro')
+            return {
+                red_id: red.id,
+                cidr: red.cidr,
+                router_id: red.router_id,
+                router_nombre: bd.routers.find(r => r.id === red.router_id)?.nombre ?? '',
+                relacion,
+                fuera_de_alcance: false,
+            }
+        })
+        .sort((a, b) => Number(b.relacion === 'igual') - Number(a.relacion === 'igual') || redV4(a.cidr).largo - redV4(b.cidr).largo)
+        .slice(0, 20)
+}
+
+/** 409 `red_traslapada` como la API: el motivo en `detail` y en `errors[]` (`cidr`), y la extensión `traslape`. */
+export function redTraslapada(traslape: Schema<'TraslapeRedIpv4'>): RespuestaFixture {
+    const motivo = textoTraslape(traslape)
+    const respuesta = problemaTipado(409, 'red_traslapada', 'La red se traslapa con otra', motivo, [{ field: 'cidr', message: motivo, rule: 'red_traslapada' }])
+    return {
+        ...respuesta,
+        cuerpo: {
+            ...(respuesta.cuerpo as Problem),
+            traslape,
+        },
+    }
+}
+
+/** 422 como `validarRedIpv4` (A1) si el CIDR trae bits de host: «Escribe la red como … (sin bits de host)». */
+export function redConBitsDeHost(cidr: string): RespuestaFixture | null {
+    const calculo = calcularRedIpv4(cidr)
+    if (calculo.estado !== 'bits_host') {
+        return null
+    }
+    const mensaje = `Escribe la red como ${calculo.sugerida} (sin bits de host)`
+    return problemaTipado(422, 'validacion', 'Datos inválidos', mensaje, [{ field: 'cidr', message: mensaje, rule: 'cidr' }])
 }
 
 /** Dirección utilizable de la red (sin red ni broadcast en /30 o más grandes). */
@@ -382,6 +433,16 @@ function mapaRed(red: RedIpv4, solicitud: SolicitudFixture): RespuestaFixture {
 }
 
 export const rutasPools: RutasFixture = {
+    // Antes de `GET /redes-ipv4/:id`: la primera ruta que coincide gana.
+    'GET /api/v1/redes-ipv4/traslapes': conPermiso('redes.ver', (solicitud) => {
+        const cidr = (solicitud.query.get('cidr') ?? '').trim()
+        if (calcularRedIpv4(cidr).estado === 'invalida') {
+            return datosInvalidos([{ field: 'cidr', message: 'Escribe la red en notación CIDR, por ejemplo 100.64.10.0/24', rule: 'regex' }])
+        }
+        const excluir = Number(solicitud.query.get('excluir_id'))
+        return { status: 200, cuerpo: traslapesRed(cidr, Number.isInteger(excluir) && excluir > 0 ? excluir : undefined) }
+    }),
+
     'GET /api/v1/routers/:id/direccionamiento': conPermiso('routers.ver', (solicitud) => {
         const id = idDe(solicitud)
         return id !== null && bd.routers.some(r => r.id === id) ? { status: 200, cuerpo: direccionamiento(id) } : noEncontrado('el router')
@@ -423,12 +484,13 @@ export const rutasPools: RutasFixture = {
         if ((nueva.rango_inicio === null) !== (nueva.rango_fin === null)) {
             return datosInvalidos([{ field: 'rango_fin', message: 'El rango lleva inicio y fin, o ninguno', rule: 'rango' }])
         }
-        if (bd.redesIpv4.some(r => r.id !== red.id && (() => {
-            const a = redV4(r.cidr)
-            const b = redV4(nueva.cidr)
-            return a.inicio <= b.fin && b.inicio <= a.fin
-        })())) {
-            return problemaTipado(409, 'red_traslapada', 'Red traslapada', `La red ${nueva.cidr} se traslapa con otra red registrada`)
+        const conHost = redConBitsDeHost(nueva.cidr)
+        if (conHost) {
+            return conHost
+        }
+        const [traslape] = nueva.cidr === red.cidr ? [] : traslapesRed(nueva.cidr, red.id)
+        if (traslape) {
+            return redTraslapada(traslape)
         }
         const fuera = serviciosDeRed(red).filter((s) => {
             const ip = numeroIpv4(s.ipv4!)

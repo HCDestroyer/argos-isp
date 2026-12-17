@@ -87,7 +87,7 @@ export function useRouters() {
         return resolver(api.POST('/api/v1/routers', { body: datos }))
     }
 
-    /** `POST /routers/:id/redes-ipv4` (`redes.crear`): red en CIDR, estática o pool; 422 si se solapa. */
+    /** `POST /routers/:id/redes-ipv4` (`redes.crear`): red en CIDR, estática o pool; 422 con bits de host y 409 `red_traslapada` (motivo en `errors[]` de `cidr` y la red en `traslape`) si se cruza con otra. */
     function agregarRed(id: number, datos: DatosRedIpv4): Promise<Resultado<RedIpv4>> {
         return resolver(api.POST('/api/v1/routers/{id}/redes-ipv4', { params: { path: { id } }, body: datos }))
     }

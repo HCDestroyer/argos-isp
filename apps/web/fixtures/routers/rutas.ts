@@ -5,7 +5,7 @@ import { ahora, conPermiso, cuerpoObjeto, datosInvalidos, empresasDeLista, idDe,
 import { rateLimitServicio, velocidadDePlan } from '../planes/velocidad'
 import { ENTREGA_SIN_CALCULAR, OCUPACION_SIN_CALCULAR, QOS_PREDETERMINADO, SIN_CONTACTO, SIN_UNION } from './datos'
 import { extremoApi, routerDuplicado, rutasDuplicados } from './duplicados'
-import { vistaBloque, vistaPool, vistaRed } from './pools'
+import { redConBitsDeHost, redTraslapada, traslapesRed, vistaBloque, vistaPool, vistaRed } from './pools'
 import { vistaPreviaControl } from './vistaPrevia'
 import { estrategiaDeControl } from './estrategiasDatos'
 import { MENSAJE_API_PPPOE_LOCAL } from '../servicios/rutas'
@@ -451,8 +451,13 @@ export const rutasRouters: RutasFixture = {
         if (!CIDR_V4.test(cidr)) {
             return datosInvalidos([{ field: 'cidr', message: 'La red debe estar en notación CIDR', rule: 'regex' }])
         }
-        if (bd.redesIpv4.some(r => r.cidr === cidr)) {
-            return datosInvalidos([{ field: 'cidr', message: `La red ${cidr} se solapa con otra ya registrada`, rule: 'solapamiento' }])
+        const conHost = redConBitsDeHost(cidr)
+        if (conHost) {
+            return conHost
+        }
+        const [traslape] = traslapesRed(cidr)
+        if (traslape) {
+            return redTraslapada(traslape)
         }
         const opcional = (campo: string): string | null => (typeof cuerpo[campo] === 'string' && (cuerpo[campo] as string).trim() !== '' ? (cuerpo[campo] as string).trim() : null)
         const red: Schema<'RedIpv4'> = {
