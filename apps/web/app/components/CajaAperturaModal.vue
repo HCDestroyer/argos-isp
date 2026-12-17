@@ -39,6 +39,16 @@ const emit = defineEmits<{
 const usuario = useUsuarioActual()
 const { puede } = usePermisos()
 const toast = useToast()
+/** Aviso que espera a que se cierre la ventana (teléfono). */
+let avisoPendiente: Parameters<typeof toast.add>[0] | null = null
+
+function mostrarAviso(aviso: Parameters<typeof toast.add>[0]) {
+    if (avisoAlCerrarVentana()) {
+        avisoPendiente = aviso
+        return
+    }
+    toast.add(aviso)
+}
 const route = useRoute()
 
 type Fase = 'contar' | 'hecho' | 'conflicto' | 'permiso'
@@ -167,9 +177,15 @@ async function cargarApertura() {
 
 watch(abierto, (valor) => {
     if (valor) {
+        toast.remove(AVISO_TURNO)
+        avisoPendiente = null
         elegida.value = props.opciones.length === 1 ? props.opciones[0]?.id : props.caja?.id
         reiniciar()
         void cargarApertura()
+    }
+    else if (avisoPendiente) {
+        toast.add(avisoPendiente)
+        avisoPendiente = null
     }
 }, { immediate: true })
 
@@ -180,7 +196,7 @@ watch(() => caja.value?.id, () => {
     }
 })
 
-/** Número de la caja con el turno anterior, para «Ver el turno» (Cajas › Cierres). */
+/** «Ver el turno»: Cajas › Cierres, donde está el turno con su apertura. */
 function verTurno() {
     void navigateTo('/caja')
 }
@@ -190,22 +206,22 @@ function avisar(resultado: TurnoCaja) {
     const dif = resultado.diferencia_apertura ? new Decimal(resultado.diferencia_apertura) : null
     if (dif && !dif.isZero()) {
         const motivoTexto = nombreMotivoApertura(resultado.motivo_apertura)
-        toast.add(avisoCombinado({
+        mostrarAviso({ ...avisoCombinado({
             gravedad: 'advertencia',
             importante: true,
             titulo: `${nombre} abierta con ${diferenciaConSigno(dif)}`,
             descripcion: `${motivoTexto ? `Motivo: ${motivoTexto.charAt(0).toLowerCase()}${motivoTexto.slice(1)}. ` : ''}Queda en el turno y en el corte de cierre.`,
             icono: 'i-lucide-triangle-alert',
             accion: puede('cajas.ver') ? { etiqueta: 'Ver el turno', alElegir: verTurno } : undefined,
-        }))
+        }), id: AVISO_TURNO })
         return
     }
-    toast.add(avisoCombinado({
+    mostrarAviso({ ...avisoCombinado({
         gravedad: 'exito',
         titulo: `${nombre} abierta`,
         descripcion: `Fondo ${formatearQuetzales(resultado.fondo_inicial)}${dif ? ' · cuadra' : ''}`,
         icono: 'i-lucide-check',
-    }))
+    }), id: AVISO_TURNO })
 }
 
 async function abrir() {

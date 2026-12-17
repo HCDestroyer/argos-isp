@@ -242,3 +242,17 @@ export function cuandoTurno(instante: string, ahora: Date = new Date()): string 
     }
     return dia === ayer ? `ayer a las ${hora}` : `el ${formatearFechaCorta(instante, ahora)} a las ${hora}`
 }
+
+/**
+ * Id del aviso de la esquina de abrir o cerrar caja: uno a la vez. El de una diferencia es sólido y
+ * no se cierra solo; al abrir otra vez la ventana de abrir o cerrar se quita, para que no tape su pie.
+ */
+export const AVISO_TURNO = 'caja-turno'
+
+/**
+ * En el teléfono la ventana es a pantalla completa y el aviso sólido taparía las acciones del
+ * resultado: ahí el aviso sale al cerrar la ventana (el resultado ya dice lo mismo).
+ */
+export function avisoAlCerrarVentana(): boolean {
+    return import.meta.client && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 639px)').matches
+}

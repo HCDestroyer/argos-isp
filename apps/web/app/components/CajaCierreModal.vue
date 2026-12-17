@@ -41,6 +41,16 @@ const usuario = useUsuarioActual()
 const { puede } = usePermisos()
 const impresion = useImpresionCaja()
 const toast = useToast()
+/** Aviso que espera a que se cierre la ventana (teléfono). */
+let avisoPendiente: Parameters<typeof toast.add>[0] | null = null
+
+function mostrarAviso(aviso: Parameters<typeof toast.add>[0]) {
+    if (avisoAlCerrarVentana()) {
+        avisoPendiente = aviso
+        return
+    }
+    toast.add(aviso)
+}
 
 /** 1 Contar, 2 Revisar, 3 Entregar; 4 = cerrada (resultado de la API). */
 const paso = ref<1 | 2 | 3 | 4>(1)
@@ -174,6 +184,8 @@ async function cargarReceptores() {
 
 watch(abierto, (valor) => {
     if (valor) {
+        toast.remove(AVISO_TURNO)
+        avisoPendiente = null
         paso.value = 1
         conteo.value = {}
         motivoTipo.value = null
@@ -187,6 +199,10 @@ watch(abierto, (valor) => {
         void cargarResumen()
         void cargarAjustes()
         void cargarReceptores()
+    }
+    else if (avisoPendiente) {
+        toast.add(avisoPendiente)
+        avisoPendiente = null
     }
 }, { immediate: true })
 
@@ -256,27 +272,28 @@ function verCorte() {
 function avisar(turno: TurnoCaja) {
     const dif = turno.diferencia ? new Decimal(turno.diferencia) : null
     if (dif && !dif.isZero()) {
-        const motivoTexto = turno.motivo ? `Motivo: ${turno.motivo.charAt(0).toLowerCase()}${turno.motivo.slice(1).replace(/[.:]\s*$/, '')}. ` : ''
-        toast.add(avisoCombinado({
+        const tipo = (turno.motivo ?? '').split(':')[0]?.trim().replace(/\.$/, '') ?? ''
+        const motivoTexto = tipo ? `Motivo: ${tipo.charAt(0).toLowerCase()}${tipo.slice(1)}. ` : ''
+        mostrarAviso({ ...avisoCombinado({
             gravedad: 'advertencia',
             importante: true,
             titulo: `${props.caja.nombre} cerrada con ${diferenciaConSigno(dif)}`,
             descripcion: `${motivoTexto}Queda en el corte #${turno.id} a tu nombre.`,
             icono: 'i-lucide-triangle-alert',
             accion: puede('cajas.ver') ? { etiqueta: 'Ver el corte', alElegir: verCorte } : undefined,
-        }))
+        }), id: AVISO_TURNO })
         return
     }
     const monto = turno.entregado_monto ? formatearQuetzales(turno.entregado_monto) : null
     const entrega = monto && turno.entregado_a
         ? turno.entregado_a === turno.cerrado_por ? `${monto} en tu custodia` : `${monto} por recibir de ${turno.entregado_a_nombre ?? 'quien recibe'}`
         : null
-    toast.add(avisoCombinado({
+    mostrarAviso({ ...avisoCombinado({
         gravedad: 'exito',
         titulo: `${props.caja.nombre} cerrada`,
         descripcion: [dif ? 'Cuadra' : null, entrega].filter(Boolean).join(' · ') || undefined,
         icono: 'i-lucide-check',
-    }))
+    }), id: AVISO_TURNO })
 }
 
 function cerrarVentana() {
