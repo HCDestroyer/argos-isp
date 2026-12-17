@@ -11,6 +11,7 @@ import {
     PARAMETROS_GT,
     PARAMETROS_GT_2026_3,
     PARAMETROS_GT_2026_5,
+    PARAMETROS_GT_2026_9,
     REGIMENES_GT,
     type RegimenGt,
 } from '#fiscal/l10n/gt/parametros'
@@ -241,4 +242,17 @@ export const PAQUETE_GT_2026_8: PaqueteLocalizacion = {
     version: '2026.8.0',
     publicada_en: '2026-12-13',
     cuentas: CUENTAS_PAQUETE_GT_2026_8,
+}
+
+/**
+ * `gt-2026.9` (certificación opcional al cobrar, `contratos/certificacion-en-caja.md`): igual que 2026.8
+ * más los parámetros `fel_certificar_plazo_dias` (sin valor: lo confirma el contador) y
+ * `fel_certificar_alerta_dias` (7). Instalarla sobre 2026.8 solo agrega esos dos.
+ */
+export const PAQUETE_GT_2026_9: PaqueteLocalizacion = {
+    ...PAQUETE_GT_2026_8,
+    codigo: 'gt-2026.9',
+    version: '2026.9.0',
+    publicada_en: '2026-12-16',
+    parametros: PARAMETROS_GT_2026_9,
 }

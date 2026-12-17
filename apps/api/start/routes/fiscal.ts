@@ -59,9 +59,12 @@ import {
     DteIntento,
     ProveedorFelCatalogo,
     LoteCertificacion,
+    PendientesCertificar,
     SolicitudCertificacion,
 } from '#fiscal/esquemas'
 import { configuracionFel, estadoFel, vistaCredenciales } from '#fiscal/fel/configuracion'
+import { reportePorCertificar } from '#billing/por_certificar'
+import { exigirCertificacionOmitida } from '#billing/certificacion_caja'
 import { intentosDeDte, listarDte, pdfDeDte, verDte, xmlDeDte } from '#fiscal/fel/dte'
 import { catalogoProveedores } from '#fiscal/fel/proveedor'
 import ConfigurarFel from '#fiscal/actions/configurar_fel'
@@ -657,15 +660,40 @@ function fel(): Ruta[] {
             resumen: 'Pedir la certificación FEL de una factura',
             etiqueta: 'fel',
             permiso: 'fel.certificar',
+            // decisión 4 del PM (16 dic 2026): «Certificar ahora» también con el permiso de elegir
+            permisosAlternos: ['pagos.elegir_certificacion'],
             idempotente: true,
             descripcion:
-                'Crea el DTE pendiente (o en contingencia) que el worker envía; si ya tiene uno vigente lo devuelve. Una mora con IVA sale como NDEB referida a su factura certificada. 409 fel_desactivada (la FEL de la empresa está desactivada); 422 fel_no_configurada (falta certificador o credenciales), receptor_requerido (consumidor final desde el límite), tipo_dte_no_permitido; 409 factura_anulada. El panel ofrece el botón según fel_accion de la factura (primero se cobra y después se certifica).',
+                'Crea el DTE pendiente (o en contingencia) que el worker envía; si ya tiene uno vigente lo devuelve. Una mora con IVA sale como NDEB referida a su factura certificada. 409 fel_desactivada (la FEL de la empresa está desactivada); 422 fel_no_configurada (falta certificador o credenciales), receptor_requerido (consumidor final desde el límite), tipo_dte_no_permitido; 409 factura_anulada. El panel ofrece el botón según fel_accion de la factura (primero se cobra y después se certifica). «Certificar ahora» del recibo (certificación opcional al cobrar): con pagos.elegir_certificacion y sin fel.certificar solo las facturas que su cobro dejó sin certificar (403 en las demás).',
             respuesta: { status: 200, descripcion: 'Solicitud', esquema: SolicitudCertificacion },
             handler: async (ctx, { params }) => {
                 const id = Number(params.id)
                 exigirAcceso(ctx, await dimensionesDeFactura(id))
+                if (ctx.permisoConcedido === 'pagos.elegir_certificacion') {
+                    await exigirCertificacionOmitida(id)
+                }
                 return new SolicitarCertificacion().execute({ factura_id: id }, ctx.contextoAccion())
             },
+        }),
+        definirRuta({
+            metodo: 'get',
+            ruta: '/fel/pendientes',
+            operacion: 'felPendientes',
+            resumen:
+                'Lo cobrado sin certificar (Fiscal › Por certificar), con su antigüedad y el cuadre con 2.1.11',
+            etiqueta: 'fel',
+            permiso: 'fel.ver',
+            query: v.pendientesFelValidator,
+            descripcion:
+                'Certificación opcional al cobrar (C3): avisos de cobro pagados sin DTE certificado (por decisión del cobro, en cola o rechazados) de la empresa activa o empresa_id. agrupar=caja (por defecto), cajero (con cuántas omitió y sus motivos) o factura (la más vieja primero; cursor y limit, hasta 500). Antigüedad desde el cobro en tramos 0_7, 8_15, 16_30 y mas_30; en_alerta desde alerta_dias (parámetro fel_certificar_alerta_dias, 7 de fábrica); mes_cerrado = cobrado en un mes que ya terminó; plazo_dias = fel_certificar_plazo_dias (null hasta que lo confirme el contador; Argos no certifica nada solo). cuadre: IVA cobrado sin certificar + IVA de avisos sin pagar = saldo de 2.1.11 (diferencia ≠ 0 detiene el cierre). Certificar por caja o las elegidas: POST /fel/lotes con sus facturas.',
+            respuesta: { status: 200, descripcion: 'Por certificar', esquema: PendientesCertificar },
+            handler: async (ctx, { query }) =>
+                reportePorCertificar(await empresaConsulta(ctx, query.empresa_id), {
+                    agrupar: query.agrupar,
+                    hasta: query.hasta ?? null,
+                    cursor: query.cursor ?? null,
+                    limit: query.limit,
+                }),
         }),
         definirRuta({
             metodo: 'post',

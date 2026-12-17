@@ -30,6 +30,10 @@ export interface CobroVista {
     cliente_nombre: string
     metodo: MetodoPago
     monto: string
+    /** efectivo que entregó el cliente (pedido de A4); null si no se indicó */
+    recibido: string | null
+    /** recibido − efectivo; no es dinero de la caja (sin asiento). null sin recibido */
+    vuelto: string | null
     registrado_por: number | null
     created_at: Date
     secciones: Array<{ empresa: EmpresaRecibo; pago: PagoVista }>
@@ -55,6 +59,8 @@ export async function verCobro(
             'c.nombre as cliente_nombre',
             'k.metodo',
             'k.monto',
+            'k.recibido',
+            'k.vuelto',
             'k.registrado_por',
             'k.created_at',
         )

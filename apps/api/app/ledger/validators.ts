@@ -1,3 +1,4 @@
+import { CERTIFICACIONES_CAJA } from '#billing/certificacion_caja'
 import { DENOMINACIONES } from '#ledger/resumen_turno'
 import vine from '@vinejs/vine'
 import { reglasPaginacion } from '#shared/paginacion'
@@ -9,12 +10,36 @@ import {
 } from '#ledger/plan_cuentas'
 import { METODOS_EGRESO } from '#ledger/egresos'
 import { TIPOS_CAJA } from '#ledger/custodia'
+import { MOTIVOS_APERTURA } from '#ledger/cajas'
+
+const denominacionesConteo = () =>
+    vine
+        .array(
+            vine.object({
+                valor: vine.enum(DENOMINACIONES),
+                cantidad: vine.number().withoutDecimals().min(0).max(1000000),
+            }),
+        )
+        .maxLength(DENOMINACIONES.length)
+        .nullable()
+        .optional()
 
 export const abrirCajaValidator = vine.compile(
     vine.object({
         fondo_inicial: dinero().nullable().optional().meta({
             description:
-                'Ya no se escribe a mano (B1): sin él, el turno abre con lo que quedó al cerrar el anterior o con el fondo fijo de la caja',
+                'Ya no se escribe a mano (B1): sin él ni `denominaciones`, el turno abre con lo que quedó al cerrar el anterior o con el fondo fijo de la caja. Con `denominaciones`, debe ser su suma (422 rule denominaciones)',
+        }),
+        denominaciones: denominacionesConteo().meta({
+            description:
+                'Conteo de apertura por billete y moneda (Q200 … 1¢), el mismo formato del cierre. Lo contado es su suma',
+        }),
+        motivo: vine.enum(MOTIVOS_APERTURA).nullable().optional().meta({
+            description:
+                'Motivo de la diferencia al abrir (obligatorio con `nota` si lo contado por denominaciones no es lo esperado: 422 motivo_apertura_requerido)',
+        }),
+        nota: vine.string().trim().maxLength(500).nullable().optional().meta({
+            description: 'Explicación de la diferencia al abrir (mínimo 3 caracteres; va con `motivo`)',
         }),
     }),
 )
@@ -25,17 +50,9 @@ export const cerrarCajaValidator = vine.compile(
             .nullable()
             .optional()
             .meta({ description: 'Total contado; sin él, la suma de `denominaciones`' }),
-        denominaciones: vine
-            .array(
-                vine.object({
-                    valor: vine.enum(DENOMINACIONES),
-                    cantidad: vine.number().withoutDecimals().min(0).max(1000000),
-                }),
-            )
-            .maxLength(DENOMINACIONES.length)
-            .nullable()
-            .optional()
-            .meta({ description: 'Conteo por billete y moneda (Q200 … 1¢)' }),
+        denominaciones: denominacionesConteo().meta({
+            description: 'Conteo por billete y moneda (Q200 … 1¢)',
+        }),
         fondo_siguiente: dinero()
             .nullable()
             .optional()
@@ -90,6 +107,14 @@ export const crearCajaValidator = vine.compile(
         usuarios: vine.array(idEntidad()).maxLength(200).optional().meta({
             description: 'B11: quiénes ven y usan la caja (vacío = todos los que la alcanzan por el ACL)',
         }),
+        certificacion: vine.enum(CERTIFICACIONES_CAJA).optional().meta({
+            description:
+                'Certificación al cobrar: automatica (de fábrica), elige_operador o manual («Después»). Solo en una caja de cobros con factura (422 en certificacion); con FEL obligatoria solo automatica (422 certificacion_incompatible)',
+        }),
+        certificar_por_defecto: vine.boolean().nullable().optional().meta({
+            description:
+                'Cómo viene el interruptor (solo con elige_operador; 422 rule solo_elige_operador en las demás). Sin él, encendido',
+        }),
     }),
 )
 
@@ -110,6 +135,14 @@ export const editarCajaValidator = vine.compile(
             .nullable()
             .optional()
             .meta({ description: 'Cajero (en una caja chica, su encargado: no se puede quitar, 422)' }),
+        certificacion: vine.enum(CERTIFICACIONES_CAJA).optional().meta({
+            description:
+                'Certificación al cobrar: automatica (de fábrica), elige_operador o manual («Después»). Solo en una caja de cobros con factura (422 en certificacion); con FEL obligatoria solo automatica (422 certificacion_incompatible)',
+        }),
+        certificar_por_defecto: vine.boolean().nullable().optional().meta({
+            description:
+                'Cómo viene el interruptor (solo con elige_operador; 422 rule solo_elige_operador en las demás). Sin él, encendido',
+        }),
     }),
 )
 
@@ -249,6 +282,7 @@ export const diarioValidator = vine.compile(
                 'nota_credito',
                 'egreso',
                 'cierre_caja',
+                'apertura_caja',
                 'entrega_caja',
                 'reposicion_caja',
                 'conteo_caja',
@@ -532,5 +566,84 @@ export const cambiarActivaCuentaValidator = vine.compile(
     vine.object({
         motivo: vine.string().trim().maxLength(500).nullable().optional(),
         version: versionEsperada(),
+    }),
+)
+
+/*
+|--------------------------------------------------------------------------
+| Cuentas de ingreso (aprobado 16 dic; `contratos/cuentas-ingreso.md`)
+|--------------------------------------------------------------------------
+*/
+
+const empresaCuentasIngreso = () =>
+    idEntidad().optional().meta({ description: 'Empresa (por defecto la activa, X-Empresa-Id)' })
+
+export const verCuentasIngresoValidator = vine.compile(vine.object({ empresa_id: empresaCuentasIngreso() }))
+
+export const listarCuentasIngresoValidator = vine.compile(
+    vine.object({
+        ...reglasPaginacion,
+        empresa_id: empresaCuentasIngreso(),
+        q: vine
+            .string()
+            .trim()
+            .maxLength(100)
+            .optional()
+            .meta({ description: 'Busca por nombre (y código)' }),
+        propia: vine.boolean().optional().meta({
+            description: 'true = solo con cuenta propia; false = solo los que siguen la de siempre',
+        }),
+    }),
+)
+
+export const cuentasAsignablesValidator = vine.compile(
+    vine.object({
+        empresa_id: empresaCuentasIngreso(),
+        q: vine.string().trim().maxLength(100).optional().meta({ description: 'Busca por código o nombre' }),
+    }),
+)
+
+const cuentaIngresoElegida = () =>
+    idEntidad().nullable().meta({
+        description:
+            'Cuenta de 4.1 (o subcuenta) común o de la empresa, activa y no del sistema; null = usar la de siempre (en la de siempre: la de fábrica)',
+    })
+
+const versionLeida = () =>
+    vine.number().withoutDecimals().min(0).meta({
+        description:
+            'version leída en GET /libro/cuentas-ingreso* (0 = nunca se asignó); si cambió responde 409',
+    })
+
+export const fijarCuentaDefectoValidator = vine.compile(
+    vine.object({
+        empresa_id: empresaCuentasIngreso(),
+        cuenta_id: cuentaIngresoElegida(),
+        version: versionLeida(),
+    }),
+)
+
+export const asignarCuentasIngresoValidator = vine.compile(
+    vine.object({
+        empresa_id: empresaCuentasIngreso(),
+        ambito: vine.enum(['plan', 'concepto', 'adicional'] as const),
+        referencias: vine
+            .array(
+                vine.object({
+                    id: idEntidad().meta({ description: 'plan_id, concepto_id o adicional_id' }),
+                    componente: vine
+                        .enum(['internet', 'cable', 'iptv'] as const)
+                        .nullable()
+                        .optional()
+                        .meta({
+                            description:
+                                'Solo en planes: el componente (sin él, internet o el único que trae el plan)',
+                        }),
+                    version: versionLeida(),
+                }),
+            )
+            .minLength(1)
+            .maxLength(200),
+        cuenta_id: cuentaIngresoElegida(),
     }),
 )

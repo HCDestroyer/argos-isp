@@ -5,11 +5,25 @@ import { NoEncontrado } from '#shared/errores'
 import { paginar, type OpcionesPaginacion } from '#shared/paginacion'
 import { filtrarPorEmpresa } from '#shared/empresa_activa'
 import { AJUSTES_FABRICA } from '#ledger/custodia'
+import type { CertificacionCaja } from '#billing/certificacion_caja'
 
 /**
  * Cajas y turnos: lectura y la caja de un cajero. Las acciones (`abrirCaja`, `cerrarCaja`) están
  * en `actions/`. Alcance ACL por caja: un cajero con rol acotado a su caja solo la ve y la opera.
  */
+
+/**
+ * Motivos de una diferencia al abrir el turno (diseño «Abrir y cerrar caja», aprobado el 16 dic 2026):
+ * van con una nota obligatoria. El panel los lee de `GET /cajas/:id/apertura` (`motivos`).
+ */
+export const MOTIVOS_APERTURA = ['falto_al_cerrar', 'se_tomo_cambio', 'error_al_contar', 'otro'] as const
+export type MotivoApertura = (typeof MOTIVOS_APERTURA)[number]
+export const NOMBRES_MOTIVO_APERTURA: Record<MotivoApertura, string> = {
+    falto_al_cerrar: 'Faltó al cerrar el turno anterior',
+    se_tomo_cambio: 'Se tomó cambio',
+    error_al_contar: 'Error al contar',
+    otro: 'Otro',
+}
 
 export const FORMATOS_IMPRESION = ['pos_80', 'carta'] as const
 export type FormatoImpresion = (typeof FORMATOS_IMPRESION)[number]
@@ -26,6 +40,8 @@ export interface CajaVista {
     turno_abierto_id: number | null
     turno_abierto_por: number | null
     turno_abierto_por_nombre: string | null
+    /** cuándo se abrió el turno abierto (UTC); null sin turno abierto (para «abierta 08:02») */
+    turno_abierto_en: Date | null
     /** decisión del PM 20: formato del recibo (`pos_80` de fábrica) y de la factura (`carta`) */
     formato_recibo: FormatoImpresion
     formato_factura: FormatoImpresion
@@ -48,6 +64,15 @@ export interface CajaVista {
     certifica_al_emitir: boolean
     /** B11: fin (UTC) del último turno cerrado de la caja, o null si nunca se cerró */
     ultimo_cierre: Date | null
+    /**
+     * Certificación al cobrar (`contratos/certificacion-en-caja.md`): `automatica` (de fábrica),
+     * `elige_operador` o `manual` («Después»). Una caja sin factura o una caja chica es siempre `automatica`.
+     */
+    certificacion: CertificacionCaja
+    /** cómo viene el interruptor (solo con `elige_operador`; null en las demás) */
+    certificar_por_defecto: boolean | null
+    /** modo FEL de la empresa de la caja (sin configurar = `desactivada`): con él la pantalla sabe qué mostrar */
+    fel_modo: 'obligatoria' | 'opcional' | 'desactivada'
     version: number
     created_at: Date
     updated_at: Date
@@ -77,6 +102,15 @@ export interface TurnoVista {
     /** B1: la entrega vigente del turno (por recibir o recibida), o null */
     entrega_id: number | null
     entrega_estado: 'por_recibir' | 'recibida' | null
+    /**
+     * Abrir y cerrar caja (16 dic): lo contado al abrir es `fondo_inicial`; la diferencia de apertura
+     * es `fondo_inicial − fondo_esperado` (null en turnos sin `fondo_esperado`). No se carga a nadie.
+     */
+    diferencia_apertura: string | null
+    motivo_apertura: MotivoApertura | null
+    nota_apertura: string | null
+    /** conteo de apertura por billete y moneda (null si se abrió sin contar) */
+    denominaciones_apertura: Array<{ valor: string; cantidad: number }> | null
     version: number
     created_at: Date
     updated_at: Date
@@ -108,6 +142,12 @@ const COLUMNAS_TURNO = [
     db.raw(
         `(SELECT CASE WHEN r.id IS NULL THEN 'por_recibir' ELSE 'recibida' END FROM ledger.entregas e LEFT JOIN ledger.entregas_recepciones r ON r.entrega_id = e.id WHERE e.turno_id = t.id AND (r.id IS NULL OR r.resultado = 'recibida') ORDER BY e.id DESC LIMIT 1) AS entrega_estado`,
     ),
+    db.raw(
+        `CASE WHEN t.fondo_esperado IS NULL THEN NULL ELSE (t.fondo_inicial - t.fondo_esperado)::text END AS diferencia_apertura`,
+    ),
+    't.motivo_apertura',
+    't.nota_apertura',
+    't.denominaciones_apertura',
     't.version',
     't.created_at',
     't.updated_at',
@@ -136,6 +176,7 @@ export async function listarCajas(
             db.raw(
                 '(select u.nombre from core.usuarios u where u.id = t.abierto_por) as turno_abierto_por_nombre',
             ),
+            't.abierto_en as turno_abierto_en',
             'c.formato_recibo',
             'c.formato_factura',
             'c.tipo',
@@ -155,6 +196,11 @@ export async function listarCajas(
             db.raw(`${SQL_CERTIFICA_AL_EMITIR} AS certifica_al_emitir`),
             db.raw(
                 '(SELECT max(ut.cerrado_en) FROM ledger.cajas_turnos ut WHERE ut.caja_id = c.id AND ut.cerrado_en IS NOT NULL) AS ultimo_cierre',
+            ),
+            'c.certificacion',
+            'c.certificar_por_defecto',
+            db.raw(
+                `coalesce((SELECT fc.modo FROM fiscal.fel_configuracion fc WHERE fc.empresa_id = c.empresa_id), 'desactivada') AS fel_modo`,
             ),
             'c.version',
             'c.created_at',

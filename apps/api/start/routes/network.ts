@@ -45,6 +45,7 @@ import {
     VistaPreviaPoolIpv6,
     VistaPreviaTipoConexion,
     ResultadoCambiarTipoConexion,
+    TraslapeRedIpv4,
 } from '#network/esquemas'
 import CambiarTipoConexionRouter from '#network/actions/cambiar_tipo_conexion_router'
 import { vistaPreviaTipoConexion } from '#network/tipo_conexion_router'
@@ -57,6 +58,7 @@ import MigrarRedIpv4 from '#network/actions/migrar_red_ipv4'
 import MigrarBloqueIpv6 from '#network/actions/migrar_bloque_ipv6'
 import { listarBloques, listarPools, verBloque, verPool } from '#network/consultas/ipv6'
 import { verRedIpv4 } from '#network/consultas/routers'
+import { buscarTraslapesRedIpv4, traslapeSegunAlcance, traslapeVisible } from '#network/reglas_pools'
 import { mapaPoolIpv6, mapaRedIpv4 } from '#network/consultas/mapa_ips'
 import {
     direccionamientoRouter,
@@ -418,10 +420,11 @@ const routers: Ruta[] = [
         respuesta: { status: 201, descripcion: 'Red creada', esquema: RedIpv4 },
         handler: (ctx, { cuerpo, params }) => {
             exigirAlcance(ctx.alcance, { router: [Number(params.id)] })
-            return new CrearRedIpv4().execute(
-                { ...cuerpo, router_id: Number(params.id) },
-                ctx.contextoAccion(),
-            )
+            return new CrearRedIpv4()
+                .execute({ ...cuerpo, router_id: Number(params.id) }, ctx.contextoAccion())
+                .catch((error: unknown) => {
+                    throw traslapeSegunAlcance(error, ctx.alcance)
+                })
         },
     }),
     definirRuta({
@@ -503,6 +506,24 @@ const routers: Ruta[] = [
     }),
     definirRuta({
         metodo: 'get',
+        ruta: '/redes-ipv4/traslapes',
+        operacion: 'redesIpv4Traslapes',
+        resumen: 'Redes IPv4 que se traslapan con una red (antes de agregarla o editarla)',
+        descripcion:
+            'Las redes de cualquier router que chocan con `cidr` (la misma red primero), las mismas que harían ' +
+            'responder 409 `red_traslapada` al guardar. `excluir_id`: la red que se edita. Una red de un router ' +
+            'fuera de tu alcance sale con `fuera_de_alcance` y sin red ni router. Lectura sin fila de auditoría.',
+        etiqueta: 'ipam',
+        permiso: 'redes.ver',
+        query: v.traslapesRedIpv4Validator,
+        respuesta: { status: 200, descripcion: 'Redes que se traslapan', esquema: lista(TraslapeRedIpv4) },
+        handler: async (ctx, { query }) => {
+            const traslapes = await buscarTraslapesRedIpv4(db.connection(), query.cidr, query.excluir_id)
+            return traslapes.map((t) => traslapeVisible(t, ctx.alcance))
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
         ruta: '/redes-ipv4/:id',
         operacion: 'redesIpv4Ver',
         resumen: 'Ver red IPv4 (con su ocupación)',
@@ -554,7 +575,11 @@ const routers: Ruta[] = [
         handler: async (ctx, { cuerpo, params }) => {
             const red = await verRedIpv4(Number(params.id))
             exigirAlcance(ctx.alcance, { router: [red.router_id] })
-            return new EditarRedIpv4().execute({ ...cuerpo, id: red.id }, ctx.contextoAccion())
+            return new EditarRedIpv4()
+                .execute({ ...cuerpo, id: red.id }, ctx.contextoAccion())
+                .catch((error: unknown) => {
+                    throw traslapeSegunAlcance(error, ctx.alcance)
+                })
         },
     }),
     definirRuta({

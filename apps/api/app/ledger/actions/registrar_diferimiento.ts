@@ -4,10 +4,11 @@ import { Conflicto, NoEncontrado, ValidacionFallida } from '#shared/errores'
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { aTexto, dec, type Dec } from '#ledger/dinero'
 import { fechaValida, inicioDeMes } from '#ledger/fechas'
-import { CUENTAS, PAIS_PLAN } from '#ledger/plan_cuentas'
+import { PAIS_PLAN } from '#ledger/plan_cuentas'
 import { CUENTAS_GT } from '#fiscal/l10n/gt/cuentas'
 import { verDiferimiento, type DiferimientoVista } from '#ledger/diferidos'
 import RegistrarAsiento from '#ledger/actions/registrar_asiento'
+import { cuentaIngresoDeLinea } from '#billing/facturas'
 
 /**
  * `libro.registrar_diferimiento` (`POST /diferimientos`, permiso `libro.registrar_asiento`):
@@ -41,12 +42,6 @@ interface DatosLinea {
     monto: Dec
     destino: number
     fecha: string
-}
-
-/** Cuenta de ingreso de una línea de factura (la de `movimientosFactura`). */
-const CUENTA_INGRESO: Record<string, string> = {
-    servicio: CUENTAS.INGRESOS_INTERNET,
-    mora: CUENTAS.RECARGOS_MORA,
 }
 
 export default class RegistrarDiferimiento extends DomainAction<EntradaDiferimiento, DiferimientoVista> {
@@ -160,6 +155,7 @@ export default class RegistrarDiferimiento extends DomainAction<EntradaDiferimie
                 'l.id',
                 'l.concepto',
                 'l.tipo',
+                'l.cuenta_codigo',
                 'l.total',
                 'l.iva',
                 'f.id as factura_id',
@@ -174,6 +170,7 @@ export default class RegistrarDiferimiento extends DomainAction<EntradaDiferimie
             id: number
             concepto: string
             tipo: string
+            cuenta_codigo: string | null
             total: string
             iva: string
             factura_id: number
@@ -198,7 +195,9 @@ export default class RegistrarDiferimiento extends DomainAction<EntradaDiferimie
         }
         const destino = (await t.trx
             .from('ledger.cuentas')
-            .where({ pais: PAIS_PLAN, codigo: CUENTA_INGRESO[linea.tipo] ?? CUENTAS.OTROS_INGRESOS })
+            // la cuenta guardada en la línea al emitir (cuentas de ingreso: la del plan, concepto o
+            // adicional); las líneas viejas sin cuenta, la de su tipo
+            .where({ pais: PAIS_PLAN, codigo: cuentaIngresoDeLinea(linea) })
             .select('id')
             .firstOrFail()) as { id: number }
         return {
