@@ -142,6 +142,11 @@ En IPTV no existe `limitado`: el servicio pasa de `activo` a `suspendido` (`tipo
   - Iris los manda en el pedido de activación (`iptv.usuario`, `iptv.contrasena`, opcionales);
   - si no vienen, Argos los genera;
   - en los dos casos Argos los guarda (contraseña cifrada) y se los manda a Nodo (§4.1).
+- **Formato** (propuesta; Nodo debe confirmarlo; Argos, Iris y Nodo validan igual):
+  - usuario: 4 a 32 caracteres de `[a-z0-9._-]`, único por empresa;
+  - contraseña: 8 a 64 caracteres ASCII imprimibles sin espacios.
+  Si no cumple: `422`, con `errors[]` en el campo `iptv.usuario` o `iptv.contrasena`. Un usuario ya tomado responde `422 iptv_usuario_ocupado`.
+- **Reintento con la misma `Idempotency-Key` pero otras credenciales:** `409 clave_reutilizada`, como en el contrato de Iris §3.1. Para cambiar la contraseña se hace un pedido nuevo con clave nueva.
 - **La contraseña viaja solo en el pedido de Iris a Argos.** Nunca de regreso, nunca en webhooks ni eventos, y en la auditoría queda como `***`. `instalacion.aprovisionada` lleva el usuario, nunca la contraseña.
 - **Envío al cliente: opcional, lo decide el operador** por empresa, con el ajuste `iptv.entrega_credenciales`:
   - `ninguno`: el técnico las entrega en persona;
