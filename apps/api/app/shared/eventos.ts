@@ -92,6 +92,14 @@ interface PayloadPago {
      * Iris confirma al cliente en la conversación y notify no avisa al pagador. Ausente en los demás.
      */
     origen?: 'iris'
+    /**
+     * Certificación al cobrar (`contratos/certificacion-en-caja.md` §2), solo en `pago.registrado`:
+     * `automatica` (manda la caja o la empresa: certifica si corresponde, como siempre), `solicitada` (el
+     * operador con `pagos.elegir_certificacion` pidió certificar) u `omitida` (la factura queda sin
+     * certificar: caja «Después», el operador no la pidió o el interruptor venía apagado). Aditivo: los
+     * eventos anteriores no lo traen y equivalen a `automatica`.
+     */
+    certificacion?: 'automatica' | 'solicitada' | 'omitida'
 }
 
 /** Nota de crédito interna (A3, semana 3): reduce el saldo de `factura_id` y la CxC del cliente. */
@@ -1121,6 +1129,26 @@ export interface CatalogoEventos {
     }
 
     // ledger (A3)
+    /**
+     * Se abrió un turno de caja (diseño «Abrir y cerrar caja», aprobado el 16 dic 2026). `esperado`
+     * = lo que debía haber (lo que dejó el turno anterior o el fondo fijo), `contado` = lo contado al
+     * abrir, `diferencia` = contado − esperado (no se carga a nadie). `motivo` = código de
+     * `MOTIVOS_APERTURA` (null si cuadra); la nota no viaja. `turno_anterior_id` y
+     * `entrega_recibe_id` (quien recibió o debe recibir la entrega del turno anterior) son para el
+     * aviso de notify cuando hay diferencia.
+     */
+    'caja.abierta': {
+        caja_id: number
+        empresa_id: number
+        turno_id: number
+        cajero_id: number | null
+        esperado: Dinero
+        contado: Dinero
+        diferencia: Dinero
+        motivo: 'falto_al_cerrar' | 'se_tomo_cambio' | 'error_al_contar' | 'otro' | null
+        turno_anterior_id: number | null
+        entrega_recibe_id: number | null
+    }
     'caja.cerrada': {
         caja_id: number
         empresa_id: number
@@ -1805,7 +1833,7 @@ export interface CatalogoEventos {
     'caja.cambiada': {
         caja_id: number
         empresa_id: number
-        campos: Array<'fiscal' | 'cajero_id' | 'usuarios'>
+        campos: Array<'fiscal' | 'cajero_id' | 'usuarios' | 'certificacion' | 'certificar_por_defecto'>
         /** después del cambio */
         fiscal: boolean
         tipo: 'cobros' | 'gastos'
@@ -2654,6 +2682,7 @@ export const EVENTOS = [
     'comprobante.recibido',
     'comprobante.aprobado',
     'comprobante.rechazado',
+    'caja.abierta',
     'caja.cerrada',
     'libro.integridad_rota',
     'libro.bloqueo_cambiado',

@@ -21,6 +21,12 @@ import {
     type FacturaPendiente,
 } from '#billing/cobros'
 import { pendienteDe } from '#billing/facturas'
+import {
+    alcanceParaElegir,
+    decidirCertificacion,
+    type DecisionCertificacion,
+    type MotivoNoCertificar,
+} from '#billing/certificacion_caja'
 import { cajaPrincipalId, verPago, type PagoVista } from '#billing/pagos'
 import { cajaDelCajero } from '#ledger/cajas'
 import { emitirRecibo, exigirSinPagoMixto, sacarDeLaSat, sqlNoFiscalVigente } from '#billing/recibos'
@@ -86,6 +92,12 @@ export { DATOS_POR_METODO } from '#billing/datos_bancarios'
  *   monto, sin número). La factura queda pagada completa; la retención va a 1.1.05 o 1.1.06 **sin**
  *   etiqueta de cuadrícula y queda en `ledger.constancias_por_recibir` (evento `constancia.por_recibir`).
  *   Al llegar la constancia, `constancias.marcar_recibida` pasa la etiqueta al mes en que llegó.
+ * - **Certificación al cobrar** (`contratos/certificacion-en-caja.md`): cada pago guarda su decisión en
+ *   `billing.pagos_certificacion` (`automatica`, `solicitada` u `omitida`, con la caja y el motivo) y la
+ *   lleva en `pago.registrado.certificacion`. Con `omitida` y FEL opcional, la factura cubierta no entra
+ *   sola a la cola FEL: queda en «Por certificar» hasta `facturas.certificar` o `POST /fel/lotes`.
+ *   Cada omisión queda en la auditoría de la acción (`entrada.auditoria.certificacion`: pago, caja,
+ *   motivo; el actor es quien cobró).
  * - Evento `pago.registrado` por pago (con `empresa_id` y `cobro_id`) y, **en la misma
  *   transacción**, `evaluarEstadoServicio` de cada servicio cuyas facturas tocó: la reactivación
  *   sale con el pago (evento `servicio.estado_cambiado`), sin esperar al cron.
@@ -139,6 +151,14 @@ export interface EntradaRegistrarPago {
      * avise al pagador; no cambia el pago, su asiento ni la aplicación. No llega desde la API.
      */
     origen?: 'iris'
+    /**
+     * Certificación al cobrar (`contratos/certificacion-en-caja.md` §2): solo cuenta en una caja
+     * `elige_operador` de una empresa con FEL `opcional` y con `pagos.elegir_certificacion`; si no, se
+     * ignora y manda la caja. La caja es la del efectivo o, con otro método, `caja_id` si se envía.
+     */
+    certificar?: boolean | null
+    /** motivo opcional al no certificar (lista fija); solo queda si el operador omitió */
+    motivo_no_certificar?: MotivoNoCertificar | null
 }
 
 export type ServicioCobrado = Pick<
@@ -346,6 +366,8 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
         const cobroId = await this.registrarCobro(t, input, monto, vuelto)
         const registrados: number[] = []
         const aplicadas: Aplicacion[] = []
+        const alcanceElegir = await alcanceParaElegir(t.ctx)
+        const decisiones: Array<DecisionCertificacion & { pago_id: number }> = []
         for (const parte of plan) {
             const { pagoId, aplicaciones } = await this.registrarParte(t, input, {
                 parte,
@@ -355,9 +377,24 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
                 bancario,
                 caja: cajas.get(parte.empresaId) ?? null,
                 constancias: recibidas,
+                alcanceElegir,
+                decisiones,
             })
             registrados.push(pagoId)
             aplicadas.push(...aplicaciones)
+        }
+        // decisión del PM (16 dic 2026): cada omisión queda en la bitácora con la caja y quién cobró
+        const anotadas = decisiones.filter((d) => d.aplica)
+        if (anotadas.length > 0) {
+            t.anotarAuditoria({
+                certificacion: anotadas.map((d) => ({
+                    pago_id: d.pago_id,
+                    caja_id: d.caja_id,
+                    certificacion: d.certificacion,
+                    motivo: d.motivo,
+                    eligio_operador: d.eligio_operador,
+                })),
+            })
         }
         t.fijarEntidad('pago', registrados[0]!)
         t.fijarEmpresa(plan[0]!.empresaId)
@@ -731,6 +768,8 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
             bancario: DatosBancarios
             caja: { cajaId: number; cuentaId: number; turnoId: number | null } | null
             constancias: ConstanciaRecibida[]
+            alcanceElegir: Alcance | null
+            decisiones: Array<DecisionCertificacion & { pago_id: number }>
         },
     ): Promise<{ pagoId: number; aplicaciones: Aplicacion[] }> {
         const { parte, referencia, bancario, caja, constancias } = datos
@@ -901,6 +940,23 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
             facturas: aplicaciones.map((a) => a.factura_id),
         })
 
+        const decision = await decidirCertificacion(t.trx, {
+            empresaId: parte.empresaId,
+            cajaId: caja?.cajaId ?? (await this.cajaDeOtroMetodo(t, input, parte.empresaId)),
+            certificar: input.certificar,
+            motivo: input.motivo_no_certificar,
+            alcanceElegir: datos.alcanceElegir,
+        })
+        await t.trx.insertQuery().table('billing.pagos_certificacion').insert({
+            pago_id: pagoId,
+            empresa_id: parte.empresaId,
+            caja_id: decision.caja_id,
+            certificacion: decision.certificacion,
+            motivo: decision.motivo,
+            eligio_operador: decision.eligio_operador,
+        })
+        datos.decisiones.push({ ...decision, pago_id: pagoId })
+
         await t.emit('pago.registrado', {
             pago_id: pagoId,
             empresa_id: parte.empresaId,
@@ -912,7 +968,31 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
             clientes: clientesDelPago(input.cliente_id, aplicaciones),
             ...(input.origen === 'iris' ? { origen: 'iris' as const } : {}),
             ...(await extrasIrisPago(t.trx, pagoId)),
+            // campo aditivo: solo cuando la regla de la caja entró en juego (sin él = automatica)
+            ...(decision.aplica ? { certificacion: decision.certificacion } : {}),
         })
         return { pagoId, aplicaciones }
+    }
+
+    /**
+     * Caja de la decisión de certificar en un pago que no es en efectivo: solo `caja_id` si se envió y es
+     * una caja de cobros activa de la empresa del pago, dentro del alcance del cajero (el cobro rápido la
+     * manda). Sin ella, null: manda la regla de siempre.
+     */
+    private async cajaDeOtroMetodo(
+        t: Transaccion,
+        input: EntradaRegistrarPago,
+        empresaId: number,
+    ): Promise<number | null> {
+        if (input.metodo === 'caja' || !input.caja_id) return null
+        const caja = (await t.trx
+            .from('ledger.cajas')
+            .where('id', input.caja_id)
+            .select('empresa_id', 'activa', 'tipo')
+            .first()) as { empresa_id: number; activa: boolean; tipo: string } | null
+        if (!caja || !caja.activa || caja.tipo !== 'cobros' || Number(caja.empresa_id) !== empresaId) {
+            return null
+        }
+        return permite(input.alcance, { caja: [input.caja_id] }) ? input.caja_id : null
     }
 }

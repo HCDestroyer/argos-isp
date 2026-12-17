@@ -152,7 +152,7 @@ const migas = computed<BreadcrumbItem[]>(() => {
                 v-else-if="encabezadoPropio && !sinMigas"
                 :items="migas"
                 class="hidden sm:flex"
-                :ui="{ link: 'text-meta', linkLeadingIcon: 'size-3.5' }"
+                :ui="{ list: 'min-w-0', item: 'min-w-0 shrink-0 last:shrink', link: 'text-meta', linkLeadingIcon: 'size-3.5' }"
                 data-prueba="migas"
             />
             <template v-else-if="encabezadoPropio" />
@@ -165,7 +165,7 @@ const migas = computed<BreadcrumbItem[]>(() => {
                     <UBreadcrumb
                         :items="migas"
                         class="hidden sm:flex"
-                        :ui="{ link: 'text-meta', linkLeadingIcon: 'size-3.5' }"
+                        :ui="{ list: 'min-w-0', item: 'min-w-0 shrink-0 last:shrink', link: 'text-meta', linkLeadingIcon: 'size-3.5' }"
                     />
                     <div class="flex items-center gap-1">
                         <h1 class="text-2xl font-bold tracking-[-0.02em] text-highlighted sm:text-cifra">
@@ -206,7 +206,7 @@ const migas = computed<BreadcrumbItem[]>(() => {
                         v-if="ubicacion"
                         :items="migas"
                         class="hidden sm:flex"
-                        :ui="{ link: 'text-meta', linkLeadingIcon: 'size-3.5' }"
+                        :ui="{ list: 'min-w-0', item: 'min-w-0 shrink-0 last:shrink', link: 'text-meta', linkLeadingIcon: 'size-3.5' }"
                         data-prueba="migas"
                     />
                     <h1 class="flex min-w-0 items-center gap-2 text-xl font-bold tracking-[-0.02em] text-highlighted sm:text-2xl">

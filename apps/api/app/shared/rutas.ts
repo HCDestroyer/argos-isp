@@ -102,6 +102,12 @@ export interface DefinicionRuta<
     seguridad?: Seguridad
     /** permiso del ACL; obligatorio con `seguridad: 'sesion'` salvo `null` explícito (p. ej. `/me`) */
     permiso: Permiso | null
+    /**
+     * Permisos que también abren la ruta si falta `permiso` (se prueba primero `permiso`). El handler
+     * sabe cuál se concedió por `ctx.permisoConcedido` y puede acotar lo que deja hacer con él
+     * (p. ej. «Certificar ahora» con `pagos.elegir_certificacion`, `contratos/certificacion-en-caja.md`).
+     */
+    permisosAlternos?: readonly Permiso[]
     cuerpo?: VC
     /** el cuerpo llega como `multipart/form-data` (con archivos) en vez de JSON */
     multipart?: CuerpoMultipart
