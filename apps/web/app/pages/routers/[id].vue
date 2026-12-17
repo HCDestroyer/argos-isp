@@ -501,6 +501,7 @@ async function alProbar() {
                         v-else-if="pestana === 'red'"
                         :key="lecturas"
                         :router="nas"
+                        @actualizado="alActualizar"
                     />
 
                     <RouterVelocidadPanel

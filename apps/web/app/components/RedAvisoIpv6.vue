@@ -6,14 +6,20 @@
  * «Agregar pool /64» y «Agregar pool /56») y los planes desplegables, agrupados por lo que piden. El
  * «?» explica IPv6 en corto, con «Leer más en el manual».
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     aviso: AvisoIpv6
     tieneBloque: boolean
-}>()
+    /** Guardando «No usar IPv6 en este router». */
+    apagando?: boolean
+}>(), {
+    apagando: false,
+})
 
 const emit = defineEmits<{
     agregarBloque: []
     agregarPool: [tipo: 'enlace' | 'delegacion', tamano: 64 | 56 | 48]
+    /** «No usar IPv6 en este router» (pregunta 2 del PM): apaga el aviso para él. */
+    noUsarIpv6: []
 }>()
 
 const { puede } = usePermisos()
@@ -158,6 +164,21 @@ function notaGrupo(grupo: GrupoAvisoIpv6): string | null {
                     v-if="notaGrupo(grupo)"
                     class="text-xs text-muted"
                 >{{ notaGrupo(grupo) }}</span>
+            </div>
+            <div
+                v-if="puede('routers.editar')"
+                class="flex flex-wrap items-center gap-2 text-xs md:col-span-full"
+            >
+                <span class="flex-1 text-muted">¿Este router no va a dar IPv6? Puedes apagar el aviso para él.</span>
+                <UButton
+                    label="No usar IPv6 en este router"
+                    variant="link"
+                    size="sm"
+                    class="px-0"
+                    :loading="apagando"
+                    data-prueba="aviso-no-usar-ipv6"
+                    @click="emit('noUsarIpv6')"
+                />
             </div>
         </div>
     </div>

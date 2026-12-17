@@ -112,9 +112,11 @@ async function enviar(evento: FormSubmitEvent<z.output<typeof esquema>>) {
     enviando.value = true
     problema.value = null
     const datos = { prefijo: evento.data.prefijo, nombre: evento.data.nombre || null, proveedor: evento.data.proveedor || null }
+    // «Crear también los pools sugeridos»: el bloque y sus dos pools en una sola transacción (◆6 de Redes, 17 dic).
+    const conPools = !editando.value && crearPools.value && puede('ipv6.crear')
     const resultado = actual.value
         ? await useIpv6Bloques().editar(actual.value.id, { version: actual.value.version, ...datos })
-        : await useRouters().agregarBloque(props.routerId, datos)
+        : await useRouters().agregarBloque(props.routerId, conPools ? { ...datos, crear_pools_sugeridos: true, tamano_delegado: tamanoDelegado.value } : datos)
     if (!resultado.ok) {
         enviando.value = false
         const errores = codigoProblema(resultado.problema) ? [] : erroresDeFormulario(resultado.problema)
@@ -124,18 +126,7 @@ async function enviar(evento: FormSubmitEvent<z.output<typeof esquema>>) {
         problema.value = resultado.problema
         return
     }
-    let creados = 0
-    if (!editando.value && crearPools.value && previa.value && puede('ipv6.crear')) {
-        for (const sugerido of previa.value.pools_sugeridos) {
-            const pool = await useIpv6Pools().crear(resultado.data.id, { prefijo: sugerido.prefijo, tipo: sugerido.tipo, tamano_entrega: sugerido.tamano_entrega })
-            if (pool.ok) {
-                creados++
-            }
-            else {
-                toast.add({ title: `No se pudo crear el pool ${sugerido.prefijo}`, description: pool.problema.detail ?? pool.problema.title, color: 'warning', icon: 'i-lucide-triangle-alert' })
-            }
-        }
-    }
+    const creados = 'pools' in resultado.data ? (resultado.data.pools?.length ?? 0) : 0
     enviando.value = false
     abierto.value = false
     toast.add({
@@ -149,12 +140,12 @@ async function enviar(evento: FormSubmitEvent<z.output<typeof esquema>>) {
 </script>
 
 <template>
-    <UModal
+    <USlideover
         v-model:open="abierto"
         :title="editando ? `Editar bloque ${actual?.prefijo}` : 'Agregar bloque IPv6'"
         description="El bloque es el rango IPv6 que te asignó tu proveedor para este router. Si tienes rangos de varios proveedores, agrega un bloque por cada uno."
         :dismissible="!enviando"
-        :ui="{ content: 'sm:max-w-2xl' }"
+        :ui="{ content: 'sm:max-w-[33.75rem] sm:m-4 sm:rounded-isla sm:h-[calc(100dvh-2rem)]' }"
     >
         <template #body>
             <UForm
@@ -317,5 +308,5 @@ async function enviar(evento: FormSubmitEvent<z.output<typeof esquema>>) {
                 />
             </div>
         </template>
-    </UModal>
+    </USlideover>
 </template>

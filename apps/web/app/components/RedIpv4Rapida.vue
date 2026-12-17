@@ -39,6 +39,12 @@ const reservadas = computed(() => {
 const entrega = computed(() => (props.red.rango_inicio && props.red.rango_fin ? `${props.red.rango_inicio} – ${props.red.rango_fin}` : 'Toda la red'))
 const dns = computed(() => [props.red.dns_primario, props.red.dns_secundario].filter(Boolean).join(' · ') || 'Los del router')
 
+/** «Ver sus 796 servicios» (`GET /servicios?red_ipv4_id=`). */
+const textoServicios = computed(() => {
+    const n = props.red.ocupacion.asignadas
+    return n === 1 ? 'Ver su servicio' : `Ver sus ${formatearEntero(n)} servicios`
+})
+
 /** «Fibra 50, Fibra 100 y 4 más»; las redes estáticas se eligen en el alta de cada servicio. */
 const planesTexto = computed(() => {
     if (props.red.tipo === 'estatico') {
@@ -152,12 +158,34 @@ const planesTexto = computed(() => {
             </p>
         </div>
 
+        <UButton
+            v-if="sinCabecera && puede('servicios.ver')"
+            :label="textoServicios"
+            icon="i-lucide-users"
+            color="neutral"
+            variant="outline"
+            class="mt-3 justify-center rounded-full"
+            :to="`/servicios?red=${red.id}`"
+            data-prueba="rapida-servicios"
+        />
         <div
-            v-if="!sinCabecera && puede('redes.migrar')"
+            v-if="!sinCabecera && (puede('redes.migrar') || puede('servicios.ver'))"
             class="flex items-center gap-2 border-t border-(--ax-borde) px-4 py-2.5"
         >
+            <UButton
+                v-if="puede('servicios.ver')"
+                :label="textoServicios"
+                icon="i-lucide-users"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                class="rounded-full"
+                :to="`/servicios?red=${red.id}`"
+                data-prueba="rapida-servicios"
+            />
             <span class="flex-1" />
             <UButton
+                v-if="puede('redes.migrar')"
                 label="Mover"
                 icon="i-lucide-arrow-right-left"
                 color="neutral"

@@ -36,6 +36,8 @@ const planId = ref(textoQuery(route.query.plan) || TODOS)
 const clienteId = ref(idQuery(route.query.cliente))
 /** «Ver los 120» desde un punto de acceso (Red › Red de acceso): `?punto=` → `punto_acceso_id`. */
 const puntoId = ref(idQuery(route.query.punto))
+/** «Ver sus servicios» desde una red IPv4 (Red e IPs, Direcciones IP): `?red=` → `red_ipv4_id`. */
+const redId = ref(idQuery(route.query.red))
 /** «Ver» desde Red › Direcciones IP: servicios con «IP pública pendiente» (`contratos/antenas.md` §4). */
 const ipPublicaPendiente = ref(['1', 'true'].includes(textoQuery(route.query.ip_publica)))
 const zonaId = ref(textoQuery(route.query.zona) || TODOS)
@@ -96,6 +98,9 @@ function filtros(): FiltrosServicios {
     }
     if (clienteId.value) {
         resultado.cliente_id = clienteId.value
+    }
+    if (redId.value) {
+        resultado.red_ipv4_id = redId.value
     }
     if (puntoId.value) {
         resultado.punto_acceso_id = puntoId.value
@@ -207,6 +212,7 @@ const hayFiltros = computed(() => busqueda.value.trim() !== ''
     || planId.value !== TODOS
     || clienteId.value !== 0
     || puntoId.value !== 0
+    || redId.value !== 0
     || ipPublicaPendiente.value
     || zonaId.value !== TODOS
     || tipo.value !== TODOS
@@ -260,6 +266,9 @@ async function aplicarFiltros() {
     if (clienteId.value) {
         query.cliente = String(clienteId.value)
     }
+    if (redId.value) {
+        query.red = String(redId.value)
+    }
     if (puntoId.value) {
         query.punto = String(puntoId.value)
     }
@@ -290,6 +299,7 @@ function limpiarFiltros() {
     clienteId.value = 0
     clienteElegido.value = null
     puntoId.value = 0
+    redId.value = 0
     ipPublicaPendiente.value = false
     zonaId.value = TODOS
     tipo.value = TODOS
@@ -302,7 +312,7 @@ watch(busqueda, () => {
     clearTimeout(temporizador)
     temporizador = setTimeout(aplicarFiltros, 300)
 })
-watch([estado, routerId, planId, clienteId, puntoId, ipPublicaPendiente, zonaId, tipo, tipoPlan, conDeuda], aplicarFiltros)
+watch([estado, routerId, planId, clienteId, puntoId, redId, ipPublicaPendiente, zonaId, tipo, tipoPlan, conDeuda], aplicarFiltros)
 onBeforeUnmount(() => clearTimeout(temporizador))
 
 onMounted(async () => {
@@ -508,6 +518,24 @@ onMounted(async () => {
                     />
                     Seguridad: {{ seguridad.pausa.value }}; se muestra el último dato conocido.
                 </p>
+                <div
+                    v-if="redId"
+                    class="flex items-center gap-2 px-3 pb-2 text-sm text-muted sm:px-4"
+                    data-prueba="filtro-red-ipv4"
+                >
+                    <UIcon
+                        name="i-lucide-network"
+                        class="size-4"
+                    />
+                    Solo los servicios con una IP de una red.
+                    <UButton
+                        label="Quitar"
+                        variant="link"
+                        size="sm"
+                        class="p-0"
+                        @click="redId = 0"
+                    />
+                </div>
                 <div
                     v-if="puntoId"
                     class="flex items-center gap-2 px-3 pb-2 text-sm text-muted sm:px-4"

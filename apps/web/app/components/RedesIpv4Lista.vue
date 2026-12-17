@@ -48,6 +48,14 @@ function acciones(red: RedIpv4): AccionFila[] {
     if (puede('redes.editar')) {
         lista.push({ etiqueta: 'Editar la red', icono: ICONOS.editar, descripcion: 'Nombre, gateway, rango y DNS', alElegir: () => emit('editar', red) })
     }
+    if (puede('servicios.ver')) {
+        lista.push({
+            etiqueta: 'Ver sus servicios',
+            icono: 'i-lucide-users',
+            descripcion: `${formatearEntero(red.ocupacion.asignadas)} ${red.ocupacion.asignadas === 1 ? 'servicio' : 'servicios'} con IP de esta red`,
+            to: `/servicios?red=${red.id}`,
+        })
+    }
     if (puede('redes.migrar')) {
         lista.push({ etiqueta: 'Mover a otro router', icono: 'i-lucide-arrow-right-left', descripcion: 'Con simulación antes de mover nada', alElegir: () => emit('mover', red) })
     }

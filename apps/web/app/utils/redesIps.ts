@@ -36,8 +36,11 @@ export function esCidrPublico(cidr: string): boolean {
     return !(a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || a === 127)
 }
 
-/** Tipo de la red: la marca `publica` de la API (o, sin ella, la dirección). */
-export function tipoRed(red: Pick<Red, 'cidr' | 'publica'>): TipoRed {
+/** Tipo de la red: su `uso` (decisión del PM, 17 dic) o, sin él, la marca `publica` o la dirección. */
+export function tipoRed(red: Pick<Red, 'cidr' | 'publica' | 'uso'>): TipoRed {
+    if (red.uso) {
+        return red.uso
+    }
     return (red.publica ?? esCidrPublico(red.cidr)) ? 'publica' : 'clientes'
 }
 
@@ -97,6 +100,11 @@ export function pasaFiltro(red: Red, filtro: FiltroRedes): boolean {
 /** Más llenas primero (agotadas arriba); a igual uso, por dirección. */
 export function ordenarRedes(redes: readonly Red[]): Red[] {
     return [...redes].sort((a, b) => b.ocupacion.porcentaje - a.ocupacion.porcentaje || (ipv4ANumero(a.cidr.split('/')[0] ?? '') ?? 0) - (ipv4ANumero(b.cidr.split('/')[0] ?? '') ?? 0))
+}
+
+/** Las redes que cuentan en las cifras de clientes: las de gestión (equipos propios) no. */
+export function redesDeClientes(redes: readonly Red[]): Red[] {
+    return redes.filter(r => tipoRed(r) !== 'gestion')
 }
 
 /** Resumen IPv4 de un grupo de redes: usadas de las que se pueden entregar, agotadas y casi llenas. */

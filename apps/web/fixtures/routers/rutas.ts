@@ -3,9 +3,9 @@ import type { RespuestaFixture, RutasFixture } from '~/utils/fetchFixtures'
 import { bd } from '../bd'
 import { ahora, conPermiso, cuerpoObjeto, datosInvalidos, empresasDeLista, idDe, noEncontrado, paginar, problemaTipado, registrarAccion, versionCambiada } from '../comun'
 import { rateLimitServicio, velocidadDePlan } from '../planes/velocidad'
-import { ENTREGA_SIN_CALCULAR, OCUPACION_SIN_CALCULAR, QOS_PREDETERMINADO, SIN_CONTACTO, SIN_UNION } from './datos'
+import { ENTREGA_SIN_CALCULAR, IPV6_ROUTER, OCUPACION_SIN_CALCULAR, QOS_PREDETERMINADO, SIN_CONTACTO, SIN_UNION } from './datos'
 import { extremoApi, routerDuplicado, rutasDuplicados } from './duplicados'
-import { redConBitsDeHost, redTraslapada, traslapesRed, vistaBloque, vistaPool, vistaRed } from './pools'
+import { redConBitsDeHost, redTraslapada, traslapesRed, usoDe, vistaBloque, vistaPool, vistaPreviaBloque, vistaRed } from './pools'
 import { vistaPreviaControl } from './vistaPrevia'
 import { estrategiaDeControl } from './estrategiasDatos'
 import { MENSAJE_API_PPPOE_LOCAL } from '../servicios/rutas'
@@ -309,6 +309,8 @@ export const rutasRouters: RutasFixture = {
             interfaz_clientes: conexion('interfaz_clientes'),
             // Multiempresa (A1): `empresa_sugerida_id` (null la quita); sin el campo, se conserva.
             empresa_sugerida_id: 'empresa_sugerida_id' in cuerpo ? (cuerpo.empresa_sugerida_id as number | null) : router.empresa_sugerida_id,
+            // «No usar IPv6 en este router» (decisión del PM, 17 dic): sin el campo, se conserva.
+            ipv6_desactivado: typeof cuerpo.ipv6_desactivado === 'boolean' ? cuerpo.ipv6_desactivado : (router.ipv6_desactivado ?? false),
             version: router.version + 1,
             updated_at: ahora(),
         })
@@ -441,6 +443,7 @@ export const rutasRouters: RutasFixture = {
             serial: null,
             ...SIN_UNION,
             ...QOS_PREDETERMINADO,
+            ...IPV6_ROUTER,
             version: 1,
             created_at: creado,
             updated_at: creado,
@@ -486,6 +489,7 @@ export const rutasRouters: RutasFixture = {
             rango_fin: opcional('rango_fin'),
             dns_primario: opcional('dns_primario'),
             dns_secundario: opcional('dns_secundario'),
+            uso: usoDe(cuerpo.uso, cidr),
             ocupacion: OCUPACION_SIN_CALCULAR,
             version: 1,
             created_at: ahora(),
@@ -511,9 +515,32 @@ export const rutasRouters: RutasFixture = {
         }
         const texto = (campo: string): string | null => (typeof cuerpo[campo] === 'string' && (cuerpo[campo] as string).trim() !== '' ? (cuerpo[campo] as string).trim() : null)
         const bloque: Schema<'Ipv6Bloque'> = { id: Math.max(0, ...bd.ipv6Bloques.map(b => b.id)) + 1, router_id: id, nombre: texto('nombre'), proveedor: texto('proveedor'), prefijo, espacio: { pools: 0, porcentaje_en_pools: 0 }, version: 1, created_at: ahora(), updated_at: ahora() }
+        // `crear_pools_sugeridos` (◆6 de Redes): el enlace /64 y la delegación sugerida en la misma transacción.
+        const previa = cuerpo.crear_pools_sugeridos === true
+            ? vistaPreviaBloque(prefijo, cuerpo.tamano_delegado === 64 || cuerpo.tamano_delegado === 48 ? cuerpo.tamano_delegado : 56, null)
+            : null
+        if (cuerpo.crear_pools_sugeridos === true && !previa) {
+            return datosInvalidos([{ field: 'prefijo', message: 'El bloque es muy chico para el tamaño que se delega', rule: 'tamano' }])
+        }
         bd.ipv6Bloques.push(bloque)
+        const pools: Schema<'Ipv6Pool'>[] = (previa?.pools_sugeridos ?? []).map((sugerido, i) => ({
+            id: Math.max(0, ...bd.ipv6Pools.map(p => p.id)) + 1 + i,
+            bloque_id: bloque.id,
+            router_id: id,
+            nombre: null,
+            prefijo: sugerido.prefijo,
+            tipo: sugerido.tipo,
+            tamano_entrega: sugerido.tamano_entrega,
+            nombre_en_router: null,
+            ocupacion: OCUPACION_SIN_CALCULAR,
+            entrega: ENTREGA_SIN_CALCULAR,
+            version: 1,
+            created_at: ahora(),
+            updated_at: ahora(),
+        }))
+        bd.ipv6Pools.push(...pools)
         registrarAccion(solicitud, 'ipv6.crear', { tipo: 'ipv6_bloque', id: bloque.id }, cuerpo)
-        return { status: 201, cuerpo: vistaBloque(bloque) }
+        return { status: 201, cuerpo: { ...vistaBloque(bloque), pools: pools.map(vistaPool) } }
     }),
 
     'GET /api/v1/ipv6-bloques/:id/pools': conPermiso('ipv6.ver', (solicitud) => {

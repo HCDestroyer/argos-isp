@@ -14,6 +14,8 @@ const props = defineProps<{
     acceso: RedAccesoRouter | null
     accesoProblema: Problem | null
     accesoCargando: boolean
+    /** «No usar IPv6 en este router»: la cifra dice «No se usa». */
+    ipv6Apagado?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -22,11 +24,14 @@ const emit = defineEmits<{
 
 const { puede } = usePermisos()
 
-const ipv4 = computed(() => resumenIpv4(props.datos.redes_ipv4))
+const ipv4 = computed(() => resumenIpv4(redesDeClientes(props.datos.redes_ipv4)))
 const aviso = computed(() => agruparAvisoIpv6(props.datos.planes))
 const planesIpv6 = computed(() => props.datos.planes.filter(p => p.ipv6 !== null).length)
 
 const ipv6 = computed(() => {
+    if (props.ipv6Apagado) {
+        return { titulo: 'No se usa', chip: null, detalle: null }
+    }
     if (!planesIpv6.value) {
         return { titulo: 'Ningún plan la pide', chip: null, detalle: null }
     }

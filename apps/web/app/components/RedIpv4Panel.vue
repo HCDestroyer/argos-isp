@@ -56,7 +56,8 @@ const esquema = z.object({
     router: z.string().min(1, 'Elige el router de la red'),
     nombre: z.string().trim().max(100, 'Acorta el nombre: máximo 100 caracteres'),
     cidr: z.string().trim().regex(CIDR_V4, 'Escribe la red con su tamaño, como 10.20.12.0/24'),
-    tipo: z.enum(['estatico', 'pool']),
+    /** «Para qué es»: Clientes (pool), IP fija o pública (estático) o Gestión (`uso: gestion`). */
+    tipo: z.enum(['estatico', 'pool', 'gestion']),
     gateway: ipOpcional('10.20.12.1'),
     rango_inicio: ipOpcional('10.20.12.2'),
     rango_fin: ipOpcional('10.20.12.254'),
@@ -73,12 +74,40 @@ const esquema = z.object({
 })
 type Entrada = z.input<typeof esquema>
 
+type ParaQueEs = 'pool' | 'estatico' | 'gestion'
+
+/** La opción de «Para qué es» de una red guardada. */
+function paraQueEs(red: RedIpv4): ParaQueEs {
+    if (tipoRed(red) === 'gestion') {
+        return 'gestion'
+    }
+    return red.tipo === 'estatico' || tipoRed(red) === 'publica' ? 'estatico' : 'pool'
+}
+
+/**
+ * `tipo` y `uso` de la API según «Para qué es»: Clientes = pool; IP fija o pública = estático (pública si
+ * la dirección lo es); Gestión = estático de uso `gestion`. Sin cambiar la opción, la red conserva los suyos.
+ */
+function tipoYUso(para: ParaQueEs, cidr: string): { tipo: RedIpv4['tipo'], uso: TipoRed } {
+    const red = actual.value
+    if (red && paraQueEs(red) === para) {
+        return { tipo: red.tipo, uso: tipoRed(red) }
+    }
+    if (para === 'gestion') {
+        return { tipo: 'estatico', uso: 'gestion' }
+    }
+    if (para === 'estatico') {
+        return { tipo: 'estatico', uso: esCidrPublico(cidr) ? 'publica' : 'clientes' }
+    }
+    return { tipo: 'pool', uso: 'clientes' }
+}
+
 function entradaDe(red: RedIpv4 | null): Entrada {
     return {
         router: red ? String(red.router_id) : (props.routerId ? String(props.routerId) : ''),
         nombre: red?.nombre ?? '',
         cidr: red?.cidr ?? '',
-        tipo: red?.tipo ?? 'pool',
+        tipo: red ? paraQueEs(red) : 'pool',
         gateway: red?.gateway ?? '',
         rango_inicio: red?.rango_inicio ?? '',
         rango_fin: red?.rango_fin ?? '',
@@ -310,7 +339,7 @@ function volverARellenar() {
 const itemsTipo: RadioGroupItem[] = [
     { label: 'Clientes', value: 'pool', description: 'Se asigna sola al dar de alta' },
     { label: 'IP fija o pública', value: 'estatico', description: 'Se elige en el alta' },
-    { label: 'Gestión', value: 'gestion', description: 'Antenas y equipos propios (pronto)', disabled: true },
+    { label: 'Gestión', value: 'gestion', description: 'Antenas y equipos propios' },
 ]
 
 const itemsRouter = computed<SelectItem[]>(() => props.routers.map(r => ({ label: r.nombre, value: String(r.id) })))
@@ -411,7 +440,7 @@ async function enviar(evento: FormSubmitEvent<z.output<typeof esquema>>) {
     const datos = {
         nombre: d.nombre || null,
         cidr: d.cidr,
-        tipo: d.tipo,
+        ...tipoYUso(d.tipo, d.cidr),
         gateway: d.gateway || null,
         rango_inicio: d.rango_inicio || null,
         rango_fin: d.rango_fin || null,
@@ -438,7 +467,7 @@ async function enviar(evento: FormSubmitEvent<z.output<typeof esquema>>) {
         traslapeGuardado.value = resultado.problema.traslape ?? null
         const t = traslapeGuardado.value
         rechazoGuardar.value = t?.router_nombre
-            ? `${t.cidr} ya está en ${t.router_nombre}. Nada se guardó.`
+            ? `${t.cidr} ya está en ${t.router_nombre}${t.nombre ? ` como «${t.nombre}»` : ''}. Nada se guardó.`
             : `${resultado.problema.errors?.[0]?.message ?? resultado.problema.detail ?? 'La red se cruza con otra red registrada'}. Nada se guardó.`
         if (!t) {
             formulario.value?.setErrors([{ name: 'cidr', message: resultado.problema.errors?.[0]?.message ?? resultado.problema.detail ?? 'La red se cruza con otra' }])
@@ -450,7 +479,14 @@ async function enviar(evento: FormSubmitEvent<z.output<typeof esquema>>) {
         problema.value = resultado.problema
         return
     }
-    const errores = codigo === 'validacion' || codigo === 'gateway_derivado_ocupado' || !codigo ? erroresDeFormulario(resultado.problema) : []
+    if (codigo === 'red_gestion_con_servicios') {
+        formulario.value?.setErrors([{ name: 'tipo', message: 'Tiene IPs en uso: una red de gestión no se entrega a clientes.' }])
+        problema.value = resultado.problema
+        return
+    }
+    const errores = codigo === 'validacion' || codigo === 'gateway_derivado_ocupado' || !codigo
+        ? erroresDeFormulario(resultado.problema).map(e => (e.name === 'uso' ? { ...e, name: 'tipo' } : e))
+        : []
     if (errores.length) {
         formulario.value?.setErrors(errores)
     }
@@ -656,6 +692,26 @@ const FILAS_CALCULADORA = computed(() => {
                         :loading="cargandoOtra"
                         data-prueba="red-dup-editar"
                         @click="editarEnSuLugar(choque)"
+                    />
+                </div>
+                <div
+                    v-if="tipoChoque === 'trasl' && choque?.siguiente_libre"
+                    class="-mt-1 flex flex-wrap items-center gap-3 rounded-2xl bg-primary/5 px-3.5 py-2.5 ring ring-primary/20"
+                    data-prueba="red-siguiente-libre"
+                >
+                    <UIcon
+                        name="i-lucide-calculator"
+                        class="size-4 shrink-0 text-primary"
+                    />
+                    <b class="min-w-0 flex-1 text-sm text-highlighted">La siguiente red libre del mismo tamaño es {{ choque.siguiente_libre }}.</b>
+                    <UButton
+                        :label="`Usar ${choque.siguiente_libre}`"
+                        color="neutral"
+                        variant="outline"
+                        size="sm"
+                        class="rounded-full"
+                        data-prueba="red-usar-siguiente"
+                        @click="estado.cidr = choque.siguiente_libre!"
                     />
                 </div>
                 <p

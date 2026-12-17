@@ -1,7 +1,8 @@
 import type { Problem, Schema } from '@argosisp/contracts'
 import type { RespuestaFixture, RutasFixture, SolicitudFixture } from '~/utils/fetchFixtures'
 import { contiene, cuantosCaben, prefijoV6, seSolapan, subprefijo, textoPrefijo } from '../../app/utils/ipv6'
-import { calcularRedIpv4, textoTraslape } from '../../app/utils/calculadoraIpv4'
+import { calcularRedIpv4, numeroAIpv4, textoTraslape } from '../../app/utils/calculadoraIpv4'
+import { esCidrPublico } from '../../app/utils/redesIps'
 import { bd } from '../bd'
 import { ahora, conPermiso, cuerpoObjeto, datosInvalidos, idDe, noEncontrado, problemaTipado, registrarAccion } from '../comun'
 
@@ -52,12 +53,40 @@ export function traslapesRed(cidr: string, excluirId?: number): Schema<'Traslape
                 cidr: red.cidr,
                 router_id: red.router_id,
                 router_nombre: bd.routers.find(r => r.id === red.router_id)?.nombre ?? '',
+                nombre: red.nombre,
                 relacion,
                 fuera_de_alcance: false,
+                siguiente_libre: siguienteLibre(cidr),
             }
         })
         .sort((a, b) => Number(b.relacion === 'igual') - Number(a.relacion === 'igual') || redV4(a.cidr).largo - redV4(b.cidr).largo)
         .slice(0, 20)
+}
+
+/**
+ * Como `siguienteRedLibre` (A1, ◆1 de Redes): la siguiente red del mismo tamaño, después de la
+ * escrita, que no choca con ninguna red registrada (null si no hay en el mismo /8).
+ */
+export function siguienteLibre(cidr: string): string | null {
+    const escrita = redV4(cidr)
+    const tamano = escrita.fin - escrita.inicio + 1
+    const limite = Math.floor(escrita.inicio / 2 ** 24) * 2 ** 24 + 2 ** 24
+    const ocupadas = bd.redesIpv4.map(r => redV4(r.cidr))
+    for (let inicio = escrita.inicio + tamano; inicio + tamano - 1 < limite; inicio += tamano) {
+        const fin = inicio + tamano - 1
+        if (!ocupadas.some(o => o.inicio <= fin && inicio <= o.fin)) {
+            return `${numeroAIpv4(inicio)}/${escrita.largo}`
+        }
+    }
+    return null
+}
+
+/** `uso` de una red nueva o editada (decisión del PM, 17 dic): el pedido o, sin él, por la dirección. */
+export function usoDe(valor: unknown, cidr: string, anterior?: RedIpv4['uso']): NonNullable<RedIpv4['uso']> {
+    if (valor === 'clientes' || valor === 'publica' || valor === 'gestion') {
+        return valor
+    }
+    return anterior ?? (esCidrPublico(cidr) ? 'publica' : 'clientes')
 }
 
 /** 409 `red_traslapada` como la API: el motivo en `detail` y en `errors[]` (`cidr`), y la extensión `traslape`. */
@@ -186,7 +215,7 @@ function gatewayOcupadoPor(red: Pick<RedIpv4, 'cidr' | 'gateway' | 'router_id'>)
 }
 
 export function vistaRed(red: RedIpv4): RedIpv4 {
-    return { ...red, ocupacion: ocupacionRed(red), gateway_efectivo: gatewayEfectivo(red), gateway_derivado: !red.gateway, gateway_ocupado_por: gatewayOcupadoPor(red) }
+    return { ...red, uso: red.uso ?? 'clientes', ocupacion: ocupacionRed(red), gateway_efectivo: gatewayEfectivo(red), gateway_derivado: !red.gateway, gateway_ocupado_por: gatewayOcupadoPor(red) }
 }
 
 export function vistaPool(pool: Pool): Pool {
@@ -265,8 +294,17 @@ function direccionamiento(routerId: number): Schema<'DireccionamientoRouter'> {
             avisos,
         }
     })
+    // «No usar IPv6 en este router»: los avisos de IPv6 salen vacíos.
+    const ipv6Desactivado = bd.routers.find(r => r.id === routerId)?.ipv6_desactivado ?? false
+    if (ipv6Desactivado) {
+        const codigosV6 = ['sin_pool_enlace', 'sin_pool_delegacion', 'sin_prefijos_enlace_libres', 'sin_prefijos_delegados_libres']
+        for (const plan of planes) {
+            plan.avisos = plan.avisos.filter(a => !codigosV6.includes(a.codigo))
+        }
+    }
     return {
         router_id: routerId,
+        ipv6_desactivado: ipv6Desactivado,
         redes_ipv4: redes,
         bloques_ipv6: bloques,
         ocupacion: {
@@ -339,7 +377,7 @@ function migrar(solicitud: SolicitudFixture, redes: RedIpv4[], bloques: Bloque[]
     }
 }
 
-function vistaPreviaBloque(prefijoTexto: string, tamanoDelegado: Pool['tamano_entrega'], excluirId: number | null): Schema<'VistaPreviaBloqueIpv6'> | null {
+export function vistaPreviaBloque(prefijoTexto: string, tamanoDelegado: Pool['tamano_entrega'], excluirId: number | null): Schema<'VistaPreviaBloqueIpv6'> | null {
     const bloque = prefijoV6(prefijoTexto)
     if (!bloque || bloque.largo >= tamanoDelegado) {
         return null
@@ -479,6 +517,14 @@ export const rutasPools: RutasFixture = {
             rango_fin: 'rango_fin' in cuerpo ? texto(cuerpo.rango_fin) : red.rango_fin,
             dns_primario: 'dns_primario' in cuerpo ? texto(cuerpo.dns_primario) : red.dns_primario,
             dns_secundario: 'dns_secundario' in cuerpo ? texto(cuerpo.dns_secundario) : red.dns_secundario,
+            uso: usoDe(cuerpo.uso, typeof cuerpo.cidr === 'string' ? cuerpo.cidr.trim() : red.cidr, red.uso),
+        }
+        // Pasar a gestión una red con IPs asignadas (A1): 422 con la lista.
+        if (nueva.uso === 'gestion' && red.uso !== 'gestion') {
+            const conIp = serviciosDeRed(red)
+            if (conIp.length) {
+                return regla('red_gestion_con_servicios', `${conIp.length} ${conIp.length === 1 ? 'servicio tiene' : 'servicios tienen'} IP de esta red`, conIp.slice(0, 100).map(s => ({ field: 'uso', message: `${s.ipv4} (${etiqueta(s)})`, rule: 'red_gestion_con_servicios' })))
+            }
         }
         if (!CIDR_V4.test(nueva.cidr)) {
             return datosInvalidos([{ field: 'cidr', message: 'La red debe estar en notación CIDR', rule: 'regex' }])

@@ -72,6 +72,25 @@ describe('agregar red IPv4: duplicados y calculadora', () => {
         await esperar(() => expect(document.body.querySelector('[data-prueba="red-cidr-traslape"]')?.textContent)
             .toContain('Está dentro de 100.64.20.0/23 de CCR-Mixco: comparten 100.64.20.128 – 100.64.20.255.'))
         expect(document.body.querySelector('[data-prueba="red-sin-rellenar"]')?.textContent).toContain('No se rellena nada mientras la red se cruce con otra.')
+        // La siguiente red libre del mismo tamaño (`siguiente_libre`) y «Usar …» la escribe.
+        expect(document.body.querySelector('[data-prueba="red-siguiente-libre"]')?.textContent).toContain('La siguiente red libre del mismo tamaño es 100.64.22.0/25.')
+        document.body.querySelector<HTMLButtonElement>('[data-prueba="red-usar-siguiente"]')!.click()
+        await esperar(() => expect(campo('red-cidr').value).toBe('100.64.22.0/25'))
+        await esperar(() => expect(campo('red-gateway').value).toBe('100.64.22.1'))
+    })
+
+    it('una red de gestión se guarda con `uso: gestion`', async () => {
+        await abrir()
+        escribir('red-cidr', '172.16.40.0/24')
+        escribir('red-nombre', 'Radios y antenas')
+        await esperar(() => expect(document.body.querySelector('[data-prueba="red-cidr-libre"]')).not.toBeNull())
+        const gestion = document.body.querySelector<HTMLElement>('[data-prueba="red-tipo"] [role="radio"][value="gestion"], [data-prueba="red-tipo"] button[value="gestion"]')
+        expect(gestion).not.toBeNull()
+        gestion!.click()
+        await nextTick()
+        document.body.querySelector<HTMLButtonElement>('[data-prueba="red-guardar"]')!.click()
+        await esperar(() => expect(bd.redesIpv4.find(r => r.cidr === '172.16.40.0/24')).toBeDefined())
+        expect(bd.redesIpv4.find(r => r.cidr === '172.16.40.0/24')).toMatchObject({ uso: 'gestion', tipo: 'estatico', nombre: 'Radios y antenas' })
     })
 
     it('un CIDR libre rellena gateway, primera y última IP con la marca «Rellenado», sin pisar lo escrito', async () => {
@@ -124,7 +143,7 @@ describe('agregar red IPv4: duplicados y calculadora', () => {
         const rechazo = document.body.querySelector('[data-prueba="red-rechazo"]')
         expect(rechazo?.getAttribute('role')).toBe('alert')
         expect(rechazo?.textContent).toContain('No se guardó: la red se cruza con otra.')
-        expect(rechazo?.textContent).toContain('100.64.30.0/24 ya está en')
+        expect(rechazo?.textContent).toContain('100.64.30.0/24 ya está en RB-Bodega (respaldo). Nada se guardó.')
         expect(rechazo?.textContent).toContain('Abrir esa red')
         expect(document.body.querySelector('[data-prueba="red-cidr-traslape"]')?.textContent).toContain('Se cruza con 100.64.30.0/24 de')
         expect(document.body.querySelector('[data-prueba="red-pie"]')?.textContent).toContain('Nada se guardó')
@@ -143,6 +162,6 @@ describe('agregar red IPv4: duplicados y calculadora', () => {
         document.body.querySelector<HTMLButtonElement>('[data-prueba="red-guardar"]')!.click()
         await esperar(() => expect(bd.redesIpv4.find(r => r.cidr === '192.168.90.0/24')).toBeDefined())
         const red = bd.redesIpv4.find(r => r.cidr === '192.168.90.0/24')!
-        expect(red).toMatchObject({ router_id: 1, nombre: 'Clientes Tecpán', gateway: '192.168.90.1', rango_inicio: '192.168.90.2', rango_fin: '192.168.90.254', tipo: 'pool' })
+        expect(red).toMatchObject({ router_id: 1, nombre: 'Clientes Tecpán', gateway: '192.168.90.1', rango_inicio: '192.168.90.2', rango_fin: '192.168.90.254', tipo: 'pool', uso: 'clientes' })
     })
 })

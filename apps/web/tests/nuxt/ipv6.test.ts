@@ -89,6 +89,27 @@ describe('direccionamiento del router explicado', () => {
         expect(v6.text()).toContain('Listo para 3 planes')
     })
 
+    it('«No usar IPv6 en este router» apaga el aviso agrupado y la cifra dice «No se usa»', async () => {
+        const router = structuredClone(bd.routers.find(r => r.id === 2)!)
+        const vista = await mountSuspended(RouterRedIps, { props: { router } })
+        await esperar(() => expect(vista.find('[data-prueba="aviso-ipv6"]').exists()).toBe(true))
+        expect(vista.get('[data-prueba="aviso-ipv6"]').text()).toContain('Faltan 2 pools IPv6 para 2 planes: enlace /64 y delegación /56.')
+        await vista.get('[data-prueba="aviso-ver-planes"]').trigger('click')
+        await vista.get('[data-prueba="aviso-no-usar-ipv6"]').trigger('click')
+        await esperar(() => expect(vista.find('[data-prueba="aviso-ipv6"]').exists()).toBe(false))
+        expect(vista.get('[data-prueba="resumen-ipv6"]').text()).toContain('No se usa')
+        expect(bd.routers.find(r => r.id === 2)!.ipv6_desactivado).toBe(true)
+        expect(vista.emitted('actualizado')).toHaveLength(1)
+    })
+
+    it('«Ver sus servicios» filtra por la red (`red_ipv4_id`)', async () => {
+        const servicios = await useServicios().listar({ red_ipv4_id: 1 })
+        expect(servicios.ok).toBe(true)
+        const filas = servicios.ok ? servicios.data.data : []
+        expect(filas.length).toBeGreaterThan(0)
+        expect(filas.every(s => s.ipv4?.startsWith('100.64.10.'))).toBe(true)
+    })
+
     it('sin bloques: el vacío explica IPv6 en corto, con «Leer más en el manual»', async () => {
         const vista = await mountSuspended(RouterIpv6Seccion, { props: { bloques: [], planesIpv6: 2, planesPendientes: 2 } })
         expect(vista.get('[data-prueba="ipv6-vacio"]').text()).toContain('Este router no entrega IPv6 todavía')

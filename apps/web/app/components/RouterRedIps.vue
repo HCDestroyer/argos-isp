@@ -19,6 +19,11 @@ const props = defineProps<{
     router: RouterNas
 }>()
 
+const emit = defineEmits<{
+    /** El router cambió (por ejemplo «No usar IPv6 en este router»): la ficha guarda la versión nueva. */
+    actualizado: [router: RouterNas]
+}>()
+
 const route = useRoute()
 const { puede } = usePermisos()
 
@@ -83,6 +88,9 @@ watch(seccion, (valor) => {
 const textoV6 = computed(() => {
     if (!datos.value) {
         return 'IPv6'
+    }
+    if (ipv6Apagado.value) {
+        return 'IPv6 · no se usa'
     }
     if (!bloques.value.length) {
         return 'IPv6 · sin bloque'
@@ -189,6 +197,24 @@ function agregarPoolDesdeAviso(tipo: Ipv6Pool['tipo'], tamano: Ipv6Pool['tamano_
     }
 }
 
+/* «No usar IPv6 en este router» (pregunta 2 del PM, 17 dic): `PUT /routers/:id` con `ipv6_desactivado`. */
+const ipv6Apagado = computed(() => Boolean(datos.value?.ipv6_desactivado ?? props.router.ipv6_desactivado))
+const cambiandoIpv6 = ref(false)
+const isla = useIsla()
+
+async function usarIpv6(usar: boolean) {
+    cambiandoIpv6.value = true
+    const resultado = await useRouters().editar(props.router.id, { version: props.router.version, ipv6_desactivado: !usar })
+    cambiandoIpv6.value = false
+    if (!resultado.ok) {
+        isla.avisarHecho(mensajeIsla(resultado.problema), { error: true })
+        return
+    }
+    emit('actualizado', resultado.data)
+    isla.avisarHecho(usar ? `${props.router.nombre} vuelve a avisar lo que falta de IPv6` : `${props.router.nombre} no usa IPv6: el aviso se apagó`)
+    await cargar()
+}
+
 /* Mover una red o un bloque a otro router. */
 const migrarAbierto = ref(false)
 const migrar = shallowRef<{ tipo: 'red' | 'bloque', entidad: RedIpv4 | Ipv6Bloque } | null>(null)
@@ -233,6 +259,7 @@ const textoError = computed(() => {
         <template v-if="datos && !problema">
             <RedIpsResumen
                 :datos="datos"
+                :ipv6-apagado="ipv6Apagado"
                 :acceso="acceso"
                 :acceso-problema="accesoProblema"
                 :acceso-cargando="accesoCargando"
@@ -250,11 +277,13 @@ const textoError = computed(() => {
                 data-prueba="red-agotada"
             />
             <RedAvisoIpv6
-                v-if="aviso"
+                v-if="aviso && !ipv6Apagado"
                 :aviso="aviso"
                 :tiene-bloque="bloques.length > 0"
+                :apagando="cambiandoIpv6"
                 @agregar-bloque="abrirBloque(null)"
                 @agregar-pool="agregarPoolDesdeAviso"
+                @no-usar-ipv6="usarIpv6(false)"
             />
         </template>
 
@@ -395,6 +424,17 @@ const textoError = computed(() => {
             v-else-if="seccion === 'v6'"
             class="-mx-3 border-t border-(--ax-borde) pt-4 sm:-mx-4"
         >
+            <UAlert
+                v-if="datos && ipv6Apagado"
+                color="neutral"
+                variant="subtle"
+                icon="i-lucide-globe-lock"
+                title="Este router no usa IPv6."
+                description="No se avisa lo que falta de IPv6 para sus planes. Sus servicios solo reciben IPv4."
+                :actions="puede('routers.editar') ? [{ label: 'Volver a usar IPv6', icon: 'i-lucide-globe', color: 'neutral', variant: 'outline', loading: cambiandoIpv6, onClick: () => void usarIpv6(true) }] : undefined"
+                class="mx-3 mb-4 sm:mx-4"
+                data-prueba="ipv6-apagado"
+            />
             <div
                 v-if="!datos"
                 class="flex flex-col gap-3 p-4"

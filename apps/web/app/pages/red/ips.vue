@@ -146,7 +146,8 @@ const bloques = computed(() => routersVisibles.value
 
 const todasRedes = computed(() => routers.value.flatMap(r => direcciones.value[r.id]?.redes_ipv4 ?? []))
 const contadores = computed(() => {
-    const privadas = resumenIpv4(todasRedes.value.filter(r => tipoRed(r) !== 'publica'))
+    // Las de gestión (equipos propios) no cuentan en las cifras de clientes.
+    const privadas = resumenIpv4(todasRedes.value.filter(r => tipoRed(r) === 'clientes'))
     const publicasLista = todasRedes.value.filter(r => tipoRed(r) === 'publica')
     const publicas = resumenIpv4(publicasLista)
     const leidos = routers.value.map(r => direcciones.value[r.id]).filter((d): d is DireccionamientoRouter => Boolean(d))
@@ -169,6 +170,7 @@ const filtros = computed<PestanaItem[]>(() => [
     { label: `Todas · ${redesSinFiltro.value.length}`, value: 'todas' },
     { label: `Llenas · ${redesSinFiltro.value.filter(r => pasaFiltro(r, 'llenas')).length}`, value: 'llenas' },
     { label: `Públicas · ${redesSinFiltro.value.filter(r => pasaFiltro(r, 'publicas')).length}`, value: 'publicas' },
+    { label: `Gestión · ${redesSinFiltro.value.filter(r => pasaFiltro(r, 'gestion')).length}`, value: 'gestion' },
 ])
 
 const itemsRouter = computed<SelectItem[]>(() => [{ label: 'Todos los routers', value: TODOS }, ...routers.value.map(r => ({ label: r.nombre, value: String(r.id) }))])

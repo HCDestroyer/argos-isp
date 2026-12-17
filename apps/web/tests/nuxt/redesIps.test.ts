@@ -1,7 +1,7 @@
 import type { Schema } from '@argosisp/contracts'
 import { describe, expect, it } from 'vitest'
 import { valoresCalculados, calcularRedIpv4 } from '~/utils/calculadoraIpv4'
-import { agruparAvisoIpv6, avisoAgotada, avisoTraslape, estadoRed, rangoComun, resumenIpv4, tituloAvisoIpv6, tituloGrupoIpv6 } from '~/utils/redesIps'
+import { agruparAvisoIpv6, avisoAgotada, avisoTraslape, estadoRed, rangoComun, redesDeClientes, resumenIpv4, tipoRed, tituloAvisoIpv6, tituloGrupoIpv6 } from '~/utils/redesIps'
 
 /** Presentación de «Red e IPs» (tableros `Redes1216*`, aprobados el 17 dic). */
 type Plan = Schema<'DireccionamientoRouter'>['planes'][number]
@@ -23,7 +23,7 @@ function plan(nombre: string, delegado: 64 | 56 | 48, codigos: Plan['avisos'][nu
 }
 
 function red(id: number, cidr: string, o: Schema<'OcupacionPool'>): Red {
-    return { id, router_id: 1, nombre: null, cidr, gateway: null, tipo: 'pool', rango_inicio: null, rango_fin: null, dns_primario: null, dns_secundario: null, ocupacion: o, version: 1, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' }
+    return { id, router_id: 1, nombre: null, cidr, gateway: null, tipo: 'pool', rango_inicio: null, rango_fin: null, dns_primario: null, dns_secundario: null, uso: 'clientes', ocupacion: o, version: 1, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' }
 }
 
 describe('Red e IPs: estados, aviso agrupado y traslapes', () => {
@@ -64,13 +64,20 @@ describe('Red e IPs: estados, aviso agrupado y traslapes', () => {
 
     it('red que choca: con el router, el nombre y lo que comparten', () => {
         expect(rangoComun('10.20.6.0/24', '10.20.4.0/22')).toBe('10.20.6.0 – 10.20.6.255')
-        const base = { red_id: 3, router_id: 1, router_nombre: 'MK Centro', fuera_de_alcance: false }
+        const base = { red_id: 3, router_id: 1, router_nombre: 'MK Centro', fuera_de_alcance: false, siguiente_libre: null }
         expect(avisoTraslape({ ...base, cidr: '10.20.4.0/22', relacion: 'igual', nombre: 'Clientes fibra' }, '10.20.4.0/22', 1))
             .toBe('Esta red ya está agregada en este router como «Clientes fibra».')
         expect(avisoTraslape({ ...base, cidr: '10.20.4.0/22', relacion: 'contiene', nombre: 'Clientes fibra' }, '10.20.6.0/24', 1))
             .toBe('Está dentro de 10.20.4.0/22 «Clientes fibra» de MK Centro: comparten 10.20.6.0 – 10.20.6.255.')
-        expect(avisoTraslape({ ...base, cidr: '10.20.12.0/24', relacion: 'igual' }, '10.20.12.0/24', 2))
+        expect(avisoTraslape({ ...base, cidr: '10.20.12.0/24', relacion: 'igual', nombre: null }, '10.20.12.0/24', 2))
             .toBe('Esta red ya está agregada en MK Centro.')
+    })
+
+    it('tipo de la red por su `uso`: las de gestión no cuentan en las cifras de clientes', () => {
+        const gestion = { ...red(9, '172.16.40.0/24', ocupacion(61, 192)), uso: 'gestion' as const }
+        expect(tipoRed(gestion)).toBe('gestion')
+        expect(redesDeClientes([gestion, red(1, '10.20.8.0/24', ocupacion(1, 1))])).toHaveLength(1)
+        expect(tipoRed({ cidr: '190.56.12.64/27', publica: undefined, uso: undefined })).toBe('publica')
     })
 
     it('«Dejar IPs al inicio para equipos» corre la primera IP sin pasar de la última', () => {
