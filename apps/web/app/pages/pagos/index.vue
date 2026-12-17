@@ -330,7 +330,7 @@ onMounted(() => {
                         icon="i-lucide-search"
                         placeholder="Cliente, recibo, boleta o referencia…"
                         aria-label="Buscar pagos"
-                        class="w-full sm:w-72 sm:flex-1"
+                        class="w-full min-w-56 sm:w-auto sm:flex-[1_1_16rem]"
                         :ui="{ base: 'rounded-full' }"
                         data-prueba="buscar-pagos"
                     />

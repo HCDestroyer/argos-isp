@@ -63,7 +63,7 @@ test('comprobante al cobrar: se sube, se ve en la confirmación y queda en el pa
     await ir(page, 'Pagos', /\/pagos/)
     const fila = page.locator('[data-prueba="tabla-pagos"] tbody tr').first()
     await expect(fila.locator('[data-prueba="clip-comprobante"]')).toBeVisible()
-    await fila.click()
+    await fila.locator('td').nth(2).click()
     const vista = page.locator('[data-prueba="vista-pago"]')
     await expect(vista.locator('[data-prueba="pago-comprobante"]')).toHaveAttribute('data-estado', 'con')
     await expect(vista.locator('[data-prueba="pago-comprobante"]')).toContainText('boleta-88213490.jpg')
