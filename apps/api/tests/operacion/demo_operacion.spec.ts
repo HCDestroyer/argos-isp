@@ -6,6 +6,7 @@ import db from '@adonisjs/lucid/services/db'
 import { BaseConDatos, EntornoProduccion, cargarOperacionDemo } from '#operacion/demo/operacion'
 import { afirmarLibro } from '#tests/contabilidad/verificar_libro'
 import { soloEmpresaPrincipal } from '#tests/ayudas'
+import { sinIntegracionesReales } from '#tests/operacion/integraciones_demo'
 
 /**
  * `demo:operacion` en tamaño mínimo (30 clientes, 6 meses): todo por las acciones, con el libro
@@ -14,7 +15,9 @@ import { soloEmpresaPrincipal } from '#tests/ayudas'
  * acotados) y al final deja activa solo la empresa principal, como las demás pruebas de multiempresa, para no tocar la
  * empresa principal que usan las demás suites.
  */
-test.group('operacion · demo:operacion', () => {
+test.group('operacion · demo:operacion', (group) => {
+    // la base es compartida: lo real que dejaron otras suites (FEL, correo, Iris…) detendría la demo
+    group.each.setup(() => sinIntegracionesReales())
     test('carga una operación pequeña por las acciones y la deja cuadrada', async ({ assert }) => {
         const dir = await mkdtemp(join(tmpdir(), 'demo-operacion-'))
         // etiqueta única: nombres, ids externos y redes propios de esta corrida (la base es compartida)
@@ -169,6 +172,18 @@ test.group('operacion · demo:operacion', () => {
                 BaseConDatos,
             )
         } finally {
+            // los routers inventados (API con hosts inalcanzables) quedan inactivos: lo que reconcilia
+            // todos los routers en otras suites (portal_corte) no espera el timeout de cada uno
+            await db
+                .from('network.routers')
+                .whereIn(
+                    'id',
+                    db
+                        .from('core.ids_externos')
+                        .where({ sistema: `demo_${etiqueta}`, entidad_tipo: 'router' })
+                        .select('entidad_id'),
+                )
+                .update({ activo: false })
             // como las demás pruebas de multiempresa: la empresa de la demo no queda activa
             await soloEmpresaPrincipal()
             await rm(dir, { recursive: true, force: true })

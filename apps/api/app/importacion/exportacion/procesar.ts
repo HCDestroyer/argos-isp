@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { PassThrough, Transform } from 'node:stream'
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
@@ -48,7 +49,7 @@ function errorDe(error: unknown): { codigo: string; mensaje: string } {
     if (e?.code === 'ENOSPC') {
         return { codigo: 'sin_espacio', mensaje: 'No hay espacio en el almacenamiento para la exportación' }
     }
-    return { codigo: 'error', mensaje: e?.message ?? String(error) }
+    return { codigo: 'error', mensaje: mensajeErrorSeguro(error) }
 }
 
 /** Corre una exportación hasta el final. Devuelve su estado final, o null si otra instancia la tiene. */

@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { reclasificarIva } from '#billing/fel_facturas'
 import ConfirmarEmision from '#billing/actions/confirmar_emision'
@@ -91,7 +92,7 @@ export default class CertificarDte extends DomainAction<EntradaCertificarDte, Re
                 .consultar(dte.identificador, cred, dte.ambiente)
                 .catch((error) => ({
                     encontrado: null as null,
-                    error: (error as Error).message,
+                    error: mensajeErrorSeguro(error),
                     respuesta: {},
                 }))
             await registrarIntento(
@@ -138,7 +139,7 @@ export default class CertificarDte extends DomainAction<EntradaCertificarDte, Re
             await registrarIntento(db.connection(), dte.id, 'certificar', 'enviando', {})
             resultado = await proveedor.certificar(envio, cred, dte.ambiente).catch((error) => ({
                 resultado: 'error_temporal' as const,
-                error: (error as Error).message,
+                error: mensajeErrorSeguro(error),
                 respuesta: {},
             }))
             await registrarIntento(

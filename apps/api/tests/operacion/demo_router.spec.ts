@@ -21,6 +21,7 @@ import {
 } from '#operacion/demo/router'
 import { afirmarLibro } from '#tests/contabilidad/verificar_libro'
 import { contextoPrueba, soloEmpresaPrincipal, unico } from '#tests/ayudas'
+import { sinIntegracionesReales } from '#tests/operacion/integraciones_demo'
 
 /**
  * `demo:operacion --router` (`argosisp demo`): clientes y servicios de prueba sobre un router ya
@@ -128,6 +129,8 @@ function opciones(router: string, extra: Partial<OpcionesDemoRouter> = {}): Opci
 }
 
 test.group('operacion · demo sobre un router (argosisp demo)', (group) => {
+    // la base es compartida: lo real que dejaron otras suites (FEL, correo, Iris…) detendría la demo
+    group.each.setup(() => sinIntegracionesReales())
     group.teardown(() => soloEmpresaPrincipal())
 
     test('carga clientes demo en el router, los suma por escalones y se niega sin --agregar', async ({

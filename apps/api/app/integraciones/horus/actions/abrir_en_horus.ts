@@ -1,6 +1,7 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { configHorus, errorUrl } from '#integraciones/horus/configuracion'
-import { ErrorHorus, llamarHorus, reintentarEnDe } from '#integraciones/horus/cliente'
+import { llamarHorus, reintentarEnDe } from '#integraciones/horus/cliente'
 import { ConectorNoDisponible, HorusRespondioError } from '#integraciones/horus/errores'
 import { usuarioDelActor } from '#shared/contexto'
 
@@ -60,10 +61,7 @@ export default class AbrirEnHorus extends DomainAction<EntradaAbrirEnHorus, Sali
             )
             datos = respuesta.datos ?? {}
         } catch (error) {
-            throw new HorusRespondioError(
-                error instanceof ErrorHorus ? error.message : String(error),
-                reintentarEnDe(error),
-            )
+            throw new HorusRespondioError(mensajeErrorSeguro(error), reintentarEnDe(error))
         }
         if (!datos.url || !urlEntradaValida(datos.url)) {
             throw new HorusRespondioError(

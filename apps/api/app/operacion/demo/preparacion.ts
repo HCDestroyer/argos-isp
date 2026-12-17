@@ -7,6 +7,7 @@ import CrearAdicional from '#core/actions/crear_adicional'
 import ConfigurarFel from '#fiscal/actions/configurar_fel'
 import GuardarCredencialesFel from '#fiscal/actions/guardar_credenciales_fel'
 import { configuracionFel } from '#fiscal/fel/configuracion'
+import { exigirFelDeLaboratorio } from '#operacion/demo/integraciones_reales'
 import CrearCaja from '#ledger/actions/crear_caja'
 import CrearProveedor from '#ledger/actions/crear_proveedor'
 import RegistrarCompra from '#ledger/actions/registrar_compra'
@@ -123,10 +124,13 @@ export async function faseEmpresas(e: EstadoDemo, empresas: 1 | 2, log: Progreso
         if (!existente) e.contar('empresas')
         e.empresas.set('segunda', Number(id))
     }
-    // FEL con el certificador falso (ambiente de pruebas): nunca INFILE ni producción
+    // FEL con el certificador falso (ambiente de pruebas): nunca INFILE ni producción. Una empresa
+    // con otro certificador detiene la demo (`FelRealEnEmpresaDemo`), aunque se hayan aceptado las
+    // integraciones reales: sus facturas irían a ese certificador.
+    await exigirFelDeLaboratorio(e.empresas.values())
     for (const [, empresaId] of e.empresas) {
         const fel = await configuracionFel(empresaId)
-        if (fel.proveedor) continue
+        if (fel.proveedor === 'falso') continue
         await new ConfigurarFel().execute(
             {
                 empresa_id: empresaId,
@@ -258,10 +262,21 @@ export async function faseTesoreria(e: EstadoDemo, log: Progreso) {
                   ]
                 : [{ banco_id: banco('Banrural'), numero: '3-201-77810-2', alias: 'Banrural Cobán' }]
         const ids: number[] = []
-        for (const c of cuentas) {
+        for (const base of cuentas) {
+            // el número es único por banco en toda la instalación: si otra empresa ya lo tiene (otra
+            // corrida aislada, o la empresa propia de la demo con FEL real en la instalación), lleva
+            // el id de la empresa
+            const propio = `${base.numero}-${empresaId}`
+            const deOtra = await db
+                .from('billing.cuentas_bancarias')
+                .where({ banco_id: base.banco_id, numero: base.numero })
+                .whereNot('empresa_id', empresaId)
+                .first()
+            const c = { ...base, numero: deOtra ? propio : base.numero }
             const existente = (await db
                 .from('billing.cuentas_bancarias')
-                .where({ empresa_id: empresaId, numero: c.numero })
+                .where({ empresa_id: empresaId })
+                .whereIn('numero', [base.numero, propio])
                 .select('id')
                 .first()) as { id: number } | null
             ids.push(

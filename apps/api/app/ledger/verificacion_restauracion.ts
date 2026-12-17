@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { DateTime } from 'luxon'
 import { calcularChecksPorClave } from '#ledger/checks'
 import { integridadLibro } from '#ledger/sellos'
@@ -79,7 +80,7 @@ export async function verificarConsistenciaLibro(
                 resultado: 'anomalia',
                 esperado: 'se calcula',
                 obtenido: 'error al calcular',
-                detalle: error instanceof Error ? error.message : String(error),
+                detalle: mensajeErrorSeguro(error),
             })
         }
     }
@@ -153,7 +154,7 @@ export async function verificarConsistenciaLibro(
                     resultado: 'anomalia',
                     esperado: 'se calcula',
                     obtenido: 'error al calcular',
-                    detalle: checks.message,
+                    detalle: mensajeErrorSeguro(checks),
                 })
             }
         } else {

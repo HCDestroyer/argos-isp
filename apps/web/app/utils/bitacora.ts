@@ -181,6 +181,8 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'libro.crear_cuenta': 'Subcuenta contable creada',
     'libro.desactivar_cuenta': 'Subcuenta contable desactivada',
     'libro.reactivar_cuenta': 'Subcuenta contable reactivada',
+    // Cuentas de ingreso (aprobado 16 dic)
+    'libro.asignar_cuentas': 'Cuentas de ingreso asignadas',
     // B9 del plan de contabilidad (A3): caja chica con fondo fijo
     'caja_chica.registrar_gasto': 'Gasto de caja chica registrado',
     'caja_chica.reponer': 'Caja chica repuesta',
@@ -536,6 +538,12 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'servicios.aprobar_titular_empresa': 'Cambio de titular a empresa aprobado',
     'servicios.rechazar_titular_empresa': 'Cambio de titular a empresa rechazado',
     'clientes.verificar_nit': 'NIT del cliente verificado',
+    'clientes.exportar': 'Lista de clientes exportada',
+    'busquedas.guardar': 'Búsqueda guardada',
+    'busquedas.renombrar': 'Búsqueda guardada renombrada',
+    'busquedas.cambiar_criterios': 'Criterios de la búsqueda guardada cambiados',
+    'busquedas.compartir': 'Búsqueda guardada compartida',
+    'busquedas.eliminar': 'Búsqueda guardada eliminada',
     'servicios.completar_datos': 'Datos del servicio completados',
     'servicios.reservar_ip': 'IP reservada para la instalación',
     'servicios.vencer_reserva_ip': 'Reserva de IP vencida',

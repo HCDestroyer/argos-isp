@@ -1,4 +1,5 @@
 import logger from '@adonisjs/core/services/logger'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { configCorteVigente } from '#network/routeros/corte_vigente'
 import { opcionesCorteRouter } from '#network/routeros/opciones_corte'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
@@ -238,7 +239,7 @@ export default class MigrarControlRouterOS extends DomainAction<
             }
         } catch (error) {
             if (!(error instanceof ErrorRouterOS) && !(error instanceof RouterSinCredenciales)) throw error
-            salida.error = error.message
+            salida.error = mensajeErrorSeguro(error)
             await registrarFallo({
                 router_id: input.router_id,
                 servicio_id: null,
@@ -251,7 +252,7 @@ export default class MigrarControlRouterOS extends DomainAction<
                 servicio_id: null,
                 router_id: input.router_id,
                 operacion: `cambiar control ${input.de} → ${input.a} (${input.fase})`,
-                error: error.message,
+                error: mensajeErrorSeguro(error),
             })
             t.alConfirmar(() => marcarPendiente(input.router_id))
             logger.warn({ router_id: input.router_id, err: error }, 'routeros.fallido (cambiar control)')

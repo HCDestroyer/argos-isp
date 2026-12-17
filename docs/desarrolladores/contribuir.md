@@ -49,7 +49,7 @@ El stack completo en Docker (API, workers, panel, portal, migraciones):
 
 ```sh
 docker compose -f infra/docker-compose.yml up -d
-pnpm demo:datos                               # clientes, routers, planes y servicios de demostración, por la API
+pnpm demo:datos                               # clientes, routers, planes y servicios de demostración, por la API (se detiene con FEL, correo, Telegram, Iris u Horus reales)
 ```
 
 Puertos en `127.0.0.1`: API `3333`, panel `3000`, portal `3001`, Postgres `5432`, Redis `6379`, Mailpit `1025` (SMTP) y `8025` (bandeja web: ahí llegan los correos de prueba).

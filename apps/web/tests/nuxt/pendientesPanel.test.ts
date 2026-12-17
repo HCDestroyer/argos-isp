@@ -127,7 +127,9 @@ describe('plan por router y direccionamiento del router', () => {
         const red = await useRouters().agregarRed(id, { cidr: '100.64.40.0/24', tipo: 'pool' })
         expect(red.ok).toBe(true)
         const solapada = await useRouters().agregarRed(id, { cidr: '100.64.40.0/24', tipo: 'pool' })
-        expect(!solapada.ok && solapada.problema.errors?.[0]?.rule).toBe('solapamiento')
+        // Como la API: 409 `red_traslapada` con el motivo en el campo `cidr`.
+        expect(!solapada.ok && [solapada.problema.status, solapada.problema.errors?.[0]?.field, solapada.problema.errors?.[0]?.rule]).toEqual([409, 'cidr', 'red_traslapada'])
+        expect(!solapada.ok && solapada.problema.detail).toBe('Esta red ya está agregada en el router «RB-Norte»')
         const bloque = await useRouters().agregarBloque(id, { prefijo: '2001:db8:4000::/40' })
         const bloqueId = bloque.ok ? bloque.data.id : 0
         const enlaceMal = await useIpv6Pools().crear(bloqueId, { prefijo: '2001:db8:4000::/44', tipo: 'enlace', tamano_entrega: 56 })
