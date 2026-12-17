@@ -871,7 +871,7 @@ const pagos: Ruta[] = [
         permiso: 'pagos.ver',
         query: v.listarPagosValidator,
         descripcion:
-            'Diseño Pagos 16 dic: cada pago trae cliente (nombre y código), caja y cajero o, sin caja, su procedencia («En línea · Portal», «Banco · conciliación», «Comprobante aprobado · Portal»…), si tiene comprobante y el resumen SAT (sat: estado, certificadas de total). Filtros: q (número de pago o recibo, boleta o referencia, cliente), comprobante con/sin, sat sin_certificar/rechazada (sin anulados), cajero_id, más cliente, caja, método, estado y fechas. Empresa activa y alcance por caja. Paginación por cursor (limit 25/50/100); con_total=1 agrega total.',
+            'Diseño Pagos 16 dic: cada pago trae cliente (nombre y código), caja y cajero o, sin caja, su procedencia («En línea · Portal», «Banco · conciliación», «Comprobante aprobado · Portal»…), si tiene comprobante y el resumen SAT (sat: estado, certificadas de facturas). Filtros: q (número de pago o recibo, boleta o referencia, cliente), comprobante con/sin, sat sin_certificar/rechazada (sin anulados), cajero_id, más cliente, caja, método, estado y fechas. Empresa activa y alcance por caja. Paginación por cursor (limit 25/50/100); con_cantidad=1 agrega cantidad (cuántos pagos cumplen el filtro).',
         respuesta: { status: 200, descripcion: 'Página de pagos', esquema: PaginaPagos },
         handler: (ctx, { query }) =>
             listarPagos(query, ctx.alcance, empresasDeLaLista(ctx.empresa, query.empresas)),

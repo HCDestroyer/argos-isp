@@ -1073,11 +1073,11 @@ export const Pago = definirEsquema(
                 ...objeto({
                     estado: enumerado([...ESTADOS_SAT_PAGO]),
                     certificadas: { ...entero, description: 'Facturas del pago con DTE certificado' },
-                    total: { ...entero, description: 'Facturas del pago que van a la SAT' },
+                    facturas: { ...entero, description: 'Cuántas facturas del pago van a la SAT' },
                     rechazadas: { ...entero, description: 'Facturas cuyo último DTE rechazó la SAT' },
                 }),
                 description:
-                    'Resumen SAT de las facturas que cubre el pago: certificada, sin_certificar («0 de 2»), rechazada, solo_recibo (caja sin factura), sin_facturas (todo a saldo a favor) o no_aplica (la empresa no usa FEL)',
+                    'Resumen SAT de las facturas que cubre el pago: certificada, sin_certificar («0 de 2»: certificadas de facturas), rechazada, solo_recibo (caja sin factura), sin_facturas (todo a saldo a favor) o no_aplica (la empresa no usa FEL)',
             },
             pasarela: nulable(texto),
             estado: enumerado(['registrado', 'pendiente_verificacion', 'anulado']),
@@ -2356,12 +2356,13 @@ export const PaginaPagos = definirEsquema(
         {
             data: lista(Pago),
             nextCursor: { type: ['string', 'null'] },
-            total: {
+            cantidad: {
                 ...entero,
-                description: 'Solo con ?con_total=1: todas las filas del filtro («Mostrando 1–50 de 1,284»)',
+                description:
+                    'Solo con ?con_cantidad=1: cuántos pagos cumplen el filtro («Mostrando 1–50 de 1,284»)',
             },
         },
-        ['total'],
+        ['cantidad'],
     ),
 )
 

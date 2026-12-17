@@ -10208,7 +10208,7 @@ export interface paths {
         };
         /**
          * Listar pagos
-         * @description Diseño Pagos 16 dic: cada pago trae cliente (nombre y código), caja y cajero o, sin caja, su procedencia («En línea · Portal», «Banco · conciliación», «Comprobante aprobado · Portal»…), si tiene comprobante y el resumen SAT (sat: estado, certificadas de total). Filtros: q (número de pago o recibo, boleta o referencia, cliente), comprobante con/sin, sat sin_certificar/rechazada (sin anulados), cajero_id, más cliente, caja, método, estado y fechas. Empresa activa y alcance por caja. Paginación por cursor (limit 25/50/100); con_total=1 agrega total.
+         * @description Diseño Pagos 16 dic: cada pago trae cliente (nombre y código), caja y cajero o, sin caja, su procedencia («En línea · Portal», «Banco · conciliación», «Comprobante aprobado · Portal»…), si tiene comprobante y el resumen SAT (sat: estado, certificadas de facturas). Filtros: q (número de pago o recibo, boleta o referencia, cliente), comprobante con/sin, sat sin_certificar/rechazada (sin anulados), cajero_id, más cliente, caja, método, estado y fechas. Empresa activa y alcance por caja. Paginación por cursor (limit 25/50/100); con_cantidad=1 agrega cantidad (cuántos pagos cumplen el filtro).
          */
         get: operations["pagosListar"];
         put?: never;
@@ -26242,8 +26242,8 @@ export interface components {
         PaginaPagos: {
             data: components["schemas"]["Pago"][];
             nextCursor: string | null;
-            /** @description Solo con ?con_total=1: todas las filas del filtro («Mostrando 1–50 de 1,284») */
-            total?: number;
+            /** @description Solo con ?con_cantidad=1: cuántos pagos cumplen el filtro («Mostrando 1–50 de 1,284») */
+            cantidad?: number;
         };
         PaginaPremiosLealtad: {
             data: components["schemas"]["PremioLealtad"][];
@@ -26339,14 +26339,14 @@ export interface components {
             /** @description Comprobante (boleta) aprobado que generó el pago (portal, panel o Iris); null si no hay. El adjunto al cobrar (PR #445) lo extenderá */
             comprobante_id?: number | null;
             tiene_comprobante?: boolean;
-            /** @description Resumen SAT de las facturas que cubre el pago: certificada, sin_certificar («0 de 2»), rechazada, solo_recibo (caja sin factura), sin_facturas (todo a saldo a favor) o no_aplica (la empresa no usa FEL) */
+            /** @description Resumen SAT de las facturas que cubre el pago: certificada, sin_certificar («0 de 2»: certificadas de facturas), rechazada, solo_recibo (caja sin factura), sin_facturas (todo a saldo a favor) o no_aplica (la empresa no usa FEL) */
             sat?: {
                 /** @enum {string} */
                 estado: "certificada" | "sin_certificar" | "rechazada" | "solo_recibo" | "sin_facturas" | "no_aplica";
                 /** @description Facturas del pago con DTE certificado */
                 certificadas: number;
-                /** @description Facturas del pago que van a la SAT */
-                total: number;
+                /** @description Cuántas facturas del pago van a la SAT */
+                facturas: number;
                 /** @description Facturas cuyo último DTE rechazó la SAT */
                 rechazadas: number;
             };
@@ -74549,8 +74549,8 @@ export interface operations {
                 sat?: "sin_certificar" | "rechazada";
                 /** @description Quién registró el cobro */
                 cajero_id?: number;
-                /** @description 1/true: la respuesta trae total (todas las filas del filtro, no solo la página) */
-                con_total?: boolean;
+                /** @description 1/true: la respuesta trae cantidad (cuántos pagos cumplen el filtro, no solo la página) */
+                con_cantidad?: boolean;
             };
             header?: never;
             path?: never;

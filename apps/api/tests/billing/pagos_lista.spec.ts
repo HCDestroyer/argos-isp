@@ -100,7 +100,7 @@ async function dte(facturaId: number, estadoDte: 'certificado' | 'rechazado') {
 }
 
 test.group('billing · pagos · lista (diseño 16 dic)', () => {
-    test('columnas: cliente con código, caja y cajero, procedencia, comprobante y SAT; filtros nuevos y total', async ({
+    test('columnas: cliente con código, caja y cajero, procedencia, comprobante y SAT; filtros nuevos y cantidad', async ({
         client,
         assert,
     }) => {
@@ -112,10 +112,10 @@ test.group('billing · pagos · lista (diseño 16 dic)', () => {
         await afirmarLibroCuadrado(assert)
 
         const pagina = await estado(
-            client.get(RUTA).qs({ cliente_id: clienteId, con_total: 1 }).bearerToken(token),
+            client.get(RUTA).qs({ cliente_id: clienteId, con_cantidad: 1 }).bearerToken(token),
             200,
         )
-        assert.equal(pagina.body().total, 1)
+        assert.equal(pagina.body().cantidad, 1)
         const fila = pagina.body().data[0]
         assert.containSubset(fila, {
             id: pago.id,
@@ -126,13 +126,13 @@ test.group('billing · pagos · lista (diseño 16 dic)', () => {
             comprobante_id: null,
             recibo_numero: null,
             procedencia: { tipo: 'caja' },
-            sat: { estado: 'no_aplica', total: 1, certificadas: 0, rechazadas: 0 },
+            sat: { estado: 'no_aplica', facturas: 1, certificadas: 0, rechazadas: 0 },
         })
         assert.isString(fila.caja_nombre)
         assert.equal(fila.procedencia.texto, fila.caja_nombre)
-        // sin con_total no hay total
+        // sin con_cantidad no hay cantidad
         const sinTotal = await estado(client.get(RUTA).qs({ cliente_id: clienteId }).bearerToken(token), 200)
-        assert.notProperty(sinTotal.body(), 'total')
+        assert.notProperty(sinTotal.body(), 'cantidad')
 
         const buscar = async (qs: Record<string, unknown>) =>
             idsDe(await cuerpoDe(client.get(RUTA).qs(qs).bearerToken(token), 200))
@@ -180,7 +180,7 @@ test.group('billing · pagos · lista (diseño 16 dic)', () => {
 
             assert.deepEqual(await campo(ver, 'sat'), {
                 estado: 'sin_certificar',
-                total: 2,
+                facturas: 2,
                 certificadas: 0,
                 rechazadas: 0,
             })
@@ -192,7 +192,7 @@ test.group('billing · pagos · lista (diseño 16 dic)', () => {
             await dte(septiembre!.id, 'certificado')
             await dte(octubre!.id, 'rechazado')
             const mixta = await ver()
-            assert.deepEqual(mixta.sat, { estado: 'rechazada', total: 2, certificadas: 1, rechazadas: 1 })
+            assert.deepEqual(mixta.sat, { estado: 'rechazada', facturas: 2, certificadas: 1, rechazadas: 1 })
             assert.deepEqual(await ids('rechazada'), [pago.id])
             assert.deepEqual(await ids('sin_certificar'), [pago.id])
             assert.containSubset(
@@ -206,7 +206,12 @@ test.group('billing · pagos · lista (diseño 16 dic)', () => {
 
             await dte(octubre!.id, 'certificado')
             const lista = await ver()
-            assert.deepEqual(lista.sat, { estado: 'certificada', total: 2, certificadas: 2, rechazadas: 0 })
+            assert.deepEqual(lista.sat, {
+                estado: 'certificada',
+                facturas: 2,
+                certificadas: 2,
+                rechazadas: 0,
+            })
             assert.deepEqual(await ids('sin_certificar'), [])
             assert.containSubset(
                 lista.acciones.find((a: { accion: string }) => a.accion === 'certificar'),

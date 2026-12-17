@@ -173,7 +173,7 @@ export interface PagoVista {
     comprobante_id: number | null
     tiene_comprobante: boolean
     /** resumen de la SAT de las facturas que cubre el pago (ver `EstadoSatPago`) */
-    sat: { estado: EstadoSatPago; certificadas: number; total: number; rechazadas: number }
+    sat: { estado: EstadoSatPago; certificadas: number; facturas: number; rechazadas: number }
     pasarela: string | null
     estado: EstadoPago
     nota: string | null
@@ -205,11 +205,11 @@ export interface PagoVista {
 
 /**
  * Facturas que cubre cada pago (saldo neto aplicado > 0) con su último DTE (el vigente antes que uno
- * rechazado, como `columnasAccionFel`): `sat.total` las que van a la SAT, `sat.certificadas`,
+ * rechazado, como `columnasAccionFel`): `sat.facturas` las que van a la SAT, `sat.certificadas`,
  * `sat.rechazadas` y `sat.no_fiscales` (fuera de la SAT por caja sin factura o cargo no facturable).
  */
 const SQL_SAT = `LEFT JOIN LATERAL (
-    SELECT count(*) FILTER (WHERE NOT x.no_fiscal)::int AS total,
+    SELECT count(*) FILTER (WHERE NOT x.no_fiscal)::int AS facturas,
            count(*) FILTER (WHERE NOT x.no_fiscal AND x.dte IN ('certificado', 'anulacion_pendiente', 'anulado'))::int AS certificadas,
            count(*) FILTER (WHERE NOT x.no_fiscal AND x.dte = 'rechazado')::int AS rechazadas,
            count(*) FILTER (WHERE x.no_fiscal)::int AS no_fiscales
@@ -229,9 +229,9 @@ const SQL_SAT = `LEFT JOIN LATERAL (
 /** Estado SAT del pago (`EstadoSatPago`) en SQL, para la columna y el filtro `sat`. */
 const SQL_ESTADO_SAT = `CASE
     WHEN coalesce((SELECT fc.modo FROM fiscal.fel_configuracion fc WHERE fc.empresa_id = p.empresa_id), 'desactivada') = 'desactivada' THEN 'no_aplica'
-    WHEN sat.total = 0 AND (sat.no_fiscales > 0 OR rec.numero IS NOT NULL) THEN 'solo_recibo'
-    WHEN sat.total = 0 THEN 'sin_facturas'
-    WHEN sat.certificadas = sat.total THEN 'certificada'
+    WHEN sat.facturas = 0 AND (sat.no_fiscales > 0 OR rec.numero IS NOT NULL) THEN 'solo_recibo'
+    WHEN sat.facturas = 0 THEN 'sin_facturas'
+    WHEN sat.certificadas = sat.facturas THEN 'certificada'
     WHEN sat.rechazadas > 0 THEN 'rechazada'
     ELSE 'sin_certificar'
 END`
@@ -268,7 +268,7 @@ const COLUMNAS = [
         join ledger.conciliaciones co on co.movimiento_id = mx.id
         where ax.origen_tipo = 'pago' and ax.origen_id = p.id
           and not exists (select 1 from ledger.conciliaciones_anulaciones cx where cx.conciliacion_id = co.id)) as conciliado`),
-    'sat.total as sat_total',
+    'sat.facturas as sat_facturas',
     'sat.certificadas as sat_certificadas',
     'sat.rechazadas as sat_rechazadas',
     db.raw(`${SQL_ESTADO_SAT} as sat_estado`),
@@ -307,7 +307,7 @@ type FilaPago = Omit<
     comprobante_canal: string | null
     pasarela_canal: string | null
     conciliado: boolean
-    sat_total: number | null
+    sat_facturas: number | null
     sat_certificadas: number | null
     sat_rechazadas: number | null
     sat_estado: EstadoSatPago
@@ -318,7 +318,7 @@ function aVista(fila: FilaPago): Omit<PagoVista, 'aplicaciones' | 'constancias' 
         comprobante_canal: comprobanteCanal,
         pasarela_canal: pasarelaCanal,
         conciliado,
-        sat_total: satTotal,
+        sat_facturas: satFacturas,
         sat_certificadas: satCertificadas,
         sat_rechazadas: satRechazadas,
         sat_estado: satEstado,
@@ -344,7 +344,7 @@ function aVista(fila: FilaPago): Omit<PagoVista, 'aplicaciones' | 'constancias' 
         }),
         sat: {
             estado: satEstado,
-            total: Number(satTotal ?? 0),
+            facturas: Number(satFacturas ?? 0),
             certificadas: Number(satCertificadas ?? 0),
             rechazadas: Number(satRechazadas ?? 0),
         },
@@ -475,8 +475,8 @@ export interface FiltrosPagos extends OpcionesPaginacion {
     sat?: 'sin_certificar' | 'rechazada'
     /** quién registró el cobro */
     cajero_id?: number
-    /** `1`: la respuesta trae `total` (todas las filas del filtro, no solo la página) */
-    con_total?: boolean
+    /** `1`: la respuesta trae `cantidad` (cuántos pagos cumplen el filtro, no solo la página) */
+    con_cantidad?: boolean
 }
 
 /** Escapa `%`, `_` y `\` para un patrón ILIKE. */
@@ -493,7 +493,7 @@ export async function listarPagos(
     filtros: FiltrosPagos,
     alcance?: Alcance,
     empresas: number[] | null = null,
-): Promise<{ data: PagoVista[]; nextCursor: string | null; total?: number }> {
+): Promise<{ data: PagoVista[]; nextCursor: string | null; cantidad?: number }> {
     const q = filtros.q?.trim()
     const consulta = consultaPagos(db.connection())
         .if(filtros.cliente_id, (c) => c.where('p.cliente_id', filtros.cliente_id!))
@@ -536,18 +536,18 @@ export async function listarPagos(
         )
     filtrarPorAlcance(consulta, alcance, dimensionesPago)
     filtrarPorEmpresa(consulta, empresas, (c, ids) => c.whereIn('p.empresa_id', ids))
-    let total: number | undefined
-    if (filtros.con_total) {
-        const fila = (await consulta.clone().clearSelect().clearOrder().count('* as total').first()) as {
-            total: string | number
+    let cantidad: number | undefined
+    if (filtros.con_cantidad) {
+        const fila = (await consulta.clone().clearSelect().clearOrder().count('* as cantidad').first()) as {
+            cantidad: string | number
         } | null
-        total = Number(fila?.total ?? 0)
+        cantidad = Number(fila?.cantidad ?? 0)
     }
     const pagina = await paginar<FilaPago>(consulta.select(...COLUMNAS), filtros, { columna: 'p.id' })
     return {
         data: await conAplicaciones(db.connection(), pagina.data),
         nextCursor: pagina.nextCursor,
-        ...(total === undefined ? {} : { total }),
+        ...(cantidad === undefined ? {} : { cantidad }),
     }
 }
 

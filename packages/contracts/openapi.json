@@ -74498,7 +74498,7 @@
       "get": {
         "operationId": "pagosListar",
         "summary": "Listar pagos",
-        "description": "Diseño Pagos 16 dic: cada pago trae cliente (nombre y código), caja y cajero o, sin caja, su procedencia («En línea · Portal», «Banco · conciliación», «Comprobante aprobado · Portal»…), si tiene comprobante y el resumen SAT (sat: estado, certificadas de total). Filtros: q (número de pago o recibo, boleta o referencia, cliente), comprobante con/sin, sat sin_certificar/rechazada (sin anulados), cajero_id, más cliente, caja, método, estado y fechas. Empresa activa y alcance por caja. Paginación por cursor (limit 25/50/100); con_total=1 agrega total.",
+        "description": "Diseño Pagos 16 dic: cada pago trae cliente (nombre y código), caja y cajero o, sin caja, su procedencia («En línea · Portal», «Banco · conciliación», «Comprobante aprobado · Portal»…), si tiene comprobante y el resumen SAT (sat: estado, certificadas de facturas). Filtros: q (número de pago o recibo, boleta o referencia, cliente), comprobante con/sin, sat sin_certificar/rechazada (sin anulados), cajero_id, más cliente, caja, método, estado y fechas. Empresa activa y alcance por caja. Paginación por cursor (limit 25/50/100); con_cantidad=1 agrega cantidad (cuántos pagos cumplen el filtro).",
         "tags": [
           "pagos"
         ],
@@ -74688,10 +74688,10 @@
             }
           },
           {
-            "name": "con_total",
+            "name": "con_cantidad",
             "in": "query",
             "required": false,
-            "description": "1/true: la respuesta trae total (todas las filas del filtro, no solo la página)",
+            "description": "1/true: la respuesta trae cantidad (cuántos pagos cumplen el filtro, no solo la página)",
             "schema": {
               "type": "boolean"
             }
@@ -162035,9 +162035,9 @@
               "null"
             ]
           },
-          "total": {
+          "cantidad": {
             "type": "integer",
-            "description": "Solo con ?con_total=1: todas las filas del filtro («Mostrando 1–50 de 1,284»)"
+            "description": "Solo con ?con_cantidad=1: cuántos pagos cumplen el filtro («Mostrando 1–50 de 1,284»)"
           }
         }
       },
@@ -162459,7 +162459,7 @@
             "required": [
               "estado",
               "certificadas",
-              "total",
+              "facturas",
               "rechazadas"
             ],
             "properties": {
@@ -162478,16 +162478,16 @@
                 "type": "integer",
                 "description": "Facturas del pago con DTE certificado"
               },
-              "total": {
+              "facturas": {
                 "type": "integer",
-                "description": "Facturas del pago que van a la SAT"
+                "description": "Cuántas facturas del pago van a la SAT"
               },
               "rechazadas": {
                 "type": "integer",
                 "description": "Facturas cuyo último DTE rechazó la SAT"
               }
             },
-            "description": "Resumen SAT de las facturas que cubre el pago: certificada, sin_certificar («0 de 2»), rechazada, solo_recibo (caja sin factura), sin_facturas (todo a saldo a favor) o no_aplica (la empresa no usa FEL)"
+            "description": "Resumen SAT de las facturas que cubre el pago: certificada, sin_certificar («0 de 2»: certificadas de facturas), rechazada, solo_recibo (caja sin factura), sin_facturas (todo a saldo a favor) o no_aplica (la empresa no usa FEL)"
           },
           "pasarela": {
             "type": [

@@ -338,8 +338,9 @@ export const listarPagosValidator = vine.compile(
                     'Resumen SAT: sin_certificar (alguna factura sin DTE certificado, incluye las rechazadas) o rechazada. Excluye los pagos anulados',
             }),
         cajero_id: idEntidad().optional().meta({ description: 'Quién registró el cobro' }),
-        con_total: vine.boolean().optional().meta({
-            description: '1/true: la respuesta trae total (todas las filas del filtro, no solo la página)',
+        con_cantidad: vine.boolean().optional().meta({
+            description:
+                '1/true: la respuesta trae cantidad (cuántos pagos cumplen el filtro, no solo la página)',
         }),
     }),
 )
