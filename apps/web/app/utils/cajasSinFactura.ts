@@ -204,6 +204,9 @@ export const esquemaConfigCaja = z.object({
     solo_algunos: z.boolean(),
     usuarios: z.array(z.number().int().positive()),
     cajero_id: z.number().int().positive().nullable(),
+    /** Certificación al cobrar (C1, `certificacion-en-caja.md`): solo en caja de cobros con factura. */
+    certificacion: z.enum(['automatica', 'elige_operador', 'manual']).optional(),
+    certificar_por_defecto: z.boolean().optional(),
 }).superRefine((datos, ctx) => {
     if (datos.solo_algunos && !datos.usuarios.length) {
         ctx.addIssue({ code: 'custom', path: ['usuarios'], message: 'Elige al menos una persona' })
@@ -236,6 +239,14 @@ export function cambiosCaja(caja: Schema<'Caja'>, estado: EntradaConfigCaja): Da
     }
     if ((caja.cajero_id ?? null) !== estado.cajero_id) {
         cambios.cajero_id = estado.cajero_id
+    }
+    // Una caja que pasa a sin factura vuelve sola a `automatica` (la API); no se manda.
+    if (estado.fiscal && estado.certificacion && estado.certificacion !== (caja.certificacion ?? 'automatica')) {
+        cambios.certificacion = estado.certificacion
+    }
+    if (estado.fiscal && estado.certificacion === 'elige_operador' && estado.certificar_por_defecto !== undefined
+        && (estado.certificar_por_defecto !== (caja.certificar_por_defecto ?? true) || cambios.certificacion)) {
+        cambios.certificar_por_defecto = estado.certificar_por_defecto
     }
     return cambios
 }

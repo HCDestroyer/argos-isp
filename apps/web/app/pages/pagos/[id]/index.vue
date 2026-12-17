@@ -1,20 +1,25 @@
 <script setup lang="ts">
 import type { Problem, Schema } from '@argosisp/contracts'
-import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
+import type { DropdownMenuItem } from '@nuxt/ui'
 import Decimal from 'decimal.js'
 
+/**
+ * Ficha del pago (`/pagos/:id`; tablero `Pagos1216Ficha`, aprobado por el PM el 16 dic 2026; API
+ * #449 y #460): franja con la identidad (recibo, monto, estado, cliente, fecha, caja y cajero),
+ * contadores (facturas, saldo a favor, comprobante, SAT), una acción principal («Reimprimir recibo»)
+ * y «Más». Pestañas dentro de la tarjeta: Resumen (datos, facturas que cubre y saldo a favor,
+ * comprobante y FEL), Contabilidad (asiento del cobro y su reverso) e Historial.
+ */
 definePageMeta({ permiso: 'pagos.ver' })
-
-type Aplicacion = Schema<'AplicacionPago'>
 
 const route = useRoute()
 const { puede, enlace } = usePermisos()
 const toast = useToast()
-const nombres = useNombresClientes()
+const { reimprimir, reimprimiendo } = useReimpresionPago()
 
 const pagoId = computed(() => Number(route.params.id))
 
-const pago = shallowRef<Pago | null>(null)
+const pago = shallowRef<PagoDetalle | null>(null)
 const cargando = ref(true)
 const problema = ref<Problem | null>(null)
 
@@ -22,7 +27,15 @@ const asientos = shallowRef<Asiento[]>([])
 const cargandoAsientos = ref(false)
 const problemaAsientos = ref<Problem | null>(null)
 
-const anularAbierto = ref(false)
+const historial = shallowRef<EntradaHistorialPago[]>([])
+const cargandoHistorial = ref(false)
+const problemaHistorial = ref<Problem | null>(null)
+
+const etiquetas = ref<Record<number, string>>({})
+const estadosFactura = ref<Record<number, Schema<'Factura'>['estado']>>({})
+
+/** Acción en ventana (anular, certificar, agregar o reemplazar comprobante). */
+const accion = ref<AccionModalPago | null>(null)
 
 /*
  * Fase 4: proveedor de cobro (pasarela, agente o débito con fecha de corte) y su liquidación. El
@@ -30,7 +43,6 @@ const anularAbierto = ref(false)
  */
 const proveedores = shallowRef<ProveedorCobro[]>([])
 const proveedor = computed(() => (pago.value?.proveedor_cobro_id ? proveedores.value.find(p => p.id === pago.value?.proveedor_cobro_id) ?? null : null))
-/** `Pago.proveedor_cobro_nombre` (lo ve cualquiera con `pagos.ver`); la cuenta puente, con `bancos.ver`. */
 const nombreProveedor = computed(() => {
     const actual = pago.value
     if (!actual?.proveedor_cobro_id) {
@@ -41,8 +53,8 @@ const nombreProveedor = computed(() => {
 })
 
 /*
- * Cerrar diferencia (`pagos.cerrar_diferencia`): el saldo pequeño que el pago dejó en sus facturas.
- * Con `facturas.ver` se lee cuánto quedó; sin él, el botón se ofrece y la API decide.
+ * Cerrar diferencia (`pagos.cerrar_diferencia`, recomendación 7): solo cuando el pago dejó un saldo
+ * pequeño en sus facturas. Con `facturas.ver` se lee cuánto quedó; sin él, se ofrece y la API decide.
  */
 const saldosFacturas = ref<Record<number, Decimal> | null>(null)
 const pendienteFacturas = computed(() => (saldosFacturas.value ? Object.values(saldosFacturas.value).reduce((suma, saldo) => suma.plus(saldo), new Decimal(0)) : null))
@@ -50,6 +62,16 @@ const diferenciaAbierta = ref(false)
 const diferenciaCerrada = shallowRef<DiferenciaCerrada | null>(null)
 const puedeCerrarDiferencia = computed(() => puede('pagos.cerrar_diferencia') && pago.value !== null && pago.value.estado === 'registrado'
     && pago.value.aplicaciones.length > 0 && (pendienteFacturas.value === null || pendienteFacturas.value.gt(0)))
+
+/** Cómo quedaron los servicios tras anular (si la API lo devuelve). */
+const evaluados = shallowRef<ServicioEvaluado[]>([])
+
+useHead(() => ({ title: `${pago.value ? identidadPago(pago.value) : `Pago #${route.params.id}`} · ArgosIsp` }))
+
+const puedeMover = computed(() => (puede('pagos.desaplicar') || puede('pagos.reasignar')) && pago.value?.estado === 'registrado')
+const saldoFavor = computed(() => (pago.value ? saldoAFavorPago(pago.value) : null))
+const facturas = computed(() => (pago.value ? [...new Map(pago.value.aplicaciones.map(a => [a.factura_id, a])).values()] : []))
+const sat = computed(() => (pago.value ? presentacionSat(pago.value.sat, pago.value.estado === 'anulado') : null))
 
 async function cargarProveedores(actual: Pago) {
     if (!actual.proveedor_cobro_id || !puede('bancos.ver')) {
@@ -59,63 +81,34 @@ async function cargarProveedores(actual: Pago) {
     proveedores.value = resultado.ok ? resultado.data : []
 }
 
-async function cargarSaldos(actual: Pago) {
+/** Número y periodo de cada factura (con `facturas.ver`), su estado y lo que aún deben. */
+async function cargarFacturas(actual: Pago) {
     saldosFacturas.value = null
-    if (!puede('facturas.ver') || actual.estado !== 'registrado' || !actual.aplicaciones.length) {
+    if (!puede('facturas.ver') || !actual.aplicaciones.length) {
         return
     }
     const ids = [...new Set(actual.aplicaciones.map(a => a.factura_id))]
     const leidas = await Promise.all(ids.map(id => useFacturas().ver(id)))
-    if (leidas.some(r => !r.ok)) {
-        return
-    }
+    const nuevas: Record<number, string> = {}
+    const estados: Record<number, Schema<'Factura'>['estado']> = {}
     const saldos: Record<number, Decimal> = {}
-    leidas.forEach((r) => {
-        if (r.ok && ['emitida', 'parcial', 'vencida'].includes(r.data.estado)) {
-            saldos[r.data.id] = saldoFactura(r.data)
+    for (const leida of leidas) {
+        if (!leida.ok) {
+            continue
         }
-    })
-    saldosFacturas.value = saldos
-}
-
-function cerrarDiferencia(motivo: string, clave: string) {
-    return usePagos().cerrarDiferencia(pagoId.value, motivo, clave)
-}
-
-function alCerrarDiferencia(resultado: DiferenciaCerrada) {
-    diferenciaCerrada.value = resultado
-    toast.add({
-        title: 'Diferencia cerrada',
-        description: `${formatearQuetzales(resultado.monto)} como gasto en ${resultado.diferencias.length} ${resultado.diferencias.length === 1 ? 'factura' : 'facturas'} (tope ${formatearQuetzales(resultado.tope)})`,
-        icon: 'i-lucide-circle-check',
-        color: 'success',
-    })
-    void cargar()
-}
-/** Cómo quedaron los servicios tras anular (si la API lo devuelve). */
-const evaluados = shallowRef<ServicioEvaluado[]>([])
-
-useHead(() => ({ title: `Pago #${route.params.id} · ArgosIsp` }))
-
-const puedeAnular = computed(() => puede('pagos.anular') && pago.value !== null && pago.value.estado !== 'anulado')
-
-const columnasAplicaciones: TableColumn<Aplicacion>[] = [
-    { accessorKey: 'factura_id', header: 'Factura' },
-    { accessorKey: 'monto', header: 'Aplicado', meta: { class: { th: 'text-right', td: 'text-right' } } },
-    { id: 'mover', header: '', meta: { class: { th: 'w-0', td: 'w-0 text-end' } } },
-]
-
-/** Reasignar o desaplicar lo que el pago aplicó a una factura (tablero PlanFacturaAnular, pedido 5 del PM). */
-const puedeMover = computed(() => (puede('pagos.desaplicar') || puede('pagos.reasignar')) && pago.value?.estado === 'registrado')
-
-const anticipo = computed(() => {
-    if (!pago.value) {
-        return null
+        const periodo = leida.data.periodo ? etiquetaPeriodo(leida.data.periodo) : ''
+        nuevas[leida.data.id] = [numeroFactura(leida.data), periodo ? `${periodo.charAt(0).toUpperCase()}${periodo.slice(1)}` : null].filter(Boolean).join(' · ')
+        estados[leida.data.id] = leida.data.estado
+        if (['emitida', 'parcial', 'vencida'].includes(leida.data.estado)) {
+            saldos[leida.data.id] = saldoFactura(leida.data)
+        }
     }
-    const aplicado = pago.value.aplicaciones.reduce((suma, a) => suma.plus(a.monto), new Decimal(0))
-    const resto = new Decimal(pago.value.monto).minus(aplicado)
-    return resto.gt(0) ? resto : null
-})
+    etiquetas.value = nuevas
+    estadosFactura.value = estados
+    if (actual.estado === 'registrado' && leidas.every(r => r.ok)) {
+        saldosFacturas.value = saldos
+    }
+}
 
 async function cargarAsientos(actual: Pago) {
     if (!puede('libro.ver')) {
@@ -128,14 +121,24 @@ async function cargarAsientos(actual: Pago) {
     problemaAsientos.value = resultado.ok ? null : resultado.problema
 }
 
+async function cargarHistorial() {
+    cargandoHistorial.value = true
+    const resultado = await usePagos().historial(pagoId.value)
+    cargandoHistorial.value = false
+    historial.value = resultado.ok ? resultado.data.data : []
+    problemaHistorial.value = resultado.ok ? null : resultado.problema
+}
+
 function reintentarAsientos() {
     if (pago.value) {
         void cargarAsientos(pago.value)
     }
 }
 
-async function cargar() {
-    cargando.value = true
+async function cargar(silencioso = false) {
+    if (!silencioso) {
+        cargando.value = true
+    }
     problema.value = null
     const resultado = await usePagos().ver(pagoId.value)
     cargando.value = false
@@ -145,107 +148,126 @@ async function cargar() {
         return
     }
     pago.value = resultado.data
-    void nombres.cargar([resultado.data.cliente_id])
     void cargarAsientos(resultado.data)
     void cargarProveedores(resultado.data)
-    void cargarSaldos(resultado.data)
+    void cargarFacturas(resultado.data)
+    void cargarHistorial()
 }
 
-function anular(motivo: string, clave: string) {
-    return usePagos().anular(pagoId.value, motivo, clave)
+function cerrarDiferencia(motivo: string, clave: string) {
+    return usePagos().cerrarDiferencia(pagoId.value, motivo, clave)
 }
 
-function alAnular(anulado: Pago) {
-    evaluados.value = (anulado.servicios ?? []).filter(s => s.cambiado)
-    toast.add({
-        title: 'Pago anulado',
-        description: `Pago #${anulado.id} · ${formatearQuetzales(anulado.monto)} vuelve a deberse`,
-        icon: 'i-lucide-ban',
-        color: 'success',
-    })
-    void cargar()
+function alCerrarDiferencia(resultado: DiferenciaCerrada) {
+    diferenciaCerrada.value = resultado
+    toast.add(avisoCombinado({
+        gravedad: 'exito',
+        titulo: 'Diferencia cerrada',
+        descripcion: `${formatearQuetzales(resultado.monto)} como gasto en ${resultado.diferencias.length} ${resultado.diferencias.length === 1 ? 'factura' : 'facturas'} (tope ${formatearQuetzales(resultado.tope)})`,
+        icono: 'i-lucide-scissors',
+    }))
+    void cargar(true)
 }
 
-watch(pagoId, cargar)
-onMounted(cargar)
+function alHecho(nombre: AccionModalPago, cambiado: Pago | null) {
+    if (nombre === 'anular' && cambiado) {
+        evaluados.value = (cambiado.servicios ?? []).filter(s => s.cambiado)
+    }
+    void cargar(true)
+}
 
-/** Pestañas dentro de la tarjeta del pago (sistema visual nuevo). */
-const pestana = ref<'datos' | 'facturas' | 'asientos'>('datos')
-const itemsPestanas = computed(() => [
-    { label: 'Datos', value: 'datos', icon: 'i-lucide-receipt' },
-    { label: 'Facturas', value: 'facturas', icon: 'i-lucide-receipt-text', badge: pago.value?.aplicaciones.length || undefined },
-    ...(puede('libro.ver') ? [{ label: 'Asientos', value: 'asientos', icon: 'i-lucide-book-open' }] : []),
+watch(pagoId, () => void cargar())
+onMounted(() => void cargar())
+
+/** Pestañas dentro de la tarjeta del pago (Resumen, Contabilidad, Historial). */
+const pestana = ref<'resumen' | 'contabilidad' | 'historial'>('resumen')
+const itemsPestanas = computed<PestanaItem[]>(() => [
+    { label: 'Resumen', value: 'resumen', icon: 'i-lucide-list' },
+    ...(puede('libro.ver') ? [{ label: 'Contabilidad', value: 'contabilidad', icon: 'i-lucide-book-open' }] : []),
+    { label: 'Historial', value: 'historial', icon: 'i-lucide-history', ...(historial.value.length ? { contador: historial.value.length } : {}) },
 ])
 
-const generandoRecibo = ref(false)
-async function imprimirRecibo(plantillaId: number | null) {
-    const cobroId = pago.value?.cobro_id
-    if (!cobroId || generandoRecibo.value) {
-        return
-    }
-    generandoRecibo.value = true
-    const problemaPdf = await abrirPdf(() => useDocumentos().reciboCobro(cobroId, plantillaId), `recibo-cobro-${cobroId}.pdf`)
-    generandoRecibo.value = false
-    if (problemaPdf) {
-        useToast().add({ title: 'No se pudo generar el recibo', description: problemaPdf.detail ?? problemaPdf.title, icon: 'i-lucide-circle-alert', color: 'error' })
-    }
+function abrir(nombre: AccionModalPago) {
+    accion.value = nombre
 }
 
-const itemsMas = computed<DropdownMenuItem[][]>(() => [
-    ...(puedeCerrarDiferencia.value ? [[{ label: 'Cerrar diferencia', icon: 'i-lucide-scissors', onSelect: () => { diferenciaAbierta.value = true } }]] : []),
-    ...(pago.value && enlace(`/clientes/${pago.value.cliente_id}`) ? [[{ label: 'Ver cliente', icon: 'i-lucide-user', to: enlace(`/clientes/${pago.value.cliente_id}?tab=cuenta`) }]] : []),
-])
+function abrirDiferencia() {
+    diferenciaAbierta.value = true
+}
+
+/** «Más»: lo que el rol puede y el estado permite (lo apagado lleva su motivo). */
+const itemsMas = computed<DropdownMenuItem[][]>(() => {
+    const actual = pago.value
+    if (!actual) {
+        return []
+    }
+    const acciones = actual.acciones ?? []
+    const motivoAnulado = actual.estado === 'anulado' ? 'El pago está anulado' : undefined
+    const principales: DropdownMenuItem[] = []
+    const certificar = accionDePago(acciones, 'certificar') ?? accionDePago(acciones, 'reintentar_sat')
+    if (certificar) {
+        principales.push({ label: certificar.accion === 'reintentar_sat' ? 'Reintentar en la SAT' : 'Certificar ahora', icon: 'i-lucide-shield-check', disabled: !certificar.permitida, description: certificar.motivo?.texto, onSelect: () => abrir('certificar') })
+    }
+    if (!actual.comprobante && !actual.comprobante_id && aceptaComprobante(actual.metodo) && puede('pagos.adjuntar_comprobante')) {
+        principales.push({ label: 'Adjuntar comprobante', icon: 'i-lucide-paperclip', disabled: Boolean(motivoAnulado), description: motivoAnulado, onSelect: () => abrir('adjuntar') })
+    }
+    const cuenta: DropdownMenuItem[] = []
+    const alCliente = enlace(`/clientes/${actual.cliente_id}?tab=cuenta`)
+    if (alCliente) {
+        cuenta.push({ label: 'Ir al cliente', icon: 'i-lucide-user', to: alCliente })
+    }
+    if (puede('pagos.registrar')) {
+        cuenta.push({ label: 'Cobrar otra vez', icon: ICONOS.cobrar, to: `/cobro?cliente=${actual.cliente_id}` })
+    }
+    const cuidado: DropdownMenuItem[] = []
+    if (puedeCerrarDiferencia.value) {
+        cuidado.push({ label: 'Cerrar diferencia', icon: 'i-lucide-scissors', description: pendienteFacturas.value ? `Quedan ${formatearQuetzales(pendienteFacturas.value)}` : undefined, onSelect: abrirDiferencia })
+    }
+    const mover = accionDePago(acciones, 'mover_a_favor') ?? accionDePago(acciones, 'mover_a_factura')
+    if (mover || puede('pagos.desaplicar') || puede('pagos.reasignar')) {
+        const apagado = mover ? !mover.permitida : !puedeMover.value
+        cuidado.push({ label: 'Mover a otra factura o a saldo a favor', icon: 'i-lucide-arrow-right-left', color: 'error', disabled: apagado || !actual.aplicaciones.length, description: mover?.motivo?.texto ?? motivoAnulado, to: apagado ? undefined : `/pagos/${actual.id}/mover?factura=${actual.aplicaciones[0]?.factura_id ?? ''}` })
+    }
+    const anular = accionDePago(acciones, 'anular')
+    if (anular || puede('pagos.anular')) {
+        cuidado.push({ label: 'Anular pago', icon: ICONOS.anular, color: 'error', disabled: anular ? !anular.permitida : Boolean(motivoAnulado), description: anular?.motivo?.texto ?? motivoAnulado, onSelect: () => abrir('anular') })
+    }
+    return [principales, cuenta, cuidado].filter(grupo => grupo.length)
+})
+
+const iconosHistorial: Record<string, string> = {
+    'pagos.registrar': ICONOS.cobrar,
+    'pagos.anular': ICONOS.anular,
+    'pagos.reimprimir_recibo': ICONOS.imprimir,
+    'pagos.adjuntar_comprobante': 'i-lucide-paperclip',
+    'pagos.reemplazar_comprobante': 'i-lucide-refresh-cw',
+    'pagos.cerrar_diferencia': 'i-lucide-scissors',
+    'pagos.desaplicar': 'i-lucide-arrow-right-left',
+    'pagos.reasignar': 'i-lucide-arrow-right-left',
+}
+
+function lineaHistorial(entrada: EntradaHistorialPago): string {
+    return [
+        entrada.actor.nombre ?? (entrada.actor.tipo === 'sistema' ? 'Sistema' : 'Alguien'),
+        entrada.caja ? `${entrada.caja.nombre}${entrada.turno_id ? `, turno #${entrada.turno_id}` : ''}` : null,
+        entrada.detalle.motivo ? `«${entrada.detalle.motivo}»` : null,
+    ].filter(Boolean).join(' · ')
+}
 </script>
 
 <template>
     <PanelPagina
         id="pago"
-        :titulo="`Pago #${route.params.id}`"
+        :titulo="pago ? identidadPago(pago) : `Pago #${route.params.id}`"
         icono="i-lucide-banknote"
+        encabezado-propio
     >
-        <template #acciones>
-            <ImprimirConPlantilla
-                v-if="pago?.cobro_id && puede('pagos.ver')"
-                tipo="recibo_cobro"
-                etiqueta="Imprimir recibo"
-                variant="solid"
-                :generando="generandoRecibo"
-                data-prueba="recibo-pdf"
-                @imprimir="imprimirRecibo"
-            />
-            <!-- Como «Anular factura» en OperFacturaDetalle: la anulación va a la vista, el resto en «Más». -->
-            <UButton
-                v-if="puedeAnular"
-                label="Anular pago"
-                icon="i-lucide-ban"
-                color="error"
-                variant="outline"
-                class="rounded-full"
-                data-prueba="anular-pago"
-                @click="anularAbierto = true"
-            />
-            <UDropdownMenu
-                v-if="itemsMas.length"
-                :items="itemsMas"
-                :content="{ align: 'end' }"
-            >
-                <UButton
-                    icon="i-lucide-ellipsis"
-                    color="neutral"
-                    variant="outline"
-                    class="rounded-full"
-                    aria-label="Más acciones del pago"
-                    data-prueba="mas-pago"
-                />
-            </UDropdownMenu>
-        </template>
-
         <div
             v-if="cargando && !pago"
             class="flex flex-col gap-4"
         >
-            <USkeleton class="h-8 w-64" />
-            <USkeleton class="h-32 w-full" />
+            <USkeleton class="h-24 w-full rounded-isla" />
+            <USkeleton class="h-64 w-full rounded-isla" />
         </div>
 
         <UEmpty
@@ -265,56 +287,123 @@ const itemsMas = computed<DropdownMenuItem[][]>(() => [
 
         <div
             v-else-if="pago"
-            class="flex flex-col gap-4"
+            class="flex min-h-0 flex-col gap-4"
         >
-            <div class="surface-card flex flex-wrap items-start justify-between gap-3 rounded-2xl p-4">
-                <div class="flex flex-col gap-1">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span class="pastilla-icono size-10 bg-primary/10 text-primary">
-                            <UIcon
-                                :name="pago.metodo === 'caja' ? 'i-lucide-banknote' : 'i-lucide-landmark'"
-                                class="size-5"
+            <!-- Franja: identidad, contadores, una acción principal y «Más». -->
+            <section
+                class="surface-card @container flex flex-wrap items-center gap-x-4 gap-y-3 rounded-isla p-4 sm:px-5"
+                :aria-label="`Pago ${identidadPago(pago)}`"
+                data-prueba="franja-pago"
+            >
+                <div class="flex min-w-0 flex-[1_1_16rem] items-center gap-3">
+                    <span
+                        class="pastilla-icono size-14 shrink-0 bg-success/10 text-success"
+                        aria-hidden="true"
+                    >
+                        <UIcon
+                            :name="ICONOS_METODO[pago.metodo]"
+                            class="size-6"
+                        />
+                    </span>
+                    <div class="flex min-w-0 flex-col gap-0.5">
+                        <div class="flex min-w-0 flex-wrap items-center gap-2">
+                            <h1
+                                class="truncate text-xl font-bold tracking-[-0.02em] sm:text-2xl"
+                                :class="pago.estado === 'anulado' ? 'text-muted' : 'text-highlighted'"
+                            >
+                                {{ identidadPago(pago) }} · <span :class="pago.estado === 'anulado' ? 'line-through' : ''">{{ formatearQuetzales(pago.monto) }}</span>
+                            </h1>
+                            <EstadoPagoBadge :estado="pago.estado" />
+                            <UBadge
+                                v-if="esPagoHistorico(pago)"
+                                label="Importado"
+                                icon="i-lucide-import"
+                                color="neutral"
+                                variant="outline"
+                                data-prueba="pago-historico"
                             />
-                        </span>
-                        <h2 class="text-xl font-bold text-highlighted">
-                            {{ ETIQUETAS_METODO[pago.metodo] }}
-                        </h2>
-                        <EstadoPagoBadge :estado="pago.estado" />
-                        <UBadge
-                            v-if="esPagoHistorico(pago)"
-                            label="Importado"
-                            icon="i-lucide-import"
+                        </div>
+                        <p class="truncate text-sm text-muted">
+                            <ULink
+                                v-if="enlace(`/clientes/${pago.cliente_id}?tab=cuenta`)"
+                                :to="enlace(`/clientes/${pago.cliente_id}?tab=cuenta`)"
+                                class="text-default hover:text-primary"
+                            >{{ pago.cliente_nombre ?? `Cliente #${pago.cliente_id}` }}</ULink>
+                            <span v-else>{{ pago.cliente_nombre ?? `Cliente #${pago.cliente_id}` }}</span>
+                            · {{ formatearFechaHora(pago.created_at) }} · {{ cajaOCajero(pago).linea }}<template v-if="pago.cajero_nombre">
+                                · {{ pago.cajero_nombre }}
+                            </template>
+                        </p>
+                    </div>
+                </div>
+                <dl
+                    class="grid grid-cols-4 divide-x divide-(--ax-borde) rounded-2xl border border-(--ax-borde) text-sm max-sm:w-full"
+                    aria-label="Contadores del pago"
+                >
+                    <div class="flex flex-col px-3 py-1.5">
+                        <dt class="text-xs text-muted">
+                            Facturas
+                        </dt>
+                        <dd class="font-bold text-highlighted tabular-nums">
+                            {{ facturas.length }}
+                        </dd>
+                    </div>
+                    <div class="flex flex-col px-3 py-1.5">
+                        <dt class="text-xs text-muted">
+                            Saldo a favor
+                        </dt>
+                        <dd class="font-bold text-highlighted tabular-nums">
+                            {{ formatearQuetzales(saldoFavor ?? '0') }}
+                        </dd>
+                    </div>
+                    <div class="flex flex-col px-3 py-1.5">
+                        <dt class="text-xs text-muted">
+                            Comprobante
+                        </dt>
+                        <dd class="font-bold text-highlighted tabular-nums">
+                            {{ pago.tiene_comprobante ? 1 : 0 }}
+                        </dd>
+                    </div>
+                    <div class="flex flex-col px-3 py-1.5">
+                        <dt class="text-xs text-muted">
+                            SAT
+                        </dt>
+                        <dd
+                            class="font-bold tabular-nums"
+                            :class="sat?.color === 'warning' ? 'text-warning' : sat?.color === 'error' ? 'text-error' : sat?.color === 'success' ? 'text-success' : 'text-highlighted'"
+                        >
+                            {{ pago.sat && pago.sat.facturas ? `${pago.sat.certificadas} de ${pago.sat.facturas}` : (sat?.etiqueta ?? '—') }}
+                        </dd>
+                    </div>
+                </dl>
+                <div class="flex shrink-0 items-center gap-2 max-sm:hidden">
+                    <UButton
+                        label="Reimprimir recibo"
+                        :icon="ICONOS.imprimir"
+                        size="lg"
+                        class="glow-brand rounded-full px-5"
+                        :loading="reimprimiendo"
+                        data-prueba="reimprimir-recibo"
+                        @click="reimprimir(pago)"
+                    />
+                    <UDropdownMenu
+                        v-if="itemsMas.length"
+                        :items="itemsMas"
+                        :content="{ align: 'end' }"
+                    >
+                        <UButton
+                            label="Más"
+                            icon="i-lucide-ellipsis"
                             color="neutral"
                             variant="outline"
-                            data-prueba="pago-historico"
+                            size="lg"
+                            class="rounded-full"
+                            aria-label="Más acciones del pago"
+                            data-prueba="mas-pago"
                         />
-                    </div>
-                    <p
-                        v-if="esPagoHistorico(pago)"
-                        class="text-xs text-dimmed"
-                    >
-                        Pago histórico de otro sistema, con su fecha original: no pasó por caja ni bancos.<template v-if="pago.origen || pago.id_externo">
-                            Origen: <span class="font-mono">{{ [pago.origen, pago.id_externo].filter(Boolean).join(' · ') }}</span>
-                        </template>
-                    </p>
-                    <p class="text-sm text-muted">
-                        {{ formatearFechaHora(pago.created_at) }} ·
-                        <ULink
-                            :to="enlace(`/clientes/${pago.cliente_id}?tab=cuenta`)"
-                            class="text-default underline hover:text-primary"
-                        >
-                            {{ nombres.nombre(pago.cliente_id) }}
-                        </ULink>
-                    </p>
+                    </UDropdownMenu>
                 </div>
-                <div class="flex flex-col items-end">
-                    <span class="text-xs text-muted">Monto</span>
-                    <span
-                        class="text-2xl font-bold tabular-nums"
-                        :class="pago.estado === 'anulado' ? 'text-muted line-through' : 'text-highlighted'"
-                    >{{ formatearQuetzales(pago.monto) }}</span>
-                </div>
-            </div>
+            </section>
 
             <UAlert
                 v-if="diferenciaCerrada"
@@ -363,166 +452,238 @@ const itemsMas = computed<DropdownMenuItem[][]>(() => [
                 :description="servicio.motivo"
             />
 
-            <div class="surface-card flex flex-col gap-4 rounded-2xl p-3 sm:p-4">
-                <UTabs
+            <div class="surface-card flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto rounded-isla p-3 sm:p-4">
+                <Pestanas
                     v-model="pestana"
                     :items="itemsPestanas"
-                    :content="false"
-                    class="w-full sm:w-auto"
-                    :ui="{
-                        list: 'sm:w-fit',
-                        trigger: 'max-sm:flex-1',
-                    }"
-                    aria-label="Secciones del pago"
+                    etiqueta="Secciones del pago"
                 />
-                <dl
-                    v-if="pestana === 'datos'"
-                    class="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-4"
-                >
-                    <DatoFicha
-                        etiqueta="Monto"
-                        :valor="formatearQuetzales(pago.monto)"
-                    />
-                    <DatoFicha
-                        etiqueta="Comisión"
-                        :valor="formatearQuetzales(pago.comision)"
-                    />
-                    <DatoFicha
-                        etiqueta="Método"
-                        :valor="ETIQUETAS_METODO[pago.metodo]"
-                    />
-                    <DatoFicha
-                        :etiqueta="etiquetaReferencia(pago.metodo)"
-                        :valor="pago.referencia"
-                        mono
-                    />
-                    <DatoFicha
-                        v-if="pago.banco_origen_nombre"
-                        etiqueta="Banco de origen"
-                        :valor="pago.banco_origen_nombre"
-                    />
-                    <DatoFicha
-                        v-if="pago.cuenta_bancaria_nombre"
-                        etiqueta="Cuenta de destino"
-                        :valor="pago.cuenta_bancaria_nombre"
-                    />
-                    <DatoFicha
-                        v-if="pago.caja_id"
-                        etiqueta="Caja"
-                        :valor="`Caja #${pago.caja_id}`"
-                    />
-                    <DatoFicha
-                        v-if="pago.pasarela"
-                        etiqueta="Pasarela"
-                        :valor="pago.pasarela"
-                    />
-                    <DatoFicha
-                        v-if="pago.proveedor_cobro_id"
-                        etiqueta="Proveedor de cobro"
-                        data-prueba="pago-proveedor"
-                    >
-                        <ULink
-                            :to="enlace('/configuracion/proveedores-cobro')"
-                            class="hover:text-primary"
-                        >
-                            {{ nombreProveedor }}
-                        </ULink>
-                    </DatoFicha>
-                    <DatoFicha
-                        v-if="pago.proveedor_cobro_id"
-                        etiqueta="Liquidación"
-                        data-prueba="pago-liquidacion"
-                    >
-                        <ULink
-                            v-if="pago.liquidacion_id"
-                            :to="enlace(`/cobros/liquidaciones/${pago.liquidacion_id}`)"
-                            class="hover:text-primary"
-                        >
-                            Liquidación #{{ pago.liquidacion_id }}
-                        </ULink>
-                        <UBadge
-                            v-else
-                            label="Por liquidar"
-                            icon="i-lucide-hourglass"
-                            color="warning"
-                            variant="subtle"
-                            size="sm"
-                        />
-                    </DatoFicha>
-                    <DatoFicha
-                        v-if="pendienteFacturas && pendienteFacturas.gt(0)"
-                        etiqueta="Saldo pendiente en sus facturas"
-                        :valor="formatearQuetzales(pendienteFacturas)"
-                        data-prueba="pago-saldo-facturas"
-                    />
-                    <DatoFicha
-                        etiqueta="Registrado por"
-                        :valor="pago.registrado_por ? `Usuario #${pago.registrado_por}` : 'Sistema'"
-                    />
-                    <DatoFicha
-                        v-if="anticipo"
-                        etiqueta="Anticipo sin aplicar"
-                        :valor="formatearQuetzales(anticipo)"
-                    />
-                    <DatoFicha
-                        etiqueta="Nota"
-                        :valor="pago.nota"
-                        class="col-span-2"
-                    />
-                </dl>
 
-                <section
-                    v-else-if="pestana === 'facturas'"
-                    class="flex flex-col gap-2"
+                <div
+                    v-if="pestana === 'resumen'"
+                    class="grid gap-4 lg:grid-cols-2"
                 >
-                    <h3 class="sr-only">
-                        Facturas pagadas
-                    </h3>
-                    <UTable
-                        :data="pago.aplicaciones"
-                        :columns="columnasAplicaciones"
-                    >
-                        <template #factura_id-cell="{ row }">
-                            <ULink
-                                v-if="puede('facturas.ver')"
-                                :to="`/facturas/${row.original.factura_id}`"
-                                class="text-sm font-medium text-highlighted hover:text-primary"
+                    <div class="flex min-w-0 flex-col gap-4">
+                        <section
+                            class="flex flex-col gap-2 rounded-2xl border border-(--ax-borde) p-4"
+                            aria-labelledby="titulo-datos-pago"
+                        >
+                            <h3
+                                id="titulo-datos-pago"
+                                class="flex items-center gap-2 text-sm font-semibold text-highlighted"
                             >
-                                Factura #{{ row.original.factura_id }}
-                            </ULink>
-                            <span
-                                v-else
-                                class="text-sm"
-                            >Factura #{{ row.original.factura_id }}</span>
-                        </template>
-                        <template #monto-cell="{ row }">
-                            <span class="tabular-nums font-medium">{{ formatearQuetzales(row.original.monto) }}</span>
-                        </template>
-                        <template #mover-cell="{ row }">
-                            <UButton
-                                v-if="puedeMover && new Decimal(row.original.monto).gt(0)"
-                                :to="`/pagos/${pagoId}/mover?factura=${row.original.factura_id}`"
-                                label="Mover"
-                                icon="i-lucide-arrow-right-left"
-                                color="neutral"
-                                variant="ghost"
-                                size="sm"
-                                :data-prueba="`mover-aplicacion-${row.original.factura_id}`"
-                            />
-                        </template>
-                        <template #empty>
-                            <UEmpty
-                                icon="i-lucide-piggy-bank"
-                                title="No se aplicó a facturas"
-                                description="Todo el monto quedó como anticipo del cliente."
-                                variant="naked"
-                            />
-                        </template>
-                    </UTable>
-                </section>
+                                <UIcon
+                                    name="i-lucide-banknote"
+                                    class="size-4"
+                                />
+                                Datos del pago
+                            </h3>
+                            <dl class="flex flex-col divide-y divide-(--ax-borde) text-sm">
+                                <div class="flex justify-between gap-3 py-2">
+                                    <dt class="text-muted">
+                                        Monto
+                                    </dt>
+                                    <dd class="font-semibold tabular-nums">
+                                        {{ formatearQuetzales(pago.monto) }}
+                                    </dd>
+                                </div>
+                                <div
+                                    v-if="new Decimal(pago.comision).gt(0)"
+                                    class="flex justify-between gap-3 py-2"
+                                >
+                                    <dt class="text-muted">
+                                        Comisión
+                                    </dt>
+                                    <dd class="tabular-nums">
+                                        {{ formatearQuetzales(pago.comision) }}
+                                    </dd>
+                                </div>
+                                <div class="flex justify-between gap-3 py-2">
+                                    <dt class="text-muted">
+                                        Método
+                                    </dt>
+                                    <dd class="text-end">
+                                        {{ [ETIQUETAS_METODO[pago.metodo], pago.banco_origen_nombre, referenciaPago(pago)].filter(Boolean).join(' · ') }}
+                                    </dd>
+                                </div>
+                                <div
+                                    v-if="pago.cuenta_bancaria_nombre"
+                                    class="flex justify-between gap-3 py-2"
+                                >
+                                    <dt class="text-muted">
+                                        Cuenta de destino
+                                    </dt>
+                                    <dd class="text-end">
+                                        {{ pago.cuenta_bancaria_nombre }}
+                                    </dd>
+                                </div>
+                                <div class="flex justify-between gap-3 py-2">
+                                    <dt class="text-muted">
+                                        {{ pago.caja_id ? 'Caja' : 'Origen' }}
+                                    </dt>
+                                    <dd class="text-end">
+                                        {{ [cajaOCajero(pago).linea, pago.turno_id ? `turno #${pago.turno_id}` : null].filter(Boolean).join(' · ') }}
+                                    </dd>
+                                </div>
+                                <div class="flex justify-between gap-3 py-2">
+                                    <dt class="text-muted">
+                                        Cobró
+                                    </dt>
+                                    <dd class="text-end">
+                                        {{ pago.cajero_nombre ?? 'Sistema' }}
+                                    </dd>
+                                </div>
+                                <div
+                                    v-if="pago.proveedor_cobro_id"
+                                    class="flex justify-between gap-3 py-2"
+                                    data-prueba="pago-proveedor"
+                                >
+                                    <dt class="text-muted">
+                                        Proveedor de cobro
+                                    </dt>
+                                    <dd class="text-end">
+                                        <ULink
+                                            :to="enlace('/configuracion/proveedores-cobro')"
+                                            class="hover:text-primary"
+                                        >
+                                            {{ nombreProveedor }}
+                                        </ULink>
+                                    </dd>
+                                </div>
+                                <div
+                                    v-if="pago.proveedor_cobro_id"
+                                    class="flex justify-between gap-3 py-2"
+                                    data-prueba="pago-liquidacion"
+                                >
+                                    <dt class="text-muted">
+                                        Liquidación
+                                    </dt>
+                                    <dd class="text-end">
+                                        <ULink
+                                            v-if="pago.liquidacion_id"
+                                            :to="enlace(`/cobros/liquidaciones/${pago.liquidacion_id}`)"
+                                            class="hover:text-primary"
+                                        >
+                                            Liquidación #{{ pago.liquidacion_id }}
+                                        </ULink>
+                                        <UBadge
+                                            v-else
+                                            label="Por liquidar"
+                                            icon="i-lucide-hourglass"
+                                            color="warning"
+                                            variant="subtle"
+                                            size="sm"
+                                        />
+                                    </dd>
+                                </div>
+                                <div
+                                    v-if="esPagoHistorico(pago) && (pago.origen || pago.id_externo)"
+                                    class="flex justify-between gap-3 py-2"
+                                >
+                                    <dt class="text-muted">
+                                        Origen
+                                    </dt>
+                                    <dd class="font-mono text-end text-xs">
+                                        {{ [pago.origen, pago.id_externo].filter(Boolean).join(' · ') }}
+                                    </dd>
+                                </div>
+                                <div class="flex justify-between gap-3 py-2">
+                                    <dt class="text-muted">
+                                        Nota
+                                    </dt>
+                                    <dd class="text-end">
+                                        {{ pago.nota ?? '—' }}
+                                    </dd>
+                                </div>
+                            </dl>
+                        </section>
+
+                        <section
+                            class="flex flex-col gap-2 rounded-2xl border border-(--ax-borde) p-4"
+                            aria-labelledby="titulo-facturas-ficha"
+                        >
+                            <header class="flex items-center justify-between gap-2">
+                                <h3
+                                    id="titulo-facturas-ficha"
+                                    class="flex items-center gap-2 text-sm font-semibold text-highlighted"
+                                >
+                                    <UIcon
+                                        name="i-lucide-receipt-text"
+                                        class="size-4"
+                                    />
+                                    Facturas que cubre
+                                </h3>
+                            </header>
+                            <ul class="flex flex-col divide-y divide-(--ax-borde) text-sm">
+                                <li
+                                    v-for="aplicacion in facturas"
+                                    :key="aplicacion.factura_id"
+                                    class="flex items-center justify-between gap-3 py-2"
+                                >
+                                    <ULink
+                                        v-if="puede('facturas.ver')"
+                                        :to="`/facturas/${aplicacion.factura_id}`"
+                                        class="min-w-0 truncate font-semibold text-highlighted hover:text-primary"
+                                    >{{ etiquetas[aplicacion.factura_id] ?? `Factura #${aplicacion.factura_id}` }}</ULink>
+                                    <span
+                                        v-else
+                                        class="min-w-0 truncate font-semibold"
+                                    >Factura #{{ aplicacion.factura_id }}</span>
+                                    <span class="flex shrink-0 items-center gap-2">
+                                        <span class="font-semibold tabular-nums">{{ formatearQuetzales(aplicacion.monto) }}</span>
+                                        <EstadoFacturaBadge
+                                            v-if="estadosFactura[aplicacion.factura_id]"
+                                            :estado="estadosFactura[aplicacion.factura_id]!"
+                                            size="sm"
+                                        />
+                                        <UButton
+                                            v-if="puedeMover && new Decimal(aplicacion.monto).gt(0)"
+                                            :to="`/pagos/${pagoId}/mover?factura=${aplicacion.factura_id}`"
+                                            label="Mover"
+                                            icon="i-lucide-arrow-right-left"
+                                            color="primary"
+                                            variant="link"
+                                            size="sm"
+                                            :data-prueba="`mover-aplicacion-${aplicacion.factura_id}`"
+                                        />
+                                    </span>
+                                </li>
+                                <li
+                                    v-if="!facturas.length"
+                                    class="py-2 text-muted"
+                                >
+                                    No se aplicó a facturas: todo quedó como saldo a favor del cliente.
+                                </li>
+                                <li class="flex items-center justify-between gap-3 py-2 font-semibold">
+                                    <span>Saldo a favor que dejó</span>
+                                    <span class="tabular-nums">{{ formatearQuetzales(saldoFavor ?? '0') }}</span>
+                                </li>
+                                <li
+                                    v-if="pendienteFacturas && pendienteFacturas.gt(0)"
+                                    class="flex items-center justify-between gap-3 py-2 text-muted"
+                                    data-prueba="pago-saldo-facturas"
+                                >
+                                    <span>Saldo pendiente en sus facturas</span>
+                                    <span class="tabular-nums">{{ formatearQuetzales(pendienteFacturas) }}</span>
+                                </li>
+                            </ul>
+                        </section>
+                    </div>
+                    <div class="flex min-w-0 flex-col gap-4">
+                        <PagoComprobanteSeccion
+                            :pago="pago"
+                            @cambiado="cargar(true)"
+                        />
+                        <PagoFelSeccion
+                            :pago="pago"
+                            :etiquetas="etiquetas"
+                            @recargar="cargar(true)"
+                        />
+                    </div>
+                </div>
 
                 <section
-                    v-else-if="pestana === 'asientos' && puede('libro.ver')"
+                    v-else-if="pestana === 'contabilidad' && puede('libro.ver')"
                     class="flex flex-col gap-2"
                 >
                     <h3 class="sr-only">
@@ -556,12 +717,101 @@ const itemsMas = computed<DropdownMenuItem[][]>(() => [
                         />
                     </div>
                 </section>
+
+                <section
+                    v-else-if="pestana === 'historial'"
+                    class="flex flex-col"
+                    data-prueba="historial-pago"
+                >
+                    <h3 class="sr-only">
+                        Historial del pago
+                    </h3>
+                    <ProblemaAlerta
+                        v-if="problemaHistorial"
+                        :problema="problemaHistorial"
+                        :reintentar="cargarHistorial"
+                        :reintentando="cargandoHistorial"
+                    />
+                    <USkeleton
+                        v-else-if="cargandoHistorial && !historial.length"
+                        class="h-40 w-full"
+                    />
+                    <ul
+                        v-else
+                        class="flex flex-col divide-y divide-(--ax-borde)"
+                    >
+                        <li
+                            v-for="(entrada, indice) in historial"
+                            :key="`${entrada.accion}-${entrada.en}-${indice}`"
+                            class="flex items-start gap-3 py-3"
+                        >
+                            <span
+                                class="pastilla-icono size-9 shrink-0 bg-primary/10 text-primary"
+                                aria-hidden="true"
+                            >
+                                <UIcon
+                                    :name="iconosHistorial[entrada.accion] ?? 'i-lucide-circle-dot'"
+                                    class="size-4"
+                                />
+                            </span>
+                            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                                <span class="text-sm font-semibold text-highlighted">{{ entrada.titulo }}<template v-if="entrada.detalle.monto && entrada.accion !== 'pagos.registrar'">
+                                    · {{ formatearQuetzales(entrada.detalle.monto) }}
+                                </template></span>
+                                <span class="text-xs text-muted">{{ lineaHistorial(entrada) }}</span>
+                                <details
+                                    v-if="entrada.tecnico.canal || entrada.tecnico.request_id"
+                                    class="text-xs text-muted"
+                                >
+                                    <summary class="cursor-pointer">
+                                        Detalle técnico (canal y solicitud)
+                                    </summary>
+                                    <span class="font-mono">{{ [entrada.tecnico.canal, entrada.tecnico.request_id].filter(Boolean).join(' · ') }}</span>
+                                </details>
+                            </div>
+                            <span class="shrink-0 text-xs text-muted">{{ formatearFechaHora(entrada.en) }}</span>
+                        </li>
+                        <li
+                            v-if="!historial.length"
+                            class="py-3 text-sm text-muted"
+                        >
+                            Sin movimientos registrados.
+                        </li>
+                    </ul>
+                </section>
+            </div>
+
+            <!-- Teléfono: «Reimprimir recibo» fijo abajo y «Más». -->
+            <div class="sticky bottom-0 z-10 flex items-center gap-2 bg-(--ax-fondo)/90 py-2 backdrop-blur sm:hidden">
+                <UButton
+                    label="Reimprimir recibo"
+                    :icon="ICONOS.imprimir"
+                    size="lg"
+                    block
+                    class="flex-1 rounded-full"
+                    :loading="reimprimiendo"
+                    @click="reimprimir(pago)"
+                />
+                <UDropdownMenu
+                    v-if="itemsMas.length"
+                    :items="itemsMas"
+                    :content="{ align: 'end' }"
+                >
+                    <UButton
+                        icon="i-lucide-ellipsis"
+                        color="neutral"
+                        variant="outline"
+                        size="lg"
+                        class="rounded-full"
+                        aria-label="Más acciones del pago"
+                    />
+                </UDropdownMenu>
             </div>
 
             <AccionMotivoModal
                 v-model:open="diferenciaAbierta"
                 titulo="Cerrar diferencia"
-                :descripcion="`Pago #${pago.id} · ${pendienteFacturas ? `saldo ${formatearQuetzales(pendienteFacturas)} en sus facturas` : nombres.nombre(pago.cliente_id)}`"
+                :descripcion="`${identidadPago(pago)} · ${pendienteFacturas ? `saldo ${formatearQuetzales(pendienteFacturas)} en sus facturas` : (pago.cliente_nombre ?? '')}`"
                 efecto="Cierra como gasto (5.3.05 Diferencias de cobro) el saldo pequeño que dejó este pago en cada factura, hasta el tope de la empresa. No toca el IVA ni el DTE; las facturas quedan pagadas. Si el saldo supera el tope, la API no lo cierra. Anular el pago revierte la diferencia."
                 confirmar="Cerrar diferencia"
                 icono="i-lucide-scissors"
@@ -570,15 +820,10 @@ const itemsMas = computed<DropdownMenuItem[][]>(() => [
                 :ejecutar="cerrarDiferencia"
                 @hecho="alCerrarDiferencia"
             />
-            <AccionMotivoModal
-                v-model:open="anularAbierto"
-                titulo="Anular pago"
-                :descripcion="`Pago #${pago.id} · ${formatearQuetzales(pago.monto)} · ${nombres.nombre(pago.cliente_id)}`"
-                efecto="Se registra un asiento de reverso, las facturas vuelven a deber lo que este pago cubría y la API vuelve a evaluar sus servicios (pueden cortarse). No se puede deshacer."
-                confirmar="Anular pago"
-                placeholder="Ej.: el depósito fue rechazado por el banco"
-                :ejecutar="anular"
-                @hecho="alAnular"
+            <PagoAccionesModales
+                v-model:accion="accion"
+                :pago="pago"
+                @hecho="alHecho"
             />
         </div>
     </PanelPagina>

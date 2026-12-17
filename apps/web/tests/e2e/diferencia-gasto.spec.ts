@@ -20,9 +20,11 @@ test('cerrar la diferencia de un pago como gasto y verla en el estado de cuenta'
     await expect(page.locator('[data-prueba="cobro-listo"]')).toContainText('¡Cobro listo!')
     await page.locator('[data-prueba="siguiente-cliente"]').click()
 
-    // El pago recién registrado es el primero de la lista (id desc).
+    // El pago recién registrado es el primero de la lista (id desc): la fila abre su vista rápida
+    // y «Abrir el pago» lleva a la ficha (diseño de Pagos, 16 dic).
     await ir(page, 'Pagos', /\/pagos/)
-    await page.locator('a[href^="/pagos/"]').first().click()
+    await page.locator('[data-prueba="tabla-pagos"] tbody tr').first().click()
+    await page.locator('[data-prueba="abrir-pago"]').click()
     await expect(page).toHaveURL(/\/pagos\/\d+$/)
     await expect(page.locator('[data-prueba="pago-saldo-facturas"]')).toContainText('Q 0.33')
 

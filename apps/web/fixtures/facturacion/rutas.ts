@@ -726,7 +726,16 @@ export const rutasFacturacion: RutasFixture = {
     'GET /api/v1/cajas': conPermiso('cajas.ver', solicitud => ({
         status: 200,
         cuerpo: cajasVisibles(deLaEmpresa(bd.cajas, solicitud), solicitud)
-            .map(c => ({ ...c, ...parcheCaja(c.id), certifica_al_emitir: certificaAlEmitir(c.empresa_id), ultimo_cierre: ultimoCierre(c.id) })),
+            .map(c => ({
+                ...c,
+                // C1 (#446): la certificación al cobrar de la caja y el modo FEL de su empresa.
+                certificacion: c.certificacion ?? 'automatica',
+                certificar_por_defecto: c.certificacion === 'elige_operador' ? (c.certificar_por_defecto ?? true) : null,
+                fel_modo: bd.fel.configuraciones[c.empresa_id]?.modo ?? 'desactivada',
+                ...parcheCaja(c.id),
+                certifica_al_emitir: certificaAlEmitir(c.empresa_id),
+                ultimo_cierre: ultimoCierre(c.id),
+            })),
     })),
 }
 
@@ -736,7 +745,7 @@ export const rutasFacturacion: RutasFixture = {
  */
 export const CLAVE_PARCHE_CAJAS = 'argos_fixtures_parche_cajas'
 
-function parcheCaja(id: number): Partial<Pick<Schema<'Caja'>, 'nombre' | 'cajero_nombre' | 'turno_abierto_por_nombre'>> {
+export function parcheCaja(id: number): Partial<Pick<Schema<'Caja'>, 'nombre' | 'cajero_nombre' | 'turno_abierto_por_nombre' | 'certificacion' | 'certificar_por_defecto' | 'fel_modo'>> {
     try {
         const texto = globalThis.localStorage?.getItem(CLAVE_PARCHE_CAJAS)
         const valor: unknown = texto ? JSON.parse(texto) : null
@@ -748,9 +757,18 @@ function parcheCaja(id: number): Partial<Pick<Schema<'Caja'>, 'nombre' | 'cajero
             return {}
         }
         const campos = parche as Record<string, unknown>
-        return Object.fromEntries((['nombre', 'cajero_nombre', 'turno_abierto_por_nombre'] as const)
+        const textos = Object.fromEntries((['nombre', 'cajero_nombre', 'turno_abierto_por_nombre'] as const)
             .filter(campo => typeof campos[campo] === 'string')
             .map(campo => [campo, campos[campo]]))
+        // Certificación al cobrar (Playwright): `{"1":{"certificacion":"elige_operador","fel_modo":"opcional"}}`.
+        const certificacion = ['automatica', 'elige_operador', 'manual'].find(v => v === campos.certificacion) as Schema<'Caja'>['certificacion'] | undefined
+        const felModo = ['obligatoria', 'opcional', 'desactivada'].find(v => v === campos.fel_modo) as Schema<'Caja'>['fel_modo'] | undefined
+        return {
+            ...textos,
+            ...(certificacion ? { certificacion } : {}),
+            ...(typeof campos.certificar_por_defecto === 'boolean' ? { certificar_por_defecto: campos.certificar_por_defecto } : {}),
+            ...(felModo ? { fel_modo: felModo } : {}),
+        }
     }
     catch {
         return {}
