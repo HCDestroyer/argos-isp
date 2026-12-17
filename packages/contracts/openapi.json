@@ -49307,6 +49307,534 @@
         "x-implementado": true
       }
     },
+    "/api/v1/integraciones/nodo": {
+      "get": {
+        "operationId": "nodoVer",
+        "summary": "Conector con Nodo (IPTV) de la empresa activa, sin secretos",
+        "description": "Uno por empresa. Token y secretos como `***` (o null). `comparten`: otras empresas con la misma URL (comparten el espacio del usuario de TV). `envios`: llamadas pendientes, rechazadas y fallidas. `version` 0 = nunca guardado.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conector",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConectorNodo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.ver",
+        "x-implementado": true
+      },
+      "put": {
+        "operationId": "nodoConfigurar",
+        "summary": "Guardar el conector con Nodo (IPTV) de la empresa activa",
+        "description": "Token y secreto de salida: omitido = se conserva, null = se borra, texto = se reemplaza; se guardan cifrados y nunca vuelven. El secreto de entrada lo genera Argos al primer guardado o con `regenerar_secreto_entrada` y vuelve una sola vez en `secreto_entrada_nuevo`. Cambiar URL, token o secreto de salida borra la última prueba. `activo: true` exige URL, token y secreto de salida (422). `version` 0 la primera vez; desactualizada: 409. Emite `nodo.config_cambiada`.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "activo": {
+                    "type": "boolean"
+                  },
+                  "url_base": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500,
+                    "description": "URL base de la API de integración de Nodo (`https://…`); null la borra"
+                  },
+                  "token": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500,
+                    "description": "Token de sistema de Nodo (Bearer). Omitido: se conserva; null: se borra; texto: se reemplaza. Nunca vuelve"
+                  },
+                  "secreto_salida": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500,
+                    "description": "Secreto que generó Nodo para validar las firmas de Argos. Omitido: se conserva; null: se borra. Nunca vuelve"
+                  },
+                  "regenerar_secreto_entrada": {
+                    "description": "Genera otro secreto para validar las firmas de Nodo (el anterior deja de valer); vuelve una sola vez en `secreto_entrada_nuevo`",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Conector guardado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConectorNodoGuardado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.configurar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.configurar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/nodo/envios": {
+      "get": {
+        "operationId": "nodoListarEnvios",
+        "summary": "Llamadas de Argos a Nodo de la empresa activa (las más nuevas primero)",
+        "description": "Cola de §4.1: `pendiente` (sale o espera su reintento: 1 min, 5 min, 30 min, 2 h, 12 h), `enviado` (2xx), `rechazado` (4xx de Nodo, con su `code`), `fallido` (agotó los reintentos) o `descartado` (conector apagado al entregar). Las rechazadas y fallidas llevan `reintentable: true`. Nunca la contraseña de TV.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la página anterior",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Tamaño de página (por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pendiente",
+                "enviado",
+                "rechazado",
+                "fallido",
+                "descartado"
+              ]
+            }
+          },
+          {
+            "name": "servicio_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "plan_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de llamadas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/EnvioNodo"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/nodo/envios/{id}/reintentar": {
+      "post": {
+        "operationId": "nodoReintentarEnvio",
+        "summary": "Volver a mandar una llamada a Nodo rechazada o fallida",
+        "description": "Vuelve a la cola desde cero con un `X-Webhook-Id` nuevo, el mismo cuerpo y la misma `version` (si ya llegó otra más nueva, Nodo la descarta sin cambiar nada). Pendiente, enviada o descartada: `422 envio_no_reintentable`.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Llamada otra vez en la cola",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvioNodo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.reintentar_envio; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.reintentar_envio",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/nodo/grupos-canales": {
+      "get": {
+        "operationId": "nodoGruposCanales",
+        "summary": "Catálogo de grupos de canales de Nodo (para armar un plan de IPTV, §5)",
+        "description": "Lo lee en el momento de `GET /integracion/grupos-canales` del Nodo de la empresa activa. Conector apagado: `503 nodo_no_configurado`; Nodo sin respuesta, 5xx, 408 o 429: `502 nodo_no_disponible`; otro 4xx: `502 nodo_rechazo`.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Grupos de canales",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/GrupoCanalesNodo"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/nodo/probar": {
+      "post": {
+        "operationId": "nodoProbar",
+        "summary": "Probar la conexión con Nodo (configuración guardada de la empresa activa)",
+        "description": "`GET /integracion/grupos-canales` en Nodo con el token y la firma de Argos, aunque el conector esté apagado. Guarda el resultado y no falla si Nodo no responde: devuelve su error.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado de la prueba",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruebaNodo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso nodo.probar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "nodo.probar",
+        "x-implementado": true
+      }
+    },
     "/api/v1/integraciones/smartolt/equipos": {
       "get": {
         "operationId": "smartoltEquipos",
@@ -105385,6 +105913,10 @@
                         "libros.ver",
                         "limites_senal.cambiar",
                         "limites_senal.restablecer",
+                        "nodo.configurar",
+                        "nodo.probar",
+                        "nodo.reintentar_envio",
+                        "nodo.ver",
                         "nodos_portal.administrar",
                         "notificaciones.configurar",
                         "notificaciones.editar",
@@ -105961,6 +106493,10 @@
                         "libros.ver",
                         "limites_senal.cambiar",
                         "limites_senal.restablecer",
+                        "nodo.configurar",
+                        "nodo.probar",
+                        "nodo.reintentar_envio",
+                        "nodo.ver",
                         "nodos_portal.administrar",
                         "notificaciones.configurar",
                         "notificaciones.editar",
@@ -125504,6 +126040,10 @@
                             "libros.ver",
                             "limites_senal.cambiar",
                             "limites_senal.restablecer",
+                            "nodo.configurar",
+                            "nodo.probar",
+                            "nodo.reintentar_envio",
+                            "nodo.ver",
                             "nodos_portal.administrar",
                             "notificaciones.configurar",
                             "notificaciones.editar",
@@ -141139,6 +141679,294 @@
           }
         }
       },
+      "ConectorNodo": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "activo",
+          "url_base",
+          "token",
+          "secreto_salida",
+          "secreto_entrada",
+          "operativo",
+          "probado_en",
+          "prueba_ok",
+          "prueba_error",
+          "prueba_latencia_ms",
+          "comparten",
+          "comparten_total",
+          "envios",
+          "version"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "activo": {
+            "type": "boolean"
+          },
+          "url_base": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "***"
+            ]
+          },
+          "secreto_salida": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "***"
+            ],
+            "description": "Secreto de Nodo con el que Argos firma (`***` o null)"
+          },
+          "secreto_entrada": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "***"
+            ],
+            "description": "Secreto de Argos con el que valida las firmas de Nodo (`***` o null)"
+          },
+          "operativo": {
+            "type": "boolean",
+            "description": "Encendido, con URL, token y secreto, y la última prueba en ok"
+          },
+          "probado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "prueba_ok": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "prueba_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prueba_latencia_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "comparten": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "empresa_id",
+                "nombre"
+              ],
+              "properties": {
+                "empresa_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "nombre": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Otras empresas que apuntan al mismo Nodo (misma URL) y el usuario puede ver"
+          },
+          "comparten_total": {
+            "type": "integer",
+            "description": "Cuántas otras empresas comparten este Nodo (todas)"
+          },
+          "envios": {
+            "type": "object",
+            "required": [
+              "pendientes",
+              "rechazados",
+              "fallidos"
+            ],
+            "properties": {
+              "pendientes": {
+                "type": "integer"
+              },
+              "rechazados": {
+                "type": "integer"
+              },
+              "fallidos": {
+                "type": "integer"
+              }
+            }
+          },
+          "version": {
+            "type": "integer",
+            "description": "0 = nunca guardado"
+          }
+        }
+      },
+      "ConectorNodoGuardado": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "activo",
+          "url_base",
+          "token",
+          "secreto_salida",
+          "secreto_entrada",
+          "operativo",
+          "probado_en",
+          "prueba_ok",
+          "prueba_error",
+          "prueba_latencia_ms",
+          "comparten",
+          "comparten_total",
+          "envios",
+          "version",
+          "secreto_entrada_nuevo"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "activo": {
+            "type": "boolean"
+          },
+          "url_base": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "***"
+            ]
+          },
+          "secreto_salida": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "***"
+            ],
+            "description": "Secreto de Nodo con el que Argos firma (`***` o null)"
+          },
+          "secreto_entrada": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "***"
+            ],
+            "description": "Secreto de Argos con el que valida las firmas de Nodo (`***` o null)"
+          },
+          "operativo": {
+            "type": "boolean",
+            "description": "Encendido, con URL, token y secreto, y la última prueba en ok"
+          },
+          "probado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "prueba_ok": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "prueba_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prueba_latencia_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "comparten": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "empresa_id",
+                "nombre"
+              ],
+              "properties": {
+                "empresa_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "nombre": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Otras empresas que apuntan al mismo Nodo (misma URL) y el usuario puede ver"
+          },
+          "comparten_total": {
+            "type": "integer",
+            "description": "Cuántas otras empresas comparten este Nodo (todas)"
+          },
+          "envios": {
+            "type": "object",
+            "required": [
+              "pendientes",
+              "rechazados",
+              "fallidos"
+            ],
+            "properties": {
+              "pendientes": {
+                "type": "integer"
+              },
+              "rechazados": {
+                "type": "integer"
+              },
+              "fallidos": {
+                "type": "integer"
+              }
+            }
+          },
+          "version": {
+            "type": "integer",
+            "description": "0 = nunca guardado"
+          },
+          "secreto_entrada_nuevo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Secreto para validar las firmas de Nodo, en claro solo cuando se acaba de generar (se copia a Nodo); después `***`"
+          }
+        }
+      },
       "ConexionOrigen": {
         "type": "object",
         "required": [
@@ -152827,6 +153655,146 @@
           }
         }
       },
+      "EnvioNodo": {
+        "type": "object",
+        "required": [
+          "id",
+          "empresa_id",
+          "operacion",
+          "metodo",
+          "ruta",
+          "servicio_id",
+          "plan_id",
+          "version",
+          "webhook_id",
+          "cuerpo",
+          "estado",
+          "intentos",
+          "proximo_intento_en",
+          "ultimo_status",
+          "ultimo_codigo",
+          "ultimo_error",
+          "enviado_en",
+          "reintentos_manuales",
+          "reintentable",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "operacion": {
+            "type": "string",
+            "enum": [
+              "abonado_guardar",
+              "abonado_estado",
+              "abonado_credenciales",
+              "abonado_eliminar",
+              "paquete_guardar"
+            ]
+          },
+          "metodo": {
+            "type": "string"
+          },
+          "ruta": {
+            "type": "string"
+          },
+          "servicio_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "plan_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "webhook_id": {
+            "type": "string",
+            "description": "`X-Webhook-Id` = `Idempotency-Key` de la llamada"
+          },
+          "cuerpo": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true,
+            "description": "Lo que se manda, con la contraseña de TV como `***`"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "pendiente",
+              "enviado",
+              "rechazado",
+              "fallido",
+              "descartado"
+            ]
+          },
+          "intentos": {
+            "type": "integer"
+          },
+          "proximo_intento_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "ultimo_status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ultimo_codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`code` del problem+json de Nodo"
+          },
+          "ultimo_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enviado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "reintentos_manuales": {
+            "type": "integer"
+          },
+          "reintentable": {
+            "type": "boolean",
+            "description": "Rechazada o fallida: se ofrece «Reintentar»"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "EnvioNotificacion": {
         "type": "object",
         "required": [
@@ -158353,6 +159321,25 @@
             }
           }
         }
+      },
+      "GrupoCanalesNodo": {
+        "type": "object",
+        "required": [
+          "id",
+          "nombre"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "nombre": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
       },
       "GrupoRoutersDuplicados": {
         "type": "object",
@@ -164768,6 +165755,10 @@
           "libros.ver",
           "limites_senal.cambiar",
           "limites_senal.restablecer",
+          "nodo.configurar",
+          "nodo.probar",
+          "nodo.reintentar_envio",
+          "nodo.ver",
           "nodos_portal.administrar",
           "notificaciones.configurar",
           "notificaciones.editar",
@@ -165236,6 +166227,10 @@
           "Ver los libros legales (vista previa) y sus habilitaciones",
           "Cambiar los límites de la señal del equipo del cliente (fibra o inalámbrico) en la empresa; solo admin",
           "Volver a los límites de fábrica (el estándar) de la señal del equipo en la empresa; solo admin",
+          "Configurar el conector con Nodo (IPTV) de la empresa: URL, token, secretos de las firmas y encendido; solo admin",
+          "Probar la conexión con Nodo (IPTV) con la configuración guardada de la empresa",
+          "Volver a mandar a Nodo (IPTV) una llamada rechazada o fallida",
+          "Ver el conector con Nodo (IPTV) de la empresa (sin secretos), sus llamadas a Nodo y el catálogo de grupos de canales",
           "Crear, ver y revocar los tokens de los nodos portal remotos (portal del cliente en otro servidor); solo admin",
           "Configurar los canales de notificación (correo SMTP, bot de Telegram, interruptores); solo admin",
           "Editar plantillas de notificaciones",
@@ -176601,6 +177596,42 @@
           }
         }
       },
+      "PruebaNodo": {
+        "type": "object",
+        "required": [
+          "ok",
+          "latencia_ms",
+          "error",
+          "grupos_canales",
+          "config"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "latencia_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grupos_canales": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "config": {
+            "$ref": "#/components/schemas/ConectorNodo"
+          }
+        }
+      },
       "PuertoPon": {
         "type": "object",
         "required": [
@@ -187638,6 +188669,10 @@
               "libros.ver",
               "limites_senal.cambiar",
               "limites_senal.restablecer",
+              "nodo.configurar",
+              "nodo.probar",
+              "nodo.reintentar_envio",
+              "nodo.ver",
               "nodos_portal.administrar",
               "notificaciones.configurar",
               "notificaciones.editar",
@@ -188340,6 +189375,7 @@
               "lealtad.ver",
               "libro.ver",
               "libros.ver",
+              "nodo.ver",
               "notificaciones.ver",
               "notificaciones.ver_plantillas_iris",
               "pagos.ver",
