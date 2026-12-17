@@ -3,7 +3,7 @@ import { smtpDeLaboratorio } from '#operacion/demo/integraciones_reales'
 
 /**
  * Apaga por un rato lo que la revisión de integraciones reales de la demo encontraría y que dejaron
- * otras suites en la base compartida (FEL con INFILE, correo o Telegram, Iris, Horus), y devuelve cómo dejarlo como estaba. Ninguna de esas tablas es `ledger.*` ni
+ * otras suites en la base compartida (FEL con INFILE, correo o Telegram, Iris, Horus, routers en 10.255.0.0/16), y devuelve cómo dejarlo como estaba. Ninguna de esas tablas es `ledger.*` ni
  * `audit.*`. Las pruebas de la demo lo usan para partir de una instalación «de laboratorio».
  */
 export async function sinIntegracionesReales(): Promise<() => Promise<void>> {
@@ -61,7 +61,26 @@ export async function sinIntegracionesReales(): Promise<() => Promise<void>> {
             await db.from(tabla).where('id', 1).update({ activo: false })
         }
     }
+    // routers de otras suites (tests/network/*) en la red de los routers inventados de la demo
+    // (10.255.0.0/16): se apartan a la red de pruebas 198.18.0.0/15 (host y NAS, único) y vuelven
+    const apartados = (await db
+        .from('network.routers')
+        .whereRaw(`host ~ '^10\\.255\\.' OR nas_ip::text ~ '^10\\.255\\.'`)
+        .select('id', 'host', db.raw('host(nas_ip) AS nas_ip'))) as Array<{
+        id: number
+        host: string
+        nas_ip: string
+    }>
+    for (const r of apartados) {
+        const id = Number(r.id)
+        const ip = `198.${18 + ((id >> 16) & 1)}.${(id >> 8) & 255}.${id & 255}`
+        await db.from('network.routers').where('id', id).update({ host: ip, nas_ip: ip })
+    }
+
     return async () => {
+        for (const r of apartados) {
+            await db.from('network.routers').where('id', r.id).update({ host: r.host, nas_ip: r.nas_ip })
+        }
         for (const f of fel) {
             await db
                 .from('fiscal.fel_configuracion')
