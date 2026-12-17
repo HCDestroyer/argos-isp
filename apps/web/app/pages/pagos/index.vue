@@ -93,8 +93,8 @@ const itemsSat: SelectItem[] = [
 ]
 
 const pestanasPagos = computed<PestanaItem[]>(() => [
-    { label: 'Pagos', value: 'pagos', icon: 'i-lucide-hand-coins', ...(vista.value === 'pagos' && cantidad.value !== null ? { badge: cantidad.value.toLocaleString('es-GT') } : {}) },
-    { label: 'Anulados', value: 'anulados', icon: 'i-lucide-ban', ...(vista.value === 'anulados' && cantidad.value !== null ? { badge: cantidad.value.toLocaleString('es-GT') } : {}) },
+    { label: 'Pagos', value: 'pagos', icon: 'i-lucide-hand-coins', contador: vista.value === 'pagos' ? cantidad.value : null },
+    { label: 'Anulados', value: 'anulados', icon: 'i-lucide-ban', contador: vista.value === 'anulados' ? cantidad.value : null },
     { label: 'Devoluciones de saldo', value: 'devoluciones', icon: 'i-lucide-undo-2' },
 ])
 

@@ -100,22 +100,31 @@ const facturas = computed(() => (pago.value ? [...new Map(pago.value.aplicacione
             content: 'max-w-md rounded-isla bg-(--ax-tarjeta) ring ring-(--ax-borde) shadow-(--ax-sombra-flotante) sm:max-w-[27.5rem] lg:top-[4.5rem] lg:max-h-[calc(100%-5.5rem)]',
             header: 'items-center gap-3 border-b border-(--ax-borde) px-5 py-4',
             wrapper: 'min-w-0 flex-1',
-            title: 'truncate text-lg font-bold',
-            description: 'truncate text-meta',
+            title: 'min-w-0',
+            description: 'sr-only',
             body: 'flex flex-col gap-3 px-5 py-4',
             footer: 'items-center justify-between gap-2 border-t border-(--ax-borde) px-5 py-3',
         }"
         data-prueba="vista-pago"
     >
-        <template #leading>
-            <span
-                class="pastilla-icono size-11 shrink-0 bg-success/10 text-success"
-                aria-hidden="true"
-            >
-                <UIcon
-                    :name="pago ? ICONOS_METODO[pago.metodo] : 'i-lucide-banknote'"
-                    class="size-5"
-                />
+        <template #title>
+            <span class="flex min-w-0 items-center gap-3">
+                <span
+                    class="pastilla-icono size-11 shrink-0 bg-success/10 text-success"
+                    aria-hidden="true"
+                >
+                    <UIcon
+                        :name="pago ? ICONOS_METODO[pago.metodo] : 'i-lucide-banknote'"
+                        class="size-5"
+                    />
+                </span>
+                <span class="flex min-w-0 flex-col">
+                    <span class="truncate text-lg font-bold text-highlighted">{{ titulo }}</span>
+                    <span
+                        v-if="subtitulo"
+                        class="truncate text-meta font-normal text-muted"
+                    >{{ subtitulo }}</span>
+                </span>
             </span>
         </template>
         <template #body>

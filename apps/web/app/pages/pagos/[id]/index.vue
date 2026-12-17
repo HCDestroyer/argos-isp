@@ -581,7 +581,7 @@ function lineaHistorial(entrada: EntradaHistorialPago): string {
                                     class="flex justify-between gap-3 py-2"
                                 >
                                     <dt class="text-muted">
-                                        Origen
+                                        Sistema de origen
                                     </dt>
                                     <dd class="font-mono text-end text-xs">
                                         {{ [pago.origen, pago.id_externo].filter(Boolean).join(' · ') }}
@@ -596,6 +596,12 @@ function lineaHistorial(entrada: EntradaHistorialPago): string {
                                     </dd>
                                 </div>
                             </dl>
+                            <p
+                                v-if="esPagoHistorico(pago)"
+                                class="text-xs text-dimmed"
+                            >
+                                Pago histórico de otro sistema, con su fecha original: no pasó por caja ni bancos.
+                            </p>
                         </section>
 
                         <section

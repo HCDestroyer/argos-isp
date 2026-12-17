@@ -53,8 +53,8 @@ watch(estado, (valor) => {
 })
 
 /** Selección del `UFileUpload` (escritorio y teléfono). */
-const elegido = shallowRef<File | null>(null)
-const elegidoCamara = shallowRef<File | null>(null)
+const elegido = shallowRef<File | null | undefined>(null)
+const elegidoCamara = shallowRef<File | null | undefined>(null)
 
 watch([elegido, elegidoCamara], ([uno, otro]) => {
     const nuevo = uno ?? otro
