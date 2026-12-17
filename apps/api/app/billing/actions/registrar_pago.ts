@@ -31,6 +31,12 @@ import { cajaPrincipalId, verPago, type PagoVista } from '#billing/pagos'
 import { cajaDelCajero } from '#ledger/cajas'
 import { emitirRecibo, exigirSinPagoMixto, sacarDeLaSat, sqlNoFiscalVigente } from '#billing/recibos'
 import EvaluarEstadoServicio, { type ResultadoEvaluarEstado } from '#billing/actions/evaluar_estado_servicio'
+import {
+    ComprobanteNoPermitidoMetodo,
+    METODOS_CON_COMPROBANTE,
+    bloquearPago,
+    ligarAdjunto,
+} from '#billing/pagos_comprobantes'
 import { exigirReferenciaLibre, validarDatosBancarios, type DatosBancarios } from '#billing/datos_bancarios'
 import { resumenEmpresas } from '#billing/empresa'
 import { proveedorParaPago } from '#ledger/cobros_liquidar'
@@ -152,6 +158,12 @@ export interface EntradaRegistrarPago {
      */
     origen?: 'iris'
     /**
+     * Comprobante (foto o PDF) subido antes con `POST /pagos/adjuntos` (diseño «Adjuntar comprobante al
+     * cobrar», 16 dic 2026). Opcional; solo con transferencia, ach, deposito, agente y remesa (422
+     * `comprobante_no_permitido_metodo`). Queda con origen `cobro`.
+     */
+    comprobante_adjunto_id?: number | null
+    /**
      * Certificación al cobrar (`contratos/certificacion-en-caja.md` §2): solo cuenta en una caja
      * `elige_operador` de una empresa con FEL `opcional` y con `pagos.elegir_certificacion`; si no, se
      * ignora y manda la caja. La caja es la del efectivo o, con otro método, `caja_id` si se envía.
@@ -254,6 +266,12 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
     readonly nombre = 'pagos.registrar'
 
     protected async handle(input: EntradaRegistrarPago, t: Transaccion): Promise<ResultadoRegistrarPago> {
+        if (
+            input.comprobante_adjunto_id &&
+            !(METODOS_CON_COMPROBANTE as readonly string[]).includes(input.metodo)
+        ) {
+            throw new ComprobanteNoPermitidoMetodo(input.metodo)
+        }
         const efectivo = dec(input.monto)
         if (efectivo.lte(0) || !tieneCentavosExactos(efectivo)) {
             throw new ValidacionFallida([
@@ -398,6 +416,25 @@ export default class RegistrarPago extends DomainAction<EntradaRegistrarPago, Re
         }
         t.fijarEntidad('pago', registrados[0]!)
         t.fijarEmpresa(plan[0]!.empresaId)
+        if (input.comprobante_adjunto_id) {
+            // los métodos con comprobante son de una sola empresa: un solo pago en el cobro
+            const pago = await bloquearPago(t.trx, registrados[0]!)
+            const { id, adjunto } = await ligarAdjunto(t.trx, t.ctx, {
+                pago,
+                adjunto_id: input.comprobante_adjunto_id,
+                campo: 'comprobante_adjunto_id',
+                origen: 'cobro',
+            })
+            t.anotarAuditoria({
+                comprobante: {
+                    id,
+                    origen: 'cobro',
+                    tipo: adjunto.tipo,
+                    tamano: adjunto.tamano,
+                    sha256: adjunto.sha256,
+                },
+            })
+        }
 
         const servicios: ServicioCobrado[] = []
         for (const servicioId of serviciosDe([...previas, ...aplicadas])) {
