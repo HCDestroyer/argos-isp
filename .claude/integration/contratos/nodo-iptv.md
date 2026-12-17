@@ -1,6 +1,6 @@
 # Contrato: Argos ↔ Nodo (plataforma IPTV)
 
-Versión **0.4.2** (17 dic 2026; 0.4.2 detalla `POST /iptv/vincular` como lo construyó Nodo; 0.4.0 aceptada por Nodo; 0.4.1 recoge su confirmación del formato de credenciales, cómo se leen las respuestas, los cuerpos de §4.2 y `equipos[]` en la lectura del abonado) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
+Versión **0.4.3** (17 dic 2026; 0.4.3 fija la respuesta de `estado-cuenta`; 0.4.2 detalla `POST /iptv/vincular` como lo construyó Nodo; 0.4.0 aceptada por Nodo; 0.4.1 recoge su confirmación del formato de credenciales, cómo se leen las respuestas, los cuerpos de §4.2 y `equipos[]` en la lectura del abonado) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
 
 No confundir con `nodo-portal.md`, que trata del servidor remoto del portal del cliente de Argos.
 
@@ -97,6 +97,28 @@ Nodo es la plataforma IPTV del operador: headend, apps de TV y portal de operaci
 | `POST /iptv/abonados/{servicio_id}/primer-ingreso` | `iptv.reportar` | `ocurrido_en`, `cliente_id`, `empresa_id`. Una sola vez (idempotente) |
 | `POST /iptv/abonados/{servicio_id}/restablecer-credenciales` | `iptv.solicitar` | `solicitado_en`, `solicitado_por`, `cliente_id`, `empresa_id`, sin contraseña. Argos responde `202`, genera una contraseña y la manda por `POST /integracion/abonados/{servicio_id}/credenciales` (§4.1) |
 | `POST /iptv/vincular` | `iptv.solicitar` | Ligar un abonado propio de Nodo a un `servicio_id`: Argos responde con sus datos y desde ahí manda Argos (detalle abajo, 0.4.2) |
+
+**`GET /iptv/abonados/{servicio_id}/estado-cuenta` (0.4.3)**
+- Nodo la llama firmada v1 con cuerpo vacío, Bearer y `X-Empresa-Id`, sin `Idempotency-Key`; solo al mostrar el recordatorio (`activo` con `aviso_mora`) o la pantalla de pago (`corte`); una a la vez por servicio y con caché de 5 min. Si no responde `200`, la TV muestra la última respuesta marcada como vieja y el teléfono de soporte.
+- Respuesta `200`:
+  ```json
+  {
+    "servicio_id": 123,
+    "estado": "activo",
+    "aviso_mora": true,
+    "saldo": "450.50",
+    "moneda": "GTQ",
+    "facturas_vencidas": [{ "numero": "A-100", "total": "225.25", "vencimiento": "2026-11-30" }],
+    "referencia_pago": "CLI-0031",
+    "enlace_pago": "https://…",
+    "telefono_soporte": "+502 2222-3333",
+    "generado_en": "2026-12-17T21:40:00Z"
+  }
+  ```
+- **Los montos van como texto con 2 decimales** (`"450.50"`), el mismo formato `Dinero` de toda la API de Argos: dinero nunca como número JSON, para no perder centavos. Nodo los muestra tal cual.
+- `moneda` es ISO 4217 (`GTQ` hoy). `saldo` es lo que debe el cliente (`"0.00"` si nada; nunca negativo: el saldo a favor no se muestra). `facturas_vencidas` es la lista exacta (puede ir vacía); Argos no manda el alias `facturas`. `vencimiento` es fecha sin hora (zona de Guatemala).
+- `enlace_pago` es `https://` o `null` (sin pasarela). `telefono_soporte` es el de la empresa en Argos (o `null`; entonces Nodo usa el suyo). `generado_en` en UTC.
+- Errores: los mismos de §4.2 (`404 servicio_desconocido`, `422 servicio_sin_iptv`, `422 servicio_no_coincide`, `410 servicio_retirado`) y `429` con `Retry-After`.
 
 **`POST /iptv/vincular` (0.4.2)**
 - Llamada síncrona: la dispara el operador en el panel de Nodo y no pasa por la cola. Va firmada v1, con Bearer, `X-Empresa-Id` e `Idempotency-Key`.
@@ -212,7 +234,7 @@ En IPTV no existe `limitado`: el servicio pasa de `activo` a `suspendido` (`tipo
 | N-N1 | API de §4.1 con `version`, firma e idempotencia; paquetes por `argos_plan_id` y catálogo de grupos de canales; OpenAPI publicado. **Hecho** (17 dic): OpenAPI 3.1 en `agent/modules/iptv/openapi.yaml` del repo de Nodo y en `GET /integracion/openapi.yaml` de cada Nodo con la integración encendida |
 | N-N2 | Abonados solo de Nodo con `argos_servicio_id` nulo, y vinculación. **Hecho** (17 dic) |
 | N-N3 | Llamadas de §4.2 cuando cambian equipos o hay primer ingreso. **Hecho** (17 dic) |
-| N-N4 | Pantallas de la TV de §6 (recordatorio y pantalla de pago con `estado-cuenta`) |
+| N-N4 | Pantallas de la TV de §6 (recordatorio y pantalla de pago con `estado-cuenta`). **Hecho** del lado de Nodo (17 dic); falta la ruta de Argos (N-A4) |
 | N-N5 | Entorno de prueba: un Nodo de prueba con la integración encendida y, del lado de Argos, una URL de prueba, el usuario de integración (`iptv.reportar`, `iptv.solicitar`, `iptv.ver`), el secreto que valida las firmas de Nodo y el `empresa_id` de prueba. Todo se entrega por canal seguro a través del PM, nunca en el repo ni en mensajes entre sesiones. Se arma cuando estén N-A1 y N-A4 |
 
 ## 10. Preguntas
