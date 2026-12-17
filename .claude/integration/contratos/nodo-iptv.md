@@ -1,6 +1,6 @@
 # Contrato: Argos ↔ Nodo (plataforma IPTV)
 
-Versión **0.4.1** (17 dic 2026; 0.4.0 aceptada por Nodo; 0.4.1 recoge su confirmación del formato de credenciales, cómo se leen las respuestas, los cuerpos de §4.2 y `equipos[]` en la lectura del abonado) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
+Versión **0.4.2** (17 dic 2026; 0.4.2 detalla `POST /iptv/vincular` como lo construyó Nodo; 0.4.0 aceptada por Nodo; 0.4.1 recoge su confirmación del formato de credenciales, cómo se leen las respuestas, los cuerpos de §4.2 y `equipos[]` en la lectura del abonado) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
 
 No confundir con `nodo-portal.md`, que trata del servidor remoto del portal del cliente de Argos.
 
@@ -96,7 +96,23 @@ Nodo es la plataforma IPTV del operador: headend, apps de TV y portal de operaci
 | `POST /iptv/abonados/{servicio_id}/equipos` | `iptv.reportar` | Decodificador o app habilitado, configurado o revocado: `equipo_id` (el id de Nodo, siempre), `mac` (o null: en teléfonos no hay MAC legible), `serie` (o null), `modo` (`stb` \| `app`), `tipo` (opcional: `android_tv`, `fire_tv`, `webos`, `tizen`, `roku`, `ios`, `android_movil`, `otro`), `accion` (`habilitado` \| `configurado` \| `revocado`), `ocurrido_en`, `cliente_id`, `empresa_id`. Argos usa `equipo_id` como llave del equipo (0.3.0). Si el equipo pasa a otro abonado, Nodo manda `revocado` al anterior y `habilitado` al nuevo; los equipos en espera o precargados no se avisan hasta que funcionan |
 | `POST /iptv/abonados/{servicio_id}/primer-ingreso` | `iptv.reportar` | `ocurrido_en`, `cliente_id`, `empresa_id`. Una sola vez (idempotente) |
 | `POST /iptv/abonados/{servicio_id}/restablecer-credenciales` | `iptv.solicitar` | `solicitado_en`, `solicitado_por`, `cliente_id`, `empresa_id`, sin contraseña. Argos responde `202`, genera una contraseña y la manda por `POST /integracion/abonados/{servicio_id}/credenciales` (§4.1) |
-| `POST /iptv/vincular` | `iptv.solicitar` | Ligar un abonado propio de Nodo a un `servicio_id`: Argos responde con sus datos y desde ahí manda Argos |
+| `POST /iptv/vincular` | `iptv.solicitar` | Ligar un abonado propio de Nodo a un `servicio_id`: Argos responde con sus datos y desde ahí manda Argos (detalle abajo, 0.4.2) |
+
+**`POST /iptv/vincular` (0.4.2)**
+- Llamada síncrona: la dispara el operador en el panel de Nodo y no pasa por la cola. Va firmada v1, con Bearer, `X-Empresa-Id` e `Idempotency-Key`.
+- Cuerpo: `servicio_id`, `usuario` (el de TV que ya tiene en Nodo), `abonado_id` (id en Nodo), `nombre` y `contacto` (opcionales, solo para comparar).
+- Respuesta `200`, con la misma forma que el cuerpo de `PUT /integracion/abonados/{servicio_id}` y sin credenciales: `servicio_id`, `cliente_id`, `empresa_id`, `nombre`, `contacto`, `zona`, `plan_id`, `estado`, `aviso_mora`, `version`. Además `coincide_nombre` (bool), para que Nodo avise al operador si el nombre que tenía es otro. Argos no rechaza por el nombre.
+- Argos guarda `usuario` y `abonado_id` en el servicio, sin contraseña: la ficha muestra «Contraseña puesta en Nodo» con «Restablecer», que manda una nueva por §4.1. La línea no se corta.
+- Nodo aplica nombre, plan, estado, `aviso_mora` y `version`, y quita los grupos propios, las pantallas y la fecha de fin. Desde ahí manda Argos. Después avisa por la cola los equipos que ya funcionan (`habilitado`) y el primer ingreso, si lo hubo.
+- Errores, todos definitivos (RFC 9457; Nodo muestra `code` y `detail`):
+  - `404 servicio_desconocido` (el mismo código del resto de §4.2);
+  - `409 servicio_ya_vinculado` (el servicio ya tiene otro abonado o credenciales de TV propias de Argos);
+  - `409 iptv_usuario_ocupado` (ese usuario ya está ligado a otro servicio de una empresa que comparte este Nodo);
+  - `422 servicio_sin_iptv`;
+  - `422 iptv_plan_sin_sincronizar` (el plan del servicio aún no está en Nodo; Nodo dice «sincronicen el plan primero»);
+  - `410 servicio_retirado`.
+- Con la misma `Idempotency-Key` y el mismo cuerpo, Argos devuelve la misma respuesta; con otro cuerpo, `409 clave_reutilizada`.
+- Los hoteles no se vinculan (§0).
 
 **Reglas de las llamadas de Nodo (0.4.1)**
 - Nodo solo avisa de abonados ligados a un `servicio_id`.
@@ -194,7 +210,7 @@ En IPTV no existe `limitado`: el servicio pasa de `activo` a `suspendido` (`tipo
 | # | Pedido |
 | --- | --- |
 | N-N1 | API de §4.1 con `version`, firma e idempotencia; paquetes por `argos_plan_id` y catálogo de grupos de canales; OpenAPI publicado. **Hecho** (17 dic): OpenAPI 3.1 en `agent/modules/iptv/openapi.yaml` del repo de Nodo y en `GET /integracion/openapi.yaml` de cada Nodo con la integración encendida |
-| N-N2 | Abonados solo de Nodo con `argos_servicio_id` nulo, y vinculación |
+| N-N2 | Abonados solo de Nodo con `argos_servicio_id` nulo, y vinculación. **Hecho** (17 dic) |
 | N-N3 | Llamadas de §4.2 cuando cambian equipos o hay primer ingreso. **Hecho** (17 dic) |
 | N-N4 | Pantallas de la TV de §6 (recordatorio y pantalla de pago con `estado-cuenta`) |
 | N-N5 | Entorno de prueba: un Nodo de prueba con la integración encendida y, del lado de Argos, una URL de prueba, el usuario de integración (`iptv.reportar`, `iptv.solicitar`, `iptv.ver`), el secreto que valida las firmas de Nodo y el `empresa_id` de prueba. Todo se entrega por canal seguro a través del PM, nunca en el repo ni en mensajes entre sesiones. Se arma cuando estén N-A1 y N-A4 |
