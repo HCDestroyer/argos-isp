@@ -2119,6 +2119,196 @@
       "x": 0,
       "y": 7000
     },
+    "CuentasIngreso.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cuentas_ingreso_1216",
+      "title": "Cuentas de ingreso (propuesta): Ajustes › Facturación y cobro, con la de siempre por tipo, planes, conceptos de cargo y adicionales con su cuenta, buscador, cambiar con «Usar la de siempre», crear la subcuenta ahí mismo, varios planes a la vez, lo fijo con candado, lo ya facturado no cambia, cuenta inactiva, conflicto, vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "CuentasIngresoFormularios.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cuentas_ingreso_1216",
+      "title": "Cuentas de ingreso en los formularios (propuesta): el campo «Cuenta de ingreso» con «Usar la de siempre» marcado de fábrica en el plan (y una por componente en un combo), el concepto de cargo y el adicional; la cuenta es de cada empresa; sin permiso, con candado; concepto que no se factura, a 4.3.01",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "CuentasIngresoMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cuentas_ingreso_1216",
+      "title": "Cuentas de ingreso en el teléfono (propuesta): la de siempre y lo fijo, planes con su cuenta, cambiar a pantalla completa con «Usar la de siempre», crear la subcuenta, guardado con «Deshacer» y el campo en el formulario del plan (estado {\"p\":\"lista|planes|cambiar|crear|hecho|form|vacio|error|cargando\"}, {\"pm\":\"lectura\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "CertCajaAjuste.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "1 · Ajuste de la caja «Certificación al cobrar»: Automática (de fábrica), El cajero elige (con cómo viene el interruptor) o Después; con la empresa obligatoria las dos últimas bloqueadas y explicadas, con la FEL apagada el ajuste no aparece; 422 al guardar, confirmar «Después» e isla (estados {\"m\":…}, {\"emp\":\"opc|obl|des\"}, {\"c\":…}, {\"def\":\"on|off\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "CertCajaAjusteMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "1 · Ajuste de la caja en el teléfono: las tres opciones, obligatoria bloqueada, apagada sin el ajuste, 422 al guardar, «Después», isla y el 422 al pasar la empresa a obligatoria (estado {\"p\":\"cfg|obl|des|err|despues|hecho|modo\"}, {\"def\":\"on|off\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "CertCajaModoFel.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "1 · Ajustes › Factura electrónica: pasar la empresa a «Obligatoria» con cajas que no certifican siempre se rechaza al guardar (422 certificacion_incompatible) con la lista de cajas y «Pasar a Automática» en cada una (estado {\"m\":\"no|err\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "CertCajaCobrar.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "2 · Cobrar combinado: el Cobrar con adjunto aprobado (comprobante opcional con transferencia, depósito o remesa) más el interruptor «Certificar factura (FEL)» arriba del botón; cómo conviven con la empresa opcional y caja «El cajero elige», con FEL obligatoria, con FEL apagada y con efectivo sin adjunto (estados {\"esc\":\"opc|obl|des|efe\"}, {\"t\":\"on|off\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"}, {\"met\":…}, {\"a\":…})",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "CertCajaCobrarMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "2 · Cobrar combinado en el teléfono: el cobro a pantalla completa con la boleta, la foto del comprobante y el interruptor «Certificar factura (FEL)» (o su línea fija) arriba del botón fijo (estado {\"esc\":\"opc|obl|des|efe\"}, {\"t\":\"on|off\"}, {\"mo\":…}, {\"v\":\"elige|auto|despues|sinperm\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 2000
+    },
+    "CertCajaRecibo.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "3 · Cobro registrado y su recibo: «Certificar ahora» mientras las facturas no estén certificadas (permiso «Certificar facturas»), con certificando, certificada (se imprime la factura), rechazada por la SAT con «Reintentar», en cola y sin permiso (estado {\"s\":\"sin|cert|ok|error|cola|lect\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "CertCajaReciboMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "3 · Cobro registrado en el teléfono: el bloque de la factura electrónica con «Certificar ahora» fijo abajo y sus estados (estado {\"s\":\"sin|cert|ok|error|cola|lect\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
+    },
+    "CertCajaPago.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "3 · Facturación › Pagos: columna «SAT» y filtro «Sin certificar»; la ficha del pago junta el comprobante adjunto (Ver y Descargar, o «Agregar comprobante» si no tiene) y el bloque «Factura electrónica (FEL)» con «Certificar ahora» y sus estados (estado {\"s\":…}, {\"adj\":\"con|sin\"}, {\"m\":\"si|no\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 4000
+    },
+    "CertCajaPendientes.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "4 · Fiscal › «Por certificar»: alerta arriba, lo cobrado sin certificar con su antigüedad, por caja, por cajero (cuántas no certificó y con qué motivo) y por factura; certificar en lote con confirmación y su avance en la isla; cuadre con la cuenta 2.1.11 (estados {\"g\":…}, {\"m\":…}, {\"e\":…}, {\"cu\":\"ok|desc\"}, {\"pm\":\"lectura\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 5000
+    },
+    "CertCajaPendientesMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "4 · Por certificar en el teléfono: alerta, total con antigüedad, por caja, el cuadre y el detalle de una caja con «Certificar las 12» fijo abajo (estado {\"p\":\"lista|detalle|proc|vacio|error|cargando\"}, {\"pm\":\"lectura\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 5000
+    },
+    "CertCajaCierre.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "4 · Cierre de caja, paso «Revisar»: además de los métodos, las facturas del turno certificadas y sin certificar con su total; no detienen el cierre y quedan en Fiscal › Por certificar (estado {\"f\":\"pend|todas\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 6000
+    },
+    "CertCajaCierreMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cert_caja_1216",
+      "title": "4 · Cierre de caja en el teléfono, paso «Revisar», con las facturas certificadas y sin certificar (estado {\"f\":\"pend|todas\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 6000
+    },
+    "AdjCobro.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "adjunto_cobro",
+      "title": "Cobrar con comprobante adjunto: con Transferencia o Depósito (boleta, agente o remesa), campo opcional «Comprobante (foto o PDF)» con arrastrar o elegir, miniatura, Ver, Quitar, subiendo con su avance, tipo no permitido, más de 5 MB, se cortó con «Reintentar» y cobro listo; con Efectivo o Tarjeta no aparece",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "AdjCobroMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "adjunto_cobro",
+      "title": "Cobrar con comprobante en el teléfono: «Tomar foto» con la cámara o «Elegir archivo», foto lista con Ver, Tomar otra y Quitar, subiendo, más de 5 MB, sin señal con «Reintentar», cobro listo y efectivo sin el campo (estado {\"p\":\"vacio|subiendo|listo|err_tamano|err_red|cobrado|efectivo\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "AdjPago.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "adjunto_cobro",
+      "title": "Facturación › Pagos con el comprobante en la vista rápida del pago: miniatura, Ver (visor) y Descargar con permiso, agregar después a un pago sin comprobante (nivel 1, auditado), subiendo, error con «Reintentar», agregado, reemplazar con motivo (pregunta), pago anulado (el archivo se queda) y sin permiso",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "AdjPagoMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "adjunto_cobro",
+      "title": "El pago en el teléfono con su comprobante: ver y descargar, visor a pantalla completa, agregar después con «Tomar foto», subiendo, error con «Reintentar», pago anulado y sin permiso (estado {\"p\":\"con|visor|sin|agregar|subiendo|error|anulado|sinpermiso\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 1000
+    },
     "Redes1216RouterRed.dc.html": {
       "expand": "fill",
       "h": 900,
@@ -2193,6 +2383,9 @@
     "tituloCajasB11",
     "tituloSmartoltImportar",
     "tituloContaB5B10",
+    "tituloCuentasIngreso",
+    "tituloCertCaja",
+    "tituloAdjuntoCobro",
     "tituloRedes1216"
   ],
   "notes": {
@@ -2316,6 +2509,33 @@
       "maxW": 1800,
       "page": "conta_b5b10",
       "text": "Contabilidad B5–B10 · aprobado (14 dic)",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloCuentasIngreso": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "cuentas_ingreso_1216",
+      "text": "Asignar cuentas de ingreso · propuesta (16 dic)",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloCertCaja": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "cert_caja_1216",
+      "text": "Certificación opcional al cobrar · propuesta (16 dic), pendiente de aprobar",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloAdjuntoCobro": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "adjunto_cobro",
+      "text": "Adjuntar comprobante al cobrar · propuesta (16 dic), con las respuestas del PM",
       "w": 240,
       "x": 0,
       "y": -300
@@ -2549,6 +2769,25 @@
     "ContaB10Constancias.dc.html",
     "ContaB10ConstanciasMovil.dc.html",
     "ContaB10Cobrar.dc.html",
+    "CuentasIngreso.dc.html",
+    "CuentasIngresoFormularios.dc.html",
+    "CuentasIngresoMovil.dc.html",
+    "CertCajaAjuste.dc.html",
+    "CertCajaAjusteMovil.dc.html",
+    "CertCajaModoFel.dc.html",
+    "CertCajaCobrar.dc.html",
+    "CertCajaCobrarMovil.dc.html",
+    "CertCajaRecibo.dc.html",
+    "CertCajaReciboMovil.dc.html",
+    "CertCajaPago.dc.html",
+    "CertCajaPendientes.dc.html",
+    "CertCajaPendientesMovil.dc.html",
+    "CertCajaCierre.dc.html",
+    "CertCajaCierreMovil.dc.html",
+    "AdjCobro.dc.html",
+    "AdjCobroMovil.dc.html",
+    "AdjPago.dc.html",
+    "AdjPagoMovil.dc.html",
     "Redes1216RouterRed.dc.html",
     "Redes1216RouterRedMovil.dc.html",
     "Redes1216AgregarRed.dc.html",
@@ -2639,6 +2878,18 @@
     {
       "id": "conta_b5b10",
       "name": "Contabilidad B5–B10 (aprobado 14 dic)"
+    },
+    {
+      "id": "cuentas_ingreso_1216",
+      "name": "Asignar cuentas de ingreso (aprobado 16 dic)"
+    },
+    {
+      "id": "cert_caja_1216",
+      "name": "Certificación opcional al cobrar: aprobado (16 dic)"
+    },
+    {
+      "id": "adjunto_cobro",
+      "name": "Adjunto al cobrar (propuesta 16 dic)"
     },
     {
       "id": "redes_1216",

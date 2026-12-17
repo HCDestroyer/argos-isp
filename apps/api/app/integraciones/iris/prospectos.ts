@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import logger from '@adonisjs/core/services/logger'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { configIris, conectorAdmite } from '#integraciones/iris/configuracion'
@@ -273,7 +274,7 @@ export async function entregarProspectosIris(
             status = respuesta.status
             crudo = await respuesta.text()
         } catch (e) {
-            error = `Iris no respondió: ${e instanceof Error ? e.message : String(e)}`
+            error = `Iris no respondió: ${mensajeErrorSeguro(e)}`
         }
 
         const codigo = status !== null ? codigoDe(crudo) : null

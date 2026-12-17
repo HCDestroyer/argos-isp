@@ -3,6 +3,7 @@ import { Conflicto, NoEncontrado, ReglaNegocio, ValidacionFallida } from '#share
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { exigirEmpresaActiva, resolverEmpresaActiva } from '#core/empresas'
 import { verCuenta } from '#ledger/consultas'
+import { CODIGOS_RESERVADOS_PAQUETE } from '#ledger/plan_cuentas'
 
 /**
  * `libro.crear_cuenta` (`POST /libro/cuentas`). B7 del plan de contabilidad (decisión 11 del PM:
@@ -11,7 +12,8 @@ import { verCuenta } from '#ledger/consultas'
  *
  * - El padre es una cuenta de **agrupación** (no imputable) de tipo `gasto` o `ingreso`, ni interna
  *   (B11) ni la raíz (`4`, `5`): 422 `padre_no_admite_subcuentas`.
- * - Código = el del padre + el siguiente número libre de dos dígitos (sin usar `99`, que es «Otros»);
+ * - Código = el del padre + el siguiente número libre de dos dígitos (sin usar `99`, que es «Otros»,
+ *   ni los reservados del paquete fiscal: `4.1.97` cable y `4.1.98` IPTV, `CODIGOS_RESERVADOS_PAQUETE`);
  *   422 `sin_numeros_libres` si ya no hay.
  * - La cuenta es de la empresa activa (`empresa_id`): las otras empresas no la ven. Es imputable, del
  *   tipo del padre, sin auxiliar; `categoria_fiscal` opcional (solo en gastos).
@@ -116,8 +118,11 @@ export default class CrearCuenta extends DomainAction<
         const usados = new Set(
             hermanas.map((h) => Number(h.codigo.slice(padre.codigo.length + 1))).filter(Number.isFinite),
         )
+        // los códigos que reserva el paquete fiscal (cable e IPTV en 4.1) no se dan a una subcuenta
+        const reservado = (n: number) =>
+            `${padre.codigo}.${String(n).padStart(2, '0')}` in CODIGOS_RESERVADOS_PAQUETE
         let numero = 1
-        while (numero < 99 && usados.has(numero)) numero++
+        while (numero < 99 && (usados.has(numero) || reservado(numero))) numero++
         if (numero >= 99) {
             throw new ReglaNegocio(
                 `${padre.codigo} ya no tiene números libres para subcuentas`,

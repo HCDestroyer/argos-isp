@@ -1,4 +1,5 @@
 import Mustache from 'mustache'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import type { Alcance } from '#core/acl'
@@ -253,7 +254,7 @@ export function validarPlantilla(html: string): void {
         throw new ValidacionFallida([
             {
                 field: 'html',
-                message: `La plantilla no es válida: ${error instanceof Error ? error.message : String(error)}`,
+                message: `La plantilla no es válida: ${mensajeErrorSeguro(error)}`,
                 rule: 'plantilla',
             },
         ])

@@ -10,7 +10,11 @@ import GenerarFacturas from '#billing/actions/generar_facturas'
 import RegistrarPago from '#billing/actions/registrar_pago'
 import VencerFactura from '#billing/actions/vencer_factura'
 import EvaluarEstadoServicio from '#billing/actions/evaluar_estado_servicio'
-import { configuracionFel } from '#fiscal/fel/configuracion'
+import {
+    exigirFelDeLaboratorio,
+    exigirSinIntegracionesReales,
+    type AceptacionIntegracionesReales,
+} from '#operacion/demo/integraciones_reales'
 import { entidadPorExterno } from '#core/ids_externos'
 import { hoyGuatemala } from '#ledger/fechas'
 import { CERO, aTexto, dec } from '#ledger/dinero'
@@ -54,8 +58,11 @@ export class RouterNoElegido extends Error {
     }
 }
 
-/** La empresa factura con FEL en producción: la demo emitiría documentos fiscales reales. */
-export class FelEnProduccion extends Error {}
+/**
+ * La empresa del router factura con un certificador FEL real (INFILE u otro, pruebas o producción):
+ * la demo mandaría sus facturas a certificar. Nunca se salta (ni aceptando integraciones reales).
+ */
+export { FelRealEnEmpresaDemo as FelEnProduccion } from '#operacion/demo/integraciones_reales'
 
 /** El router no tiene de dónde dar IPv4 a los servicios (ni redes ni pool en el plan). */
 export class RouterSinRed extends Error {}
@@ -79,6 +86,12 @@ export interface OpcionesDemoRouter {
     plantillaId?: number
     /** pruebas: día que cuenta como hoy (por defecto hoy en Guatemala) */
     hoy?: string
+    /**
+     * Seguir aunque haya integraciones reales (correo, Telegram, Iris, Horus o FEL real en otra
+     * empresa), con el nombre de la instalación escrito por la persona. La FEL real en la empresa del
+     * router detiene la demo igual.
+     */
+    aceptarIntegracionesReales?: AceptacionIntegracionesReales | null
     log?: Progreso
 }
 
@@ -298,6 +311,8 @@ async function totalEnRouter(routerId: number): Promise<number> {
 
 export async function cargarDemoEnRouter(op: OpcionesDemoRouter): Promise<ResumenDemoRouter> {
     exigirProduccionPermitida(op.permitirProduccion)
+    // antes de crear o tocar nada (RouterOS y CoA hacia el router elegido son el objetivo de la demo)
+    await exigirSinIntegracionesReales({ modo: 'router', aceptar: op.aceptarIntegracionesReales })
     const log = op.log ?? (() => {})
     const inicio = Date.now()
     const router = await resolverRouter(op.router)
@@ -318,12 +333,8 @@ export async function cargarDemoEnRouter(op: OpcionesDemoRouter): Promise<Resume
         )
     }
     const empresaId = await empresaDe(router)
-    const fel = await configuracionFel(empresaId)
-    if (fel.ambiente === 'produccion' && fel.modo !== 'desactivada') {
-        throw new FelEnProduccion(
-            `La empresa ${empresaId} factura con FEL en producción (${fel.proveedor ?? 'sin proveedor'}): las facturas de la demo serían documentos fiscales reales. Pásala a pruebas o desactívala en Configuración → Fiscal`,
-        )
-    }
+    // la empresa del router nunca factura la demo con un certificador real
+    await exigirFelDeLaboratorio([empresaId])
 
     // sin redes IPv4 en el router, cada alta fallaría igual (salvo planes con pool del router)
     const redes = (await db

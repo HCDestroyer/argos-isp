@@ -39,5 +39,13 @@ export function useRedesIpv4() {
         return resolver(api.GET('/api/v1/redes-ipv4/{id}/mapa', { params: { path: { id }, query: consulta } }))
     }
 
-    return { ver, editar, migrar, mapa }
+    /**
+     * `GET /redes-ipv4/traslapes` (`redes.ver`): redes de cualquier router que chocan con `cidr` (la
+     * misma red primero). `excluirId`: la red que se edita. Para avisar antes de guardar.
+     */
+    function traslapes(cidr: string, excluirId?: number): Promise<Resultado<Schema<'TraslapeRedIpv4'>[]>> {
+        return resolver(api.GET('/api/v1/redes-ipv4/traslapes', { params: { query: { cidr, excluir_id: excluirId } } }))
+    }
+
+    return { ver, editar, migrar, mapa, traslapes }
 }

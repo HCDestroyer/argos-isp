@@ -1,4 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { join } from 'node:path'
 import {
     columnasDeEncabezado,
@@ -101,7 +102,7 @@ export async function leerDirectorio(
         try {
             tablas[entidad] = leerCsvConEncabezado(contenido)
         } catch (error) {
-            throw new Error(`${archivo}: ${(error as Error).message}`, { cause: error })
+            throw new Error(`${archivo}: ${mensajeErrorSeguro(error)}`, { cause: error })
         }
     }
     return fuenteDeTablas(tablas, decimal)

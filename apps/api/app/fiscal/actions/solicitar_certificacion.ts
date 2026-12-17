@@ -1,4 +1,5 @@
 import { facturaNoFiscal } from '#billing/recibos'
+import { sqlCertificacionOmitida } from '#billing/certificacion_caja'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { Conflicto, NoEncontrado } from '#shared/errores'
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
@@ -33,7 +34,8 @@ import { FelDesactivada, FelNoConfigurada, ReceptorRequerido, TipoDteNoPermitido
  * - Automático (avisos de cobro cubiertos: cola `fel` y `pago.registrado`): no lanza por las reglas
  *   de arriba. Un aviso aún no cubierto se omite; un receptor que falta deja el DTE `rechazado`
  *   local (sin enviarse) con `receptor_requerido` y emite `dte.rechazado`: se corrige el NIT del
- *   cliente y se reintenta.
+ *   cliente y se reintenta. Con FEL opcional, una factura que el cobro dejó sin certificar
+ *   (`contratos/certificacion-en-caja.md`) se omite (`certificacion_omitida`): a mano sí se certifica.
  */
 
 export interface EntradaSolicitarCertificacion {
@@ -187,6 +189,14 @@ export default class SolicitarCertificacion extends DomainAction<
         }
         if (input.automatico && factura.aviso_cobro && factura.estado !== 'pagada') {
             return omitir('aviso_sin_cubrir')
+        }
+        // certificación opcional al cobrar: el cobro la dejó sin certificar (solo con FEL opcional)
+        if (input.automatico && config.modo === 'opcional') {
+            const { rows } = (await t.trx.rawQuery(
+                `SELECT ${sqlCertificacionOmitida('f')} AS omitida FROM billing.facturas f WHERE f.id = ?`,
+                [factura.id],
+            )) as { rows: Array<{ omitida: boolean }> }
+            if (rows[0]?.omitida) return omitir('certificacion_omitida')
         }
 
         const hoy = hoyGuatemala()

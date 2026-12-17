@@ -22,6 +22,8 @@ import { NOMBRES_REGLA, REGLAS_CUMPLIMIENTO } from '#billing/promesas'
 import { ORIGENES_EXTERNOS } from '#inventario/origen_externo'
 import { ESTADOS_PERIODO, MOTIVOS_NO_EMITIBLE } from '#billing/periodos_facturables'
 import { TIPOS_IMPUESTO } from '#billing/perfil_fiscal'
+import { ESTADOS_SAT_PAGO, TIPOS_PROCEDENCIA } from '#billing/pagos'
+import { ACCIONES_PAGO, GRUPOS_ACCION_PAGO } from '#billing/pago_acciones'
 
 /** Enumerado que también admite null (null dentro de `enum`, como `regla` de EvaluacionPromesa). */
 function enumeradoNulable(valores: readonly string[]) {
@@ -552,8 +554,16 @@ export const ConceptoCargo = definirEsquema(
                 ...enumerado(['producto', 'otro']),
                 description: 'producto = bien, otro = servicio (DTE)',
             },
-            cuenta_codigo: { ...texto, description: 'Cuenta de ingreso del plan de cuentas' },
+            cuenta_codigo: {
+                ...texto,
+                description:
+                    'Cuenta de ingreso que usa hoy: la propia o, si sigue la de siempre, la de siempre de los conceptos de su empresa',
+            },
             cuenta_nombre: nulable(texto),
+            cuenta_propia: {
+                ...booleano,
+                description: 'Cuentas de ingreso: true = cuenta propia; false = sigue la de siempre',
+            },
             gravable: { ...booleano, description: 'Lleva IVA (incluido en el precio)' },
             facturable: {
                 ...booleano,
@@ -571,8 +581,8 @@ export const ConceptoCargo = definirEsquema(
             },
             ...auditable,
         },
-        // B11: siempre viene; opcional para no romper clientes tipados
-        ['facturable'],
+        // B11 y cuentas de ingreso: siempre vienen; opcionales para no romper clientes tipados
+        ['facturable', 'cuenta_propia'],
     ),
 )
 
@@ -982,6 +992,53 @@ export const SustitucionFactura = definirEsquema(
     }),
 )
 
+const TIPOS_ARCHIVO_COMPROBANTE = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const
+
+const camposComprobantePago = {
+    id: { ...id, description: 'Comprobante del pago (billing.pagos_comprobantes); se pasa al reemplazar' },
+    adjunto_id: { ...id, description: 'Archivo subido con POST /pagos/adjuntos' },
+    nombre: { ...nulable(texto), description: 'Nombre original del archivo' },
+    tipo: {
+        ...enumerado(TIPOS_ARCHIVO_COMPROBANTE),
+        description: 'Tipo decidido por el contenido (firma), no por la extensión',
+    },
+    tamano: { ...entero, description: 'Bytes' },
+    sha256: { ...texto, description: 'Huella sha256 del archivo' },
+    origen: {
+        ...enumerado(['cobro', 'despues', 'reemplazo']),
+        description: 'cobro: adjuntado al cobrar; despues: agregado después; reemplazo: reemplazó a otro',
+    },
+    subido_por: { ...nulable(id), description: 'Usuario que lo adjuntó' },
+    subido_por_nombre: { ...nulable(texto), description: 'Nombre de quien lo adjuntó' },
+    subido_en: instante,
+    reemplaza_id: { ...nulable(id), description: 'Solo en un reemplazo: el comprobante que reemplazó' },
+    motivo: { ...nulable(texto), description: 'Solo en un reemplazo: por qué se reemplazó' },
+}
+
+export const ComprobantePago = definirEsquema('ComprobantePago', objeto(camposComprobantePago))
+
+export const ComprobantePagoAnterior = definirEsquema(
+    'ComprobantePagoAnterior',
+    objeto({
+        ...camposComprobantePago,
+        reemplazado_por_id: { ...id, description: 'El comprobante que lo reemplazó' },
+    }),
+)
+
+export const AdjuntoPago = definirEsquema(
+    'AdjuntoPago',
+    objeto({
+        adjunto_id: {
+            ...id,
+            description: 'Se pasa en POST /pagos (comprobante_adjunto_id) o en /pagos/:id/comprobante',
+        },
+        nombre: nulable(texto),
+        tipo: enumerado(TIPOS_ARCHIVO_COMPROBANTE),
+        tamano: { ...entero, description: 'Bytes' },
+        sha256: texto,
+    }),
+)
+
 export const Pago = definirEsquema(
     'Pago',
     objeto(
@@ -1004,6 +1061,7 @@ export const Pago = definirEsquema(
             },
             cliente_id: id,
             cliente_nombre: { ...texto, description: 'Nombre del pagador' },
+            cliente_codigo: { ...texto, description: 'Código estable del pagador (C-000233)' },
             metodo: enumerado([...METODOS_PAGO]),
             monto: {
                 ...Dinero,
@@ -1042,6 +1100,44 @@ export const Pago = definirEsquema(
             },
             referencia: nulable(texto),
             caja_id: nulable(id),
+            caja_nombre: { ...nulable(texto), description: 'Nombre de la caja; null sin caja' },
+            turno_id: { ...nulable(id), description: 'Turno de la caja abierto al cobrar; null sin turno' },
+            cajero_id: {
+                ...nulable(id),
+                description:
+                    'Quién registró el cobro (= registrado_por); null si fue el sistema o el cliente',
+            },
+            cajero_nombre: nulable(texto),
+            procedencia: {
+                ...objeto({ tipo: enumerado([...TIPOS_PROCEDENCIA]), texto }),
+                description:
+                    'De dónde vino el pago (columna «Caja o cajero»): la caja si la hubo; sin caja «En línea · Portal», «Banco · conciliación», «Comprobante aprobado · Portal», «Débito automático», «Importado · mikrowisp»…',
+            },
+            recibo_numero: {
+                ...nulable(entero),
+                description:
+                    'Número del «Recibo de pago» (caja sin factura o cargo no facturable); null si no tiene',
+            },
+            comprobante_id: {
+                ...nulable(id),
+                description:
+                    'Comprobante (boleta) aprobado que generó el pago (portal, panel o Iris); null si no hay. El adjunto del cajero va en comprobante',
+            },
+            tiene_comprobante: {
+                ...booleano,
+                description:
+                    'El pago tiene comprobante: la boleta aprobada (comprobante_id) o el adjunto del cajero (comprobante). Es el clip de la fila y el filtro comprobante=con|sin',
+            },
+            sat: {
+                ...objeto({
+                    estado: enumerado([...ESTADOS_SAT_PAGO]),
+                    certificadas: { ...entero, description: 'Facturas del pago con DTE certificado' },
+                    facturas: { ...entero, description: 'Cuántas facturas del pago van a la SAT' },
+                    rechazadas: { ...entero, description: 'Facturas cuyo último DTE rechazó la SAT' },
+                }),
+                description:
+                    'Resumen SAT de las facturas que cubre el pago: certificada, sin_certificar («0 de 2»: certificadas de facturas), rechazada, solo_recibo (caja sin factura), sin_facturas (todo a saldo a favor) o no_aplica (la empresa no usa FEL)',
+            },
             pasarela: nulable(texto),
             estado: enumerado(['registrado', 'pendiente_verificacion', 'anulado']),
             nota: nulable(texto),
@@ -1088,9 +1184,30 @@ export const Pago = definirEsquema(
                     'Sistema de origen del pago histórico (mikrowisp, smartisp, csv…); null si es de ArgosIsp',
             },
             id_externo: { ...nulable(texto), description: 'Id del pago en su sistema de origen' },
+            comprobante: {
+                ...nulable(ComprobantePago),
+                description:
+                    'Comprobante (foto o PDF) que adjuntó el cajero al cobrar o después; null si no tiene. El archivo: GET /pagos/:id/comprobante (pagos.ver_comprobante). No es la boleta del portal',
+            },
+            comprobantes_anteriores: {
+                ...lista(ComprobantePagoAnterior),
+                description: 'Comprobantes reemplazados (nunca se borran), el más reciente primero',
+            },
+            recibido: {
+                ...nulable(Dinero),
+                description:
+                    'Efectivo que entregó el cliente en el cobro (POST /pagos con recibido); null si no se indicó. Es del cobro: en un cobro repartido entre empresas, cada pago lo repite',
+            },
+            vuelto: {
+                ...nulable(Dinero),
+                description:
+                    'recibido − efectivo del cobro, para el recibo y la auditoría. No es dinero de la caja (sin asiento); null sin recibido',
+            },
             ...auditable,
         },
         [
+            'recibido',
+            'vuelto',
             'retenido',
             'constancias',
             'por_recibir',
@@ -1109,6 +1226,20 @@ export const Pago = definirEsquema(
             'cuenta_bancaria_id',
             'cuenta_bancaria_nombre',
             'pagos',
+            // siempre presentes en GET /pagos, GET /pagos/:id, POST /pagos y anular (diseño Pagos 16 dic)
+            'cliente_codigo',
+            'caja_nombre',
+            'turno_id',
+            'cajero_id',
+            'cajero_nombre',
+            'procedencia',
+            'recibo_numero',
+            'comprobante_id',
+            'tiene_comprobante',
+            'sat',
+            // adjunto del cajero: la API siempre los trae; opcionales hasta que los fixtures del panel los agreguen (A4)
+            'comprobante',
+            'comprobantes_anteriores',
         ],
     ),
 )
@@ -1835,24 +1966,37 @@ export const EmpresaRecibo = definirEsquema(
 
 export const Cobro = definirEsquema(
     'Cobro',
-    objeto({
-        id,
-        cliente_id: id,
-        cliente_nombre: texto,
-        metodo: enumerado([...METODOS_PAGO]),
-        monto: { ...Dinero, description: 'Total cobrado (suma de los pagos de todas las empresas)' },
-        registrado_por: nulable(id),
-        created_at: instante,
-        secciones: {
-            ...lista(
-                objeto({
-                    empresa: EmpresaRecibo,
-                    pago: Pago,
-                }),
-            ),
-            description: 'Un pago por empresa con su marca (las del alcance del usuario)',
+    objeto(
+        {
+            id,
+            cliente_id: id,
+            cliente_nombre: texto,
+            metodo: enumerado([...METODOS_PAGO]),
+            monto: { ...Dinero, description: 'Total cobrado (suma de los pagos de todas las empresas)' },
+            recibido: {
+                ...nulable(Dinero),
+                description:
+                    'Efectivo que entregó el cliente (POST /pagos con recibido); null si no se indicó',
+            },
+            vuelto: {
+                ...nulable(Dinero),
+                description: 'recibido − efectivo; no es dinero de la caja (sin asiento). null sin recibido',
+            },
+            registrado_por: nulable(id),
+            created_at: instante,
+            secciones: {
+                ...lista(
+                    objeto({
+                        empresa: EmpresaRecibo,
+                        pago: Pago,
+                    }),
+                ),
+                description: 'Un pago por empresa con su marca (las del alcance del usuario)',
+            },
         },
-    }),
+        // nuevos (pedido de A4): opcionales para no romper clientes tipados
+        ['recibido', 'vuelto'],
+    ),
 )
 
 export const ReconexionTemporal = definirEsquema(
@@ -2047,39 +2191,51 @@ export const ReciboFactura = definirEsquema(
  */
 export const Recibo = definirEsquema(
     'Recibo',
-    objeto({
-        id,
-        empresa_id: id,
-        numero: {
-            ...entero,
-            description: 'Correlativo propio por empresa, sin huecos (no es número de la SAT)',
+    objeto(
+        {
+            id,
+            empresa_id: id,
+            numero: {
+                ...entero,
+                description: 'Correlativo propio por empresa, sin huecos (no es número de la SAT)',
+            },
+            pago_id: id,
+            caja_id: nulable(id),
+            caja_nombre: nulable(texto),
+            cliente_id: id,
+            cliente_nombre: nulable(texto),
+            cliente_codigo: { ...nulable(texto), description: 'Código del cliente (`C-000123`)' },
+            monto: Dinero,
+            recibido: {
+                ...nulable(Dinero),
+                description: 'Efectivo que entregó el cliente en el cobro de este pago; null si no se indicó',
+            },
+            vuelto: {
+                ...nulable(Dinero),
+                description: 'recibido − efectivo del cobro (no es dinero de la caja); null sin recibido',
+            },
+            motivo: {
+                ...enumerado(['caja_sin_factura', 'cargo_no_facturable']),
+                description: 'Cobro en una caja sin factura, o cobro de un cargo no facturable',
+            },
+            anulado: { ...booleano, description: 'Su pago se anuló (el recibo queda como historia)' },
+            metodo: texto,
+            facturas: {
+                ...lista(ReciboFactura),
+                description:
+                    'Lo que pagó: cada factura con su número, su descripción y lo que este pago le aplicó',
+            },
+            facturas_no_fiscales: {
+                ...lista(id),
+                description: 'Las que este cobro dejó fuera de la SAT (sin DTE; ingreso a 4.3.01)',
+            },
+            emitido_por: nulable(id),
+            emitido_por_nombre: nulable(texto),
+            created_at: instante,
         },
-        pago_id: id,
-        caja_id: nulable(id),
-        caja_nombre: nulable(texto),
-        cliente_id: id,
-        cliente_nombre: nulable(texto),
-        cliente_codigo: { ...nulable(texto), description: 'Código del cliente (`C-000123`)' },
-        monto: Dinero,
-        motivo: {
-            ...enumerado(['caja_sin_factura', 'cargo_no_facturable']),
-            description: 'Cobro en una caja sin factura, o cobro de un cargo no facturable',
-        },
-        anulado: { ...booleano, description: 'Su pago se anuló (el recibo queda como historia)' },
-        metodo: texto,
-        facturas: {
-            ...lista(ReciboFactura),
-            description:
-                'Lo que pagó: cada factura con su número, su descripción y lo que este pago le aplicó',
-        },
-        facturas_no_fiscales: {
-            ...lista(id),
-            description: 'Las que este cobro dejó fuera de la SAT (sin DTE; ingreso a 4.3.01)',
-        },
-        emitido_por: nulable(id),
-        emitido_por_nombre: nulable(texto),
-        created_at: instante,
-    }),
+        // nuevos (pedido de A4): opcionales para no romper clientes tipados
+        ['recibido', 'vuelto'],
+    ),
 )
 
 /** B11: resumen de `GET /recibos` sobre todo el filtro (no solo la página). */
@@ -2293,5 +2449,149 @@ export const DevolucionSaldo = definirEsquema(
         registrado_por: nulable(id),
         registrado_por_nombre: { ...nulable(texto), description: 'Nombre de quien la registró' },
         created_at: instante,
+    }),
+)
+
+/*
+|--------------------------------------------------------------------------
+| Pagos: lista, ficha, historial y reimpresión (diseño Pagos 16 dic)
+|--------------------------------------------------------------------------
+*/
+
+export const PaginaPagos = definirEsquema(
+    'PaginaPagos',
+    objeto(
+        {
+            data: lista(Pago),
+            nextCursor: { type: ['string', 'null'] },
+            cantidad: {
+                ...entero,
+                description:
+                    'Solo con ?con_cantidad=1: cuántos pagos cumplen el filtro («Mostrando 1–50 de 1,284»)',
+            },
+        },
+        ['cantidad'],
+    ),
+)
+
+export const AccionPago = definirEsquema(
+    'AccionPago',
+    objeto({
+        accion: {
+            ...enumerado([...ACCIONES_PAGO]),
+            description:
+                'reimprimir, historial, certificar (Certificar ahora), reintentar_sat, cobrar_otra_vez, contabilidad (pestaña), cerrar_diferencia, mover_a_favor, mover_a_factura, anular',
+        },
+        grupo: {
+            ...enumerado([...GRUPOS_ACCION_PAGO]),
+            description:
+                'principal (arriba del menú), cuenta (cliente y cobro), cuidado (separadas al final)',
+        },
+        permiso: {
+            ...texto,
+            description: 'Permiso que la habilita (el usuario lo tiene: lo que no, no aparece)',
+        },
+        permitida: booleano,
+        motivo: {
+            ...nulable(objeto({ codigo: texto, texto })),
+            description:
+                'Por qué el estado no lo permite (null si se puede): codigo = el type que respondería la acción (pago_anulado, con_devolucion, factura_castigada, pago_con_retencion, pago_de_tercero, sin_diferencia, diferencia_sobre_tope…) y texto para la persona',
+        },
+        detalle: {
+            ...nulable(texto),
+            description: 'Si se puede: aclaración («Quedan Q 0.35 (tope Q 1.00)»)',
+        },
+    }),
+)
+
+export const PagoDetalle = definirEsquema('PagoDetalle', {
+    allOf: [
+        Pago,
+        objeto(
+            {
+                acciones: {
+                    ...lista(AccionPago),
+                    description:
+                        'Qué puede hacer quien lo ve: lo que su rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo',
+                },
+                fel_facturas: {
+                    ...lista(
+                        objeto({
+                            factura_id: id,
+                            fel_estado: {
+                                ...nulable(texto),
+                                description: 'Último DTE (null si nunca se pidió)',
+                            },
+                            fel_accion: enumerado([...ACCIONES_FEL]),
+                            no_fiscal: { ...booleano, description: 'Fuera de la SAT (caja sin factura)' },
+                        }),
+                    ),
+                    description:
+                        'FEL de cada factura que cubre el pago (Certificar ahora o Reintentar por factura)',
+                },
+                documento: {
+                    ...enumerado(['recibo', 'comprobante_cobro', 'pago']),
+                    description:
+                        'Lo que sale al imprimir: recibo (GET /pagos/:id/recibo), comprobante_cobro (GET /cobros/:id) o pago',
+                },
+            },
+            ['acciones', 'fel_facturas', 'documento'],
+        ),
+    ],
+})
+
+export const EntradaHistorialPago = definirEsquema(
+    'EntradaHistorialPago',
+    objeto({
+        accion: texto,
+        titulo: {
+            ...texto,
+            description: 'Para la persona: «Cobro registrado», «Pago anulado», «Recibo reimpreso»…',
+        },
+        actor: objeto({ tipo: texto, id: nulable(id), nombre: nulable(texto) }),
+        caja: {
+            ...nulable(objeto({ id, nombre: texto })),
+            description:
+                'Caja del cobro o, en lo demás, la del turno que quien actuó tenía abierto; null sin caja',
+        },
+        turno_id: nulable(id),
+        detalle: objeto({
+            motivo: nulable(texto),
+            monto: nulable(Dinero),
+            factura_id: nulable(id),
+            factura_destino_id: nulable(id),
+        }),
+        en: instante,
+        tecnico: {
+            ...objeto({ canal: nulable(texto), request_id: nulable(texto) }),
+            description: '«Detalle técnico» plegado',
+        },
+    }),
+)
+
+export const HistorialPago = definirEsquema(
+    'HistorialPago',
+    objeto({ pago_id: id, data: lista(EntradaHistorialPago) }),
+)
+
+export const ReimpresionRecibo = definirEsquema(
+    'ReimpresionRecibo',
+    objeto({
+        pago_id: id,
+        documento: enumerado(['recibo', 'comprobante_cobro', 'pago']),
+        recibo_numero: nulable(entero),
+        cobro_id: nulable(id),
+        reimpresion: objeto({
+            en: instante,
+            usuario_id: nulable(id),
+            usuario_nombre: nulable(texto),
+            marca: {
+                ...texto,
+                description: 'Texto que lleva la copia: «REIMPRESIÓN · 16/12/2026 10:22 · Ana Pérez»',
+            },
+        }),
+        recibo: { ...nulable(Recibo), description: 'Con documento recibo: el Recibo de pago a imprimir' },
+        cobro: { ...nulable(Cobro), description: 'Con documento comprobante_cobro: el cobro a imprimir' },
+        pago: { ...Pago, description: 'El pago (con documento pago es lo que se imprime)' },
     }),
 )

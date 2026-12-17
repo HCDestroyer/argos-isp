@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { empresaFiscal } from '#fiscal/comun'
 import {
     configuracionFel,
@@ -56,7 +57,7 @@ export default class ProbarCredencialesFel extends DomainAction<
                 nit_emisor: empresa?.nit ?? null,
             })
         } catch (error) {
-            throw new FelProveedorNoDisponible(`${codigo} no respondió: ${(error as Error).message}`)
+            throw new FelProveedorNoDisponible(`${codigo} no respondió: ${mensajeErrorSeguro(error)}`)
         }
         await t.trx
             .from('fiscal.fel_credenciales')

@@ -88,9 +88,50 @@ terminar() {
 }
 trap terminar EXIT
 
-# Petición a la API por el proxy (Caddy con local_certs: -k)
+# Puertos TCP de la prueba. Los de siempre (80, 443 y 8088 del corte en el central; 8080, 8443 y
+# 8089 en el nodo portal) cuando están libres, para probar el caso normal. Si el runner ya tiene
+# algo escuchando en uno (pasó en ubuntu-24.04-arm: el 443 ocupado antes de que la prueba arrancara
+# nada, con docker sin contenedores), queda en el registro quién lo ocupa y la prueba usa otro con
+# ARGOSISP_HTTP_PORT / ARGOSISP_HTTPS_PORT / ARGOSISP_PORTAL_CORTE_PUERTO, igual que un servidor
+# detrás de otro proxy (docs/runbooks/detras-de-proxy.md).
+puerto_ocupado() { [ -n "$(ss -Hltn "sport = :$1")" ]; }
+
+diagnosticar_puertos() {
+    local ocupados="" p
+    for p in "$@"; do
+        if puerto_ocupado "$p"; then ocupados="$ocupados $p"; fi
+    done
+    [ -n "$ocupados" ] || return 0
+    echo "::warning::puertos TCP ocupados en el runner antes de instalar:$ocupados (se usan otros; abajo, quién los ocupa)"
+    echo "::group::quién ocupa los puertos:$ocupados"
+    echo "--- sudo ss -ltnp"
+    sudo ss -ltnp || true
+    echo "--- docker ps -a"
+    docker ps -a || true
+    echo "::endgroup::"
+}
+
+# elegir_puerto VAR p1 p2…: deja en VAR el primer puerto libre de la lista que no esté ya elegido
+# (sin subshell, para que ELEGIDOS guarde todos los que usa la prueba)
+ELEGIDOS=""
+elegir_puerto() {
+    local var="$1" p
+    shift
+    for p in "$@"; do
+        [[ " $ELEGIDOS " == *" $p "* ]] && continue
+        if ! puerto_ocupado "$p"; then
+            ELEGIDOS="$ELEGIDOS $p"
+            printf -v "$var" '%s' "$p"
+            return 0
+        fi
+    done
+    fallar "sin puerto TCP libre para $var (probados: $*)"
+}
+
+# Petición a la API por el proxy (Caddy con local_certs: -k). --connect-to deja la URL y el Host
+# como en producción (https://api.<dominio>, puerto 443) y conecta al puerto publicado del central.
 api() {
-    curl -sk --resolve "api.$DOMINIO:443:127.0.0.1" "$@"
+    curl -sk --connect-to "api.$DOMINIO:443:127.0.0.1:$PUERTO_HTTPS" "$@"
 }
 
 version_api() {
@@ -138,7 +179,7 @@ probar_api_portal() {
     [ "$(cli compose ps --status running --services | grep -cx api-portal)" = 1 ] || fallar "api-portal no está corriendo"
     rid="ci-portal-$RANDOM$RANDOM"
     codigo="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: cualquiera.example' -H "X-Request-Id: $rid" \
-        http://127.0.0.1/api/v1/portal/empresa)"
+        "$HTTP_LOCAL/api/v1/portal/empresa")"
     [ "$codigo" -lt 500 ] || fallar "GET /api/v1/portal/empresa por el portal respondió $codigo"
     servida_por_api_portal "$rid"
     rid="ci-portal-api-$RANDOM$RANDOM"
@@ -210,6 +251,17 @@ cmp -s "$FUENTE/argosisp-$V1.tar.gz" "$TMP/otra/argosisp-$V1.tar.gz" || fallar "
 echo "$V1" > "$FUENTE/estable"
 
 # ---------------------------------------------------------------------------
+paso "puertos del central (80, 443, 8088) y del nodo portal (8080, 8443, 8089)"
+diagnosticar_puertos 80 443 8088 8080 8443 8089
+elegir_puerto PUERTO_HTTP 80 18080 18180
+elegir_puerto PUERTO_HTTPS 443 18443 18543
+elegir_puerto PUERTO_CORTE 8088 18088 18188
+elegir_puerto NODO_HTTP 8080 28080 28180
+elegir_puerto NODO_HTTPS 8443 28443 28543
+elegir_puerto NODO_CORTE 8089 28089 28189
+HTTP_LOCAL="http://127.0.0.1$([ "$PUERTO_HTTP" = 80 ] || printf ':%s' "$PUERTO_HTTP")"
+echo "    central: HTTP $PUERTO_HTTP, HTTPS $PUERTO_HTTPS, corte $PUERTO_CORTE · nodo: HTTP $NODO_HTTP, HTTPS $NODO_HTTPS, corte $NODO_CORTE"
+
 paso "instalar.sh (un comando, sin preguntas, por pipe como curl … | sudo bash -s --)"
 # Por pipe, igual que en un servidor: bash lee el script de stdin y un hijo que lea stdin se traga
 # el resto (1.1.0 terminaba en "arriba y sano" sin clave ni credenciales-iniciales.txt).
@@ -217,6 +269,7 @@ paso "instalar.sh (un comando, sin preguntas, por pipe como curl … | sudo bash
 # Con otra red de compose (COMPOSE_SUBNET_V4), como un servidor cuya LAN choca con 172.30.0.0/24
 cat "$FUENTE/instalar.sh" | sudo env ARGOSISP_FUENTE="$FUENTE" ARGOSISP_SIN_DESCARGA=1 ARGOSISP_TLS=interno \
     ARGOSISP_ESPERA_S="${ARGOSISP_ESPERA_S:-420}" ARGOSISP_REGISTRO="$REG" COMPOSE_SUBNET_V4="$SUBRED_V4" \
+    ARGOSISP_HTTP_PORT="$PUERTO_HTTP" ARGOSISP_HTTPS_PORT="$PUERTO_HTTPS" ARGOSISP_PORTAL_CORTE_PUERTO="$PUERTO_CORTE" \
     bash -s -- --dominio "$DOMINIO" --correo "$CORREO" --dir "$DIR" --si | tee "$TMP/instalar.log"
 grep -q "ArgosIsp $V1 instalado" "$TMP/instalar.log" || fallar "instalar.sh por pipe no llegó al resumen final"
 sudo test -s "$DIR/credenciales-iniciales.txt" || fallar "instalar.sh por pipe no escribió credenciales-iniciales.txt"
@@ -226,14 +279,14 @@ sudo test -s "$DIR/credenciales-iniciales.txt" || fallar "instalar.sh por pipe n
 esperar_version "$V1"
 [ "$(api -o /dev/null -w '%{http_code}' "https://api.$DOMINIO/health")" = 200 ] || fallar "/health por el proxy"
 # /corte por HTTP con cualquier Host (dst-nat de los suspendidos)
-codigo="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: cualquiera.example' http://127.0.0.1/corte)"
+codigo="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: cualquiera.example' "$HTTP_LOCAL/corte")"
 [ "$codigo" -lt 500 ] || fallar "/corte por HTTP respondió $codigo"
 # Red de compose: instalar.sh la deja en el .env y la API confía en ella (hasta la 1.4.0 la API
 # confiaba en 172.30.0.0/24 fijo y con otra red veía la IP de Caddy o del portal como cliente)
 sudo grep -qx "COMPOSE_SUBNET_V4=$SUBRED_V4" "$DIR/.env" || fallar "instalar.sh no escribió COMPOSE_SUBNET_V4 en el .env"
 red="$(red_del_proxy)"
 [ "$red" = "$SUBRED_V4" ] || fallar "la red de compose es $red y se esperaba $SUBRED_V4"
-ip_vista="$(curl -s -H 'Host: cualquiera.example' http://127.0.0.1/api/v1/portal/quien-soy | jq -r '.ip // ""')"
+ip_vista="$(curl -s -H 'Host: cualquiera.example' "$HTTP_LOCAL/api/v1/portal/quien-soy" | jq -r '.ip // ""')"
 for s in proxy portal; do
     ip_s="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(cli compose ps -q "$s")")"
     [ "$ip_vista" != "$ip_s" ] || fallar "con COMPOSE_SUBNET_V4=$SUBRED_V4 la API ve como cliente la IP de $s ($ip_s)"
@@ -391,7 +444,7 @@ if cli compose exec -T api test -f /comprobantes/marca-ci-2.txt; then fallar "re
 probar_api_portal
 
 # ---------------------------------------------------------------------------
-paso "nodo portal: instalar.sh --rol portal contra este central (segundo proyecto, puertos 8080/8443 y corte 8089)"
+paso "nodo portal: instalar.sh --rol portal contra este central (segundo proyecto, puertos $NODO_HTTP/$NODO_HTTPS y corte $NODO_CORTE)"
 token="$(cli nodo-portal crear ci-nodo --solo-token)" || fallar "argosisp nodo-portal crear"
 [[ "$token" =~ ^argn_[A-Za-z0-9]{43}$ ]] || fallar "el token del nodo no tiene el formato del contrato"
 # Token válido: GET /api/v1/version sin sesión (contrato nodo-portal §3)
@@ -404,13 +457,13 @@ cuerpo="$(api -w '\n%{http_code}' "https://api.$DOMINIO/api/v1/version" -H "X-Ar
 [ "${cuerpo##*$'\n'}" = 401 ] || fallar "un token revocado respondió ${cuerpo##*$'\n'} en /api/v1/version (se esperaba 401)"
 [ "$(jq -r .type <<< "${cuerpo%$'\n'*}")" = urn:argosisp:problema:nodo_portal_invalido ] ||
     fallar "el 401 del token revocado no es nodo_portal_invalido"
-cli nodo-portal listar | grep -q '^ci-revocado' || fallar "argosisp nodo-portal listar no muestra ci-revocado"
+grep -q '^ci-revocado' <<< "$(cli nodo-portal listar)" || fallar "argosisp nodo-portal listar no muestra ci-revocado"
 echo "    token válido 200 y revocado 401 en /api/v1/version"
 puerta="$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')"
 sudo env ARGOSISP_FUENTE="$FUENTE" ARGOSISP_SIN_DESCARGA=1 ARGOSISP_TLS=interno \
     ARGOSISP_ESPERA_S="${ARGOSISP_ESPERA_S:-420}" ARGOSISP_REGISTRO="$REG" \
-    ARGOSISP_HTTP_PORT=8080 ARGOSISP_HTTPS_PORT=8443 ARGOSISP_PORTAL_CORTE_PUERTO=8089 ARGOSISP_DOMINIO_PORTAL="nodo.$DOMINIO" \
-    ARGOSISP_NODO_CENTRAL_DIRECCION="$puerta:443" ARGOSISP_NODO_CENTRAL_TLS=inseguro \
+    ARGOSISP_HTTP_PORT="$NODO_HTTP" ARGOSISP_HTTPS_PORT="$NODO_HTTPS" ARGOSISP_PORTAL_CORTE_PUERTO="$NODO_CORTE" \
+    ARGOSISP_DOMINIO_PORTAL="nodo.$DOMINIO" ARGOSISP_NODO_CENTRAL_DIRECCION="$puerta:$PUERTO_HTTPS" ARGOSISP_NODO_CENTRAL_TLS=inseguro \
     bash "$FUENTE/instalar.sh" --rol portal --central "https://api.$DOMINIO" --token "$token" \
     --dominio "$DOMINIO" --correo "$CORREO" --dir "$DIR_NODO" --si
 [ "$(cli_nodo version)" = "$V1" ] || fallar "el nodo no instaló la versión del central ($V1)"
@@ -419,7 +472,7 @@ servicios="$(cli_nodo compose ps --status running --services | sort | tr '\n' ' 
 [ "$servicios" = "portal proxy " ] || fallar "el nodo portal corre '$servicios' (se esperaba solo portal y proxy)"
 rid="ci-nodo-$RANDOM$RANDOM"
 codigo="$(curl -s -o /dev/null -w '%{http_code}' -H "Host: nodo.$DOMINIO" -H "X-Request-Id: $rid" \
-    http://127.0.0.1:8080/api/v1/portal/empresa)"
+    "http://127.0.0.1:$NODO_HTTP/api/v1/portal/empresa")"
 [ "$codigo" -lt 400 ] || fallar "GET /api/v1/portal/empresa por el nodo respondió $codigo"
 servida_por_api_portal "$rid"
 echo "    el nodo llega a api-portal del central por HTTPS"
@@ -438,8 +491,9 @@ for p in argosisp argosisp-portal; do
     [ -z "$(docker volume ls -q --filter "label=com.docker.compose.project=$p")" ] || fallar "quedan volúmenes de $p"
     [ -z "$(docker network ls -q --filter "label=com.docker.compose.project=$p")" ] || fallar "quedan redes de $p"
 done
-for puerto in 80 443 8080 8443 8088 8089; do
-    if ss -Hltn "sport = :$puerto" | grep -q .; then fallar "el puerto TCP $puerto sigue ocupado"; fi
+# Los que usó la prueba (uno ocupado por el runner desde antes no cuenta: la prueba usó otro)
+for puerto in $ELEGIDOS; do
+    if puerto_ocupado "$puerto"; then fallar "el puerto TCP $puerto sigue ocupado"; fi
 done
 if sudo test -e "$DIR" || sudo test -e "$DIR_NODO"; then fallar "quedó la carpeta de la instalación"; fi
 [ ! -e /usr/local/bin/argosisp ] || fallar "quedó /usr/local/bin/argosisp"

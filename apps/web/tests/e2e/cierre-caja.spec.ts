@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { elegirClienteCobro, entrar, ir } from './ayudas'
+import { elegirClienteCobro, entrar, ir, cobrarYConfirmar } from './ayudas'
 
 /**
  * Prueba obligatoria 5 del brief de A4: "Cierre de caja con diferencia". El cajero cobra
@@ -15,7 +15,7 @@ test('cierre de caja con faltante y motivo obligatorio', async ({ page }) => {
     await ir(page, 'Cobrar', /\/cobro/)
     const cobrar = await elegirClienteCobro(page, 'Juan Carlos', /Juan Carlos Ramírez/)
     await expect(cobrar).toHaveText('Cobrar Q 300.00')
-    await cobrar.click()
+    await cobrarYConfirmar(page, 'Exacto')
     await expect(page.locator('article[aria-label="Comprobante de cobro"]')).toContainText('Caja Central')
     await page.locator('[data-prueba="siguiente-cliente"]').click()
 

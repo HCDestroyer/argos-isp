@@ -82,6 +82,24 @@ test.describe('Windows y Linux', () => {
         await page.keyboard.press('Escape')
     })
 
+    test('Alt + teclado numérico abre los mismos accesos, también desde un campo y sin escribir', async ({ page }) => {
+        // Falla del 16 dic 2026: solo reaccionaban los números de arriba (`Digit1`), no `Numpad1`.
+        await entrar(page, 'admin@argos.test')
+        await expect(async () => {
+            await page.keyboard.press('Alt+Numpad2')
+            await expect(page).toHaveURL(/\/servicios$/, { timeout: 1000 })
+        }).toPass()
+        await page.keyboard.press('Alt+Numpad1')
+        await expect(page).toHaveURL(/\/clientes$/)
+        // Con el foco en el buscador de la lista: abre y no escribe nada en el campo.
+        const campo = page.getByPlaceholder(/Nombre, NIT/).first()
+        await campo.click()
+        await page.keyboard.press('Alt+Numpad1')
+        await expect(campo).toHaveValue('')
+        await page.keyboard.press('Alt+Numpad3')
+        await expect(page).toHaveURL(/\/cobro$/)
+    })
+
     test('«Ayuda y atajos» lista los atajos con la tecla del sistema', async ({ page }) => {
         await entrar(page, 'admin@argos.test')
         await page.locator('[data-prueba="menu-usuario"]').click()
@@ -111,6 +129,9 @@ test.describe('Mac', () => {
         // Opción+número por la tecla física.
         await page.keyboard.press('Alt+Digit2')
         await expect(page).toHaveURL(/\/servicios$/)
+        // Opción + teclado numérico.
+        await page.keyboard.press('Alt+Numpad1')
+        await expect(page).toHaveURL(/\/clientes$/)
     })
 })
 
@@ -132,7 +153,9 @@ test('cobro: F2, números, punto, Retroceso, Enter y Esc', async ({ page }) => {
         await page.keyboard.press(tecla)
     }
     await expect(page.locator('[data-prueba="cambio"]')).toHaveText('Cambio a entregar: Q 50.00')
-    // Enter registra el pago.
+    // Enter abre la confirmación del cobro y Enter otra vez la confirma (el foco está en «Confirmar cobro»).
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-prueba="confirmar-cobro"]')).toBeFocused()
     await page.keyboard.press('Enter')
     const listo = page.locator('[data-prueba="cobro-listo"]')
     await expect(listo).toContainText('¡Cobro listo!')

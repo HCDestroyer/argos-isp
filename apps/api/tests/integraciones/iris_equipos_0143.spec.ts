@@ -599,7 +599,15 @@ test.group('Iris 0.14.3 · capacidades de equipos y activación con la orden cer
         assert.deepEqual(replay.body(), primera.body())
 
         // 2. la misma clave todavía en curso: 409 idempotencia_en_curso
-        await db.from('core.idempotency_keys').where('clave', clave).update({ respuesta: null })
+        // (A3, reserva vencible: en curso = sin respuesta, sin efecto confirmado y reserva vigente)
+        await db
+            .from('core.idempotency_keys')
+            .where('clave', clave)
+            .update({
+                respuesta: null,
+                efecto_confirmado_en: null,
+                vigente_hasta: db.knexRawQuery(`now() + interval '30 seconds'`),
+            })
         const enCurso = await estado(pedir(clave), 409)
         assert.equal(enCurso.body().type, 'urn:argosisp:problema:idempotencia_en_curso')
 

@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { mensajeErrorSeguro } from '#shared/error_seguro'
 import { registrarContactoRouter, umbralEnLineaS } from '#network/contacto_router'
 import { routerDispatcher } from '#network/routeros/consultas'
 import { identificarRouter } from '#network/routeros/identidad'
@@ -92,7 +93,7 @@ export default class SondearRouters extends DomainAction<EntradaSondear, Resulta
             else {
                 resultado.sin_respuesta.push({
                     router_id: id,
-                    error: sondeo.error.message,
+                    error: mensajeErrorSeguro(sondeo.error),
                     motivo: sondeo.diagnostico.motivo,
                     detalle: sondeo.diagnostico.detalle,
                 })

@@ -3,7 +3,7 @@ import { NoEncontrado } from '#shared/errores'
 import { aTexto, dec } from '#ledger/dinero'
 import { bloquearCliente } from '#billing/cobros'
 import { aplicadoNeto, reasignarAplicacion } from '#billing/reasignaciones'
-import { verPago } from '#billing/pagos'
+import { exigirVersionPago, verPago } from '#billing/pagos'
 import { evaluarServicios, type ResultadoMovimientoPago } from '#billing/actions/desaplicar_pago'
 
 /**
@@ -19,6 +19,8 @@ export interface EntradaReasignarPago {
     factura_destino_id: number
     monto?: string | null
     motivo: string
+    /** versión del pago que leyó el panel (cuerpo `version` o `If-Match`): distinta → 409 `pago_cambiado` */
+    version?: number | null
 }
 
 export default class ReasignarPago extends DomainAction<EntradaReasignarPago, ResultadoMovimientoPago> {
@@ -33,6 +35,7 @@ export default class ReasignarPago extends DomainAction<EntradaReasignarPago, Re
             .first()
         if (!pago) throw new NoEncontrado(`El pago ${input.pago_id} no existe`)
         await bloquearCliente(t.trx, Number(pago.cliente_id))
+        await exigirVersionPago(t.trx, input.pago_id, input.version)
         t.fijarEmpresa(Number(pago.empresa_id))
         let monto = input.monto
             ? dec(input.monto)

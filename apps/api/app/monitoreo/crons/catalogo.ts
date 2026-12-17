@@ -230,6 +230,19 @@ export const CATALOGO_CRONS: readonly CronCatalogo[] = [
         contadores: [c('reporte enviado', 'reportes enviados', 'enviados')],
         errores: ['errores'],
     },
+    {
+        clave: 'billing.adjuntos',
+        nombre: 'Limpiar comprobantes sin usar',
+        modulo: 'cobranza',
+        descripcion:
+            'Borra las fotos o PDF de comprobantes que se subieron y nadie ligó a un pago en 24 horas.',
+        horario: () => GT('03:40'),
+        ...billing('adjuntos'),
+        manual: true,
+        permisos: [EJECUTAR],
+        accion: 'pagos.limpiar_adjuntos',
+        contadores: [c('comprobante sin usar borrado', 'comprobantes sin usar borrados', 'borrados')],
+    },
     // ── Contabilidad ───────────────────────────────────────────────────────────────────────────
     {
         clave: 'billing.sellar',

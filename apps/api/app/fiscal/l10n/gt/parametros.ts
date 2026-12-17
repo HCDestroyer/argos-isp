@@ -776,3 +776,42 @@ export const PARAMETROS_GT_2026_5: readonly DefinicionParametro[] = PARAMETROS_G
           }
         : p,
 )
+
+/**
+ * `gt-2026.9` (certificación opcional al cobrar, decisión 5 del PM del 16 dic 2026,
+ * `contratos/certificacion-en-caja.md`): hasta cuándo se certifica lo cobrado sin certificar con FEL
+ * opcional. El contador aún no da la regla: el plazo viene sin valor (`GET /fel/pendientes` no lo usa
+ * hasta que alguien lo llene) y el aviso ámbar del reporte sale desde los 7 días. Argos no certifica
+ * nada solo.
+ */
+export const PARAMETROS_CERTIFICACION_GT: readonly DefinicionParametro[] = [
+    {
+        clave: 'fel_certificar_plazo_dias',
+        tipo: 'entero',
+        alcance: 'E',
+        minimo: '0',
+        descripcion:
+            'Días que hay para certificar lo cobrado sin certificar (FEL opcional) para que el IVA cuente en su periodo. Sin valor: «dentro del mismo mes del cobro» mientras el contador confirma',
+        fuente: 'decisión 5 del PM (16 dic 2026); por confirmar con el contador',
+        confianza: 'no_verificado',
+        confirmar_contador: true,
+        valores: [],
+    },
+    {
+        clave: 'fel_certificar_alerta_dias',
+        tipo: 'entero',
+        alcance: 'E',
+        minimo: '0',
+        descripcion:
+            'Desde cuántos días el reporte «Por certificar» marca en ámbar lo cobrado sin certificar',
+        fuente: 'decisión 5 del PM (16 dic 2026)',
+        confianza: 'diseno',
+        confirmar_contador: false,
+        valores: v(7),
+    },
+]
+
+export const PARAMETROS_GT_2026_9: readonly DefinicionParametro[] = [
+    ...PARAMETROS_GT_2026_5,
+    ...PARAMETROS_CERTIFICACION_GT,
+]

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { elegirClienteCobro, entrar, ir } from './ayudas'
+import { elegirClienteCobro, entrar, ir, cobrarYConfirmar } from './ayudas'
 
 /**
  * Varias plantillas por documento (pedido del PM: impresoras POS de 80 mm), en modo fixtures, en
@@ -57,7 +57,7 @@ test('en la caja, el recibo se imprime con la plantilla POS 80 mm', async ({ pag
     await ir(page, 'Cobrar', /\/cobro/)
     const cobrar = await elegirClienteCobro(page, 'Juan Carlos', /Juan Carlos Ramírez/)
     await expect(cobrar).toHaveText('Cobrar Q 300.00')
-    await cobrar.click()
+    await cobrarYConfirmar(page, 'Exacto')
 
     await expect(page.locator('[data-prueba="cobro-listo"]')).toContainText('¡Cobro listo!')
     await expect(page.getByRole('button', { name: 'Reimprimir' })).toBeVisible()
