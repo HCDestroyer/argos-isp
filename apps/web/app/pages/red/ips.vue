@@ -185,12 +185,22 @@ const columnas: TableColumn<RedIpv4>[] = [
 ]
 
 const elegida = shallowRef<RedIpv4 | null>(null)
-watch(redes, (lista) => {
+const detalleAbierto = ref(false)
+/** `?red=<id>`: la red que se abre (enlace «Ver …» del aviso de red repetida en `RedIpv4Modal`). */
+const redPedida = computed(() => Number(route.query.red) || null)
+let redAplicada: number | null = null
+watch([redes, redPedida], ([lista, pedida]) => {
+    const red = pedida !== null && pedida !== redAplicada ? lista.find(r => r.id === pedida) : undefined
+    if (red) {
+        redAplicada = pedida
+        elegida.value = red
+        detalleAbierto.value = !esPantallaAncha()
+        return
+    }
     if (!elegida.value || !lista.some(r => r.id === elegida.value?.id)) {
         elegida.value = lista[0] ?? null
     }
 })
-const detalleAbierto = ref(false)
 function elegir(_evento: Event, fila: { original: RedIpv4 }) {
     elegida.value = fila.original
     // En pantalla ancha el detalle ya está al lado; abrir el panel móvil dejaría su fondo encendido.

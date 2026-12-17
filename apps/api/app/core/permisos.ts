@@ -10,6 +10,13 @@ export const PERMISOS = {
     'clientes.crear': 'Crear clientes',
     'clientes.editar': 'Editar datos de clientes',
     'clientes.estado_cuenta': 'Ver el estado de cuenta de un cliente',
+    'clientes.exportar':
+        'Exportar la lista de clientes con sus criterios (XLSX o CSV, columnas a elegir; nunca contraseñas PPPoE); queda en la bitácora',
+    'busquedas.compartir': 'Compartir con el equipo una búsqueda guardada (o dejar de compartirla)',
+    'busquedas.guardar': 'Guardar una búsqueda propia (criterios con nombre de una lista que puede ver)',
+    'busquedas.renombrar': 'Renombrar una búsqueda guardada propia',
+    'busquedas.cambiar_criterios': 'Guardar criterios nuevos en una búsqueda guardada propia',
+    'busquedas.eliminar': 'Borrar una búsqueda guardada propia',
     'clientes.asignar_perfil_fiscal':
         'Asignar el tipo de impuesto del cliente (Normal, Agente retenedor de IVA, Exento) y «me retiene ISR»',
     'clientes.vincular_telegram': 'Vincular el chat de Telegram de un cliente',
@@ -214,6 +221,8 @@ export const PERMISOS = {
     'pagos.desaplicar':
         'Sacar una parte de un pago de una factura y dejarla como saldo a favor del cliente (también al anular una factura pagada)',
     'pagos.reasignar': 'Pasar una parte de un pago a otra factura del mismo cliente y empresa',
+    'pagos.elegir_certificacion':
+        'Elegir si se certifica la factura (FEL) al cobrar, en una caja «El cajero elige» con FEL opcional; también «Certificar ahora» de las facturas que el cobro dejó sin certificar',
     'cajas.ver': 'Ver cajas y turnos',
     'cajas.crear': 'Crear cajas de una empresa (multiempresa: cada NIT tiene sus cajas)',
     'cajas.abrir': 'Abrir turno de caja',
@@ -733,6 +742,17 @@ const PERMISOS_LEALTAD = NOMBRES_PERMISOS.filter((p) => /^(lealtad|sorteos)\./.t
 export const PERMISOS_LEALTAD_CONTABILIDAD = PERMISOS_LEALTAD.filter((p) => p !== 'sorteos.ejecutar')
 
 /**
+ * Búsquedas guardadas propias (búsqueda avanzada, 16 dic, recomendación 2 del PM): todos los roles
+ * base las tienen; se pueden quitar por rol.
+ */
+const PERMISOS_BUSQUEDAS_PROPIAS = [
+    'busquedas.guardar',
+    'busquedas.renombrar',
+    'busquedas.cambiar_criterios',
+    'busquedas.eliminar',
+] as const satisfies readonly Permiso[]
+
+/**
  * Roles base. `admin` tiene todo. `cajero` NO tiene `routers.*` ni `servicios.suspender`.
  */
 export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonly Permiso[] }> = {
@@ -743,6 +763,7 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
     cajero: {
         descripcion: 'Cobro en caja: pagos, turnos y promesas',
         permisos: [
+            ...PERMISOS_BUSQUEDAS_PROPIAS,
             'clientes.ver',
             // caja: cuentas a cargo de un contacto (contrato Iris 0.10.1 §3.8)
             'contactos.buscar',
@@ -798,6 +819,7 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
     soporte: {
         descripcion: 'Atención al cliente y gestión de servicios',
         permisos: [
+            ...PERMISOS_BUSQUEDAS_PROPIAS,
             'clientes.ver',
             'contactos.buscar',
             'contactos.gestionar',
@@ -884,11 +906,14 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'lealtad.canjear',
             'sorteos.ver',
             'inventario.ver',
+            // búsqueda avanzada (16 dic): guardar búsquedas para el equipo
+            'busquedas.compartir',
         ],
     },
     tecnico: {
         descripcion: 'Red: routers, IPAM, planes por router, sesiones e instalaciones',
         permisos: [
+            ...PERMISOS_BUSQUEDAS_PROPIAS,
             'clientes.ver',
             'zonas.ver',
             'servicios.ver',
@@ -992,8 +1017,12 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
         descripcion:
             'Facturación, pagos, libro, cierres y localización fiscal (FEL, compras, libros, declaraciones)',
         permisos: [
+            ...PERMISOS_BUSQUEDAS_PROPIAS,
             'clientes.ver',
             'clientes.estado_cuenta',
+            // búsqueda avanzada (16 dic, recomendación 3): exportar solo admin y contabilidad
+            'clientes.exportar',
+            'busquedas.compartir',
             // B4: perfil fiscal del cliente (tipo de impuesto y retención de ISR)
             'clientes.asignar_perfil_fiscal',
             'zonas.ver',
@@ -1030,6 +1059,8 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             // anular una factura pagada (PM, 30 nov 2026): saldo a favor, otra factura o anular el pago
             'pagos.desaplicar',
             'pagos.reasignar',
+            // certificación opcional al cobrar (PM, 16 dic 2026): de fábrica solo admin y contabilidad
+            'pagos.elegir_certificacion',
             'facturas.enviar',
             'cajas.ver',
             'cajas.crear',
@@ -1155,6 +1186,7 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
     lectura: {
         descripcion: 'Solo lectura',
         permisos: [
+            ...PERMISOS_BUSQUEDAS_PROPIAS,
             ...lectura,
             'contabilidad.ver_inicio',
             'clientes.estado_cuenta',

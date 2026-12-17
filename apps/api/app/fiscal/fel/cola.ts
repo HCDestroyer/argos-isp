@@ -6,13 +6,15 @@ import CertificarDte from '#fiscal/actions/certificar_dte'
 import AnularDte from '#fiscal/actions/anular_dte'
 import { ERROR_AVISO_SIN_CUBRIR } from '#fiscal/fel/dte'
 import { sqlNoFiscalVigente } from '#billing/recibos'
+import { sqlCertificacionOmitida } from '#billing/certificacion_caja'
 
 /**
  * Cola `fel` (contrato §8.3): lo que el worker `fiscal:worker` procesa cada minuto, "todo lo
  * pendiente hasta ahora" (regla 6):
  *
  * 1. Avisos de cobro ya cubiertos sin DTE (y moras con IVA cuya factura ya está certificada) →
- *    `fel.certificar` automático. `pago.registrado` hace lo mismo al momento (`ConsumidorFel`).
+ *    `fel.certificar` automático, salvo los que el cobro dejó sin certificar con FEL opcional
+ *    (`contratos/certificacion-en-caja.md`). `pago.registrado` hace lo mismo al momento (`ConsumidorFel`).
  * 2. DTE `pendiente` o `error_temporal` vencidos, y `contingencia` de empresas que ya salieron de
  *    ella → `fel.certificar_dte`.
  * 3. DTE `anulacion_pendiente` vencidos → `fel.anular_dte`.
@@ -33,6 +35,9 @@ export async function avisosPorCertificar(limite = 500, facturas?: number[]): Pr
         .whereNotExists((q) => q.from('ledger.castigos_facturas as cf').whereRaw('cf.factura_id = f.id'))
         // B11: cargo no facturable o cobrada solo en cajas sin factura: tiene recibo, no DTE
         .whereRaw(`NOT ${sqlNoFiscalVigente('f')}`)
+        // certificación opcional al cobrar: con FEL opcional, un cobro que omitió la certificación deja
+        // la factura en «Por certificar» (se certifica a mano o en lote, nunca sola)
+        .whereRaw(`NOT (c.modo = 'opcional' AND ${sqlCertificacionOmitida('f')})`)
         .whereNotExists((q) =>
             q
                 .from('fiscal.dte as d')

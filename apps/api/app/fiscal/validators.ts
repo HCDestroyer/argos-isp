@@ -508,3 +508,19 @@ export const ocultarConsejoValidator = vine.compile(
         motivo: vine.string().trim().maxLength(500).nullable().optional(),
     }),
 )
+
+/** `GET /fel/pendientes` (certificación opcional al cobrar, C3): lo cobrado sin certificar. */
+export const pendientesFelValidator = vine.compile(
+    vine.object({
+        empresa_id: empresaOpcional(),
+        agrupar: vine
+            .enum(['caja', 'cajero', 'factura'] as const)
+            .optional()
+            .meta({ description: 'caja (por defecto), cajero o factura (la más vieja primero, con cursor)' }),
+        hasta: fechaIso().optional().meta({
+            description: 'Solo lo cobrado hasta esta fecha (Guatemala); el cuadre es siempre al día',
+        }),
+        cursor: vine.string().trim().regex(/^\d+$/).optional().meta({ description: 'Con agrupar=factura' }),
+        limit: vine.number().withoutDecimals().min(1).max(500).optional(),
+    }),
+)

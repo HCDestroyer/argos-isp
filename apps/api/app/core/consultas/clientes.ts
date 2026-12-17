@@ -3,7 +3,7 @@ import { sqlExterno, type IdExterno } from '#core/ids_externos'
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder'
-import { NoEncontrado, ValidacionFallida } from '#shared/errores'
+import { NoEncontrado, Prohibido, ValidacionFallida } from '#shared/errores'
 import {
     LIMITE_MAXIMO,
     LIMITE_POR_DEFECTO,
@@ -18,6 +18,30 @@ import { filtrarPorAlcance, type Alcance, type DimensionesRecurso, type FiltrosD
 import { filtrarPorEmpresa } from '#shared/empresa_activa'
 import type { COINCIDENCIAS_TELEFONO } from '#core/telefonos'
 import { sqlNitNormalizado } from '#core/identidad'
+import type { TipoServicio } from '#core/tipos_servicio'
+import type { MetodoPago } from '#shared/eventos'
+import {
+    aplicarDireccion,
+    coincidenciasDePagina,
+    completarResumen,
+    consultaFacturasPorNumero,
+    consultaRecibosPorNumero,
+    dirCliente,
+    facturaExacta,
+    interpretarDocumento,
+    palabrasDireccion,
+    sqlDeudaDias,
+    sqlMetodoHabitual,
+    sqlPalabras,
+    sqlResumenServicios,
+    sqlSaldo,
+    subServiciosPorDireccion,
+    textoBusqueda,
+    type Coincidencia,
+    type FacturaExacta,
+    type PermisosBusqueda,
+    type ResumenServicios,
+} from '#core/consultas/busqueda_clientes'
 
 /**
  * Lecturas de clientes y zonas. `buscarClientes` busca por nombre, código (`C-000455`) o código
@@ -77,6 +101,19 @@ export type ClienteVista = Record<(typeof COLUMNAS_CLIENTE)[number], unknown> & 
     coincide_en?: Array<(typeof COINCIDENCIAS_TELEFONO)[number]>
     /** solo con el filtro `posibles_duplicados`: el grupo con el mismo DPI o NIT */
     duplicado?: GrupoDuplicado
+    /** búsqueda avanzada (16 dic): por qué coincidió con `q` (no con el token de Iris) */
+    coincidencias?: Coincidencia[]
+    /** búsqueda avanzada: servicios del cliente por estado (empresas de la lista) */
+    servicios_resumen?: ResumenServicios
+    /** búsqueda avanzada: saldo del auxiliar CxC (null sin `clientes.estado_cuenta`) */
+    saldo?: string | null
+    /** búsqueda avanzada: días de la deuda vencida más vieja (null si no debe vencido o sin permiso) */
+    deuda_dias?: number | null
+}
+
+/** Página de `GET /clientes`: con `factura_exacta` cuando `q` es una sola factura. */
+export interface PaginaClientes extends Pagina<ClienteVista> {
+    factura_exacta?: FacturaExacta | null
 }
 
 /** Clientes con el mismo DPI (CUI) o NIT normalizado (respuesta 4 del PM, 3 dic 2026). */
@@ -142,6 +179,25 @@ export interface FiltrosClientes extends OpcionesPaginacion {
      * `duplicado`), ordenados por grupo y luego por id. Solo lectura: nunca los une.
      */
     posibles_duplicados?: boolean
+    /** búsqueda avanzada (16 dic 2026): todos se cumplen a la vez; los de varios valores, «o» */
+    direccion?: string
+    direccion_en?: 'cliente' | 'servicio' | 'ambas'
+    zonas?: number[]
+    estados_servicio?: EstadoServicioConPendiente[]
+    tipos_servicio?: TipoServicio[]
+    servicio_alta_desde?: string
+    servicio_alta_hasta?: string
+    cliente_desde?: string
+    cliente_hasta?: string
+    saldo_min?: string
+    saldo_max?: string
+    deuda_dias_min?: number
+    deuda_dias_max?: number
+    metodos_pago?: MetodoPago[]
+    con_correo?: boolean
+    con_telefono?: boolean
+    campo_personalizado?: string
+    campo_valor?: string
 }
 
 /** Opciones de lectura que no son filtros del usuario. */
@@ -152,6 +208,11 @@ export interface OpcionesBusquedaClientes {
      * `clientes.verificar_identidad`).
      */
     sinDocumento?: boolean
+    /**
+     * Permisos de quien busca (búsqueda avanzada). Sin ellos (token de Iris) la lista se comporta como
+     * en el contrato 0.8.1: `q` sin dirección ni factura, filas sin resumen ni `coincidencias`.
+     */
+    permisos?: PermisosBusqueda
 }
 
 /**
@@ -188,21 +249,24 @@ function aplicarTelefono(
     consulta: DatabaseQueryBuilderContract<any>,
     telefono: string,
     empresas: number[] | null,
+    conColumnas = true,
 ) {
     const clave = claveTelefono(telefono)
     const contacto = sqlContactoServicio(empresas)
     const tel = sqlClaveTelefono('c.telefono')
     const movil = sqlClaveTelefono('c.movil')
-    consulta.select(
-        db.raw(
-            `array_remove(ARRAY[
+    if (conColumnas) {
+        consulta.select(
+            db.raw(
+                `array_remove(ARRAY[
                 CASE WHEN ${tel} = ? THEN 'telefono' END,
                 CASE WHEN ${movil} = ? THEN 'movil' END,
                 CASE WHEN ${contacto.sql} THEN 'contacto_servicio' END
             ], NULL) AS coincide_en`,
-            [clave, clave, ...contacto.extra, clave],
-        ),
-    )
+                [clave, clave, ...contacto.extra, clave],
+            ),
+        )
+    }
     consulta.where((w) =>
         w
             .whereRaw(`${tel} = ?`, [clave])
@@ -230,11 +294,18 @@ function escaparLike(texto: string): string {
 /** Búsqueda con forma de teléfono: `5512-3344`, `+502 7777 6655`, `(502) 2233.4455`. */
 const PARECE_TELEFONO = /^\+?[\d\s().-]+$/
 
+/** `q` con forma de teléfono (para buscar por los dígitos del teléfono y el móvil). */
+function pareceTelefono(texto: string): boolean {
+    return isIP(texto) === 0 && texto.replace(/\D/g, '').length >= 4 && PARECE_TELEFONO.test(texto)
+}
+
 function aplicarBusqueda(
     consulta: DatabaseQueryBuilderContract<any>,
     q: string,
     sinDocumento = false,
     buscarRed = true,
+    empresas: number[] | null = null,
+    permisos?: PermisosBusqueda,
 ) {
     const texto = q.trim()
     if (texto === '') return
@@ -296,6 +367,26 @@ function aplicarBusqueda(
                 [tel],
             )
         }
+        // Búsqueda avanzada (16 dic): dirección y referencia del cliente y de sus servicios, factura
+        // y recibo. Sin `permisos` (token de Iris) no: el contrato 0.8.1 no las incluye.
+        if (!permisos) return
+        const palabras = palabrasDireccion(texto)
+        if (palabras.length > 0 && textoBusqueda(texto).replaceAll(' ', '').length >= 3) {
+            const dir = sqlPalabras(dirCliente('c'), palabras)
+            w.orWhereRaw(`(${dir.sql})`, dir.valores).orWhereIn(
+                'c.id',
+                subServiciosPorDireccion(palabras, empresas),
+            )
+        }
+        const doc = interpretarDocumento(texto)
+        if (doc && !sinDocumento) {
+            const facturas = permisos.facturas
+                ? consultaFacturasPorNumero(doc, empresas, permisos.facturas)
+                : null
+            if (facturas) w.orWhereIn('c.id', facturas.select('f_q.cliente_id'))
+            const recibos = permisos.pagos ? consultaRecibosPorNumero(doc, empresas, permisos.pagos) : null
+            if (recibos) w.orWhereIn('c.id', recibos.select('r_q.cliente_id'))
+        }
     })
 }
 
@@ -303,14 +394,32 @@ function aplicarBusqueda(
  * Filtros del listado (pedido del PM): estado, router y plan se exigen sobre el MISMO servicio;
  * deuda vencida y promesa activa son solo lectura sobre `billing` (A3 es dueño de esas tablas).
  */
-function aplicarFiltrosAvanzados(consulta: DatabaseQueryBuilderContract<any>, filtros: FiltrosClientes) {
-    if (filtros.estado_servicio || filtros.router_id || filtros.plan_id || filtros.excluir_retirados) {
+function aplicarFiltrosAvanzados(
+    consulta: DatabaseQueryBuilderContract<any>,
+    filtros: FiltrosClientes,
+    empresas: number[] | null,
+) {
+    const delServicio =
+        filtros.estado_servicio ||
+        filtros.router_id ||
+        filtros.plan_id ||
+        filtros.excluir_retirados ||
+        filtros.estados_servicio?.length ||
+        filtros.tipos_servicio?.length ||
+        filtros.servicio_alta_desde ||
+        filtros.servicio_alta_hasta
+    if (delServicio) {
+        const alta = `(coalesce(s_f.instalado_en, s_f.created_at) AT TIME ZONE 'America/Guatemala')::date`
         consulta.whereExists((s) => {
             s.from('core.servicios as s_f').whereRaw('s_f.cliente_id = c.id')
             if (filtros.estado_servicio) s.where('s_f.estado', filtros.estado_servicio)
+            if (filtros.estados_servicio?.length) s.whereIn('s_f.estado', filtros.estados_servicio)
+            if (filtros.tipos_servicio?.length) s.whereIn('s_f.tipo_servicio', filtros.tipos_servicio)
             if (filtros.excluir_retirados) s.whereNot('s_f.estado', 'retirado')
             if (filtros.router_id) s.where('s_f.router_id', filtros.router_id)
             if (filtros.plan_id) s.where('s_f.plan_id', filtros.plan_id)
+            if (filtros.servicio_alta_desde) s.whereRaw(`${alta} >= ?::date`, [filtros.servicio_alta_desde])
+            if (filtros.servicio_alta_hasta) s.whereRaw(`${alta} <= ?::date`, [filtros.servicio_alta_hasta])
         })
     }
     if (filtros.con_deuda_vencida !== undefined) {
@@ -324,6 +433,74 @@ function aplicarFiltrosAvanzados(consulta: DatabaseQueryBuilderContract<any>, fi
             s.from('billing.promesas as p_a').whereRaw('p_a.cliente_id = c.id').where('p_a.estado', 'activa')
         if (filtros.con_promesa_activa) consulta.whereExists(promesa)
         else consulta.whereNotExists(promesa)
+    }
+    if (filtros.zonas?.length) consulta.whereIn('c.zona_id', filtros.zonas)
+    if (filtros.direccion) {
+        aplicarDireccion(
+            consulta,
+            palabrasDireccion(filtros.direccion),
+            filtros.direccion_en ?? 'ambas',
+            empresas,
+        )
+    }
+    const creado = `(c.created_at AT TIME ZONE 'America/Guatemala')::date`
+    if (filtros.cliente_desde) consulta.whereRaw(`${creado} >= ?::date`, [filtros.cliente_desde])
+    if (filtros.cliente_hasta) consulta.whereRaw(`${creado} <= ?::date`, [filtros.cliente_hasta])
+    if (filtros.con_correo !== undefined) {
+        consulta.whereRaw(`(nullif(btrim(c.email), '') IS ${filtros.con_correo ? 'NOT ' : ''}NULL)`)
+    }
+    if (filtros.con_telefono !== undefined) {
+        const con = `(nullif(btrim(c.telefono), '') IS NOT NULL OR nullif(btrim(c.movil), '') IS NOT NULL)`
+        consulta.whereRaw(filtros.con_telefono ? con : `NOT ${con}`)
+    }
+    if (filtros.campo_personalizado) {
+        if (filtros.campo_valor !== undefined && filtros.campo_valor !== '') {
+            consulta.whereRaw(`lower(c.campos_personalizados ->> ?) = lower(?)`, [
+                filtros.campo_personalizado,
+                filtros.campo_valor,
+            ])
+        } else {
+            consulta.whereRaw(`nullif(c.campos_personalizados ->> ?, '') IS NOT NULL`, [
+                filtros.campo_personalizado,
+            ])
+        }
+    }
+    // cuenta: solo lectura del auxiliar CxC y de las facturas pendientes (A3 es dueño)
+    if (filtros.saldo_min !== undefined || filtros.saldo_max !== undefined) {
+        const saldo = sqlSaldo(empresas)
+        if (filtros.saldo_min !== undefined) {
+            consulta.whereRaw(`${saldo.sql} >= ?::numeric`, [...saldo.valores, filtros.saldo_min])
+        }
+        if (filtros.saldo_max !== undefined) {
+            consulta.whereRaw(`${saldo.sql} <= ?::numeric`, [...saldo.valores, filtros.saldo_max])
+        }
+    }
+    if (filtros.deuda_dias_min !== undefined || filtros.deuda_dias_max !== undefined) {
+        const deuda = sqlDeudaDias(empresas)
+        if (filtros.deuda_dias_min !== undefined) {
+            consulta.whereRaw(`${deuda.sql} >= ?`, [...deuda.valores, filtros.deuda_dias_min])
+        }
+        if (filtros.deuda_dias_max !== undefined) {
+            consulta.whereRaw(`${deuda.sql} <= ?`, [...deuda.valores, filtros.deuda_dias_max])
+        }
+    }
+    if (filtros.metodos_pago?.length) {
+        const metodo = sqlMetodoHabitual(empresas)
+        consulta.whereRaw(`${metodo.sql} IN (${filtros.metodos_pago.map(() => '?').join(', ')})`, [
+            ...metodo.valores,
+            ...filtros.metodos_pago,
+        ])
+    }
+}
+
+/** Filtros de cuenta que piden permisos aparte de `clientes.ver` (403 si no los tiene). */
+function exigirPermisosDeFiltros(filtros: FiltrosClientes, permisos: PermisosBusqueda | undefined) {
+    const cuenta = ['saldo_min', 'saldo_max', 'deuda_dias_min', 'deuda_dias_max'] as const
+    if (cuenta.some((k) => filtros[k] !== undefined) && !permisos?.estadoCuenta) {
+        throw new Prohibido('Filtrar por saldo o días de deuda requiere el permiso clientes.estado_cuenta')
+    }
+    if (filtros.metodos_pago?.length && !permisos?.pagos) {
+        throw new Prohibido('Filtrar por «paga con» requiere el permiso pagos.ver')
     }
 }
 
@@ -345,21 +522,92 @@ export function clienteEnEmpresas(q: DatabaseQueryBuilderContract<any>, ids: num
     )
 }
 
+/**
+ * Consulta de clientes con todos los filtros, el alcance y las empresas, sin columnas: la comparten
+ * la lista, el conteo y la exportación.
+ */
+function construirConsulta(
+    filtros: FiltrosClientes,
+    alcance: Alcance | undefined,
+    empresas: number[] | null,
+    opciones: OpcionesBusquedaClientes,
+    conColumnas: boolean,
+): DatabaseQueryBuilderContract<any> {
+    exigirPermisosDeFiltros(filtros, opciones.permisos)
+    const consulta = db.from('core.clientes as c')
+    if (conColumnas) consulta.select(columnasVista(db.connection()))
+    filtrarClientes(consulta, filtros, alcance, empresas, opciones, conColumnas)
+    return consulta
+}
+
+/** Aplica a `core.clientes as c` los filtros, el alcance y las empresas. */
+function filtrarClientes(
+    consulta: DatabaseQueryBuilderContract<any>,
+    filtros: FiltrosClientes,
+    alcance: Alcance | undefined,
+    empresas: number[] | null,
+    opciones: OpcionesBusquedaClientes,
+    conColumnas = false,
+) {
+    if (filtros.zona_id) consulta.where('c.zona_id', filtros.zona_id)
+    if (filtros.responsable_pago_id) consulta.where('c.responsable_pago_id', filtros.responsable_pago_id)
+    if (filtros.nit_cui_invalido !== undefined) consulta.where('c.nit_cui_invalido', filtros.nit_cui_invalido)
+    if (filtros.q) {
+        aplicarBusqueda(
+            consulta,
+            filtros.q,
+            opciones.sinDocumento,
+            filtros.buscar_red ?? true,
+            empresas,
+            opciones.permisos,
+        )
+    }
+    if (filtros.telefono) aplicarTelefono(consulta, filtros.telefono, empresas, conColumnas)
+    aplicarFiltrosAvanzados(consulta, filtros, empresas)
+    filtrarPorAlcance(consulta, alcance, dimensionesCliente)
+    filtrarPorEmpresa(consulta, empresas, clienteEnEmpresas)
+}
+
+/** Columnas del resumen de la fila (búsqueda avanzada): servicios por estado, saldo y deuda. */
+function seleccionarResumen(
+    consulta: DatabaseQueryBuilderContract<any>,
+    empresas: number[] | null,
+    permisos: PermisosBusqueda,
+) {
+    const resumen = sqlResumenServicios(empresas)
+    consulta.select(db.raw(`${resumen.sql} AS servicios_resumen`, resumen.valores))
+    if (permisos.estadoCuenta) {
+        const saldo = sqlSaldo(empresas)
+        const deuda = sqlDeudaDias(empresas)
+        consulta.select(
+            db.raw(`(${saldo.sql})::numeric(14, 2)::text AS saldo`, saldo.valores),
+            db.raw(`${deuda.sql} AS deuda_dias`, deuda.valores),
+        )
+    } else {
+        consulta.select(db.raw('NULL::text AS saldo'), db.raw('NULL::integer AS deuda_dias'))
+    }
+}
+
+function normalizarResumen<T extends ClienteVista>(fila: T): T {
+    return {
+        ...fila,
+        servicios_resumen: completarResumen(fila.servicios_resumen),
+        deuda_dias:
+            fila.deuda_dias === null || fila.deuda_dias === undefined ? null : Number(fila.deuda_dias),
+        saldo: fila.saldo ?? null,
+    }
+}
+
 export async function buscarClientes(
     filtros: FiltrosClientes,
     alcance?: Alcance,
     empresas: number[] | null = null,
     opciones: OpcionesBusquedaClientes = {},
-): Promise<Pagina<ClienteVista>> {
-    const consulta = db.from('core.clientes as c').select(columnasVista(db.connection()))
-    if (filtros.zona_id) consulta.where('c.zona_id', filtros.zona_id)
-    if (filtros.responsable_pago_id) consulta.where('c.responsable_pago_id', filtros.responsable_pago_id)
-    if (filtros.nit_cui_invalido !== undefined) consulta.where('c.nit_cui_invalido', filtros.nit_cui_invalido)
-    if (filtros.q) aplicarBusqueda(consulta, filtros.q, opciones.sinDocumento, filtros.buscar_red ?? true)
-    if (filtros.telefono) aplicarTelefono(consulta, filtros.telefono, empresas)
-    aplicarFiltrosAvanzados(consulta, filtros)
-    filtrarPorAlcance(consulta, alcance, dimensionesCliente)
-    filtrarPorEmpresa(consulta, empresas, clienteEnEmpresas)
+): Promise<PaginaClientes> {
+    const consulta = construirConsulta(filtros, alcance, empresas, opciones, true)
+    const permisos = opciones.permisos
+    if (permisos) seleccionarResumen(consulta, empresas, permisos)
+    let pagina: PaginaClientes
     if (filtros.posibles_duplicados) {
         if (opciones.sinDocumento) {
             // el usuario técnico de Iris no compara documentos (contrato 0.6.0 §1.1)
@@ -371,13 +619,109 @@ export async function buscarClientes(
                 },
             ])
         }
-        return paginarDuplicados(consulta, filtros, empresas)
+        pagina = await paginarDuplicados(consulta, filtros, empresas)
+    } else {
+        pagina = await paginar<ClienteVista>(consulta, filtros, { columna: 'c.id' })
     }
-    return paginar<ClienteVista>(consulta, filtros, { columna: 'c.id' })
+    if (!permisos) return pagina
+
+    pagina.data = pagina.data.map(normalizarResumen)
+    const q = filtros.q?.trim()
+    if (q) {
+        const porFila = await coincidenciasDePagina(pagina.data, q, {
+            sinDocumento: opciones.sinDocumento ?? false,
+            buscarRed: filtros.buscar_red ?? true,
+            esIp: isIP(q) !== 0,
+            pareceTelefono: pareceTelefono(q),
+            empresas,
+            permisos,
+        })
+        pagina.data = pagina.data.map((fila) => ({ ...fila, coincidencias: porFila.get(fila.id) ?? [] }))
+        pagina.factura_exacta =
+            !filtros.cursor && permisos.facturas
+                ? await facturaExacta(q, empresas, permisos.facturas, (sub) => {
+                      filtrarPorAlcance(sub, alcance, dimensionesCliente)
+                      filtrarPorEmpresa(sub, empresas, clienteEnEmpresas)
+                  })
+                : null
+    }
+    return pagina
+}
+
+/** `GET /clientes/contar`: cuántos clientes cumplen los filtros, sin traer filas («Ver 37 clientes»). */
+export async function contarClientes(
+    filtros: FiltrosClientes,
+    alcance?: Alcance,
+    empresas: number[] | null = null,
+    opciones: OpcionesBusquedaClientes = {},
+): Promise<{ total: number }> {
+    const consulta = construirConsulta(filtros, alcance, empresas, opciones, false)
+    if (filtros.posibles_duplicados) {
+        if (opciones.sinDocumento) {
+            throw new ValidacionFallida([
+                {
+                    field: 'posibles_duplicados',
+                    message: 'No disponible con el token de Iris',
+                    rule: 'posibles_duplicados',
+                },
+            ])
+        }
+        unirDuplicados(consulta, empresas)
+    }
+    const fila = (await consulta.count('* as total').first()) as { total: number | string } | null
+    return { total: Number(fila?.total ?? 0) }
+}
+
+/** Fila de la exportación (`GET /clientes/exportar`). */
+export interface ClienteExportable extends ClienteVista {
+    zona_nombre: string | null
+}
+
+/**
+ * Lee para exportar: todos los que cumplen los filtros, por id, hasta `tope + 1` filas (quien llama
+ * decide qué hacer si hay más). Lleva el resumen de la fila y el nombre de la zona.
+ */
+export async function clientesParaExportar(
+    filtros: FiltrosClientes,
+    alcance: Alcance | undefined,
+    empresas: number[] | null,
+    opciones: OpcionesBusquedaClientes & { permisos: PermisosBusqueda },
+    tope: number,
+): Promise<ClienteExportable[]> {
+    const consulta = construirConsulta(filtros, alcance, empresas, opciones, true)
+    seleccionarResumen(consulta, empresas, opciones.permisos)
+    consulta.select(db.raw('(SELECT z.nombre FROM core.zonas z WHERE z.id = c.zona_id) AS zona_nombre'))
+    if (filtros.posibles_duplicados) unirDuplicados(consulta, empresas)
+    const filas = (await consulta.orderBy('c.id', 'asc').limit(tope + 1)) as ClienteExportable[]
+    return filas.map(normalizarResumen)
 }
 
 /** Documentos que cuentan para «Posibles duplicados»: DPI (CUI) y NIT; nunca CF ni pasaporte. */
 const DOCUMENTOS_DUPLICADO = `('nit', 'cui')`
+
+/** Une `c` con los grupos de «Posibles duplicados» (`dup.grupo_id`, `dup.clientes`). */
+function unirDuplicados(consulta: DatabaseQueryBuilderContract<any>, empresas: number[] | null) {
+    const norm = sqlNitNormalizado
+    let filtroEmpresa = ''
+    if (empresas) {
+        filtroEmpresa =
+            empresas.length === 0
+                ? ' AND false'
+                : ` AND (EXISTS (SELECT 1 FROM core.servicios s_d WHERE s_d.cliente_id = d.id AND s_d.empresa_id IN (${empresas.map(() => '?').join(', ')}))
+                     OR NOT EXISTS (SELECT 1 FROM core.servicios s_d WHERE s_d.cliente_id = d.id))`
+    }
+    consulta.joinRaw(
+        `JOIN (SELECT ${norm('d.nit_cui')} AS documento, min(d.id) AS grupo_id,
+                          array_agg(d.id ORDER BY d.id) AS clientes
+                     FROM core.clientes d
+                    WHERE d.tipo_documento_fiscal IN ${DOCUMENTOS_DUPLICADO}
+                      AND ${norm('d.nit_cui')} <> ''${filtroEmpresa}
+                    GROUP BY 1
+                   HAVING count(*) > 1) dup
+               ON dup.documento = ${norm('c.nit_cui')} AND c.tipo_documento_fiscal IN ${DOCUMENTOS_DUPLICADO}`,
+        empresas ?? [],
+    )
+}
 
 /**
  * «Posibles duplicados» (respuesta 4 del PM, 3 dic 2026): los clientes cuyo DPI o NIT normalizado
@@ -390,28 +734,8 @@ async function paginarDuplicados(
     opciones: OpcionesPaginacion,
     empresas: number[] | null,
 ): Promise<Pagina<ClienteVista>> {
-    const norm = sqlNitNormalizado
-    let filtroEmpresa = ''
-    if (empresas) {
-        filtroEmpresa =
-            empresas.length === 0
-                ? ' AND false'
-                : ` AND (EXISTS (SELECT 1 FROM core.servicios s_d WHERE s_d.cliente_id = d.id AND s_d.empresa_id IN (${empresas.map(() => '?').join(', ')}))
-                     OR NOT EXISTS (SELECT 1 FROM core.servicios s_d WHERE s_d.cliente_id = d.id))`
-    }
-    consulta
-        .joinRaw(
-            `JOIN (SELECT ${norm('d.nit_cui')} AS documento, min(d.id) AS grupo_id,
-                          array_agg(d.id ORDER BY d.id) AS clientes
-                     FROM core.clientes d
-                    WHERE d.tipo_documento_fiscal IN ${DOCUMENTOS_DUPLICADO}
-                      AND ${norm('d.nit_cui')} <> ''${filtroEmpresa}
-                    GROUP BY 1
-                   HAVING count(*) > 1) dup
-               ON dup.documento = ${norm('c.nit_cui')} AND c.tipo_documento_fiscal IN ${DOCUMENTOS_DUPLICADO}`,
-            empresas ?? [],
-        )
-        .select('dup.grupo_id as duplicado_grupo_id', 'dup.clientes as duplicado_clientes')
+    unirDuplicados(consulta, empresas)
+    consulta.select('dup.grupo_id as duplicado_grupo_id', 'dup.clientes as duplicado_clientes')
     if (opciones.cursor) {
         const valor = decodificarCursor(opciones.cursor)
         const partes = typeof valor === 'string' ? valor.split(':').map(Number) : []

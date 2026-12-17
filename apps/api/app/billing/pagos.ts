@@ -190,6 +190,13 @@ export interface PagoVista {
     proveedor_cobro_nombre: string | null
     /** liquidación del proveedor que incluyó el pago (null = sin liquidar o sin proveedor) */
     liquidacion_id: number | null
+    /**
+     * efectivo que entregó el cliente en el cobro (pedido de A4); null si no se indicó o no es
+     * efectivo. Es del cobro: en un cobro repartido entre empresas, todos sus pagos lo repiten
+     */
+    recibido: string | null
+    /** recibido − efectivo del cobro; no es dinero de la caja (sin asiento). null sin recibido */
+    vuelto: string | null
     /** pago importado de otro sistema (`RegistrarPagoHistorico`): no pasó por caja ni bancos */
     historico: boolean
     /** sistema de origen del pago histórico (`mikrowisp`, `smartisp`…); null si es de ArgosIsp */
@@ -291,6 +298,8 @@ const COLUMNAS = [
     db.raw(
         "(select lp.liquidacion_id from ledger.liquidaciones_pagos lp where lp.pago_id = p.id and lp.tipo = 'cobro') as liquidacion_id",
     ),
+    db.raw('(select k.recibido from billing.cobros k where k.id = p.cobro_id) as recibido'),
+    db.raw('(select k.vuelto from billing.cobros k where k.id = p.cobro_id) as vuelto'),
     'p.historico',
     'p.origen',
     'p.clave_externa as id_externo',

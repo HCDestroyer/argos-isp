@@ -31,7 +31,9 @@ export function montarRuta(ruta: Ruta) {
         cadena.push(middleware.auth())
         // multiempresa: `X-Empresa-Id` → ctx.empresa (403 empresa_no_permitida)
         cadena.push(middleware.empresa())
-        if (ruta.permiso) cadena.push(middleware.autorizar({ permiso: ruta.permiso }))
+        if (ruta.permiso) {
+            cadena.push(middleware.autorizar({ permiso: ruta.permiso, alternos: ruta.permisosAlternos }))
+        }
         // Iris 0.7.0 (A23): actuar como el usuario vinculado, antes de idempotencia (sin replay
         // para una vinculación revocada o un usuario desactivado)
         if (ruta.actuarComoVinculado) {
@@ -44,6 +46,7 @@ export function montarRuta(ruta: Ruta) {
             middleware.idempotencia({
                 actorIris: idempotenciaPorActorIris(ruta),
                 releerRepeticion: ruta.releerRepeticion,
+                textos: ruta.textosIdempotencia,
             }),
         )
     }

@@ -1133,9 +1133,21 @@ export const Pago = definirEsquema(
                     'Sistema de origen del pago histórico (mikrowisp, smartisp, csv…); null si es de ArgosIsp',
             },
             id_externo: { ...nulable(texto), description: 'Id del pago en su sistema de origen' },
+            recibido: {
+                ...nulable(Dinero),
+                description:
+                    'Efectivo que entregó el cliente en el cobro (POST /pagos con recibido); null si no se indicó. Es del cobro: en un cobro repartido entre empresas, cada pago lo repite',
+            },
+            vuelto: {
+                ...nulable(Dinero),
+                description:
+                    'recibido − efectivo del cobro, para el recibo y la auditoría. No es dinero de la caja (sin asiento); null sin recibido',
+            },
             ...auditable,
         },
         [
+            'recibido',
+            'vuelto',
             'retenido',
             'constancias',
             'por_recibir',
@@ -1891,24 +1903,37 @@ export const EmpresaRecibo = definirEsquema(
 
 export const Cobro = definirEsquema(
     'Cobro',
-    objeto({
-        id,
-        cliente_id: id,
-        cliente_nombre: texto,
-        metodo: enumerado([...METODOS_PAGO]),
-        monto: { ...Dinero, description: 'Total cobrado (suma de los pagos de todas las empresas)' },
-        registrado_por: nulable(id),
-        created_at: instante,
-        secciones: {
-            ...lista(
-                objeto({
-                    empresa: EmpresaRecibo,
-                    pago: Pago,
-                }),
-            ),
-            description: 'Un pago por empresa con su marca (las del alcance del usuario)',
+    objeto(
+        {
+            id,
+            cliente_id: id,
+            cliente_nombre: texto,
+            metodo: enumerado([...METODOS_PAGO]),
+            monto: { ...Dinero, description: 'Total cobrado (suma de los pagos de todas las empresas)' },
+            recibido: {
+                ...nulable(Dinero),
+                description:
+                    'Efectivo que entregó el cliente (POST /pagos con recibido); null si no se indicó',
+            },
+            vuelto: {
+                ...nulable(Dinero),
+                description: 'recibido − efectivo; no es dinero de la caja (sin asiento). null sin recibido',
+            },
+            registrado_por: nulable(id),
+            created_at: instante,
+            secciones: {
+                ...lista(
+                    objeto({
+                        empresa: EmpresaRecibo,
+                        pago: Pago,
+                    }),
+                ),
+                description: 'Un pago por empresa con su marca (las del alcance del usuario)',
+            },
         },
-    }),
+        // nuevos (pedido de A4): opcionales para no romper clientes tipados
+        ['recibido', 'vuelto'],
+    ),
 )
 
 export const ReconexionTemporal = definirEsquema(
@@ -2103,39 +2128,51 @@ export const ReciboFactura = definirEsquema(
  */
 export const Recibo = definirEsquema(
     'Recibo',
-    objeto({
-        id,
-        empresa_id: id,
-        numero: {
-            ...entero,
-            description: 'Correlativo propio por empresa, sin huecos (no es número de la SAT)',
+    objeto(
+        {
+            id,
+            empresa_id: id,
+            numero: {
+                ...entero,
+                description: 'Correlativo propio por empresa, sin huecos (no es número de la SAT)',
+            },
+            pago_id: id,
+            caja_id: nulable(id),
+            caja_nombre: nulable(texto),
+            cliente_id: id,
+            cliente_nombre: nulable(texto),
+            cliente_codigo: { ...nulable(texto), description: 'Código del cliente (`C-000123`)' },
+            monto: Dinero,
+            recibido: {
+                ...nulable(Dinero),
+                description: 'Efectivo que entregó el cliente en el cobro de este pago; null si no se indicó',
+            },
+            vuelto: {
+                ...nulable(Dinero),
+                description: 'recibido − efectivo del cobro (no es dinero de la caja); null sin recibido',
+            },
+            motivo: {
+                ...enumerado(['caja_sin_factura', 'cargo_no_facturable']),
+                description: 'Cobro en una caja sin factura, o cobro de un cargo no facturable',
+            },
+            anulado: { ...booleano, description: 'Su pago se anuló (el recibo queda como historia)' },
+            metodo: texto,
+            facturas: {
+                ...lista(ReciboFactura),
+                description:
+                    'Lo que pagó: cada factura con su número, su descripción y lo que este pago le aplicó',
+            },
+            facturas_no_fiscales: {
+                ...lista(id),
+                description: 'Las que este cobro dejó fuera de la SAT (sin DTE; ingreso a 4.3.01)',
+            },
+            emitido_por: nulable(id),
+            emitido_por_nombre: nulable(texto),
+            created_at: instante,
         },
-        pago_id: id,
-        caja_id: nulable(id),
-        caja_nombre: nulable(texto),
-        cliente_id: id,
-        cliente_nombre: nulable(texto),
-        cliente_codigo: { ...nulable(texto), description: 'Código del cliente (`C-000123`)' },
-        monto: Dinero,
-        motivo: {
-            ...enumerado(['caja_sin_factura', 'cargo_no_facturable']),
-            description: 'Cobro en una caja sin factura, o cobro de un cargo no facturable',
-        },
-        anulado: { ...booleano, description: 'Su pago se anuló (el recibo queda como historia)' },
-        metodo: texto,
-        facturas: {
-            ...lista(ReciboFactura),
-            description:
-                'Lo que pagó: cada factura con su número, su descripción y lo que este pago le aplicó',
-        },
-        facturas_no_fiscales: {
-            ...lista(id),
-            description: 'Las que este cobro dejó fuera de la SAT (sin DTE; ingreso a 4.3.01)',
-        },
-        emitido_por: nulable(id),
-        emitido_por_nombre: nulable(texto),
-        created_at: instante,
-    }),
+        // nuevos (pedido de A4): opcionales para no romper clientes tipados
+        ['recibido', 'vuelto'],
+    ),
 )
 
 /** B11: resumen de `GET /recibos` sobre todo el filtro (no solo la página). */

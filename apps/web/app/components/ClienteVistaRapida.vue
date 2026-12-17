@@ -159,7 +159,7 @@ function alCrearPromesa() {
                     />
                     Teléfono
                 </dt>
-                <dd class="text-highlighted">
+                <dd class="min-w-0 text-end wrap-anywhere text-highlighted">
                     {{ cliente.telefono ?? cliente.movil ?? '—' }}
                 </dd>
             </div>
@@ -201,7 +201,7 @@ function alCrearPromesa() {
                     />
                     Zona
                 </dt>
-                <dd class="text-highlighted">
+                <dd class="min-w-0 text-end wrap-anywhere text-highlighted">
                     {{ nombreZona ?? '—' }}
                 </dd>
             </div>

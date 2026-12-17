@@ -556,7 +556,7 @@ onMounted(cargar)
                         @click="edicionAbierta = true"
                     />
                 </div>
-                <dl class="surface-card grid gap-x-8 gap-y-5 p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
+                <dl class="surface-card grid grid-cols-1 gap-x-8 gap-y-5 p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
                     <DatoFicha
                         etiqueta="Teléfono"
                         :valor="cliente.telefono"
@@ -669,7 +669,7 @@ onMounted(cargar)
                     @verificado="alVerificarNit"
                     @recargar="recargarCliente"
                 />
-                <dl class="surface-card grid gap-x-8 gap-y-5 p-4 sm:grid-cols-2 sm:p-6">
+                <dl class="surface-card grid grid-cols-1 gap-x-8 gap-y-5 p-4 sm:grid-cols-2 sm:p-6">
                     <DatoFicha
                         :etiqueta="tipoDocumento ? TIPOS_DOCUMENTO_FISCAL[tipoDocumento] : 'Documento'"
                         :valor="consumidorFinal ? 'CF' : formatearDocumento(tipoDocumento, cliente.nit_cui)"
