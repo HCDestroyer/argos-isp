@@ -159,7 +159,7 @@ function capacidadValida(valor: unknown): boolean {
  * Solo en el listado (A1, `agente/a1-datos-inicio`): servicios `activo` o `limitado` del router en
  * la empresa activa, los PPPoE de ellos y los que tienen sesión abierta.
  */
-function serviciosDelRouter(router: Schema<'Router'>, empresas: number[] | null): Pick<Schema<'Router'>, 'servicios_activos' | 'servicios_pppoe_activos' | 'servicios_conectados'> {
+function serviciosDelRouter(router: Schema<'Router'>, empresas: number[] | null): Pick<Schema<'RouterListado'>, 'servicios_activos' | 'servicios_pppoe_activos' | 'servicios_conectados'> {
     const servicios = bd.servicios.filter(s => s.router_id === router.id && (s.estado === 'activo' || s.estado === 'limitado')
         && (empresas === null || empresas.includes(s.empresa_id)))
     const pppoe = servicios.filter(s => (s.tipo_conexion ?? router.tipo_conexion) === 'pppoe')

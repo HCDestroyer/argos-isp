@@ -30,6 +30,7 @@ import {
     VistaPreviaVelocidad,
     RedIpv4,
     Router,
+    RouterListado,
     Sesion,
     EventoRed,
     ResumenSesionesRouter,
@@ -160,7 +161,7 @@ const routers: Ruta[] = [
         etiqueta: 'routers',
         permiso: 'routers.ver',
         query: v.listarRoutersValidator,
-        respuesta: { status: 200, descripcion: 'Página de routers', esquema: pagina(Router) },
+        respuesta: { status: 200, descripcion: 'Página de routers', esquema: pagina(RouterListado) },
         handler: (ctx, { query }) =>
             listarRouters(query, ctx.alcance, empresasDeLaLista(ctx.empresa, query.empresas)),
     }),

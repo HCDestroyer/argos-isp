@@ -140,6 +140,8 @@ export const LISTAS_CONSOLIDABLES: readonly string[] = [
     '/api/v1/servicios/{id}/caidas-repetidas',
     '/api/v1/servicios/{id}/promociones-velocidad',
     '/api/v1/servicios/ip-publica-pendiente/resumen',
+    // Inicio (A1, 16 dic): conteo por estado con servicios.ver
+    '/api/v1/servicios/por-estado',
 ]
 
 function leerGuardada(usuarioId: number): EleccionEmpresa | null {

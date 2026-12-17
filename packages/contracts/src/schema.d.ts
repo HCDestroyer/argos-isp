@@ -31576,18 +31576,20 @@ export interface components {
             coordenadas?: string | null;
             /** @description Perfil de QoS por clases del router (contratos/qos.md); null = el predeterminado. Se cambia con POST /routers/:id/qos-perfil. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
             qos_perfil_id?: number | null;
-            /** @description Solo en GET /routers (el listado): servicios activo o limitado del router, de la empresa activa y del alcance del usuario. Son los que se quedan sin navegar si el router no responde (en_linea false): «96 servicios sin navegar» en Red y en Salud de los routers del Inicio */
-            readonly servicios_activos?: number;
-            /** @description Solo en GET /routers: de servicios_activos, los PPPoE (los únicos que abren sesión). Base del % de servicios en línea: Σ servicios_conectados / Σ servicios_pppoe_activos */
-            readonly servicios_pppoe_activos?: number;
-            /** @description Solo en GET /routers: servicios activo o limitado con una sesión abierta ahora (accounting o sondeo). «Conectados ahora» del Inicio = Σ de todos los routers */
-            readonly servicios_conectados?: number;
             /** @description Control optimista: envíala al editar */
             version: number;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        RouterListado: components["schemas"]["Router"] & {
+            /** @description Solo en GET /routers (el listado): servicios activo o limitado del router, de la empresa activa y del alcance del usuario. Son los que se quedan sin navegar si el router no responde (en_linea false): «96 servicios sin navegar» en Red y en Salud de los routers del Inicio */
+            readonly servicios_activos: number;
+            /** @description Solo en GET /routers: de servicios_activos, los PPPoE (los únicos que abren sesión). Base del % de servicios en línea: Σ servicios_conectados / Σ servicios_pppoe_activos */
+            readonly servicios_pppoe_activos: number;
+            /** @description Solo en GET /routers: servicios activo o limitado con una sesión abierta ahora (accounting o sondeo). «Conectados ahora» del Inicio = Σ de todos los routers */
+            readonly servicios_conectados: number;
         };
         SaludSistema: {
             /** @enum {string} */
@@ -89985,7 +89987,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["Router"][];
+                        data: components["schemas"]["RouterListado"][];
                         nextCursor: string | null;
                     };
                 };

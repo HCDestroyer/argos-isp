@@ -9,7 +9,7 @@ import type { Problem } from '@argosisp/contracts'
  */
 defineExpose({ cargar })
 
-const { puede } = usePermisos()
+const { puede, enlace } = usePermisos()
 const pagos = shallowRef<Pago[] | null>(null)
 const problema = ref<Problem | null>(null)
 const cargando = ref(false)
@@ -96,7 +96,7 @@ onMounted(cargar)
                 :titulo="nombreCliente(pago.cliente_id)"
                 :subtitulo="subtitulo(pago)"
                 :valor="`${pago.estado === 'anulado' ? '' : '+'}${formatearQuetzales(pago.monto)}`"
-                :to="`/pagos/${pago.id}`"
+                :to="enlace(`/pagos/${pago.id}`)"
                 :class="indice >= 3 ? 'max-lg:hidden' : ''"
             >
                 <template
@@ -121,7 +121,7 @@ onMounted(cargar)
         </div>
         <div class="mt-auto pt-1.5">
             <UButton
-                to="/pagos"
+                :to="enlace('/pagos')"
                 label="Ver todos los pagos"
                 trailing-icon="i-lucide-chevron-right"
                 variant="link"

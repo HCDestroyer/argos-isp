@@ -159,7 +159,7 @@ describe('inicio · pantalla', () => {
 
         // Red: solo el contador (qué router falla va abajo), con los servicios por router de A1.
         const red = vista.find('[data-prueba="contador-red"]')
-        expect(red.find('[data-prueba="contador-valor"]').text()).toBe('2 de 3')
+        expect(red.find('[data-prueba="contador-valor"]').text()).toBe('1 de 3')
         expect(red.find('[data-prueba="contador-tendencia"]').text()).toContain('1 sin respuesta')
         expect(red.text()).not.toContain('CCR-Mixco')
         const enMixco = bd.servicios.filter(s => s.router_id === 2 && (s.estado === 'activo' || s.estado === 'limitado')).length

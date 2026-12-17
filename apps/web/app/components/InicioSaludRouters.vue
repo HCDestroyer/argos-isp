@@ -194,7 +194,7 @@ function presentacion(router: RouterNas) {
                 >{{ presentacion(router).texto }}</span>
                 <UButton
                     v-if="router.en_linea === false"
-                    :to="`/routers/${router.id}`"
+                    :to="enlace(`/routers/${router.id}`)"
                     label="Abrir"
                     color="neutral"
                     variant="outline"
@@ -209,7 +209,7 @@ function presentacion(router: RouterNas) {
             class="mt-auto pt-1"
         >
             <UButton
-                to="/routers"
+                :to="enlace('/routers')"
                 :label="`Ver ${contacto.total === 1 && !hayMas ? 'el router' : `los ${totalTexto} routers`}`"
                 trailing-icon="i-lucide-chevron-right"
                 variant="link"

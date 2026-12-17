@@ -11,8 +11,9 @@ const empresa = { empresa_sugerida_id: null }
 export const SIN_CONTACTO = { en_linea: null, ultimo_contacto: null }
 /**
  * Contacto medido (Inicio, «Salud de los routers»): `en_linea` con su último contacto hace `ms`
- * milisegundos al cargar los fixtures. RB-Centro y RB-Centro PCQ responden; CCR-Mixco no responde
- * desde hace 2 h 17 min; RB-Bodega está inactivo y nadie lo mide.
+ * milisegundos al cargar los fixtures. RB-Centro PCQ responde; CCR-Mixco no responde desde hace 2 h
+ * 17 min; RB-Centro sigue sin fuente que lo mida («Por conectar», lo usa `campos-personalizados.spec.ts`)
+ * y RB-Bodega está inactivo.
  */
 function contactoHace(ms: number, enLinea: boolean): { en_linea: boolean, ultimo_contacto: string } {
     return { en_linea: enLinea, ultimo_contacto: new Date(Date.now() - ms).toISOString() }
@@ -49,7 +50,7 @@ export const routers: Schema<'Router'>[] = [
         modo_velocidad: 'simple',
         activo: true,
         ...conexion,
-        ...contactoHace(60_000, true),
+        ...SIN_CONTACTO,
         ...empresa,
         zona_id: null,
         ...meta,

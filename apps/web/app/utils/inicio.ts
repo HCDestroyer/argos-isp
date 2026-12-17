@@ -193,7 +193,7 @@ export function contactoRouters<R extends RouterInicio>(routers: readonly R[]): 
     }
 }
 
-type ServiciosRouter = Pick<Schema<'Router'>, 'en_linea' | 'servicios_activos' | 'servicios_pppoe_activos' | 'servicios_conectados'>
+type ServiciosRouter = Pick<Schema<'RouterListado'>, 'en_linea'> & Partial<Pick<Schema<'RouterListado'>, 'servicios_activos' | 'servicios_pppoe_activos' | 'servicios_conectados'>>
 
 /**
  * Servicios de la red (`GET /routers`, A1): sin navegar = Σ `servicios_activos` de los routers que no
@@ -235,7 +235,7 @@ export function duracionDesde(iso: string, ahora: number = Date.now()): string {
  * Detalle de un router en «Salud de los routers»: «Desde las 09:14 (hace 2 h 17 min)», «Sin RADIUS
  * ni sondeo todavía» o «Último contacto hace 1 min», más « · 96 servicios» si la API lo trae.
  */
-export function detalleRouterInicio(router: RouterInicio & Pick<Schema<'Router'>, 'servicios_activos'>, ahora: number = Date.now()): string {
+export function detalleRouterInicio(router: RouterInicio & Partial<Pick<Schema<'RouterListado'>, 'servicios_activos'>>, ahora: number = Date.now()): string {
     const texto = detalleContacto(router, ahora)
     return typeof router.servicios_activos === 'number' ? `${texto} · ${cantidad(router.servicios_activos, 'servicio', 'servicios')}` : texto
 }

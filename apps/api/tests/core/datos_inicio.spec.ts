@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
-import { contextoPrueba, estado, unico, usuarioConRoles } from '#tests/ayudas'
+import { contextoPrueba, estado, soloEmpresaPrincipal, unico, usuarioConRoles } from '#tests/ayudas'
 import {
     crearClienteFila,
     crearEmpresaFila,
@@ -44,7 +44,11 @@ async function soporteConZona(zonaId: number) {
     return token
 }
 
-test.group('core · datos del Inicio (16 dic)', () => {
+test.group('core · datos del Inicio (16 dic)', (group) => {
+    // Las empresas propias de cada prueba se desactivan al terminar: con dos empresas activas, las
+    // suites siguientes que dan de alta servicios sin `empresa_id` reciben 422.
+    group.each.teardown(() => soloEmpresaPrincipal())
+
     test('GET /dashboard/resumen: vencido al cierre de cada mes desde el libro y mes_anterior', async ({
         client,
         assert,
@@ -212,11 +216,19 @@ test.group('core · datos del Inicio (16 dic)', () => {
 
         const { construirOpenApi } = await import('#shared/openapi/documento')
         const documento = JSON.parse(await construirOpenApi())
-        const router = documento.components.schemas.Router
+        // `Router` no los lleva; el listado responde `RouterListado` (Router + conteos, obligatorios)
+        const { Router: router, RouterListado: listado } = documento.components.schemas
+        assert.deepEqual(listado.allOf[0], { $ref: '#/components/schemas/Router' })
+        const conteos = listado.allOf[1]
         for (const campo of ['servicios_activos', 'servicios_pppoe_activos', 'servicios_conectados']) {
-            assert.property(router.properties, campo)
-            assert.notInclude(router.required, campo)
+            assert.notProperty(router.properties, campo)
+            assert.property(conteos.properties, campo)
+            assert.include(conteos.required, campo)
         }
+        const items =
+            documento.paths['/api/v1/routers'].get.responses['200'].content['application/json'].schema
+                .properties.data.items
+        assert.deepEqual(items, { $ref: '#/components/schemas/RouterListado' })
     })
 
     test('GET /servicios/por-estado: conteos con servicios.ver, empresa activa y alcance, sin montos', async ({

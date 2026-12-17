@@ -250,6 +250,21 @@ export const Router = definirEsquema(
                     'POST /routers/:id/qos-perfil. La API siempre lo envía; opcional en el esquema hasta que las ' +
                     'fixtures del panel lo traigan',
             },
+            ...auditable,
+        },
+        ['serial', 'unido_a_id', 'zona_id', 'coordenadas', 'qos_perfil_id'],
+    ),
+)
+
+/**
+ * Fila de `GET /routers` (el listado): el `Router` más los conteos de servicios del Inicio (Red y Salud de
+ * los routers). Esquema propio porque solo el listado los calcula; `GET /routers/:id` y las acciones
+ * devuelven `Router`.
+ */
+export const RouterListado = definirEsquema('RouterListado', {
+    allOf: [
+        Router,
+        objeto({
             servicios_activos: {
                 ...entero,
                 minimum: 0,
@@ -275,20 +290,9 @@ export const Router = definirEsquema(
                     'Solo en GET /routers: servicios activo o limitado con una sesión abierta ahora (accounting o ' +
                     'sondeo). «Conectados ahora» del Inicio = Σ de todos los routers',
             },
-            ...auditable,
-        },
-        [
-            'serial',
-            'unido_a_id',
-            'zona_id',
-            'coordenadas',
-            'qos_perfil_id',
-            'servicios_activos',
-            'servicios_pppoe_activos',
-            'servicios_conectados',
-        ],
-    ),
-)
+        }),
+    ],
+})
 
 const numero: EsquemaJson = { type: 'number' }
 

@@ -103639,7 +103639,7 @@
                     "data": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/Router"
+                        "$ref": "#/components/schemas/RouterListado"
                       }
                     },
                     "nextCursor": {
@@ -184550,24 +184550,6 @@
             "minimum": 1,
             "description": "Perfil de QoS por clases del router (contratos/qos.md); null = el predeterminado. Se cambia con POST /routers/:id/qos-perfil. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan"
           },
-          "servicios_activos": {
-            "type": "integer",
-            "minimum": 0,
-            "readOnly": true,
-            "description": "Solo en GET /routers (el listado): servicios activo o limitado del router, de la empresa activa y del alcance del usuario. Son los que se quedan sin navegar si el router no responde (en_linea false): «96 servicios sin navegar» en Red y en Salud de los routers del Inicio"
-          },
-          "servicios_pppoe_activos": {
-            "type": "integer",
-            "minimum": 0,
-            "readOnly": true,
-            "description": "Solo en GET /routers: de servicios_activos, los PPPoE (los únicos que abren sesión). Base del % de servicios en línea: Σ servicios_conectados / Σ servicios_pppoe_activos"
-          },
-          "servicios_conectados": {
-            "type": "integer",
-            "minimum": 0,
-            "readOnly": true,
-            "description": "Solo en GET /routers: servicios activo o limitado con una sesión abierta ahora (accounting o sondeo). «Conectados ahora» del Inicio = Σ de todos los routers"
-          },
           "version": {
             "type": "integer",
             "minimum": 1,
@@ -184582,6 +184564,41 @@
             "format": "date-time"
           }
         }
+      },
+      "RouterListado": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Router"
+          },
+          {
+            "type": "object",
+            "required": [
+              "servicios_activos",
+              "servicios_pppoe_activos",
+              "servicios_conectados"
+            ],
+            "properties": {
+              "servicios_activos": {
+                "type": "integer",
+                "minimum": 0,
+                "readOnly": true,
+                "description": "Solo en GET /routers (el listado): servicios activo o limitado del router, de la empresa activa y del alcance del usuario. Son los que se quedan sin navegar si el router no responde (en_linea false): «96 servicios sin navegar» en Red y en Salud de los routers del Inicio"
+              },
+              "servicios_pppoe_activos": {
+                "type": "integer",
+                "minimum": 0,
+                "readOnly": true,
+                "description": "Solo en GET /routers: de servicios_activos, los PPPoE (los únicos que abren sesión). Base del % de servicios en línea: Σ servicios_conectados / Σ servicios_pppoe_activos"
+              },
+              "servicios_conectados": {
+                "type": "integer",
+                "minimum": 0,
+                "readOnly": true,
+                "description": "Solo en GET /routers: servicios activo o limitado con una sesión abierta ahora (accounting o sondeo). «Conectados ahora» del Inicio = Σ de todos los routers"
+              }
+            }
+          }
+        ]
       },
       "SaludSistema": {
         "type": "object",

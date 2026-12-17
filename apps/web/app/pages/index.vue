@@ -219,7 +219,7 @@ const servicios = computed(() => {
 })
 
 /* ---------------------------------------------------------------- Routers (`routers.ver`) */
-const routers = shallowRef<RouterNas[] | null>(null)
+const routers = shallowRef<RouterListado[] | null>(null)
 const routersMas = ref(false)
 const problemaRouters = ref<Problem | null>(null)
 const cargandoRouters = ref(false)
