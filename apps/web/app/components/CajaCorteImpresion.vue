@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import Decimal from 'decimal.js'
+
 /**
  * Corte de caja para imprimir (tablero NuevoCierreCaja, paso «Cerrada»): ticket de 80 mm o
  * carta, según el botón (decisión 20: cada caja recuerda su formato). Fuera de la vista en
  * pantalla; al imprimir solo sale este bloque (usa la misma clase que el recibo del cobro).
+ * Lleva cómo abrió el turno: al abrir no se imprime nada (recomendación 4 del PM, 16 dic).
  */
 const props = defineProps<{
     caja: Caja
@@ -18,6 +21,10 @@ useHead(() => ({
 
 const filas = computed(() => [
     { etiqueta: 'Fondo inicial', valor: formatearQuetzales(props.turno.fondo_inicial) },
+    // Cómo abrió (diseño «Abrir y cerrar caja», 16 dic: al abrir no se imprime; sale aquí).
+    ...(props.turno.diferencia_apertura
+        ? [{ etiqueta: 'Al abrir', valor: new Decimal(props.turno.diferencia_apertura).isZero() ? 'Cuadró' : `${diferenciaConSigno(props.turno.diferencia_apertura)}${nombreMotivoApertura(props.turno.motivo_apertura) ? ` · ${nombreMotivoApertura(props.turno.motivo_apertura)}` : ''}` }]
+        : []),
     ...(props.resumen
         ? [
                 { etiqueta: `Cobros en efectivo (${props.resumen.efectivo_cobrado.cantidad})`, valor: formatearQuetzales(props.resumen.efectivo_cobrado.monto) },

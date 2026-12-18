@@ -83,12 +83,48 @@ export function etiquetaDiferencia(diferencia: string | Decimal): string {
 
 const MONTO = /^\d{1,12}(\.\d{1,2})?$/
 
-/** Espejo de `abrirCajaValidator`: `fondo_inicial` string con hasta 2 decimales. */
-export const esquemaApertura = z.object({
-    fondo_inicial: z.string().trim().regex(MONTO, 'Escribe un monto con hasta 2 decimales, sin comas (ej. 500.00)'),
-})
+type MotivoAperturaCaja = NonNullable<Schema<'CajaTurno'>['motivo_apertura']>
 
-export type DatosApertura = z.output<typeof esquemaApertura>
+/**
+ * Motivos de una diferencia al abrir la caja, como `NOMBRES_MOTIVO_APERTURA` de la API (la ventana
+ * usa los de `GET /cajas/:id/apertura`; estos sirven cuando no se pudo leer y para mostrar el
+ * motivo de un turno ya abierto).
+ */
+export const MOTIVOS_APERTURA: { codigo: MotivoAperturaCaja, nombre: string }[] = [
+    { codigo: 'falto_al_cerrar', nombre: 'Faltó al cerrar el turno anterior' },
+    { codigo: 'se_tomo_cambio', nombre: 'Se tomó cambio' },
+    { codigo: 'error_al_contar', nombre: 'Error al contar' },
+    { codigo: 'otro', nombre: 'Otro' },
+]
+
+export function nombreMotivoApertura(codigo: string | null | undefined): string | null {
+    return MOTIVOS_APERTURA.find(m => m.codigo === codigo)?.nombre ?? null
+}
+
+/** «− Q 20.00», «+ Q 2.00» o «Q 0.00»: una diferencia con su signo, para leerla de un vistazo. */
+export function diferenciaConSigno(diferencia: string | Decimal): string {
+    const valor = new Decimal(diferencia)
+    if (valor.isZero()) {
+        return formatearQuetzales('0.00')
+    }
+    return `${valor.isNegative() ? '−' : '+'} ${formatearQuetzales(valor.abs())}`
+}
+
+/**
+ * Cómo abrió el turno (diseño «Abrir y cerrar caja», 16 dic): «abriste con lo que dejó el turno
+ * anterior» o «abrió con − Q 20.00 · Faltó al cerrar el turno anterior». null en turnos de antes.
+ */
+export function textoApertura(turno: { diferencia_apertura?: string | null, motivo_apertura?: string | null }, tuyo: boolean): string | null {
+    if (turno.diferencia_apertura === undefined || turno.diferencia_apertura === null) {
+        return null
+    }
+    const verbo = tuyo ? 'abriste' : 'abrió'
+    if (new Decimal(turno.diferencia_apertura).isZero()) {
+        return `${verbo} con lo que debía haber`
+    }
+    const motivo = nombreMotivoApertura(turno.motivo_apertura)
+    return `${verbo} con ${diferenciaConSigno(turno.diferencia_apertura)}${motivo ? ` · ${motivo}` : ''}`
+}
 
 /**
  * Espejo de `cerrarCajaValidator`: `contado` con hasta 2 decimales y `motivo` de 3 a 500. El
@@ -178,4 +214,45 @@ export function repartoCierre(contado: Decimal, fondoFijo: Decimal): { fondo: De
 export function etiquetaReceptor(receptor: { nombre: string, rol: string }): string {
     const rol = receptor.rol.trim().replace(/_/g, ' ')
     return rol ? `${receptor.nombre} · ${rol.charAt(0).toUpperCase()}${rol.slice(1)}` : receptor.nombre
+}
+
+const formatoDiaSemana = new Intl.DateTimeFormat('es-GT', { timeZone: ZONA_HORARIA, weekday: 'short' })
+
+/** «mar 16 dic · 07:58» en hora de Guatemala: cuándo se abre la caja (encabezado de abrir). */
+export function momentoEncabezado(instante: Date | string): string {
+    const fecha = instante instanceof Date ? instante : new Date(instante)
+    const dia = formatoDiaSemana.format(fecha).replace('.', '')
+    return `${dia} ${formatearFechaCorta(fecha, fecha)} · ${formatearHora(fecha)}`
+}
+
+/** «8 h 44 min» desde que se abrió el turno. */
+export function duracionTurno(desde: string, ahora: Date = new Date()): string {
+    const minutos = Math.max(0, Math.round((ahora.getTime() - new Date(desde).getTime()) / 60_000))
+    return `${Math.floor(minutos / 60)} h ${minutos % 60} min`
+}
+
+/** «hoy a las 07:52», «ayer a las 17:04» o «el 14 dic a las 17:04» (Guatemala): quién abrió o cerró una caja y cuándo. */
+export function cuandoTurno(instante: string, ahora: Date = new Date()): string {
+    const dia = fechaGuatemala(instante)
+    const hoy = hoyGuatemala(ahora)
+    const ayer = hoyGuatemala(new Date(ahora.getTime() - 86_400_000))
+    const hora = formatearHora(instante)
+    if (dia === hoy) {
+        return `hoy a las ${hora}`
+    }
+    return dia === ayer ? `ayer a las ${hora}` : `el ${formatearFechaCorta(instante, ahora)} a las ${hora}`
+}
+
+/**
+ * Id del aviso de la esquina de abrir o cerrar caja: uno a la vez. El de una diferencia es sólido y
+ * no se cierra solo; al abrir otra vez la ventana de abrir o cerrar se quita, para que no tape su pie.
+ */
+export const AVISO_TURNO = 'caja-turno'
+
+/**
+ * En el teléfono la ventana es a pantalla completa y el aviso sólido taparía las acciones del
+ * resultado: ahí el aviso sale al cerrar la ventana (el resultado ya dice lo mismo).
+ */
+export function avisoAlCerrarVentana(): boolean {
+    return import.meta.client && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 639px)').matches
 }

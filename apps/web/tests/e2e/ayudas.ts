@@ -383,10 +383,10 @@ export async function pestanaServicio(page: Page, nombre: string): Promise<void>
  * pantalla con «Continuar». Devuelve el botón «Cobrar Q …» (no lo pulsa).
  */
 export async function elegirClienteCobro(page: Page, buscar: string, nombre: RegExp): Promise<Locator> {
-    // Sin caja abierta, la ventana «Abrir caja» aparece sola: «Ahora no» la cierra.
-    const ahoraNo = page.getByRole('button', { name: 'Ahora no' })
-    if (await ahoraNo.isVisible().catch(() => false)) {
-        await ahoraNo.click()
+    // Sin caja abierta, la ventana «Abrir caja» aparece sola: «Cancelar» (sin nada contado) la cierra.
+    const cancelar = page.getByRole('dialog').filter({ hasText: 'Cuenta el efectivo' }).getByRole('button', { name: 'Cancelar', exact: true })
+    if (await cancelar.isVisible().catch(() => false)) {
+        await cancelar.click()
     }
     await page.getByPlaceholder(/Buscar cliente: nombre/).fill(buscar)
     await page.getByRole('option', { name: nombre }).click()

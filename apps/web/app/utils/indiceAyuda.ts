@@ -557,6 +557,19 @@ export const INDICE_AYUDA: Record<string, EntradaAyuda> = {
             'Relacionado',
         ],
     },
+    '/configuracion/cuentas-ingreso': {
+        titulo: 'Cuentas de ingreso',
+        resumen: 'A qué cuenta del libro va lo que se cobra: «la instalación va a esta cuenta», «el IPTV a esta otra». Cada empresa tiene las suyas, también para los planes que se comparten entre empresas.',
+        pagina: 'configuracion/cuentas-de-ingreso',
+        ancla: null,
+        temas: [
+            'Quién la usa',
+            'Lo ya facturado no cambia',
+            'Qué ves',
+            'Acciones',
+            'Relacionado',
+        ],
+    },
     '/configuracion/empresa': {
         titulo: 'Datos de contacto de la empresa',
         resumen: 'Los datos de contacto, el horario de atención y las instrucciones de pago que ven tus clientes en el aviso de cobro, en el portal y en las notificaciones.',

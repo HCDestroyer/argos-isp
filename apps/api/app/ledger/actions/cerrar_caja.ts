@@ -2,7 +2,7 @@ import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { usuarioDelActor } from '#shared/contexto'
 import { NoEncontrado, ValidacionFallida } from '#shared/errores'
-import { CajaSinTurnoAbierto, turnoAnteriorDe } from '#ledger/apertura_caja'
+import { CajaSinTurnoAbierto, turnoAnteriorDe, type DesdeCierre } from '#ledger/apertura_caja'
 import { D, aTexto, dec, tieneCentavosExactos, type Dec } from '#ledger/dinero'
 import { fondoFijoDe } from '#ledger/custodia'
 import EntregarCaja from '#ledger/actions/entregar_caja'
@@ -29,7 +29,10 @@ import RegistrarAsiento, { type LineaAsiento } from '#ledger/actions/registrar_a
  *   faltante `Faltantes de caja / Caja`; sobrante `Caja / Sobrantes de caja`.
  * - Evento `caja.cerrada` con `cajero_id` = el cajero asignado a la caja o quien abrió el turno.
  * - 409 `sin_turno_abierto` si la caja no tiene turno abierto, con quién cerró el último turno y
- *   cuándo (`cerrado_por_nombre`, `cerrado_en`; diseño del 16 dic). El turno se bloquea: un cobro en
+ *   cuándo (`cerrado_por_nombre`, `cerrado_en`; diseño del 16 dic), con su rol y desde dónde
+ *   (`cerrado_por_rol`, `cerrado_canal`, `cerrado_desde`; pedido de A4 del 17 dic). El turno guarda el
+ *   canal de la petición (`cerrado_canal`) y la pantalla del panel que manda `desde`
+ *   (`cerrado_desde`, opcional). El turno se bloquea: un cobro en
  *   curso termina antes del cierre y los siguientes ya no entran a este turno.
  * - Rediseño (`a4.md`, 21 nov): `denominaciones` (Q200 … 1¢, cantidades enteras; sin `contado`, el
  *   contado es su suma; con los dos, deben coincidir: 422 `denominaciones`), `fondo_siguiente` (lo que
@@ -50,6 +53,8 @@ export interface EntradaCerrarCaja {
     denominaciones?: LineaDenominacion[] | null
     fondo_siguiente?: string | null
     entregado_a?: number | null
+    /** pantalla del panel desde la que se cierra (para el 409 de quien llegue tarde) */
+    desde?: DesdeCierre | null
 }
 
 export default class CerrarCaja extends DomainAction<EntradaCerrarCaja, TurnoVista> {
@@ -115,6 +120,8 @@ export default class CerrarCaja extends DomainAction<EntradaCerrarCaja, TurnoVis
                 diferencia: aTexto(diferencia),
                 motivo,
                 cerrado_por: usuarioDelActor(t.ctx.actor),
+                cerrado_canal: t.ctx.canal,
+                cerrado_desde: input.desde ?? null,
                 denominaciones: input.denominaciones?.length
                     ? JSON.stringify(ordenarDenominaciones(input.denominaciones))
                     : null,

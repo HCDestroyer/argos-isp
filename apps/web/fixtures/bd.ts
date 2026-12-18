@@ -65,6 +65,7 @@ import { operacionPmInicial, type OperacionPmFixtures } from './operacionPm/dato
 import { smartoltTraerInicial, type SmartoltTraerFixtures } from './smartoltTraer/datos'
 import { asignacionesIniciales, promocionesIniciales } from './promociones/datos'
 import { portalContrasenasIniciales, type PortalContrasenasFixture } from './portalContrasena/datos'
+import { cuentasIngresoAsignaciones, cuentasIngresoIniciales, type CuentasIngresoFixtures } from './cuentasIngreso/datos'
 import { contactosIniciales } from './contactos/datos'
 import { fotosIniciales, revisionesIniciales, servicioPendienteTitular, type FotosRevision } from './titularesEmpresa/datos'
 import { camposPersonalizados } from './camposPersonalizados/datos'
@@ -252,6 +253,8 @@ export interface BaseFixtures {
     smartoltTraer: SmartoltTraerFixtures
     /** Contraseña del portal (A5): la por defecto por empresa y la propia de cada cliente, sin hashes. */
     portalContrasenas: PortalContrasenasFixture
+    /** Cuentas de ingreso (A3, `contratos/cuentas-ingreso.md`): la de siempre, planes y adicionales por empresa. */
+    cuentasIngreso: CuentasIngresoFixtures
     /** Contactos de los clientes (A1, #281). */
     contactos: Schema<'ContactoCliente'>[]
     /** Revisiones de cambio de titular a una empresa (Iris 0.14.1, A1) y las fotos del representante. */
@@ -490,6 +493,7 @@ function inicial(): BaseFixtures {
         operacionPm: operacionPmInicial(),
         smartoltTraer: smartoltTraerInicial(),
         portalContrasenas: portalContrasenasIniciales(),
+        cuentasIngreso: cuentasIngresoAsignaciones(),
         contactos: contactosIniciales(),
         revisionesTitularEmpresa: [],
         fotosTitularEmpresa: {},
@@ -601,6 +605,8 @@ function inicial(): BaseFixtures {
     datos.depositos.push(...depositosB5())
     datos.pagos.push(pagoConExcedente())
     datos.cuentas.push(...cuentasB7())
+    // Cuentas de ingreso (16 dic): las del sistema que faltaban y tres subcuentas de 4.1 de ArgosNet.
+    datos.cuentas.push(...cuentasIngresoIniciales())
     return datos
 }
 
