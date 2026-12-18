@@ -652,10 +652,9 @@ export const Servicio = definirEsquema(
             },
             cliente_id: id,
             empresa_id: { ...id, description: 'Empresa (NIT) que factura el servicio' },
-            // Un servicio de cable no tiene router (llega `null` desde T2): el esquema sigue en `id` mientras las
-            // fixtures del panel (`fixtures/servicios`) no lo admitan; se vuelve `nulable(id)` en T5
+            // un servicio de cable no tiene router (T2; pedido de A4 del 18 dic)
             router_id: {
-                ...id,
+                ...nulable(id),
                 description: 'Router del servicio; null solo en un servicio de cable (sin router)',
             },
             plan_id: id,
@@ -1175,7 +1174,7 @@ export const IpResueltaHorus = definirEsquema(
             user_ppp: nulable(texto),
             plan: { type: 'string', description: 'Nombre del plan' },
             estado: enumerado([...ESTADOS_SERVICIO]),
-            router_id: id,
+            router_id: { ...nulable(id), description: 'null en un servicio de cable (sin router)' },
         }),
         empresa: objeto({
             id,

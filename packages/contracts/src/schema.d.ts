@@ -26370,7 +26370,8 @@ export interface components {
                 plan: string;
                 /** @enum {string} */
                 estado: "pendiente_instalacion" | "activo" | "limitado" | "suspendido" | "retirado";
-                router_id: number;
+                /** @description null en un servicio de cable (sin router) */
+                router_id: number | null;
             };
             empresa: {
                 id: number;
@@ -32962,7 +32963,7 @@ export interface components {
             /** @description Empresa (NIT) que factura el servicio */
             empresa_id: number;
             /** @description Router del servicio; null solo en un servicio de cable (sin router) */
-            router_id: number;
+            router_id: number | null;
             plan_id: number;
             /**
              * @description Tipo de servicio: internet, cable, iptv o mixto. Siempre es el de su plan; cambia al pasar a un plan de otro tipo

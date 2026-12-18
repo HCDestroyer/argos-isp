@@ -164524,8 +164524,12 @@
                 ]
               },
               "router_id": {
-                "type": "integer",
-                "minimum": 1
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "description": "null en un servicio de cable (sin router)"
               }
             }
           },
@@ -192813,7 +192817,10 @@
             "description": "Empresa (NIT) que factura el servicio"
           },
           "router_id": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
             "description": "Router del servicio; null solo en un servicio de cable (sin router)"
           },
