@@ -8321,6 +8321,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/iptv/abonados/{id}/estado-cuenta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nodo: estado de cuenta para la pantalla de pago de la TV (0.4.3)
+         * @description Firmada v1 con cuerpo vacío, Bearer del usuario de integración y `X-Empresa-Id`, sin `Idempotency-Key`. Montos como texto con 2 decimales. Errores definitivos (RFC 9457 con `code`): 404 `servicio_desconocido` (no existe o es de otra empresa), 410 `servicio_retirado`, 422 `servicio_sin_iptv` o `servicio_no_coincide` (`cliente_id` o `empresa_id` de la consulta, si vienen). Límite: 1200 por minuto por token y 30 por minuto por servicio; si se pasa, 429 `demasiadas_consultas` con `Retry-After`.
+         */
+        get: operations["iptvEstadoCuenta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/iptv/abonados/{id}/primer-ingreso": {
         parameters: {
             query?: never;
@@ -24791,6 +24811,42 @@ export interface components {
             empresas?: components["schemas"]["SeccionEstadoCuenta"][];
             /** @description Perfil fiscal del cliente hoy (tipo de impuesto y «me retiene ISR») */
             perfil_fiscal?: components["schemas"]["PerfilFiscalCliente"];
+        };
+        EstadoCuentaIptv: {
+            servicio_id: number;
+            /**
+             * @description Estado hacia Nodo (§6)
+             * @enum {string}
+             */
+            estado: "pendiente" | "activo" | "corte" | "baja";
+            /** @description Activo con alguna factura vencida y sin promesa activa (recordatorio en la TV) */
+            aviso_mora: boolean;
+            /** @description Lo que debe el cliente en la empresa (auxiliar CxC); "0.00" si nada o con saldo a favor */
+            saldo: components["schemas"]["Dinero"];
+            /** @description ISO 4217 (GTQ) */
+            moneda: string;
+            /** @description Facturas vencidas del servicio, la más antigua primero (puede ir vacía) */
+            facturas_vencidas: {
+                /** @description Serie-número del DTE certificado, o el número interno */
+                numero: string;
+                total: components["schemas"]["Dinero"];
+                /**
+                 * Format: date
+                 * @description Fecha sin hora (zona de Guatemala)
+                 */
+                vencimiento: string;
+            }[];
+            /** @description Código del cliente, el que se da al pagar */
+            referencia_pago: string;
+            /** @description https:// del portal donde se paga en línea; null si la empresa no tiene pasarela */
+            enlace_pago: string | null;
+            /** @description Teléfono de la empresa en Argos (o null) */
+            telefono_soporte: string | null;
+            /**
+             * Format: date-time
+             * @description UTC
+             */
+            generado_en: string;
         };
         EstadoCuentaProveedor: {
             proveedor: components["schemas"]["Proveedor"];
@@ -69230,6 +69286,78 @@ export interface operations {
             };
             /** @description Datos inválidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    iptvEstadoCuenta: {
+        parameters: {
+            query?: {
+                /** @description Si viene y no es el cliente del servicio: 422 `servicio_no_coincide` */
+                cliente_id?: number;
+                /** @description Si viene y no es la de `X-Empresa-Id`: 422 `servicio_no_coincide` */
+                empresa_id?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado de cuenta del abonado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoCuentaIptv"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso iptv.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Demasiadas peticiones; reintentar después de `Retry-After` segundos */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

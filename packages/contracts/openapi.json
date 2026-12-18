@@ -61647,6 +61647,119 @@
         "x-implementado": true
       }
     },
+    "/api/v1/iptv/abonados/{id}/estado-cuenta": {
+      "get": {
+        "operationId": "iptvEstadoCuenta",
+        "summary": "Nodo: estado de cuenta para la pantalla de pago de la TV (0.4.3)",
+        "description": "Firmada v1 con cuerpo vacío, Bearer del usuario de integración y `X-Empresa-Id`, sin `Idempotency-Key`. Montos como texto con 2 decimales. Errores definitivos (RFC 9457 con `code`): 404 `servicio_desconocido` (no existe o es de otra empresa), 410 `servicio_retirado`, 422 `servicio_sin_iptv` o `servicio_no_coincide` (`cliente_id` o `empresa_id` de la consulta, si vienen). Límite: 1200 por minuto por token y 30 por minuto por servicio; si se pasa, 429 `demasiadas_consultas` con `Retry-After`.",
+        "tags": [
+          "iptv"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cliente_id",
+            "in": "query",
+            "required": false,
+            "description": "Si viene y no es el cliente del servicio: 422 `servicio_no_coincide`",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "required": false,
+            "description": "Si viene y no es la de `X-Empresa-Id`: 422 `servicio_no_coincide`",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado de cuenta del abonado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoCuentaIptv"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso iptv.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones; reintentar después de `Retry-After` segundos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "iptv.ver",
+        "x-implementado": true
+      }
+    },
     "/api/v1/iptv/abonados/{id}/primer-ingreso": {
       "post": {
         "operationId": "iptvPrimerIngreso",
@@ -159083,6 +159196,98 @@
           "perfil_fiscal": {
             "$ref": "#/components/schemas/PerfilFiscalCliente",
             "description": "Perfil fiscal del cliente hoy (tipo de impuesto y «me retiene ISR»)"
+          }
+        }
+      },
+      "EstadoCuentaIptv": {
+        "type": "object",
+        "required": [
+          "servicio_id",
+          "estado",
+          "aviso_mora",
+          "saldo",
+          "moneda",
+          "facturas_vencidas",
+          "referencia_pago",
+          "enlace_pago",
+          "telefono_soporte",
+          "generado_en"
+        ],
+        "properties": {
+          "servicio_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "pendiente",
+              "activo",
+              "corte",
+              "baja"
+            ],
+            "description": "Estado hacia Nodo (§6)"
+          },
+          "aviso_mora": {
+            "type": "boolean",
+            "description": "Activo con alguna factura vencida y sin promesa activa (recordatorio en la TV)"
+          },
+          "saldo": {
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Lo que debe el cliente en la empresa (auxiliar CxC); \"0.00\" si nada o con saldo a favor"
+          },
+          "moneda": {
+            "type": "string",
+            "description": "ISO 4217 (GTQ)"
+          },
+          "facturas_vencidas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "numero",
+                "total",
+                "vencimiento"
+              ],
+              "properties": {
+                "numero": {
+                  "type": "string",
+                  "description": "Serie-número del DTE certificado, o el número interno"
+                },
+                "total": {
+                  "$ref": "#/components/schemas/Dinero"
+                },
+                "vencimiento": {
+                  "type": "string",
+                  "format": "date",
+                  "description": "Fecha sin hora (zona de Guatemala)"
+                }
+              }
+            },
+            "description": "Facturas vencidas del servicio, la más antigua primero (puede ir vacía)"
+          },
+          "referencia_pago": {
+            "type": "string",
+            "description": "Código del cliente, el que se da al pagar"
+          },
+          "enlace_pago": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "https:// del portal donde se paga en línea; null si la empresa no tiene pasarela"
+          },
+          "telefono_soporte": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Teléfono de la empresa en Argos (o null)"
+          },
+          "generado_en": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC"
           }
         }
       },
