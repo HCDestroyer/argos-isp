@@ -276,7 +276,7 @@ function detallePlan(p: Plan): string {
         const grupos = p.grupos?.length ?? 0
         return [p.pantallas ? `${p.pantallas} ${p.pantallas === 1 ? 'pantalla' : 'pantallas'}` : null, grupos ? `${grupos} ${grupos === 1 ? 'grupo' : 'grupos'} de canales` : null].filter(Boolean).join(' · ') || 'TV por internet'
     }
-    const velocidad = `${formatearVelocidad(p.bajada_kbps)} / ${formatearVelocidad(p.subida_kbps)}`
+    const velocidad = velocidadPlan(p.bajada_kbps, p.subida_kbps)
     return [tipoPlanVisual(p.tipo)?.etiqueta, velocidad, p.dual_stack === 'ambos' ? null : textoPila(p)].filter(Boolean).join(' · ')
 }
 
@@ -427,7 +427,7 @@ const partesPaquete = computed(() => (plan.value?.componentes ?? []).map((compon
     if (componente === 'internet') {
         return {
             componente,
-            titulo: plan.value ? `Internet ${formatearVelocidad(plan.value.bajada_kbps)}` : 'Internet',
+            titulo: plan.value?.bajada_kbps ? `Internet ${formatearVelocidad(plan.value.bajada_kbps)}` : 'Internet',
             detalle: [router.value ? `Router ${router.value.nombre}` : 'Elige el router', TIPOS_CONEXION[estado.tipo_conexion].corta, conPppoe.value && estado.user_ppp ? `usuario ${estado.user_ppp}` : null, 'IP automática'].filter(Boolean).join(' · '),
             paso: 'conexion' as const,
         }

@@ -96,8 +96,16 @@ export class ConsumidorRouterOS implements ConsumidorEventos {
             const campos = Array.isArray(evento.payload.campos)
                 ? evento.payload.campos.filter((c): c is string => typeof c === 'string')
                 : undefined
+            // cambio de router o pasar a cable: el router anterior también se limpia (A2, 18 dic)
+            const anterior = Number(evento.payload.router_anterior_id)
             await new AplicarRedServicio(opciones).execute(
-                { servicio_id: servicioId, evento_id: String(evento.id), evento: evento.evento, campos },
+                {
+                    servicio_id: servicioId,
+                    evento_id: String(evento.id),
+                    evento: evento.evento,
+                    campos,
+                    ...(Number.isInteger(anterior) && anterior > 0 ? { router_anterior_id: anterior } : {}),
+                },
                 ctx,
             )
             return

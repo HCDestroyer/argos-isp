@@ -441,7 +441,7 @@ test.group('Servicios · cable sin router (tipo_sin_router)', () => {
         assert.equal(Number(aprov[0]!.n), 0)
     })
 
-    test('editar un servicio de cable también responde 422 tipo_sin_router (la edición sin router llega en T2)', async ({
+    test('editar un servicio de cable (T2): datos sí, sin router; un campo de red es 422 tipo_sin_router', async ({
         client,
         assert,
     }) => {
@@ -451,11 +451,34 @@ test.group('Servicios · cable sin router (tipo_sin_router)', () => {
             client
                 .put(`/api/v1/servicios/${id}`)
                 .bearerToken(token)
-                .json({ version: 1, direccion: 'Zona 3' }),
+                .json({ version: 1, ipv4: '100.64.200.10' }),
             422,
         )
-        assert.equal(rechazo.body().type, 'urn:argosisp:problema:tipo_sin_router')
+        assert.equal(rechazo.body().errors[0].field, 'ipv4')
+        assert.equal(rechazo.body().errors[0].rule, 'tipo_sin_router')
         await sinEfectos(assert, id, { version: 1, plan_id: Number(planCable) })
+
+        const editado = await estado(
+            client
+                .put(`/api/v1/servicios/${id}`)
+                .bearerToken(token)
+                .json({ version: 1, direccion: 'Zona 3', router_id: await crearRouterFila() }),
+            200,
+        )
+        assert.containsSubset(editado.body(), {
+            direccion: 'Zona 3',
+            router_id: null,
+            tipo_servicio: 'cable',
+        })
+        assert.deepInclude(
+            editado.body().warnings.map((w: { codigo: string }) => w.codigo),
+            'router_ignorado_cable',
+        )
+        const salida = await eventos(editado.header('x-request-id')!)
+        assert.deepEqual(
+            salida.map((e) => e.evento),
+            ['servicio.datos_cambiados'],
+        )
     })
 
     test('el servicio de cable se lee con router_id null y su plan sin velocidad', async ({
@@ -475,5 +498,153 @@ test.group('Servicios · cable sin router (tipo_sin_router)', () => {
             200,
         )
         assert.equal(config.body().plan.rate_limit, '')
+    })
+})
+
+test.group('Servicios · pasar a cable y volver (T2)', () => {
+    const planCableFila = () =>
+        crearPlanFila({
+            tipo_servicio: 'cable',
+            componentes: '{cable}',
+            bajada_kbps: null,
+            subida_kbps: null,
+        })
+
+    async function servicioInternet(client: any, token: string) {
+        const { routerId } = await crearEscenarioRouter()
+        const planId = await crearPlanFila()
+        const r = await estado(
+            client
+                .post('/api/v1/servicios')
+                .bearerToken(token)
+                .json({
+                    plantilla_facturacion_id: null,
+                    cliente_id: await crearClienteFila(),
+                    router_id: routerId,
+                    plan_id: planId,
+                }),
+            201,
+        )
+        return { servicio: r.body() as Record<string, any>, routerId, planId }
+    }
+
+    test('a cable: libera IPs y PPPoE, router null, eventos para coa y routeros', async ({
+        client,
+        assert,
+    }) => {
+        const { token } = await usuarioConRoles(['admin'])
+        const { servicio } = await servicioInternet(client, token)
+        assert.isNotNull(servicio.ipv4)
+        assert.isNotNull(servicio.user_ppp)
+        const planCable = await planCableFila()
+
+        // sin confirmar el tipo: 422 tipo_servicio_distinto
+        const sinConfirmar = await estado(
+            client
+                .put(`/api/v1/servicios/${servicio.id}`)
+                .bearerToken(token)
+                .json({ version: servicio.version, plan_id: planCable }),
+            422,
+        )
+        assert.equal(sinConfirmar.body().errors[0].rule, 'tipo_servicio_distinto')
+
+        const r = await estado(
+            client
+                .put(`/api/v1/servicios/${servicio.id}`)
+                .bearerToken(token)
+                .json({ version: servicio.version, plan_id: planCable, tipo_servicio: 'cable' }),
+            200,
+        )
+        assert.containsSubset(r.body(), {
+            router_id: null,
+            tipo_servicio: 'cable',
+            tipo_conexion: 'ip_estatica',
+            user_ppp: null,
+            ipv4: null,
+            prefijo_enlace_v6: null,
+            prefijo_delegado_v6: null,
+            ipv6_modo: 'ninguno',
+        })
+        const vigentes4 = await db
+            .from('network.ipv4_asignaciones')
+            .where('servicio_id', servicio.id)
+            .whereNull('fin')
+            .count('* as n')
+        assert.equal(Number(vigentes4[0]!.n), 0)
+        const vigentes6 = await db
+            .from('network.ipv6_asignaciones')
+            .where('servicio_id', servicio.id)
+            .whereNull('fin')
+            .count('* as n')
+        assert.equal(Number(vigentes6[0]!.n), 0)
+
+        const salida = await eventos(r.header('x-request-id')!)
+        const config = salida.find((e) => e.evento === 'servicio.config_cambiada')!
+        assert.includeMembers(config.payload.campos, [
+            'plan',
+            'router',
+            'ips',
+            'tipo_servicio',
+            'tipo_conexion',
+        ])
+        assert.equal(config.payload.router_anterior_id, servicio.router_id)
+        const asignacion = salida.find((e) => e.evento === 'asignacion.cambiada')!
+        assert.containsSubset(asignacion.payload, {
+            servicio_id: servicio.id,
+            ipv4: [],
+            prefijo_enlace_v6: null,
+            prefijo_delegado_v6: null,
+        })
+        const cambio = await db
+            .from('audit.cambios')
+            .where({ entidad_tipo: 'servicio', entidad_id: servicio.id, campo: 'router_id' })
+            .orderBy('id', 'desc')
+            .firstOrFail()
+        assert.isNull(cambio.despues)
+    })
+
+    test('de cable a internet: pide router y asigna IP como en el alta', async ({ client, assert }) => {
+        const { token } = await usuarioConRoles(['admin'])
+        const { servicio, routerId, planId } = await servicioInternet(client, token)
+        const planCable = await planCableFila()
+        const cable = await estado(
+            client
+                .put(`/api/v1/servicios/${servicio.id}`)
+                .bearerToken(token)
+                .json({ version: servicio.version, plan_id: planCable, tipo_servicio: 'cable' }),
+            200,
+        )
+
+        const sinRouter = await estado(
+            client
+                .put(`/api/v1/servicios/${servicio.id}`)
+                .bearerToken(token)
+                .json({ version: cable.body().version, plan_id: planId, tipo_servicio: 'internet' }),
+            422,
+        )
+        assert.equal(sinRouter.body().errors[0].field, 'router_id')
+
+        const r = await estado(
+            client.put(`/api/v1/servicios/${servicio.id}`).bearerToken(token).json({
+                version: cable.body().version,
+                plan_id: planId,
+                tipo_servicio: 'internet',
+                router_id: routerId,
+            }),
+            200,
+        )
+        assert.containsSubset(r.body(), {
+            router_id: routerId,
+            tipo_servicio: 'internet',
+            tipo_conexion: 'pppoe',
+        })
+        assert.isNotNull(r.body().ipv4)
+        assert.isNotNull(r.body().user_ppp)
+        const salida = await eventos(r.header('x-request-id')!)
+        const config = salida.find((e) => e.evento === 'servicio.config_cambiada')!
+        assert.includeMembers(config.payload.campos, ['plan', 'router', 'ips', 'tipo_servicio'])
+        assert.isDefined(salida.find((e) => e.evento === 'asignacion.cambiada'))
+        // venía de cable: no tenía router
+        assert.isNull(config.payload.router_anterior_id)
     })
 })

@@ -118,7 +118,8 @@ const puedeCambiarEmpresa = computed(() => variasEmpresas.value && puede('servic
 const cambiarEmpresaAbierto = ref(false)
 
 /** «Sincronizar con el router» (A1): aplica ya en el MikroTik lo que el servicio debe tener. */
-const puedeSincronizarRouter = computed(() => puede('servicios.sincronizar_router') && servicio.value !== null && servicio.value.estado !== 'retirado')
+// Un servicio de solo cable no tiene router con el que sincronizar.
+const puedeSincronizarRouter = computed(() => puede('servicios.sincronizar_router') && servicio.value !== null && servicio.value.router_id !== null && servicio.value.estado !== 'retirado')
 const sincronizarRouterAbierto = ref(false)
 
 function alCambiarEmpresa(actualizado: Servicio) {
@@ -986,7 +987,7 @@ onMounted(cargar)
                                     <RedFila
                                         v-if="plan"
                                         etiqueta="Velocidad del plan"
-                                        :valor="`${formatearVelocidad(plan.bajada_kbps)} / ${formatearVelocidad(plan.subida_kbps)}`"
+                                        :valor="velocidadPlan(plan.bajada_kbps, plan.subida_kbps)"
                                     />
                                     <RedFila
                                         etiqueta="Descargó / subió"
@@ -1125,7 +1126,7 @@ onMounted(cargar)
                                     <span
                                         v-if="plan"
                                         class="ms-1 text-xs text-muted"
-                                    >{{ formatearVelocidad(plan.bajada_kbps) }} ↓ / {{ formatearVelocidad(plan.subida_kbps) }} ↑</span>
+                                    >{{ velocidadPlan(plan.bajada_kbps, plan.subida_kbps, { flechas: true }) }}</span>
                                 </span>
                                 <span
                                     v-if="precio"

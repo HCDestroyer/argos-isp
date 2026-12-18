@@ -637,3 +637,8 @@ export function reiniciarFixtures(): void {
 export function siguienteId(filas: readonly { id: number }[]): number {
     return filas.reduce((maximo, fila) => Math.max(maximo, fila.id), 0) + 1
 }
+
+/** Planes implementados en un router; un servicio de solo cable (sin router) no tiene ninguno. */
+export function planesDelRouter(routerId: number | null): number[] {
+    return routerId === null ? [] : (bd.planesPorRouter[routerId] ?? [])
+}

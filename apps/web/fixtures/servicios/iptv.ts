@@ -162,14 +162,15 @@ export const rutasIptv: RutasFixture = {
         if (!servicio?.nodo) {
             return noEncontrado('el envío a Nodo')
         }
-        if (servicio.nodo.estado !== 'rechazado' && servicio.nodo.estado !== 'fallido') {
+        if ((servicio.nodo.estado !== 'rechazado' && servicio.nodo.estado !== 'fallido') || servicio.nodo.envio_id === null) {
             return problemaTipado(422, 'envio_no_reintentable', 'Regla de negocio', 'Solo se reintenta un envío rechazado o fallido')
         }
+        const envioId = servicio.nodo.envio_id
         const momento = ahora()
         servicio.nodo = { ...servicio.nodo, estado: 'pendiente', intentos: 0, proximo_intento_en: momento, code: null, detail: null, actualizado_en: momento }
-        registrarAccion(solicitud, 'nodo.reintentar_envio', { tipo: 'envio_nodo', id: servicio.nodo.envio_id }, {})
+        registrarAccion(solicitud, 'nodo.reintentar_envio', { tipo: 'envio_nodo', id: envioId }, {})
         const envio: EnvioNodo = {
-            id: servicio.nodo.envio_id,
+            id: envioId,
             empresa_id: servicio.empresa_id,
             operacion: 'abonado_guardar',
             metodo: 'PUT',

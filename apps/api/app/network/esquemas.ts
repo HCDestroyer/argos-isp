@@ -687,6 +687,9 @@ export const DireccionamientoRouter = definirEsquema(
 )
 
 /** Campos de velocidad del plan (`contratos/velocidad.md`). */
+/** Velocidad del plan: null solo en un plan de cable (sin velocidad, `contratos/tipos-servicio.md` §2). */
+const kbpsCable: EsquemaJson = { ...nulable(entero), description: 'kbps; null solo en un plan de cable' }
+
 const velocidadPlan = {
     garantizado_pct: {
         ...nulable({ type: 'number' }),
@@ -727,12 +730,11 @@ export const Plan = definirEsquema(
             id,
             nombre: texto,
             precio: Dinero,
-            // null solo en un plan de cable (no tiene velocidad): el esquema sigue en `entero` mientras las
-            // fixtures del panel (`fixtures/planes`) no lo admitan; se vuelve `nulable(entero)` en T5
-            bajada_kbps: entero,
-            subida_kbps: entero,
-            bajada_limitada_kbps: entero,
-            subida_limitada_kbps: entero,
+            // null solo en un plan de cable (no tiene velocidad; T2, pedido de A4 del 18 dic)
+            bajada_kbps: kbpsCable,
+            subida_kbps: kbpsCable,
+            bajada_limitada_kbps: kbpsCable,
+            subida_limitada_kbps: kbpsCable,
             reuso: entero,
             ...velocidadPlan,
             dual_stack: enumerado(['ambos', 'v4', 'v6']),
@@ -872,12 +874,11 @@ export const PlanEfectivo = definirEsquema(
             id,
             nombre: texto,
             precio: Dinero,
-            // null solo en un plan de cable (no tiene velocidad): el esquema sigue en `entero` mientras las
-            // fixtures del panel (`fixtures/planes`) no lo admitan; se vuelve `nulable(entero)` en T5
-            bajada_kbps: entero,
-            subida_kbps: entero,
-            bajada_limitada_kbps: entero,
-            subida_limitada_kbps: entero,
+            // null solo en un plan de cable (no tiene velocidad; T2, pedido de A4 del 18 dic)
+            bajada_kbps: kbpsCable,
+            subida_kbps: kbpsCable,
+            bajada_limitada_kbps: kbpsCable,
+            subida_limitada_kbps: kbpsCable,
             reuso: { ...entero, description: 'Reuso efectivo en el router' },
             ...velocidadPlan,
             dual_stack: enumerado(['ambos', 'v4', 'v6']),
@@ -885,7 +886,11 @@ export const PlanEfectivo = definirEsquema(
             global: booleano,
             activo: booleano,
             ...auditable,
-            router_id: id,
+            router_id: {
+                ...nulable(id),
+                description:
+                    'Router de la implementación; null en el plan de un servicio de cable (sin router)',
+            },
             implementacion: nulable(PlanRouter),
             rate_limit: {
                 type: 'string',

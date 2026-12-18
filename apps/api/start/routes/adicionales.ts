@@ -52,6 +52,13 @@ async function permiteCortesia(ctx: HttpContext): Promise<boolean> {
     )
 }
 
+/** `cuenta_ingreso` del formulario: cambiarla exige `libro.asignar_cuentas` (403 en la acción). */
+async function puedeAsignarCuentas(ctx: HttpContext): Promise<boolean> {
+    const usuario = ctx.auth.user
+    if (!usuario) return false
+    return (await alcanceDePermiso(usuario.id, 'libro.asignar_cuentas', alcancesDelToken(ctx))) !== null
+}
+
 /** 403 si el recurso es de una empresa fuera del alcance del usuario (como `exigirServicio`). */
 function exigirEmpresaDelRecurso(ctx: HttpContext, empresaId: number | null) {
     const permitidas = ctx.empresa?.permitidas
@@ -84,7 +91,11 @@ const catalogo: Ruta[] = [
         cuerpo: v.crearAdicionalValidator,
         idempotente: true,
         respuesta: { status: 201, descripcion: 'Adicional creado', esquema: Adicional },
-        handler: (ctx, { cuerpo }) => new CrearAdicional().execute(cuerpo, ctx.contextoAccion()),
+        handler: async (ctx, { cuerpo }) =>
+            new CrearAdicional().execute(
+                { ...cuerpo, puede_asignar_cuenta: await puedeAsignarCuentas(ctx) },
+                ctx.contextoAccion(),
+            ),
     }),
     definirRuta({
         metodo: 'get',
@@ -153,8 +164,11 @@ const catalogo: Ruta[] = [
         cuerpo: v.editarAdicionalValidator,
         versionada: true,
         respuesta: { status: 200, descripcion: 'Adicional actualizado', esquema: Adicional },
-        handler: (ctx, { cuerpo, params }) =>
-            new EditarAdicional().execute({ ...cuerpo, id: Number(params.id) }, ctx.contextoAccion()),
+        handler: async (ctx, { cuerpo, params }) =>
+            new EditarAdicional().execute(
+                { ...cuerpo, id: Number(params.id), puede_asignar_cuenta: await puedeAsignarCuentas(ctx) },
+                ctx.contextoAccion(),
+            ),
     }),
     definirRuta({
         metodo: 'post',

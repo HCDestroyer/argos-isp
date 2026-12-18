@@ -2,7 +2,7 @@ import type { Problem, Schema } from '@argosisp/contracts'
 import Decimal from 'decimal.js'
 import type { ManejadorFixture, RespuestaFixture, RutasFixture, SolicitudFixture } from '~/utils/fetchFixtures'
 import { ipEnCidr, ipv4ANumero, PATRON_IPV4 } from '~/utils/red'
-import { bd, siguienteId } from '../bd'
+import { bd, planesDelRouter, siguienteId } from '../bd'
 import { localAddressServicio, resolverServidorServicio } from '../redAcceso/rutas'
 import {
     ahora,
@@ -59,7 +59,7 @@ function ipLibre(routerId: number, redId?: number): string | null {
 }
 
 /** Nombres que la vista `Servicio` de la API trae con subconsultas (día 3). */
-export function nombresDe(clienteId: number, planId: number, routerId: number): Pick<Servicio, 'cliente_nombre' | 'plan_nombre' | 'plan_tipo' | 'router_nombre' | 'zona_nombre'> {
+export function nombresDe(clienteId: number, planId: number, routerId: number | null): Pick<Servicio, 'cliente_nombre' | 'plan_nombre' | 'plan_tipo' | 'router_nombre' | 'zona_nombre'> {
     const cliente = bd.clientes.find(c => c.id === clienteId)
     const plan = bd.planes.find(p => p.id === planId)
     return {
@@ -139,7 +139,7 @@ export const MENSAJE_API_PPPOE_LOCAL = 'Este router no usa RADIUS: los clientes 
  * Como `exigirPppoeAdmitido` (A2, `contratos/pppoe-local.md` §9): un PPPoE en un router `api` sin
  * usuario o contraseña de la API responde 422 `pppoe_local_requiere_api` en `router_id`.
  */
-function pppoeSinRadius(routerId: number, tipo: Servicio['tipo_conexion']): RespuestaFixture | null {
+function pppoeSinRadius(routerId: number | null, tipo: Servicio['tipo_conexion']): RespuestaFixture | null {
     const router = bd.routers.find(r => r.id === routerId)
     if ((tipo ?? 'pppoe') !== 'pppoe' || router?.modo_seguridad !== 'api' || (router.api_usuario && router.tiene_api_password)) {
         return null
@@ -165,8 +165,8 @@ function erroresContacto(cuerpo: Record<string, unknown>, actual?: Servicio): Er
     return errores
 }
 
-/** Tipo del router (`contratos/tipo-conexion-router.md`): el servicio lo toma. */
-function tipoDelRouter(routerId: number): Servicio['tipo_conexion'] & string {
+/** Tipo del router (`contratos/tipo-conexion-router.md`): el servicio lo toma (sin router, el de siempre). */
+function tipoDelRouter(routerId: number | null): Servicio['tipo_conexion'] & string {
     return bd.routers.find(r => r.id === routerId)?.tipo_conexion ?? 'pppoe'
 }
 
@@ -864,7 +864,8 @@ export const rutasServicios: RutasFixture = {
         if ('errores' in ipv4) {
             errores.push(...ipv4.errores)
         }
-        if (!(bd.planesPorRouter[actual.router_id] ?? []).includes(planId)) {
+        // Un servicio de solo cable no tiene router: el plan no se busca en ninguno.
+        if (actual.router_id !== null && !planesDelRouter(actual.router_id).includes(planId)) {
             errores.push({ field: 'plan_id', message: 'El plan no está implementado en ese router', rule: 'plan_router' })
         }
         errores.push(...erroresContacto(cuerpo, actual))
