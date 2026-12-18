@@ -96,6 +96,14 @@ export function useEquipoGestionado() {
     }
 
     /**
+     * `POST /aprovisionamientos/:id/reintentar-iptv` (`servicios.aprovisionar`, N-A6): vuelve a dar de
+     * alta la TV en Nodo cuando el paso `iptv` falló (`nodo_no_disponible`); 202 con el aprovisionamiento.
+     */
+    function reintentarIptv(id: number, clave: string): Promise<Resultado<AprovisionamientoAceptado>> {
+        return resolver(api.POST('/api/v1/aprovisionamientos/{id}/reintentar-iptv', { params: { path: { id }, header: { 'Idempotency-Key': clave } }, body: {} }))
+    }
+
+    /**
      * `POST …/equipo/reaprovisionar` (`servicios.reaprovisionar_equipo`): cambiar la ONU (con `serie`)
      * o repetir la autorización. 409 `equipo_ya_autorizado` con la misma serie (usar «Volver a aplicar»),
      * `equipo_no_encontrado`, `equipo_en_uso`, `perfil_sin_mapear`; 422 en `serie` u `onu_sin_capacidad`.
@@ -109,5 +117,5 @@ export function useEquipoGestionado() {
         return resolver(api.POST('/api/v1/servicios/{id}/equipo/desaprovisionar', { params: { path: { id: servicioId }, header: { 'Idempotency-Key': clave } }, body: { confirmar: true, motivo } }))
     }
 
-    return { aprovisionar, aprovisionamiento, reaprovisionar, desaprovisionar, gestion, estado, diagnostico, inalambrico, hosts, cambiarWifi, reiniciar, reaplicar, restaurar, cambiarClaveWeb }
+    return { aprovisionar, aprovisionamiento, reintentarIptv, reaprovisionar, desaprovisionar, gestion, estado, diagnostico, inalambrico, hosts, cambiarWifi, reiniciar, reaplicar, restaurar, cambiarClaveWeb }
 }

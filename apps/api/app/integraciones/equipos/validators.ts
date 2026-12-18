@@ -1,6 +1,6 @@
 import { PERFILES_SENAL, TECNOLOGIAS_SENAL } from '#integraciones/equipos/limites_senal'
 import vine from '@vinejs/vine'
-import { dinero, idEntidad, instanteIso } from '#shared/validadores'
+import { credencialesIptvIris, dinero, idEntidad, instanteIso } from '#shared/validadores'
 import { reglasPaginacion } from '#shared/paginacion'
 
 /**
@@ -49,6 +49,7 @@ export const aprovisionarValidator = vine.compile(
             .nullable()
             .optional(),
         wifi: vine.object({ ssid: ssid(), clave: clave() }).nullable().optional(),
+        iptv: credencialesIptvIris(),
         tecnico: vine
             .object({ id_externo: textoCorto(100).minLength(1) })
             .nullable()
@@ -58,6 +59,13 @@ export const aprovisionarValidator = vine.compile(
             .nullable()
             .optional(),
         origen_id: textoCorto(100).minLength(1).nullable().optional(),
+    }),
+)
+
+/** `POST /aprovisionamientos/:id/reintentar-iptv` (0.17.0): solo el paso Nodo. */
+export const reintentarPasoIptvValidator = vine.compile(
+    vine.object({
+        iptv: credencialesIptvIris(),
     }),
 )
 

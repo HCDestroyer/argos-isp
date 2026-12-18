@@ -204,12 +204,18 @@ export const CAUSAS_APROVISIONAMIENTO = [
     'olt_sin_respuesta',
     'acs_sin_respuesta',
     'servicio_no_pendiente',
+    /** paso Nodo (contrato Iris 0.17.0 §12.2): Nodo no respondió o no confirmó a tiempo; reintentable */
+    'nodo_no_disponible',
+    /** paso Nodo: Nodo rechazó el alta (definitiva, con su `code` en `codigo_nodo`) */
+    'nodo_rechazo',
     'otro',
 ] as const
 export type CausaAprovisionamiento = (typeof CAUSAS_APROVISIONAMIENTO)[number]
 
 interface PayloadInstalacion {
     aprovisionamiento_id: number
+    /** Iris 0.17.0: `instalacion` o `iptv` (solo el paso Nodo: reintento o `activar-instalacion` con `iptv`) */
+    tipo?: 'instalacion' | 'iptv'
     servicio_id: number
     empresa_id: number
     cliente_id: number
@@ -1340,12 +1346,29 @@ export interface CatalogoEventos {
         }
         senal: { rx_dbm: number | null; tx_dbm: number | null } | null
         activado_en: string
+        /**
+         * 0.17.0 (paso Nodo, `contratos/nodo-iptv.md` §7): solo si el aprovisionamiento tuvo paso Nodo.
+         * Usuario de TV, estado en Nodo y decodificadores; **nunca** la contraseña.
+         */
+        iptv?: {
+            usuario: string | null
+            estado: string | null
+            equipos: Array<{
+                equipo_id: string
+                mac: string | null
+                serie: string | null
+                modo: 'stb' | 'app' | null
+                tipo: string | null
+            }>
+        }
     }
     'instalacion.fallida': PayloadInstalacion & {
         causa: CausaAprovisionamiento
         reintentable: boolean
         /** texto para la persona, sin secretos */
         detalle: string | null
+        /** 0.17.0: el `code` del problema de Nodo, solo con `nodo_rechazo` */
+        codigo_nodo?: string | null
     }
     /**
      * Contrato Iris 0.9.0 §12.4 (A35, A6): se resolvió un cambio de Wi-Fi. Nunca el SSID ni la clave.

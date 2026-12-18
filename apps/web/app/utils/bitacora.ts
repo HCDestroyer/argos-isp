@@ -535,6 +535,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'equipos.preparar_aprovisionamiento': 'Equipo configurado en SmartOLT o el ACS (aprovisionamiento)',
     'equipos.activar_aprovisionamiento': 'Servicio activado por aprovisionamiento',
     'equipos.fallar_aprovisionamiento': 'Aprovisionamiento fallido',
+    'equipos.resolver_paso_iptv': 'Paso de TV (Nodo) del aprovisionamiento resuelto',
     'equipos.aplicar_wifi': 'Wi-Fi del equipo cambiado por el ACS',
     'servicios.cambiar_wifi_equipo': 'Wi-Fi del equipo cambiado desde el panel',
     'servicios.reiniciar_equipo': 'ONU reiniciada por SmartOLT',
