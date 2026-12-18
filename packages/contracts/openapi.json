@@ -1033,6 +1033,22 @@
                       "ip_publica"
                     ],
                     "description": "`ip_publica` (decisión del PM 30): asignarlo da al servicio una IP de una red pública del router. Por defecto `general`. No se cambia después"
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "null = la de siempre de los adicionales"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio"
                   }
                 },
                 "required": [
@@ -1235,6 +1251,22 @@
                     "examples": [
                       "150.00"
                     ]
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "null = la de siempre de los adicionales"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio"
                   }
                 },
                 "required": [
@@ -82600,6 +82632,57 @@
                   },
                   "activo": {
                     "type": "boolean"
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "empresa_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Empresa de la asignación (los planes son compartidos); por defecto la activa"
+                      },
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "Cuenta del componente principal (internet si lo trae; si no, su único componente). null = la de siempre; ausente = sin cambio"
+                      },
+                      "componentes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "componente": {
+                              "type": "string",
+                              "enum": [
+                                "internet",
+                                "cable",
+                                "iptv"
+                              ]
+                            },
+                            "cuenta_id": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1,
+                              "description": "null = la de siempre"
+                            }
+                          },
+                          "required": [
+                            "componente"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 3,
+                        "description": "En combos, una por componente (422 si el plan no trae ese componente)"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del plan en la empresa (como POST /libro/cuentas-ingreso/asignar, en la misma transacción). Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada"
                   }
                 },
                 "required": [
@@ -82932,6 +83015,57 @@
                   },
                   "activo": {
                     "type": "boolean"
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "empresa_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Empresa de la asignación (los planes son compartidos); por defecto la activa"
+                      },
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "Cuenta del componente principal (internet si lo trae; si no, su único componente). null = la de siempre; ausente = sin cambio"
+                      },
+                      "componentes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "componente": {
+                              "type": "string",
+                              "enum": [
+                                "internet",
+                                "cable",
+                                "iptv"
+                              ]
+                            },
+                            "cuenta_id": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1,
+                              "description": "null = la de siempre"
+                            }
+                          },
+                          "required": [
+                            "componente"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 3,
+                        "description": "En combos, una por componente (422 si el plan no trae ese componente)"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del plan en la empresa (como POST /libro/cuentas-ingreso/asignar, en la misma transacción). Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada"
                   }
                 },
                 "required": [

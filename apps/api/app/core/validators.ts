@@ -1482,6 +1482,21 @@ export const listarAdicionalesValidator = vine.compile(
     }),
 )
 
+/** `cuenta_ingreso` del formulario de adicionales (`contratos/cuentas-ingreso.md`). */
+const cuentaIngresoAdicional = () =>
+    vine
+        .object({
+            cuenta_id: idEntidad()
+                .nullable()
+                .meta({ description: 'null = la de siempre de los adicionales' }),
+        })
+        .optional()
+        .meta({
+            description:
+                'Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige ' +
+                'libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio',
+        })
+
 export const crearAdicionalValidator = vine.compile(
     vine.object({
         empresa_id: empresaDelCatalogo(),
@@ -1500,6 +1515,7 @@ export const crearAdicionalValidator = vine.compile(
                     '`ip_publica` (decisión del PM 30): asignarlo da al servicio una IP de una red pública del router. ' +
                     'Por defecto `general`. No se cambia después',
             }),
+        cuenta_ingreso: cuentaIngresoAdicional(),
     }),
 )
 
@@ -1510,6 +1526,7 @@ export const editarAdicionalValidator = vine.compile(
         nombre: vine.string().trim().minLength(2).maxLength(100).optional(),
         descripcion: vine.string().trim().maxLength(500).nullable().optional(),
         precio_sugerido: dinero().nullable().optional(),
+        cuenta_ingreso: cuentaIngresoAdicional(),
     }),
 )
 

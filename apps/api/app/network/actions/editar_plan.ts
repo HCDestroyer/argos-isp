@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { aplicarCuentaIngreso, type CuentaIngresoFormulario } from '#core/cuenta_ingreso_formulario'
 import { Conflicto, ReglaNegocio } from '#shared/errores'
 import { actualizarConVersion } from '#shared/version'
 import {
@@ -19,6 +20,13 @@ import { capacidadesDe } from '#core/tipos_servicio'
 export interface EntradaEditarPlan extends DatosPlan {
     id: number
     version: number
+    /**
+     * Cuenta de ingreso propia (`contratos/cuentas-ingreso.md`), en la misma transacción: ver
+     * `aplicarCuentaIngreso`. Ausente = sin cambio.
+     */
+    cuenta_ingreso?: CuentaIngresoFormulario
+    /** la ruta lo fija con `libro.asignar_cuentas`: sin él, cambiar la cuenta responde 403 */
+    puede_asignar_cuenta?: boolean
 }
 
 /** Campos de velocidad que difieren entre dos lecturas del plan o de su implementación. */
@@ -60,7 +68,13 @@ export default class EditarPlan extends DomainAction<EntradaEditarPlan, PlanConA
     readonly nombre = 'planes.editar'
 
     protected async handle(input: EntradaEditarPlan, t: Transaccion): Promise<PlanConAdvertencias> {
-        const { id, version, ...datos } = input
+        const {
+            id,
+            version,
+            cuenta_ingreso: cuentaIngreso,
+            puede_asignar_cuenta: puedeAsignar,
+            ...datos
+        } = input
         t.fijarEntidad('plan', id)
         const antes = await verPlan(id, t.trx)
         if (datos.nombre !== undefined) {
@@ -180,6 +194,16 @@ export default class EditarPlan extends DomainAction<EntradaEditarPlan, PlanConA
                 id,
                 empresa_id: null,
                 campos: camposCatalogo,
+            })
+        }
+        if (cuentaIngreso) {
+            await aplicarCuentaIngreso(t, {
+                ambito: 'plan',
+                referenciaId: id,
+                empresaId: null,
+                componentes: despues.componentes,
+                entrada: cuentaIngreso,
+                puedeAsignar: puedeAsignar !== false,
             })
         }
         refrescarAaaAlConfirmar(t, { planId: id })

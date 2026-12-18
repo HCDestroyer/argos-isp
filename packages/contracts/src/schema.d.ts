@@ -35385,6 +35385,11 @@ export interface operations {
                      * @enum {string}
                      */
                     tipo?: "general" | "ip_publica";
+                    /** @description Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio */
+                    cuenta_ingreso?: {
+                        /** @description null = la de siempre de los adicionales */
+                        cuenta_id?: number | null;
+                    };
                 };
             };
         };
@@ -35508,6 +35513,11 @@ export interface operations {
                      * @example 150.00
                      */
                     precio_sugerido?: string | null;
+                    /** @description Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio */
+                    cuenta_ingreso?: {
+                        /** @description null = la de siempre de los adicionales */
+                        cuenta_id?: number | null;
+                    };
                 };
             };
         };
@@ -79558,6 +79568,20 @@ export interface operations {
                     incluye_ip_publica?: boolean;
                     global?: boolean;
                     activo?: boolean;
+                    /** @description Cuenta de ingreso propia del plan en la empresa (como POST /libro/cuentas-ingreso/asignar, en la misma transacción). Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada */
+                    cuenta_ingreso?: {
+                        /** @description Empresa de la asignación (los planes son compartidos); por defecto la activa */
+                        empresa_id?: number;
+                        /** @description Cuenta del componente principal (internet si lo trae; si no, su único componente). null = la de siempre; ausente = sin cambio */
+                        cuenta_id?: number | null;
+                        /** @description En combos, una por componente (422 si el plan no trae ese componente) */
+                        componentes?: {
+                            /** @enum {string} */
+                            componente: "internet" | "cable" | "iptv";
+                            /** @description null = la de siempre */
+                            cuenta_id?: number | null;
+                        }[];
+                    };
                 };
             };
         };
@@ -79713,6 +79737,20 @@ export interface operations {
                     incluye_ip_publica?: boolean;
                     global?: boolean;
                     activo?: boolean;
+                    /** @description Cuenta de ingreso propia del plan en la empresa (como POST /libro/cuentas-ingreso/asignar, en la misma transacción). Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada */
+                    cuenta_ingreso?: {
+                        /** @description Empresa de la asignación (los planes son compartidos); por defecto la activa */
+                        empresa_id?: number;
+                        /** @description Cuenta del componente principal (internet si lo trae; si no, su único componente). null = la de siempre; ausente = sin cambio */
+                        cuenta_id?: number | null;
+                        /** @description En combos, una por componente (422 si el plan no trae ese componente) */
+                        componentes?: {
+                            /** @enum {string} */
+                            componente: "internet" | "cable" | "iptv";
+                            /** @description null = la de siempre */
+                            cuenta_id?: number | null;
+                        }[];
+                    };
                 };
             };
         };

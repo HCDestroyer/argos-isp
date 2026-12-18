@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { aplicarCuentaIngreso, type CuentaIngresoFormulario } from '#core/cuenta_ingreso_formulario'
 import { Conflicto, ValidacionFallida } from '#shared/errores'
 import { verPlan, type PlanVista } from '#network/consultas/planes'
 import { vincularExterno, type IdExterno } from '#core/ids_externos'
@@ -46,6 +47,13 @@ export interface DatosPlan {
 }
 
 export interface EntradaCrearPlan extends DatosPlan {
+    /**
+     * Cuenta de ingreso propia (`contratos/cuentas-ingreso.md`), en la misma transacción: ver
+     * `aplicarCuentaIngreso`. Ausente = sin cambio.
+     */
+    cuenta_ingreso?: CuentaIngresoFormulario
+    /** la ruta lo fija con `libro.asignar_cuentas`: sin él, cambiar la cuenta responde 403 */
+    puede_asignar_cuenta?: boolean
     /** id en un sistema de origen (importador); 409 `externo_duplicado` si ya está vinculado */
     externo?: IdExterno
     nombre: string
@@ -140,7 +148,12 @@ export default class CrearPlan extends DomainAction<EntradaCrearPlan, PlanConAdv
     readonly nombre = 'planes.crear'
 
     protected async handle(entrada: EntradaCrearPlan, t: Transaccion): Promise<PlanConAdvertencias> {
-        const { externo, ...input } = entrada
+        const {
+            externo,
+            cuenta_ingreso: cuentaIngreso,
+            puede_asignar_cuenta: puedeAsignar,
+            ...input
+        } = entrada
         const repetido = await t.trx.from('network.planes').where('nombre', input.nombre).first()
         if (repetido) throw new Conflicto(`Ya existe el plan ${input.nombre}`, 'plan_duplicado')
         const tipoServicio = exigirTipoPlanValido(input, { exigirLimitadas: true })
@@ -160,6 +173,16 @@ export default class CrearPlan extends DomainAction<EntradaCrearPlan, PlanConAdv
         await vincularExterno(t.trx, 'plan', fila!.id, externo)
         const plan = await verPlan(fila!.id, t.trx)
         await t.registrarCambios({ tipo: 'plan', id: plan.id }, null, plan)
+        if (cuentaIngreso) {
+            await aplicarCuentaIngreso(t, {
+                ambito: 'plan',
+                referenciaId: plan.id,
+                empresaId: null,
+                componentes: plan.componentes,
+                entrada: cuentaIngreso,
+                puedeAsignar: puedeAsignar !== false,
+            })
+        }
         return { ...plan, warnings: advertenciasPlan(plan) }
     }
 }

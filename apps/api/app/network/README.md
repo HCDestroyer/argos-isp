@@ -190,6 +190,8 @@ Decisión del PM (5 nov): `network.routers.tipo_conexion` (`pppoe` por defecto) 
 | `MigrarRedIpv4`                                   | `redes.migrar`                    | los de `EditarServicio` por cada servicio movido |
 | `MigrarBloqueIpv6`                                | `ipv6.migrar`                     | los de `EditarServicio` por cada servicio movido |
 
+**Cuenta de ingreso en el formulario** (pedido de A3 del 16 dic, `contratos/cuentas-ingreso.md` §3): `POST /planes` y `PUT /planes/:id` aceptan `cuenta_ingreso { empresa_id?, cuenta_id?, componentes?[] { componente, cuenta_id } }` (`cuenta_id`: el componente principal; en combos, una por componente; null = la de siempre; ausente = sin cambio). `aplicarCuentaIngreso` (`app/core/cuenta_ingreso_formulario.ts`) llama a `AsignarCuentasIngreso` de A3 como acción anidada en la misma transacción (su fila `libro.asignar_cuentas`, su diff y `libro.cuentas_ingreso_cambiadas`). Lo que llega igual a lo guardado no hace nada; cambiarla sin `libro.asignar_cuentas` responde 403 y no guarda el plan. 422 `componente_inexistente` en `cuenta_ingreso.componentes.N.componente`; los errores de la cuenta son los de A3 (`cuenta_no_permitida`, …, en `cuenta_id`). Pruebas: `tests/network/planes_cuenta_ingreso.spec.ts`.
+
 Lecturas en `consultas/routers.ts` y `consultas/planes.ts`.
 
 Eventos: salvo los de velocidad (sección "Velocidad"), los cambios de asignación de un servicio salen de las acciones de `core` (`servicio.config_cambiada`, `asignacion.cambiada`). `EditarPlan` e `ImplementarPlan` reescriben `aaa:user:*` de los servicios afectados. No consume eventos.
