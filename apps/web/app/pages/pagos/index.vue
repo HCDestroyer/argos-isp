@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import type { Problem } from '@argosisp/contracts'
-import type { SelectItem, TableColumn } from '@nuxt/ui'
+import type { Problem, Schema } from '@argosisp/contracts'
+import type { SelectItem, TableColumn, TableRow } from '@nuxt/ui'
 
 /**
- * Pagos (sistema visual nuevo): tarjeta con el buscador por cliente, pestañas por estado y «Más
- * filtros» (método, caja y fechas); cada fila abre el pago y tiene su menú «⋯» (el mismo del clic
- * derecho). Acción principal: Cobrar.
+ * Facturación › Pagos (diseño del 16 dic aprobado por el PM con las 8 recomendaciones; tableros
+ * `Pagos1216Lista`, `Pagos1216Vista` y `Pagos1216Acciones`; API #449 y #460).
+ *
+ * Patrón de listas: búsqueda (cliente, recibo, boleta o referencia) y filtros fijos (fechas, método,
+ * caja o cajero, comprobante y SAT), cabecera fija y scroll solo en las filas, «Ver 25/50/100».
+ * El clic en la fila abre la vista rápida al lado; el menú «⋯» (el mismo del clic derecho) trae lo
+ * frecuente primero y, separadas y en rojo, «Mover» y «Anular pago». Lo que el rol no puede se
+ * esconde; lo que el estado no permite se apaga con su motivo.
  */
 
 definePageMeta({ permiso: 'pagos.ver' })
@@ -15,10 +20,10 @@ useHead({ title: 'Pagos · ArgosIsp' })
 const route = useRoute()
 const router = useRouter()
 const { puede, enlace } = usePermisos()
-const nombres = useNombresClientes()
+const { reimprimir } = useReimpresionPago()
+const telefono = useTelefono()
 
 const TODOS = 'todos'
-const FECHA = /^\d{4}-\d{2}-\d{2}$/
 
 function textoQuery(valor: unknown): string {
     return typeof valor === 'string' ? valor : ''
@@ -29,146 +34,243 @@ function idQuery(valor: unknown): number {
     return Number.isInteger(id) && id > 0 ? id : 0
 }
 
-function enumQuery<T extends string>(valor: unknown, opciones: Record<T, unknown>): T | typeof TODOS {
+function enumQuery<T extends string>(valor: unknown, opciones: readonly T[]): T | typeof TODOS {
     const texto = textoQuery(valor)
-    return Object.keys(opciones).includes(texto) ? (texto as T) : TODOS
+    return (opciones as readonly string[]).includes(texto) ? (texto as T) : TODOS
 }
 
-/**
- * Pestañas de la tarjeta (tablero ContaB5Devoluciones, decisión 1 del PM del 14 dic 2026): Pagos,
- * Anulados (el filtro de estado) y «Devoluciones de saldo», con todas las devoluciones.
- */
-const telefono = useTelefono()
+/** Pestañas (tablero ContaB5Devoluciones): Pagos, Anulados y «Devoluciones de saldo». */
 const vista = ref<'pagos' | 'anulados' | 'devoluciones'>(route.query.pestana === 'devoluciones' ? 'devoluciones' : route.query.estado === 'anulado' ? 'anulados' : 'pagos')
-const pestanasPagos = computed<PestanaItem[]>(() => [
-    { label: 'Pagos', value: 'pagos', icon: 'i-lucide-hand-coins' },
-    { label: 'Anulados', value: 'anulados', icon: 'i-lucide-x' },
-    ...(puede('pagos.ver') ? [{ label: 'Devoluciones de saldo', value: 'devoluciones', icon: 'i-lucide-undo-2' }] : []),
-])
 
-watch(vista, (valor) => {
-    if (valor === 'anulados') {
-        estado.value = 'anulado'
-    }
-    else if (valor === 'pagos' && estado.value === 'anulado') {
-        estado.value = TODOS
-    }
-    void router.replace({ query: { ...route.query, pestana: valor === 'devoluciones' ? 'devoluciones' : undefined } })
+const q = ref(textoQuery(route.query.q))
+/** Lo que se busca, 300 ms después de dejar de escribir. */
+const qAplicada = ref(q.value)
+let temporizadorBusqueda: ReturnType<typeof setTimeout> | undefined
+watch(q, (valor) => {
+    clearTimeout(temporizadorBusqueda)
+    temporizadorBusqueda = setTimeout(() => {
+        qAplicada.value = valor
+    }, 300)
 })
-
+onBeforeUnmount(() => clearTimeout(temporizadorBusqueda))
 const clienteId = ref(idQuery(route.query.cliente))
-const metodo = ref<MetodoPago | typeof TODOS>(enumQuery(route.query.metodo, ETIQUETAS_METODO))
-const estado = ref<EstadoPago | typeof TODOS>(enumQuery(route.query.estado, ESTADOS_PAGO))
+const PERIODOS = ['hoy', '7', '30', 'mes'] as const
+const periodo = ref<typeof PERIODOS[number] | typeof TODOS>(enumQuery(route.query.periodo, PERIODOS))
+const metodo = ref<MetodoPago | typeof TODOS>(enumQuery(route.query.metodo, Object.keys(ETIQUETAS_METODO) as MetodoPago[]))
 const cajaId = ref(textoQuery(route.query.caja) || TODOS)
-const desde = ref(FECHA.test(textoQuery(route.query.desde)) ? textoQuery(route.query.desde) : '')
-const hasta = ref(FECHA.test(textoQuery(route.query.hasta)) ? textoQuery(route.query.hasta) : '')
-const clienteElegido = shallowRef<Cliente | null>(null)
+const comprobante = ref<'con' | 'sin' | typeof TODOS>(enumQuery(route.query.comprobante, ['con', 'sin'] as const))
+const sat = ref<'sin_certificar' | 'rechazada' | typeof TODOS>(enumQuery(route.query.sat, ['sin_certificar', 'rechazada'] as const))
 
 const cajas = shallowRef<Caja[]>([])
 const problemaCajas = ref<Problem | null>(null)
 
+const itemsPeriodo: SelectItem[] = [
+    { label: 'Todas las fechas', value: TODOS },
+    { label: 'Hoy', value: 'hoy' },
+    { label: 'Últimos 7 días', value: '7' },
+    { label: 'Últimos 30 días', value: '30' },
+    { label: 'Este mes', value: 'mes' },
+]
 const itemsMetodo: SelectItem[] = [
-    { label: 'Todos los métodos', value: TODOS },
+    { label: 'Método', value: TODOS },
     ...Object.entries(ETIQUETAS_METODO).map(([valor, etiqueta]) => ({ label: etiqueta, value: valor })),
 ]
-
 const itemsCaja = computed<SelectItem[]>(() => [
-    { label: 'Todas las cajas', value: TODOS },
-    ...cajas.value.map(c => ({ label: c.nombre, value: String(c.id) })),
+    { label: 'Caja o cajero', value: TODOS },
+    ...cajas.value.map(c => ({ label: c.nombre, value: `caja:${c.id}` })),
+    ...[...new Map(cajas.value.filter(c => c.cajero_id && c.cajero_nombre).map(c => [c.cajero_id, c.cajero_nombre])).entries()]
+        .map(([id, nombre]) => ({ label: `Cobró: ${nombre}`, value: `cajero:${id}` })),
+])
+const itemsComprobante: SelectItem[] = [
+    { label: 'Comprobante', value: TODOS },
+    { label: 'Con comprobante', value: 'con' },
+    { label: 'Sin comprobante', value: 'sin' },
+]
+const itemsSat: SelectItem[] = [
+    { label: 'SAT', value: TODOS },
+    { label: 'Sin certificar', value: 'sin_certificar' },
+    { label: 'Rechazada', value: 'rechazada' },
+]
+
+const pestanasPagos = computed<PestanaItem[]>(() => [
+    { label: 'Pagos', value: 'pagos', icon: 'i-lucide-hand-coins', contador: vista.value === 'pagos' ? cantidad.value : null },
+    { label: 'Anulados', value: 'anulados', icon: 'i-lucide-ban', contador: vista.value === 'anulados' ? cantidad.value : null },
+    { label: 'Devoluciones de saldo', value: 'devoluciones', icon: 'i-lucide-undo-2' },
 ])
 
-const nombreCaja = (id: number | null) => (id === null ? null : (cajas.value.find(c => c.id === id)?.nombre ?? `Caja #${id}`))
+/** Días de Guatemala → instantes UTC (la API filtra `created_at`). */
+function rangoPeriodo(): { desde?: string } {
+    const hoy = hoyGuatemala()
+    switch (periodo.value) {
+        case 'hoy':
+            return { desde: inicioDiaGuatemala(hoy) }
+        case '7':
+            return { desde: inicioDiaGuatemala(sumarDiasFecha(hoy, -6)) }
+        case '30':
+            return { desde: inicioDiaGuatemala(sumarDiasFecha(hoy, -29)) }
+        case 'mes':
+            return { desde: inicioDiaGuatemala(`${hoy.slice(0, 7)}-01`) }
+        default:
+            return {}
+    }
+}
+
+const limite = useLimiteLista('pagos')
+const cantidad = ref<number | null>(null)
 
 function filtros(): FiltrosPagos {
-    const resultado: FiltrosPagos = {}
+    const resultado: FiltrosPagos = { limit: limite.value, con_cantidad: true, ...rangoPeriodo() }
+    if (qAplicada.value.trim()) {
+        resultado.q = qAplicada.value.trim()
+    }
     if (clienteId.value) {
         resultado.cliente_id = clienteId.value
     }
     if (metodo.value !== TODOS) {
         resultado.metodo = metodo.value
     }
-    if (estado.value !== TODOS) {
-        resultado.estado = estado.value
+    if (vista.value === 'anulados') {
+        resultado.estado = 'anulado'
     }
-    if (cajaId.value !== TODOS) {
-        resultado.caja_id = Number(cajaId.value)
+    if (cajaId.value.startsWith('caja:')) {
+        resultado.caja_id = Number(cajaId.value.slice(5))
     }
-    // Días de Guatemala → instantes UTC (la API filtra `created_at`).
-    if (desde.value) {
-        resultado.desde = inicioDiaGuatemala(desde.value)
+    else if (cajaId.value.startsWith('cajero:')) {
+        resultado.cajero_id = Number(cajaId.value.slice(7))
     }
-    if (hasta.value) {
-        resultado.hasta = finDiaGuatemala(hasta.value)
+    if (comprobante.value !== TODOS) {
+        resultado.comprobante = comprobante.value
+    }
+    if (sat.value !== TODOS) {
+        resultado.sat = sat.value
     }
     return resultado
 }
 
-const lista = usePaginacionCursor(cursor => usePagos().listar(filtros(), cursor))
-
-watch(lista.filas, filas => void nombres.cargar(filas.map(p => p.cliente_id)))
+const lista = usePaginacionCursor(async (cursor) => {
+    const resultado = await usePagos().listar(filtros(), cursor)
+    if (resultado.ok && !cursor) {
+        cantidad.value = (resultado.data as Schema<'PaginaPagos'>).cantidad ?? null
+    }
+    return resultado
+})
 
 const columnas: TableColumn<Pago>[] = [
-    { accessorKey: 'id', header: 'Pago' },
-    { accessorKey: 'cliente_id', header: 'Cliente', meta: SOLO_ANCHO },
-    { accessorKey: 'metodo', header: 'Método', meta: SOLO_ESCRITORIO },
+    { accessorKey: 'created_at', header: 'Fecha' },
+    { accessorKey: 'cliente_nombre', header: 'Cliente', meta: SOLO_ANCHO },
     { accessorKey: 'monto', header: 'Monto', meta: { class: { th: 'text-right', td: 'text-right' } } },
-    { accessorKey: 'estado', header: 'Estado' },
+    { accessorKey: 'metodo', header: 'Método', meta: SOLO_ESCRITORIO },
+    { id: 'caja', header: 'Caja o cajero', meta: SOLO_XL },
+    { accessorKey: 'estado', header: 'Estado', meta: SOLO_ANCHO },
+    { id: 'clip', header: () => h(resolveComponent('UIcon'), { 'name': 'i-lucide-paperclip', 'class': 'size-3.5', 'aria-label': 'Comprobante' }), meta: { class: { th: 'w-0', td: 'w-0' } } },
+    { id: 'sat', header: 'SAT', meta: SOLO_ANCHO },
     { id: 'acciones', header: '', meta: { class: { td: 'w-0 text-right' } } },
 ]
 
-const panelAbierto = ref(metodo.value !== TODOS || cajaId.value !== TODOS || desde.value !== '' || hasta.value !== '')
-const masFiltros = computed(() => [metodo.value !== TODOS, cajaId.value !== TODOS, desde.value !== '', hasta.value !== ''].filter(Boolean).length)
-const pestanasEstado = computed(() => [
-    { valor: TODOS, etiqueta: 'Todos' },
-    ...Object.entries(ESTADOS_PAGO).map(([valor, datos]) => ({ valor, etiqueta: datos.etiqueta })),
-])
+const hayFiltros = computed(() => q.value.trim() !== '' || clienteId.value !== 0 || periodo.value !== TODOS || metodo.value !== TODOS
+    || cajaId.value !== TODOS || comprobante.value !== TODOS || sat.value !== TODOS)
 
-const menuFila = useMenuFila<Pago>(pago => [
-    { etiqueta: 'Ver pago', icono: ICONOS.ver, to: `/pagos/${pago.id}` },
-    ...(enlace(`/clientes/${pago.cliente_id}`) ? [{ etiqueta: 'Ver cliente', icono: 'i-lucide-user', to: enlace(`/clientes/${pago.cliente_id}?tab=cuenta`), soloMenu: true, grupo: 'Cliente' }] : []),
-    ...(puede('pagos.registrar') ? [{ etiqueta: 'Cobrar otra vez', icono: 'i-lucide-banknote', to: `/cobro?cliente=${pago.cliente_id}`, soloMenu: true, grupo: 'Cliente' }] : []),
-])
+/* Vista rápida y acciones en ventanas. */
+const vistaId = ref<number | null>(null)
+const vistaAbierta = ref(false)
+const pagoAccion = shallowRef<Pago | null>(null)
+const accion = ref<AccionModalPago | null>(null)
 
-const hayFiltros = computed(() => clienteId.value !== 0 || metodo.value !== TODOS || estado.value !== TODOS
-    || cajaId.value !== TODOS || desde.value !== '' || hasta.value !== '')
+function abrirVista(pago: Pago) {
+    vistaId.value = pago.id
+    vistaAbierta.value = true
+}
+
+function abrirAccion(pago: Pago, nombre: AccionModalPago) {
+    pagoAccion.value = pago
+    accion.value = nombre
+}
+
+function alSeleccionarFila(_evento: Event, fila: TableRow<Pago>) {
+    abrirVista(fila.original)
+}
+
+const anulado = (pago: Pago) => pago.estado === 'anulado'
+const MOTIVO_ANULADO = 'El pago está anulado'
+
+/** Menú «⋯» y clic derecho de la fila (orden y permisos del tablero `Pagos1216Lista`). */
+const menuFila = useMenuFila<Pago>((pago) => {
+    const acciones: AccionFila[] = [
+        { etiqueta: 'Ver ficha', icono: ICONOS.ver, alElegir: () => abrirVista(pago), soloMenu: true },
+        { etiqueta: 'Abrir el pago', icono: 'i-lucide-external-link', to: `/pagos/${pago.id}`, soloMenu: true },
+        { etiqueta: 'Ver o reimprimir recibo', icono: ICONOS.imprimir, descripcion: `${identidadPago(pago)} · ticket de la caja o PDF`, alElegir: () => void reimprimir(pago), soloMenu: true },
+    ]
+    if (pago.tiene_comprobante && puede('pagos.ver_comprobante')) {
+        acciones.push({ etiqueta: 'Ver comprobante', icono: 'i-lucide-paperclip', descripcion: pago.comprobante?.nombre ?? 'boleta aprobada', alElegir: () => abrirVista(pago), soloMenu: true })
+    }
+    else if (!pago.tiene_comprobante && aceptaComprobante(pago.metodo) && puede('pagos.adjuntar_comprobante')) {
+        acciones.push({ etiqueta: 'Adjuntar comprobante', icono: 'i-lucide-paperclip', descripcion: anulado(pago) ? MOTIVO_ANULADO : 'Foto o PDF de la boleta o la transferencia', apagada: anulado(pago), alElegir: () => abrirAccion(pago, 'adjuntar'), soloMenu: true })
+    }
+    const satPago = pago.sat
+    if (satPago && (satPago.estado === 'sin_certificar' || satPago.estado === 'rechazada') && (puede('fel.certificar') || puede('pagos.elegir_certificacion'))) {
+        const faltan = satPago.facturas - satPago.certificadas
+        acciones.push({
+            etiqueta: satPago.estado === 'rechazada' ? 'Reintentar en la SAT' : 'Certificar ahora',
+            icono: satPago.estado === 'rechazada' ? 'i-lucide-refresh-cw' : 'i-lucide-shield-check',
+            descripcion: anulado(pago) ? MOTIVO_ANULADO : `${faltan} ${faltan === 1 ? 'factura sin certificar' : 'facturas sin certificar'}`,
+            apagada: anulado(pago),
+            alElegir: () => abrirAccion(pago, 'certificar'),
+            soloMenu: true,
+        })
+    }
+    const alCliente = enlace(`/clientes/${pago.cliente_id}?tab=cuenta`)
+    if (alCliente) {
+        acciones.push({ etiqueta: 'Ir al cliente', icono: 'i-lucide-user', to: alCliente, soloMenu: true, grupo: 'Cliente' })
+    }
+    if (puede('pagos.registrar')) {
+        acciones.push({ etiqueta: 'Cobrar otra vez', icono: ICONOS.cobrar, to: `/cobro?cliente=${pago.cliente_id}`, soloMenu: true, grupo: 'Cliente' })
+    }
+    if (puede('pagos.desaplicar') || puede('pagos.reasignar')) {
+        acciones.push({ etiqueta: 'Mover a otra factura o a saldo a favor', icono: 'i-lucide-arrow-right-left', descripcion: anulado(pago) ? MOTIVO_ANULADO : 'Con motivo · el pago sigue registrado', apagada: anulado(pago) || !pago.aplicaciones.length, to: anulado(pago) || !pago.aplicaciones.length ? undefined : `/pagos/${pago.id}/mover?factura=${pago.aplicaciones[0]?.factura_id ?? ''}`, color: 'error', soloMenu: true })
+    }
+    if (puede('pagos.anular')) {
+        const cuantas = new Set(pago.aplicaciones.map(a => a.factura_id)).size
+        acciones.push({ etiqueta: 'Anular pago', icono: ICONOS.anular, descripcion: anulado(pago) ? MOTIVO_ANULADO : `Con motivo${cuantas ? ` · ${cuantas === 1 ? 'la factura vuelve' : `las ${cuantas} facturas vuelven`} a deber` : ''}`, apagada: anulado(pago), alElegir: () => abrirAccion(pago, 'anular'), color: 'error', soloMenu: true })
+    }
+    return acciones
+})
+
+const pagoVista = computed(() => lista.filas.value.find(p => p.id === vistaId.value) ?? null)
+
+function alHecho() {
+    void lista.recargar()
+}
 
 async function aplicarFiltros() {
     const query: Record<string, string> = {}
+    if (vista.value !== 'pagos') {
+        query.pestana = vista.value
+    }
+    if (qAplicada.value.trim()) {
+        query.q = qAplicada.value.trim()
+    }
     if (clienteId.value) {
         query.cliente = String(clienteId.value)
     }
-    if (metodo.value !== TODOS) {
-        query.metodo = metodo.value
-    }
-    if (estado.value !== TODOS) {
-        query.estado = estado.value
-    }
-    if (cajaId.value !== TODOS) {
-        query.caja = cajaId.value
-    }
-    if (desde.value) {
-        query.desde = desde.value
-    }
-    if (hasta.value) {
-        query.hasta = hasta.value
+    for (const [clave, valor] of Object.entries({ periodo: periodo.value, metodo: metodo.value, caja: cajaId.value, comprobante: comprobante.value, sat: sat.value })) {
+        if (valor !== TODOS) {
+            query[clave] = valor
+        }
     }
     await router.replace({ query })
-    await lista.recargar()
+    if (vista.value !== 'devoluciones') {
+        await lista.recargar()
+    }
 }
 
 function limpiarFiltros() {
+    q.value = ''
     clienteId.value = 0
-    clienteElegido.value = null
+    periodo.value = TODOS
     metodo.value = TODOS
-    estado.value = TODOS
     cajaId.value = TODOS
-    desde.value = ''
-    hasta.value = ''
-}
-
-function alElegirCliente(cliente: Cliente) {
-    clienteElegido.value = cliente
-    nombres.recordar(cliente.id, cliente.nombre)
+    comprobante.value = TODOS
+    sat.value = TODOS
 }
 
 async function cargarCajas() {
@@ -180,18 +282,13 @@ async function cargarCajas() {
     problemaCajas.value = resultado.ok ? null : resultado.problema
 }
 
-watch([clienteId, metodo, estado, cajaId, desde, hasta], aplicarFiltros)
+watch([vista, qAplicada, clienteId, periodo, metodo, cajaId, comprobante, sat, limite], aplicarFiltros)
 
-onMounted(async () => {
-    void lista.recargar()
-    void cargarCajas()
-    // Sin `clientes.ver` el filtro por cliente sigue por id, sin pedir su nombre (revisión de ACL).
-    if (clienteId.value && puede('clientes.ver')) {
-        const resultado = await useClientes().ver(clienteId.value)
-        if (resultado.ok) {
-            alElegirCliente(resultado.data)
-        }
+onMounted(() => {
+    if (vista.value !== 'devoluciones') {
+        void lista.recargar()
     }
+    void cargarCajas()
 })
 </script>
 
@@ -199,13 +296,14 @@ onMounted(async () => {
     <PanelPagina
         id="pagos"
         titulo="Pagos"
+        descripcion="Lo que se cobró, dónde, quién lo cobró y si ya está en la SAT"
         icono="i-lucide-hand-coins"
     >
         <template #accion-principal>
             <UButton
                 v-if="puede('pagos.registrar')"
                 :to="clienteId ? `/cobro?cliente=${clienteId}` : '/cobro'"
-                icon="i-lucide-banknote"
+                :icon="ICONOS.cobrar"
                 label="Cobrar"
                 color="success"
                 size="lg"
@@ -214,138 +312,110 @@ onMounted(async () => {
         </template>
 
         <div class="surface-card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl">
-            <div class="border-b border-(--ax-borde) p-3 sm:p-4">
+            <div class="flex flex-col gap-3 border-b border-(--ax-borde) p-3 sm:p-4">
                 <Pestanas
                     v-model="vista"
                     :items="pestanasPagos"
                     etiqueta="Pagos, anulados y devoluciones de saldo"
                     data-prueba="pestanas-pagos"
                 />
+                <div
+                    v-if="vista !== 'devoluciones'"
+                    class="flex flex-wrap items-center gap-2"
+                    role="search"
+                    aria-label="Buscar y filtrar pagos"
+                >
+                    <UInput
+                        v-model="q"
+                        icon="i-lucide-search"
+                        placeholder="Cliente, recibo, boleta o referencia…"
+                        aria-label="Buscar pagos"
+                        class="w-full min-w-56 sm:w-auto sm:flex-[1_1_16rem]"
+                        :ui="{ base: 'rounded-full' }"
+                        data-prueba="buscar-pagos"
+                    />
+                    <USelect
+                        v-model="periodo"
+                        :items="itemsPeriodo"
+                        icon="i-lucide-calendar"
+                        aria-label="Fechas"
+                        class="min-w-36"
+                        :ui="{ base: 'rounded-full' }"
+                    />
+                    <USelect
+                        v-model="metodo"
+                        :items="itemsMetodo"
+                        icon="i-lucide-wallet-cards"
+                        aria-label="Método"
+                        class="min-w-32"
+                        :ui="{ base: 'rounded-full' }"
+                    />
+                    <USelect
+                        v-if="puede('cajas.ver') && !problemaCajas"
+                        v-model="cajaId"
+                        :items="itemsCaja"
+                        icon="i-lucide-wallet"
+                        aria-label="Caja o cajero"
+                        class="min-w-36"
+                        :ui="{ base: 'rounded-full' }"
+                    />
+                    <UButton
+                        v-else-if="problemaCajas"
+                        label="Cajas · Reintentar"
+                        icon="i-lucide-circle-alert"
+                        color="error"
+                        variant="soft"
+                        size="sm"
+                        class="rounded-full"
+                        :title="problemaCajas.detail ?? problemaCajas.title"
+                        @click="cargarCajas"
+                    />
+                    <USelect
+                        v-model="comprobante"
+                        :items="itemsComprobante"
+                        icon="i-lucide-paperclip"
+                        aria-label="Comprobante"
+                        class="min-w-36"
+                        :ui="{ base: 'rounded-full' }"
+                        data-prueba="filtro-comprobante"
+                    />
+                    <USelect
+                        v-model="sat"
+                        :items="itemsSat"
+                        icon="i-lucide-shield-check"
+                        aria-label="SAT"
+                        class="min-w-28"
+                        :ui="{ base: 'rounded-full' }"
+                        data-prueba="filtro-sat"
+                    />
+                    <UButton
+                        v-if="clienteId"
+                        :label="`Cliente #${clienteId}`"
+                        trailing-icon="i-lucide-x"
+                        color="neutral"
+                        variant="soft"
+                        size="sm"
+                        class="rounded-full"
+                        aria-label="Quitar el filtro por cliente"
+                        @click="clienteId = 0"
+                    />
+                    <UButton
+                        v-if="hayFiltros"
+                        label="Limpiar"
+                        icon="i-lucide-filter-x"
+                        color="neutral"
+                        variant="ghost"
+                        size="sm"
+                        @click="limpiarFiltros"
+                    />
+                </div>
             </div>
+
             <DevolucionesSaldoLista
                 v-if="vista === 'devoluciones'"
                 :telefono="telefono"
             />
             <template v-else>
-                <div class="flex flex-col gap-3 p-3 sm:p-4">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <ClienteSelector
-                            v-model="clienteId"
-                            :seleccionado="clienteElegido"
-                            placeholder="Buscar por cliente: nombre, NIT o teléfono"
-                            aria-label="Filtrar por cliente"
-                            class="w-full sm:w-80"
-                            :ui="{ base: 'rounded-full' }"
-                            @elegido="alElegirCliente"
-                        />
-                        <div
-                            class="flex flex-wrap gap-1.5"
-                            role="group"
-                            aria-label="Estado del pago"
-                        >
-                            <UButton
-                                v-for="p in pestanasEstado"
-                                :key="p.valor"
-                                :label="p.etiqueta"
-                                :color="estado === p.valor ? 'primary' : 'neutral'"
-                                :variant="estado === p.valor ? 'solid' : 'outline'"
-                                :aria-pressed="estado === p.valor"
-                                size="sm"
-                                class="rounded-full"
-                                @click="estado = p.valor as typeof estado"
-                            />
-                            <UButton
-                                icon="i-lucide-filter"
-                                label="Más filtros"
-                                color="neutral"
-                                :variant="panelAbierto ? 'subtle' : 'outline'"
-                                :aria-expanded="panelAbierto"
-                                aria-controls="filtros-pagos"
-                                size="sm"
-                                class="rounded-full"
-                                @click="panelAbierto = !panelAbierto"
-                            >
-                                <template
-                                    v-if="masFiltros"
-                                    #trailing
-                                >
-                                    <UBadge
-                                        :label="String(masFiltros)"
-                                        size="sm"
-                                        variant="solid"
-                                    />
-                                </template>
-                            </UButton>
-                            <UButton
-                                v-if="hayFiltros"
-                                label="Limpiar"
-                                icon="i-lucide-filter-x"
-                                color="neutral"
-                                variant="ghost"
-                                size="sm"
-                                @click="limpiarFiltros"
-                            />
-                        </div>
-                    </div>
-                    <div
-                        v-show="panelAbierto"
-                        id="filtros-pagos"
-                        class="grid gap-3 rounded-xl bg-(--ax-panel) p-3 sm:grid-cols-2 lg:grid-cols-4"
-                        role="group"
-                        aria-label="Filtros de pagos"
-                    >
-                        <UFormField label="Método">
-                            <USelect
-                                v-model="metodo"
-                                :items="itemsMetodo"
-                                icon="i-lucide-wallet-cards"
-                                aria-label="Filtrar por método"
-                                class="w-full"
-                            />
-                        </UFormField>
-                        <UFormField
-                            v-if="puede('cajas.ver')"
-                            label="Caja"
-                        >
-                            <USelect
-                                v-if="!problemaCajas"
-                                v-model="cajaId"
-                                :items="itemsCaja"
-                                icon="i-lucide-wallet"
-                                aria-label="Filtrar por caja"
-                                class="w-full"
-                            />
-                            <UButton
-                                v-else
-                                label="Cajas no disponibles · Reintentar"
-                                icon="i-lucide-circle-alert"
-                                color="error"
-                                variant="soft"
-                                class="w-full justify-center"
-                                :title="problemaCajas.detail ?? problemaCajas.title"
-                                @click="cargarCajas"
-                            />
-                        </UFormField>
-                        <UFormField
-                            label="Desde"
-                            help="Días en hora de Guatemala"
-                        >
-                            <CampoFecha
-                                v-model="desde"
-                                :max="hasta || undefined"
-                                class="w-full"
-                            />
-                        </UFormField>
-                        <UFormField label="Hasta">
-                            <CampoFecha
-                                v-model="hasta"
-                                :min="desde || undefined"
-                                class="w-full"
-                            />
-                        </UFormField>
-                    </div>
-                </div>
-
                 <div
                     v-if="lista.problema.value"
                     class="p-3 sm:p-4"
@@ -365,53 +435,24 @@ onMounted(async () => {
                             :loading="lista.cargando.value"
                             sticky
                             class="min-h-0 flex-1"
-                            :ui="{ thead: 'bg-(--ax-cabecera-tabla)', th: 'text-xs', td: 'py-3' }"
+                            :ui="{ thead: 'bg-(--ax-cabecera-tabla)', th: 'text-xs uppercase', td: 'py-3', tr: 'cursor-pointer data-[seleccionada=true]:bg-primary/5' }"
                             data-menu-contextual
+                            data-prueba="tabla-pagos"
+                            @select="alSeleccionarFila"
                             @contextmenu="menuFila.alContextmenu"
                         >
-                            <template #id-cell="{ row }">
-                                <div class="flex min-w-32 items-center gap-3">
-                                    <span class="pastilla-icono size-9 shrink-0 bg-primary/10 text-primary">
-                                        <UIcon
-                                            :name="row.original.metodo === 'caja' ? 'i-lucide-banknote' : 'i-lucide-landmark'"
-                                            class="size-4"
-                                        />
-                                    </span>
-                                    <div class="flex min-w-0 flex-col">
-                                        <ULink
-                                            :to="`/pagos/${row.original.id}`"
-                                            class="font-semibold text-highlighted hover:text-primary"
-                                        >
-                                            Pago #{{ row.original.id }}
-                                        </ULink>
-                                        <span class="text-xs text-muted">{{ formatearFechaHora(row.original.created_at) }}</span>
-                                        <span class="truncate text-xs text-muted sm:hidden">{{ nombres.nombre(row.original.cliente_id) }}</span>
-                                        <span class="text-xs text-muted lg:hidden">{{ ETIQUETAS_METODO[row.original.metodo] }}</span>
-                                    </div>
+                            <template #created_at-cell="{ row }">
+                                <div class="flex min-w-28 flex-col">
+                                    <span class="text-sm text-highlighted">{{ formatearFechaHora(row.original.created_at) }}</span>
+                                    <span class="font-mono text-xs text-muted">{{ identidadPago(row.original) }}</span>
+                                    <span class="truncate text-xs font-semibold text-default sm:hidden">{{ row.original.cliente_nombre }}</span>
                                 </div>
                             </template>
 
-                            <template #cliente_id-cell="{ row }">
-                                <ULink
-                                    :to="enlace(`/clientes/${row.original.cliente_id}?tab=cuenta`)"
-                                    class="text-sm text-default hover:text-primary"
-                                >
-                                    {{ nombres.nombre(row.original.cliente_id) }}
-                                </ULink>
-                            </template>
-
-                            <template #metodo-cell="{ row }">
-                                <div class="flex flex-col">
-                                    <span class="text-sm">{{ ETIQUETAS_METODO[row.original.metodo] }}</span>
-                                    <span
-                                        v-if="esPagoHistorico(row.original)"
-                                        class="text-xs text-dimmed"
-                                        data-prueba="pago-historico"
-                                    >Importado (histórico)</span>
-                                    <span
-                                        v-if="row.original.referencia || row.original.caja_id"
-                                        class="font-mono text-xs text-muted"
-                                    >{{ row.original.referencia ?? nombreCaja(row.original.caja_id) }}</span>
+                            <template #cliente_nombre-cell="{ row }">
+                                <div class="flex min-w-0 flex-col">
+                                    <span class="truncate text-sm font-semibold text-highlighted">{{ row.original.cliente_nombre ?? `Cliente #${row.original.cliente_id}` }}</span>
+                                    <span class="text-xs text-muted">{{ row.original.cliente_codigo }}</span>
                                 </div>
                             </template>
 
@@ -422,6 +463,38 @@ onMounted(async () => {
                                 >{{ formatearQuetzales(row.original.monto) }}</span>
                             </template>
 
+                            <template #metodo-cell="{ row }">
+                                <div class="flex flex-col items-start gap-0.5">
+                                    <UBadge
+                                        :label="ETIQUETAS_METODO[row.original.metodo]"
+                                        :icon="ICONOS_METODO[row.original.metodo]"
+                                        color="info"
+                                        variant="subtle"
+                                        size="sm"
+                                        class="rounded-full"
+                                    />
+                                    <span
+                                        v-if="referenciaPago(row.original)"
+                                        class="font-mono text-xs text-muted"
+                                    >{{ referenciaPago(row.original) }}</span>
+                                    <span
+                                        v-if="esPagoHistorico(row.original)"
+                                        class="text-xs text-dimmed"
+                                        data-prueba="pago-historico"
+                                    >Importado (histórico)</span>
+                                </div>
+                            </template>
+
+                            <template #caja-cell="{ row }">
+                                <div class="flex min-w-0 flex-col">
+                                    <span class="truncate text-sm">{{ cajaOCajero(row.original).linea }}</span>
+                                    <span
+                                        v-if="cajaOCajero(row.original).sub"
+                                        class="truncate text-xs text-muted"
+                                    >{{ cajaOCajero(row.original).sub }}</span>
+                                </div>
+                            </template>
+
                             <template #estado-cell="{ row }">
                                 <EstadoPagoBadge
                                     :estado="row.original.estado"
@@ -429,32 +502,56 @@ onMounted(async () => {
                                 />
                             </template>
 
-                            <template #acciones-cell="{ row }">
-                                <div class="flex items-center justify-end gap-0.5">
-                                    <AccionesFila
-                                        :acciones="menuFila.accionesDe(row.original)"
-                                        :nombre="`pago ${row.original.id}`"
+                            <template #clip-cell="{ row }">
+                                <UIcon
+                                    v-if="row.original.tiene_comprobante"
+                                    name="i-lucide-paperclip"
+                                    class="size-4 text-primary"
+                                    aria-label="Tiene comprobante"
+                                    data-prueba="clip-comprobante"
+                                />
+                            </template>
+
+                            <template #sat-cell="{ row }">
+                                <div
+                                    v-if="presentacionSat(row.original.sat, row.original.estado === 'anulado')"
+                                    class="flex flex-col items-start gap-0.5"
+                                >
+                                    <UBadge
+                                        :label="presentacionSat(row.original.sat, row.original.estado === 'anulado')!.etiqueta"
+                                        :icon="presentacionSat(row.original.sat, row.original.estado === 'anulado')!.icono"
+                                        :color="presentacionSat(row.original.sat, row.original.estado === 'anulado')!.color"
+                                        variant="subtle"
+                                        size="sm"
+                                        class="rounded-full"
                                     />
-                                    <UDropdownMenu
-                                        :items="menuFila.itemsDe(row.original)"
-                                        :content="{ align: 'end' }"
-                                    >
-                                        <UButton
-                                            icon="i-lucide-ellipsis"
-                                            color="neutral"
-                                            variant="ghost"
-                                            size="sm"
-                                            :aria-label="`Más acciones del pago ${row.original.id}`"
-                                        />
-                                    </UDropdownMenu>
+                                    <span class="text-xs text-muted">{{ presentacionSat(row.original.sat, row.original.estado === 'anulado')!.detalle }}</span>
                                 </div>
+                            </template>
+
+                            <template #acciones-cell="{ row }">
+                                <UDropdownMenu
+                                    :items="menuFila.itemsDe(row.original)"
+                                    :content="{ align: 'end' }"
+                                >
+                                    <UButton
+                                        icon="i-lucide-ellipsis"
+                                        color="neutral"
+                                        variant="ghost"
+                                        size="sm"
+                                        :aria-label="`Más acciones del pago ${identidadPago(row.original)}`"
+                                        data-prueba="menu-pago"
+                                        @click.stop
+                                    />
+                                </UDropdownMenu>
                             </template>
 
                             <template #empty>
                                 <UEmpty
                                     icon="i-lucide-search-x"
-                                    :title="hayFiltros ? 'Ningún pago coincide' : 'Todavía no hay pagos'"
-                                    :description="hayFiltros ? 'Prueba con otro cliente, método, estado o fechas.' : undefined"
+                                    :title="hayFiltros ? 'Ningún pago coincide' : vista === 'anulados' ? 'No hay pagos anulados' : 'Todavía no hay pagos'"
+                                    :description="hayFiltros ? 'Prueba con otra búsqueda, fechas, método, caja, comprobante o SAT.' : undefined"
+                                    :actions="hayFiltros ? [{ label: 'Limpiar filtros', icon: 'i-lucide-filter-x', color: 'neutral', variant: 'subtle', onClick: limpiarFiltros }] : undefined"
                                     variant="naked"
                                 />
                             </template>
@@ -462,6 +559,7 @@ onMounted(async () => {
                     </UContextMenu>
 
                     <PaginacionCursor
+                        v-model:limite="limite"
                         :pagina="lista.pagina.value"
                         :hay-anterior="lista.hayAnterior.value"
                         :hay-siguiente="lista.haySiguiente.value"
@@ -474,5 +572,18 @@ onMounted(async () => {
                 </template>
             </template>
         </div>
+
+        <PagoVistaRapida
+            v-model:open="vistaAbierta"
+            :pago-id="vistaId"
+            :menu="pagoVista ? menuFila.itemsDe(pagoVista) : []"
+            @cambiado="alHecho"
+        />
+        <PagoAccionesModales
+            v-if="pagoAccion"
+            v-model:accion="accion"
+            :pago="pagoAccion"
+            @hecho="alHecho"
+        />
     </PanelPagina>
 </template>

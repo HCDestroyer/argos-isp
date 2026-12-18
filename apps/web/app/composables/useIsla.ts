@@ -91,6 +91,8 @@ export interface ProcesoIsla {
     resultado: string | null
     ver: { etiqueta: string, to: string } | null
     reintentar: (() => void) | null
+    /** Texto del botón de reintento («Reintentar TV»); sin él, «Reintentar». */
+    etiquetaReintentar?: string
     /** Unidad del avance: «37 de 120 clientes». */
     unidad?: string
     /** «Ver» mientras corre (el detalle del proceso, por ejemplo el movimiento de una antena). */
@@ -379,6 +381,11 @@ export interface OpcionesSeguimientoIsla<T> {
     ver?: { etiqueta: string, to: string }
     intervaloMs?: number
     alTerminar?: (datos: T) => void
+    /**
+     * Al terminar con algo que se puede reintentar (el paso de la TV de un aprovisionamiento): la isla
+     * queda en error con el resultado y ese botón. null = terminó sin reintento.
+     */
+    reintentoAlTerminar?: (datos: T) => { etiqueta: string, accion: () => void } | null
 }
 
 /**
@@ -413,8 +420,14 @@ export function seguirProcesoIsla<T>(opciones: OpcionesSeguimientoIsla<T>): void
         }
         const avance = opciones.avance(resultado.data)
         if (avance.terminado) {
-            estado.proceso = { ...estado.proceso, hechos: avance.hechos, total: avance.total, estado: 'listo', resultado: opciones.resultado(resultado.data), ver }
+            const reintento = opciones.reintentoAlTerminar?.(resultado.data) ?? null
+            estado.proceso = reintento
+                ? { ...estado.proceso, hechos: avance.hechos, total: avance.total, estado: 'error', resultado: opciones.resultado(resultado.data), ver, reintentar: reintento.accion, etiquetaReintentar: reintento.etiqueta }
+                : { ...estado.proceso, hechos: avance.hechos, total: avance.total, estado: 'listo', resultado: opciones.resultado(resultado.data), ver }
             opciones.alTerminar?.(resultado.data)
+            if (reintento) {
+                return
+            }
             temporizadorProceso = setTimeout(() => {
                 estado.proceso = null
             }, 10_000)

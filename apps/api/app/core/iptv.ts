@@ -45,7 +45,7 @@ export interface FilaIptv {
     servicio_id: number
     usuario: string
     contrasena_cifrada: string | null
-    origen_contrasena: 'argos' | 'nodo'
+    origen_contrasena: 'argos' | 'nodo' | 'iris'
     abonado_id: string | null
     vinculado_en: Date | null
     primer_ingreso_en: Date | null
@@ -219,6 +219,20 @@ export async function crearCredencialesIptv(
             origen_contrasena: 'argos',
         })
     return { usuario }
+}
+
+/**
+ * De dónde salió la contraseña de TV del servicio (contrato Iris 0.17.0): `argos` (la generó o la puso
+ * Argos), `iris` (la escribió el técnico en Iris) o `nodo` (abonado ligado: Argos no la conoce). null sin
+ * credenciales de TV. Lo usa el aviso «Datos de tu TV» (A6/notify): con `entrega_credenciales = iris` y
+ * origen distinto de `iris`, Iris no tiene la contraseña y la manda Argos como si fuera `argos`.
+ */
+export async function origenContrasenaIptv(
+    cliente: QueryClientContract,
+    servicioId: number,
+): Promise<'argos' | 'nodo' | 'iris' | null> {
+    const fila = await filaIptv(servicioId, cliente)
+    return fila?.origen_contrasena ?? null
 }
 
 /** Contraseña de TV en claro (solo para mandarla a Nodo o para `iptv.ver_credenciales`). */
@@ -882,7 +896,7 @@ export interface VistaIptvServicio {
     usuario: string
     abonado_id: string | null
     /** `argos`: Argos la conoce (se ve con `iptv.ver_credenciales`); `nodo`: «Contraseña puesta en Nodo» */
-    origen_contrasena: 'argos' | 'nodo'
+    origen_contrasena: 'argos' | 'nodo' | 'iris'
     vinculado_en: string | null
     primer_ingreso_en: string | null
     credenciales_cambiadas_en: string

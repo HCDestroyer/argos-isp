@@ -4,6 +4,9 @@ export type SolicitudCertificacion = Schema<'SolicitudCertificacion'>
 export type DteIntento = Schema<'DteIntento'>
 export type LoteCertificacion = Schema<'LoteCertificacion'>
 export type DatosLoteCertificacion = paths['/api/v1/fel/lotes']['post']['requestBody']['content']['application/json']
+/** Fiscal › Por certificar (C3): `GET /fel/pendientes`. */
+export type PendientesCertificar = Schema<'PendientesCertificar'>
+export type FiltrosPendientesCertificar = NonNullable<paths['/api/v1/fel/pendientes']['get']['parameters']['query']>
 export type FiltrosDte = Omit<NonNullable<paths['/api/v1/dte']['get']['parameters']['query']>, 'cursor'>
 
 export const LIMITE_DTE = 25
@@ -78,5 +81,13 @@ export function useDte() {
         return resolver(api.POST('/api/v1/fel/lotes', { params: { header: { 'Idempotency-Key': clave } }, body: datos }))
     }
 
-    return { listar, ver, intentos, deDocumento, xml, pdf, reintentar, certificarFactura, certificarLote }
+    /**
+     * `GET /fel/pendientes` (`fel.ver`, C3): lo cobrado sin certificar de la empresa activa, por caja,
+     * por cajero o por factura (cursor), con su antigüedad y el cuadre con 2.1.11.
+     */
+    function pendientes(filtros: FiltrosPendientesCertificar = {}): Promise<Resultado<PendientesCertificar>> {
+        return resolver(api.GET('/api/v1/fel/pendientes', { params: { query: filtros } }))
+    }
+
+    return { listar, ver, intentos, deDocumento, xml, pdf, reintentar, certificarFactura, certificarLote, pendientes }
 }

@@ -598,9 +598,9 @@ export const ServicioIptvResumen = definirEsquema(
             description: 'Id del abonado en Nodo (al ligarlo con `POST /iptv/vincular`)',
         },
         origen_contrasena: {
-            ...enumerado(['argos', 'nodo']),
+            ...enumerado(['argos', 'nodo', 'iris']),
             description:
-                '`argos`: Argos la conoce; `nodo`: se ligó un abonado de Nodo («Contraseña puesta en Nodo»)',
+                '`argos`: Argos la conoce; `iris`: la escribió el técnico en Iris (Argos también la conoce; Iris 0.17.0); `nodo`: se ligó un abonado de Nodo («Contraseña puesta en Nodo»)',
         },
         vinculado_en: nulable(instante),
         primer_ingreso_en: nulable(instante),
@@ -884,6 +884,23 @@ export const Servicio = definirEsquema(
         ],
     ),
 )
+
+/** `POST /servicios/:id/activar-instalacion` (Iris 0.17.0): el servicio y, con `iptv`, su paso Nodo. */
+export const ServicioActivado = definirEsquema('ServicioActivado', {
+    allOf: [
+        Servicio,
+        objeto(
+            {
+                aprovisionamiento_id: {
+                    ...nulable(id),
+                    description:
+                        'Solo con `iptv` (Iris 0.17.0): el aprovisionamiento `tipo: iptv` del paso Nodo (sus `instalacion.*` y `reintentar-iptv`)',
+                },
+            },
+            ['aprovisionamiento_id'],
+        ),
+    ],
+})
 
 /** Fila de `core.servicios_planes_temporales` (`contratos/lealtad.md` §3). */
 export const PlanTemporal = definirEsquema(

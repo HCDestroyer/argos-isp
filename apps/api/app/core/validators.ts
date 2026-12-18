@@ -3,6 +3,7 @@ import { Decimal } from 'decimal.js'
 import { reglasPaginacion } from '#shared/paginacion'
 import {
     coordenadas,
+    credencialesIptvIris,
     empresaSugerida,
     empresasConsulta,
     fechaIso,
@@ -969,6 +970,7 @@ export const activarInstalacionValidator = vine.compile(
             .maxLength(100)
             .optional()
             .meta({ description: 'Id del documento de origen (la orden de Iris)' }),
+        iptv: credencialesIptvIris(),
         planta: vine
             .object({
                 caja: textoPlanta(),

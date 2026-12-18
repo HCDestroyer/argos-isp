@@ -82,7 +82,7 @@ export default class IdempotenciaMiddleware {
              * Rutas `/iptv/*` de Nodo (`contratos/nodo-iptv.md` §4.2, como el contrato Iris §3.1): la misma
              * clave con otro cuerpo responde 409 `clave_reutilizada` en vez de 422
              */
-            reutilizada409?: boolean
+            reutilizada409?: boolean | ((cuerpo: unknown) => boolean)
         } = {},
     ) {
         const clave = ctx.request.header('idempotency-key')
@@ -115,7 +115,11 @@ export default class IdempotenciaMiddleware {
 
             const previa = await leerPrevia(clave, actorId, alcance)
             if (!previa) continue
-            if (previa.huella !== huella && opciones.reutilizada409) {
+            const con409 =
+                typeof opciones.reutilizada409 === 'function'
+                    ? opciones.reutilizada409(ctx.request.body() ?? {})
+                    : opciones.reutilizada409 === true
+            if (previa.huella !== huella && con409) {
                 throw new Problema(
                     409,
                     'clave_reutilizada',
