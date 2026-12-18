@@ -156,7 +156,7 @@ test('«Cerrar mi turno» termina en el paso 3 de 3: entregar, en claro y oscuro
 
     for (const tema of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme: tema })
-        await expect(cierre).toContainText(/Cerrar el turno/)
+        await expect(cierre.locator('[data-prueba="cierre-paso-entregar"]')).toBeVisible()
         await expect(cierre.locator('[data-prueba="cierre-fondo"]')).toHaveText('Q 200.00')
         await expect(cierre.locator('[data-prueba="cierre-entregas"]')).toHaveText('Q 800.00')
         await expect(cierre).toContainText('Solo personas con permiso de recibir efectivo. «Lo deposito yo» lo deja a tu nombre.')
@@ -171,7 +171,7 @@ test('«Cerrar mi turno» termina en el paso 3 de 3: entregar, en claro y oscuro
     await expect(cierre.locator('[data-prueba="cierre-aviso-entrega"]')).toContainText('Ana Administradora recibe un aviso y confirma con su usuario. Hasta que diga «Recibí», los Q 800.00 siguen a tu nombre.')
     await cierre.getByRole('button', { name: 'Cerrar y entregar' }).click()
     await expect(cierre.locator('[data-prueba="resultado-cierre"]')).toContainText('Caja cerrada')
-    await expect(cierre.locator('[data-prueba="cierre-entregado-a"]')).toContainText('Por recibir: Ana Administradora')
+    await expect(cierre.locator('[data-prueba="cierre-entregado-a"]')).toContainText('a Ana Administradora: confirma con «Recibí»')
     await cierre.locator('[data-prueba="cierre-listo"]').click()
     await expect(cierre).toBeHidden()
 })

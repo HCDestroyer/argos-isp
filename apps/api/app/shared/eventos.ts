@@ -442,6 +442,13 @@ export interface CatalogoEventos {
             | 'credenciales_iptv'
         >
         empresa_anterior_id?: number
+        /**
+         * Router que tenía el servicio, cuando `campos` trae `router` (cambio de router o pasar a cable;
+         * null si no tenía, al salir de cable). `routeros` lo limpia también, aunque no tenga en `audit.red`
+         * objetos con el `servicio_id` (padres y perfiles del plan). No va con `motivo: 'union_routers'`
+         * (el anterior es el mismo equipo). `coa` lo ignora
+         */
+        router_anterior_id?: number | null
         motivo?: 'plan_temporal' | 'union_routers' | 'promocion_velocidad' | 'clave_importada'
         plan_temporal_id?: number
         /** con `motivo: 'promocion_velocidad'` (decisión del PM 34): la promoción y su tramo */
@@ -2303,6 +2310,16 @@ export interface CatalogoEventos {
      * se editó o una prueba cambió `operativo`. Solo nombres de campos, nunca la URL ni secretos. Sin
      * consumidores obligatorios (el conector se lee de la base en cada llamada); no va a Iris.
      */
+    /**
+     * Cambió un ajuste de la TV de la empresa (`empresas.configurar_iptv`, diseño «Configuración de TV» ◆1):
+     * hoy solo `entrega_credenciales`. Solo nombres, nunca valores. Sin consumidores obligatorios (el
+     * ajuste se lee de la base en cada aviso); no va a Iris.
+     */
+    'iptv.config_cambiada': {
+        empresa_id: number
+        /** `entrega_credenciales` */
+        campos: string[]
+    }
     'nodo.config_cambiada': {
         empresa_id: number
         accion: 'creada' | 'editada' | 'probada'
@@ -2867,6 +2884,7 @@ export const EVENTOS = [
     'horus.config_cambiada',
     'equipos.config_cambiada',
     'nodo.config_cambiada',
+    'iptv.config_cambiada',
     'equipo.accion_realizada',
     'servicio.equipos_cliente_cambiado',
     'smartolt.configuracion_traida',

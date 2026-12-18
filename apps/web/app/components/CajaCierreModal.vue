@@ -18,6 +18,14 @@ import Decimal from 'decimal.js'
  * Después se muestra el resultado oficial (diferencia de la API, entrega e imprimir el corte).
  * Si el resumen no se puede leer no se muestra ningún «debe haber» inventado: se puede contar y
  * cerrar igual, y la API calcula la diferencia.
+ *
+ * Diseño «Abrir y cerrar caja» (aprobado por el PM el 16 dic 2026, tableros `CajaTurno1216Cerrar`
+ * y `CajaTurno1216CerrarMovil`): la misma ventana que abrir (`CajaAperturaModal`), sin encogerse
+ * en ningún paso, con el mismo encabezado, conteo, «Efectivo en caja», motivo, pie y resultado
+ * (Debía haber · Contaste · Diferencia). Con algo contado no se cierra con un clic fuera y
+ * «Cancelar» pide confirmar. Si otra persona ya cerró el turno (409 `sin_turno_abierto`), dice
+ * quién y cuándo, sin guardar nada. Aviso «Combinado»: vidrio verde si cuadra, sólido ámbar con
+ * «Ver el corte» si hay diferencia.
  */
 const props = defineProps<{
     caja: Caja
@@ -32,6 +40,17 @@ const emit = defineEmits<{
 const usuario = useUsuarioActual()
 const { puede } = usePermisos()
 const impresion = useImpresionCaja()
+const toast = useToast()
+/** Aviso que espera a que se cierre la ventana (teléfono). */
+let avisoPendiente: Parameters<typeof toast.add>[0] | null = null
+
+function mostrarAviso(aviso: Parameters<typeof toast.add>[0]) {
+    if (avisoAlCerrarVentana()) {
+        avisoPendiente = aviso
+        return
+    }
+    toast.add(aviso)
+}
 
 /** 1 Contar, 2 Revisar, 3 Entregar; 4 = cerrada (resultado de la API). */
 const paso = ref<1 | 2 | 3 | 4>(1)
@@ -51,14 +70,13 @@ const cargandoReceptores = ref(false)
 const enviando = ref(false)
 const problema = ref<Problem | null>(null)
 const cerrado = shallowRef<TurnoCaja | null>(null)
+/** 409 `sin_turno_abierto`: quién cerró el turno y cuándo (no se guardó nada). */
+const conflicto = ref<{ nombre: string | null, en: string | null, mio: boolean } | null>(null)
+const confirmandoSalida = ref(false)
 let clave = nuevaClaveIdempotencia()
 
-const MOTIVOS = ['Faltó cambio', 'Error al cobrar', 'Billete falso', 'Otro']
-const PASOS = [
-    { numero: 1, titulo: 'Contar' },
-    { numero: 2, titulo: 'Revisar' },
-    { numero: 3, titulo: 'Entregar' },
-] as const
+const MOTIVOS = ['Faltó cambio', 'Error al cobrar', 'Billete falso', 'Otro'].map(m => ({ valor: m, etiqueta: m }))
+const PASOS = ['Contar', 'Revisar', 'Entregar'] as const
 
 const yo = computed(() => usuario.value?.id ?? null)
 const contado = computed(() => totalConteo(conteo.value))
@@ -82,22 +100,36 @@ const opcionesEntrega = computed(() => [
 const esAutoentrega = computed(() => entregadoA.value !== undefined && entregadoA.value === yo.value)
 const nombreReceptor = computed(() => opcionesEntrega.value.find(o => o.value === entregadoA.value)?.label.split(' · ')[0] ?? null)
 
-/** Duración del turno: «9 h 14 min». */
-const duracion = computed(() => {
-    const desde = resumen.value?.abierto_en
-    if (!desde) {
-        return null
-    }
-    const minutos = Math.max(0, Math.round((Date.now() - new Date(desde).getTime()) / 60_000))
-    return `${Math.floor(minutos / 60)} h ${minutos % 60} min`
-})
+const hayConteo = computed(() => !contado.value.isZero() || Boolean(motivoTipo.value) || nota.value.trim().length > 0)
 
-const subtitulo = computed(() => {
-    if (!resumen.value) {
-        return props.caja.turno_abierto_por_nombre ?? ''
+/** Quién abrió el turno, con «(tú)» si es el usuario. */
+const quienAbrio = computed(() => {
+    const nombre = resumen.value?.abierto_por_nombre ?? props.caja.turno_abierto_por_nombre ?? null
+    const mio = resumen.value ? resumen.value.abierto_por === yo.value : nombre === usuario.value?.nombre
+    return nombre ? `${nombre}${mio ? ' (tú)' : ''}` : null
+})
+const abiertoEn = computed(() => resumen.value?.abierto_en ?? props.caja.turno_abierto_en ?? null)
+const subtitulo = computed(() => [quienAbrio.value, abiertoEn.value ? `abierta ${formatearHora(abiertoEn.value)}` : null, abiertoEn.value ? duracionTurno(abiertoEn.value) : null].filter(Boolean).join(' · '))
+const subtituloMovil = computed(() => (paso.value === 4
+    ? 'Cerrada'
+    : [`Paso ${paso.value} de 3 · ${PASOS[paso.value - 1]}`, abiertoEn.value ? `abierta ${formatearHora(abiertoEn.value)}` : null].filter(Boolean).join(' · ')))
+
+/** «Efectivo en caja» del paso Contar: el fondo con el que abrió, lo que entró y lo que salió. */
+const filasEfectivo = computed(() => {
+    const r = resumen.value
+    if (!r) {
+        return []
     }
-    const quien = resumen.value.abierto_por_nombre ?? props.caja.turno_abierto_por_nombre
-    return [quien, `abierta ${formatearHora(resumen.value.abierto_en)}`, duracion.value].filter(Boolean).join(' · ')
+    const otros = new Decimal(r.ingresos.monto).minus(r.ingresos.cobros_efectivo.monto)
+    return [
+        { etiqueta: 'Fondo inicial', detalle: textoApertura(r, r.abierto_por === yo.value), valor: formatearQuetzales(r.fondo_inicial) },
+        { etiqueta: `Cobros en efectivo (${r.efectivo_cobrado.cantidad})`, valor: formatearQuetzales(r.efectivo_cobrado.monto) },
+        ...(otros.gt(0) ? [{ etiqueta: 'Otros ingresos', valor: formatearQuetzales(otros) }] : []),
+        {
+            etiqueta: `Depósitos y pagos en efectivo${r.retiros.cantidad ? ` (${r.retiros.cantidad})` : ''}`,
+            valor: new Decimal(r.retiros.monto).isZero() ? formatearQuetzales('0.00') : `− ${formatearQuetzales(r.retiros.monto)}`,
+        },
+    ]
 })
 
 /** Cobros por método (paso 2): efectivo contado; los demás se concilian en Bancos. */
@@ -152,6 +184,8 @@ async function cargarReceptores() {
 
 watch(abierto, (valor) => {
     if (valor) {
+        toast.remove(AVISO_TURNO)
+        avisoPendiente = null
         paso.value = 1
         conteo.value = {}
         motivoTipo.value = null
@@ -159,10 +193,16 @@ watch(abierto, (valor) => {
         entregadoA.value = undefined
         problema.value = null
         cerrado.value = null
+        conflicto.value = null
+        confirmandoSalida.value = false
         clave = nuevaClaveIdempotencia()
         void cargarResumen()
         void cargarAjustes()
         void cargarReceptores()
+    }
+    else if (avisoPendiente) {
+        toast.add(avisoPendiente)
+        avisoPendiente = null
     }
 }, { immediate: true })
 
@@ -172,10 +212,6 @@ watch(opcionesEntrega, (opciones) => {
         entregadoA.value = opciones[0]?.value
     }
 })
-
-function ponerEnCero() {
-    conteo.value = {}
-}
 
 const errorPaso2 = computed<string | null>(() => {
     if (hayDiferencia.value && motivo.value.length < 3) {
@@ -208,6 +244,13 @@ async function cerrar() {
     }, clave)
     enviando.value = false
     if (!resultado.ok) {
+        if (resultado.problema.status === 409 && codigoProblema(resultado.problema) === 'sin_turno_abierto') {
+            const campo = (nombre: string) => resultado.problema.errors?.find(e => e.field === nombre)?.message ?? null
+            const nombre = campo('cerrado_por_nombre')
+            conflicto.value = { nombre, en: campo('cerrado_en'), mio: Boolean(nombre && nombre === usuario.value?.nombre) }
+            void useMiCaja().refrescar()
+            return
+        }
         problema.value = resultado.problema
         if (resultado.problema.status >= 400 && resultado.problema.status < 500 && resultado.problema.status !== 409) {
             clave = nuevaClaveIdempotencia()
@@ -217,8 +260,87 @@ async function cerrar() {
     cerrado.value = resultado.data
     paso.value = 4
     void useMiCaja().refrescar()
+    avisar(resultado.data)
     emit('hecho', resultado.data)
 }
+
+function verCorte() {
+    void navigateTo('/caja')
+}
+
+/** Aviso «Combinado»: vidrio verde si cuadra; sólido ámbar con «Ver el corte» si hay diferencia. */
+function avisar(turno: TurnoCaja) {
+    const dif = turno.diferencia ? new Decimal(turno.diferencia) : null
+    if (dif && !dif.isZero()) {
+        const tipo = (turno.motivo ?? '').split(':')[0]?.trim().replace(/\.$/, '') ?? ''
+        const motivoTexto = tipo ? `Motivo: ${tipo.charAt(0).toLowerCase()}${tipo.slice(1)}. ` : ''
+        mostrarAviso({ ...avisoCombinado({
+            gravedad: 'advertencia',
+            importante: true,
+            titulo: `${props.caja.nombre} cerrada con ${diferenciaConSigno(dif)}`,
+            descripcion: `${motivoTexto}Queda en el corte #${turno.id} a tu nombre.`,
+            icono: 'i-lucide-triangle-alert',
+            accion: puede('cajas.ver') ? { etiqueta: 'Ver el corte', alElegir: verCorte } : undefined,
+        }), id: AVISO_TURNO })
+        return
+    }
+    const monto = turno.entregado_monto ? formatearQuetzales(turno.entregado_monto) : null
+    const entrega = monto && turno.entregado_a
+        ? turno.entregado_a === turno.cerrado_por ? `${monto} en tu custodia` : `${monto} por recibir de ${turno.entregado_a_nombre ?? 'quien recibe'}`
+        : null
+    mostrarAviso({ ...avisoCombinado({
+        gravedad: 'exito',
+        titulo: `${props.caja.nombre} cerrada`,
+        descripcion: [dif ? 'Cuadra' : null, entrega].filter(Boolean).join(' · ') || undefined,
+        icono: 'i-lucide-check',
+    }), id: AVISO_TURNO })
+}
+
+function cerrarVentana() {
+    abierto.value = false
+}
+
+/** Salir: con algo contado pide confirmar (no se pierde el conteo con un clic fuera). */
+function pedirSalir() {
+    if (paso.value < 4 && !conflicto.value && hayConteo.value && !enviando.value) {
+        confirmandoSalida.value = true
+        return
+    }
+    if (!enviando.value) {
+        cerrarVentana()
+    }
+}
+
+const lineaResultado = computed(() => {
+    const t = cerrado.value
+    if (!t) {
+        return null
+    }
+    return [props.caja.nombre, t.cerrado_por_nombre ?? t.abierto_por_nombre, `${formatearHora(t.abierto_en)} a ${t.cerrado_en ? formatearHora(t.cerrado_en) : '—'}`, `corte #${t.id}`].filter(Boolean).join(' · ')
+})
+
+const cifrasResultado = computed(() => {
+    const t = cerrado.value
+    if (!t) {
+        return null
+    }
+    return {
+        debia: t.esperado ? formatearQuetzales(t.esperado) : null,
+        contaste: t.contado ? formatearQuetzales(t.contado) : null,
+        diferencia: t.diferencia ? (new Decimal(t.diferencia).isZero() ? 'Cuadra' : diferenciaConSigno(t.diferencia)) : null,
+    }
+})
+const conDiferencia = computed(() => Boolean(cerrado.value?.diferencia && !new Decimal(cerrado.value.diferencia).isZero()))
+
+const textoConflicto = computed(() => {
+    const datos = conflicto.value
+    const cuando = datos?.en ? ` ${cuandoTurno(datos.en)}` : ''
+    if (datos?.mio) {
+        return `Ya lo cerraste${cuando}. No se guardó este conteo ni se entregó nada.`
+    }
+    return `${datos?.nombre ?? 'Otra persona'} lo cerró${cuando}. No se guardó tu conteo ni se entregó nada.`
+})
+const nombreConflicto = computed(() => conflicto.value?.nombre?.split(' ')[0] ?? 'quien lo cerró')
 
 /** Efectivo que salió de la caja con el cierre (lo que no quedó de fondo), según la API. */
 const entregado = computed(() => {
@@ -244,219 +366,85 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
 <template>
     <UModal
         v-model:open="abierto"
-        :dismissible="!enviando && paso !== 2 && paso !== 3"
-        :ui="{ content: `${paso >= 3 ? 'sm:max-w-[32.5rem]' : 'sm:max-w-modal-ancho'} max-sm:h-dvh max-sm:max-h-dvh max-sm:rounded-none`, header: 'gap-3', body: 'p-0 sm:p-0', footer: 'bg-(--ax-cabecera-tabla)' }"
+        :dismissible="!enviando && !(paso < 4 && !conflicto && (hayConteo || paso > 1))"
+        :close="false"
+        :ui="{ content: 'sm:max-w-modal-ancho sm:h-[min(50rem,calc(100dvh-2rem))] max-sm:h-dvh max-sm:max-h-dvh max-sm:rounded-none', header: 'gap-3', body: 'p-0 sm:p-0', footer: 'bg-(--ax-cabecera-tabla)' }"
+        @close:prevent="pedirSalir"
     >
         <template #title>
-            <span class="flex items-center gap-3">
-                <span class="pastilla-icono hidden bg-(--ax-success-fondo) text-success sm:flex">
-                    <UIcon
-                        :name="paso >= 3 ? 'i-lucide-banknote' : 'i-lucide-wallet'"
-                        class="size-5"
-                    />
-                </span>
-                <span
-                    v-if="paso === 3"
-                    class="flex flex-col"
-                >
-                    <span class="max-sm:hidden">Cerrar el turno · paso 3 de 3: entregar</span>
-                    <span class="sm:hidden">Cerrar el turno</span>
-                    <span
-                        class="text-xs font-normal text-muted sm:hidden"
-                        data-prueba="cierre-subtitulo"
-                    >Paso 3 de 3 · Entregar</span>
-                </span>
-                <span
-                    v-else
-                    class="flex flex-col"
-                >
-                    <span>Cerrar {{ caja.nombre }}</span>
-                    <span
-                        class="text-xs font-normal text-muted"
-                        data-prueba="cierre-subtitulo"
-                    >
-                        <span class="sm:hidden">{{ paso === 4 ? 'Cerrada' : `Paso ${paso} de 3 · ${PASOS[paso - 1]?.titulo}` }}</span>
-                        <span class="hidden sm:inline">{{ subtitulo }}</span>
-                    </span>
-                </span>
-            </span>
+            <CajaTurnoTitulo
+                :texto="`Cerrar ${caja.nombre}`"
+                :subtitulo="subtitulo"
+                :subtitulo-movil="subtituloMovil"
+            />
         </template>
         <template #description>
             <span class="sr-only">Contar el efectivo, revisar el día y cerrar la caja</span>
         </template>
         <template #actions>
-            <ol
-                v-if="paso < 3"
-                class="hidden flex-1 items-center gap-2 px-4 md:flex"
-                aria-label="Pasos del cierre"
-            >
-                <template
-                    v-for="(p, indice) in PASOS"
-                    :key="p.numero"
-                >
-                    <li
-                        class="flex items-center gap-2 text-sm font-semibold"
-                        :class="paso === p.numero ? 'text-primary' : paso > p.numero ? 'text-success' : 'text-muted'"
-                        :aria-current="paso === p.numero ? 'step' : undefined"
-                    >
-                        <span
-                            class="flex size-6 items-center justify-center rounded-full text-xs"
-                            :class="paso === p.numero ? 'bg-primary text-inverted ring-4 ring-primary/15' : paso > p.numero ? 'bg-(--ax-success-fondo) text-success' : 'bg-(--ax-panel) text-muted'"
-                        >
-                            <UIcon
-                                v-if="paso > p.numero"
-                                name="i-lucide-check"
-                                class="size-3.5"
-                            />
-                            <template v-else>{{ p.numero }}</template>
-                        </span>
-                        {{ p.titulo }}
-                    </li>
-                    <li
-                        v-if="indice < PASOS.length - 1"
-                        class="h-px min-w-10 flex-1 bg-(--ax-borde)"
-                        aria-hidden="true"
-                    />
-                </template>
-            </ol>
-            <span
-                class="me-8 flex"
-                :class="paso >= 3 ? 'ms-auto' : ''"
-            >
-                <AyudaBoton solo-icono />
-            </span>
+            <CajaTurnoAcciones
+                :pasos="paso < 4 && !conflicto ? PASOS : []"
+                :paso="paso"
+                :pastilla="paso === 4 ? { texto: 'Turno cerrado', icono: 'i-lucide-check' } : null"
+                @salir="pedirSalir"
+            />
         </template>
 
         <template #body>
-            <!-- Paso 1: contar el efectivo. -->
-            <div
-                v-if="paso === 1"
-                class="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_20.625rem]"
-                data-prueba="cierre-paso-contar"
+            <!-- Ya cerrado por otra persona (409): quién y cuándo; no se guardó nada. -->
+            <CajaTurnoResultado
+                v-if="conflicto"
+                tono="error"
+                icono="i-lucide-lock"
+                titulo="Este turno ya está cerrado"
+                :linea="textoConflicto"
+                prueba="cierre-conflicto"
             >
-                <div class="flex flex-col gap-3">
-                    <div class="flex items-center gap-2">
-                        <h3 class="text-[0.9375rem] font-bold text-highlighted">
-                            Cuenta el efectivo
-                        </h3>
-                        <span class="hidden flex-1 text-xs text-muted sm:inline">cantidad de billetes y monedas</span>
-                        <span class="flex-1 sm:hidden" />
-                        <UButton
-                            label="Poner en cero"
-                            color="primary"
-                            variant="link"
-                            size="sm"
-                            @click="ponerEnCero"
-                        />
-                    </div>
-                    <CajaConteo v-model="conteo" />
-                </div>
+                <UAlert
+                    color="error"
+                    variant="subtle"
+                    icon="i-lucide-lock"
+                    class="max-w-xl text-start"
+                    title="Una caja tiene un solo turno abierto a la vez."
+                    :description="conflicto.mio ? 'El corte de ese cierre es el que vale.' : `Si tu conteo era distinto, habla con ${nombreConflicto}: la diferencia quedó en su corte.`"
+                />
+                <template #acciones>
+                    <UButton
+                        v-if="puede('cajas.ver')"
+                        label="Ver su corte"
+                        :icon="ICONOS.imprimir"
+                        color="neutral"
+                        variant="outline"
+                        class="justify-center rounded-full"
+                        @click="cerrarVentana(); verCorte()"
+                    />
+                    <UButton
+                        label="Entendido"
+                        class="glow-brand justify-center rounded-full"
+                        @click="cerrarVentana"
+                    />
+                </template>
+            </CajaTurnoResultado>
 
-                <aside
-                    class="flex h-fit flex-col gap-0 rounded-2xl bg-(--ax-panel) p-4 max-lg:hidden"
-                    aria-label="Efectivo en caja"
-                    data-prueba="cierre-efectivo"
-                >
-                    <h3 class="mb-2 text-sm font-bold text-highlighted">
-                        Efectivo en caja
-                    </h3>
-                    <ProblemaAlerta
-                        v-if="problemaResumen"
+            <!-- Paso 1: contar el efectivo (el mismo conteo y la misma tarjeta que al abrir). -->
+            <CajaContarPaso
+                v-else-if="paso === 1"
+                v-model="conteo"
+                prueba="cierre-paso-contar"
+            >
+                <template #tarjeta>
+                    <CajaEfectivoTarjeta
+                        :filas="filasEfectivo"
+                        :esperado="esperado"
+                        :contado="contado"
+                        :ayuda="{ cuadra: 'Todo cuadra. Puedes revisar y cerrar.', diferencia: 'Vuelve a contar. Si la diferencia sigue, en el siguiente paso explicas el motivo.' }"
+                        :cargando="cargando"
                         :problema="problemaResumen"
                         :reintentar="cargarResumen"
-                        :reintentando="cargando"
+                        prefijo="cierre"
                     />
-                    <USkeleton
-                        v-else-if="cargando && !resumen"
-                        class="h-32 w-full"
-                    />
-                    <dl
-                        v-else-if="resumen"
-                        class="flex flex-col divide-y divide-(--ax-borde) text-sm"
-                    >
-                        <div class="flex justify-between gap-2 py-2">
-                            <dt class="text-muted">
-                                Fondo inicial
-                            </dt>
-                            <dd class="font-semibold tabular-nums">
-                                {{ formatearQuetzales(resumen.fondo_inicial) }}
-                            </dd>
-                        </div>
-                        <div class="flex justify-between gap-2 py-2">
-                            <dt class="text-muted">
-                                Cobros en efectivo ({{ resumen.efectivo_cobrado.cantidad }})
-                            </dt>
-                            <dd class="font-semibold tabular-nums">
-                                {{ formatearQuetzales(resumen.efectivo_cobrado.monto) }}
-                            </dd>
-                        </div>
-                        <div
-                            v-if="new Decimal(resumen.ingresos.monto).gt(resumen.ingresos.cobros_efectivo.monto)"
-                            class="flex justify-between gap-2 py-2"
-                        >
-                            <dt class="text-muted">
-                                Otros ingresos
-                            </dt>
-                            <dd class="font-semibold tabular-nums">
-                                {{ formatearQuetzales(new Decimal(resumen.ingresos.monto).minus(resumen.ingresos.cobros_efectivo.monto)) }}
-                            </dd>
-                        </div>
-                        <div class="flex justify-between gap-2 py-2">
-                            <dt class="text-muted">
-                                Retiros<template v-if="resumen.retiros.cantidad">
-                                    ({{ resumen.retiros.cantidad }})
-                                </template>
-                            </dt>
-                            <dd class="font-semibold tabular-nums">
-                                {{ new Decimal(resumen.retiros.monto).isZero() ? formatearQuetzales('0.00') : `− ${formatearQuetzales(resumen.retiros.monto)}` }}
-                            </dd>
-                        </div>
-                        <div class="flex justify-between gap-2 py-2.5">
-                            <dt class="font-semibold text-highlighted">
-                                Debe haber
-                            </dt>
-                            <dd
-                                class="text-lg font-bold tabular-nums text-highlighted"
-                                data-prueba="cierre-esperado"
-                            >
-                                {{ formatearQuetzales(resumen.esperado) }}
-                            </dd>
-                        </div>
-                    </dl>
-                    <div class="flex justify-between gap-2 border-t border-(--ax-borde) py-2.5 text-sm">
-                        <span class="font-semibold text-highlighted">Contado</span>
-                        <span
-                            class="text-lg font-bold tabular-nums text-highlighted"
-                            data-prueba="cierre-contado"
-                        >{{ formatearQuetzales(contado) }}</span>
-                    </div>
-                    <template v-if="diferencia">
-                        <div
-                            class="mt-1 flex items-center justify-between gap-2 rounded-xl px-3 py-2.5"
-                            :class="diferencia.isZero() ? 'bg-(--ax-success-fondo) text-success' : diferencia.isNegative() ? 'bg-(--ax-error-fondo) text-error' : 'bg-(--ax-warning-fondo) text-warning'"
-                            data-prueba="cierre-diferencia"
-                        >
-                            <span class="flex items-center gap-1.5 text-sm font-semibold">
-                                <UIcon
-                                    :name="iconoDiferencia(diferencia)"
-                                    class="size-4"
-                                />
-                                {{ diferencia.isZero() ? 'Cuadra' : diferencia.isNegative() ? 'Falta' : 'Sobra' }}
-                            </span>
-                            <span class="text-xl font-bold tabular-nums">{{ diferencia.isZero() ? formatearQuetzales('0.00') : `${diferencia.isNegative() ? '−' : '+'} ${formatearQuetzales(diferencia.abs())}` }}</span>
-                        </div>
-                        <p class="mt-2 text-xs text-muted">
-                            {{ diferencia.isZero() ? 'Todo cuadra. Puedes revisar y cerrar.' : 'Vuelve a contar. Si la diferencia sigue, en el siguiente paso explicas el motivo.' }}
-                        </p>
-                    </template>
-                    <p
-                        v-else-if="problemaResumen"
-                        class="mt-2 text-xs text-muted"
-                    >
-                        Sin el resumen no se calcula aquí la diferencia: la API la calcula al cerrar.
-                    </p>
-                </aside>
-            </div>
+                </template>
+            </CajaContarPaso>
 
             <!-- Paso 2: revisar el día. -->
             <div
@@ -478,7 +466,7 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                     class="overflow-hidden rounded-2xl border border-(--ax-borde)"
                 >
                     <div class="flex justify-between bg-(--ax-cabecera-tabla) px-4 py-2 text-mini font-semibold tracking-wider text-muted uppercase">
-                        <span>Método</span>
+                        <span class="sm:ps-12">Método</span>
                         <span>Total</span>
                     </div>
                     <ul
@@ -508,7 +496,7 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                                 :icon="iconoDiferencia(diferencia)"
                                 variant="subtle"
                                 size="sm"
-                                class="rounded-full"
+                                class="rounded-full max-sm:hidden"
                             />
                             <UBadge
                                 v-else-if="m.metodo !== 'caja'"
@@ -517,7 +505,7 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                                 color="neutral"
                                 variant="subtle"
                                 size="sm"
-                                class="rounded-full"
+                                class="rounded-full max-sm:hidden"
                             />
                             <span class="w-28 text-end font-bold tabular-nums text-highlighted">{{ formatearQuetzales(m.monto) }}</span>
                         </li>
@@ -528,49 +516,39 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                             Sin cobros en este turno.
                         </li>
                     </ul>
-                    <div class="flex items-center gap-2 border-t border-(--ax-borde) px-4 py-3">
-                        <span class="font-bold text-highlighted">Total cobrado</span>
-                        <span class="flex-1 text-xs text-muted">{{ resumen.cobros.cantidad }} {{ resumen.cobros.cantidad === 1 ? 'cobro' : 'cobros' }}</span>
+                    <div class="flex items-center gap-2 border-t border-(--ax-borde) bg-(--ax-cabecera-tabla) px-4 py-3">
+                        <span class="font-bold text-highlighted sm:ps-12">Total cobrado hoy</span>
+                        <span class="flex-1 text-end text-xs text-muted">{{ resumen.cobros.cantidad }} {{ resumen.cobros.cantidad === 1 ? 'cobro' : 'cobros' }}</span>
                         <span
-                            class="text-lg font-bold tabular-nums text-highlighted"
+                            class="w-28 text-end text-lg font-bold tabular-nums text-highlighted"
                             data-prueba="cierre-total-cobrado"
                         >{{ formatearQuetzales(resumen.cobros.monto) }}</span>
                     </div>
                 </div>
 
-                <div
+                <!--
+                    Facturas del turno (certificadas y sin certificar, tablero CertCajaCierre): va
+                    aquí, entre los métodos y el motivo. La construye la tarea de certificación al
+                    cobrar (rama agente/a4-cobro-combinado) con `resumen.facturas`.
+                -->
+
+                <CajaMotivoDiferencia
                     v-if="hayDiferencia && diferencia"
-                    class="flex flex-col gap-3 rounded-2xl border border-warning/40 bg-(--ax-warning-fondo) p-4"
-                    data-prueba="cierre-motivo"
-                >
-                    <p class="text-sm font-bold text-warning">
-                        Hay una diferencia de {{ diferencia.isNegative() ? '−' : '+' }} {{ formatearQuetzales(diferencia.abs()) }}: explica por qué
-                    </p>
-                    <div
-                        class="flex flex-wrap gap-2"
-                        role="group"
-                        aria-label="Motivo de la diferencia"
-                    >
-                        <UButton
-                            v-for="m in MOTIVOS"
-                            :key="m"
-                            :label="m"
-                            :color="motivoTipo === m ? 'primary' : 'neutral'"
-                            :variant="motivoTipo === m ? 'solid' : 'outline'"
-                            :aria-pressed="motivoTipo === m"
-                            class="rounded-full bg-(--ax-tarjeta)"
-                            :class="motivoTipo === m ? 'bg-primary' : ''"
-                            @click="motivoTipo = m"
-                        />
-                    </div>
-                    <UTextarea
-                        v-model="nota"
-                        :rows="2"
-                        placeholder="Nota (obligatoria)"
-                        aria-label="Nota del motivo de la diferencia"
-                        class="w-full"
-                    />
-                </div>
+                    v-model:motivo="motivoTipo"
+                    v-model:nota="nota"
+                    :diferencia="diferencia"
+                    :opciones="MOTIVOS"
+                    prueba="cierre-motivo"
+                />
+                <UAlert
+                    v-else-if="diferencia"
+                    color="success"
+                    variant="subtle"
+                    icon="i-lucide-circle-check"
+                    title="El efectivo cuadra."
+                    description="No hace falta explicar nada."
+                    data-prueba="cierre-cuadra"
+                />
 
                 <ProblemaAlerta
                     v-if="problema"
@@ -578,10 +556,10 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                 />
             </div>
 
-            <!-- Paso 3: entregar (tablero PlanCajas, ventana «Cerrar y entregar»). -->
+            <!-- Paso 3: entregar (tablero PlanCajas), en la misma ventana, centrado. -->
             <div
                 v-else-if="paso === 3"
-                class="flex flex-col gap-4 p-4 sm:p-5"
+                class="mx-auto flex w-full max-w-xl flex-col gap-4 p-4 sm:p-5"
                 data-prueba="cierre-paso-entregar"
             >
                 <ProblemaAlerta
@@ -596,14 +574,14 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                 />
                 <dl
                     v-if="reparto"
-                    class="flex flex-col divide-y divide-(--ax-borde) rounded-2xl border border-(--ax-borde) bg-(--ax-panel) px-4 text-sm"
+                    class="flex flex-col divide-y divide-(--ax-borde) rounded-2xl border border-(--ax-borde) px-4 text-sm"
                     data-prueba="cierre-reparto"
                 >
                     <div class="flex items-center justify-between gap-2 py-3">
                         <dt class="text-muted">
                             Contaste
                         </dt>
-                        <dd class="shrink-0 whitespace-nowrap flex items-center gap-2">
+                        <dd class="flex shrink-0 items-center gap-2 whitespace-nowrap">
                             <span
                                 class="font-bold tabular-nums text-highlighted"
                                 data-prueba="cierre-contaste"
@@ -621,7 +599,7 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                     </div>
                     <div class="flex items-center justify-between gap-2 py-3">
                         <dt class="text-muted">
-                            Queda en la caja para dar cambio (fondo fijo)
+                            Queda en la caja para el turno siguiente (fondo fijo)
                         </dt>
                         <dd
                             class="shrink-0 whitespace-nowrap font-bold tabular-nums text-highlighted"
@@ -704,61 +682,45 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                 />
             </div>
 
-            <!-- Cerrada: el resultado oficial de la API. -->
-            <div
+            <!-- Cerrada: el resultado oficial de la API, con las mismas tres cifras que al abrir. -->
+            <CajaTurnoResultado
                 v-else-if="cerrado"
-                class="flex flex-col items-center gap-4 px-4 py-10 text-center sm:py-16"
-                data-prueba="resultado-cierre"
+                :tono="conDiferencia ? 'advertencia' : 'exito'"
+                :icono="conDiferencia ? 'i-lucide-triangle-alert' : 'i-lucide-check'"
+                titulo="Caja cerrada"
+                :linea="lineaResultado"
+                :cifras="cifrasResultado"
+                prueba="resultado-cierre"
             >
-                <span class="flex size-20 items-center justify-center rounded-full bg-(--ax-success-fondo) text-success">
-                    <UIcon
-                        name="i-lucide-check"
-                        class="size-10"
-                    />
-                </span>
-                <h3 class="text-2xl font-bold text-highlighted">
-                    Caja cerrada
-                </h3>
-                <p class="text-sm text-muted">
-                    {{ caja.nombre }}<template v-if="cerrado.cerrado_por_nombre ?? cerrado.abierto_por_nombre">
-                        · {{ cerrado.cerrado_por_nombre ?? cerrado.abierto_por_nombre }}
-                    </template> · {{ formatearHora(cerrado.abierto_en) }} a {{ cerrado.cerrado_en ? formatearHora(cerrado.cerrado_en) : '—' }} · corte <span class="font-mono">#{{ cerrado.id }}</span>
-                </p>
-                <div class="grid w-full max-w-lg grid-cols-3 gap-2">
-                    <div class="flex flex-col rounded-xl bg-(--ax-panel) p-3 text-start">
-                        <span class="text-xs text-muted">Cobrado</span>
-                        <span class="text-lg font-bold tabular-nums text-highlighted sm:text-xl">{{ resumen ? formatearQuetzales(resumen.cobros.monto) : '—' }}</span>
-                    </div>
-                    <div class="flex flex-col rounded-xl bg-(--ax-panel) p-3 text-start">
-                        <span class="text-xs text-muted">Entregado</span>
-                        <span
-                            class="text-lg font-bold tabular-nums text-highlighted sm:text-xl"
-                            data-prueba="cierre-a-entregar"
-                        >{{ entregado ? formatearQuetzales(entregado) : '—' }}</span>
-                    </div>
-                    <div class="flex flex-col rounded-xl bg-(--ax-panel) p-3 text-start">
-                        <span class="text-xs text-muted">Diferencia</span>
-                        <span
-                            class="text-lg font-bold tabular-nums sm:text-xl"
-                            :class="colorDiferencia(cerrado.diferencia) === 'success' ? 'text-success' : colorDiferencia(cerrado.diferencia) === 'error' ? 'text-error' : 'text-warning'"
-                            data-prueba="cierre-diferencia-oficial"
-                        >{{ cerrado.diferencia ? (new Decimal(cerrado.diferencia).isZero() ? 'Cuadra' : `${new Decimal(cerrado.diferencia).isNegative() ? '−' : '+'} ${formatearQuetzales(new Decimal(cerrado.diferencia).abs())}`) : '—' }}</span>
-                    </div>
-                </div>
                 <p
-                    v-if="cerrado.entregado_a"
-                    class="text-sm text-muted"
+                    class="max-w-xl text-sm text-muted"
                     data-prueba="cierre-entregado-a"
                 >
-                    {{ cerrado.entregado_a === cerrado.cerrado_por ? 'En tu custodia («Lo deposito yo») hasta que lo deposites.' : `Por recibir: ${cerrado.entregado_a_nombre ?? 'quien recibe'} confirma con «Recibí».` }}
+                    <template v-if="cerrado.entregado_a && entregado">
+                        <template v-if="cerrado.entregado_a === cerrado.cerrado_por">
+                            Quedan <strong
+                                class="tabular-nums text-highlighted"
+                                data-prueba="cierre-a-entregar"
+                            >{{ formatearQuetzales(entregado) }}</strong> en tu custodia («Lo deposito yo») hasta que los deposites.
+                        </template>
+                        <template v-else>
+                            Entregaste <strong
+                                class="tabular-nums text-highlighted"
+                                data-prueba="cierre-a-entregar"
+                            >{{ formatearQuetzales(entregado) }}</strong> a {{ cerrado.entregado_a_nombre ?? 'quien recibe' }}: confirma con «Recibí».
+                        </template>
+                    </template>
+                    <template v-if="cerrado.fondo_siguiente">
+                        Quedan <strong class="tabular-nums text-highlighted">{{ formatearQuetzales(cerrado.fondo_siguiente) }}</strong> en la caja para el turno siguiente.
+                    </template>
                 </p>
-                <div class="flex flex-wrap justify-center gap-2">
+                <template #acciones>
                     <UButton
                         label="Imprimir corte (POS)"
                         :icon="ICONOS.imprimir"
                         color="neutral"
                         :variant="formatoCaja === 'pos_80' ? 'solid' : 'outline'"
-                        class="rounded-full"
+                        class="justify-center rounded-full"
                         @click="imprimirCorte('pos_80')"
                     />
                     <UButton
@@ -766,114 +728,106 @@ const formatoCaja = computed(() => impresion.formatoDe(props.caja.id))
                         :icon="ICONOS.imprimir"
                         color="neutral"
                         :variant="formatoCaja === 'carta' ? 'solid' : 'outline'"
-                        class="rounded-full"
+                        class="justify-center rounded-full"
                         @click="imprimirCorte('carta')"
                     />
-                </div>
-                <UButton
-                    label="Listo"
-                    size="lg"
-                    class="glow-brand rounded-full px-8"
-                    data-prueba="cierre-listo"
-                    @click="abierto = false"
-                />
-                <CajaCorteImpresion
-                    v-if="imprimiendo"
-                    :caja="caja"
-                    :turno="cerrado"
-                    :resumen="resumen"
-                    :formato="imprimiendo"
-                />
-            </div>
+                    <UButton
+                        label="Listo"
+                        class="glow-brand justify-center rounded-full px-8"
+                        data-prueba="cierre-listo"
+                        @click="cerrarVentana"
+                    />
+                </template>
+            </CajaTurnoResultado>
+            <CajaCorteImpresion
+                v-if="imprimiendo && cerrado"
+                :caja="caja"
+                :turno="cerrado"
+                :resumen="resumen"
+                :formato="imprimiendo"
+            />
         </template>
 
         <template
-            v-if="paso < 4"
+            v-if="paso < 4 && !conflicto"
             #footer
         >
-            <div class="flex w-full flex-wrap items-center justify-between gap-3">
-                <p
-                    class="hidden text-sm text-muted sm:block"
-                    data-prueba="cierre-pie"
-                >
-                    <template v-if="paso === 1">
-                        Contado {{ formatearQuetzales(contado) }}<template v-if="esperado">
-                            · debe haber {{ formatearQuetzales(esperado) }}
-                        </template>
-                    </template>
-                    <template v-else-if="paso === 2">
-                        Al cerrar ya no se pueden registrar cobros en esta caja.
-                    </template>
-                </p>
-                <div
+            <CajaTurnoPie
+                v-if="confirmandoSalida"
+                texto="Si sales, se pierde lo que contaste y el turno sigue abierto."
+                prefijo="cierre"
+            >
+                <UButton
+                    label="Seguir"
+                    color="neutral"
+                    variant="ghost"
+                    class="flex-1 justify-center rounded-full sm:flex-none"
+                    @click="confirmandoSalida = false"
+                />
+                <UButton
+                    label="Salir sin cerrar"
+                    color="error"
+                    variant="soft"
+                    class="flex-1 justify-center rounded-full sm:flex-none"
+                    data-prueba="cierre-salir"
+                    @click="cerrarVentana"
+                />
+            </CajaTurnoPie>
+            <CajaTurnoPie
+                v-else
+                :contado="paso === 1 ? contado : null"
+                :esperado="esperado"
+                :sin-esperado="Boolean(problemaResumen)"
+                :texto="paso === 2 ? 'Al cerrar ya no se pueden registrar cobros en esta caja.' : reparto ? `${formatearQuetzales(reparto.fondo)} quedan en la caja para mañana` : null"
+                :falta="paso === 2 ? errorPaso2 : paso === 3 && fondoFijo ? errorPaso3 : null"
+                prefijo="cierre"
+            >
+                <UButton
                     v-if="paso === 1"
-                    class="flex w-full items-center gap-3 sm:hidden"
-                >
-                    <span class="text-sm text-muted">Contado</span>
-                    <span class="flex-1 text-lg font-bold tabular-nums text-highlighted">{{ formatearQuetzales(contado) }}</span>
-                    <UBadge
-                        v-if="diferencia"
-                        :label="etiquetaCuadre(diferencia)"
-                        :color="colorDiferencia(diferencia)"
-                        variant="subtle"
-                        class="rounded-full"
-                    />
-                </div>
-                <p
-                    v-if="(paso === 2 && errorPaso2) || (paso === 3 && errorPaso3 && fondoFijo)"
-                    class="w-full text-xs text-warning sm:w-auto"
-                    data-prueba="cierre-falta"
-                >
-                    {{ paso === 2 ? errorPaso2 : errorPaso3 }}
-                </p>
-                <div class="flex w-full gap-2 sm:w-auto">
-                    <UButton
-                        v-if="paso === 2"
-                        label="Atrás"
-                        :icon="ICONOS.volver"
-                        color="neutral"
-                        variant="outline"
-                        class="rounded-full"
-                        @click="paso = 1"
-                    />
-                    <UButton
-                        v-else-if="paso === 3"
-                        label="Atrás"
-                        color="neutral"
-                        variant="ghost"
-                        class="rounded-full"
-                        :disabled="enviando"
-                        @click="paso = 2"
-                    />
-                    <UButton
-                        v-if="paso === 1"
-                        label="Revisar"
-                        trailing-icon="i-lucide-chevron-right"
-                        class="glow-brand flex-1 justify-center rounded-full sm:flex-none"
-                        data-prueba="cierre-revisar"
-                        @click="paso = 2"
-                    />
-                    <UButton
-                        v-else-if="paso === 2"
-                        label="Entregar"
-                        trailing-icon="i-lucide-chevron-right"
-                        class="glow-brand flex-1 justify-center rounded-full sm:flex-none"
-                        :disabled="Boolean(errorPaso2)"
-                        data-prueba="cierre-a-entregar-paso"
-                        @click="paso = 3"
-                    />
-                    <UButton
-                        v-else
-                        :label="hayEntrega ? 'Cerrar y entregar' : 'Cerrar el turno'"
-                        icon="i-lucide-check"
-                        class="glow-brand flex-1 justify-center rounded-full sm:flex-none"
-                        :loading="enviando"
-                        :disabled="Boolean(errorPaso2 || errorPaso3)"
-                        data-prueba="cierre-confirmar"
-                        @click="cerrar"
-                    />
-                </div>
-            </div>
+                    label="Cancelar"
+                    color="neutral"
+                    variant="ghost"
+                    class="shrink-0 justify-center rounded-full"
+                    @click="pedirSalir"
+                />
+                <UButton
+                    v-else
+                    label="Atrás"
+                    :icon="paso === 2 ? ICONOS.volver : undefined"
+                    color="neutral"
+                    variant="ghost"
+                    class="shrink-0 justify-center rounded-full"
+                    :disabled="enviando"
+                    @click="paso = paso === 3 ? 2 : 1"
+                />
+                <UButton
+                    v-if="paso === 1"
+                    label="Revisar"
+                    trailing-icon="i-lucide-chevron-right"
+                    class="glow-brand flex-1 justify-center rounded-full sm:flex-none"
+                    data-prueba="cierre-revisar"
+                    @click="paso = 2"
+                />
+                <UButton
+                    v-else-if="paso === 2"
+                    label="Entregar"
+                    trailing-icon="i-lucide-chevron-right"
+                    class="glow-brand flex-1 justify-center rounded-full sm:flex-none"
+                    :disabled="Boolean(errorPaso2)"
+                    data-prueba="cierre-a-entregar-paso"
+                    @click="paso = 3"
+                />
+                <UButton
+                    v-else
+                    :label="hayEntrega && reparto ? `Cerrar y entregar ${formatearQuetzales(reparto.entrega)}` : 'Cerrar el turno'"
+                    icon="i-lucide-check"
+                    class="glow-brand flex-1 justify-center rounded-full sm:flex-none"
+                    :loading="enviando"
+                    :disabled="Boolean(errorPaso2 || errorPaso3)"
+                    data-prueba="cierre-confirmar"
+                    @click="cerrar"
+                />
+            </CajaTurnoPie>
         </template>
     </UModal>
 </template>

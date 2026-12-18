@@ -161,6 +161,8 @@ export const PERMISOS = {
     'redes.crear': 'Crear redes IPv4',
     'redes.editar': 'Editar redes IPv4: nombre, red, gateway, rango y DNS',
     'redes.migrar': 'Pasar redes IPv4 a otro router (con sus servicios, si además tiene servicios.editar)',
+    'redes.eliminar':
+        'Eliminar redes IPv4 sin IPs asignadas vigentes ni servidores PPPoE (el historial se conserva)',
     'ipv6.ver': 'Ver bloques y pools IPv6',
     'ipv6.crear': 'Crear bloques y pools IPv6',
     'ipv6.editar': 'Editar bloques y pools IPv6',
@@ -474,6 +476,8 @@ export const PERMISOS = {
     'empresas.editar': 'Editar los datos fiscales y de contacto de una empresa',
     'empresas.desactivar': 'Desactivar una empresa (no se borra)',
     'empresas.cambiar_logo': 'Subir o quitar el logo de una empresa',
+    'empresas.configurar_iptv':
+        'Elegir cómo recibe el cliente su usuario y contraseña de TV en la empresa (en persona, por Iris o por Argos)',
     'empresas.cambiar_pais':
         'Cambiar el país de la localización fiscal de una empresa (solo sin documentos); solo admin',
 
@@ -1026,6 +1030,7 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'redes.crear',
             'redes.editar',
             'redes.migrar',
+            'redes.eliminar',
             'ipv6.ver',
             'ipv6.crear',
             'ipv6.editar',

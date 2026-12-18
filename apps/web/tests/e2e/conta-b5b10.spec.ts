@@ -239,8 +239,8 @@ test('B10 · constancias por recibir: ámbar desde 30 días y marcar recibida', 
 
 test('B10 · cobrar a un cliente que retiene: el cajero elige siempre si trae la constancia', async ({ page }) => {
     await page.goto('/cobro?cliente=11')
-    // Sin caja abierta, la ventana «Abrir caja» aparece sola: «Ahora no» la cierra.
-    const ahoraNo = page.getByRole('button', { name: 'Ahora no' })
+    // Sin caja abierta, la ventana «Abrir caja» aparece sola: «Cancelar» (sin nada contado) la cierra.
+    const ahoraNo = page.getByRole('dialog').filter({ hasText: 'Cuenta el efectivo' }).getByRole('button', { name: 'Cancelar', exact: true })
     if (await ahoraNo.isVisible({ timeout: 5_000 }).catch(() => false)) {
         await ahoraNo.click()
     }

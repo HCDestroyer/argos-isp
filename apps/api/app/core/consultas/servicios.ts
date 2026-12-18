@@ -150,15 +150,21 @@ export interface AdicionalServicioResumen {
 }
 
 export interface EstadoNodoServicio {
-    /** estado del último envío del servicio a Nodo (`pendiente`, `enviado`, `rechazado`, `fallido`, `descartado`) */
+    /**
+     * estado del último envío del servicio a Nodo (`pendiente`, `enviado`, `rechazado`, `fallido`,
+     * `descartado`), o `sin_conector` (la empresa no tiene el conector encendido y configurado) o
+     * `sin_envios` (todavía no se mandó nada)
+     */
     estado: string
-    envio_id: number
+    /** null en `sin_conector` y `sin_envios` */
+    envio_id: number | null
     intentos: number
     proximo_intento_en: string | null
     /** `code` del problem+json de Nodo (rechazado) */
     code: string | null
     detail: string | null
-    actualizado_en: string
+    /** null en `sin_conector` y `sin_envios` */
+    actualizado_en: string | null
 }
 
 export interface PlanTemporalResumen {

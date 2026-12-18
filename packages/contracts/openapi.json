@@ -1036,6 +1036,22 @@
                       "ip_publica"
                     ],
                     "description": "`ip_publica` (decisión del PM 30): asignarlo da al servicio una IP de una red pública del router. Por defecto `general`. No se cambia después"
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "null = la de siempre de los adicionales"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio"
                   }
                 },
                 "required": [
@@ -1238,6 +1254,22 @@
                     "examples": [
                       "150.00"
                     ]
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "null = la de siempre de los adicionales"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio"
                   }
                 },
                 "required": [
@@ -13937,7 +13969,7 @@
       "post": {
         "operationId": "cajasAbrir",
         "summary": "Abrir turno de caja",
-        "description": "Lo que debe haber sale de `GET /cajas/:id/apertura`. `denominaciones` (el mismo conteo del cierre): lo contado es su suma y queda como `fondo_inicial`; sin conteo ni `fondo_inicial`, abre con lo esperado. Si lo contado por denominaciones no es lo esperado, `motivo` (lista) y `nota` son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). La diferencia queda en el turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`) y en el resumen del turno; no se carga a nadie ni escribe asiento. 409 `turno_abierto` con `turno_id`, `abierto_por`, `abierto_por_nombre` y `abierto_en` (también en `errors[]`): no se guardó nada. Emite caja.abierta.",
+        "description": "Lo que debe haber sale de `GET /cajas/:id/apertura`. `denominaciones` (el mismo conteo del cierre): lo contado es su suma y queda como `fondo_inicial`; sin conteo ni `fondo_inicial`, abre con lo esperado. Si lo contado por denominaciones no es lo esperado, `motivo` (lista) y `nota` son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). La diferencia queda en el turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`) y en el resumen del turno; no se carga a nadie ni escribe asiento. 409 `turno_abierto` con `turno_id`, `abierto_por`, `abierto_por_nombre`, `abierto_en` y `fondo_inicial` (con cuánto se abrió; también en `errors[]`): no se guardó nada. Emite caja.abierta.",
         "tags": [
           "cajas"
         ],
@@ -14131,7 +14163,7 @@
       "get": {
         "operationId": "cajasApertura",
         "summary": "Lo que debe haber al abrir la caja y si ya está abierta",
-        "description": "Diseño «Abrir y cerrar caja» (16 dic). `fondo_esperado` = lo que dejó el último turno cerrado (`origen` turno_anterior, con quién lo cerró y cuándo) o, en el primer turno, el fondo fijo de la caja (`origen` fondo_fijo). `turno_abierto`: si la caja ya está abierta, quién y desde cuándo. `motivos`: la lista para explicar una diferencia al abrir. Mismo permiso que abrir; empresa activa y alcance por caja (403/404). 422 caja_chica_sin_turno con una caja chica.",
+        "description": "Diseño «Abrir y cerrar caja» (16 dic). `fondo_esperado` = lo que dejó el último turno cerrado (`origen` turno_anterior, con quién lo cerró y cuándo) o, en el primer turno, el fondo fijo de la caja (`origen` fondo_fijo). `turno_abierto`: si la caja ya está abierta, quién, desde cuándo y con cuánto (`fondo_inicial`). `motivos`: la lista para explicar una diferencia al abrir. Mismo permiso que abrir; empresa activa y alcance por caja (403/404). 422 caja_chica_sin_turno con una caja chica.",
         "tags": [
           "cajas"
         ],
@@ -14277,7 +14309,7 @@
       "post": {
         "operationId": "cajasCerrar",
         "summary": "Cerrar turno de caja (esperado vs contado)",
-        "description": "esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 `sin_turno_abierto` si no hay turno abierto, con quién cerró el último turno y cuándo (`turno_id`, `cerrado_por`, `cerrado_por_nombre`, `cerrado_en`; también en `errors[]`): no se guardó nada.",
+        "description": "esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 `sin_turno_abierto` si no hay turno abierto, con quién cerró el último turno, su rol, cuándo y desde dónde (`turno_id`, `cerrado_por`, `cerrado_por_nombre`, `cerrado_por_rol`, `cerrado_en`, `cerrado_canal`, `cerrado_desde`; también en `errors[]`): no se guardó nada. `desde` (opcional): la pantalla del panel que cierra (cajas, cajas_y_efectivo, barra_superior); queda en el turno con el canal de la petición.",
         "tags": [
           "cajas"
         ],
@@ -14396,6 +14428,22 @@
                     "minLength": 3,
                     "maxLength": 500,
                     "description": "Obligatorio si hay diferencia entre esperado y contado"
+                  },
+                  "desde": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "cajas",
+                          "cajas_y_efectivo",
+                          "barra_superior"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Pantalla del panel desde la que se cierra: cajas, cajas_y_efectivo o barra_superior. Queda en el turno y la dice el 409 sin_turno_abierto a quien llegue tarde"
                   }
                 },
                 "required": [],
@@ -32654,7 +32702,7 @@
       "get": {
         "operationId": "documentosReciboCobroPdf",
         "summary": "PDF del recibo de un cobro de caja (panel)",
-        "description": "El recibo de `GET /cobros/:id` con la plantilla `recibo_cobro`: una sección por empresa con su marca y su pago. Solo las secciones de las empresas del alcance del usuario (403 `empresa_no_permitida` si ninguna). Con `?plantilla_id=` imprime con esa plantilla (activa y del mismo documento; si no, 422 en `plantilla_id`), por ejemplo la de POS 80 mm; sin él, con la predeterminada. Responde application/pdf.",
+        "description": "El recibo de `GET /cobros/:id` con la plantilla `recibo_cobro`: una sección por empresa con su marca y su pago. Solo las secciones de las empresas del alcance del usuario (403 `empresa_no_permitida` si ninguna). Con `?plantilla_id=` imprime con esa plantilla (activa y del mismo documento; si no, 422 en `plantilla_id`), por ejemplo la de POS 80 mm; sin él, con la predeterminada. Con `reimpresion_id` (una reimpresión registrada de este cobro) estampa «REIMPRESIÓN · fecha · usuario» arriba y como marca de agua; 422 en `reimpresion_id` si no existe o es de otro cobro. Responde application/pdf.",
         "tags": [
           "documentos"
         ],
@@ -32681,6 +32729,16 @@
             "in": "query",
             "required": false,
             "description": "Plantilla activa del tipo con la que se imprime; sin ella, la predeterminada",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "reimpresion_id",
+            "in": "query",
+            "required": false,
+            "description": "Id de la reimpresión registrada (`POST /pagos/:id/recibo/reimpresion`): estampa la marca «REIMPRESIÓN · fecha · usuario» arriba y como marca de agua. 422 si no es de este cobro",
             "schema": {
               "type": "integer",
               "minimum": 1
@@ -35480,6 +35538,212 @@
           }
         },
         "x-permiso": "empresas.desactivar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/empresas/{id}/iptv": {
+      "get": {
+        "operationId": "empresasIptvVer",
+        "summary": "Ajustes de la TV de la empresa (cómo se entrega la clave de TV)",
+        "description": "Diseño «Configuración de TV» ◆1 (`contratos/nodo-iptv.md` §7): `entrega_credenciales` (`ninguno` de fábrica, `iris` o `argos`) con su `version` (0 = nunca se guardó). Lectura sin auditoría.",
+        "tags": [
+          "empresas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ajustes de la TV",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesIptvEmpresa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso empresas.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "empresas.ver",
+        "x-implementado": true
+      },
+      "put": {
+        "operationId": "empresasIptvConfigurar",
+        "summary": "Elegir cómo recibe el cliente su clave de TV en la empresa",
+        "description": "Con la `version` leída (409 `conflicto_version` si cambió). Audita el diff y emite `iptv.config_cambiada` (solo nombres). Con `argos`, notify manda el aviso «Datos de tu TV».",
+        "tags": [
+          "empresas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "version leída en GET /empresas/:id/iptv (0 si nunca se guardó); si cambió responde 409"
+                  },
+                  "entrega_credenciales": {
+                    "type": "string",
+                    "enum": [
+                      "ninguno",
+                      "iris",
+                      "argos"
+                    ],
+                    "description": "Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona), iris (la mensajería de Iris, solo si el técnico las escribió en Iris) o argos (aviso «Datos de tu TV» de Argos)"
+                  }
+                },
+                "required": [
+                  "version",
+                  "entrega_credenciales"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ajustes de la TV",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesIptvEmpresa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso empresas.configurar_iptv; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "empresas.configurar_iptv",
         "x-implementado": true
       }
     },
@@ -50484,6 +50748,7 @@
       "post": {
         "operationId": "nodoRevocarToken",
         "summary": "Revocar un token del usuario de integración de Nodo",
+        "description": "`motivo` obligatorio (5 a 500 caracteres; 422 si falta), guardado en la auditoría de `nodo.revocar_token` (diseño «Configuración de TV» ◆4).",
         "tags": [
           "integraciones"
         ],
@@ -50506,6 +50771,28 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Por qué se revoca (5 a 500 caracteres); queda en la auditoría de nodo.revocar_token"
+                  }
+                },
+                "required": [
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Token revocado",
@@ -50539,6 +50826,16 @@
           },
           "404": {
             "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -72475,7 +72772,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/CuentaIngresoResumen"
+                    "$ref": "#/components/schemas/CuentaIngresoAsignable"
                   }
                 }
               }
@@ -72753,6 +73050,80 @@
                       ]
                     }
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/libro/cuentas-ingreso/siguiente-codigo": {
+      "get": {
+        "operationId": "libroCuentasIngresoSiguienteCodigo",
+        "summary": "Código que tendrá una subcuenta nueva de 4.1 («Se crea como 4.1.10»)",
+        "description": "La misma regla que POST /libro/cuentas con padre 4.1 (siguiente número libre de dos dígitos entre las hijas de 4.1 de todas las empresas, sin los reservados 4.1.97 y 4.1.98 ni 4.1.99). Trae `padre_id` para ese POST. Es lo que tocaría ahora: si otra persona crea una antes, el POST responde con el código que tomó. `siguiente_codigo` null = sin números libres.",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "required": false,
+            "description": "Empresa (por defecto la activa, X-Empresa-Id)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Siguiente código",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiguienteCodigoIngreso"
                 }
               }
             }
@@ -80907,7 +81278,7 @@
       "get": {
         "operationId": "pagosVer",
         "summary": "Ver pago con sus aplicaciones y lo que se puede hacer con él",
-        "description": "Además del pago (con caja, cajero, procedencia, comprobante y resumen SAT), acciones[]: lo que el rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo (el mismo type que respondería la acción). fel_facturas[] con la FEL de cada factura y documento (lo que sale al imprimir). version sirve para If-Match en anular, desaplicar, reasignar y cerrar diferencia.",
+        "description": "Además del pago (con caja, cajero, procedencia, comprobante y resumen SAT), acciones[]: lo que el rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo (el mismo type que respondería la acción). fel_facturas[] con la FEL de cada factura y documento (lo que sale al imprimir). certificacion_cobro: qué decidió el cobro con la factura (automatica, solicitada u omitida), el motivo y quién lo eligió (null en pagos sin esa decisión: cuentan como automatica). diferencia: el saldo pequeño que el pago dejó en sus facturas y el tope (null si no dejó saldo). version sirve para If-Match en anular, desaplicar, reasignar y cerrar diferencia.",
         "tags": [
           "pagos"
         ],
@@ -82045,7 +82416,7 @@
       "post": {
         "operationId": "pagosReimprimirRecibo",
         "summary": "Reimprimir el recibo del pago (queda en el historial y sale marcado «REIMPRESIÓN»)",
-        "description": "Recomendación 5 del diseño Pagos 16 dic: sin confirmación (no cambia nada). Audita pagos.reimprimir_recibo (sale en GET /pagos/:id/historial) y devuelve el documento a imprimir (recibo, comprobante de cobro o el pago) con reimpresion.marca: «REIMPRESIÓN · fecha y hora de Guatemala · usuario». No emite evento.",
+        "description": "Recomendación 5 del diseño Pagos 16 dic: sin confirmación (no cambia nada). Audita pagos.reimprimir_recibo (sale en GET /pagos/:id/historial) y devuelve el documento a imprimir (recibo, comprobante de cobro o el pago) con reimpresion.marca: «REIMPRESIÓN · fecha y hora de Guatemala · usuario» y reimpresion.id (la fila del historial, para pedir el PDF marcado: GET /documentos/recibo-cobro/:cobroId?reimpresion_id=). No emite evento.",
         "tags": [
           "pagos"
         ],
@@ -84882,6 +85253,57 @@
                   },
                   "activo": {
                     "type": "boolean"
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "empresa_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Empresa de la asignación (los planes son compartidos); por defecto la activa"
+                      },
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "Cuenta del componente principal (internet si lo trae; si no, su único componente). null = la de siempre; ausente = sin cambio"
+                      },
+                      "componentes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "componente": {
+                              "type": "string",
+                              "enum": [
+                                "internet",
+                                "cable",
+                                "iptv"
+                              ]
+                            },
+                            "cuenta_id": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1,
+                              "description": "null = la de siempre"
+                            }
+                          },
+                          "required": [
+                            "componente"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 3,
+                        "description": "En combos, una por componente (422 si el plan no trae ese componente)"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del plan en la empresa (como POST /libro/cuentas-ingreso/asignar, en la misma transacción). Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada"
                   }
                 },
                 "required": [
@@ -85263,6 +85685,57 @@
                   },
                   "activo": {
                     "type": "boolean"
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "empresa_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Empresa de la asignación (los planes son compartidos); por defecto la activa"
+                      },
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "Cuenta del componente principal (internet si lo trae; si no, su único componente). null = la de siempre; ausente = sin cambio"
+                      },
+                      "componentes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "componente": {
+                              "type": "string",
+                              "enum": [
+                                "internet",
+                                "cable",
+                                "iptv"
+                              ]
+                            },
+                            "cuenta_id": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1,
+                              "description": "null = la de siempre"
+                            }
+                          },
+                          "required": [
+                            "componente"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 3,
+                        "description": "En combos, una por componente (422 si el plan no trae ese componente)"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del plan en la empresa (como POST /libro/cuentas-ingreso/asignar, en la misma transacción). Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada"
                   }
                 },
                 "required": [
@@ -102399,6 +102872,70 @@
         },
         "x-permiso": "redes.editar",
         "x-implementado": true
+      },
+      "delete": {
+        "operationId": "redesIpv4Eliminar",
+        "summary": "Eliminar una red IPv4 sin IPs asignadas vigentes",
+        "description": "Con IPs asignadas vigentes (también reservas) responde 422 `red_con_ips` con una línea por IP en `errors[]` (hasta 100) y no cambia nada; si un servidor PPPoE la usa como pool, 409 `red_con_servidor`. El historial de IPs de la red se conserva (sin enlace a la red). Emite `router.redes_cambiadas`.",
+        "tags": [
+          "ipam"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Red eliminada"
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso redes.eliminar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "redes.eliminar",
+        "x-implementado": true
       }
     },
     "/api/v1/redes-ipv4/{id}/mapa": {
@@ -107716,6 +108253,7 @@
                         "empresa.ver",
                         "empresas.cambiar_logo",
                         "empresas.cambiar_pais",
+                        "empresas.configurar_iptv",
                         "empresas.crear",
                         "empresas.desactivar",
                         "empresas.editar",
@@ -107932,6 +108470,7 @@
                         "red_acceso.ver",
                         "redes.crear",
                         "redes.editar",
+                        "redes.eliminar",
                         "redes.migrar",
                         "redes.ver",
                         "reportes.aprobar_correo_externo",
@@ -108308,6 +108847,7 @@
                         "empresa.ver",
                         "empresas.cambiar_logo",
                         "empresas.cambiar_pais",
+                        "empresas.configurar_iptv",
                         "empresas.crear",
                         "empresas.desactivar",
                         "empresas.editar",
@@ -108524,6 +109064,7 @@
                         "red_acceso.ver",
                         "redes.crear",
                         "redes.editar",
+                        "redes.eliminar",
                         "redes.migrar",
                         "redes.ver",
                         "reportes.aprobar_correo_externo",
@@ -115287,7 +115828,7 @@
       "put": {
         "operationId": "serviciosEditar",
         "summary": "Editar servicio (plan, router, IPs, datos)",
-        "description": "Al cambiar `router_id` el servicio adopta el `tipo_conexion` del router destino (dhcp_fija sin mac: 422 en mac; a pppoe se generan credenciales). `tipo_conexion` solo acepta el del router o el actual: otro, 422 `tipo_conexion_del_router`. PPPoE en un router `api` sin credenciales de la API: 422 `pppoe_local_requiere_api`.",
+        "description": "Al cambiar `router_id` el servicio adopta el `tipo_conexion` del router destino (dhcp_fija sin mac: 422 en mac; a pppoe se generan credenciales). `tipo_conexion` solo acepta el del router o el actual: otro, 422 `tipo_conexion_del_router`. PPPoE en un router `api` sin credenciales de la API: 422 `pppoe_local_requiere_api`. Cable (`contratos/tipos-servicio.md`): con un plan de cable y `tipo_servicio: cable` el servicio deja el router (libera IPs y PPPoE; `router_ignorado_cable` si llega router); los campos de red con valor dan 422 `tipo_sin_router`. Volver de cable pide `router_id`.",
         "tags": [
           "servicios"
         ],
@@ -128451,6 +128992,7 @@
                             "empresa.ver",
                             "empresas.cambiar_logo",
                             "empresas.cambiar_pais",
+                            "empresas.configurar_iptv",
                             "empresas.crear",
                             "empresas.desactivar",
                             "empresas.editar",
@@ -128667,6 +129209,7 @@
                             "red_acceso.ver",
                             "redes.crear",
                             "redes.editar",
+                            "redes.eliminar",
                             "redes.migrar",
                             "redes.ver",
                             "reportes.aprobar_correo_externo",
@@ -132549,6 +133092,62 @@
           }
         }
       },
+      "AjustesIptvEmpresa": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "entrega_credenciales",
+          "version",
+          "actualizado_por",
+          "actualizado_en"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "entrega_credenciales": {
+            "type": "string",
+            "enum": [
+              "ninguno",
+              "iris",
+              "argos"
+            ],
+            "description": "Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona, de fábrica), iris o argos"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 = nunca se guardó (de fábrica)"
+          },
+          "actualizado_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": "string"
+              }
+            }
+          },
+          "actualizado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "AjustesOperacion": {
         "type": "object",
         "required": [
@@ -133583,9 +134182,47 @@
                   "null"
                 ]
               },
+              "cerrado_por_rol": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Roles de quien cerró, por nombre y separados por coma (los de hoy). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+              },
               "cerrado_en": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "cerrado_canal": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "panel",
+                  "portal",
+                  "api",
+                  "ia",
+                  "cron",
+                  "worker",
+                  "webhook",
+                  "interno",
+                  "consola",
+                  "sistema"
+                ],
+                "description": "Canal de la petición que cerró (panel, api, ia…); null en cierres de antes del 17 dic. Siempre viene; opcional en el esquema"
+              },
+              "cerrado_desde": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "cajas",
+                  "cajas_y_efectivo",
+                  "barra_superior"
+                ],
+                "description": "Pantalla del panel desde la que se cerró (`desde` de POST /cajas/:id/cerrar): cajas, cajas_y_efectivo o barra_superior; null si no se dijo. Siempre viene; opcional en el esquema"
               },
               "fondo_siguiente": {
                 "$ref": "#/components/schemas/Dinero",
@@ -133644,6 +134281,10 @@
               "abierto_en": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "fondo_inicial": {
+                "$ref": "#/components/schemas/Dinero",
+                "description": "Con cuánto se abrió (lo contado al abrir). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
               }
             },
             "description": "Si la caja ya está abierta: quién y desde cuándo"
@@ -139964,6 +140605,32 @@
                     "wifi",
                     "bienvenida",
                     "cobro_equipo"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "iptv": {
+                "type": "array",
+                "description": "Contrato Nodo §7: cómo se entrega la clave de TV en cada empresa del token (ajuste `iptv.entrega_credenciales`: ninguno, iris o argos). Con iris, Iris manda por su mensajería las credenciales que escribió el técnico; nunca recibe una contraseña generada por Argos",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "empresa_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "entrega_credenciales": {
+                      "type": "string",
+                      "enum": [
+                        "ninguno",
+                        "iris",
+                        "argos"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "empresa_id",
+                    "entrega_credenciales"
                   ],
                   "additionalProperties": false
                 }
@@ -149762,6 +150429,34 @@
           }
         }
       },
+      "CuentaIngresoAsignable": {
+        "type": "object",
+        "required": [
+          "id",
+          "codigo",
+          "nombre"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "empresa_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "null = del plan de cuentas (común a todas las empresas); un id = subcuenta propia de esa empresa. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+          }
+        }
+      },
       "CuentaIngresoResumen": {
         "type": "object",
         "required": [
@@ -150160,6 +150855,26 @@
                 "type": "integer"
               }
             }
+          },
+          "propias": {
+            "type": "object",
+            "required": [
+              "planes",
+              "conceptos",
+              "adicionales"
+            ],
+            "properties": {
+              "planes": {
+                "type": "integer"
+              },
+              "conceptos": {
+                "type": "integer"
+              },
+              "adicionales": {
+                "type": "integer"
+              }
+            },
+            "description": "Cuántos de cada pestaña tienen cuenta propia (los mismos que filtra propia=true). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
           }
         }
       },
@@ -157976,6 +158691,32 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "iptv": {
+                "type": "array",
+                "description": "Contrato Nodo §7: cómo se entrega la clave de TV en cada empresa del token (ajuste `iptv.entrega_credenciales`: ninguno, iris o argos). Con iris, Iris manda por su mensajería las credenciales que escribió el técnico; nunca recibe una contraseña generada por Argos",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "empresa_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "entrega_credenciales": {
+                      "type": "string",
+                      "enum": [
+                        "ninguno",
+                        "iris",
+                        "argos"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "empresa_id",
+                    "entrega_credenciales"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -158284,13 +159025,19 @@
               "enviado",
               "rechazado",
               "fallido",
-              "descartado"
-            ]
+              "descartado",
+              "sin_conector",
+              "sin_envios"
+            ],
+            "description": "Estado del último envío; `sin_conector`: la empresa no tiene el conector con Nodo encendido y configurado; `sin_envios`: con conector, todavía no se mandó nada"
           },
           "envio_id": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
-            "description": "Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`"
+            "description": "Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`; null en `sin_conector` y `sin_envios`"
           },
           "intentos": {
             "type": "integer"
@@ -158317,8 +159064,12 @@
             ]
           },
           "actualizado_en": {
-            "type": "string",
-            "format": "date-time"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "null en `sin_conector` y `sin_envios`"
           }
         }
       },
@@ -161045,6 +161796,21 @@
           "cliente_id": {
             "type": "integer",
             "minimum": 1
+          },
+          "cliente_nombre": {
+            "type": "string",
+            "description": "Nombre del cliente dueño de la factura"
+          },
+          "periodo": {
+            "type": "string",
+            "format": "date",
+            "description": "Primer día del periodo facturado"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Dinero"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoFactura"
           }
         }
       },
@@ -165167,8 +165933,12 @@
                 ]
               },
               "router_id": {
-                "type": "integer",
-                "minimum": 1
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "description": "null en un servicio de cable (sin router)"
               }
             }
           },
@@ -169046,6 +169816,7 @@
           "empresa.ver",
           "empresas.cambiar_logo",
           "empresas.cambiar_pais",
+          "empresas.configurar_iptv",
           "empresas.crear",
           "empresas.desactivar",
           "empresas.editar",
@@ -169262,6 +170033,7 @@
           "red_acceso.ver",
           "redes.crear",
           "redes.editar",
+          "redes.eliminar",
           "redes.migrar",
           "redes.ver",
           "reportes.aprobar_correo_externo",
@@ -169530,6 +170302,7 @@
           "Ver la configuración de la empresa (contacto e instrucciones de pago)",
           "Subir o quitar el logo de una empresa",
           "Cambiar el país de la localización fiscal de una empresa (solo sin documentos); solo admin",
+          "Elegir cómo recibe el cliente su usuario y contraseña de TV en la empresa (en persona, por Iris o por Argos)",
           "Crear empresas (NIT)",
           "Desactivar una empresa (no se borra)",
           "Editar los datos fiscales y de contacto de una empresa",
@@ -169746,6 +170519,7 @@
           "Ver la red de acceso: OLT, puertos PON, VLAN y servidores PPPoE",
           "Crear redes IPv4",
           "Editar redes IPv4: nombre, red, gateway, rango y DNS",
+          "Eliminar redes IPv4 sin IPs asignadas vigentes ni servidores PPPoE (el historial se conserva)",
           "Pasar redes IPv4 a otro router (con sus servicios, si además tiene servicios.editar)",
           "Ver redes IPv4",
           "Aprobar un correo externo (contador, socio) para recibir reportes contables programados; solo admin",
@@ -172380,6 +173154,132 @@
                   "pago"
                 ],
                 "description": "Lo que sale al imprimir: recibo (GET /pagos/:id/recibo), comprobante_cobro (GET /cobros/:id) o pago"
+              },
+              "certificacion_cobro": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "certificacion",
+                  "motivo",
+                  "motivo_texto",
+                  "decidio",
+                  "elegido_por",
+                  "elegido_por_nombre",
+                  "caja_id",
+                  "decidida_en"
+                ],
+                "properties": {
+                  "certificacion": {
+                    "type": "string",
+                    "enum": [
+                      "automatica",
+                      "solicitada",
+                      "omitida"
+                    ],
+                    "description": "Qué se decidió al cobrar con la factura: automatica (se certifica), solicitada (el cajero pidió certificar) u omitida (no se certificó)"
+                  },
+                  "motivo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "no_la_pidio",
+                      "certificar_luego",
+                      "falta_nit"
+                    ],
+                    "description": "Solo con omitida y si el cajero lo dijo"
+                  },
+                  "motivo_texto": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "«No la pidió», «La certifico luego» o «Falta el NIT»"
+                  },
+                  "decidio": {
+                    "type": "string",
+                    "enum": [
+                      "operador",
+                      "caja"
+                    ],
+                    "description": "operador = la eligió quien cobró con el interruptor; caja = la regla de la caja (automática, manual o su valor por defecto)"
+                  },
+                  "elegido_por": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Quien eligió (null si decidió la caja)"
+                  },
+                  "elegido_por_nombre": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "caja_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
+                  },
+                  "decidida_en": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "description": "Certificación del cobro (contratos/certificacion-en-caja.md): null en pagos sin esa decisión (anteriores o que no entraron por POST /pagos), que cuentan como automatica. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+              },
+              "diferencia": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "pendiente",
+                  "tope",
+                  "cabe",
+                  "facturas"
+                ],
+                "properties": {
+                  "pendiente": {
+                    "$ref": "#/components/schemas/Dinero",
+                    "description": "Σ de lo que quedó pendiente en sus facturas"
+                  },
+                  "tope": {
+                    "$ref": "#/components/schemas/Dinero",
+                    "description": "diferencia_cobro_tope de la empresa hoy"
+                  },
+                  "cabe": {
+                    "type": "boolean",
+                    "description": "pendiente ≤ tope: se puede cerrar como gasto 5.3.05 (si no, 422 diferencia_sobre_tope)"
+                  },
+                  "facturas": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "factura_id",
+                        "pendiente"
+                      ],
+                      "properties": {
+                        "factura_id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "pendiente": {
+                          "$ref": "#/components/schemas/Dinero"
+                        }
+                      }
+                    }
+                  }
+                },
+                "description": "Saldo que el pago dejó en sus facturas y que cerraría POST /pagos/:id/cerrar-diferencia (la misma consulta); null si no dejó saldo o el pago no está registrado. La acción cerrar_diferencia de acciones[] usa esta regla: permitida solo si cabe y ninguna factura está en anulación. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
               }
             }
           }
@@ -174505,16 +175405,32 @@
             "$ref": "#/components/schemas/Dinero"
           },
           "bajada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "bajada_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "reuso": {
             "type": "integer"
@@ -174771,6 +175687,19 @@
               "mixto"
             ]
           },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "residencial",
+              "empresarial",
+              "dedicado"
+            ],
+            "description": "Tipo comercial del plan. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+          },
+          "precio": {
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Precio de lista del plan (mensualidad con IVA). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+          },
           "activo": {
             "type": "boolean"
           },
@@ -174891,16 +175820,32 @@
             "$ref": "#/components/schemas/Dinero"
           },
           "bajada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "bajada_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "reuso": {
             "type": "integer",
@@ -174980,8 +175925,12 @@
             "format": "date-time"
           },
           "router_id": {
-            "type": "integer",
-            "minimum": 1
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Router de la implementación; null en el plan de un servicio de cable (sin router)"
           },
           "implementacion": {
             "anyOf": [
@@ -177753,10 +178702,16 @@
             "type": "string"
           },
           "bajada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "subida_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "precio": {
             "$ref": "#/components/schemas/Dinero"
@@ -183832,6 +184787,14 @@
               "marca"
             ],
             "properties": {
+              "id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "description": "La reimpresión registrada (fila del historial): con ella el PDF del recibo de cobro sale marcado (GET /documentos/recibo-cobro/:cobroId?reimpresion_id=). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+              },
               "en": {
                 "type": "string",
                 "format": "date-time"
@@ -191308,6 +192271,25 @@
             },
             "description": "Conteo de apertura por billete y moneda (null si se abrió sin contar)"
           },
+          "origen_apertura": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "turno_anterior",
+              "fondo_fijo"
+            ],
+            "description": "De dónde salió el «Debe haber» de la apertura (fondo_esperado): lo que dejó el turno anterior de la caja o, en su primer turno, el fondo fijo. null en turnos sin fondo_esperado (antes de B1)"
+          },
+          "turno_anterior_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "El turno cerrado de la caja que dejó ese fondo (null con fondo_fijo o sin fondo_esperado)"
+          },
           "cobros": {
             "type": "object",
             "required": [
@@ -192270,6 +193252,7 @@
               "empresa.ver",
               "empresas.cambiar_logo",
               "empresas.cambiar_pais",
+              "empresas.configurar_iptv",
               "empresas.crear",
               "empresas.desactivar",
               "empresas.editar",
@@ -192486,6 +193469,7 @@
               "red_acceso.ver",
               "redes.crear",
               "redes.editar",
+              "redes.eliminar",
               "redes.migrar",
               "redes.ver",
               "reportes.aprobar_correo_externo",
@@ -192816,6 +193800,7 @@
               "red_acceso.ver",
               "redes.crear",
               "redes.editar",
+              "redes.eliminar",
               "redes.migrar",
               "redes.ver",
               "routers.conexion_clave",
@@ -193754,7 +194739,10 @@
             "description": "Empresa (NIT) que factura el servicio"
           },
           "router_id": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
             "description": "Router del servicio; null solo en un servicio de cable (sin router)"
           },
@@ -194068,7 +195056,11 @@
             "description": "Tipo del plan del servicio (solo lectura; se cambia en el plan)"
           },
           "router_nombre": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null solo en un servicio de cable (sin router)"
           },
           "zona_nombre": {
             "type": [
@@ -194193,7 +195185,7 @@
                 "type": "null"
               }
             ],
-            "description": "Último envío del servicio a Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`; null sin el permiso, sin conector o sin envíos"
+            "description": "Estado del servicio hacia Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`: el último envío, `sin_conector` o `sin_envios`; null sin el permiso o sin IPTV"
           },
           "version": {
             "type": "integer",
@@ -194992,6 +195984,36 @@
             ],
             "format": "date-time",
             "description": "Tope absoluto: login + `PANEL_SESION_MAXIMA_H`; ahí la sesión vence aunque se use"
+          }
+        }
+      },
+      "SiguienteCodigoIngreso": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "padre_id",
+          "padre_codigo",
+          "siguiente_codigo"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "padre_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "El grupo 4.1: `padre_id` de POST /libro/cuentas"
+          },
+          "padre_codigo": {
+            "type": "string"
+          },
+          "siguiente_codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código que tendrá la subcuenta nueva de 4.1 si se crea ahora (la regla de POST /libro/cuentas: siguiente número libre entre las hijas de 4.1 de todas las empresas, sin 4.1.97 ni 4.1.98 ni 4.1.99). null = ya no hay números libres (POST respondería 422 sin_numeros_libres). Si otra persona crea una antes, POST responde con el código que tomó"
           }
         }
       },

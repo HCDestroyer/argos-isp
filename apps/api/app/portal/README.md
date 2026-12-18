@@ -224,6 +224,10 @@ Las rutas anteriores siguen igual: `GET/PUT /documentos/plantillas/:tipo` operan
 predeterminada (versión 0 = guardar la de fábrica como «Carta»), `…/fabrica` acepta `?formato=` y
 `…/vista-previa` acepta `formato` en el cuerpo. `GET /documentos/aviso-cobro/:facturaId`,
 `/documentos/nota-credito/:notaId` y `/documentos/recibo-cobro/:cobroId` aceptan `?plantilla_id=`.
+`/documentos/recibo-cobro/:cobroId` acepta además `?reimpresion_id=` (la fila que devuelve
+`POST /pagos/:id/recibo/reimpresion` de A3, leída con `reimpresionDeCobro`): estampa «REIMPRESIÓN · fecha ·
+usuario» arriba y como marca de agua tenue, en carta y en POS 80 mm, sobre cualquier plantilla; 422 en
+`reimpresion_id` si no existe o es de otro cobro.
 Todas las acciones auditan el diff por campo (entidad `plantilla_documento`). **Eventos:** ninguno (una
 plantilla no es un hecho de negocio del catálogo; el PDF se genera al pedirlo). `documentos.ver` pasa a
 `cajero`, `soporte` y `contabilidad` para que elijan con qué plantilla imprimir.

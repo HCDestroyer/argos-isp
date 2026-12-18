@@ -120,3 +120,13 @@ export const generarTokenNodoValidator = vine.compile(
         nombre: vine.string().trim().minLength(2).maxLength(100).optional(),
     }),
 )
+
+/** `POST /integraciones/nodo/tokens/:id/revocar` (diseño «Configuración de TV» ◆4): motivo obligatorio. */
+export const revocarTokenNodoValidator = vine.compile(
+    vine.object({
+        motivo: vine.string().trim().minLength(5).maxLength(500).meta({
+            description:
+                'Por qué se revoca (5 a 500 caracteres); queda en la auditoría de nodo.revocar_token',
+        }),
+    }),
+)

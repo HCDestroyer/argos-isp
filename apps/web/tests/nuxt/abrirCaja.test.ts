@@ -28,14 +28,15 @@ describe('abrir caja', () => {
         useMiCaja().cajas.value = null
     })
 
-    it('con su caja cerrada, «Abrir caja» es la acción principal y abre la ventana (NuevoAbrirCaja)', async () => {
+    it('con su caja cerrada, «Abrir caja» es la acción principal y abre la ventana (CajaTurno1216Abrir)', async () => {
         const vista = await mountSuspended(PaginaCaja, { route: '/caja' })
         await esperar(() => expect(vista.find('[data-prueba="abrir-caja-barra"]').exists()).toBe(true))
         expect(vista.get('[data-prueba="abrir-caja-barra"]').text()).toBe('Abrir caja')
         expect(vista.find('[data-prueba="cerrar-caja"]').exists()).toBe(false)
         await vista.get('[data-prueba="abrir-caja-barra"]').trigger('click')
-        await esperar(() => expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Fondo inicial'))
-        expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Ahora no')
+        await esperar(() => expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Cuenta el efectivo'))
+        expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Abrir Caja Central')
+        expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Cancelar')
         vista.unmount()
     })
 
@@ -45,10 +46,10 @@ describe('abrir caja', () => {
         const aviso = vista.get('[data-prueba="aviso-sin-caja"]')
         expect(aviso.text()).toContain('No tienes una caja abierta')
         // FlujoCobro, paso 0: sin caja abierta la ventana «Abrir caja» aparece sola una vez.
-        await esperar(() => expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Fondo inicial'))
+        await esperar(() => expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Cuenta el efectivo'))
 
         // Abierta la caja (como lo haría el modal), el aviso desaparece y el cobro va a esa caja.
-        const turno = await useCajas().abrir(1, '200.00', nuevaClaveIdempotencia())
+        const turno = await useCajas().abrir(1, { fondo_inicial: '200.00' }, nuevaClaveIdempotencia())
         expect(turno.ok).toBe(true)
         await useMiCaja().refrescar()
         const central = bd.cajas.find(c => c.id === 1)!

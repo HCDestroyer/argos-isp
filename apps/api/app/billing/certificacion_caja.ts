@@ -304,3 +304,67 @@ export async function decidirCertificacion(
         ? { ...automatica, certificacion: 'omitida', aplica: true }
         : { ...automatica, aplica: true }
 }
+
+/** La decisión de certificación de un pago, para la ficha y el recibo (`GET /pagos/:id`). */
+export interface CertificacionDePago {
+    certificacion: CertificacionPago
+    motivo: MotivoNoCertificar | null
+    /** «No la pidió», «La certifico luego», «Falta el NIT» (null sin motivo) */
+    motivo_texto: string | null
+    /**
+     * `operador`: la eligió quien cobró con el interruptor; `caja`: la puso la regla de la caja
+     * (automática, manual o su valor por defecto) sin que nadie eligiera
+     */
+    decidio: 'operador' | 'caja'
+    /** quien eligió (el que registró el cobro); null si decidió la caja */
+    elegido_por: number | null
+    elegido_por_nombre: string | null
+    caja_id: number | null
+    decidida_en: Date
+}
+
+/**
+ * Lo que guardó `pagos.registrar` en `billing.pagos_certificacion` (pedido de A4 del 17 dic: «Karla Ruiz
+ * eligió «No la pidió»»). null en un pago sin fila (de antes de la certificación en caja o que no
+ * entró por `pagos.registrar`): para la FEL cuenta como `automatica`.
+ */
+export async function certificacionDePago(
+    pagoId: number,
+    cliente: QueryClientContract = db.connection(),
+): Promise<CertificacionDePago | null> {
+    const fila = (await cliente
+        .from('billing.pagos_certificacion as pc')
+        .join('billing.pagos as p', 'p.id', 'pc.pago_id')
+        .leftJoin('core.usuarios as u', 'u.id', 'p.registrado_por')
+        .where('pc.pago_id', pagoId)
+        .select(
+            'pc.certificacion',
+            'pc.motivo',
+            'pc.eligio_operador',
+            'pc.caja_id',
+            'pc.created_at',
+            'p.registrado_por',
+            'u.nombre as registrado_por_nombre',
+        )
+        .first()) as {
+        certificacion: CertificacionPago
+        motivo: MotivoNoCertificar | null
+        eligio_operador: boolean
+        caja_id: number | string | null
+        created_at: Date
+        registrado_por: number | string | null
+        registrado_por_nombre: string | null
+    } | null
+    if (!fila) return null
+    const operador = fila.eligio_operador && fila.registrado_por !== null
+    return {
+        certificacion: fila.certificacion,
+        motivo: fila.motivo,
+        motivo_texto: fila.motivo ? TEXTO_MOTIVO[fila.motivo] : null,
+        decidio: operador ? 'operador' : 'caja',
+        elegido_por: operador ? Number(fila.registrado_por) : null,
+        elegido_por_nombre: operador ? fila.registrado_por_nombre : null,
+        caja_id: fila.caja_id === null ? null : Number(fila.caja_id),
+        decidida_en: fila.created_at,
+    }
+}

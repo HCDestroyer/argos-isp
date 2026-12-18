@@ -238,7 +238,10 @@ export const rutasPuntosAcceso: RutasFixture = {
         const marcados = bd.servicios.filter(s => s.estado !== 'retirado' && s.ip_publica_pendiente_desde && (routerId === undefined || s.router_id === routerId))
         const porRouter = new Map<number, number>()
         for (const s of marcados) {
-            porRouter.set(s.router_id, (porRouter.get(s.router_id) ?? 0) + 1)
+            // Un servicio de solo cable no tiene router ni IP pública: no entra en el resumen por router.
+            if (s.router_id !== null) {
+                porRouter.set(s.router_id, (porRouter.get(s.router_id) ?? 0) + 1)
+            }
         }
         const resumen: Schema<'ResumenIpPublicaPendiente'> = {
             total: marcados.length,
