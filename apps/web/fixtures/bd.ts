@@ -53,6 +53,7 @@ import { asientos, cuentas } from './libro/datos'
 import { borradoresIniciales } from './libro/borradores'
 import { promesas } from './promesas/datos'
 import { planes, planesPorRouter } from './planes/datos'
+import { planesIptv, tvInicial, type TvFixtures } from './tvConfig/datos'
 import { implementacionesPlan } from './planes/implementaciones'
 import { redAccesoInicial, sembrarServidoresServicios, type RedAccesoFixtures } from './redAcceso/datos'
 import { puntosAccesoInicial, type PuntosAccesoFixtures } from './puntosAcceso/datos'
@@ -248,6 +249,8 @@ export interface BaseFixtures {
     portalCorte: Schema<'PortalCorte'>
     /** Ajustes y pantallas de «Pendientes del backend» (operación, cobro, reportes, equipos, inventario). */
     operacionPm: OperacionPmFixtures
+    /** «Configuración de TV» (18 dic): Nodo (IPTV), entrega de la clave y cable por modelo del ACS. */
+    tv: TvFixtures
     /** «Traer configuración de SmartOLT» (lecturas, borradores, omitidos y traídas) */
     smartoltTraer: SmartoltTraerFixtures
     /** Contraseña del portal (A5): la por defecto por empresa y la propia de cada cliente, sin hashes. */
@@ -431,7 +434,7 @@ function inicial(): BaseFixtures {
         redesIpv4,
         ipv6Bloques,
         ipv6Pools,
-        planes,
+        planes: [...planes, ...planesIptv],
         planesPorRouter,
         implementacionesPlan,
         redAcceso: redAccesoInicial(),
@@ -498,6 +501,7 @@ function inicial(): BaseFixtures {
         unidadesInventario: unidadesIniciales(),
         conteosInventario: conteosIniciales(),
         equipos: equiposIniciales(),
+        tv: tvInicial(),
         inventarioFaseD: faseDInicial(),
         conciliacionesPasarela,
         roles,

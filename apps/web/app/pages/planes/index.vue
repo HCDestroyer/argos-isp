@@ -113,6 +113,26 @@ function donde(plan: Plan): { texto: string, global: boolean } {
     return { texto: plan.routers.map(id => nombreRouter.value.get(id) ?? `Router ${id}`).join(', '), global: false }
 }
 
+/*
+ * Un plan con IPTV que todavía no llegó a Nodo no se puede asignar (pregunta 7 del PM, tablero
+ * `TvNodoPlan`): «Aún no está en Nodo» con «Enviar a Nodo» (`planes.sincronizar_nodo`).
+ */
+const toastNodo = useToast()
+const enviandoNodo = ref<number | null>(null)
+async function enviarANodo(plan: Plan) {
+    enviandoNodo.value = plan.id
+    const r = await usePlanes().sincronizarNodo(plan.id, nuevaClaveIdempotencia())
+    enviandoNodo.value = null
+    if (!r.ok) {
+        toastNodo.add({ title: 'No se pudo enviar a Nodo', description: r.problema.detail ?? r.problema.title, color: 'error', icon: 'i-lucide-circle-x' })
+        return
+    }
+    planes.value = planes.value.map(p => (p.id === r.data.plan.id ? r.data.plan : p))
+    toastNodo.add(r.data.encolado
+        ? { title: 'Enviando a Nodo', description: plan.nombre, color: 'success', icon: 'i-lucide-send' }
+        : { title: 'Nodo está apagado', description: 'Enciéndelo en Ajustes › Integraciones › Nodo para mandar el plan.', color: 'warning', icon: 'i-lucide-power-off' })
+}
+
 const elegido = shallowRef<Plan | null>(null)
 watch(filas, (lista) => {
     if (!elegido.value || !lista.some(p => p.id === elegido.value?.id)) {
@@ -243,6 +263,29 @@ function abrirSincronizar() {
                                 <span class="text-xs text-muted">
                                     <span :data-tipo-plan="row.original.tipo">{{ TIPOS_PLAN[row.original.tipo]?.etiqueta }}</span>
                                     <span v-if="!row.original.activo"> · no en venta</span>
+                                </span>
+                                <span
+                                    v-if="planSinNodo(row.original)"
+                                    class="flex flex-wrap items-center gap-1.5 pt-1"
+                                    data-prueba="plan-sin-nodo"
+                                >
+                                    <UBadge
+                                        :label="row.original.nodo ? estadoPlanNodo(row.original.nodo, true)?.etiqueta : 'Aún no está en Nodo'"
+                                        icon="i-lucide-cloud-off"
+                                        color="warning"
+                                        variant="subtle"
+                                        size="sm"
+                                    />
+                                    <UButton
+                                        v-if="puede('planes.sincronizar_nodo') && row.original.nodo?.estado !== 'pendiente'"
+                                        label="Enviar a Nodo"
+                                        variant="link"
+                                        size="xs"
+                                        class="px-0"
+                                        :loading="enviandoNodo === row.original.id"
+                                        data-prueba="plan-enviar-nodo"
+                                        @click.stop="enviarANodo(row.original)"
+                                    />
                                 </span>
                             </div>
                         </div>

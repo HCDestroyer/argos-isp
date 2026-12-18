@@ -426,6 +426,11 @@ const pais = computed(() => (empresa.value?.pais === 'GT' ? 'Guatemala · GTQ' :
             <p class="text-sm text-muted xl:col-span-2">
                 Cada empresa tiene su NIT, sus cuentas y su libro. Nada se mezcla entre empresas.
             </p>
+            <EmpresaEntregaClaveTv
+                v-if="empresa"
+                :empresa-id="empresa.id"
+                class="xl:col-span-2"
+            />
         </UForm>
 
         <EmpresaFormulario

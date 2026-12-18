@@ -66,9 +66,25 @@ const enviando = ref(false)
 const problema = ref<Problem | null>(null)
 const activosEjemplo = ref<number | null>(20)
 
+/*
+ * Televisión (tablero `TvNodoPlan`): solo en un plan con IPTV. Los cambios de TV se mandan a Nodo al
+ * guardar (la API encola el paquete); «En Nodo» va en «Así queda».
+ */
+const planActual = shallowRef<Plan | null>(props.plan)
+watch(() => props.plan, (p) => {
+    planActual.value = p
+})
+const conIptv = computed(() => (props.plan?.componentes ?? []).includes('iptv'))
+const television = ref<DatosTelevisionPlan>(televisionDesdePlan(props.plan))
+const erroresTv = ref<Partial<Record<keyof DatosTelevisionPlan, string>>>({})
+/** Con la sección de TV, las de después corren un número. */
+const desfase = computed(() => (conIptv.value ? 1 : 0))
+
 watch(abierto, (valor) => {
     if (valor) {
         Object.assign(estado, props.plan ? entradaDesdePlan(props.plan) : entradaPlanVacia())
+        television.value = televisionDesdePlan(props.plan)
+        erroresTv.value = {}
         problema.value = null
     }
 }, { immediate: true })
@@ -142,10 +158,15 @@ watch(abierto, (valor) => {
 onBeforeUnmount(() => clearTimeout(temporizadorVista))
 
 async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
+    erroresTv.value = conIptv.value ? erroresTelevisionPlan(television.value) : {}
+    if (Object.keys(erroresTv.value).length) {
+        return
+    }
     enviando.value = true
     problema.value = null
+    const tv = conIptv.value ? { ...television.value } : {}
     const resultado = props.plan
-        ? await usePlanes().editar(props.plan.id, cambiosPlan(evento.data, props.plan.version))
+        ? await usePlanes().editar(props.plan.id, { ...cambiosPlan(evento.data, props.plan.version), ...tv })
         : await usePlanes().crear(cuerpoPlan(evento.data))
     enviando.value = false
     if (resultado.ok) {
@@ -161,10 +182,13 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
         return
     }
     const errores = erroresDeFormulario(resultado.problema)
+    // Los 422 de la sección de TV (`pantallas`, `equipos_max`, `grupos`) van junto a su campo.
+    const camposTv = ['pantallas', 'equipos_max', 'grupos'] as const
+    erroresTv.value = Object.fromEntries(errores.filter(e => camposTv.some(c => e.name?.startsWith(c))).map(e => [camposTv.find(c => e.name?.startsWith(c)), e.message]))
     if (errores.length) {
         formulario.value?.setErrors(errores)
     }
-    const campos = new Set(Object.keys(estado))
+    const campos = new Set([...Object.keys(estado), ...camposTv])
     if (!errores.length || errores.some(e => !e.name || !campos.has(e.name))) {
         problema.value = resultado.problema
     }
@@ -380,7 +404,18 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
                 </FormularioSeccion>
 
                 <FormularioSeccion
-                    titulo="3 · Reparto"
+                    v-if="conIptv"
+                    titulo="3 · Televisión"
+                    descripcion="Lo que Nodo deja ver con este plan. Los canales y sus grupos los arma Nodo; aquí se eligen."
+                >
+                    <PlanTelevision
+                        v-model="television"
+                        :errores="erroresTv"
+                    />
+                </FormularioSeccion>
+
+                <FormularioSeccion
+                    :titulo="`${3 + desfase} · Reparto`"
                     descripcion="Cuántos clientes comparten la capacidad y qué mínimo tienen."
                 >
                     <div class="flex flex-col gap-4">
@@ -570,7 +605,7 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
                 </FormularioSeccion>
 
                 <FormularioSeccion
-                    titulo="4 · Dónde se ofrece"
+                    :titulo="`${4 + desfase} · Dónde se ofrece`"
                     descripcion="En todos los routers o solo en algunos."
                 >
                     <URadioGroup
@@ -593,7 +628,7 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
                 </FormularioSeccion>
 
                 <FormularioSeccion
-                    titulo="5 · Direcciones"
+                    :titulo="`${5 + desfase} · Direcciones`"
                     descripcion="IPv4, IPv6 y el tamaño de la red de su casa."
                 >
                     <div class="grid gap-4 sm:grid-cols-2">
@@ -769,6 +804,31 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
                     />
                     Las sesiones abiertas toman la velocidad nueva al guardar, sin desconectarse.
                 </p>
+                <template v-if="conIptv && planActual">
+                    <div
+                        class="grid grid-cols-2 gap-2 rounded-2xl border border-(--ax-borde) bg-(--ax-tarjeta) p-4"
+                        data-prueba="plan-tv-resumen"
+                    >
+                        <div class="rounded-xl bg-(--ax-panel) px-3 py-2">
+                            <span class="flex items-center gap-1 text-xs text-muted"><UIcon
+                                name="i-lucide-monitor"
+                                class="size-3.5"
+                            />Pantallas</span>
+                            <span class="block text-lg font-bold text-highlighted">{{ formatearEntero(television.pantallas) }}</span>
+                        </div>
+                        <div class="rounded-xl bg-(--ax-panel) px-3 py-2">
+                            <span class="flex items-center gap-1 text-xs text-muted"><UIcon
+                                name="i-lucide-tv"
+                                class="size-3.5"
+                            />Equipos</span>
+                            <span class="block text-lg font-bold text-highlighted">{{ equiposPlanNodo(television.pantallas, television.equipos_max) }}</span>
+                        </div>
+                    </div>
+                    <PlanNodoEstado
+                        :plan="planActual"
+                        @sincronizado="p => planActual = p"
+                    />
+                </template>
             </aside>
         </div>
 
@@ -791,7 +851,7 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
                 <UButton
                     type="submit"
                     form="form-plan"
-                    :label="plan ? 'Guardar y aplicar' : 'Crear plan'"
+                    :label="plan ? (conIptv ? 'Guardar y enviar a Nodo' : 'Guardar y aplicar') : 'Crear plan'"
                     :icon="ICONOS.guardar"
                     size="lg"
                     class="glow-brand flex-1 justify-center rounded-full sm:flex-none"
