@@ -331,7 +331,7 @@ function claseAccion(accion: AccionIsla): string {
                             />
                             <UButton
                                 v-if="proceso.estado === 'error' && proceso.reintentar"
-                                label="Reintentar"
+                                :label="proceso.etiquetaReintentar ?? 'Reintentar'"
                                 color="primary"
                                 class="isla-boton isla-boton-primario"
                                 data-prueba="isla-reintentar"
