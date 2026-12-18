@@ -56,6 +56,7 @@ import EditarRedIpv4 from '#network/actions/editar_red_ipv4'
 import EditarBloqueIpv6 from '#network/actions/editar_bloque_ipv6'
 import EditarPoolIpv6 from '#network/actions/editar_pool_ipv6'
 import MigrarRedIpv4 from '#network/actions/migrar_red_ipv4'
+import EliminarRedIpv4 from '#network/actions/eliminar_red_ipv4'
 import MigrarBloqueIpv6 from '#network/actions/migrar_bloque_ipv6'
 import { listarBloques, listarPools, verBloque, verPool } from '#network/consultas/ipv6'
 import { verRedIpv4 } from '#network/consultas/routers'
@@ -586,6 +587,25 @@ const routers: Ruta[] = [
                 .catch((error: unknown) => {
                     throw traslapeSegunAlcance(error, ctx.alcance)
                 })
+        },
+    }),
+    definirRuta({
+        metodo: 'delete',
+        ruta: '/redes-ipv4/:id',
+        operacion: 'redesIpv4Eliminar',
+        resumen: 'Eliminar una red IPv4 sin IPs asignadas vigentes',
+        descripcion:
+            'Con IPs asignadas vigentes (también reservas) responde 422 `red_con_ips` con una línea por IP en ' +
+            '`errors[]` (hasta 100) y no cambia nada; si un servidor PPPoE la usa como pool, 409 ' +
+            '`red_con_servidor`. El historial de IPs de la red se conserva (sin enlace a la red). Emite ' +
+            '`router.redes_cambiadas`.',
+        etiqueta: 'ipam',
+        permiso: 'redes.eliminar',
+        respuesta: { status: 204, descripcion: 'Red eliminada' },
+        handler: async (ctx, { params }) => {
+            const red = await verRedIpv4(Number(params.id))
+            exigirAlcance(ctx.alcance, { router: [red.router_id] })
+            await new EliminarRedIpv4().execute({ id: red.id }, ctx.contextoAccion())
         },
     }),
     definirRuta({

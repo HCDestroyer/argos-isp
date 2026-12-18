@@ -161,6 +161,8 @@ export const PERMISOS = {
     'redes.crear': 'Crear redes IPv4',
     'redes.editar': 'Editar redes IPv4: nombre, red, gateway, rango y DNS',
     'redes.migrar': 'Pasar redes IPv4 a otro router (con sus servicios, si además tiene servicios.editar)',
+    'redes.eliminar':
+        'Eliminar redes IPv4 sin IPs asignadas vigentes ni servidores PPPoE (el historial se conserva)',
     'ipv6.ver': 'Ver bloques y pools IPv6',
     'ipv6.crear': 'Crear bloques y pools IPv6',
     'ipv6.editar': 'Editar bloques y pools IPv6',
@@ -993,6 +995,7 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'redes.crear',
             'redes.editar',
             'redes.migrar',
+            'redes.eliminar',
             'ipv6.ver',
             'ipv6.crear',
             'ipv6.editar',

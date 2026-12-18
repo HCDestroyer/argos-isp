@@ -99943,6 +99943,70 @@
         },
         "x-permiso": "redes.editar",
         "x-implementado": true
+      },
+      "delete": {
+        "operationId": "redesIpv4Eliminar",
+        "summary": "Eliminar una red IPv4 sin IPs asignadas vigentes",
+        "description": "Con IPs asignadas vigentes (también reservas) responde 422 `red_con_ips` con una línea por IP en `errors[]` (hasta 100) y no cambia nada; si un servidor PPPoE la usa como pool, 409 `red_con_servidor`. El historial de IPs de la red se conserva (sin enlace a la red). Emite `router.redes_cambiadas`.",
+        "tags": [
+          "ipam"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Red eliminada"
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso redes.eliminar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "redes.eliminar",
+        "x-implementado": true
       }
     },
     "/api/v1/redes-ipv4/{id}/mapa": {
@@ -105460,6 +105524,7 @@
                         "red_acceso.ver",
                         "redes.crear",
                         "redes.editar",
+                        "redes.eliminar",
                         "redes.migrar",
                         "redes.ver",
                         "reportes.aprobar_correo_externo",
@@ -106036,6 +106101,7 @@
                         "red_acceso.ver",
                         "redes.crear",
                         "redes.editar",
+                        "redes.eliminar",
                         "redes.migrar",
                         "redes.ver",
                         "reportes.aprobar_correo_externo",
@@ -125656,6 +125722,7 @@
                             "red_acceso.ver",
                             "redes.crear",
                             "redes.editar",
+                            "redes.eliminar",
                             "redes.migrar",
                             "redes.ver",
                             "reportes.aprobar_correo_externo",
@@ -164920,6 +164987,7 @@
           "red_acceso.ver",
           "redes.crear",
           "redes.editar",
+          "redes.eliminar",
           "redes.migrar",
           "redes.ver",
           "reportes.aprobar_correo_externo",
@@ -165388,6 +165456,7 @@
           "Ver la red de acceso: OLT, puertos PON, VLAN y servidores PPPoE",
           "Crear redes IPv4",
           "Editar redes IPv4: nombre, red, gateway, rango y DNS",
+          "Eliminar redes IPv4 sin IPs asignadas vigentes ni servidores PPPoE (el historial se conserva)",
           "Pasar redes IPv4 a otro router (con sus servicios, si además tiene servicios.editar)",
           "Ver redes IPv4",
           "Aprobar un correo externo (contador, socio) para recibir reportes contables programados; solo admin",
@@ -187798,6 +187867,7 @@
               "red_acceso.ver",
               "redes.crear",
               "redes.editar",
+              "redes.eliminar",
               "redes.migrar",
               "redes.ver",
               "reportes.aprobar_correo_externo",
@@ -188124,6 +188194,7 @@
               "red_acceso.ver",
               "redes.crear",
               "redes.editar",
+              "redes.eliminar",
               "redes.migrar",
               "redes.ver",
               "routers.conexion_clave",

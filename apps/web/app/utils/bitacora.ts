@@ -95,6 +95,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'redes.crear': 'Red IPv4 creada',
     'redes.editar': 'Red IPv4 editada',
     'redes.migrar': 'Red IPv4 movida a otro router',
+    'redes.eliminar': 'Red IPv4 eliminada',
     'planes.crear': 'Plan creado',
     'planes.editar': 'Plan editado',
     'planes.eliminar': 'Plan eliminado (nunca se usó)',
