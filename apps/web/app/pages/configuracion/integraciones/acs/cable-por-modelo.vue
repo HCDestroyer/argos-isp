@@ -17,6 +17,8 @@ useHead({ title: 'Cable por modelo · ArgosIsp' })
 const { puede } = usePermisos()
 const toast = useToast()
 const { empresaId, empresa } = useEmpresaActiva()
+/** Teléfono (`TvCatvModelosMovil`): ayuda corta, tarjetas y «Agregar modelo» fija abajo. */
+const telefono = useTelefono()
 
 const modelos = shallowRef<ModeloCatv[] | null>(null)
 const problema = ref<Problem | null>(null)
@@ -144,7 +146,17 @@ function acciones(m: ModeloCatv): DropdownMenuItem[][] {
                     name="i-lucide-info"
                     class="mt-0.5 size-4 shrink-0 text-muted"
                 />
-                <p class="min-w-0 flex-1 text-muted">
+                <p
+                    v-if="telefono"
+                    class="min-w-0 flex-1 text-muted"
+                >
+                    <b class="block text-highlighted">La ruta</b>
+                    es el interruptor del cable dentro de la ONU. Cambia según el fabricante: se carga a mano y se prueba en un equipo real.
+                </p>
+                <p
+                    v-else
+                    class="min-w-0 flex-1 text-muted"
+                >
                     <b class="text-highlighted">¿Qué es la ruta?</b> Es el «interruptor» del cable dentro de la ONU, con el nombre que le da el ACS (TR-069). <b class="text-highlighted">Cada fabricante y modelo usa uno distinto</b>, así que se carga a mano y se prueba en un equipo real. Argos nunca inventa una ruta: un modelo sin fila no se corta por el ACS y el corte va a Iris como orden de campo.
                 </p>
             </div>
@@ -202,7 +214,7 @@ function acciones(m: ModeloCatv): DropdownMenuItem[][] {
                         data-prueba="catv-resumen"
                     >{{ resumenModelosCatv(modelos) }}</span>
                     <UButton
-                        v-if="puede('acs.guardar_modelo_catv')"
+                        v-if="puede('acs.guardar_modelo_catv') && !telefono"
                         label="Agregar modelo"
                         icon="i-lucide-plus"
                         class="glow-brand"
@@ -210,6 +222,19 @@ function acciones(m: ModeloCatv): DropdownMenuItem[][] {
                         @click="agregar()"
                     />
                 </div>
+                <PanelBarraAccion
+                    v-if="puede('acs.guardar_modelo_catv') && telefono"
+                    estirar
+                >
+                    <UButton
+                        label="Agregar modelo"
+                        icon="i-lucide-plus"
+                        size="lg"
+                        class="glow-brand justify-center rounded-full"
+                        data-prueba="catv-agregar"
+                        @click="agregar()"
+                    />
+                </PanelBarraAccion>
                 <p
                     v-if="!modelos.length"
                     class="py-8 text-center text-sm text-muted"
@@ -217,6 +242,48 @@ function acciones(m: ModeloCatv): DropdownMenuItem[][] {
                 >
                     Todavía no hay rutas. Sin ellas, el cable no se corta por el ACS: cada corte va a Iris como orden de campo.
                 </p>
+                <div
+                    v-else-if="telefono"
+                    class="flex flex-col rounded-2xl border border-default"
+                    data-prueba="catv-lista"
+                >
+                    <div
+                        v-for="m in modelos"
+                        :key="m.id"
+                        class="flex flex-col gap-1.5 border-b border-default px-3.5 py-3 last:border-b-0"
+                    >
+                        <div class="flex items-center gap-2">
+                            <b class="min-w-0 flex-1 truncate text-highlighted">{{ m.modelo }}</b>
+                            <UBadge
+                                :label="estadoPruebaCatv(m).etiqueta"
+                                :icon="estadoPruebaCatv(m).icono"
+                                :color="estadoPruebaCatv(m).color"
+                                variant="subtle"
+                                size="sm"
+                            />
+                            <UDropdownMenu
+                                v-if="acciones(m).length"
+                                :items="acciones(m)"
+                            >
+                                <UButton
+                                    icon="i-lucide-ellipsis"
+                                    color="neutral"
+                                    variant="ghost"
+                                    size="sm"
+                                    :aria-label="`Acciones de ${m.modelo}`"
+                                    data-prueba="catv-acciones"
+                                />
+                            </UDropdownMenu>
+                        </div>
+                        <UBadge
+                            :label="m.ruta"
+                            color="neutral"
+                            variant="soft"
+                            class="self-start font-mono break-all whitespace-normal"
+                        />
+                        <span class="text-xs text-muted">Encendido <b class="font-mono text-default">{{ m.valor_encendido }}</b> · apagado <b class="font-mono text-default">{{ m.valor_apagado }}</b> · {{ TIPOS_VALOR_CATV[m.tipo_valor] }}</span>
+                    </div>
+                </div>
                 <div
                     v-else
                     class="min-w-0 overflow-x-auto"

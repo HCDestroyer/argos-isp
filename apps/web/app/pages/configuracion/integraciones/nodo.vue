@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { Problem } from '@argosisp/contracts'
-import type { TabsItem } from '@nuxt/ui'
 
 /**
  * Ajustes › Integraciones › Nodo (IPTV) (tablero `TvNodo` y `TvNodoMovil`, aprobados el 18 dic 2026):
@@ -17,6 +16,8 @@ const toast = useToast()
 const route = useRoute()
 const router = useRouter()
 const { empresaId } = useEmpresaActiva()
+/** Teléfono (`TvNodoMovil`): una pantalla por pestaña y la acción principal fija abajo. */
+const telefono = useTelefono()
 
 const conector = shallowRef<ConectorNodo | null>(null)
 const problema = ref<Problem | null>(null)
@@ -56,12 +57,13 @@ const pestana = computed<Pestana>({
 })
 
 const tokensVigentes = ref<number | null>(null)
-const pestanas = computed<TabsItem[]>(() => [
-    ...(puede('nodo.ver') ? [{ label: 'Conexión', value: 'conexion', icon: 'i-lucide-plug' }] : []),
-    ...(puede('nodo.ver') ? [{ label: 'Envíos', value: 'envios', icon: 'i-lucide-send', badge: revisar.value ? { label: String(revisar.value), color: 'error' as const, variant: 'soft' as const } : undefined }] : []),
-    { label: 'Conciliación', value: 'conciliacion', icon: 'i-lucide-scale' },
-    ...(puede('nodo.ver') ? [{ label: 'Acceso de Nodo', value: 'acceso', icon: 'i-lucide-key-round', badge: tokensVigentes.value ? { label: String(tokensVigentes.value), color: 'neutral' as const, variant: 'soft' as const } : undefined }] : []),
-    ...(puede('empresas.ver') ? [{ label: 'Entrega de la clave', value: 'entrega', icon: 'i-lucide-lock' }] : []),
+/** En el teléfono, sin íconos y con nombres cortos (la barra se desplaza dentro de sí, como en el tablero). */
+const pestanas = computed<PestanaItem[]>(() => [
+    ...(puede('nodo.ver') ? [{ label: 'Conexión', value: 'conexion', icon: telefono.value ? undefined : 'i-lucide-plug' }] : []),
+    ...(puede('nodo.ver') ? [{ label: 'Envíos', value: 'envios', icon: telefono.value ? undefined : 'i-lucide-send', contador: revisar.value || null, tono: 'error' as const }] : []),
+    { label: 'Conciliación', value: 'conciliacion', icon: telefono.value ? undefined : 'i-lucide-scale' },
+    ...(puede('nodo.ver') ? [{ label: telefono.value ? 'Acceso' : 'Acceso de Nodo', value: 'acceso', icon: telefono.value ? undefined : 'i-lucide-key-round', contador: tokensVigentes.value || null }] : []),
+    ...(puede('empresas.ver') ? [{ label: telefono.value ? 'Entrega' : 'Entrega de la clave', value: 'entrega', icon: telefono.value ? undefined : 'i-lucide-lock' }] : []),
 ])
 
 /** «Encendido»: apagar pide confirmación (deja de mandar a Nodo; la TV sigue con su último estado). */
@@ -149,7 +151,7 @@ async function probar() {
                 <!-- Franja: estado, encendido y prueba. -->
                 <div
                     v-if="conector && chip"
-                    class="flex flex-wrap items-center gap-3 border-b border-default p-4"
+                    class="flex flex-wrap items-center gap-3 border-b border-default p-3 sm:p-4"
                     data-prueba="nodo-franja"
                 >
                     <span class="pastilla-icono grid size-11 shrink-0 place-items-center rounded-xl bg-(--ui-primary)/10 text-primary">
@@ -162,6 +164,7 @@ async function probar() {
                         <div class="flex flex-wrap items-center gap-2">
                             <b class="text-lg text-highlighted">Nodo</b>
                             <UBadge
+                                v-if="!telefono"
                                 :label="chip.etiqueta"
                                 :icon="chip.icono"
                                 :color="chip.color"
@@ -171,10 +174,22 @@ async function probar() {
                             <span class="hidden text-sm text-muted sm:inline">la plataforma de TV por internet (IPTV)</span>
                         </div>
                         <p class="text-sm text-muted">
-                            {{ lineaPruebaNodo(conector, gruposProbados) }}
+                            {{ telefono ? 'la plataforma de TV por internet' : lineaPruebaNodo(conector, gruposProbados) }}
                         </p>
                     </div>
-                    <div class="flex items-center gap-3">
+                    <UBadge
+                        v-if="telefono"
+                        :label="chip.etiqueta"
+                        :icon="chip.icono"
+                        :color="chip.color"
+                        variant="subtle"
+                        class="shrink-0"
+                        data-prueba="nodo-estado"
+                    />
+                    <div
+                        class="flex items-center gap-3"
+                        :class="telefono ? 'w-full justify-end' : ''"
+                    >
                         <USwitch
                             v-if="clase !== 'sinconf'"
                             :model-value="conector.activo"
@@ -185,7 +200,7 @@ async function probar() {
                             @update:model-value="alCambiarActivo"
                         />
                         <UButton
-                            v-if="puede('nodo.probar') && clase !== 'sinconf'"
+                            v-if="puede('nodo.probar') && clase !== 'sinconf' && !telefono"
                             label="Probar conexión"
                             icon="i-lucide-refresh-cw"
                             class="glow-brand"
@@ -195,18 +210,27 @@ async function probar() {
                         />
                     </div>
                 </div>
+                <!-- Teléfono: «Probar conexión» fija abajo en la pantalla de Conexión (`TvNodoMovil`). -->
+                <PanelBarraAccion
+                    v-if="telefono && pestana === 'conexion' && conector && puede('nodo.probar') && clase !== 'sinconf'"
+                    estirar
+                >
+                    <UButton
+                        label="Probar conexión"
+                        icon="i-lucide-refresh-cw"
+                        size="lg"
+                        class="glow-brand justify-center rounded-full"
+                        :loading="probando"
+                        data-prueba="nodo-probar"
+                        @click="probar"
+                    />
+                </PanelBarraAccion>
 
-                <div class="flex min-w-0 flex-col gap-4 p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-                    <UTabs
+                <div class="flex min-w-0 flex-col gap-4 p-3 sm:p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+                    <Pestanas
                         v-model="pestana"
                         :items="pestanas"
-                        :content="false"
-                        class="min-w-0 max-w-full"
-                        :ui="{
-                            list: 'w-auto max-w-full self-start overflow-x-auto',
-                            trigger: 'shrink-0 grow-0',
-                            leadingIcon: 'size-4',
-                        }"
+                        etiqueta="Nodo (IPTV)"
                         data-prueba="nodo-pestanas"
                     />
                     <NodoConexion

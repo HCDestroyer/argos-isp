@@ -7,6 +7,7 @@ import { bd } from '~~/fixtures/bd'
 import { UApp } from '#components'
 import PaginaNodo from '~/pages/configuracion/integraciones/nodo.vue'
 import PaginaCable from '~/pages/configuracion/integraciones/acs/cable-por-modelo.vue'
+import PaginaPlanNuevo from '~/pages/planes/nuevo.vue'
 import { esperar } from '../ayudas/esperar'
 
 /**
@@ -175,6 +176,61 @@ describe('cable por modelo del ACS', () => {
         expect(!vieja.ok && vieja.problema.status).toBe(409)
         const quitado = await useModelosCatv().eliminar(m.id)
         expect(quitado.ok).toBe(true)
+    })
+})
+
+describe('tipo y componentes del plan', () => {
+    function entrada(parcial: Partial<EntradaPlan>): EntradaPlan {
+        return { ...entradaPlanVacia(), nombre: 'Paquete', precio: '250.00', ...parcial }
+    }
+
+    it('el mixto pide 2 o 3 componentes y el desglose cabe en el precio (internet es el resto)', () => {
+        expect(esquemaPlan.safeParse(entrada({ tipo_servicio: 'mixto', componentes: ['internet'] })).success).toBe(false)
+        const excede = esquemaPlan.safeParse(entrada({ tipo_servicio: 'mixto', componentes: ['internet', 'cable', 'iptv'], precio_cable: '150.00', precio_iptv: '100.00' }))
+        expect(!excede.success && excede.error.issues[0]?.path).toEqual(['precio_cable'])
+        // Sin internet la suma puede igualar el precio.
+        expect(esquemaPlan.safeParse(entrada({ tipo_servicio: 'mixto', componentes: ['cable', 'iptv'], precio_cable: '150.00', precio_iptv: '100.00' })).success).toBe(true)
+        expect(lineasMixto(entrada({ tipo_servicio: 'mixto', componentes: ['internet', 'cable', 'iptv'], precio_cable: '60.00', precio_iptv: '50.00' }))).toEqual([
+            { componente: 'internet', monto: '140.00' },
+            { componente: 'cable', monto: '60.00' },
+            { componente: 'iptv', monto: '50.00' },
+        ])
+        expect(lineasMixto(entrada({ tipo_servicio: 'mixto', componentes: ['cable', 'iptv'], precio_cable: '60.00' }))).toEqual([
+            { componente: 'cable', monto: '60.00' },
+            { componente: 'iptv', monto: '190.00' },
+        ])
+    })
+
+    it('el cable no manda velocidad; al editar a cable la deja en null; los simples van sin componentes', () => {
+        const cable = cuerpoPlan(esquemaPlan.parse(entrada({ tipo_servicio: 'cable' })))
+        expect(cable).toEqual({ nombre: 'Paquete', tipo: 'residencial', precio: '250.00', tipo_servicio: 'cable', componentes: [], precio_cable: null, precio_iptv: null, global: true, activo: true })
+        expect(cambiosPlan(esquemaPlan.parse(entrada({ tipo_servicio: 'cable' })), 3)).toMatchObject({ bajada_kbps: null, subida_kbps: null, version: 3 })
+        expect(cuerpoPlan(esquemaPlan.parse(entrada({ tipo_servicio: 'iptv' })))).toMatchObject({ tipo_servicio: 'iptv', componentes: [], bajada_kbps: 20_000 })
+        expect([planConIptv(entrada({ tipo_servicio: 'mixto', componentes: ['internet', 'iptv'] })), planConVelocidad(entrada({ tipo_servicio: 'cable' }))]).toEqual([true, false])
+    })
+
+    it('la fixture: crear un plan de cable y un mixto; pasar a cable un plan con servicios da 422 alta_cable_pendiente', async () => {
+        const cable = await usePlanes().crear(cuerpoPlan(esquemaPlan.parse(entrada({ nombre: 'Cable Básico', tipo_servicio: 'cable' }))))
+        expect(cable.ok && [cable.data.tipo_servicio, cable.data.componentes]).toEqual(['cable', ['cable']])
+        const mixto = await usePlanes().crear(cuerpoPlan(esquemaPlan.parse(entrada({ nombre: 'Triple', tipo_servicio: 'mixto', componentes: ['internet', 'cable', 'iptv'], precio_cable: '60.00', precio_iptv: '50.00' }))))
+        expect(mixto.ok && [mixto.data.componentes, mixto.data.precio_cable]).toEqual([['internet', 'cable', 'iptv'], '60.00'])
+        const conServicios = bd.planes.find(p => bd.servicios.some(s => s.plan_id === p.id))!
+        const r = await usePlanes().editar(conServicios.id, cambiosPlan(esquemaPlan.parse({ ...entradaDesdePlan(conServicios), tipo_servicio: 'cable' }), conServicios.version))
+        expect(!r.ok && r.problema.type).toBe('urn:argosisp:problema:alta_cable_pendiente')
+    })
+
+    it('el formulario nuevo: elegir Cable esconde la velocidad; IPTV muestra Televisión', async () => {
+        const vista = await mountSuspended(conApp(PaginaPlanNuevo), { route: '/planes/nuevo' })
+        await esperar(() => expect(vista.find('[data-prueba="plan-tipo-servicio"]').exists()).toBe(true))
+        expect(vista.text()).toContain('2 · Velocidad')
+        const opcion = (valor: string) => vista.find(`[data-prueba="plan-tipo-servicio-opciones"] [role="radio"][value="${valor}"]`)
+        await opcion('cable').trigger('click')
+        await esperar(() => expect(vista.text()).not.toContain('· Velocidad'))
+        expect(vista.find('[data-prueba="plan-tipo-servicio-resumen"]').text()).toContain('Cable')
+        await opcion('iptv').trigger('click')
+        await esperar(() => expect(vista.find('[data-prueba="plan-television"]').exists()).toBe(true))
+        expect(vista.text()).toContain('3 · Televisión')
+        vista.unmount()
     })
 })
 

@@ -74,11 +74,24 @@ const planActual = shallowRef<Plan | null>(props.plan)
 watch(() => props.plan, (p) => {
     planActual.value = p
 })
-const conIptv = computed(() => (props.plan?.componentes ?? []).includes('iptv'))
+/** Qué vende el plan, según lo elegido en «¿Qué servicio?» (no según lo guardado). */
+const conIptv = computed(() => planConIptv(estado))
+const conVelocidad = computed(() => planConVelocidad(estado))
+/** El plan limita en mora solo si trae internet (la IPTV nunca se limita; el cable no tiene velocidad). */
+const conLimitado = computed(() => componentesDePlan(estado.tipo_servicio, estado.componentes).includes('internet'))
+const lineas = computed(() => lineasMixto(estado))
 const television = ref<DatosTelevisionPlan>(televisionDesdePlan(props.plan))
 const erroresTv = ref<Partial<Record<keyof DatosTelevisionPlan, string>>>({})
-/** Con la sección de TV, las de después corren un número. */
-const desfase = computed(() => (conIptv.value ? 1 : 0))
+/** Las secciones que se ven, en orden, para numerarlas («3 · Televisión»…): el cable no tiene velocidad. */
+type Seccion = 'velocidad' | 'television' | 'reparto' | 'donde' | 'direcciones'
+const secciones = computed<Seccion[]>(() => [
+    ...(conVelocidad.value ? ['velocidad' as const] : []),
+    ...(conIptv.value ? ['television' as const] : []),
+    ...(conVelocidad.value ? ['reparto' as const, 'donde' as const, 'direcciones' as const] : []),
+])
+function numero(seccion: Seccion): number {
+    return secciones.value.indexOf(seccion) + 2
+}
 
 watch(abierto, (valor) => {
     if (valor) {
@@ -167,7 +180,7 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
     const tv = conIptv.value ? { ...television.value } : {}
     const resultado = props.plan
         ? await usePlanes().editar(props.plan.id, { ...cambiosPlan(evento.data, props.plan.version), ...tv })
-        : await usePlanes().crear(cuerpoPlan(evento.data))
+        : await usePlanes().crear({ ...cuerpoPlan(evento.data), ...tv })
     enviando.value = false
     if (resultado.ok) {
         abierto.value = false
@@ -231,8 +244,16 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
             >
                 <FormularioSeccion
                     titulo="1 · Lo básico"
-                    descripcion="Cómo se llama, a quién se vende y cuánto cuesta."
+                    descripcion="Qué servicio es, cómo se llama, a quién se vende y cuánto cuesta."
                 >
+                    <PlanTipoServicio
+                        v-model:tipo="estado.tipo_servicio"
+                        v-model:componentes="estado.componentes"
+                        v-model:precio-cable="estado.precio_cable"
+                        v-model:precio-iptv="estado.precio_iptv"
+                        :con-servicios="plan !== null"
+                        class="mb-4"
+                    />
                     <div class="grid gap-4 sm:grid-cols-2">
                         <UFormField
                             label="Nombre"
@@ -292,7 +313,8 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
                 </FormularioSeccion>
 
                 <FormularioSeccion
-                    titulo="2 · Velocidad"
+                    v-if="conVelocidad"
+                    :titulo="`${numero('velocidad')} · Velocidad`"
                     descripcion="Lo que contrata el cliente y lo que recibe si cae en mora."
                 >
                     <div class="grid gap-4 sm:grid-cols-2">
@@ -405,7 +427,7 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
 
                 <FormularioSeccion
                     v-if="conIptv"
-                    titulo="3 · Televisión"
+                    :titulo="`${numero('television')} · Televisión`"
                     descripcion="Lo que Nodo deja ver con este plan. Los canales y sus grupos los arma Nodo; aquí se eligen."
                 >
                     <PlanTelevision
@@ -415,7 +437,8 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
                 </FormularioSeccion>
 
                 <FormularioSeccion
-                    :titulo="`${3 + desfase} · Reparto`"
+                    v-if="conVelocidad"
+                    :titulo="`${numero('reparto')} · Reparto`"
                     descripcion="Cuántos clientes comparten la capacidad y qué mínimo tienen."
                 >
                     <div class="flex flex-col gap-4">
@@ -605,7 +628,8 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
                 </FormularioSeccion>
 
                 <FormularioSeccion
-                    :titulo="`${4 + desfase} · Dónde se ofrece`"
+                    v-if="conVelocidad"
+                    :titulo="`${numero('donde')} · Dónde se ofrece`"
                     descripcion="En todos los routers o solo en algunos."
                 >
                     <URadioGroup
@@ -628,7 +652,8 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
                 </FormularioSeccion>
 
                 <FormularioSeccion
-                    :titulo="`${5 + desfase} · Direcciones`"
+                    v-if="conVelocidad"
+                    :titulo="`${numero('direcciones')} · Direcciones`"
                     descripcion="IPv4, IPv6 y el tamaño de la red de su casa."
                 >
                     <div class="grid gap-4 sm:grid-cols-2">
@@ -681,7 +706,41 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
                         </span>
                         <span class="font-bold text-highlighted">{{ /^\d+(\.\d{1,2})?$/.test(estado.precio.trim()) ? formatearQuetzales(estado.precio.trim()) : 'Q —' }}</span>
                     </div>
-                    <div class="grid grid-cols-2 gap-2">
+                    <span
+                        class="inline-flex items-center gap-1.5 self-start rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                        :class="TIPOS_SERVICIO[estado.tipo_servicio].clases"
+                        data-prueba="plan-tipo-servicio-resumen"
+                    >
+                        <UIcon
+                            :name="TIPOS_SERVICIO[estado.tipo_servicio].icono"
+                            class="size-3.5"
+                        />
+                        {{ TIPOS_SERVICIO[estado.tipo_servicio].etiqueta }}{{ estado.tipo_servicio === 'mixto' && estado.componentes.length ? ` · ${estado.componentes.map(c => TIPOS_SERVICIO[c].etiqueta).join(' + ')}` : '' }}
+                    </span>
+                    <div
+                        v-if="lineas"
+                        class="flex flex-col gap-1 text-sm"
+                        data-prueba="plan-lineas-mixto"
+                    >
+                        <span
+                            v-for="l in lineas"
+                            :key="l.componente"
+                            class="flex justify-between"
+                        >
+                            <span class="text-muted">Línea de {{ TIPOS_SERVICIO[l.componente].etiqueta }}</span>
+                            <span class="font-medium text-highlighted">{{ formatearQuetzales(l.monto) }}</span>
+                        </span>
+                    </div>
+                    <p
+                        v-if="!conVelocidad"
+                        class="text-sm text-muted"
+                    >
+                        Por la fibra (ONU), sin router ni velocidad. Se corta y reconecta desde la ONU.
+                    </p>
+                    <div
+                        v-else
+                        class="grid grid-cols-2 gap-2"
+                    >
                         <div class="rounded-xl bg-(--ax-panel) px-3 py-2">
                             <span class="flex items-center gap-1 text-xs text-muted"><UIcon
                                 name="i-lucide-arrow-down"
@@ -700,7 +759,10 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
                         </div>
                     </div>
                 </div>
-                <div class="flex flex-col gap-2 rounded-2xl border border-(--ax-borde) bg-(--ax-tarjeta) p-4">
+                <div
+                    v-if="conVelocidad"
+                    class="flex flex-col gap-2 rounded-2xl border border-(--ax-borde) bg-(--ax-tarjeta) p-4"
+                >
                     <span class="text-sm font-semibold text-highlighted">Cuando la red se llena</span>
                     <span class="text-xs text-muted">Con reuso 1:{{ estado.reuso || 'N' }}, {{ estado.reuso || 'N' }} clientes comparten {{ estado.bajada_kbps ? formatearVelocidad(estado.bajada_kbps) : 'la velocidad' }}. Cada uno tiene asegurado {{ minimo(estado.bajada_kbps) }}.</span>
                     <UProgress
@@ -713,12 +775,25 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
                         <span>hasta {{ estado.bajada_kbps ? formatearVelocidad(estado.bajada_kbps) : '—' }} si hay espacio</span>
                     </span>
                 </div>
-                <div class="flex flex-col gap-1 rounded-2xl border border-(--ax-borde) bg-(--ax-tarjeta) p-4">
-                    <span class="text-sm font-semibold text-highlighted">En mora (limitado)</span>
-                    <span class="text-xs text-muted">Navega a {{ estado.bajada_limitada_kbps ? formatearVelocidad(estado.bajada_limitada_kbps) : '—' }} / {{ estado.subida_limitada_kbps ? formatearVelocidad(estado.subida_limitada_kbps) : '—' }} hasta que pague o prometa.</span>
+                <div
+                    v-if="conVelocidad"
+                    class="flex flex-col gap-1 rounded-2xl border border-(--ax-borde) bg-(--ax-tarjeta) p-4"
+                >
+                    <span class="text-sm font-semibold text-highlighted">En mora ({{ conLimitado ? 'limitado' : 'sin límite' }})</span>
+                    <span
+                        v-if="!conLimitado"
+                        class="text-xs text-muted"
+                    >La IPTV nunca se limita: con mora pasa directo de activo a suspendido.</span>
+                    <span
+                        v-if="conLimitado"
+                        class="text-xs text-muted"
+                    >Navega a {{ estado.bajada_limitada_kbps ? formatearVelocidad(estado.bajada_limitada_kbps) : '—' }} / {{ estado.subida_limitada_kbps ? formatearVelocidad(estado.subida_limitada_kbps) : '—' }} hasta que pague o prometa.</span>
                 </div>
 
-                <div class="flex flex-col gap-1">
+                <div
+                    v-if="conVelocidad"
+                    class="flex flex-col gap-1"
+                >
                     <span class="flex items-center justify-between text-xs text-muted">
                         Lo que recibe el router
                         <UIcon
@@ -795,7 +870,7 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
                     </div>
                 </div>
                 <p
-                    v-if="plan"
+                    v-if="plan && conVelocidad"
                     class="flex items-start gap-1.5 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-primary"
                 >
                     <UIcon
@@ -804,7 +879,7 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
                     />
                     Las sesiones abiertas toman la velocidad nueva al guardar, sin desconectarse.
                 </p>
-                <template v-if="conIptv && planActual">
+                <template v-if="conIptv">
                     <div
                         class="grid grid-cols-2 gap-2 rounded-2xl border border-(--ax-borde) bg-(--ax-tarjeta) p-4"
                         data-prueba="plan-tv-resumen"
@@ -825,6 +900,7 @@ async function enviar(evento: FormSubmitEvent<SalidaPlan>) {
                         </div>
                     </div>
                     <PlanNodoEstado
+                        v-if="planActual"
                         :plan="planActual"
                         @sincronizado="p => planActual = p"
                     />

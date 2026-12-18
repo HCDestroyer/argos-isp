@@ -11,6 +11,8 @@ const emit = defineEmits<{ vigentes: [cantidad: number] }>()
 
 const { puede } = usePermisos()
 const toast = useToast()
+/** Teléfono (`TvNodoMovil`, `{"p":"acceso"}`): tokens en tarjetas y «Generar token» fija abajo. */
+const telefono = useTelefono()
 
 const tokens = shallowRef<TokenNodo[] | null>(null)
 const problema = ref<Problem | null>(null)
@@ -122,7 +124,7 @@ async function revocar() {
                 </div>
             </div>
             <UButton
-                v-if="puede('nodo.generar_token')"
+                v-if="puede('nodo.generar_token') && !telefono"
                 label="Generar token"
                 icon="i-lucide-plus"
                 class="glow-brand"
@@ -131,6 +133,20 @@ async function revocar() {
                 @click="generar"
             />
         </div>
+        <PanelBarraAccion
+            v-if="puede('nodo.generar_token') && telefono"
+            estirar
+        >
+            <UButton
+                label="Generar token"
+                icon="i-lucide-plus"
+                size="lg"
+                class="glow-brand justify-center rounded-full"
+                :loading="generando"
+                data-prueba="nodo-generar-token"
+                @click="generar"
+            />
+        </PanelBarraAccion>
 
         <ProblemaAlerta
             v-if="problema"
@@ -149,6 +165,39 @@ async function revocar() {
         >
             Nodo todavía no tiene token: genéralo y pásalo al equipo de Nodo.
         </p>
+        <div
+            v-else-if="telefono"
+            class="flex flex-col gap-2"
+            data-prueba="nodo-lista-tokens"
+        >
+            <div
+                v-for="t in tokens"
+                :key="t.id"
+                class="flex items-center gap-3 rounded-xl border border-default p-3"
+            >
+                <div class="min-w-0 flex-1">
+                    <b class="block text-sm text-highlighted">{{ t.nombre }}</b>
+                    <span class="block text-xs text-muted">{{ t.ultimo_uso ? `Último uso: ${formatearFechaHora(t.ultimo_uso)}` : 'Sin usar' }} · {{ formatearFecha(t.created_at) }}</span>
+                    <UBadge
+                        :label="t.revocado_en ? 'Revocado' : 'Vigente'"
+                        :icon="t.revocado_en ? 'i-lucide-circle-x' : 'i-lucide-check'"
+                        :color="t.revocado_en ? 'neutral' : 'success'"
+                        variant="subtle"
+                        size="sm"
+                        class="mt-1"
+                    />
+                </div>
+                <UButton
+                    v-if="!t.revocado_en && puede('nodo.revocar_token')"
+                    label="Revocar"
+                    color="error"
+                    variant="outline"
+                    size="sm"
+                    data-prueba="nodo-revocar-token"
+                    @click="pedirRevocar(t)"
+                />
+            </div>
+        </div>
         <div
             v-else
             class="min-w-0 overflow-x-auto"

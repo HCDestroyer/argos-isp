@@ -13,6 +13,13 @@ const props = defineProps<{
 
 const { puede } = usePermisos()
 const toast = useToast()
+/** Teléfono (`TvNodoMovil`, `{"p":"conciliacion|corrida"}`): la lista y, al tocar una, su pantalla. */
+const telefono = useTelefono()
+const enDetalle = ref(false)
+function elegir(id: number) {
+    elegidaId.value = id
+    enDetalle.value = true
+}
 
 /** La lista pide `nodo.ver` o `nodo.conciliar` (soporte concilia sin ver la conexión). */
 const puedeVerCorridas = computed(() => puede('nodo.ver') || puede('nodo.conciliar'))
@@ -91,6 +98,7 @@ function cuando(c: ConciliacionNodo): string {
                 Argos compara lo que tiene cada servicio con TV contra lo que tiene Nodo y manda otra vez lo que no coincide. Corre <b class="text-highlighted">cada noche a las 02:50</b>. Los abonados propios de Nodo no entran.
             </p>
             <UTooltip
+                v-if="!telefono"
                 :text="props.apagado ? 'Nodo está apagado o sin configurar' : ''"
                 :disabled="!props.apagado"
             >
@@ -107,6 +115,21 @@ function cuando(c: ConciliacionNodo): string {
             </UTooltip>
         </div>
 
+        <PanelBarraAccion
+            v-if="telefono && !enDetalle && puede('nodo.conciliar')"
+            estirar
+        >
+            <UButton
+                label="Conciliar ahora"
+                icon="i-lucide-scale"
+                size="lg"
+                class="glow-brand justify-center rounded-full"
+                :disabled="props.apagado"
+                :loading="conciliando"
+                data-prueba="nodo-conciliar"
+                @click="conciliar"
+            />
+        </PanelBarraAccion>
         <ProblemaAlerta
             v-if="corridas.problema.value"
             :problema="corridas.problema.value"
@@ -132,6 +155,7 @@ function cuando(c: ConciliacionNodo): string {
             class="grid min-w-0 gap-4 lg:grid-cols-[19rem_minmax(0,1fr)]"
         >
             <div
+                v-if="!telefono || !enDetalle"
                 class="flex min-w-0 flex-col"
                 data-prueba="nodo-corridas"
             >
@@ -142,7 +166,7 @@ function cuando(c: ConciliacionNodo): string {
                     class="flex w-full items-center gap-2 border-b border-default px-2 py-2.5 text-start"
                     :class="elegida?.id === c.id ? 'bg-(--ui-primary)/5 shadow-[inset_3px_0_0_var(--ui-primary)]' : ''"
                     :data-corrida="c.id"
-                    @click="elegidaId = c.id"
+                    @click="elegir(c.id)"
                 >
                     <span class="min-w-0 flex-1">
                         <b class="block text-sm text-highlighted">{{ cuando(c) }}</b>
@@ -172,10 +196,21 @@ function cuando(c: ConciliacionNodo): string {
             </div>
 
             <section
-                v-if="elegida"
+                v-if="elegida && (!telefono || enDetalle)"
                 class="flex min-w-0 flex-col gap-3"
                 data-prueba="nodo-corrida-detalle"
             >
+                <UButton
+                    v-if="telefono"
+                    label="Corridas"
+                    icon="i-lucide-chevron-left"
+                    color="neutral"
+                    variant="ghost"
+                    size="sm"
+                    class="self-start"
+                    data-prueba="nodo-corrida-volver"
+                    @click="enDetalle = false"
+                />
                 <div class="flex flex-wrap items-center gap-2">
                     <h3 class="flex-1 text-xs font-semibold uppercase tracking-wide text-muted">
                         {{ cuando(elegida) }} · {{ origenConciliacionNodo(elegida) }}

@@ -27,7 +27,9 @@ test('Nodo: conexión, envíos por revisar con «Reintentar», conciliar, revoca
     await elegirEmpresa(page, 'ArgosNet')
     await page.goto('/configuracion/integraciones/nodo')
     await expect(page.locator('[data-prueba="nodo-estado"]')).toContainText('Conectado')
-    await expect(page.locator('[data-prueba="nodo-cola"]')).toContainText('2')
+    // Teléfono (`TvNodoMovil`): una tarjeta con lo esencial; la cola se ve en la pestaña Envíos.
+    const telefono = test.info().project.name === 'telefono'
+    await expect(page.locator(telefono ? '[data-prueba="nodo-conexion-movil"]' : '[data-prueba="nodo-cola"]')).toBeVisible()
     await capturar(page, 'nodo-conexion')
 
     // Regenerar el secreto de entrada: confirmación roja y el nuevo una sola vez.
@@ -45,12 +47,19 @@ test('Nodo: conexión, envíos por revisar con «Reintentar», conciliar, revoca
     await expect(page.locator('[data-prueba="nodo-reintentar-envio"]')).toHaveCount(1)
 
     await page.getByRole('tab', { name: /Conciliación/ }).click()
+    // Teléfono: la lista y, al tocar una corrida, su pantalla (`TvNodoMovil`, `{"p":"corrida"}`).
+    if (telefono) {
+        await page.locator('[data-corrida]').first().click()
+    }
     await expect(page.locator('[data-prueba="nodo-contadores"]')).toContainText('412')
     await capturar(page, 'nodo-conciliacion')
+    if (telefono) {
+        await page.locator('[data-prueba="nodo-corrida-volver"]').click()
+    }
     await page.locator('[data-prueba="nodo-conciliar"]').click()
     await expect(aviso(page, 'Conciliación lista')).toBeVisible()
 
-    await page.getByRole('tab', { name: /Acceso de Nodo/ }).click()
+    await page.getByRole('tab', { name: /Acceso/ }).click()
     await page.locator('[data-prueba="nodo-revocar-token"]').click()
     await page.locator('[data-prueba="nodo-confirmar-revocar"]').click()
     await expect(page.locator('[data-prueba="nodo-form-revocar"]')).toContainText('Escribe el motivo')
@@ -59,7 +68,7 @@ test('Nodo: conexión, envíos por revisar con «Reintentar», conciliar, revoca
     await expect(aviso(page, 'Nodo IPTV revocado')).toBeVisible()
     await capturar(page, 'nodo-acceso')
 
-    await page.getByRole('tab', { name: /Entrega de la clave/ }).click()
+    await page.getByRole('tab', { name: /Entrega/ }).click()
     await page.locator('[data-prueba="nodo-entrega-opciones"]').getByText('Por Argos').click()
     await page.locator('[data-prueba="nodo-entrega-guardar"]').click()
     await expect(aviso(page, 'Entrega de la clave guardada')).toBeVisible()
@@ -79,6 +88,35 @@ test('Plan con IPTV: grupos de canales, equipos «Lo de Nodo» y «En Nodo»; av
     await page.locator('[data-grupo="5"]').click()
     await page.locator('[data-prueba="guardar-plan"]').click()
     await expect(page).not.toHaveURL(/\/editar$/)
+})
+
+test('Plan nuevo: elegir el tipo (cable sin velocidad, mixto con su desglose) y crearlo', async ({ page }) => {
+    await entrar(page, 'admin@argos.test')
+    await elegirEmpresa(page, 'ArgosNet')
+    await page.goto('/planes/nuevo')
+    const opciones = page.locator('[data-prueba="plan-tipo-servicio-opciones"]')
+    await opciones.getByText('Mixto', { exact: true }).click()
+    await expect(page.locator('[data-prueba="plan-componentes"]')).toBeVisible()
+    await page.locator('[data-componente="iptv"]').click()
+    await page.getByLabel('Nombre').fill('Triple Hogar')
+    await page.getByLabel('Precio mensual').fill('250.00')
+    await page.locator('[data-prueba="plan-precio-cable"]').fill('60.00')
+    await page.locator('[data-prueba="plan-precio-iptv"]').fill('50.00')
+    await expect(page.locator('[data-prueba="plan-lineas-mixto"]')).toContainText(/140\.00/)
+    await expect(page.locator('[data-prueba="plan-television"]')).toBeVisible()
+    await page.locator('[data-grupo="1"]').click()
+    await capturar(page, 'plan-mixto')
+    await page.locator('[data-prueba="guardar-plan"]').click()
+    await expect(page).not.toHaveURL(/\/nuevo$/)
+
+    await page.goto('/planes/nuevo')
+    await page.locator('[data-prueba="plan-tipo-servicio-opciones"]').getByText('Cable', { exact: true }).click()
+    await expect(page.locator('[data-prueba="plan-formulario"]')).not.toContainText('· Velocidad')
+    await page.getByLabel('Nombre').fill('Cable Básico')
+    await page.getByLabel('Precio mensual').fill('95.00')
+    await capturar(page, 'plan-cable')
+    await page.locator('[data-prueba="guardar-plan"]').click()
+    await expect(page).not.toHaveURL(/\/nuevo$/)
 })
 
 test('Cable por modelo: lista, agregar con 422 en la ruta y quitar con el número de servicios', async ({ page }) => {

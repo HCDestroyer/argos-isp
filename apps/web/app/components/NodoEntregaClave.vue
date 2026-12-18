@@ -37,6 +37,8 @@ onMounted(cargar)
 watch(() => props.empresaId, cargar)
 
 const editable = computed(() => puede('empresas.configurar_iptv'))
+/** Teléfono (`TvNodoMovil`, `{"p":"entrega"}`): «Guardar» fija abajo. */
+const telefono = useTelefono()
 const cambio = computed(() => ajustes.value !== null && elegida.value !== ajustes.value.entrega_credenciales)
 const empresa = computed(() => useEmpresaActiva().empresas.value.find(e => e.id === props.empresaId)?.nombre_comercial ?? 'esta empresa')
 const opciones = (Object.keys(ENTREGAS_CLAVE_TV) as EntregaCredencialesIptv[]).map(valor => ({ value: valor, label: ENTREGAS_CLAVE_TV[valor].etiqueta, description: ENTREGAS_CLAVE_TV[valor].texto }))
@@ -116,8 +118,29 @@ async function guardar() {
             >
                 Último cambio {{ formatearFechaHora(ajustes.actualizado_en) }}{{ ajustes.actualizado_por ? ` · ${ajustes.actualizado_por.nombre}` : '' }}
             </p>
+            <PanelBarraAccion
+                v-if="editable && telefono && cambio"
+                estirar
+            >
+                <UButton
+                    label="Descartar"
+                    color="neutral"
+                    variant="ghost"
+                    size="lg"
+                    @click="elegida = ajustes.entrega_credenciales"
+                />
+                <UButton
+                    label="Guardar"
+                    icon="i-lucide-save"
+                    size="lg"
+                    class="justify-center rounded-full"
+                    :loading="guardando"
+                    data-prueba="nodo-entrega-guardar"
+                    @click="guardar"
+                />
+            </PanelBarraAccion>
             <div
-                v-if="editable"
+                v-if="editable && !telefono"
                 class="flex items-center justify-end gap-2 border-t border-default pt-3"
             >
                 <span class="flex-1 text-xs text-muted">Queda en la bitácora.</span>

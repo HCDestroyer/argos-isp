@@ -17,6 +17,8 @@ const emit = defineEmits<{ guardado: [conector: ConectorNodo], verEnvios: [] }>(
 
 const { puede } = usePermisos()
 const toast = useToast()
+/** Teléfono (`TvNodoMovil`, `{"p":"conexion"}`): una sola tarjeta con los campos y lo esencial. */
+const telefono = useTelefono()
 
 type Campo = 'url_base' | 'token' | 'secreto_salida'
 const CAMPOS: { campo: Campo, etiqueta: string, ayuda: string, secreto: boolean }[] = [
@@ -86,203 +88,293 @@ const otras = computed(() => Math.max(0, props.conector.comparten_total - props.
 
 <template>
     <div
-        class="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"
+        class="min-w-0"
         data-prueba="nodo-conexion"
     >
-        <div class="flex min-w-0 flex-col gap-5">
-            <section class="flex flex-col">
-                <h3 class="text-xs font-semibold uppercase tracking-wide text-muted flex items-center gap-2 pb-2">
-                    <UIcon
-                        name="i-lucide-link"
-                        class="size-4"
-                    />
-                    Cómo habla Argos con Nodo
-                </h3>
-                <div
-                    v-for="c in CAMPOS"
-                    :key="c.campo"
-                    class="flex flex-wrap items-center gap-3 border-b border-default py-3"
-                    :data-prueba="`nodo-campo-${c.campo}`"
-                >
-                    <div class="min-w-48 flex-1">
-                        <p class="text-sm text-highlighted">
-                            {{ c.etiqueta }}
-                        </p>
-                        <p class="text-xs text-muted">
-                            {{ c.ayuda }}
-                        </p>
-                    </div>
-                    <span class="min-w-0 flex-1 truncate font-mono text-sm">{{ valorDe(c.campo) === null ? 'Sin escribir' : (c.secreto ? '•••••••••' : valorDe(c.campo)) }}</span>
-                    <UButton
-                        v-if="puede('nodo.configurar')"
-                        :label="valorDe(c.campo) === null ? 'Escribir' : 'Cambiar'"
-                        icon="i-lucide-pencil"
-                        color="neutral"
-                        variant="outline"
-                        size="sm"
-                        :data-prueba="`nodo-cambiar-${c.campo}`"
-                        @click="cambiar(c.campo)"
-                    />
+        <div
+            v-if="telefono"
+            class="flex flex-col rounded-2xl border border-default"
+            data-prueba="nodo-conexion-movil"
+        >
+            <div
+                v-for="c in CAMPOS"
+                :key="c.campo"
+                class="flex items-center gap-3 border-b border-default px-3.5 py-3"
+            >
+                <div class="min-w-0 flex-1">
+                    <p class="text-xs text-muted">
+                        {{ c.etiqueta }}
+                    </p>
+                    <p class="truncate font-mono text-sm text-highlighted">
+                        {{ valorDe(c.campo) === null ? 'Sin escribir' : (c.secreto ? '•••••••••' : valorDe(c.campo)) }}
+                    </p>
                 </div>
-                <div class="flex flex-wrap items-center gap-3 border-b border-default py-3">
-                    <div class="min-w-48 flex-1">
-                        <p class="text-sm text-highlighted">
-                            Secreto de entrada
-                        </p>
-                        <p class="text-xs text-muted">
-                            Lo genera Argos; Nodo firma con él
-                        </p>
-                    </div>
-                    <span class="min-w-0 flex-1 font-mono text-sm">{{ conector.secreto_entrada === null ? 'Sin generar' : '•••••••••' }}</span>
-                    <UButton
-                        v-if="puede('nodo.configurar')"
-                        :label="conector.secreto_entrada === null ? 'Generar' : 'Regenerar'"
-                        icon="i-lucide-refresh-cw"
-                        color="neutral"
-                        variant="outline"
-                        size="sm"
-                        data-prueba="nodo-regenerar"
-                        @click="regenerarAbierto = true"
-                    />
+                <UButton
+                    v-if="puede('nodo.configurar')"
+                    :label="valorDe(c.campo) === null ? 'Escribir' : 'Cambiar'"
+                    color="neutral"
+                    variant="outline"
+                    size="sm"
+                    :data-prueba="`nodo-cambiar-${c.campo}`"
+                    @click="cambiar(c.campo)"
+                />
+            </div>
+            <div class="flex items-center gap-3 border-b border-default px-3.5 py-3">
+                <div class="min-w-0 flex-1">
+                    <p class="text-xs text-muted">
+                        Secreto de entrada
+                    </p>
+                    <p class="font-mono text-sm text-highlighted">
+                        {{ conector.secreto_entrada === null ? 'Sin generar' : '•••••••••' }}
+                    </p>
                 </div>
-                <p class="flex items-start gap-1.5 pt-2 text-xs text-muted">
-                    <UIcon
-                        name="i-lucide-lock"
-                        class="mt-0.5 size-3.5 shrink-0"
-                    />
-                    Los secretos y el token se guardan cifrados y nunca se vuelven a mostrar. «Cambiar» escribe uno nuevo encima.
-                </p>
-            </section>
-
-            <section class="flex flex-col">
-                <h3 class="text-xs font-semibold uppercase tracking-wide text-muted flex items-center gap-2 pb-2">
-                    <UIcon
-                        name="i-lucide-refresh-cw"
-                        class="size-4"
-                    />
+                <UButton
+                    v-if="puede('nodo.configurar')"
+                    :label="conector.secreto_entrada === null ? 'Generar' : 'Regenerar'"
+                    color="neutral"
+                    variant="outline"
+                    size="sm"
+                    data-prueba="nodo-regenerar"
+                    @click="regenerarAbierto = true"
+                />
+            </div>
+            <div class="flex flex-col gap-1 border-b border-default px-3.5 py-3">
+                <p class="text-xs text-muted">
                     Última prueba
-                </h3>
+                </p>
                 <p
                     v-if="!conector.probado_en"
                     class="text-sm text-muted"
                 >
-                    Todavía no se ha probado la conexión.
+                    Todavía no se ha probado.
                 </p>
-                <template v-else>
-                    <DatoPar etiqueta="Resultado">
-                        <UBadge
-                            :label="conector.prueba_ok ? 'Respondió bien' : 'No respondió'"
-                            :icon="conector.prueba_ok ? 'i-lucide-check' : 'i-lucide-triangle-alert'"
-                            :color="conector.prueba_ok ? 'success' : 'error'"
-                            variant="subtle"
-                            data-prueba="nodo-prueba-resultado"
-                        />
-                    </DatoPar>
-                    <DatoPar
-                        v-if="conector.prueba_latencia_ms !== null"
-                        etiqueta="Respondió en"
-                        :valor="`${formatearEntero(conector.prueba_latencia_ms)} ms`"
+                <span
+                    v-else
+                    class="flex flex-wrap items-center gap-2 text-xs text-muted"
+                >
+                    <UBadge
+                        :label="conector.prueba_ok ? 'Bien' : 'Falló'"
+                        :icon="conector.prueba_ok ? 'i-lucide-check' : 'i-lucide-triangle-alert'"
+                        :color="conector.prueba_ok ? 'success' : 'error'"
+                        variant="subtle"
+                        data-prueba="nodo-prueba-resultado"
                     />
-                    <DatoPar
-                        v-if="conector.prueba_error"
-                        etiqueta="Qué dijo"
-                        :valor="conector.prueba_error"
-                    />
-                    <DatoPar
-                        v-if="grupos !== null"
-                        etiqueta="Grupos de canales que leyó"
-                        :valor="formatearEntero(grupos)"
-                    />
-                    <DatoPar
-                        etiqueta="Cuándo"
-                        :valor="formatearFechaHora(conector.probado_en)"
-                    />
-                </template>
-            </section>
+                    {{ [conector.prueba_latencia_ms === null ? null : `${formatearEntero(conector.prueba_latencia_ms)} ms`, formatearFechaHora(conector.probado_en), conector.prueba_error].filter(Boolean).join(' · ') }}
+                </span>
+            </div>
+            <div class="flex flex-col gap-1 px-3.5 py-3">
+                <p class="text-xs text-muted">
+                    Comparten este Nodo
+                </p>
+                <p class="text-sm">
+                    <b class="text-highlighted">{{ conector.comparten.map(e => e.nombre).join(', ') || 'Ninguna otra empresa' }}</b>
+                    <span
+                        v-if="otras"
+                        class="text-xs text-muted"
+                        data-prueba="nodo-comparten-otras"
+                    > y {{ otras }} más que no ves</span>
+                </p>
+            </div>
         </div>
+        <div
+            v-else
+            class="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"
+        >
+            <div class="flex min-w-0 flex-col gap-5">
+                <section class="flex flex-col">
+                    <h3 class="text-xs font-semibold uppercase tracking-wide text-muted flex items-center gap-2 pb-2">
+                        <UIcon
+                            name="i-lucide-link"
+                            class="size-4"
+                        />
+                        Cómo habla Argos con Nodo
+                    </h3>
+                    <div
+                        v-for="c in CAMPOS"
+                        :key="c.campo"
+                        class="flex flex-wrap items-center gap-3 border-b border-default py-3"
+                        :data-prueba="`nodo-campo-${c.campo}`"
+                    >
+                        <div class="min-w-48 flex-1">
+                            <p class="text-sm text-highlighted">
+                                {{ c.etiqueta }}
+                            </p>
+                            <p class="text-xs text-muted">
+                                {{ c.ayuda }}
+                            </p>
+                        </div>
+                        <span class="min-w-0 flex-1 truncate font-mono text-sm">{{ valorDe(c.campo) === null ? 'Sin escribir' : (c.secreto ? '•••••••••' : valorDe(c.campo)) }}</span>
+                        <UButton
+                            v-if="puede('nodo.configurar')"
+                            :label="valorDe(c.campo) === null ? 'Escribir' : 'Cambiar'"
+                            icon="i-lucide-pencil"
+                            color="neutral"
+                            variant="outline"
+                            size="sm"
+                            :data-prueba="`nodo-cambiar-${c.campo}`"
+                            @click="cambiar(c.campo)"
+                        />
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3 border-b border-default py-3">
+                        <div class="min-w-48 flex-1">
+                            <p class="text-sm text-highlighted">
+                                Secreto de entrada
+                            </p>
+                            <p class="text-xs text-muted">
+                                Lo genera Argos; Nodo firma con él
+                            </p>
+                        </div>
+                        <span class="min-w-0 flex-1 font-mono text-sm">{{ conector.secreto_entrada === null ? 'Sin generar' : '•••••••••' }}</span>
+                        <UButton
+                            v-if="puede('nodo.configurar')"
+                            :label="conector.secreto_entrada === null ? 'Generar' : 'Regenerar'"
+                            icon="i-lucide-refresh-cw"
+                            color="neutral"
+                            variant="outline"
+                            size="sm"
+                            data-prueba="nodo-regenerar"
+                            @click="regenerarAbierto = true"
+                        />
+                    </div>
+                    <p class="flex items-start gap-1.5 pt-2 text-xs text-muted">
+                        <UIcon
+                            name="i-lucide-lock"
+                            class="mt-0.5 size-3.5 shrink-0"
+                        />
+                        Los secretos y el token se guardan cifrados y nunca se vuelven a mostrar. «Cambiar» escribe uno nuevo encima.
+                    </p>
+                </section>
 
-        <aside class="flex min-w-0 flex-col gap-5 lg:border-s lg:border-default lg:ps-4">
-            <section class="flex flex-col gap-2">
-                <h3 class="text-xs font-semibold uppercase tracking-wide text-muted flex items-center gap-2">
-                    <UIcon
-                        name="i-lucide-building-2"
-                        class="size-4"
-                    />
-                    Empresas que comparten este Nodo
-                </h3>
-                <p class="text-sm text-muted">
-                    Las empresas cuya URL apunta al mismo Nodo. Entre ellas el <b class="text-highlighted">usuario de TV no se repite</b>: el inicio de sesión de la TV no lleva empresa.
-                </p>
-                <p
-                    v-if="!conector.comparten.length && !otras"
-                    class="text-sm text-muted"
-                >
-                    Ninguna otra empresa usa este Nodo.
-                </p>
-                <div
-                    v-for="e in conector.comparten"
-                    :key="e.empresa_id"
-                    class="flex items-center gap-2.5 border-b border-default py-2"
-                >
-                    <UIcon
-                        name="i-lucide-building"
-                        class="size-4 text-muted"
-                    />
-                    <span class="text-sm font-medium text-highlighted">{{ e.nombre }}</span>
-                </div>
-                <div
-                    v-if="otras"
-                    class="flex items-center gap-2.5 py-2"
-                    data-prueba="nodo-comparten-otras"
-                >
-                    <UIcon
-                        name="i-lucide-lock"
-                        class="size-4 text-muted"
-                    />
-                    <div>
-                        <span class="block text-sm font-medium text-highlighted">Y {{ otras }} {{ otras === 1 ? 'empresa más' : 'empresas más' }}</span>
-                        <span class="text-xs text-muted">no tienes acceso a {{ otras === 1 ? 'ella' : 'ellas' }}</span>
-                    </div>
-                </div>
-            </section>
+                <section class="flex flex-col">
+                    <h3 class="text-xs font-semibold uppercase tracking-wide text-muted flex items-center gap-2 pb-2">
+                        <UIcon
+                            name="i-lucide-refresh-cw"
+                            class="size-4"
+                        />
+                        Última prueba
+                    </h3>
+                    <p
+                        v-if="!conector.probado_en"
+                        class="text-sm text-muted"
+                    >
+                        Todavía no se ha probado la conexión.
+                    </p>
+                    <template v-else>
+                        <DatoPar etiqueta="Resultado">
+                            <UBadge
+                                :label="conector.prueba_ok ? 'Respondió bien' : 'No respondió'"
+                                :icon="conector.prueba_ok ? 'i-lucide-check' : 'i-lucide-triangle-alert'"
+                                :color="conector.prueba_ok ? 'success' : 'error'"
+                                variant="subtle"
+                                data-prueba="nodo-prueba-resultado"
+                            />
+                        </DatoPar>
+                        <DatoPar
+                            v-if="conector.prueba_latencia_ms !== null"
+                            etiqueta="Respondió en"
+                            :valor="`${formatearEntero(conector.prueba_latencia_ms)} ms`"
+                        />
+                        <DatoPar
+                            v-if="conector.prueba_error"
+                            etiqueta="Qué dijo"
+                            :valor="conector.prueba_error"
+                        />
+                        <DatoPar
+                            v-if="grupos !== null"
+                            etiqueta="Grupos de canales que leyó"
+                            :valor="formatearEntero(grupos)"
+                        />
+                        <DatoPar
+                            etiqueta="Cuándo"
+                            :valor="formatearFechaHora(conector.probado_en)"
+                        />
+                    </template>
+                </section>
+            </div>
 
-            <section class="flex flex-col gap-2">
-                <h3 class="text-xs font-semibold uppercase tracking-wide text-muted flex items-center gap-2">
-                    <UIcon
-                        name="i-lucide-send"
-                        class="size-4"
+            <aside class="flex min-w-0 flex-col gap-5 lg:border-s lg:border-default lg:ps-4">
+                <section class="flex flex-col gap-2">
+                    <h3 class="text-xs font-semibold uppercase tracking-wide text-muted flex items-center gap-2">
+                        <UIcon
+                            name="i-lucide-building-2"
+                            class="size-4"
+                        />
+                        Empresas que comparten este Nodo
+                    </h3>
+                    <p class="text-sm text-muted">
+                        Las empresas cuya URL apunta al mismo Nodo. Entre ellas el <b class="text-highlighted">usuario de TV no se repite</b>: el inicio de sesión de la TV no lleva empresa.
+                    </p>
+                    <p
+                        v-if="!conector.comparten.length && !otras"
+                        class="text-sm text-muted"
+                    >
+                        Ninguna otra empresa usa este Nodo.
+                    </p>
+                    <div
+                        v-for="e in conector.comparten"
+                        :key="e.empresa_id"
+                        class="flex items-center gap-2.5 border-b border-default py-2"
+                    >
+                        <UIcon
+                            name="i-lucide-building"
+                            class="size-4 text-muted"
+                        />
+                        <span class="text-sm font-medium text-highlighted">{{ e.nombre }}</span>
+                    </div>
+                    <div
+                        v-if="otras"
+                        class="flex items-center gap-2.5 py-2"
+                        data-prueba="nodo-comparten-otras"
+                    >
+                        <UIcon
+                            name="i-lucide-lock"
+                            class="size-4 text-muted"
+                        />
+                        <div>
+                            <span class="block text-sm font-medium text-highlighted">Y {{ otras }} {{ otras === 1 ? 'empresa más' : 'empresas más' }}</span>
+                            <span class="text-xs text-muted">no tienes acceso a {{ otras === 1 ? 'ella' : 'ellas' }}</span>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="flex flex-col gap-2">
+                    <h3 class="text-xs font-semibold uppercase tracking-wide text-muted flex items-center gap-2">
+                        <UIcon
+                            name="i-lucide-send"
+                            class="size-4"
+                        />
+                        Lo que va a Nodo
+                    </h3>
+                    <p class="text-sm text-muted">
+                        Argos manda el abonado, su estado, su usuario y contraseña de TV y los planes. Si Nodo no responde, se reintenta a 1 min, 5 min, 30 min, 2 h y 12 h. <b class="text-highlighted">La TV nunca se corta por falta de comunicación.</b>
+                    </p>
+                    <div
+                        class="grid grid-cols-3 gap-2"
+                        data-prueba="nodo-cola"
+                    >
+                        <div class="rounded-xl bg-(--ax-panel) p-3">
+                            <span class="text-xs text-muted">En cola</span>
+                            <b class="block text-xl text-highlighted">{{ formatearEntero(conector.envios.pendientes) }}</b>
+                        </div>
+                        <div class="rounded-xl bg-(--ax-panel) p-3">
+                            <span class="text-xs text-muted">Rechazados</span>
+                            <b class="block text-xl text-highlighted">{{ formatearEntero(conector.envios.rechazados) }}</b>
+                        </div>
+                        <div class="rounded-xl bg-(--ax-panel) p-3">
+                            <span class="text-xs text-muted">No respondió</span>
+                            <b class="block text-xl text-highlighted">{{ formatearEntero(conector.envios.fallidos) }}</b>
+                        </div>
+                    </div>
+                    <UButton
+                        label="Ver envíos"
+                        variant="link"
+                        class="self-start px-0"
+                        data-prueba="nodo-ver-envios"
+                        @click="emit('verEnvios')"
                     />
-                    Lo que va a Nodo
-                </h3>
-                <p class="text-sm text-muted">
-                    Argos manda el abonado, su estado, su usuario y contraseña de TV y los planes. Si Nodo no responde, se reintenta a 1 min, 5 min, 30 min, 2 h y 12 h. <b class="text-highlighted">La TV nunca se corta por falta de comunicación.</b>
-                </p>
-                <div
-                    class="grid grid-cols-3 gap-2"
-                    data-prueba="nodo-cola"
-                >
-                    <div class="rounded-xl bg-(--ax-panel) p-3">
-                        <span class="text-xs text-muted">En cola</span>
-                        <b class="block text-xl text-highlighted">{{ formatearEntero(conector.envios.pendientes) }}</b>
-                    </div>
-                    <div class="rounded-xl bg-(--ax-panel) p-3">
-                        <span class="text-xs text-muted">Rechazados</span>
-                        <b class="block text-xl text-highlighted">{{ formatearEntero(conector.envios.rechazados) }}</b>
-                    </div>
-                    <div class="rounded-xl bg-(--ax-panel) p-3">
-                        <span class="text-xs text-muted">No respondió</span>
-                        <b class="block text-xl text-highlighted">{{ formatearEntero(conector.envios.fallidos) }}</b>
-                    </div>
-                </div>
-                <UButton
-                    label="Ver envíos"
-                    variant="link"
-                    class="self-start px-0"
-                    data-prueba="nodo-ver-envios"
-                    @click="emit('verEnvios')"
-                />
-            </section>
-        </aside>
+                </section>
+            </aside>
+        </div>
 
         <UModal
             v-model:open="abierto"
