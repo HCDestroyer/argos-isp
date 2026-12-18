@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { elegirTipoYPlan, entrar } from './ayudas'
+import { elegirRouter, elegirTipoYPlan, entrar } from './ayudas'
 
 /**
  * Servicios del cliente (tableros `ServCliente*` y `ServAlta*`, aprobados el 17 dic 2026), en
@@ -91,4 +91,36 @@ test('alta por tipo: cable sin router y mixto con lo que incluye', async ({ page
     await expect(alta.locator('[data-prueba="alta-paquete"] [data-tipo-servicio]')).toHaveCount(3)
     await sinDesborde(page)
     await capturar(page, 'alta-mixto')
+})
+
+test('IPTV con Nodo: alta con el acceso a la TV y la vista rápida con «Ver contraseña»', async ({ page }) => {
+    const telefono = test.info().project.name === 'telefono'
+    await entrar(page, 'admin@argos.test')
+    await page.goto('/clientes/14?tab=servicios')
+    await botonAgregar(page, telefono).click({ timeout: 60_000 })
+    const alta = page.getByRole('dialog', { name: /^Nuevo servicio/ })
+    await elegirTipoYPlan(page, /TV Básica/, 'IPTV')
+    await expect(alta.locator('[data-prueba="plan-sin-nodo"]')).toContainText('Aún no está en Nodo')
+    const usuario = alta.locator('[data-prueba="alta-iptv-usuario"] input, input[data-prueba="alta-iptv-usuario"]').first()
+    await expect(usuario).not.toHaveValue('')
+    await capturar(page, 'alta-iptv')
+    await usuario.fill('cmbarrios.sala')
+    await elegirRouter(page, 'RB-Centro')
+    for (let i = 0; i < 3; i++) {
+        await alta.getByRole('button', { name: 'Siguiente' }).click()
+    }
+    await alta.getByRole('button', { name: 'Crear servicio' }).click()
+    await expect(alta).toBeHidden()
+
+    const lista = page.locator('[data-prueba="cliente-servicios"]')
+    await expect(lista.locator('[data-tipo-servicio="iptv"]:visible').first()).toBeVisible()
+    await expect(lista).toContainText('Usuario de TV cmbarrios.sala')
+    // La fila del IPTV abre la vista rápida sin salir de la lista.
+    await lista.locator(telefono ? '[data-prueba^="abrir-iptv-"]:visible' : 'tr:has([data-tipo-servicio="iptv"])').first().click()
+    const vista = page.getByRole('dialog', { name: /S-0000/ })
+    await expect(vista.locator('[data-prueba="iptv-nodo"]')).toContainText('En Nodo · al día')
+    await vista.locator('[data-prueba="iptv-ver"]').click()
+    await expect(vista.locator('[data-prueba="iptv-contrasena"]')).not.toContainText('••••')
+    await sinDesborde(page)
+    await capturar(page, 'iptv-ver')
 })

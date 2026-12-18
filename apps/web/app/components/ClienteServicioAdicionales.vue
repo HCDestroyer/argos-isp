@@ -7,10 +7,10 @@
 const props = withDefaults(defineProps<{
     servicio: Servicio
     /** `undefined` antes de empezar a leer. */
-    fila?: { cargando: boolean, lista: AdicionalServicio[] | null }
+    fila?: { cargando: boolean, lista: AdicionalServicioResumen[] | null }
     maximo?: number
     puedeAgregar?: boolean
-    textoModalidad: (asignacion: AdicionalServicio) => string
+    textoModalidad: (asignacion: AdicionalServicioResumen) => string
     /** En el teléfono, sin adicionales no se escribe «Sin adicionales» (solo «+ Adicional»). */
     ocultarVacio?: boolean
 }>(), {
@@ -67,7 +67,7 @@ const restantes = computed(() => Math.max(0, (props.fila?.lista?.length ?? 0) - 
                 class="max-w-full rounded-full"
                 :data-prueba="`adicional-${asignacion.id}`"
             >
-                <span class="truncate">{{ asignacion.adicional_nombre }}</span>
+                <span class="truncate">{{ asignacion.nombre }}</span>
                 <span class="shrink-0 text-[11px] font-normal text-muted">· {{ textoModalidad(asignacion) }}</span>
             </UBadge>
             <ULink

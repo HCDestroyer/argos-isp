@@ -98,3 +98,53 @@ export function resumenEstados(servicios: readonly { estado: EstadoServicioLista
         .filter(Boolean)
         .join(', ')
 }
+
+/*
+|--------------------------------------------------------------------------
+| Conexión con Nodo (IPTV): el último envío de la cola de A6 (tablero ServClienteIptv)
+|--------------------------------------------------------------------------
+*/
+
+type NodoServicio = NonNullable<Schema<'Servicio'>['nodo']>
+
+export interface PresentacionNodo {
+    etiqueta: string
+    icono: string
+    color: 'success' | 'warning' | 'error' | 'neutral'
+    /** Qué dice la vista rápida debajo de la etiqueta. */
+    detalle: string
+    /** «Reintentar» (`nodo.reintentar_envio`): solo rechazado o fallido. */
+    reintentable: boolean
+}
+
+/** El servicio lleva TV por internet: IPTV o un mixto con IPTV. */
+export function conIptv(entidad: { tipo_servicio?: TipoServicio, componentes?: ComponenteServicio[] }): boolean {
+    const tipo = tipoServicioDe(entidad)
+    return tipo === 'iptv' || (tipo === 'mixto' && (entidad.componentes ?? []).includes('iptv'))
+}
+
+export function presentacionNodo(nodo: NodoServicio): PresentacionNodo {
+    switch (nodo.estado) {
+        case 'enviado':
+            return { etiqueta: 'En Nodo · al día', icono: 'i-lucide-check', color: 'success', detalle: `Último envío ${formatearFechaHora(nodo.actualizado_en)}. Nodo tiene el plan, el estado y el usuario.`, reintentable: false }
+        case 'pendiente':
+            return {
+                etiqueta: `Enviando a Nodo · reintento ${nodo.intentos}`,
+                icono: 'i-lucide-clock',
+                color: 'warning',
+                detalle: `Nodo no respondió.${nodo.proximo_intento_en ? ` Se vuelve a intentar ${formatearFechaHora(nodo.proximo_intento_en)}.` : ''} El servicio ya existe en Argos y se cobra; la TV conserva su último estado mientras tanto.`,
+                reintentable: false,
+            }
+        case 'rechazado':
+            return { etiqueta: 'Nodo lo rechazó', icono: 'i-lucide-circle-x', color: 'error', detalle: `${nodo.detail ?? 'Nodo no aceptó el envío.'}${nodo.code ? ` (${nodo.code})` : ''} No se reintenta solo.`, reintentable: true }
+        case 'fallido':
+            return { etiqueta: 'Nodo no respondió', icono: 'i-lucide-circle-x', color: 'error', detalle: `${nodo.intentos} intentos sin respuesta. Nodo nunca corta por falta de comunicación.`, reintentable: true }
+        default:
+            return { etiqueta: 'Nodo apagado: no se envió', icono: 'i-lucide-circle-pause', color: 'neutral', detalle: 'El conector estaba apagado. Al encenderlo, «Conciliar ahora» lo manda.', reintentable: false }
+    }
+}
+
+/** En la fila solo se ve cuando no está al día (decisión 10 del PM, 17 dic). */
+export function nodoEnFila(entidad: { tipo_servicio?: TipoServicio, componentes?: ComponenteServicio[], nodo?: NodoServicio | null }): PresentacionNodo | null {
+    return conIptv(entidad) && entidad.nodo && entidad.nodo.estado !== 'enviado' ? presentacionNodo(entidad.nodo) : null
+}

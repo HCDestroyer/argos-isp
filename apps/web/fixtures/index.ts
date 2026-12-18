@@ -99,6 +99,7 @@ import { rutasAsignaciones } from './servicios/asignaciones'
 import { rutasPlanesTemporales } from './servicios/planesTemporales'
 import { rutasCodigoCorte } from './servicios/codigoCorte'
 import { rutasFacturasPeriodo } from './servicios/facturasPeriodo'
+import { rutasIptv } from './servicios/iptv'
 import { rutasServicios } from './servicios/rutas'
 import { rutasSesiones } from './sesiones/rutas'
 import { rutasUsuarios } from './usuarios/rutas'
@@ -637,6 +638,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     // Antes que servicios: `GET /servicios/ip-publica-pendiente/resumen`.
     ...rutasPuntosAcceso,
     ...rutasServicios,
+    ...rutasIptv,
     ...rutasAsignaciones,
     ...rutasRouters,
     ...rutasEstrategias,

@@ -47,6 +47,12 @@ export const esquemaServicio = z.object({
     /** Cable no usa router (la señal va por la fibra): el router se exige abajo, salvo en cable. */
     router_id: z.number('Elige el router').int(),
     plan_id: z.number('Elige un plan').int().min(1, 'Elige un plan'),
+    /**
+     * Acceso a la TV de un plan con IPTV (`contratos/nodo-iptv.md` §7): en la API van en `iptv.usuario`
+     * e `iptv.contrasena`; el formato lo revisa el alta solo cuando el plan lleva IPTV.
+     */
+    iptv_usuario: z.string().trim(),
+    iptv_contrasena: z.string(),
     /** Televisores (informativo, para el técnico); cable y mixto con cable. */
     puntos: z.number('Solo números').int('Solo números enteros').min(0, 'De 0 a 999').max(999, 'De 0 a 999').nullable(),
     tipo_conexion: z.enum(['pppoe', 'ip_estatica', 'dhcp_fija']),
@@ -141,6 +147,8 @@ export function entradaServicioVacia(clienteId?: number): EntradaServicio {
         router_id: 0,
         plan_id: 0,
         puntos: null,
+        iptv_usuario: '',
+        iptv_contrasena: '',
         tipo_conexion: 'pppoe',
         amarre_ip_mac: false,
         asignacion: 'automatica',
@@ -173,13 +181,24 @@ export interface OpcionesCuerpoServicio {
      * mandar `null` significaría "sin plantilla" (A1, día 4).
      */
     omitirPlantilla?: boolean
+    /** El plan lleva IPTV: se mandan el usuario y la contraseña de TV. */
+    conIptv?: boolean
+}
+
+/** Formato de §7: usuario de 4 a 32 (minúsculas, números, punto, guion o guion bajo) y contraseña de 8 a 64 sin espacios. */
+export const PATRON_USUARIO_IPTV = /^[a-z0-9._-]{4,32}$/
+export const PATRON_CONTRASENA_IPTV = /^[!-~]{8,64}$/
+
+/** Los campos del alta que la API nombra como `iptv.usuario` e `iptv.contrasena`. */
+export const CAMPOS_IPTV_API: Record<string, 'iptv_usuario' | 'iptv_contrasena'> = {
+    'iptv.usuario': 'iptv_usuario',
+    'iptv.contrasena': 'iptv_contrasena',
 }
 
 /** Salida validada → cuerpo de `POST /servicios`; solo manda lo que aplica al modo elegido. */
 export function cuerpoServicio(datos: SalidaServicio, opciones: OpcionesCuerpoServicio = {}): CuerpoCrearServicio {
     const cuerpo: CuerpoCrearServicio = {
         cliente_id: datos.cliente_id,
-        router_id: datos.router_id,
         plan_id: datos.plan_id,
         // Sin `tipo_conexion`: el servicio toma el del router (`contratos/tipo-conexion-router.md` §2).
         mac: datos.mac,
@@ -192,13 +211,31 @@ export function cuerpoServicio(datos: SalidaServicio, opciones: OpcionesCuerpoSe
         fecha_instalacion: datos.fecha_instalacion,
         costo_override: datos.costo_override,
         excluir_firewall: datos.excluir_firewall,
-        ipv6_modo: datos.ipv6_modo,
     }
     if (datos.tipo_servicio) {
         cuerpo.tipo_servicio = datos.tipo_servicio
     }
     if (datos.puntos !== null) {
         cuerpo.puntos = datos.puntos
+    }
+    if (!opciones.omitirPlantilla) {
+        cuerpo.plantilla_facturacion_id = datos.plantilla_facturacion_id
+    }
+    // `activo` es el valor por defecto de la API: solo se manda el pendiente.
+    if (datos.estado_inicial === 'pendiente_instalacion') {
+        cuerpo.estado_inicial = 'pendiente_instalacion'
+    }
+    // Cable no usa router, IP ni PPPoE (A1, T2): no se manda nada de la conexión.
+    if (datos.tipo_servicio === 'cable') {
+        return cuerpo
+    }
+    cuerpo.router_id = datos.router_id
+    cuerpo.ipv6_modo = datos.ipv6_modo
+    if (opciones.conIptv) {
+        cuerpo.iptv = {
+            ...(datos.iptv_usuario ? { usuario: datos.iptv_usuario } : {}),
+            ...(datos.iptv_contrasena ? { contrasena: datos.iptv_contrasena } : {}),
+        }
     }
     // Las credenciales solo existen en PPPoE (la API responde 422 si llegan en WISP) y el amarre
     // solo sin PPPoE.
@@ -212,9 +249,6 @@ export function cuerpoServicio(datos: SalidaServicio, opciones: OpcionesCuerpoSe
     else {
         cuerpo.amarre_ip_mac = datos.amarre_ip_mac
     }
-    if (!opciones.omitirPlantilla) {
-        cuerpo.plantilla_facturacion_id = datos.plantilla_facturacion_id
-    }
     if (datos.asignacion === 'fija') {
         cuerpo.ipv4 = datos.ipv4
     }
@@ -226,10 +260,6 @@ export function cuerpoServicio(datos: SalidaServicio, opciones: OpcionesCuerpoSe
     }
     if (datos.ipv6_modo === 'estatico') {
         cuerpo.prefijo_delegado_v6 = datos.prefijo_delegado_v6
-    }
-    // `activo` es el valor por defecto de la API: solo se manda el pendiente.
-    if (datos.estado_inicial === 'pendiente_instalacion') {
-        cuerpo.estado_inicial = 'pendiente_instalacion'
     }
     return cuerpo
 }

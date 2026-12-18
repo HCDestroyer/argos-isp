@@ -14,8 +14,10 @@ import type { DropdownMenuItem, TableColumn } from '@nuxt/ui'
  * (también con varias empresas: antes la pestaña quedaba en blanco) y solo lectura (sin el botón ni
  * «+ Adicional», con el permiso que falta).
  *
- * Los adicionales se leen por servicio (`GET /servicios/:id/adicionales`, `servicios.ver`) mientras
- * la API no los traiga en la lista (◆2, `.claude/integration/a4-panel.md`).
+ * Los adicionales vienen resumidos en cada `Servicio` (`adicionales[]`, A1); con una API que aún no
+ * los trae, se leen por servicio (`GET /servicios/:id/adicionales`, `servicios.ver`). En IPTV y
+ * mixto con IPTV, la conexión con Nodo se ve en la fila solo cuando no está al día, y la fila abre
+ * la vista rápida con Nodo, el acceso a la TV y los decodificadores (`ServicioIptvVistaRapida`).
  */
 const props = withDefaults(defineProps<{
     /** `null` mientras no se leyeron (o si falló la lectura). */
@@ -71,11 +73,19 @@ const avisoLectura = computed(() => {
 
 interface AdicionalesFila {
     cargando: boolean
-    lista: AdicionalServicio[] | null
+    lista: AdicionalServicioResumen[] | null
 }
 
 const adicionales = ref(new Map<number, AdicionalesFila>())
 const MAX_CAPSULAS = 3
+
+/** Texto de la conexión con Nodo en la fila (ámbar enviando, rojo rechazado o sin respuesta, gris apagado). */
+const COLOR_NODO: Record<PresentacionNodo['color'], string> = {
+    success: 'text-success',
+    warning: 'text-warning',
+    error: 'text-error',
+    neutral: 'text-muted',
+}
 
 async function cargarAdicionales(servicio: Servicio) {
     if (!puede('servicios.ver')) {
@@ -84,17 +94,22 @@ async function cargarAdicionales(servicio: Servicio) {
     }
     adicionales.value.set(servicio.id, { cargando: true, lista: adicionales.value.get(servicio.id)?.lista ?? null })
     const resultado = await useAdicionalesServicio().listar(servicio.id, 'activo')
-    adicionales.value.set(servicio.id, { cargando: false, lista: resultado.ok ? resultado.data.data : null })
+    adicionales.value.set(servicio.id, { cargando: false, lista: resultado.ok ? resultado.data.data.map(resumenAdicional) : null })
 }
 
 watch(() => props.servicios, (servicios) => {
     adicionales.value = new Map()
     for (const servicio of servicios ?? []) {
-        void cargarAdicionales(servicio)
+        if (servicio.adicionales) {
+            adicionales.value.set(servicio.id, { cargando: false, lista: servicio.adicionales.filter(a => a.estado === 'activo') })
+        }
+        else {
+            void cargarAdicionales(servicio)
+        }
     }
 }, { immediate: true })
 
-function textoModalidad(asignacion: AdicionalServicio): string {
+function textoModalidad(asignacion: AdicionalServicioResumen): string {
     if (asignacion.modalidad === 'cobrado') {
         return `cobrado ${formatearQuetzales(asignacion.precio)}`
     }
@@ -125,6 +140,9 @@ function detalleServicio(servicio: Servicio): string {
     const tipo = tipoDe(servicio)
     if (!usaRouter(tipo, servicio.componentes)) {
         return ['Sin router', servicio.puntos ? `${servicio.puntos} ${servicio.puntos === 1 ? 'televisor' : 'televisores'}` : null].filter(Boolean).join(' · ')
+    }
+    if (tipo === 'iptv' && servicio.iptv) {
+        return [`Usuario de TV ${servicio.iptv.usuario}`, servicio.router_id ? nombreRouter(servicio) : null].filter(Boolean).join(' · ')
     }
     return [
         servicio.router_id ? nombreRouter(servicio) : null,
@@ -170,7 +188,7 @@ async function alAgregarAdicional(asignacion: AdicionalServicio) {
             }
         }
         : undefined
-    isla.avisarHecho(`${asignacion.adicional_nombre} agregado a ${servicio.codigo ?? etiquetaServicio(servicio)} · ${textoModalidad(asignacion)}`, { deshacer })
+    isla.avisarHecho(`${asignacion.adicional_nombre} agregado a ${servicio.codigo ?? etiquetaServicio(servicio)} · ${textoModalidad(resumenAdicional(asignacion))}`, { deshacer })
 }
 
 function itemsMenu(servicio: Servicio): DropdownMenuItem[][] {
@@ -197,6 +215,20 @@ function itemsMenu(servicio: Servicio): DropdownMenuItem[][] {
         grupos.push([{ label: 'Retirar servicio', description: 'Con fecha y motivo', icon: 'i-lucide-circle-x', color: 'error', to: enlace(`${ruta}?accion=retirar`) }])
     }
     return grupos
+}
+
+/*
+| Vista rápida de un servicio con IPTV (tablero ServClienteIptv): al tocar su fila, sin salir de la lista.
+*/
+const servicioIptv = shallowRef<Servicio | null>(null)
+const iptvAbierto = ref(false)
+
+function abrirIptv(servicio: Servicio) {
+    if (!conIptv(servicio)) {
+        return
+    }
+    servicioIptv.value = servicio
+    iptvAbierto.value = true
 }
 
 const columnas: TableColumn<Servicio>[] = [
@@ -306,6 +338,7 @@ const columnas: TableColumn<Servicio>[] = [
                     :columns="columnas"
                     class="hidden sm:block"
                     :ui="{ td: 'align-top' }"
+                    @select="(_evento, fila) => abrirIptv(fila.original)"
                 >
                     <template #tipo-cell="{ row }">
                         <div class="flex min-w-24 flex-col items-start gap-1">
@@ -377,6 +410,18 @@ const columnas: TableColumn<Servicio>[] = [
                                 size="sm"
                                 con-motivo
                             />
+                            <span
+                                v-if="nodoEnFila(row.original)"
+                                class="flex max-w-40 items-start gap-1 text-xs font-medium"
+                                :class="COLOR_NODO[nodoEnFila(row.original)!.color]"
+                                :data-prueba="`nodo-servicio-${row.original.id}`"
+                            >
+                                <UIcon
+                                    :name="nodoEnFila(row.original)!.icono"
+                                    class="mt-0.5 size-3.5 shrink-0"
+                                />
+                                {{ nodoEnFila(row.original)!.etiqueta }}
+                            </span>
                         </div>
                     </template>
 
@@ -432,7 +477,12 @@ const columnas: TableColumn<Servicio>[] = [
                                 />
                             </UDropdownMenu>
                         </div>
-                        <div class="flex items-baseline gap-2">
+                        <div
+                            class="flex items-baseline gap-2"
+                            :class="conIptv(servicio) ? 'cursor-pointer' : ''"
+                            :data-prueba="conIptv(servicio) ? `abrir-iptv-${servicio.id}` : undefined"
+                            @click="abrirIptv(servicio)"
+                        >
                             <span class="min-w-0 flex-1 truncate text-sm text-highlighted">
                                 {{ nombrePlan(servicio) }}
                                 <span
@@ -460,6 +510,17 @@ const columnas: TableColumn<Servicio>[] = [
                                 size="sm"
                                 con-motivo
                             />
+                            <span
+                                v-if="nodoEnFila(servicio)"
+                                class="flex items-center gap-1 text-xs font-medium"
+                                :class="COLOR_NODO[nodoEnFila(servicio)!.color]"
+                            >
+                                <UIcon
+                                    :name="nodoEnFila(servicio)!.icono"
+                                    class="size-3.5 shrink-0"
+                                />
+                                {{ nodoEnFila(servicio)!.etiqueta }}
+                            </span>
                         </div>
                         <ClienteServicioAdicionales
                             :servicio="servicio"
@@ -475,6 +536,13 @@ const columnas: TableColumn<Servicio>[] = [
                 </ul>
             </section>
         </template>
+
+        <ServicioIptvVistaRapida
+            v-if="servicioIptv"
+            v-model:open="iptvAbierto"
+            :servicio="servicioIptv"
+            @cambiado="emit('reintentar')"
+        />
 
         <AdicionalServicioModal
             v-if="servicioAdicional"

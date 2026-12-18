@@ -90,7 +90,7 @@ const conPppoe = computed(() => !esCable.value && estado.tipo_conexion === 'pppo
 
 const pasos = computed<Paso[]>(() => [
     ...(clienteFijo.value ? [] : [{ id: 'cliente' as const, title: 'Cliente', icon: 'i-lucide-user', campos: ['cliente_id'] as (keyof EntradaServicio)[] }]),
-    { id: 'conexion', title: 'Servicio', description: 'Tipo, plan y conexión', icon: 'i-lucide-layers', campos: ['tipo_servicio', 'plan_id', 'router_id', 'puntos', 'tipo_conexion', 'nombre', 'asignacion', 'red_id', 'ipv4', 'ipv6_modo', 'ipv6_duid', 'prefijo_delegado_v6'] },
+    { id: 'conexion', title: 'Servicio', description: 'Tipo, plan y conexión', icon: 'i-lucide-layers', campos: ['tipo_servicio', 'plan_id', 'iptv_usuario', 'iptv_contrasena', 'router_id', 'puntos', 'tipo_conexion', 'nombre', 'asignacion', 'red_id', 'ipv4', 'ipv6_modo', 'ipv6_duid', 'prefijo_delegado_v6'] },
     ...(esCable.value
         ? []
         : [{
@@ -209,6 +209,15 @@ const esquema = computed(() => esquemaServicio.superRefine((datos, ctx) => {
     if (datos.tipo_servicio === 'cable') {
         return
     }
+    const elegidoPlan = planes.value.find(p => p.id === datos.plan_id)
+    if (elegidoPlan && conIptv(elegidoPlan)) {
+        if (!PATRON_USUARIO_IPTV.test(datos.iptv_usuario)) {
+            ctx.addIssue({ code: 'custom', path: ['iptv_usuario'], message: '4 a 32: minúsculas, números, punto, guion o guion bajo' })
+        }
+        if (!PATRON_CONTRASENA_IPTV.test(datos.iptv_contrasena)) {
+            ctx.addIssue({ code: 'custom', path: ['iptv_contrasena'], message: '8 a 64 caracteres, sin espacios' })
+        }
+    }
     // El formato y la red ya los revisa `esquemaServicio`; aquí, que la IP caiga en la red elegida.
     if (datos.asignacion === 'fija' && PATRON_IPV4.test(datos.ipv4)) {
         for (const { campo, mensaje } of problemasIpv4Fija(datos, { exigirRed: false, redes: redes.value })) {
@@ -263,6 +272,10 @@ function detallePlan(p: Plan): string {
     if (tipo === 'mixto') {
         return textoComponentes(p)
     }
+    if (tipo === 'iptv') {
+        const grupos = p.grupos?.length ?? 0
+        return [p.pantallas ? `${p.pantallas} ${p.pantallas === 1 ? 'pantalla' : 'pantallas'}` : null, grupos ? `${grupos} ${grupos === 1 ? 'grupo' : 'grupos'} de canales` : null].filter(Boolean).join(' · ') || 'TV por internet'
+    }
     const velocidad = `${formatearVelocidad(p.bajada_kbps)} / ${formatearVelocidad(p.subida_kbps)}`
     return [tipoPlanVisual(p.tipo)?.etiqueta, velocidad, p.dual_stack === 'ambos' ? null : textoPila(p)].filter(Boolean).join(' · ')
 }
@@ -289,13 +302,79 @@ function partesPrecio(p: Plan): string | null {
     return partes.length > 1 ? partes.join(' · ') : null
 }
 
+/**
+ * Un plan con IPTV que Nodo todavía no tiene sale apagado con su motivo (decisión 6 del PM): la API
+ * respondería 422 `iptv_plan_sin_sincronizar`. Sin conector (`nodo` null) se puede asignar: el
+ * servicio se crea y se cobra, y la TV se activa cuando Nodo esté encendido.
+ */
+function sinSincronizar(p: Plan): boolean {
+    return conIptv(p) && p.nodo?.sincronizado === false
+}
+
 const itemsPlan = computed<RadioGroupItem[]>(() => planesActivos.value.map(p => ({
     label: p.nombre,
     value: p.id,
     description: detallePlan(p),
     precio: formatearQuetzales(p.precio),
     partes: partesPrecio(p),
+    disabled: sinSincronizar(p),
+    sinNodo: sinSincronizar(p),
 })))
+
+/*
+| Acceso a la TV (tablero ServAltaIptv): usuario y contraseña ya propuestos al elegir un plan con
+| IPTV, editables a mano o con «Generar». El usuario se comprueba en Nodo (`GET /iptv/usuario-sugerido`
+| con `usuario`): ocupado o mal escrito, en el mismo campo.
+*/
+const planConIptv = computed(() => plan.value !== null && conIptv(plan.value))
+const generandoUsuario = ref(false)
+const usuarioIptvProblema = ref<string | null>(null)
+
+async function generarUsuarioIptv() {
+    if (!cliente.value) {
+        return
+    }
+    generandoUsuario.value = true
+    const resultado = await useIptv().usuarioSugerido({ cliente_id: cliente.value.id, ...(empresaServicio.value ? { empresa_id: empresaServicio.value } : {}) })
+    generandoUsuario.value = false
+    if (resultado.ok) {
+        estado.iptv_usuario = resultado.data.usuario
+        usuarioIptvProblema.value = null
+    }
+}
+
+function generarContrasenaIptv() {
+    estado.iptv_contrasena = generarClavePpp()
+}
+
+/** Al salir del campo: ¿está libre en Nodo y bien escrito? */
+async function comprobarUsuarioIptv() {
+    const usuario = estado.iptv_usuario.trim()
+    usuarioIptvProblema.value = null
+    if (!cliente.value || !PATRON_USUARIO_IPTV.test(usuario)) {
+        return
+    }
+    const resultado = await useIptv().usuarioSugerido({ cliente_id: cliente.value.id, usuario, ...(empresaServicio.value ? { empresa_id: empresaServicio.value } : {}) })
+    if (resultado.ok && estado.iptv_usuario.trim() === usuario && !resultado.data.libre) {
+        usuarioIptvProblema.value = `«${usuario}» ya lo usa otro servicio en este Nodo`
+        formulario.value?.setErrors([{ name: 'iptv_usuario', message: usuarioIptvProblema.value }])
+    }
+}
+
+watch(planConIptv, (valor) => {
+    if (!valor) {
+        return
+    }
+    if (!estado.iptv_usuario) {
+        void generarUsuarioIptv()
+    }
+    if (!estado.iptv_contrasena) {
+        generarContrasenaIptv()
+    }
+})
+
+/** 422 `iptv_plan_sin_sincronizar` (el plan dejó de estar en Nodo entre la lectura y el alta). */
+const planSinSincronizar = computed(() => problema.value?.type?.endsWith('iptv_plan_sin_sincronizar') ?? false)
 
 async function alCambiarTipo(tipo: TipoServicio | null) {
     estado.plan_id = 0
@@ -356,7 +435,12 @@ const partesPaquete = computed(() => (plan.value?.componentes ?? []).map((compon
     if (componente === 'cable') {
         return { componente, titulo: 'Cable', detalle: `Por la misma ONU${estado.puntos ? ` · ${estado.puntos} ${estado.puntos === 1 ? 'televisor' : 'televisores'}` : ''}`, paso: 'conexion' as const }
     }
-    return { componente, titulo: 'IPTV', detalle: 'TV por internet con Nodo · el usuario de TV se envía a Nodo', paso: 'conexion' as const }
+    return {
+        componente,
+        titulo: plan.value?.pantallas ? `IPTV · ${plan.value.pantallas} ${plan.value.pantallas === 1 ? 'pantalla' : 'pantallas'}` : 'IPTV',
+        detalle: estado.iptv_usuario ? `Usuario de TV ${estado.iptv_usuario} · se envía a Nodo` : 'TV por internet con Nodo · el usuario de TV se envía a Nodo',
+        paso: 'conexion' as const,
+    }
 }))
 
 /** Línea de abajo del panel (tablero ServAlta): «Cable · Cable 90 canales · Q 120.00 al mes». */
@@ -366,12 +450,6 @@ const lineaResumen = computed(() => {
     }
     return `${TIPOS_SERVICIO[estado.tipo_servicio].etiqueta} · ${plan.value.nombre} · ${formatearQuetzales(precioEfectivo.value)} al mes`
 })
-
-/**
- * Cable sin router (◆1, A1 T2): `POST /servicios` todavía exige `router_id` en el contrato. El
- * formulario ya no lo pide; crear queda detenido con el aviso hasta que A1 lo libere.
- */
-const cableSinApi = computed(() => esCable.value)
 
 /** IP del servicio (`ServicioIpAlta`): automática (de fábrica), de una red elegida o escrita a mano. */
 const modoIp = ref<ModoIpAlta>('automatica')
@@ -587,22 +665,30 @@ function pasoDeCampo(campo: string): number {
     return indice === -1 ? ultimo.value : indice
 }
 
-async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
-    if (cableSinApi.value) {
-        return
+/** Lo que la isla dice de Nodo al crear un servicio con IPTV: el servicio nunca se pierde porque Nodo no conteste. */
+function textoNodoCreado(servicio: Servicio): string | null {
+    if (!conIptv(servicio) || !servicio.nodo) {
+        return null
     }
+    return servicio.nodo.estado === 'enviado' ? 'creado y enviado a Nodo' : servicio.nodo.estado === 'descartado' ? 'creado en Argos · Nodo apagado: se manda al encenderlo' : 'creado en Argos · Nodo no respondió: se reintenta solo'
+}
+
+async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
     enviando.value = true
     problema.value = null
-    const cuerpo = cuerpoServicio(evento.data, { omitirPlantilla: !puede('plantillas.ver') })
+    const cuerpo = cuerpoServicio(evento.data, { omitirPlantilla: !puede('plantillas.ver'), conIptv: planConIptv.value })
     if (variasEmpresas.value && empresaServicio.value !== null) {
         cuerpo.empresa_id = empresaServicio.value
     }
     const resultado = await useServicios().crear(cuerpo, claveIdempotencia)
     enviando.value = false
     if (resultado.ok) {
+        const nodoCreado = textoNodoCreado(resultado.data)
         toast.add({
-            title: esPendienteInstalacion(resultado.data) ? 'Servicio creado, pendiente de instalación' : 'Servicio creado',
-            description: `${TIPOS_CONEXION[tipoConexionDe(resultado.data)].corta} · ${etiquetaServicio(resultado.data)}${resultado.data.user_ppp && resultado.data.ipv4 ? ` · ${resultado.data.ipv4}` : ''}`,
+            title: esPendienteInstalacion(resultado.data) ? 'Servicio creado, pendiente de instalación' : nodoCreado ? `Servicio ${nodoCreado}` : 'Servicio creado',
+            description: esCable.value
+                ? `${TIPOS_SERVICIO.cable.etiqueta} · ${resultado.data.codigo ?? etiquetaServicio(resultado.data)} · queda pendiente de instalar la ONU`
+                : `${TIPOS_CONEXION[tipoConexionDe(resultado.data)].corta} · ${etiquetaServicio(resultado.data)}${resultado.data.user_ppp && resultado.data.ipv4 ? ` · ${resultado.data.ipv4}` : ''}`,
             color: 'success',
             icon: 'i-lucide-circle-check',
         })
@@ -620,7 +706,8 @@ async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
     }
     problema.value = resultado.problema
     if (resultado.problema.status === 422) {
-        const errores = erroresDeFormulario(resultado.problema)
+        // La API nombra `iptv.usuario` e `iptv.contrasena`; el formulario, `iptv_usuario` e `iptv_contrasena`.
+        const errores = erroresDeFormulario(resultado.problema).map(error => ({ ...error, name: (error.name && CAMPOS_IPTV_API[error.name]) || error.name }))
         formulario.value?.setErrors(errores)
         const primero = errores.find(error => error.name)?.name
         if (primero) {
@@ -729,7 +816,7 @@ async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
                             :ui="{
                                 fieldset: 'grid grid-cols-2 gap-2 sm:grid-cols-4',
                                 item: 'items-start rounded-xl p-3 has-data-[state=checked]:bg-primary/5',
-                                wrapper: 'w-full text-start',
+                                wrapper: 'w-full items-start text-start',
                                 label: 'flex flex-col items-start gap-2',
                                 description: 'text-xs',
                             }"
@@ -764,7 +851,7 @@ async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
                         v-else
                         name="plan_id"
                         label="Plan"
-                        :hint="cargandoPlanes ? undefined : `${itemsPlan.length} ${itemsPlan.length === 1 ? 'plan' : 'planes'} de ${nombreTipoEnPlanes(estado.tipo_servicio)}`"
+                        :hint="cargandoPlanes ? undefined : estado.tipo_servicio === 'iptv' ? 'solo los que ya están en Nodo' : `${itemsPlan.length} ${itemsPlan.length === 1 ? 'plan' : 'planes'} de ${nombreTipoEnPlanes(estado.tipo_servicio)}`"
                         required
                     >
                         <div
@@ -803,10 +890,97 @@ async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
                                 <span class="flex flex-col">
                                     <span>{{ item.description }}</span>
                                     <span v-if="item.partes">{{ item.partes }}</span>
+                                    <span
+                                        v-if="item.sinNodo"
+                                        class="flex items-center gap-1 text-warning"
+                                        data-prueba="plan-sin-nodo"
+                                    >
+                                        <UIcon
+                                            name="i-lucide-clock"
+                                            class="size-3.5"
+                                        />
+                                        Aún no está en Nodo: no se puede asignar
+                                    </span>
                                 </span>
                             </template>
                         </URadioGroup>
                     </UFormField>
+
+                    <UAlert
+                        v-if="planSinSincronizar"
+                        color="warning"
+                        variant="subtle"
+                        icon="i-lucide-clock"
+                        title="Ese plan aún no está en Nodo"
+                        :description="problema?.detail ?? 'Sincroniza el plan con Nodo o elige otro.'"
+                        :actions="plan && puede('planes.ver') ? [{ label: 'Ir al plan', to: `/planes/${plan.id}`, color: 'neutral', variant: 'outline', trailingIcon: 'i-lucide-arrow-right' }] : []"
+                        data-prueba="plan-sin-sincronizar"
+                    />
+
+                    <!-- 3 · Acceso a la TV (IPTV y mixto con IPTV): propuestos, editables o «Generar». -->
+                    <section
+                        v-if="planConIptv"
+                        class="flex flex-col gap-4"
+                        data-prueba="alta-iptv"
+                    >
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-sm font-semibold text-highlighted">
+                                Acceso a la TV
+                            </h3>
+                            <span class="text-xs text-muted">lo usa la TV y la app</span>
+                        </div>
+                        <UFormField
+                            name="iptv_usuario"
+                            label="Usuario de TV"
+                            help="4 a 32: minúsculas, números, punto, guion o guion bajo. No se repite en Nodo."
+                            required
+                        >
+                            <div class="flex gap-2">
+                                <UInput
+                                    v-model="estado.iptv_usuario"
+                                    class="min-w-0 flex-1 font-mono"
+                                    autocomplete="off"
+                                    data-prueba="alta-iptv-usuario"
+                                    @blur="comprobarUsuarioIptv"
+                                />
+                                <UButton
+                                    label="Generar"
+                                    icon="i-lucide-dices"
+                                    color="neutral"
+                                    variant="outline"
+                                    :loading="generandoUsuario"
+                                    data-prueba="alta-iptv-generar-usuario"
+                                    @click="generarUsuarioIptv"
+                                />
+                            </div>
+                        </UFormField>
+                        <UFormField
+                            name="iptv_contrasena"
+                            label="Contraseña de TV"
+                            help="8 a 64 caracteres, sin espacios. Se guarda cifrada y viaja solo a Nodo."
+                            required
+                        >
+                            <div class="flex gap-2">
+                                <UInput
+                                    v-model="estado.iptv_contrasena"
+                                    class="min-w-0 flex-1 font-mono"
+                                    autocomplete="new-password"
+                                    data-prueba="alta-iptv-contrasena"
+                                />
+                                <UButton
+                                    label="Generar"
+                                    icon="i-lucide-dices"
+                                    color="neutral"
+                                    variant="outline"
+                                    data-prueba="alta-iptv-generar-contrasena"
+                                    @click="generarContrasenaIptv"
+                                />
+                            </div>
+                        </UFormField>
+                        <p class="text-xs text-muted">
+                            El decodificador no se escribe aquí: queda como equipo del cliente cuando Nodo avisa que se activó, o cuando el técnico lo registra en Iris.
+                        </p>
+                    </section>
 
                     <!-- 3 · Cable: sin router ni IP; los televisores son informativos. -->
                     <section
@@ -831,15 +1005,6 @@ async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
                             variant="subtle"
                             icon="i-lucide-info"
                             description="Sin router ni IP: la señal de cable llega por la fibra. Se corta y se reconecta desde la ONU (SmartOLT); la ONU se asigna al instalar, en la tarjeta «Equipo»."
-                        />
-                        <UAlert
-                            v-if="cableSinApi"
-                            color="warning"
-                            variant="subtle"
-                            icon="i-lucide-triangle-alert"
-                            title="Aún no se puede crear un cable sin router"
-                            description="La API todavía pide el router en el alta. En cuanto lo libere, este botón queda habilitado; mientras, el servicio no se envía."
-                            data-prueba="cable-sin-api"
                         />
                     </section>
 
@@ -1735,7 +1900,6 @@ async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
                     class="glow-brand"
                     icon="i-lucide-check"
                     :loading="enviando"
-                    :disabled="cableSinApi"
                 />
             </div>
         </div>

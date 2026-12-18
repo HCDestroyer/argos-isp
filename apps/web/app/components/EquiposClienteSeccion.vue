@@ -26,7 +26,7 @@ async function cargar() {
     cargando.value = true
     const r = await useEquiposCliente().listar(props.servicioId)
     cargando.value = false
-    equipos.value = r.ok ? [...r.data.data].sort((a, b) => ROLES_EQUIPO_CLIENTE.indexOf(a.rol) - ROLES_EQUIPO_CLIENTE.indexOf(b.rol)) : null
+    equipos.value = r.ok ? [...r.data.data].sort((a, b) => ordenRolEquipo(a.rol) - ordenRolEquipo(b.rol)) : null
     problema.value = r.ok ? null : r.problema
 }
 onMounted(cargar)
@@ -51,7 +51,7 @@ function cambiarClave(e: EquipoCliente) {
 }
 function reemplazar(e: EquipoCliente, texto: string) {
     const lista = equipos.value ?? []
-    equipos.value = lista.some(x => x.id === e.id) ? lista.map(x => (x.id === e.id ? e : x)) : [...lista, e].sort((a, b) => ROLES_EQUIPO_CLIENTE.indexOf(a.rol) - ROLES_EQUIPO_CLIENTE.indexOf(b.rol))
+    equipos.value = lista.some(x => x.id === e.id) ? lista.map(x => (x.id === e.id ? e : x)) : [...lista, e].sort((a, b) => ordenRolEquipo(a.rol) - ordenRolEquipo(b.rol))
     toast.add({ title: texto, icon: 'i-lucide-check', color: 'success' })
 }
 
@@ -73,7 +73,7 @@ async function alGuardarClave() {
     toast.add({ title: 'Clave anotada', description: 'Quedó en la bitácora sin el valor.', icon: 'i-lucide-check', color: 'success' })
 }
 
-const que = (e: EquipoCliente) => `${e.rol === 'router_cliente' ? 'el' : 'la'} ${e.rol === 'onu' ? 'ONU' : nombreRolEquipo(e.rol, props.tecnologia).toLocaleLowerCase('es-GT')} de ${props.cliente}`
+const que = (e: EquipoCliente) => `${e.rol === 'router_cliente' || e.rol === 'decodificador' ? 'el' : 'la'} ${e.rol === 'onu' ? 'ONU' : nombreRolEquipo(e.rol, props.tecnologia).toLocaleLowerCase('es-GT')} de ${props.cliente}`
 const cambio = (e: EquipoCliente) => (e.clave_cambiada_en ? `Clave anotada el ${formatearFechaHora(e.clave_cambiada_en)}` : null)
 </script>
 
@@ -242,7 +242,7 @@ const cambio = (e: EquipoCliente) => (e.clave_cambiada_en ? `Clave anotada el ${
         <EquipoClaveModal
             v-if="puede('equipos_cliente.fijar_clave')"
             v-model:open="claveAbierta"
-            :titulo="claveDe ? `Cambiar la clave ${claveDe.rol === 'router_cliente' ? 'del' : 'de la'} ${claveDe.rol === 'onu' ? 'ONU' : nombreRolEquipo(claveDe.rol, tecnologia).toLocaleLowerCase('es-GT')}` : 'Cambiar la clave'"
+            :titulo="claveDe ? `Cambiar la clave ${claveDe.rol === 'router_cliente' || claveDe.rol === 'decodificador' ? 'del' : 'de la'} ${claveDe.rol === 'onu' ? 'ONU' : nombreRolEquipo(claveDe.rol, tecnologia).toLocaleLowerCase('es-GT')}` : 'Cambiar la clave'"
             :resumen="claveDe ? [{ etiqueta: 'Servicio', valor: codigo }, { etiqueta: 'Equipo', valor: [modeloEquipoCliente(claveDe), claveDe.serie].filter(Boolean).join(' · ') }] : []"
             :usuario-inicial="claveDe?.usuario ?? null"
             :guardar="guardarClave"

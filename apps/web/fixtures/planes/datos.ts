@@ -5,7 +5,12 @@ const meta = { version: 1, created_at: creado, updated_at: creado }
 /** Lo que la API manda en cada plan sin velocidad avanzada (`VELOCIDAD_POR_DEFECTO` de A1). */
 const velocidad = { garantizado_pct: null, rafaga_bajada_kbps: null, rafaga_subida_kbps: null, rafaga_umbral_pct: 75, rafaga_segundos: 16, prioridad: 8 }
 /** Tipo de servicio (plan v3, `contratos/tipos-servicio.md`): la API manda internet por defecto. */
-const internet = { tipo_servicio: 'internet' as const, componentes: ['internet' as const], precio_cable: null, precio_iptv: null }
+const internet = { tipo_servicio: 'internet' as const, componentes: ['internet' as const], precio_cable: null, precio_iptv: null, ...sinTv() }
+
+/** Lo que la API manda en un plan sin IPTV (A1, N-A3): sin pantallas ni grupos y sin envíos a Nodo. */
+function sinTv() {
+    return { pantallas: null, equipos_max: null, grupos: [], nodo: null }
+}
 
 export const planes: Schema<'Plan'>[] = [
     {
@@ -123,6 +128,7 @@ export const planes: Schema<'Plan'>[] = [
         componentes: ['cable'],
         precio_cable: null,
         precio_iptv: null,
+        ...sinTv(),
         dual_stack: 'v4',
         tamano_prefijo_delegado: 64,
         global: true,
@@ -144,6 +150,7 @@ export const planes: Schema<'Plan'>[] = [
         componentes: ['cable'],
         precio_cable: null,
         precio_iptv: null,
+        ...sinTv(),
         dual_stack: 'v4',
         tamano_prefijo_delegado: 64,
         global: true,
@@ -165,6 +172,7 @@ export const planes: Schema<'Plan'>[] = [
         componentes: ['internet', 'cable'],
         precio_cable: '80.00',
         precio_iptv: null,
+        ...sinTv(),
         dual_stack: 'ambos',
         tamano_prefijo_delegado: 56,
         global: true,
@@ -186,8 +194,66 @@ export const planes: Schema<'Plan'>[] = [
         componentes: ['internet', 'cable', 'iptv'],
         precio_cable: '80.00',
         precio_iptv: '75.00',
+        pantallas: 2,
+        equipos_max: null,
+        grupos: [1, 2, 3, 4],
+        nodo: { estado: 'enviado', envio_id: 902, sincronizado: true, code: null, actualizado_en: creado },
         dual_stack: 'ambos',
         tamano_prefijo_delegado: 56,
+        global: true,
+        activo: true,
+        ...meta,
+    },
+    /*
+     * IPTV con Nodo (tablero ServAltaIptv): «TV Básica» ya está en Nodo; «TV Deportes» todavía no
+     * (sale apagado en el alta y la API respondería 422 `iptv_plan_sin_sincronizar`).
+     */
+    {
+        id: 10,
+        nombre: 'TV Básica',
+        tipo: 'residencial',
+        precio: '95.00',
+        bajada_kbps: 8_000,
+        subida_kbps: 1_000,
+        bajada_limitada_kbps: 8_000,
+        subida_limitada_kbps: 1_000,
+        reuso: 1,
+        ...velocidad,
+        tipo_servicio: 'iptv',
+        componentes: ['iptv'],
+        precio_cable: null,
+        precio_iptv: null,
+        pantallas: 2,
+        equipos_max: 4,
+        grupos: [1, 2, 3, 4],
+        nodo: { estado: 'enviado', envio_id: 900, sincronizado: true, code: null, actualizado_en: creado },
+        dual_stack: 'v4',
+        tamano_prefijo_delegado: 64,
+        global: true,
+        activo: true,
+        ...meta,
+    },
+    {
+        id: 11,
+        nombre: 'TV Deportes',
+        tipo: 'residencial',
+        precio: '175.00',
+        bajada_kbps: 8_000,
+        subida_kbps: 1_000,
+        bajada_limitada_kbps: 8_000,
+        subida_limitada_kbps: 1_000,
+        reuso: 1,
+        ...velocidad,
+        tipo_servicio: 'iptv',
+        componentes: ['iptv'],
+        precio_cable: null,
+        precio_iptv: null,
+        pantallas: 3,
+        equipos_max: null,
+        grupos: [5],
+        nodo: { estado: 'pendiente', envio_id: 901, sincronizado: false, code: null, actualizado_en: creado },
+        dual_stack: 'v4',
+        tamano_prefijo_delegado: 64,
         global: true,
         activo: true,
         ...meta,

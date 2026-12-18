@@ -12,7 +12,14 @@ type Rol = Equipo['rol']
 type Comodato = Schema<'EquipoServicio'>
 
 /** Orden en la tarjeta: en un inalámbrico la antena y el router; en fibra la ONU y el router propio. */
-export const ROLES_EQUIPO_CLIENTE: Rol[] = ['antena_cliente', 'onu', 'router_cliente']
+export const ROLES_EQUIPO_CLIENTE: Exclude<Rol, 'decodificador'>[] = ['antena_cliente', 'onu', 'router_cliente']
+
+/** Orden en la tarjeta con el decodificador de IPTV al final (lo reporta Nodo). */
+const ORDEN_ROLES: Rol[] = [...ROLES_EQUIPO_CLIENTE, 'decodificador']
+
+export function ordenRolEquipo(rol: Rol): number {
+    return ORDEN_ROLES.indexOf(rol)
+}
 
 export function nombreRolEquipo(rol: Rol, tecnologia: 'inalambrico' | 'fibra' = 'inalambrico'): string {
     switch (rol) {
@@ -20,17 +27,20 @@ export function nombreRolEquipo(rol: Rol, tecnologia: 'inalambrico' | 'fibra' = 
             return 'Antena del cliente'
         case 'onu':
             return 'ONU'
+        // IPTV con Nodo (A1, N-A5): lo registra Nodo al activarse o el técnico en Iris; no se agrega a mano.
+        case 'decodificador':
+            return 'Decodificador'
         default:
             return tecnologia === 'fibra' ? 'Router propio del cliente' : 'Router del cliente'
     }
 }
 
 export function iconoRolEquipo(rol: Rol): string {
-    return rol === 'antena_cliente' ? 'i-lucide-radio-tower' : rol === 'onu' ? 'i-lucide-router' : 'i-lucide-wifi'
+    return rol === 'antena_cliente' ? 'i-lucide-radio-tower' : rol === 'onu' ? 'i-lucide-router' : rol === 'decodificador' ? 'i-lucide-tv' : 'i-lucide-wifi'
 }
 
 /** Los roles que faltan por agregar en el servicio (uno por rol). */
-export function rolesLibres(equipos: Pick<Equipo, 'rol'>[]): Rol[] {
+export function rolesLibres(equipos: Pick<Equipo, 'rol'>[]): Exclude<Rol, 'decodificador'>[] {
     return ROLES_EQUIPO_CLIENTE.filter(r => !equipos.some(e => e.rol === r))
 }
 
@@ -89,9 +99,12 @@ export const esquemaEquipoCliente = z.object({
 export type EntradaEquipoCliente = z.input<typeof esquemaEquipoCliente>
 export type SalidaEquipoCliente = z.output<typeof esquemaEquipoCliente>
 
-export function estadoEquipoCliente(e: Equipo | null, rol: Rol): EntradaEquipoCliente {
+/** Los roles que se agregan a mano; el decodificador lo reporta Nodo (A1, N-A5). */
+type RolEditable = EntradaEquipoCliente['rol']
+
+export function estadoEquipoCliente(e: Equipo | null, rol: RolEditable): EntradaEquipoCliente {
     return {
-        rol: e?.rol ?? rol,
+        rol: e && e.rol !== 'decodificador' ? e.rol : rol,
         marca: e?.marca ?? '',
         modelo: e?.modelo ?? '',
         serie: e?.serie ?? '',
