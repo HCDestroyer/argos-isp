@@ -115,9 +115,9 @@ describe('tarea 12 · caja', () => {
 
     it('abrir turno con fondo inicial; abrir dos veces es 409', async () => {
         const api = useCajas()
-        const turno = await api.abrir(3, '250.00', nuevaClaveIdempotencia())
+        const turno = await api.abrir(3, { fondo_inicial: '250.00' }, nuevaClaveIdempotencia())
         expect(turno.ok && turno.data.fondo_inicial).toBe('250.00')
-        const otra = await api.abrir(3, '250.00', nuevaClaveIdempotencia())
+        const otra = await api.abrir(3, { fondo_inicial: '250.00' }, nuevaClaveIdempotencia())
         expect(!otra.ok && otra.problema.type).toBe('urn:argosisp:problema:turno_abierto')
         const turnos = await api.turnos(3)
         expect(turnos.ok && turnos.data.data[0]?.cerrado_en).toBeNull()

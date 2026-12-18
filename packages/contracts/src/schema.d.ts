@@ -4387,6 +4387,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/empresas/{id}/iptv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ajustes de la TV de la empresa (cómo se entrega la clave de TV)
+         * @description Diseño «Configuración de TV» ◆1 (`contratos/nodo-iptv.md` §7): `entrega_credenciales` (`ninguno` de fábrica, `iris` o `argos`) con su `version` (0 = nunca se guardó). Lectura sin auditoría.
+         */
+        get: operations["empresasIptvVer"];
+        /**
+         * Elegir cómo recibe el cliente su clave de TV en la empresa
+         * @description Con la `version` leída (409 `conflicto_version` si cambió). Audita el diff y emite `iptv.config_cambiada` (solo nombres). Con `argos`, notify manda el aviso «Datos de tu TV».
+         */
+        put: operations["empresasIptvConfigurar"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/empresas/{id}/logo": {
         parameters: {
             query?: never;
@@ -6631,6 +6655,151 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integraciones/nodo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Conector con Nodo (IPTV) de la empresa activa, sin secretos
+         * @description Uno por empresa. Token y secretos como `***` (o null). `comparten`: otras empresas con la misma URL (comparten el espacio del usuario de TV). `envios`: llamadas pendientes, rechazadas y fallidas. `version` 0 = nunca guardado.
+         */
+        get: operations["nodoVer"];
+        /**
+         * Guardar el conector con Nodo (IPTV) de la empresa activa
+         * @description Token y secreto de salida: omitido = se conserva, null = se borra, texto = se reemplaza; se guardan cifrados y nunca vuelven. El secreto de entrada lo genera Argos al primer guardado o con `regenerar_secreto_entrada` y vuelve una sola vez en `secreto_entrada_nuevo`. Cambiar URL, token o secreto de salida borra la última prueba. `activo: true` exige URL, token y secreto de salida (422). `version` 0 la primera vez; desactualizada: 409. Emite `nodo.config_cambiada`.
+         */
+        put: operations["nodoConfigurar"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integraciones/nodo/envios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Llamadas de Argos a Nodo de la empresa activa (las más nuevas primero)
+         * @description Cola de §4.1: `pendiente` (sale o espera su reintento: 1 min, 5 min, 30 min, 2 h, 12 h), `enviado` (2xx), `rechazado` (4xx de Nodo, con su `code`), `fallido` (agotó los reintentos) o `descartado` (conector apagado al entregar). Las rechazadas y fallidas llevan `reintentable: true`. Nunca la contraseña de TV.
+         */
+        get: operations["nodoListarEnvios"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integraciones/nodo/envios/{id}/reintentar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Volver a mandar una llamada a Nodo rechazada o fallida
+         * @description Vuelve a la cola desde cero con un `X-Webhook-Id` nuevo, el mismo cuerpo y la misma `version` (si ya llegó otra más nueva, Nodo la descarta sin cambiar nada). Pendiente, enviada o descartada: `422 envio_no_reintentable`.
+         */
+        post: operations["nodoReintentarEnvio"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integraciones/nodo/grupos-canales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Catálogo de grupos de canales de Nodo (para armar un plan de IPTV, §5)
+         * @description Lo lee en el momento de `GET /integracion/grupos-canales` del Nodo de la empresa activa. Conector apagado: `503 nodo_no_configurado`; Nodo sin respuesta, 5xx, 408 o 429: `502 nodo_no_disponible`; otro 4xx: `502 nodo_rechazo`.
+         */
+        get: operations["nodoGruposCanales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integraciones/nodo/probar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Probar la conexión con Nodo (configuración guardada de la empresa activa)
+         * @description `GET /integracion/grupos-canales` en Nodo con el token y la firma de Argos, aunque el conector esté apagado. Guarda el resultado y no falla si Nodo no responde: devuelve su error.
+         */
+        post: operations["nodoProbar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integraciones/nodo/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tokens del usuario de integración de Nodo (sin su valor) */
+        get: operations["nodoTokens"];
+        put?: never;
+        /**
+         * Generar el token atk_ del usuario de integración de Nodo (se muestra una sola vez)
+         * @description Crea, la primera vez, el usuario técnico "Nodo" y su rol `integracion_nodo`. El token solo lleva `iptv.ver`, `iptv.reportar` e `iptv.solicitar`. No revoca los anteriores. Sus empresas se ajustan con `PUT /usuarios/:id/empresas`.
+         */
+        post: operations["nodoGenerarToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integraciones/nodo/tokens/{id}/revocar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revocar un token del usuario de integración de Nodo
+         * @description `motivo` obligatorio (5 a 500 caracteres; 422 si falta), guardado en la auditoría de `nodo.revocar_token` (diseño «Configuración de TV» ◆4).
+         */
+        post: operations["nodoRevocarToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integraciones/smartolt/equipos": {
         parameters: {
             query?: never;
@@ -8021,6 +8190,126 @@ export interface paths {
         get: operations["ipResolver"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iptv/abonados": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nodo: servicios con IPTV de la empresa para conciliar (0.4.4)
+         * @description Firmada v1 con cuerpo vacío, Bearer del usuario de integración y `X-Empresa-Id` (la empresa). `empresa=` en la consulta, si viene y no coincide: 422 `servicio_no_coincide`. `limit` 1 a 200 (100 por defecto). Con `actualizado_desde` (RFC 3339) solo lo que cambió desde entonces (los retirados vienen con `estado: baja`); sin él, el barrido completo. Los eliminados sin historial no vienen (ya salió `DELETE`).
+         */
+        get: operations["iptvAbonados"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iptv/abonados/{id}/equipos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nodo: decodificador o app habilitado, configurado o revocado
+         * @description Queda como equipo del cliente con rol `decodificador` y el `equipo_id` de Nodo como llave. Si el equipo pasa a otro abonado, se revoca en el anterior aunque su `revocado` llegue después; un aviso más viejo que el último del mismo equipo se ignora (`resultado: ignorado`). Errores definitivos (RFC 9457 con `code`): 404 `servicio_desconocido` (no existe o es de otra empresa), 410 `servicio_retirado`, 422 `servicio_sin_iptv` o `servicio_no_coincide` (`cliente_id` o `empresa_id` del cuerpo).
+         */
+        post: operations["iptvReportarEquipo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iptv/abonados/{id}/primer-ingreso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nodo: primer ingreso a la TV (una sola vez)
+         * @description Idempotente: repetirlo responde 200 con el primero (`nuevo: false`). Errores definitivos (RFC 9457 con `code`): 404 `servicio_desconocido` (no existe o es de otra empresa), 410 `servicio_retirado`, 422 `servicio_sin_iptv` o `servicio_no_coincide` (`cliente_id` o `empresa_id` del cuerpo).
+         */
+        post: operations["iptvPrimerIngreso"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iptv/abonados/{id}/restablecer-credenciales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nodo: pedir una contraseña de TV nueva (202)
+         * @description Sin contraseña en el cuerpo. Argos genera una y la manda por `POST /integracion/abonados/{id}/credenciales` (cola de §4.1). Errores definitivos (RFC 9457 con `code`): 404 `servicio_desconocido` (no existe o es de otra empresa), 410 `servicio_retirado`, 422 `servicio_sin_iptv` o `servicio_no_coincide` (`cliente_id` o `empresa_id` del cuerpo).
+         */
+        post: operations["iptvSolicitarRestablecimiento"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iptv/usuario-sugerido": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usuario de TV libre en el Nodo de la empresa («Generar»), o si uno está libre
+         * @description Sin `usuario`: propone uno libre a partir del nombre del cliente («Ana Morales» → `amorales`, `amorales2`…) en todas las empresas que comparten el Nodo. Con `usuario`: dice si tiene formato válido y está libre. No reserva nada: el alta lo vuelve a revisar.
+         */
+        get: operations["iptvUsuarioSugerido"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/iptv/vincular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nodo: ligar un abonado propio de Nodo a un servicio de Argos (0.4.2)
+         * @description Síncrona, firmada, con `Idempotency-Key` (misma clave y cuerpo: la misma respuesta; otro cuerpo: 409 `clave_reutilizada`). Guarda `usuario` y `abonado_id` sin contraseña («Contraseña puesta en Nodo»). Errores definitivos: 404 `servicio_desconocido`, 409 `servicio_ya_vinculado` e `iptv_usuario_ocupado`, 410 `servicio_retirado`, 422 `servicio_sin_iptv`, `servicio_no_coincide`, `credenciales_invalidas` e `iptv_plan_sin_sincronizar`. No rechaza por el nombre: `coincide_nombre`.
+         */
+        post: operations["iptvVincular"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11375,6 +11664,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/planes/{id}/sincronizar-nodo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Volver a mandar a Nodo un plan con IPTV («Reintentar»)
+         * @description Encola `PUT /integracion/paquetes/{plan_id}` con el plan tal como está y una `version` nueva, a cada Nodo con un conector encendido (`contratos/nodo-iptv.md` §5). `encolado: false` si ninguno está encendido. Plan sin IPTV: 422 `plan_sin_iptv`. El estado de la entrega se lee en `Plan.nodo`.
+         */
+        post: operations["planesSincronizarNodo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/planes/vista-previa": {
         parameters: {
             query?: never;
@@ -13719,7 +14028,11 @@ export interface paths {
          */
         put: operations["redesIpv4Editar"];
         post?: never;
-        delete?: never;
+        /**
+         * Eliminar una red IPv4 sin IPs asignadas vigentes
+         * @description Con IPs asignadas vigentes (también reservas) responde 422 `red_con_ips` con una línea por IP en `errors[]` (hasta 100) y no cambia nada; si un servidor PPPoE la usa como pool, 409 `red_con_servidor`. El historial de IPs de la red se conserva (sin enlace a la red). Emite `router.redes_cambiadas`.
+         */
+        delete: operations["redesIpv4Eliminar"];
         options?: never;
         head?: never;
         patch?: never;
@@ -14743,7 +15056,10 @@ export interface paths {
         /** Bloques IPv6 del router */
         get: operations["ipv6BloquesListar"];
         put?: never;
-        /** Agregar bloque IPv6 al router */
+        /**
+         * Agregar bloque IPv6 al router (y, si se pide, sus 2 pools sugeridos)
+         * @description Con `crear_pools_sugeridos: true` crea también el pool de enlace /64 y el de delegación de `tamano_delegado` (/56 por defecto) que sugiere POST /ipv6-bloques/vista-previa, en la misma transacción: si uno no se puede crear (409 `pool_traslapado`, 422 si el bloque es muy chico) no queda nada. `pools` trae los creados (vacío sin `crear_pools_sugeridos`). Traslape con otro bloque: 409 `bloque_traslapado`.
+         */
         post: operations["ipv6BloquesCrear"];
         delete?: never;
         options?: never;
@@ -15257,7 +15573,7 @@ export interface paths {
         get: operations["serviciosVer"];
         /**
          * Editar servicio (plan, router, IPs, datos)
-         * @description Al cambiar `router_id` el servicio adopta el `tipo_conexion` del router destino (dhcp_fija sin mac: 422 en mac; a pppoe se generan credenciales). `tipo_conexion` solo acepta el del router o el actual: otro, 422 `tipo_conexion_del_router`. PPPoE en un router `api` sin credenciales de la API: 422 `pppoe_local_requiere_api`.
+         * @description Al cambiar `router_id` el servicio adopta el `tipo_conexion` del router destino (dhcp_fija sin mac: 422 en mac; a pppoe se generan credenciales). `tipo_conexion` solo acepta el del router o el actual: otro, 422 `tipo_conexion_del_router`. PPPoE en un router `api` sin credenciales de la API: 422 `pppoe_local_requiere_api`. Cable (`contratos/tipos-servicio.md`): con un plan de cable y `tipo_servicio: cable` el servicio deja el router (libera IPs y PPPoE; `router_ignorado_cable` si llega router); los campos de red con valor dan 422 `tipo_sin_router`. Volver de cable pide `router_id`.
          */
         put: operations["serviciosEditar"];
         post?: never;
@@ -16182,6 +16498,66 @@ export interface paths {
         get: operations["horusServicioConsumo"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/servicios/{id}/iptv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Acceso a la TV del servicio: usuario, abonado en Nodo y decodificadores (sin la contraseña)
+         * @description Servicio sin IPTV (o sin credenciales): 422 `servicio_sin_iptv`.
+         */
+        get: operations["serviciosIptv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/servicios/{id}/iptv/restablecer-credenciales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restablecer la contraseña de TV y mandarla a Nodo
+         * @description Genera una contraseña (o toma `contrasena`: 422 `credenciales_invalidas`) y la manda a Nodo por la cola en la misma transacción. Emite `servicio.config_cambiada` con `credenciales_iptv`. Nunca devuelve la contraseña (verla: `ver-credenciales`). 422 `servicio_sin_iptv` o `servicio_retirado`.
+         */
+        post: operations["serviciosIptvRestablecerCredenciales"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/servicios/{id}/iptv/ver-credenciales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ver la contraseña de TV (queda en la bitácora)
+         * @description Devuelve la contraseña en claro; cada consulta queda auditada (`iptv.ver_credenciales`). Con la contraseña puesta en Nodo (abonado ligado) viene null.
+         */
+        post: operations["serviciosIptvVerCredenciales"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17308,6 +17684,75 @@ export interface components {
                 perfil_por_servidor: boolean;
             };
         };
+        AbonadoIptv: {
+            servicio_id: number;
+            cliente_id: number;
+            empresa_id: number;
+            /** @description Nombre del cliente */
+            nombre: string;
+            contacto: {
+                telefono: string | null;
+                movil: string | null;
+                email: string | null;
+                direccion: string | null;
+            };
+            zona: {
+                id: number;
+                nombre: string;
+            } | null;
+            /** @description El plan de Argos (= paquete en Nodo, §5) */
+            plan_id: number;
+            /**
+             * @description Estado hacia Nodo (§6)
+             * @enum {string}
+             */
+            estado: "pendiente" | "activo" | "corte" | "baja";
+            /** @description Activo con alguna factura vencida y sin promesa activa (recordatorio en la TV) */
+            aviso_mora: boolean;
+            /** @description Versión de Argos por servicio (solo sube); 0 si nunca se le mandó nada a Nodo */
+            version: number;
+            /** @description Usuario de TV (nunca la contraseña) */
+            usuario: string;
+            /** @description Id en Nodo, o null si aún no se dio de alta o no se ligó */
+            abonado_id: string | null;
+            /** @description El plan ya está en este Nodo */
+            plan_sincronizado: boolean;
+            /**
+             * Format: date-time
+             * @description Último cambio de lo que Nodo debe tener (filtro actualizado_desde)
+             */
+            actualizado_en: string;
+        };
+        AbonadoVinculado: {
+            servicio_id: number;
+            cliente_id: number;
+            empresa_id: number;
+            /** @description Nombre del cliente */
+            nombre: string;
+            contacto: {
+                telefono: string | null;
+                movil: string | null;
+                email: string | null;
+                direccion: string | null;
+            };
+            zona: {
+                id: number;
+                nombre: string;
+            } | null;
+            /** @description El plan de Argos (= paquete en Nodo, §5) */
+            plan_id: number;
+            /**
+             * @description Estado hacia Nodo (§6)
+             * @enum {string}
+             */
+            estado: "pendiente" | "activo" | "corte" | "baja";
+            /** @description Activo con alguna factura vencida y sin promesa activa (recordatorio en la TV) */
+            aviso_mora: boolean;
+            /** @description Versión de Argos por servicio (solo sube); 0 si nunca se le mandó nada a Nodo */
+            version: number;
+            /** @description El nombre que mandó Nodo coincide con el de Argos (sin acentos ni mayúsculas); Argos no rechaza por eso */
+            coincide_nombre: boolean;
+        };
         AbonoFactura: {
             pago_id: number;
             /** @description Lo que este pago le aplicó a la factura */
@@ -17562,6 +18007,20 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        AdicionalServicioResumen: {
+            /** @description Id de la asignación */
+            id: number;
+            adicional_id: number;
+            nombre: string;
+            /** @enum {string} */
+            modalidad: "cobrado" | "incluido" | "cortesia";
+            /** @enum {string} */
+            estado: "activo" | "baja";
+            /** @description Precio cobrado; null si es incluido o cortesía */
+            precio: components["schemas"]["Dinero"] | null;
+            /** @enum {string|null} */
+            bloqueo: "vigente" | "bloqueado" | null;
+        };
         AdjuntoPago: {
             /** @description Se pasa en POST /pagos (comprobante_adjunto_id) o en /pagos/:id/comprobante */
             adjunto_id: number;
@@ -17574,7 +18033,7 @@ export interface components {
         };
         Advertencia: {
             /** @enum {string} */
-            codigo: "plan_dedicado_asimetrico" | "plan_dedicado_compartido" | "servicio_cliente_cf" | "punto_rango_no_usado" | "ip_publica_pendiente";
+            codigo: "plan_dedicado_asimetrico" | "plan_dedicado_compartido" | "servicio_cliente_cf" | "punto_rango_no_usado" | "ip_publica_pendiente" | "router_ignorado_cable";
             mensaje: string;
         };
         AgenteRetenedorIva: {
@@ -17706,6 +18165,22 @@ export interface components {
                 usuario_id: number;
                 nombre: string;
             }[];
+        };
+        AjustesIptvEmpresa: {
+            empresa_id: number;
+            /**
+             * @description Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona, de fábrica), iris o argos
+             * @enum {string}
+             */
+            entrega_credenciales: "ninguno" | "iris" | "argos";
+            /** @description 0 = nunca se guardó (de fábrica) */
+            version: number;
+            actualizado_por: {
+                id: number;
+                nombre: string;
+            } | null;
+            /** Format: date-time */
+            actualizado_en: string | null;
         };
         AjustesOperacion: {
             empresa_id: number | null;
@@ -19599,6 +20074,12 @@ export interface components {
                     bienvenida: boolean;
                     cobro_equipo: boolean;
                 }[];
+                /** @description Contrato Nodo §7: cómo se entrega la clave de TV en cada empresa del token (ajuste `iptv.entrega_credenciales`: ninguno, iris o argos). Con iris, Iris manda por su mensajería las credenciales que escribió el técnico; nunca recibe una contraseña generada por Argos */
+                iptv?: {
+                    empresa_id: number;
+                    /** @enum {string} */
+                    entrega_credenciales: "ninguno" | "iris" | "argos";
+                }[];
             };
         };
         CanjeLealtad: {
@@ -20005,7 +20486,7 @@ export interface components {
         ClaveEquipoCliente: {
             equipo_id: number;
             /** @enum {string} */
-            rol: "antena_cliente" | "router_cliente" | "onu";
+            rol: "antena_cliente" | "router_cliente" | "onu" | "decodificador";
             usuario: string | null;
             /** @description En claro. No se guarda en la respuesta idempotente ni en la auditoría */
             clave: string;
@@ -20832,6 +21313,84 @@ export interface components {
             /** @description Contrato Iris 0.8.0: lo último que informó Iris de su primera sincronización (`PUT /integraciones/iris/sincronizacion`); null si nunca (el panel muestra «no informado») */
             sincronizacion: components["schemas"]["SincronizacionIris"] | null;
             version: number;
+        };
+        ConectorNodo: {
+            empresa_id: number;
+            activo: boolean;
+            url_base: string | null;
+            /** @enum {string|null} */
+            token: "***" | null;
+            /**
+             * @description Secreto de Nodo con el que Argos firma (`***` o null)
+             * @enum {string|null}
+             */
+            secreto_salida: "***" | null;
+            /**
+             * @description Secreto de Argos con el que valida las firmas de Nodo (`***` o null)
+             * @enum {string|null}
+             */
+            secreto_entrada: "***" | null;
+            /** @description Encendido, con URL, token y secreto, y la última prueba en ok */
+            operativo: boolean;
+            /** Format: date-time */
+            probado_en: string | null;
+            prueba_ok: boolean | null;
+            prueba_error: string | null;
+            prueba_latencia_ms: number | null;
+            /** @description Otras empresas que apuntan al mismo Nodo (misma URL) y el usuario puede ver */
+            comparten: {
+                empresa_id: number;
+                nombre: string;
+            }[];
+            /** @description Cuántas otras empresas comparten este Nodo (todas) */
+            comparten_total: number;
+            envios: {
+                pendientes: number;
+                rechazados: number;
+                fallidos: number;
+            };
+            /** @description 0 = nunca guardado */
+            version: number;
+        };
+        ConectorNodoGuardado: {
+            empresa_id: number;
+            activo: boolean;
+            url_base: string | null;
+            /** @enum {string|null} */
+            token: "***" | null;
+            /**
+             * @description Secreto de Nodo con el que Argos firma (`***` o null)
+             * @enum {string|null}
+             */
+            secreto_salida: "***" | null;
+            /**
+             * @description Secreto de Argos con el que valida las firmas de Nodo (`***` o null)
+             * @enum {string|null}
+             */
+            secreto_entrada: "***" | null;
+            /** @description Encendido, con URL, token y secreto, y la última prueba en ok */
+            operativo: boolean;
+            /** Format: date-time */
+            probado_en: string | null;
+            prueba_ok: boolean | null;
+            prueba_error: string | null;
+            prueba_latencia_ms: number | null;
+            /** @description Otras empresas que apuntan al mismo Nodo (misma URL) y el usuario puede ver */
+            comparten: {
+                empresa_id: number;
+                nombre: string;
+            }[];
+            /** @description Cuántas otras empresas comparten este Nodo (todas) */
+            comparten_total: number;
+            envios: {
+                pendientes: number;
+                rechazados: number;
+                fallidos: number;
+            };
+            /** @description 0 = nunca guardado */
+            version: number;
+            /** @description Secreto para validar las firmas de Nodo, en claro solo cuando se acaba de generar (se copia a Nodo); después `***` */
+            secreto_entrada_nuevo: string | null;
         };
         ConexionOrigen: {
             id: number;
@@ -21951,6 +22510,14 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        CredencialesIptv: {
+            servicio_id: number;
+            usuario: string;
+            /** @description En claro; null si se puso en Nodo (Argos no la conoce) */
+            contrasena: string | null;
+            /** @enum {string} */
+            origen_contrasena: "argos" | "nodo";
+        };
         CredencialesPpp: {
             servicio_id: number;
             user_ppp: string;
@@ -22479,6 +23046,26 @@ export interface components {
                 remanente_credito: string;
                 a_pagar: string;
             }[];
+        };
+        DecodificadorIptv: {
+            /** @description Id del equipo del cliente en Argos */
+            id: number;
+            /** @description `equipo_id` de Nodo */
+            equipo_id: string;
+            /** @description null en teléfonos («sin MAC») */
+            mac: string | null;
+            serie: string | null;
+            /** @enum {string|null} */
+            modo: "stb" | "app" | null;
+            tipo: string | null;
+            /** @enum {string} */
+            estado: "habilitado" | "configurado" | "revocado";
+            /** Format: date-time */
+            habilitado_en: string | null;
+            /** Format: date-time */
+            ultima_conexion: string | null;
+            /** Format: date-time */
+            revocado_en: string | null;
         };
         DependientePago: {
             id: number;
@@ -23128,11 +23715,14 @@ export interface components {
         Dinero: string;
         DireccionamientoRouter: {
             router_id: number;
+            /** @description «No usar IPv6 en este router» (decisión del PM, 17 dic): `planes[].avisos` sale sin avisos de IPv6 y el resumen dice «No se usa». La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
+            ipv6_desactivado?: boolean;
             redes_ipv4: components["schemas"]["RedIpv4"][];
             bloques_ipv6: (components["schemas"]["Ipv6Bloque"] & {
                 pools: components["schemas"]["Ipv6Pool"][];
             })[];
             ocupacion: {
+                /** @description Redes de clientes y públicas; sin las de gestión */
                 ipv4: components["schemas"]["OcupacionPool"];
                 ipv6: {
                     /** @enum {string} */
@@ -23142,7 +23732,7 @@ export interface components {
                     ocupacion: components["schemas"]["OcupacionPool"];
                 }[];
             };
-            /** @description Qué recibe un servicio nuevo de cada plan disponible en el router (modo IPv6 radius_servicio) */
+            /** @description Qué recibe un servicio nuevo de cada plan disponible en el router (modo IPv6 radius_servicio). Las redes `uso: gestion` no cuentan en `ipv4.libres` ni en `ocupacion.ipv4` */
             planes: {
                 plan_id: number;
                 nombre: string;
@@ -23694,6 +24284,39 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        EnvioNodo: {
+            id: number;
+            empresa_id: number;
+            /** @enum {string} */
+            operacion: "abonado_guardar" | "abonado_estado" | "abonado_credenciales" | "abonado_eliminar" | "paquete_guardar";
+            metodo: string;
+            ruta: string;
+            servicio_id: number | null;
+            plan_id: number | null;
+            version: number | null;
+            /** @description `X-Webhook-Id` = `Idempotency-Key` de la llamada */
+            webhook_id: string;
+            /** @description Lo que se manda, con la contraseña de TV como `***` */
+            cuerpo: {
+                [key: string]: unknown;
+            } | null;
+            /** @enum {string} */
+            estado: "pendiente" | "enviado" | "rechazado" | "fallido" | "descartado";
+            intentos: number;
+            /** Format: date-time */
+            proximo_intento_en: string | null;
+            ultimo_status: number | null;
+            /** @description `code` del problem+json de Nodo */
+            ultimo_codigo: string | null;
+            ultimo_error: string | null;
+            /** Format: date-time */
+            enviado_en: string | null;
+            reintentos_manuales: number;
+            /** @description Rechazada o fallida: se ofrece «Reintentar» */
+            reintentable: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
         EnvioNotificacion: {
             id: number;
             cliente_id: number | null;
@@ -23775,7 +24398,7 @@ export interface components {
             id: number;
             servicio_id: number;
             /** @enum {string} */
-            rol: "antena_cliente" | "router_cliente" | "onu";
+            rol: "antena_cliente" | "router_cliente" | "onu" | "decodificador";
             marca: string | null;
             modelo: string | null;
             serie: string | null;
@@ -23789,6 +24412,23 @@ export interface components {
             clave_cambiada_en: string | null;
             /** @description Unidad en comodato (inventario) */
             unidad_id: number | null;
+            /** @description Solo en un `decodificador` (decodificador o app de TV que reporta Nodo, `contratos/nodo-iptv.md` §4.2); null en los demás */
+            nodo?: {
+                /** @description `equipo_id` de Nodo (la llave del decodificador) */
+                equipo_id: string;
+                /** @enum {string|null} */
+                modo: "stb" | "app" | null;
+                /** @description android_tv, fire_tv, webos, tizen, roku, ios, android_movil u otro */
+                tipo: string | null;
+                /** @enum {string} */
+                estado: "habilitado" | "configurado" | "revocado";
+                /** Format: date-time */
+                habilitado_en: string | null;
+                /** Format: date-time */
+                ultima_conexion: string | null;
+                /** Format: date-time */
+                revocado_en: string | null;
+            } | null;
             version: number;
             /** Format: date-time */
             actualizado_en: string;
@@ -23953,6 +24593,12 @@ export interface components {
                     bienvenida: boolean;
                     cobro_equipo: boolean;
                 }[];
+                /** @description Contrato Nodo §7: cómo se entrega la clave de TV en cada empresa del token (ajuste `iptv.entrega_credenciales`: ninguno, iris o argos). Con iris, Iris manda por su mensajería las credenciales que escribió el técnico; nunca recibe una contraseña generada por Argos */
+                iptv?: {
+                    empresa_id: number;
+                    /** @enum {string} */
+                    entrega_credenciales: "ninguno" | "iris" | "argos";
+                }[];
             };
         };
         EstadoCuenta: {
@@ -24026,6 +24672,29 @@ export interface components {
         };
         /** @enum {string} */
         EstadoFactura: "por_certificar" | "emitida" | "parcial" | "pagada" | "vencida" | "anulada" | "castigada" | "acreditada";
+        EstadoNodoServicio: {
+            /**
+             * @description Estado del último envío; `sin_conector`: la empresa no tiene el conector con Nodo encendido y configurado; `sin_envios`: con conector, todavía no se mandó nada
+             * @enum {string}
+             */
+            estado: "pendiente" | "enviado" | "rechazado" | "fallido" | "descartado" | "sin_conector" | "sin_envios";
+            /** @description Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`; null en `sin_conector` y `sin_envios` */
+            envio_id: number | null;
+            intentos: number;
+            /**
+             * Format: date-time
+             * @description Solo `pendiente`
+             */
+            proximo_intento_en: string | null;
+            /** @description `code` del problem+json de Nodo */
+            code: string | null;
+            detail: string | null;
+            /**
+             * Format: date-time
+             * @description null en `sin_conector` y `sin_envios`
+             */
+            actualizado_en: string | null;
+        };
         EstadoPortal: {
             /** @description false si la IP de origen no pertenece a ningún servicio */
             identificado: boolean;
@@ -24758,6 +25427,15 @@ export interface components {
             /** @description Serie y número del DTE (`A 004512`) o `#9101` sin DTE */
             numero: string;
             cliente_id: number;
+            /** @description Nombre del cliente dueño de la factura */
+            cliente_nombre?: string;
+            /**
+             * Format: date
+             * @description Primer día del periodo facturado
+             */
+            periodo?: string;
+            total?: components["schemas"]["Dinero"];
+            estado?: components["schemas"]["EstadoFactura"];
         };
         FacturaLinea: {
             id: number;
@@ -25129,6 +25807,12 @@ export interface components {
                 /** Format: date-time */
                 leido_en: string | null;
             };
+        };
+        GrupoCanalesNodo: {
+            id: string | number;
+            nombre: string;
+        } & {
+            [key: string]: unknown;
         };
         GrupoRoutersDuplicados: {
             /** @description Por qué parecen el mismo equipo */
@@ -25800,7 +26484,8 @@ export interface components {
                 plan: string;
                 /** @enum {string} */
                 estado: "pendiente_instalacion" | "activo" | "limitado" | "suspendido" | "retirado";
-                router_id: number;
+                /** @description null en un servicio de cable (sin router) */
+                router_id: number | null;
             };
             empresa: {
                 id: number;
@@ -25813,6 +26498,36 @@ export interface components {
              * @description Inicio de la sesión o asignación vigente que contiene la IP
              */
             desde: string;
+        };
+        IptvServicio: {
+            servicio_id: number;
+            /** @description Usuario de TV */
+            usuario: string;
+            /** @description Id del abonado en Nodo (al ligarlo desde Nodo) */
+            abonado_id: string | null;
+            /**
+             * @description `argos`: Argos la conoce («Ver contraseña» con iptv.ver_credenciales); `nodo`: se ligó desde Nodo («Contraseña puesta en Nodo»)
+             * @enum {string}
+             */
+            origen_contrasena: "argos" | "nodo";
+            /** Format: date-time */
+            vinculado_en: string | null;
+            /** Format: date-time */
+            primer_ingreso_en: string | null;
+            /** Format: date-time */
+            credenciales_cambiadas_en: string;
+            /**
+             * @description Lo último calculado para Nodo (§6)
+             * @enum {string|null}
+             */
+            estado_nodo: "pendiente" | "activo" | "corte" | "baja" | null;
+            aviso_mora: boolean;
+            /** @description Del plan: reproducciones a la vez */
+            pantallas: number | null;
+            /** @description Del plan: equipos a la vez (null = Nodo usa pantallas + 2) */
+            equipos_max: number | null;
+            /** @description Decodificadores y apps activos que reportó Nodo */
+            equipos: components["schemas"]["DecodificadorIptv"][];
         };
         Ipv6Bloque: {
             id: number;
@@ -25833,6 +26548,10 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        Ipv6BloqueCreado: components["schemas"]["Ipv6Bloque"] & {
+            /** @description Pools creados con el bloque (enlace y delegación); vacío sin crear_pools_sugeridos */
+            pools: components["schemas"]["Ipv6Pool"][];
         };
         Ipv6Pool: {
             id: number;
@@ -26673,7 +27392,7 @@ export interface components {
          * @description Nombre de un permiso del ACL (= nombre de la acción)
          * @enum {string}
          */
-        NombrePermiso: "acs.configurar" | "acs.probar" | "acs.ver" | "activos.dar_de_baja" | "activos.depreciar" | "activos.registrar" | "activos.ver" | "adicionales.crear" | "adicionales.crear_motivo" | "adicionales.desactivar" | "adicionales.desactivar_motivo" | "adicionales.editar" | "adicionales.ver" | "ajustes_cobro.editar" | "ajustes_cobro.ver" | "ajustes_operacion.editar" | "ajustes_operacion.ver" | "antenas.activar" | "antenas.crear" | "antenas.desactivar" | "antenas.editar" | "antenas.eliminar" | "anuncios.administrar" | "anuncios.ver" | "apariencia.editar" | "apariencia.quitar_fondo_login" | "apariencia.quitar_logo_login" | "apariencia.subir_fondo_login" | "apariencia.subir_logo_login" | "apariencia.ver" | "bancos.anular_conciliacion" | "bancos.aprobar_diferencia" | "bancos.conciliar" | "bancos.conciliar_con_retencion" | "bancos.configurar_diferencias" | "bancos.crear_regla" | "bancos.editar_regla" | "bancos.guardar_mapeo_extracto" | "bancos.importar_extracto" | "bancos.importar_extracto_archivo" | "bancos.reatribuir_llegada" | "bancos.trasladar" | "bancos.ver" | "bancos_origen.crear" | "bancos_origen.editar" | "bancos_origen.mostrar" | "bancos_origen.ocultar" | "bitacora.ver" | "bodegas.crear" | "bodegas.desactivar" | "bodegas.editar" | "busquedas.cambiar_criterios" | "busquedas.compartir" | "busquedas.eliminar" | "busquedas.guardar" | "busquedas.renombrar" | "caja_chica.contar" | "caja_chica.registrar_gasto" | "caja_chica.reponer" | "cajas.abrir" | "cajas.anular_deposito" | "cajas.cerrar" | "cajas.configurar" | "cajas.configurar_impresion" | "cajas.crear" | "cajas.depositar" | "cajas.editar" | "cajas.entregar" | "cajas.rechazar_entrega" | "cajas.recibir_entrega" | "cajas.ver" | "cajas.ver_custodia" | "campos_personalizados.activar" | "campos_personalizados.crear" | "campos_personalizados.desactivar" | "campos_personalizados.editar" | "cartera.castigar" | "cartera.provisionar" | "cierres.revisar_check" | "cierres.verificar" | "clientes.asignar_perfil_fiscal" | "clientes.asignar_responsable_pago" | "clientes.crear" | "clientes.desvincular_telegram" | "clientes.editar" | "clientes.estado_cuenta" | "clientes.exportar" | "clientes.quitar_responsable_pago" | "clientes.registrar_identidad" | "clientes.restaurar_contrasena_portal" | "clientes.ver" | "clientes.ver_identidad" | "clientes.verificar_identidad" | "clientes.verificar_nit" | "clientes.vincular_telegram" | "cobros.configurar" | "cobros.liquidar" | "compras.anular" | "compras.anular_anticipo" | "compras.anular_aplicacion_anticipo" | "compras.anular_pago" | "compras.aplicar_anticipo" | "compras.cargar_borrador" | "compras.confirmar_borrador" | "compras.descartar_borrador" | "compras.editar_borrador" | "compras.pagar" | "compras.registrar" | "compras.registrar_anticipo" | "compras.ver" | "comprobantes.aprobar" | "comprobantes.rechazar" | "comprobantes.reconectar" | "comprobantes.reconexion_temporal" | "comprobantes.registrar" | "comprobantes.ver" | "constancias.marcar_recibida" | "contabilidad.ver_cuentas_internas" | "contabilidad.ver_inicio" | "contactos.buscar" | "contactos.gestionar" | "cuentas_bancarias.editar" | "cuentas_bancarias.ver" | "declaraciones.ajustar" | "declaraciones.anular_pago" | "declaraciones.calcular" | "declaraciones.pagar" | "declaraciones.presentar" | "declaraciones.revisar" | "declaraciones.ver" | "documentos.activar" | "documentos.crear" | "documentos.desactivar" | "documentos.editar" | "documentos.predeterminar" | "documentos.ver" | "egresos.adjuntar_comprobante" | "egresos.anular" | "egresos.registrar" | "egresos.registrar_sin_limite" | "egresos.ver" | "empresa.editar" | "empresa.ver" | "empresas.cambiar_logo" | "empresas.cambiar_pais" | "empresas.crear" | "empresas.desactivar" | "empresas.editar" | "empresas.ver" | "equipos_cliente.agregar" | "equipos_cliente.editar" | "equipos_cliente.fijar_clave" | "equipos_cliente.ver" | "equipos_cliente.ver_clave" | "exportar.datos" | "facturas.anular" | "facturas.anular_nota_credito" | "facturas.cargo_no_facturable" | "facturas.cargo_sin_costo" | "facturas.configurar_conceptos" | "facturas.configurar_motivos" | "facturas.editar_monto_periodo" | "facturas.emitir_cargo_unico" | "facturas.emitir_periodo_anterior" | "facturas.emitir_periodos" | "facturas.enviar" | "facturas.generar" | "facturas.leer_origen_iris" | "facturas.nota_credito" | "facturas.sustituir" | "facturas.vencer_pendientes" | "facturas.ver" | "fel.anular" | "fel.certificar" | "fel.configurar" | "fel.contingencia" | "fel.ver" | "fiscal.cambiar_regimen" | "fiscal.configurar" | "fiscal.editar_parametros" | "fiscal.instalar" | "fiscal.ver" | "gestiones_cobro.adjuntar" | "gestiones_cobro.registrar" | "gestiones_cobro.ver" | "horus.abrir" | "horus.configurar" | "horus.generar_token" | "horus.probar" | "horus.revocar_token" | "horus.ver" | "importacion.correr" | "importacion.guardar_conexion" | "importacion.probar_conexion" | "importacion.subir_archivo" | "importacion.ver_conexiones" | "importacion.ver_corridas" | "incidentes_red.abrir" | "incidentes_red.cerrar" | "incidentes_red.leer" | "inicio.configurar_rol" | "inicio.configurar_usuario" | "inventario.abrir_conteo" | "inventario.adjuntar_documento_traslado" | "inventario.ajustar" | "inventario.asignar_comodato" | "inventario.cancelar_conteo" | "inventario.cancelar_traslado" | "inventario.cargar_saldo_inicial" | "inventario.cerrar_conteo" | "inventario.cobrar_equipo" | "inventario.configurar" | "inventario.configurar_ia" | "inventario.consumir" | "inventario.contar" | "inventario.crear_traslado" | "inventario.dar_de_baja" | "inventario.decidir_intento_recuperacion" | "inventario.declarar_perdida_comodato" | "inventario.devolver_comodato" | "inventario.enviar_garantia" | "inventario.marcar_reparada" | "inventario.recibir_traslado" | "inventario.registrar_contacto_recuperacion" | "inventario.resolver_garantia" | "inventario.sincronizar_cuadrilla" | "inventario.sincronizar_vinculo_tecnico" | "inventario.solicitar_orden_retiro" | "inventario.trasladar" | "inventario.ver" | "inventario.ver_unidad" | "inventario.verificar_operacion_iris" | "ip.buscar_historial" | "ip.resolver" | "ipv6.crear" | "ipv6.editar" | "ipv6.migrar" | "ipv6.ver" | "iris.abrir" | "iris.configurar" | "iris.generar_token" | "iris.revocar_token" | "iris.ver" | "lealtad.ajustar" | "lealtad.canjear" | "lealtad.configurar" | "lealtad.entregar" | "lealtad.revertir_canje" | "lealtad.ver" | "libro.amortizar_diferidos" | "libro.aprobar_asiento" | "libro.asignar_cuentas" | "libro.bloquear" | "libro.bloquear_duro" | "libro.cerrar_apertura" | "libro.cerrar_ejercicio" | "libro.cerrar_periodo" | "libro.crear_cuenta" | "libro.desactivar_cuenta" | "libro.desbloquear" | "libro.excepcion_bloqueo" | "libro.reabrir_ejercicio" | "libro.reabrir_periodo" | "libro.reactivar_cuenta" | "libro.rechazar_asiento" | "libro.registrar_asiento" | "libro.registrar_diferimiento" | "libro.revertir_asiento" | "libro.ver" | "libros.emitir" | "libros.habilitar" | "libros.ver" | "limites_senal.cambiar" | "limites_senal.restablecer" | "nodos_portal.administrar" | "notificaciones.configurar" | "notificaciones.editar" | "notificaciones.probar" | "notificaciones.registrar_consentimiento" | "notificaciones.ver" | "notificaciones.ver_plantillas_iris" | "olts.crear" | "olts.editar" | "olts.eliminar" | "pagos.adjuntar_comprobante" | "pagos.anular" | "pagos.anular_devolucion" | "pagos.cerrar_diferencia" | "pagos.desaplicar" | "pagos.devolver_saldo" | "pagos.elegir_certificacion" | "pagos.reasignar" | "pagos.reemplazar_comprobante" | "pagos.registrar" | "pagos.ver" | "pagos.ver_comprobante" | "panel_financiero.configurar" | "panel_financiero.ver" | "pasarela.conciliar" | "pasarelas.configurar" | "pasarelas.probar" | "pasarelas.ver" | "planes.crear" | "planes.editar" | "planes.sincronizar" | "planes.ver" | "plantillas.asignar_sin_plantilla" | "plantillas.crear" | "plantillas.editar" | "plantillas.retirar" | "plantillas.ver" | "portal.configurar_contrasena_defecto" | "portal_corte.configurar" | "portal_corte.ver" | "productos.crear" | "productos.crear_lote" | "productos.desactivar" | "productos.editar" | "promesas.aprobar" | "promesas.cancelar" | "promesas.crear" | "promesas.rechazar" | "promesas.ver" | "promociones_velocidad.asignar" | "promociones_velocidad.cancelar" | "promociones_velocidad.crear" | "promociones_velocidad.quitar" | "promociones_velocidad.ver" | "prospectos.registrar" | "proveedores.editar" | "proveedores.ver" | "puntos_acceso.fijar_clave" | "puntos_acceso.mover_router" | "puntos_acceso.ver_clave" | "qos.gestionar" | "qos.ver" | "recordatorios.asignar" | "recordatorios.crear" | "recordatorios.editar" | "recordatorios.personalizar" | "recordatorios.retirar" | "recordatorios.ver" | "red.ver" | "red_acceso.adoptar" | "red_acceso.descubrir" | "red_acceso.tomar_control" | "red_acceso.ver" | "redes.crear" | "redes.editar" | "redes.migrar" | "redes.ver" | "reportes.aprobar_correo_externo" | "reportes.editar_envio" | "reportes.programar_envio" | "reportes.retirar_correo_externo" | "reportes.ver" | "respaldos.borrar" | "respaldos.crear" | "respaldos.descargar" | "respaldos.ver" | "roles.crear" | "roles.editar" | "roles.ver" | "routers.cambiar_control_velocidad" | "routers.cambiar_tipo_conexion" | "routers.conexion_clave" | "routers.crear" | "routers.editar" | "routers.eliminar" | "routers.generar_script" | "routers.marcar_migrado" | "routers.probar_conexion" | "routers.reconciliar" | "routers.rotar_conexion" | "routers.unificar_control_velocidad" | "routers.unir" | "routers.ver" | "servicios.activar_instalacion" | "servicios.adicional_cortesia" | "servicios.agregar_adicional" | "servicios.aprobar_titular_empresa" | "servicios.aprovisionar" | "servicios.cambiar_clave_onu" | "servicios.cambiar_empresa" | "servicios.cambiar_equipo" | "servicios.cambiar_plan_pendiente" | "servicios.cambiar_titular" | "servicios.cambiar_wifi" | "servicios.cambiar_wifi_equipo" | "servicios.cancelar_plan_temporal" | "servicios.completar_datos" | "servicios.corte" | "servicios.crear" | "servicios.desaprovisionar_equipo" | "servicios.desconectar" | "servicios.editar" | "servicios.editar_adicional" | "servicios.eliminar" | "servicios.fijar_clave_importada" | "servicios.generar_codigo_identificacion" | "servicios.limitar" | "servicios.pausar_sin_cobro" | "servicios.programar_plan_temporal" | "servicios.quitar_adicional" | "servicios.quitar_limite" | "servicios.reactivar" | "servicios.reaplicar_equipo" | "servicios.reaprovisionar_equipo" | "servicios.rechazar_titular_empresa" | "servicios.reenviar_bienvenida" | "servicios.reiniciar_equipo" | "servicios.reservar_ip" | "servicios.restaurar_equipo" | "servicios.retirar" | "servicios.sincronizar_router" | "servicios.suspender" | "servicios.terminar_pausa" | "servicios.ver" | "servicios.ver_credencial_adicional" | "servicios.ver_credenciales" | "servicios.ver_equipo" | "servidores_pppoe.crear" | "servidores_pppoe.editar" | "servidores_pppoe.eliminar" | "sesiones.desconectar" | "sesiones.ver" | "sistema.ejecutar_cron" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_crons" | "sistema.ver_registro" | "sistema.ver_salud" | "smartolt.crear_instancia" | "smartolt.deshacer_traida" | "smartolt.editar_instancia" | "smartolt.eliminar_instancia" | "smartolt.probar_instancia" | "smartolt.sincronizar_tipos_onu" | "smartolt.traer_configuracion" | "smartolt.ver" | "smartolt.vincular_olt" | "sorteos.ejecutar" | "sorteos.entregar" | "sorteos.exportar" | "sorteos.gestionar" | "sorteos.marcar_requisito" | "sorteos.publicar" | "sorteos.ver" | "sso.emitir" | "tipos_producto.crear" | "tipos_producto.desactivar" | "tipos_producto.editar" | "tokens.crear" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresas" | "usuarios.crear" | "usuarios.editar" | "usuarios.ver" | "vinculaciones.revocar" | "vlans.crear" | "vlans.editar" | "vlans.eliminar" | "zonas.crear" | "zonas.editar" | "zonas.ver";
+        NombrePermiso: "acs.configurar" | "acs.probar" | "acs.ver" | "activos.dar_de_baja" | "activos.depreciar" | "activos.registrar" | "activos.ver" | "adicionales.crear" | "adicionales.crear_motivo" | "adicionales.desactivar" | "adicionales.desactivar_motivo" | "adicionales.editar" | "adicionales.ver" | "ajustes_cobro.editar" | "ajustes_cobro.ver" | "ajustes_operacion.editar" | "ajustes_operacion.ver" | "antenas.activar" | "antenas.crear" | "antenas.desactivar" | "antenas.editar" | "antenas.eliminar" | "anuncios.administrar" | "anuncios.ver" | "apariencia.editar" | "apariencia.quitar_fondo_login" | "apariencia.quitar_logo_login" | "apariencia.subir_fondo_login" | "apariencia.subir_logo_login" | "apariencia.ver" | "bancos.anular_conciliacion" | "bancos.aprobar_diferencia" | "bancos.conciliar" | "bancos.conciliar_con_retencion" | "bancos.configurar_diferencias" | "bancos.crear_regla" | "bancos.editar_regla" | "bancos.guardar_mapeo_extracto" | "bancos.importar_extracto" | "bancos.importar_extracto_archivo" | "bancos.reatribuir_llegada" | "bancos.trasladar" | "bancos.ver" | "bancos_origen.crear" | "bancos_origen.editar" | "bancos_origen.mostrar" | "bancos_origen.ocultar" | "bitacora.ver" | "bodegas.crear" | "bodegas.desactivar" | "bodegas.editar" | "busquedas.cambiar_criterios" | "busquedas.compartir" | "busquedas.eliminar" | "busquedas.guardar" | "busquedas.renombrar" | "caja_chica.contar" | "caja_chica.registrar_gasto" | "caja_chica.reponer" | "cajas.abrir" | "cajas.anular_deposito" | "cajas.cerrar" | "cajas.configurar" | "cajas.configurar_impresion" | "cajas.crear" | "cajas.depositar" | "cajas.editar" | "cajas.entregar" | "cajas.rechazar_entrega" | "cajas.recibir_entrega" | "cajas.ver" | "cajas.ver_custodia" | "campos_personalizados.activar" | "campos_personalizados.crear" | "campos_personalizados.desactivar" | "campos_personalizados.editar" | "cartera.castigar" | "cartera.provisionar" | "cierres.revisar_check" | "cierres.verificar" | "clientes.asignar_perfil_fiscal" | "clientes.asignar_responsable_pago" | "clientes.crear" | "clientes.desvincular_telegram" | "clientes.editar" | "clientes.estado_cuenta" | "clientes.exportar" | "clientes.quitar_responsable_pago" | "clientes.registrar_identidad" | "clientes.restaurar_contrasena_portal" | "clientes.ver" | "clientes.ver_identidad" | "clientes.verificar_identidad" | "clientes.verificar_nit" | "clientes.vincular_telegram" | "cobros.configurar" | "cobros.liquidar" | "compras.anular" | "compras.anular_anticipo" | "compras.anular_aplicacion_anticipo" | "compras.anular_pago" | "compras.aplicar_anticipo" | "compras.cargar_borrador" | "compras.confirmar_borrador" | "compras.descartar_borrador" | "compras.editar_borrador" | "compras.pagar" | "compras.registrar" | "compras.registrar_anticipo" | "compras.ver" | "comprobantes.aprobar" | "comprobantes.rechazar" | "comprobantes.reconectar" | "comprobantes.reconexion_temporal" | "comprobantes.registrar" | "comprobantes.ver" | "constancias.marcar_recibida" | "contabilidad.ver_cuentas_internas" | "contabilidad.ver_inicio" | "contactos.buscar" | "contactos.gestionar" | "cuentas_bancarias.editar" | "cuentas_bancarias.ver" | "declaraciones.ajustar" | "declaraciones.anular_pago" | "declaraciones.calcular" | "declaraciones.pagar" | "declaraciones.presentar" | "declaraciones.revisar" | "declaraciones.ver" | "documentos.activar" | "documentos.crear" | "documentos.desactivar" | "documentos.editar" | "documentos.predeterminar" | "documentos.ver" | "egresos.adjuntar_comprobante" | "egresos.anular" | "egresos.registrar" | "egresos.registrar_sin_limite" | "egresos.ver" | "empresa.editar" | "empresa.ver" | "empresas.cambiar_logo" | "empresas.cambiar_pais" | "empresas.configurar_iptv" | "empresas.crear" | "empresas.desactivar" | "empresas.editar" | "empresas.ver" | "equipos_cliente.agregar" | "equipos_cliente.editar" | "equipos_cliente.fijar_clave" | "equipos_cliente.ver" | "equipos_cliente.ver_clave" | "exportar.datos" | "facturas.anular" | "facturas.anular_nota_credito" | "facturas.cargo_no_facturable" | "facturas.cargo_sin_costo" | "facturas.configurar_conceptos" | "facturas.configurar_motivos" | "facturas.editar_monto_periodo" | "facturas.emitir_cargo_unico" | "facturas.emitir_periodo_anterior" | "facturas.emitir_periodos" | "facturas.enviar" | "facturas.generar" | "facturas.leer_origen_iris" | "facturas.nota_credito" | "facturas.sustituir" | "facturas.vencer_pendientes" | "facturas.ver" | "fel.anular" | "fel.certificar" | "fel.configurar" | "fel.contingencia" | "fel.ver" | "fiscal.cambiar_regimen" | "fiscal.configurar" | "fiscal.editar_parametros" | "fiscal.instalar" | "fiscal.ver" | "gestiones_cobro.adjuntar" | "gestiones_cobro.registrar" | "gestiones_cobro.ver" | "horus.abrir" | "horus.configurar" | "horus.generar_token" | "horus.probar" | "horus.revocar_token" | "horus.ver" | "importacion.correr" | "importacion.guardar_conexion" | "importacion.probar_conexion" | "importacion.subir_archivo" | "importacion.ver_conexiones" | "importacion.ver_corridas" | "incidentes_red.abrir" | "incidentes_red.cerrar" | "incidentes_red.leer" | "inicio.configurar_rol" | "inicio.configurar_usuario" | "inventario.abrir_conteo" | "inventario.adjuntar_documento_traslado" | "inventario.ajustar" | "inventario.asignar_comodato" | "inventario.cancelar_conteo" | "inventario.cancelar_traslado" | "inventario.cargar_saldo_inicial" | "inventario.cerrar_conteo" | "inventario.cobrar_equipo" | "inventario.configurar" | "inventario.configurar_ia" | "inventario.consumir" | "inventario.contar" | "inventario.crear_traslado" | "inventario.dar_de_baja" | "inventario.decidir_intento_recuperacion" | "inventario.declarar_perdida_comodato" | "inventario.devolver_comodato" | "inventario.enviar_garantia" | "inventario.marcar_reparada" | "inventario.recibir_traslado" | "inventario.registrar_contacto_recuperacion" | "inventario.resolver_garantia" | "inventario.sincronizar_cuadrilla" | "inventario.sincronizar_vinculo_tecnico" | "inventario.solicitar_orden_retiro" | "inventario.trasladar" | "inventario.ver" | "inventario.ver_unidad" | "inventario.verificar_operacion_iris" | "ip.buscar_historial" | "ip.resolver" | "iptv.reportar" | "iptv.restablecer_credenciales" | "iptv.solicitar" | "iptv.ver" | "iptv.ver_credenciales" | "ipv6.crear" | "ipv6.editar" | "ipv6.migrar" | "ipv6.ver" | "iris.abrir" | "iris.configurar" | "iris.generar_token" | "iris.revocar_token" | "iris.ver" | "lealtad.ajustar" | "lealtad.canjear" | "lealtad.configurar" | "lealtad.entregar" | "lealtad.revertir_canje" | "lealtad.ver" | "libro.amortizar_diferidos" | "libro.aprobar_asiento" | "libro.asignar_cuentas" | "libro.bloquear" | "libro.bloquear_duro" | "libro.cerrar_apertura" | "libro.cerrar_ejercicio" | "libro.cerrar_periodo" | "libro.crear_cuenta" | "libro.desactivar_cuenta" | "libro.desbloquear" | "libro.excepcion_bloqueo" | "libro.reabrir_ejercicio" | "libro.reabrir_periodo" | "libro.reactivar_cuenta" | "libro.rechazar_asiento" | "libro.registrar_asiento" | "libro.registrar_diferimiento" | "libro.revertir_asiento" | "libro.ver" | "libros.emitir" | "libros.habilitar" | "libros.ver" | "limites_senal.cambiar" | "limites_senal.restablecer" | "nodo.configurar" | "nodo.generar_token" | "nodo.probar" | "nodo.reintentar_envio" | "nodo.revocar_token" | "nodo.ver" | "nodos_portal.administrar" | "notificaciones.configurar" | "notificaciones.editar" | "notificaciones.probar" | "notificaciones.registrar_consentimiento" | "notificaciones.ver" | "notificaciones.ver_plantillas_iris" | "olts.crear" | "olts.editar" | "olts.eliminar" | "pagos.adjuntar_comprobante" | "pagos.anular" | "pagos.anular_devolucion" | "pagos.cerrar_diferencia" | "pagos.desaplicar" | "pagos.devolver_saldo" | "pagos.elegir_certificacion" | "pagos.reasignar" | "pagos.reemplazar_comprobante" | "pagos.registrar" | "pagos.ver" | "pagos.ver_comprobante" | "panel_financiero.configurar" | "panel_financiero.ver" | "pasarela.conciliar" | "pasarelas.configurar" | "pasarelas.probar" | "pasarelas.ver" | "planes.crear" | "planes.editar" | "planes.sincronizar" | "planes.sincronizar_nodo" | "planes.ver" | "plantillas.asignar_sin_plantilla" | "plantillas.crear" | "plantillas.editar" | "plantillas.retirar" | "plantillas.ver" | "portal.configurar_contrasena_defecto" | "portal_corte.configurar" | "portal_corte.ver" | "productos.crear" | "productos.crear_lote" | "productos.desactivar" | "productos.editar" | "promesas.aprobar" | "promesas.cancelar" | "promesas.crear" | "promesas.rechazar" | "promesas.ver" | "promociones_velocidad.asignar" | "promociones_velocidad.cancelar" | "promociones_velocidad.crear" | "promociones_velocidad.quitar" | "promociones_velocidad.ver" | "prospectos.registrar" | "proveedores.editar" | "proveedores.ver" | "puntos_acceso.fijar_clave" | "puntos_acceso.mover_router" | "puntos_acceso.ver_clave" | "qos.gestionar" | "qos.ver" | "recordatorios.asignar" | "recordatorios.crear" | "recordatorios.editar" | "recordatorios.personalizar" | "recordatorios.retirar" | "recordatorios.ver" | "red.ver" | "red_acceso.adoptar" | "red_acceso.descubrir" | "red_acceso.tomar_control" | "red_acceso.ver" | "redes.crear" | "redes.editar" | "redes.eliminar" | "redes.migrar" | "redes.ver" | "reportes.aprobar_correo_externo" | "reportes.editar_envio" | "reportes.programar_envio" | "reportes.retirar_correo_externo" | "reportes.ver" | "respaldos.borrar" | "respaldos.crear" | "respaldos.descargar" | "respaldos.ver" | "roles.crear" | "roles.editar" | "roles.ver" | "routers.cambiar_control_velocidad" | "routers.cambiar_tipo_conexion" | "routers.conexion_clave" | "routers.crear" | "routers.editar" | "routers.eliminar" | "routers.generar_script" | "routers.marcar_migrado" | "routers.probar_conexion" | "routers.reconciliar" | "routers.rotar_conexion" | "routers.unificar_control_velocidad" | "routers.unir" | "routers.ver" | "servicios.activar_instalacion" | "servicios.adicional_cortesia" | "servicios.agregar_adicional" | "servicios.aprobar_titular_empresa" | "servicios.aprovisionar" | "servicios.cambiar_clave_onu" | "servicios.cambiar_empresa" | "servicios.cambiar_equipo" | "servicios.cambiar_plan_pendiente" | "servicios.cambiar_titular" | "servicios.cambiar_wifi" | "servicios.cambiar_wifi_equipo" | "servicios.cancelar_plan_temporal" | "servicios.completar_datos" | "servicios.corte" | "servicios.crear" | "servicios.desaprovisionar_equipo" | "servicios.desconectar" | "servicios.editar" | "servicios.editar_adicional" | "servicios.eliminar" | "servicios.fijar_clave_importada" | "servicios.generar_codigo_identificacion" | "servicios.limitar" | "servicios.pausar_sin_cobro" | "servicios.programar_plan_temporal" | "servicios.quitar_adicional" | "servicios.quitar_limite" | "servicios.reactivar" | "servicios.reaplicar_equipo" | "servicios.reaprovisionar_equipo" | "servicios.rechazar_titular_empresa" | "servicios.reenviar_bienvenida" | "servicios.reiniciar_equipo" | "servicios.reservar_ip" | "servicios.restaurar_equipo" | "servicios.retirar" | "servicios.sincronizar_router" | "servicios.suspender" | "servicios.terminar_pausa" | "servicios.ver" | "servicios.ver_credencial_adicional" | "servicios.ver_credenciales" | "servicios.ver_equipo" | "servidores_pppoe.crear" | "servidores_pppoe.editar" | "servidores_pppoe.eliminar" | "sesiones.desconectar" | "sesiones.ver" | "sistema.ejecutar_cron" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_crons" | "sistema.ver_registro" | "sistema.ver_salud" | "smartolt.crear_instancia" | "smartolt.deshacer_traida" | "smartolt.editar_instancia" | "smartolt.eliminar_instancia" | "smartolt.probar_instancia" | "smartolt.sincronizar_tipos_onu" | "smartolt.traer_configuracion" | "smartolt.ver" | "smartolt.vincular_olt" | "sorteos.ejecutar" | "sorteos.entregar" | "sorteos.exportar" | "sorteos.gestionar" | "sorteos.marcar_requisito" | "sorteos.publicar" | "sorteos.ver" | "sso.emitir" | "tipos_producto.crear" | "tipos_producto.desactivar" | "tipos_producto.editar" | "tokens.crear" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresas" | "usuarios.crear" | "usuarios.editar" | "usuarios.ver" | "vinculaciones.revocar" | "vlans.crear" | "vlans.editar" | "vlans.eliminar" | "zonas.crear" | "zonas.editar" | "zonas.ver";
         NotaCredito: {
             id: number;
             /** @description Empresa de la factura (multiempresa) */
@@ -27863,10 +28582,14 @@ export interface components {
             id: number;
             nombre: string;
             precio: components["schemas"]["Dinero"];
-            bajada_kbps: number;
-            subida_kbps: number;
-            bajada_limitada_kbps: number;
-            subida_limitada_kbps: number;
+            /** @description kbps; null solo en un plan de cable */
+            bajada_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            subida_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            bajada_limitada_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            subida_limitada_kbps: number | null;
             reuso: number;
             /** @description CIR (limit-at) como % del MIR; null = 100 / reuso */
             garantizado_pct: number | null;
@@ -27909,6 +28632,25 @@ export interface components {
             routers?: number[];
             /** @description Trae una IP pública de una red `publica` del router (decisión del PM 30) */
             incluye_ip_publica?: boolean;
+            /** @description IPTV (`contratos/nodo-iptv.md` §5): reproducciones a la vez; null sin IPTV */
+            pantallas?: number | null;
+            /** @description IPTV: equipos habilitados a la vez; null = Nodo usa pantallas + 2 */
+            equipos_max?: number | null;
+            /** @description IPTV: ids de grupos de canales de Nodo; vacío sin IPTV */
+            grupos?: (string | number)[];
+            /** @description Sincronización del plan con IPTV en Nodo (el Nodo de la empresa activa). Solo en `GET /planes` y `GET /planes/:id`; null sin IPTV o sin envíos */
+            nodo?: {
+                /** @enum {string} */
+                estado: "pendiente" | "enviado" | "rechazado" | "fallido" | "descartado";
+                /** @description «Reintentar»: `POST /planes/:id/sincronizar-nodo` */
+                envio_id: number;
+                /** @description Algún envío llegó a Nodo: el plan ya se puede asignar (si no, 422 iptv_plan_sin_sincronizar) */
+                sincronizado: boolean;
+                /** @description `code` del problem+json de Nodo */
+                code: string | null;
+                /** Format: date-time */
+                actualizado_en: string;
+            } | null;
             global: boolean;
             activo: boolean;
             /** @description Control optimista: envíala al editar */
@@ -27957,10 +28699,14 @@ export interface components {
             id: number;
             nombre: string;
             precio: components["schemas"]["Dinero"];
-            bajada_kbps: number;
-            subida_kbps: number;
-            bajada_limitada_kbps: number;
-            subida_limitada_kbps: number;
+            /** @description kbps; null solo en un plan de cable */
+            bajada_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            subida_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            bajada_limitada_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            subida_limitada_kbps: number | null;
             /** @description Reuso efectivo en el router */
             reuso: number;
             /** @description CIR (limit-at) como % del MIR; null = 100 / reuso */
@@ -27987,7 +28733,8 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
-            router_id: number;
+            /** @description Router de la implementación; null en el plan de un servicio de cable (sin router) */
+            router_id: number | null;
             implementacion: components["schemas"]["PlanRouter"] | null;
             /** @description Mikrotik-Rate-Limit completo en estado activo: "5M/20M 0/0 0/0 0/0 8 5M/20M" (rx/tx ráfaga umbral tiempo prioridad limit-at) o rate_limit_override */
             rate_limit: string;
@@ -28028,6 +28775,12 @@ export interface components {
             routers?: number[];
             /** @description Trae una IP pública de una red `publica` del router (decisión del PM 30) */
             incluye_ip_publica?: boolean;
+            /** @description IPTV: reproducciones a la vez (`contratos/nodo-iptv.md` §5) */
+            pantallas?: number | null;
+            /** @description IPTV: equipos a la vez; null = Nodo usa pantallas + 2 */
+            equipos_max?: number | null;
+            /** @description IPTV: ids de grupos de canales de Nodo */
+            grupos?: (string | number)[];
         };
         PlanRouter: {
             id: number;
@@ -28755,8 +29508,8 @@ export interface components {
         PortalPlanInteres: {
             id: number;
             nombre: string;
-            bajada_kbps: number;
-            subida_kbps: number;
+            bajada_kbps: number | null;
+            subida_kbps: number | null;
             precio: components["schemas"]["Dinero"];
         };
         PortalPremio: {
@@ -29202,14 +29955,20 @@ export interface components {
              * @description Extensión: cuándo se reintenta (UTC) si el servicio externo está en pausa por la espera exponencial (p. ej. `horus_error`). `detail` lo dice en hora de Guatemala
              */
             reintentar_en?: string;
+            /** @description Extensión: el código del problema (el final de `type`). Solo en las rutas `/iptv/*` que llama Nodo (`contratos/nodo-iptv.md` §3: Nodo muestra `code` y `detail`) */
+            code?: string;
             /** @description Extensión de 409 `red_traslapada`: la red registrada con la que choca (`relacion` `igual` = ya está agregada). El motivo va también en `detail` y en `errors[]` con `field: cidr`. Con un router fuera de tu alcance: `fuera_de_alcance: true` y sin red ni router */
             traslape?: {
                 red_id: number | null;
                 cidr: string;
                 router_id: number | null;
                 router_nombre: string | null;
+                /** @description Nombre de la otra red; null sin nombre o fuera de tu alcance */
+                nombre?: string | null;
                 /** @enum {string} */
                 relacion: "igual" | "contiene" | "dentro";
+                /** @description La siguiente red libre del mismo tamaño (null si no queda) */
+                siguiente_libre?: string | null;
                 fuera_de_alcance: boolean;
             };
             errors?: {
@@ -29660,6 +30419,13 @@ export interface components {
                 olt_id: number;
             }[];
         };
+        PruebaNodo: {
+            ok: boolean;
+            latencia_ms: number | null;
+            error: string | null;
+            grupos_canales: number | null;
+            config: components["schemas"]["ConectorNodo"];
+        };
         PuertoPon: {
             id: number;
             olt_id: number;
@@ -30005,6 +30771,11 @@ export interface components {
             dns_secundario: string | null;
             /** @description Red de IPs públicas (decisión del PM 30): solo la usan el adicional «IP pública» y los planes que la incluyen */
             publica?: boolean;
+            /**
+             * @description Para qué es la red (decisión del PM, 17 dic): clientes (privadas que reciben los servicios), publica (igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes del direccionamiento). La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan
+             * @enum {string}
+             */
+            uso?: "clientes" | "publica" | "gestion";
             ocupacion: components["schemas"]["OcupacionPool"];
             /** @description Control optimista: envíala al editar */
             version: number;
@@ -32240,6 +33011,8 @@ export interface components {
              * @enum {string}
              */
             corte_identificacion: "ip" | "codigo";
+            /** @description «No usar IPv6 en este router» (decisión del PM, 17 dic): el direccionamiento no avisa que faltan pools IPv6. Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
+            ipv6_desactivado?: boolean;
             /**
              * @description Obsoleto, derivado de estrategia_velocidad: arbol_pcq si PPPoE va por árbol, si no simple
              * @enum {string}
@@ -32383,7 +33156,7 @@ export interface components {
             /** @description Empresa (NIT) que factura el servicio */
             empresa_id: number;
             /** @description Router del servicio; null solo en un servicio de cable (sin router) */
-            router_id: number;
+            router_id: number | null;
             plan_id: number;
             /**
              * @description Tipo de servicio: internet, cable, iptv o mixto. Siempre es el de su plan; cambia al pasar a un plan de otro tipo
@@ -32480,7 +33253,8 @@ export interface components {
              * @enum {string}
              */
             plan_tipo: "residencial" | "empresarial" | "dedicado";
-            router_nombre: string;
+            /** @description null solo en un servicio de cable (sin router) */
+            router_nombre: string | null;
             zona_nombre: string | null;
             excepciones: components["schemas"]["ExcepcionesServicio"];
             /** @description Plan temporal programado o activo (lealtad), o null. Activo: `plan_id` del servicio ya es el temporal (RADIUS, RouterOS y facturación lo usan) y vuelve a `plan_original_id` al terminar */
@@ -32507,6 +33281,12 @@ export interface components {
                 sistema: string;
                 id: string;
             } | null;
+            /** @description Acceso a la TV de un servicio con IPTV (`contratos/nodo-iptv.md` §7) o null; nunca la contraseña */
+            iptv?: components["schemas"]["ServicioIptvResumen"] | null;
+            /** @description Adicionales activos del servicio, resumidos (sin la credencial); el detalle en `GET /servicios/:id/adicionales` */
+            adicionales?: components["schemas"]["AdicionalServicioResumen"][];
+            /** @description Estado del servicio hacia Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`: el último envío, `sin_conector` o `sin_envios`; null sin el permiso o sin IPTV */
+            nodo?: components["schemas"]["EstadoNodoServicio"] | null;
             /** @description Control optimista: envíala al editar */
             version: number;
             /** Format: date-time */
@@ -32550,6 +33330,21 @@ export interface components {
             estado: "pendiente_instalacion" | "activo" | "limitado" | "suspendido" | "retirado";
             cambiado: boolean;
             motivo: string;
+        };
+        ServicioIptvResumen: {
+            /** @description Usuario de TV (único en el Nodo) */
+            usuario: string;
+            /** @description Id del abonado en Nodo (al ligarlo con `POST /iptv/vincular`) */
+            abonado_id: string | null;
+            /**
+             * @description `argos`: Argos la conoce; `nodo`: se ligó un abonado de Nodo («Contraseña puesta en Nodo»)
+             * @enum {string}
+             */
+            origen_contrasena: "argos" | "nodo";
+            /** Format: date-time */
+            vinculado_en: string | null;
+            /** Format: date-time */
+            primer_ingreso_en: string | null;
         };
         ServicioRespaldos: {
             /** @description La API tiene BACKUP_AGENTE_URL y BACKUP_AGENTE_TOKEN */
@@ -33924,11 +34719,15 @@ export interface components {
             router_id: number | null;
             /** @description null si el router queda fuera de tu alcance */
             router_nombre: string | null;
+            /** @description Nombre de la red con la que choca («Clientes fibra»); null si no tiene o si el router queda fuera de tu alcance. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
+            nombre?: string | null;
             /**
              * @description `igual`: la red ya está agregada; `contiene`: la red revisada cabe dentro de esta; `dentro`: esta cabe dentro de la revisada
              * @enum {string}
              */
             relacion: "igual" | "contiene" | "dentro";
+            /** @description La siguiente red libre del mismo tamaño, después de la revisada, que no choca con ninguna red de la instalación (para «Usar 10.20.12.0/24»); una red privada no sale de su rango (10/8, 172.16/12, 192.168/16, 100.64/10). null si no queda. La misma en todos los choques; también fuera de tu alcance. Opcional en el esquema hasta que las fixtures del panel la traigan */
+            siguiente_libre?: string | null;
             fuera_de_alcance: boolean;
         };
         UnidadEquipoIris: {
@@ -35482,6 +36281,11 @@ export interface operations {
                      * @enum {string}
                      */
                     tipo?: "general" | "ip_publica";
+                    /** @description Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio */
+                    cuenta_ingreso?: {
+                        /** @description null = la de siempre de los adicionales */
+                        cuenta_id?: number | null;
+                    };
                 };
             };
         };
@@ -35605,6 +36409,11 @@ export interface operations {
                      * @example 150.00
                      */
                     precio_sugerido?: string | null;
+                    /** @description Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio */
+                    cuenta_ingreso?: {
+                        /** @description null = la de siempre de los adicionales */
+                        cuenta_id?: number | null;
+                    };
                 };
             };
         };
@@ -53797,6 +54606,137 @@ export interface operations {
             };
         };
     };
+    empresasIptvVer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ajustes de la TV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AjustesIptvEmpresa"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso empresas.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    empresasIptvConfigurar: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave única por intento lógico; repetirla devuelve la misma respuesta */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description version leída en GET /empresas/:id/iptv (0 si nunca se guardó); si cambió responde 409 */
+                    version: number;
+                    /**
+                     * @description Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona), iris (la mensajería de Iris, solo si el técnico las escribió en Iris) o argos (aviso «Datos de tu TV» de Argos)
+                     * @enum {string}
+                     */
+                    entrega_credenciales: "ninguno" | "iris" | "argos";
+                };
+            };
+        };
+        responses: {
+            /** @description Ajustes de la TV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AjustesIptvEmpresa"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso empresas.configurar_iptv; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto de versión */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     empresasLogo: {
         parameters: {
             query?: never;
@@ -61560,6 +62500,477 @@ export interface operations {
             };
         };
     };
+    nodoVer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Conector */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConectorNodo"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso nodo.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    nodoConfigurar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    activo?: boolean;
+                    /** @description URL base de la API de integración de Nodo (`https://…`); null la borra */
+                    url_base?: string | null;
+                    /** @description Token de sistema de Nodo (Bearer). Omitido: se conserva; null: se borra; texto: se reemplaza. Nunca vuelve */
+                    token?: string | null;
+                    /** @description Secreto que generó Nodo para validar las firmas de Argos. Omitido: se conserva; null: se borra. Nunca vuelve */
+                    secreto_salida?: string | null;
+                    /** @description Genera otro secreto para validar las firmas de Nodo (el anterior deja de valer); vuelve una sola vez en `secreto_entrada_nuevo` */
+                    regenerar_secreto_entrada?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Conector guardado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConectorNodoGuardado"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso nodo.configurar; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflicto de versión */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    nodoListarEnvios: {
+        parameters: {
+            query?: {
+                /** @description Cursor opaco de la página anterior */
+                cursor?: string;
+                /** @description Tamaño de página (por defecto 50) */
+                limit?: number;
+                estado?: "pendiente" | "enviado" | "rechazado" | "fallido" | "descartado";
+                servicio_id?: number;
+                plan_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de llamadas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["EnvioNodo"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso nodo.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    nodoReintentarEnvio: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave única por intento lógico; repetirla devuelve la misma respuesta */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Llamada otra vez en la cola */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvioNodo"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso nodo.reintentar_envio; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    nodoGruposCanales: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Grupos de canales */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["GrupoCanalesNodo"][];
+                    };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso nodo.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    nodoProbar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resultado de la prueba */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PruebaNodo"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso nodo.probar; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    nodoTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tokens, los más nuevos primero */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenApi"][];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso nodo.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    nodoGenerarToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    nombre?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Token generado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenHorusCreado"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso nodo.generar_token; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    nodoRevocarToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Por qué se revoca (5 a 500 caracteres); queda en la auditoría de nodo.revocar_token */
+                    motivo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Token revocado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenApi"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso nodo.revocar_token; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     smartoltEquipos: {
         parameters: {
             query?: {
@@ -67041,6 +68452,473 @@ export interface operations {
             };
             /** @description No encontrado */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    iptvAbonados: {
+        parameters: {
+            query?: {
+                /** @description Opcional; si no es la de X-Empresa-Id: 422 servicio_no_coincide */
+                empresa?: number;
+                cursor?: string;
+                /** @description 1 a 200 (100 por defecto) */
+                limit?: number;
+                /** @description RFC 3339: solo los servicios con actualizado_en ≥ este instante; sin él, el barrido completo */
+                actualizado_desde?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de abonados */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AbonadoIptv"][];
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso iptv.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    iptvReportarEquipo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave única por intento lógico; repetirla devuelve la misma respuesta */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Id del equipo en Nodo (siempre): la llave del decodificador */
+                    equipo_id: ((string | number | boolean | unknown[] | Record<string, never>) | (number | string | boolean | unknown[] | Record<string, never>)) | string | number | boolean | unknown[] | Record<string, never>;
+                    /** @description null en teléfonos (no hay MAC legible) */
+                    mac?: string | null;
+                    serie?: string | null;
+                    /** @enum {string} */
+                    modo: "stb" | "app";
+                    /** @description android_tv, fire_tv, webos, tizen, roku, ios, android_movil u otro */
+                    tipo?: string | null;
+                    /** @enum {string} */
+                    accion: "habilitado" | "configurado" | "revocado";
+                    /** Format: date-time */
+                    ocurrido_en: string;
+                    /** @description Se comprueba contra el servicio: 422 servicio_no_coincide */
+                    cliente_id?: number | null;
+                    /** @description Se comprueba contra X-Empresa-Id y el servicio: 422 servicio_no_coincide */
+                    empresa_id?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Aviso aplicado o ignorado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        servicio_id: number;
+                        /** @enum {string} */
+                        resultado: "aplicado" | "ignorado";
+                        equipo: components["schemas"]["DecodificadorIptv"] | null;
+                        revocado_en_servicios: number[];
+                    };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso iptv.reportar; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    iptvPrimerIngreso: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave única por intento lógico; repetirla devuelve la misma respuesta */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    ocurrido_en: string;
+                    /** @description Se comprueba contra el servicio: 422 servicio_no_coincide */
+                    cliente_id?: number | null;
+                    /** @description Se comprueba contra X-Empresa-Id y el servicio: 422 servicio_no_coincide */
+                    empresa_id?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Primer ingreso registrado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        servicio_id: number;
+                        /** Format: date-time */
+                        primer_ingreso_en: string;
+                        nuevo: boolean;
+                    };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso iptv.reportar; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    iptvSolicitarRestablecimiento: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave única por intento lógico; repetirla devuelve la misma respuesta */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    solicitado_en?: string;
+                    /** @description Quién lo pidió en Nodo (texto libre, para la bitácora) */
+                    solicitado_por?: string | null;
+                    /** @description Se comprueba contra el servicio: 422 servicio_no_coincide */
+                    cliente_id?: number | null;
+                    /** @description Se comprueba contra X-Empresa-Id y el servicio: 422 servicio_no_coincide */
+                    empresa_id?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Pedido aceptado; la contraseña sale por la cola */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        servicio_id: number;
+                        /** @enum {string} */
+                        estado: "en_cola";
+                    };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso iptv.solicitar; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    iptvUsuarioSugerido: {
+        parameters: {
+            query?: {
+                /** @description Para armar el usuario con el nombre del cliente */
+                cliente_id?: number;
+                /** @description Sin cliente: el nombre con el que armar el usuario */
+                nombre?: string;
+                /** @description Empresa del servicio (su Nodo); sin ella, la activa (X-Empresa-Id) */
+                empresa_id?: number;
+                /** @description Revisar si este usuario está libre (y con formato válido) en vez de proponer uno */
+                usuario?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Usuario */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        usuario: string;
+                        libre: boolean;
+                        formato_valido: boolean;
+                        empresa_id: number;
+                    };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso servicios.crear */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    iptvVincular: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave única por intento lógico; repetirla devuelve la misma respuesta */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    servicio_id: number;
+                    /** @description Usuario de TV que ya tiene en Nodo (§7: ^[a-z0-9._-]{4,32}$; si no cumple, 422 credenciales_invalidas) */
+                    usuario: string;
+                    /** @description Id del abonado en Nodo */
+                    abonado_id: ((string | number | boolean | unknown[] | Record<string, never>) | (number | string | boolean | unknown[] | Record<string, never>)) | string | number | boolean | unknown[] | Record<string, never>;
+                    /** @description Solo para comparar: coincide_nombre */
+                    nombre?: string | null;
+                    /** @description Solo para comparar; Argos no lo guarda */
+                    contacto?: string | number | boolean | unknown[] | Record<string, never>;
+                    /** @description Se comprueba contra el servicio: 422 servicio_no_coincide */
+                    cliente_id?: number | null;
+                    /** @description Se comprueba contra X-Empresa-Id y el servicio: 422 servicio_no_coincide */
+                    empresa_id?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Servicio ligado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AbonadoVinculado"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso iptv.solicitar; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -79682,6 +81560,12 @@ export interface operations {
                      * @example 150.00
                      */
                     precio_iptv?: string | null;
+                    /** @description Plan con IPTV: reproducciones a la vez (1 por defecto). Se ignora sin IPTV */
+                    pantallas?: number | null;
+                    /** @description Plan con IPTV: decodificadores y apps habilitados a la vez (no menos que pantallas); null = Nodo usa pantallas + 2 */
+                    equipos_max?: number | null;
+                    /** @description Plan con IPTV: ids de grupos de canales de Nodo (GET /integraciones/nodo/grupos-canales), texto o entero, sin repetir */
+                    grupos?: (((string | number | boolean | unknown[] | Record<string, never>) | (number | string | boolean | unknown[] | Record<string, never>)) | string | number | boolean | unknown[] | Record<string, never>)[] | null;
                     /** @description N de 1:N (1 = dedicado) */
                     reuso?: number;
                     /** @description CIR (limit-at) como % del MIR; null = 100 / reuso. Máximo 100 / reuso */
@@ -79709,6 +81593,20 @@ export interface operations {
                     incluye_ip_publica?: boolean;
                     global?: boolean;
                     activo?: boolean;
+                    /** @description Cuenta de ingreso propia del plan en la empresa (como POST /libro/cuentas-ingreso/asignar, en la misma transacción). Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada */
+                    cuenta_ingreso?: {
+                        /** @description Empresa de la asignación (los planes son compartidos); por defecto la activa */
+                        empresa_id?: number;
+                        /** @description Cuenta del componente principal (internet si lo trae; si no, su único componente). null = la de siempre; ausente = sin cambio */
+                        cuenta_id?: number | null;
+                        /** @description En combos, una por componente (422 si el plan no trae ese componente) */
+                        componentes?: {
+                            /** @enum {string} */
+                            componente: "internet" | "cable" | "iptv";
+                            /** @description null = la de siempre */
+                            cuenta_id?: number | null;
+                        }[];
+                    };
                 };
             };
         };
@@ -79841,6 +81739,12 @@ export interface operations {
                      * @example 150.00
                      */
                     precio_iptv?: string | null;
+                    /** @description Plan con IPTV: reproducciones a la vez (1 por defecto). Se ignora sin IPTV */
+                    pantallas?: number | null;
+                    /** @description Plan con IPTV: decodificadores y apps habilitados a la vez (no menos que pantallas); null = Nodo usa pantallas + 2 */
+                    equipos_max?: number | null;
+                    /** @description Plan con IPTV: ids de grupos de canales de Nodo (GET /integraciones/nodo/grupos-canales), texto o entero, sin repetir */
+                    grupos?: (((string | number | boolean | unknown[] | Record<string, never>) | (number | string | boolean | unknown[] | Record<string, never>)) | string | number | boolean | unknown[] | Record<string, never>)[] | null;
                     /** @description N de 1:N (1 = dedicado) */
                     reuso?: number;
                     /** @description CIR (limit-at) como % del MIR; null = 100 / reuso. Máximo 100 / reuso */
@@ -79864,6 +81768,20 @@ export interface operations {
                     incluye_ip_publica?: boolean;
                     global?: boolean;
                     activo?: boolean;
+                    /** @description Cuenta de ingreso propia del plan en la empresa (como POST /libro/cuentas-ingreso/asignar, en la misma transacción). Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada */
+                    cuenta_ingreso?: {
+                        /** @description Empresa de la asignación (los planes son compartidos); por defecto la activa */
+                        empresa_id?: number;
+                        /** @description Cuenta del componente principal (internet si lo trae; si no, su único componente). null = la de siempre; ausente = sin cambio */
+                        cuenta_id?: number | null;
+                        /** @description En combos, una por componente (422 si el plan no trae ese componente) */
+                        componentes?: {
+                            /** @enum {string} */
+                            componente: "internet" | "cable" | "iptv";
+                            /** @description null = la de siempre */
+                            cuenta_id?: number | null;
+                        }[];
+                    };
                 };
             };
         };
@@ -80354,6 +82272,79 @@ export interface operations {
                 };
             };
             /** @description Sin el permiso planes.sincronizar; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    planesSincronizarNodo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave única por intento lógico; repetirla devuelve la misma respuesta */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plan en la cola de Nodo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        plan: components["schemas"]["Plan"];
+                        encolado: boolean;
+                    };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso planes.sincronizar_nodo; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -89062,8 +91053,13 @@ export interface operations {
                     dns_primario?: string | null;
                     /** Format: ipv4 */
                     dns_secundario?: string | null;
-                    /** @description Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false */
+                    /** @description Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false. Con `uso` no hace falta */
                     publica?: boolean;
+                    /**
+                     * @description Para qué es la red (decisión del PM, 17 dic): clientes (por defecto), publica (igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes). Con publica distinto de lo que dice uso: 422 en publica. Pasar a gestion una red con IPs asignadas: 422 red_gestion_con_servicios con la lista
+                     * @enum {string}
+                     */
+                    uso?: "clientes" | "publica" | "gestion";
                 };
             };
         };
@@ -89115,6 +91111,53 @@ export interface operations {
             };
             /** @description Datos inválidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    redesIpv4Eliminar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Red eliminada */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso redes.eliminar; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -91743,7 +93786,7 @@ export interface operations {
                 "application/json": {
                     nombre: string;
                     descripcion?: string | null;
-                    permisos: ("acs.configurar" | "acs.probar" | "acs.ver" | "activos.dar_de_baja" | "activos.depreciar" | "activos.registrar" | "activos.ver" | "adicionales.crear" | "adicionales.crear_motivo" | "adicionales.desactivar" | "adicionales.desactivar_motivo" | "adicionales.editar" | "adicionales.ver" | "ajustes_cobro.editar" | "ajustes_cobro.ver" | "ajustes_operacion.editar" | "ajustes_operacion.ver" | "antenas.activar" | "antenas.crear" | "antenas.desactivar" | "antenas.editar" | "antenas.eliminar" | "anuncios.administrar" | "anuncios.ver" | "apariencia.editar" | "apariencia.quitar_fondo_login" | "apariencia.quitar_logo_login" | "apariencia.subir_fondo_login" | "apariencia.subir_logo_login" | "apariencia.ver" | "bancos.anular_conciliacion" | "bancos.aprobar_diferencia" | "bancos.conciliar" | "bancos.conciliar_con_retencion" | "bancos.configurar_diferencias" | "bancos.crear_regla" | "bancos.editar_regla" | "bancos.guardar_mapeo_extracto" | "bancos.importar_extracto" | "bancos.importar_extracto_archivo" | "bancos.reatribuir_llegada" | "bancos.trasladar" | "bancos.ver" | "bancos_origen.crear" | "bancos_origen.editar" | "bancos_origen.mostrar" | "bancos_origen.ocultar" | "bitacora.ver" | "bodegas.crear" | "bodegas.desactivar" | "bodegas.editar" | "busquedas.cambiar_criterios" | "busquedas.compartir" | "busquedas.eliminar" | "busquedas.guardar" | "busquedas.renombrar" | "caja_chica.contar" | "caja_chica.registrar_gasto" | "caja_chica.reponer" | "cajas.abrir" | "cajas.anular_deposito" | "cajas.cerrar" | "cajas.configurar" | "cajas.configurar_impresion" | "cajas.crear" | "cajas.depositar" | "cajas.editar" | "cajas.entregar" | "cajas.rechazar_entrega" | "cajas.recibir_entrega" | "cajas.ver" | "cajas.ver_custodia" | "campos_personalizados.activar" | "campos_personalizados.crear" | "campos_personalizados.desactivar" | "campos_personalizados.editar" | "cartera.castigar" | "cartera.provisionar" | "cierres.revisar_check" | "cierres.verificar" | "clientes.asignar_perfil_fiscal" | "clientes.asignar_responsable_pago" | "clientes.crear" | "clientes.desvincular_telegram" | "clientes.editar" | "clientes.estado_cuenta" | "clientes.exportar" | "clientes.quitar_responsable_pago" | "clientes.registrar_identidad" | "clientes.restaurar_contrasena_portal" | "clientes.ver" | "clientes.ver_identidad" | "clientes.verificar_identidad" | "clientes.verificar_nit" | "clientes.vincular_telegram" | "cobros.configurar" | "cobros.liquidar" | "compras.anular" | "compras.anular_anticipo" | "compras.anular_aplicacion_anticipo" | "compras.anular_pago" | "compras.aplicar_anticipo" | "compras.cargar_borrador" | "compras.confirmar_borrador" | "compras.descartar_borrador" | "compras.editar_borrador" | "compras.pagar" | "compras.registrar" | "compras.registrar_anticipo" | "compras.ver" | "comprobantes.aprobar" | "comprobantes.rechazar" | "comprobantes.reconectar" | "comprobantes.reconexion_temporal" | "comprobantes.registrar" | "comprobantes.ver" | "constancias.marcar_recibida" | "contabilidad.ver_cuentas_internas" | "contabilidad.ver_inicio" | "contactos.buscar" | "contactos.gestionar" | "cuentas_bancarias.editar" | "cuentas_bancarias.ver" | "declaraciones.ajustar" | "declaraciones.anular_pago" | "declaraciones.calcular" | "declaraciones.pagar" | "declaraciones.presentar" | "declaraciones.revisar" | "declaraciones.ver" | "documentos.activar" | "documentos.crear" | "documentos.desactivar" | "documentos.editar" | "documentos.predeterminar" | "documentos.ver" | "egresos.adjuntar_comprobante" | "egresos.anular" | "egresos.registrar" | "egresos.registrar_sin_limite" | "egresos.ver" | "empresa.editar" | "empresa.ver" | "empresas.cambiar_logo" | "empresas.cambiar_pais" | "empresas.crear" | "empresas.desactivar" | "empresas.editar" | "empresas.ver" | "equipos_cliente.agregar" | "equipos_cliente.editar" | "equipos_cliente.fijar_clave" | "equipos_cliente.ver" | "equipos_cliente.ver_clave" | "exportar.datos" | "facturas.anular" | "facturas.anular_nota_credito" | "facturas.cargo_no_facturable" | "facturas.cargo_sin_costo" | "facturas.configurar_conceptos" | "facturas.configurar_motivos" | "facturas.editar_monto_periodo" | "facturas.emitir_cargo_unico" | "facturas.emitir_periodo_anterior" | "facturas.emitir_periodos" | "facturas.enviar" | "facturas.generar" | "facturas.leer_origen_iris" | "facturas.nota_credito" | "facturas.sustituir" | "facturas.vencer_pendientes" | "facturas.ver" | "fel.anular" | "fel.certificar" | "fel.configurar" | "fel.contingencia" | "fel.ver" | "fiscal.cambiar_regimen" | "fiscal.configurar" | "fiscal.editar_parametros" | "fiscal.instalar" | "fiscal.ver" | "gestiones_cobro.adjuntar" | "gestiones_cobro.registrar" | "gestiones_cobro.ver" | "horus.abrir" | "horus.configurar" | "horus.generar_token" | "horus.probar" | "horus.revocar_token" | "horus.ver" | "importacion.correr" | "importacion.guardar_conexion" | "importacion.probar_conexion" | "importacion.subir_archivo" | "importacion.ver_conexiones" | "importacion.ver_corridas" | "incidentes_red.abrir" | "incidentes_red.cerrar" | "incidentes_red.leer" | "inicio.configurar_rol" | "inicio.configurar_usuario" | "inventario.abrir_conteo" | "inventario.adjuntar_documento_traslado" | "inventario.ajustar" | "inventario.asignar_comodato" | "inventario.cancelar_conteo" | "inventario.cancelar_traslado" | "inventario.cargar_saldo_inicial" | "inventario.cerrar_conteo" | "inventario.cobrar_equipo" | "inventario.configurar" | "inventario.configurar_ia" | "inventario.consumir" | "inventario.contar" | "inventario.crear_traslado" | "inventario.dar_de_baja" | "inventario.decidir_intento_recuperacion" | "inventario.declarar_perdida_comodato" | "inventario.devolver_comodato" | "inventario.enviar_garantia" | "inventario.marcar_reparada" | "inventario.recibir_traslado" | "inventario.registrar_contacto_recuperacion" | "inventario.resolver_garantia" | "inventario.sincronizar_cuadrilla" | "inventario.sincronizar_vinculo_tecnico" | "inventario.solicitar_orden_retiro" | "inventario.trasladar" | "inventario.ver" | "inventario.ver_unidad" | "inventario.verificar_operacion_iris" | "ip.buscar_historial" | "ip.resolver" | "ipv6.crear" | "ipv6.editar" | "ipv6.migrar" | "ipv6.ver" | "iris.abrir" | "iris.configurar" | "iris.generar_token" | "iris.revocar_token" | "iris.ver" | "lealtad.ajustar" | "lealtad.canjear" | "lealtad.configurar" | "lealtad.entregar" | "lealtad.revertir_canje" | "lealtad.ver" | "libro.amortizar_diferidos" | "libro.aprobar_asiento" | "libro.asignar_cuentas" | "libro.bloquear" | "libro.bloquear_duro" | "libro.cerrar_apertura" | "libro.cerrar_ejercicio" | "libro.cerrar_periodo" | "libro.crear_cuenta" | "libro.desactivar_cuenta" | "libro.desbloquear" | "libro.excepcion_bloqueo" | "libro.reabrir_ejercicio" | "libro.reabrir_periodo" | "libro.reactivar_cuenta" | "libro.rechazar_asiento" | "libro.registrar_asiento" | "libro.registrar_diferimiento" | "libro.revertir_asiento" | "libro.ver" | "libros.emitir" | "libros.habilitar" | "libros.ver" | "limites_senal.cambiar" | "limites_senal.restablecer" | "nodos_portal.administrar" | "notificaciones.configurar" | "notificaciones.editar" | "notificaciones.probar" | "notificaciones.registrar_consentimiento" | "notificaciones.ver" | "notificaciones.ver_plantillas_iris" | "olts.crear" | "olts.editar" | "olts.eliminar" | "pagos.adjuntar_comprobante" | "pagos.anular" | "pagos.anular_devolucion" | "pagos.cerrar_diferencia" | "pagos.desaplicar" | "pagos.devolver_saldo" | "pagos.elegir_certificacion" | "pagos.reasignar" | "pagos.reemplazar_comprobante" | "pagos.registrar" | "pagos.ver" | "pagos.ver_comprobante" | "panel_financiero.configurar" | "panel_financiero.ver" | "pasarela.conciliar" | "pasarelas.configurar" | "pasarelas.probar" | "pasarelas.ver" | "planes.crear" | "planes.editar" | "planes.sincronizar" | "planes.ver" | "plantillas.asignar_sin_plantilla" | "plantillas.crear" | "plantillas.editar" | "plantillas.retirar" | "plantillas.ver" | "portal.configurar_contrasena_defecto" | "portal_corte.configurar" | "portal_corte.ver" | "productos.crear" | "productos.crear_lote" | "productos.desactivar" | "productos.editar" | "promesas.aprobar" | "promesas.cancelar" | "promesas.crear" | "promesas.rechazar" | "promesas.ver" | "promociones_velocidad.asignar" | "promociones_velocidad.cancelar" | "promociones_velocidad.crear" | "promociones_velocidad.quitar" | "promociones_velocidad.ver" | "prospectos.registrar" | "proveedores.editar" | "proveedores.ver" | "puntos_acceso.fijar_clave" | "puntos_acceso.mover_router" | "puntos_acceso.ver_clave" | "qos.gestionar" | "qos.ver" | "recordatorios.asignar" | "recordatorios.crear" | "recordatorios.editar" | "recordatorios.personalizar" | "recordatorios.retirar" | "recordatorios.ver" | "red.ver" | "red_acceso.adoptar" | "red_acceso.descubrir" | "red_acceso.tomar_control" | "red_acceso.ver" | "redes.crear" | "redes.editar" | "redes.migrar" | "redes.ver" | "reportes.aprobar_correo_externo" | "reportes.editar_envio" | "reportes.programar_envio" | "reportes.retirar_correo_externo" | "reportes.ver" | "respaldos.borrar" | "respaldos.crear" | "respaldos.descargar" | "respaldos.ver" | "roles.crear" | "roles.editar" | "roles.ver" | "routers.cambiar_control_velocidad" | "routers.cambiar_tipo_conexion" | "routers.conexion_clave" | "routers.crear" | "routers.editar" | "routers.eliminar" | "routers.generar_script" | "routers.marcar_migrado" | "routers.probar_conexion" | "routers.reconciliar" | "routers.rotar_conexion" | "routers.unificar_control_velocidad" | "routers.unir" | "routers.ver" | "servicios.activar_instalacion" | "servicios.adicional_cortesia" | "servicios.agregar_adicional" | "servicios.aprobar_titular_empresa" | "servicios.aprovisionar" | "servicios.cambiar_clave_onu" | "servicios.cambiar_empresa" | "servicios.cambiar_equipo" | "servicios.cambiar_plan_pendiente" | "servicios.cambiar_titular" | "servicios.cambiar_wifi" | "servicios.cambiar_wifi_equipo" | "servicios.cancelar_plan_temporal" | "servicios.completar_datos" | "servicios.corte" | "servicios.crear" | "servicios.desaprovisionar_equipo" | "servicios.desconectar" | "servicios.editar" | "servicios.editar_adicional" | "servicios.eliminar" | "servicios.fijar_clave_importada" | "servicios.generar_codigo_identificacion" | "servicios.limitar" | "servicios.pausar_sin_cobro" | "servicios.programar_plan_temporal" | "servicios.quitar_adicional" | "servicios.quitar_limite" | "servicios.reactivar" | "servicios.reaplicar_equipo" | "servicios.reaprovisionar_equipo" | "servicios.rechazar_titular_empresa" | "servicios.reenviar_bienvenida" | "servicios.reiniciar_equipo" | "servicios.reservar_ip" | "servicios.restaurar_equipo" | "servicios.retirar" | "servicios.sincronizar_router" | "servicios.suspender" | "servicios.terminar_pausa" | "servicios.ver" | "servicios.ver_credencial_adicional" | "servicios.ver_credenciales" | "servicios.ver_equipo" | "servidores_pppoe.crear" | "servidores_pppoe.editar" | "servidores_pppoe.eliminar" | "sesiones.desconectar" | "sesiones.ver" | "sistema.ejecutar_cron" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_crons" | "sistema.ver_registro" | "sistema.ver_salud" | "smartolt.crear_instancia" | "smartolt.deshacer_traida" | "smartolt.editar_instancia" | "smartolt.eliminar_instancia" | "smartolt.probar_instancia" | "smartolt.sincronizar_tipos_onu" | "smartolt.traer_configuracion" | "smartolt.ver" | "smartolt.vincular_olt" | "sorteos.ejecutar" | "sorteos.entregar" | "sorteos.exportar" | "sorteos.gestionar" | "sorteos.marcar_requisito" | "sorteos.publicar" | "sorteos.ver" | "sso.emitir" | "tipos_producto.crear" | "tipos_producto.desactivar" | "tipos_producto.editar" | "tokens.crear" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresas" | "usuarios.crear" | "usuarios.editar" | "usuarios.ver" | "vinculaciones.revocar" | "vlans.crear" | "vlans.editar" | "vlans.eliminar" | "zonas.crear" | "zonas.editar" | "zonas.ver")[];
+                    permisos: ("acs.configurar" | "acs.probar" | "acs.ver" | "activos.dar_de_baja" | "activos.depreciar" | "activos.registrar" | "activos.ver" | "adicionales.crear" | "adicionales.crear_motivo" | "adicionales.desactivar" | "adicionales.desactivar_motivo" | "adicionales.editar" | "adicionales.ver" | "ajustes_cobro.editar" | "ajustes_cobro.ver" | "ajustes_operacion.editar" | "ajustes_operacion.ver" | "antenas.activar" | "antenas.crear" | "antenas.desactivar" | "antenas.editar" | "antenas.eliminar" | "anuncios.administrar" | "anuncios.ver" | "apariencia.editar" | "apariencia.quitar_fondo_login" | "apariencia.quitar_logo_login" | "apariencia.subir_fondo_login" | "apariencia.subir_logo_login" | "apariencia.ver" | "bancos.anular_conciliacion" | "bancos.aprobar_diferencia" | "bancos.conciliar" | "bancos.conciliar_con_retencion" | "bancos.configurar_diferencias" | "bancos.crear_regla" | "bancos.editar_regla" | "bancos.guardar_mapeo_extracto" | "bancos.importar_extracto" | "bancos.importar_extracto_archivo" | "bancos.reatribuir_llegada" | "bancos.trasladar" | "bancos.ver" | "bancos_origen.crear" | "bancos_origen.editar" | "bancos_origen.mostrar" | "bancos_origen.ocultar" | "bitacora.ver" | "bodegas.crear" | "bodegas.desactivar" | "bodegas.editar" | "busquedas.cambiar_criterios" | "busquedas.compartir" | "busquedas.eliminar" | "busquedas.guardar" | "busquedas.renombrar" | "caja_chica.contar" | "caja_chica.registrar_gasto" | "caja_chica.reponer" | "cajas.abrir" | "cajas.anular_deposito" | "cajas.cerrar" | "cajas.configurar" | "cajas.configurar_impresion" | "cajas.crear" | "cajas.depositar" | "cajas.editar" | "cajas.entregar" | "cajas.rechazar_entrega" | "cajas.recibir_entrega" | "cajas.ver" | "cajas.ver_custodia" | "campos_personalizados.activar" | "campos_personalizados.crear" | "campos_personalizados.desactivar" | "campos_personalizados.editar" | "cartera.castigar" | "cartera.provisionar" | "cierres.revisar_check" | "cierres.verificar" | "clientes.asignar_perfil_fiscal" | "clientes.asignar_responsable_pago" | "clientes.crear" | "clientes.desvincular_telegram" | "clientes.editar" | "clientes.estado_cuenta" | "clientes.exportar" | "clientes.quitar_responsable_pago" | "clientes.registrar_identidad" | "clientes.restaurar_contrasena_portal" | "clientes.ver" | "clientes.ver_identidad" | "clientes.verificar_identidad" | "clientes.verificar_nit" | "clientes.vincular_telegram" | "cobros.configurar" | "cobros.liquidar" | "compras.anular" | "compras.anular_anticipo" | "compras.anular_aplicacion_anticipo" | "compras.anular_pago" | "compras.aplicar_anticipo" | "compras.cargar_borrador" | "compras.confirmar_borrador" | "compras.descartar_borrador" | "compras.editar_borrador" | "compras.pagar" | "compras.registrar" | "compras.registrar_anticipo" | "compras.ver" | "comprobantes.aprobar" | "comprobantes.rechazar" | "comprobantes.reconectar" | "comprobantes.reconexion_temporal" | "comprobantes.registrar" | "comprobantes.ver" | "constancias.marcar_recibida" | "contabilidad.ver_cuentas_internas" | "contabilidad.ver_inicio" | "contactos.buscar" | "contactos.gestionar" | "cuentas_bancarias.editar" | "cuentas_bancarias.ver" | "declaraciones.ajustar" | "declaraciones.anular_pago" | "declaraciones.calcular" | "declaraciones.pagar" | "declaraciones.presentar" | "declaraciones.revisar" | "declaraciones.ver" | "documentos.activar" | "documentos.crear" | "documentos.desactivar" | "documentos.editar" | "documentos.predeterminar" | "documentos.ver" | "egresos.adjuntar_comprobante" | "egresos.anular" | "egresos.registrar" | "egresos.registrar_sin_limite" | "egresos.ver" | "empresa.editar" | "empresa.ver" | "empresas.cambiar_logo" | "empresas.cambiar_pais" | "empresas.configurar_iptv" | "empresas.crear" | "empresas.desactivar" | "empresas.editar" | "empresas.ver" | "equipos_cliente.agregar" | "equipos_cliente.editar" | "equipos_cliente.fijar_clave" | "equipos_cliente.ver" | "equipos_cliente.ver_clave" | "exportar.datos" | "facturas.anular" | "facturas.anular_nota_credito" | "facturas.cargo_no_facturable" | "facturas.cargo_sin_costo" | "facturas.configurar_conceptos" | "facturas.configurar_motivos" | "facturas.editar_monto_periodo" | "facturas.emitir_cargo_unico" | "facturas.emitir_periodo_anterior" | "facturas.emitir_periodos" | "facturas.enviar" | "facturas.generar" | "facturas.leer_origen_iris" | "facturas.nota_credito" | "facturas.sustituir" | "facturas.vencer_pendientes" | "facturas.ver" | "fel.anular" | "fel.certificar" | "fel.configurar" | "fel.contingencia" | "fel.ver" | "fiscal.cambiar_regimen" | "fiscal.configurar" | "fiscal.editar_parametros" | "fiscal.instalar" | "fiscal.ver" | "gestiones_cobro.adjuntar" | "gestiones_cobro.registrar" | "gestiones_cobro.ver" | "horus.abrir" | "horus.configurar" | "horus.generar_token" | "horus.probar" | "horus.revocar_token" | "horus.ver" | "importacion.correr" | "importacion.guardar_conexion" | "importacion.probar_conexion" | "importacion.subir_archivo" | "importacion.ver_conexiones" | "importacion.ver_corridas" | "incidentes_red.abrir" | "incidentes_red.cerrar" | "incidentes_red.leer" | "inicio.configurar_rol" | "inicio.configurar_usuario" | "inventario.abrir_conteo" | "inventario.adjuntar_documento_traslado" | "inventario.ajustar" | "inventario.asignar_comodato" | "inventario.cancelar_conteo" | "inventario.cancelar_traslado" | "inventario.cargar_saldo_inicial" | "inventario.cerrar_conteo" | "inventario.cobrar_equipo" | "inventario.configurar" | "inventario.configurar_ia" | "inventario.consumir" | "inventario.contar" | "inventario.crear_traslado" | "inventario.dar_de_baja" | "inventario.decidir_intento_recuperacion" | "inventario.declarar_perdida_comodato" | "inventario.devolver_comodato" | "inventario.enviar_garantia" | "inventario.marcar_reparada" | "inventario.recibir_traslado" | "inventario.registrar_contacto_recuperacion" | "inventario.resolver_garantia" | "inventario.sincronizar_cuadrilla" | "inventario.sincronizar_vinculo_tecnico" | "inventario.solicitar_orden_retiro" | "inventario.trasladar" | "inventario.ver" | "inventario.ver_unidad" | "inventario.verificar_operacion_iris" | "ip.buscar_historial" | "ip.resolver" | "iptv.reportar" | "iptv.restablecer_credenciales" | "iptv.solicitar" | "iptv.ver" | "iptv.ver_credenciales" | "ipv6.crear" | "ipv6.editar" | "ipv6.migrar" | "ipv6.ver" | "iris.abrir" | "iris.configurar" | "iris.generar_token" | "iris.revocar_token" | "iris.ver" | "lealtad.ajustar" | "lealtad.canjear" | "lealtad.configurar" | "lealtad.entregar" | "lealtad.revertir_canje" | "lealtad.ver" | "libro.amortizar_diferidos" | "libro.aprobar_asiento" | "libro.asignar_cuentas" | "libro.bloquear" | "libro.bloquear_duro" | "libro.cerrar_apertura" | "libro.cerrar_ejercicio" | "libro.cerrar_periodo" | "libro.crear_cuenta" | "libro.desactivar_cuenta" | "libro.desbloquear" | "libro.excepcion_bloqueo" | "libro.reabrir_ejercicio" | "libro.reabrir_periodo" | "libro.reactivar_cuenta" | "libro.rechazar_asiento" | "libro.registrar_asiento" | "libro.registrar_diferimiento" | "libro.revertir_asiento" | "libro.ver" | "libros.emitir" | "libros.habilitar" | "libros.ver" | "limites_senal.cambiar" | "limites_senal.restablecer" | "nodo.configurar" | "nodo.generar_token" | "nodo.probar" | "nodo.reintentar_envio" | "nodo.revocar_token" | "nodo.ver" | "nodos_portal.administrar" | "notificaciones.configurar" | "notificaciones.editar" | "notificaciones.probar" | "notificaciones.registrar_consentimiento" | "notificaciones.ver" | "notificaciones.ver_plantillas_iris" | "olts.crear" | "olts.editar" | "olts.eliminar" | "pagos.adjuntar_comprobante" | "pagos.anular" | "pagos.anular_devolucion" | "pagos.cerrar_diferencia" | "pagos.desaplicar" | "pagos.devolver_saldo" | "pagos.elegir_certificacion" | "pagos.reasignar" | "pagos.reemplazar_comprobante" | "pagos.registrar" | "pagos.ver" | "pagos.ver_comprobante" | "panel_financiero.configurar" | "panel_financiero.ver" | "pasarela.conciliar" | "pasarelas.configurar" | "pasarelas.probar" | "pasarelas.ver" | "planes.crear" | "planes.editar" | "planes.sincronizar" | "planes.sincronizar_nodo" | "planes.ver" | "plantillas.asignar_sin_plantilla" | "plantillas.crear" | "plantillas.editar" | "plantillas.retirar" | "plantillas.ver" | "portal.configurar_contrasena_defecto" | "portal_corte.configurar" | "portal_corte.ver" | "productos.crear" | "productos.crear_lote" | "productos.desactivar" | "productos.editar" | "promesas.aprobar" | "promesas.cancelar" | "promesas.crear" | "promesas.rechazar" | "promesas.ver" | "promociones_velocidad.asignar" | "promociones_velocidad.cancelar" | "promociones_velocidad.crear" | "promociones_velocidad.quitar" | "promociones_velocidad.ver" | "prospectos.registrar" | "proveedores.editar" | "proveedores.ver" | "puntos_acceso.fijar_clave" | "puntos_acceso.mover_router" | "puntos_acceso.ver_clave" | "qos.gestionar" | "qos.ver" | "recordatorios.asignar" | "recordatorios.crear" | "recordatorios.editar" | "recordatorios.personalizar" | "recordatorios.retirar" | "recordatorios.ver" | "red.ver" | "red_acceso.adoptar" | "red_acceso.descubrir" | "red_acceso.tomar_control" | "red_acceso.ver" | "redes.crear" | "redes.editar" | "redes.eliminar" | "redes.migrar" | "redes.ver" | "reportes.aprobar_correo_externo" | "reportes.editar_envio" | "reportes.programar_envio" | "reportes.retirar_correo_externo" | "reportes.ver" | "respaldos.borrar" | "respaldos.crear" | "respaldos.descargar" | "respaldos.ver" | "roles.crear" | "roles.editar" | "roles.ver" | "routers.cambiar_control_velocidad" | "routers.cambiar_tipo_conexion" | "routers.conexion_clave" | "routers.crear" | "routers.editar" | "routers.eliminar" | "routers.generar_script" | "routers.marcar_migrado" | "routers.probar_conexion" | "routers.reconciliar" | "routers.rotar_conexion" | "routers.unificar_control_velocidad" | "routers.unir" | "routers.ver" | "servicios.activar_instalacion" | "servicios.adicional_cortesia" | "servicios.agregar_adicional" | "servicios.aprobar_titular_empresa" | "servicios.aprovisionar" | "servicios.cambiar_clave_onu" | "servicios.cambiar_empresa" | "servicios.cambiar_equipo" | "servicios.cambiar_plan_pendiente" | "servicios.cambiar_titular" | "servicios.cambiar_wifi" | "servicios.cambiar_wifi_equipo" | "servicios.cancelar_plan_temporal" | "servicios.completar_datos" | "servicios.corte" | "servicios.crear" | "servicios.desaprovisionar_equipo" | "servicios.desconectar" | "servicios.editar" | "servicios.editar_adicional" | "servicios.eliminar" | "servicios.fijar_clave_importada" | "servicios.generar_codigo_identificacion" | "servicios.limitar" | "servicios.pausar_sin_cobro" | "servicios.programar_plan_temporal" | "servicios.quitar_adicional" | "servicios.quitar_limite" | "servicios.reactivar" | "servicios.reaplicar_equipo" | "servicios.reaprovisionar_equipo" | "servicios.rechazar_titular_empresa" | "servicios.reenviar_bienvenida" | "servicios.reiniciar_equipo" | "servicios.reservar_ip" | "servicios.restaurar_equipo" | "servicios.retirar" | "servicios.sincronizar_router" | "servicios.suspender" | "servicios.terminar_pausa" | "servicios.ver" | "servicios.ver_credencial_adicional" | "servicios.ver_credenciales" | "servicios.ver_equipo" | "servidores_pppoe.crear" | "servidores_pppoe.editar" | "servidores_pppoe.eliminar" | "sesiones.desconectar" | "sesiones.ver" | "sistema.ejecutar_cron" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_crons" | "sistema.ver_registro" | "sistema.ver_salud" | "smartolt.crear_instancia" | "smartolt.deshacer_traida" | "smartolt.editar_instancia" | "smartolt.eliminar_instancia" | "smartolt.probar_instancia" | "smartolt.sincronizar_tipos_onu" | "smartolt.traer_configuracion" | "smartolt.ver" | "smartolt.vincular_olt" | "sorteos.ejecutar" | "sorteos.entregar" | "sorteos.exportar" | "sorteos.gestionar" | "sorteos.marcar_requisito" | "sorteos.publicar" | "sorteos.ver" | "sso.emitir" | "tipos_producto.crear" | "tipos_producto.desactivar" | "tipos_producto.editar" | "tokens.crear" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresas" | "usuarios.crear" | "usuarios.editar" | "usuarios.ver" | "vinculaciones.revocar" | "vlans.crear" | "vlans.editar" | "vlans.eliminar" | "zonas.crear" | "zonas.editar" | "zonas.ver")[];
                 };
             };
         };
@@ -91801,7 +93844,7 @@ export interface operations {
                     /** @description version leída; si cambió responde 409 */
                     version: number;
                     descripcion?: string | null;
-                    permisos?: ("acs.configurar" | "acs.probar" | "acs.ver" | "activos.dar_de_baja" | "activos.depreciar" | "activos.registrar" | "activos.ver" | "adicionales.crear" | "adicionales.crear_motivo" | "adicionales.desactivar" | "adicionales.desactivar_motivo" | "adicionales.editar" | "adicionales.ver" | "ajustes_cobro.editar" | "ajustes_cobro.ver" | "ajustes_operacion.editar" | "ajustes_operacion.ver" | "antenas.activar" | "antenas.crear" | "antenas.desactivar" | "antenas.editar" | "antenas.eliminar" | "anuncios.administrar" | "anuncios.ver" | "apariencia.editar" | "apariencia.quitar_fondo_login" | "apariencia.quitar_logo_login" | "apariencia.subir_fondo_login" | "apariencia.subir_logo_login" | "apariencia.ver" | "bancos.anular_conciliacion" | "bancos.aprobar_diferencia" | "bancos.conciliar" | "bancos.conciliar_con_retencion" | "bancos.configurar_diferencias" | "bancos.crear_regla" | "bancos.editar_regla" | "bancos.guardar_mapeo_extracto" | "bancos.importar_extracto" | "bancos.importar_extracto_archivo" | "bancos.reatribuir_llegada" | "bancos.trasladar" | "bancos.ver" | "bancos_origen.crear" | "bancos_origen.editar" | "bancos_origen.mostrar" | "bancos_origen.ocultar" | "bitacora.ver" | "bodegas.crear" | "bodegas.desactivar" | "bodegas.editar" | "busquedas.cambiar_criterios" | "busquedas.compartir" | "busquedas.eliminar" | "busquedas.guardar" | "busquedas.renombrar" | "caja_chica.contar" | "caja_chica.registrar_gasto" | "caja_chica.reponer" | "cajas.abrir" | "cajas.anular_deposito" | "cajas.cerrar" | "cajas.configurar" | "cajas.configurar_impresion" | "cajas.crear" | "cajas.depositar" | "cajas.editar" | "cajas.entregar" | "cajas.rechazar_entrega" | "cajas.recibir_entrega" | "cajas.ver" | "cajas.ver_custodia" | "campos_personalizados.activar" | "campos_personalizados.crear" | "campos_personalizados.desactivar" | "campos_personalizados.editar" | "cartera.castigar" | "cartera.provisionar" | "cierres.revisar_check" | "cierres.verificar" | "clientes.asignar_perfil_fiscal" | "clientes.asignar_responsable_pago" | "clientes.crear" | "clientes.desvincular_telegram" | "clientes.editar" | "clientes.estado_cuenta" | "clientes.exportar" | "clientes.quitar_responsable_pago" | "clientes.registrar_identidad" | "clientes.restaurar_contrasena_portal" | "clientes.ver" | "clientes.ver_identidad" | "clientes.verificar_identidad" | "clientes.verificar_nit" | "clientes.vincular_telegram" | "cobros.configurar" | "cobros.liquidar" | "compras.anular" | "compras.anular_anticipo" | "compras.anular_aplicacion_anticipo" | "compras.anular_pago" | "compras.aplicar_anticipo" | "compras.cargar_borrador" | "compras.confirmar_borrador" | "compras.descartar_borrador" | "compras.editar_borrador" | "compras.pagar" | "compras.registrar" | "compras.registrar_anticipo" | "compras.ver" | "comprobantes.aprobar" | "comprobantes.rechazar" | "comprobantes.reconectar" | "comprobantes.reconexion_temporal" | "comprobantes.registrar" | "comprobantes.ver" | "constancias.marcar_recibida" | "contabilidad.ver_cuentas_internas" | "contabilidad.ver_inicio" | "contactos.buscar" | "contactos.gestionar" | "cuentas_bancarias.editar" | "cuentas_bancarias.ver" | "declaraciones.ajustar" | "declaraciones.anular_pago" | "declaraciones.calcular" | "declaraciones.pagar" | "declaraciones.presentar" | "declaraciones.revisar" | "declaraciones.ver" | "documentos.activar" | "documentos.crear" | "documentos.desactivar" | "documentos.editar" | "documentos.predeterminar" | "documentos.ver" | "egresos.adjuntar_comprobante" | "egresos.anular" | "egresos.registrar" | "egresos.registrar_sin_limite" | "egresos.ver" | "empresa.editar" | "empresa.ver" | "empresas.cambiar_logo" | "empresas.cambiar_pais" | "empresas.crear" | "empresas.desactivar" | "empresas.editar" | "empresas.ver" | "equipos_cliente.agregar" | "equipos_cliente.editar" | "equipos_cliente.fijar_clave" | "equipos_cliente.ver" | "equipos_cliente.ver_clave" | "exportar.datos" | "facturas.anular" | "facturas.anular_nota_credito" | "facturas.cargo_no_facturable" | "facturas.cargo_sin_costo" | "facturas.configurar_conceptos" | "facturas.configurar_motivos" | "facturas.editar_monto_periodo" | "facturas.emitir_cargo_unico" | "facturas.emitir_periodo_anterior" | "facturas.emitir_periodos" | "facturas.enviar" | "facturas.generar" | "facturas.leer_origen_iris" | "facturas.nota_credito" | "facturas.sustituir" | "facturas.vencer_pendientes" | "facturas.ver" | "fel.anular" | "fel.certificar" | "fel.configurar" | "fel.contingencia" | "fel.ver" | "fiscal.cambiar_regimen" | "fiscal.configurar" | "fiscal.editar_parametros" | "fiscal.instalar" | "fiscal.ver" | "gestiones_cobro.adjuntar" | "gestiones_cobro.registrar" | "gestiones_cobro.ver" | "horus.abrir" | "horus.configurar" | "horus.generar_token" | "horus.probar" | "horus.revocar_token" | "horus.ver" | "importacion.correr" | "importacion.guardar_conexion" | "importacion.probar_conexion" | "importacion.subir_archivo" | "importacion.ver_conexiones" | "importacion.ver_corridas" | "incidentes_red.abrir" | "incidentes_red.cerrar" | "incidentes_red.leer" | "inicio.configurar_rol" | "inicio.configurar_usuario" | "inventario.abrir_conteo" | "inventario.adjuntar_documento_traslado" | "inventario.ajustar" | "inventario.asignar_comodato" | "inventario.cancelar_conteo" | "inventario.cancelar_traslado" | "inventario.cargar_saldo_inicial" | "inventario.cerrar_conteo" | "inventario.cobrar_equipo" | "inventario.configurar" | "inventario.configurar_ia" | "inventario.consumir" | "inventario.contar" | "inventario.crear_traslado" | "inventario.dar_de_baja" | "inventario.decidir_intento_recuperacion" | "inventario.declarar_perdida_comodato" | "inventario.devolver_comodato" | "inventario.enviar_garantia" | "inventario.marcar_reparada" | "inventario.recibir_traslado" | "inventario.registrar_contacto_recuperacion" | "inventario.resolver_garantia" | "inventario.sincronizar_cuadrilla" | "inventario.sincronizar_vinculo_tecnico" | "inventario.solicitar_orden_retiro" | "inventario.trasladar" | "inventario.ver" | "inventario.ver_unidad" | "inventario.verificar_operacion_iris" | "ip.buscar_historial" | "ip.resolver" | "ipv6.crear" | "ipv6.editar" | "ipv6.migrar" | "ipv6.ver" | "iris.abrir" | "iris.configurar" | "iris.generar_token" | "iris.revocar_token" | "iris.ver" | "lealtad.ajustar" | "lealtad.canjear" | "lealtad.configurar" | "lealtad.entregar" | "lealtad.revertir_canje" | "lealtad.ver" | "libro.amortizar_diferidos" | "libro.aprobar_asiento" | "libro.asignar_cuentas" | "libro.bloquear" | "libro.bloquear_duro" | "libro.cerrar_apertura" | "libro.cerrar_ejercicio" | "libro.cerrar_periodo" | "libro.crear_cuenta" | "libro.desactivar_cuenta" | "libro.desbloquear" | "libro.excepcion_bloqueo" | "libro.reabrir_ejercicio" | "libro.reabrir_periodo" | "libro.reactivar_cuenta" | "libro.rechazar_asiento" | "libro.registrar_asiento" | "libro.registrar_diferimiento" | "libro.revertir_asiento" | "libro.ver" | "libros.emitir" | "libros.habilitar" | "libros.ver" | "limites_senal.cambiar" | "limites_senal.restablecer" | "nodos_portal.administrar" | "notificaciones.configurar" | "notificaciones.editar" | "notificaciones.probar" | "notificaciones.registrar_consentimiento" | "notificaciones.ver" | "notificaciones.ver_plantillas_iris" | "olts.crear" | "olts.editar" | "olts.eliminar" | "pagos.adjuntar_comprobante" | "pagos.anular" | "pagos.anular_devolucion" | "pagos.cerrar_diferencia" | "pagos.desaplicar" | "pagos.devolver_saldo" | "pagos.elegir_certificacion" | "pagos.reasignar" | "pagos.reemplazar_comprobante" | "pagos.registrar" | "pagos.ver" | "pagos.ver_comprobante" | "panel_financiero.configurar" | "panel_financiero.ver" | "pasarela.conciliar" | "pasarelas.configurar" | "pasarelas.probar" | "pasarelas.ver" | "planes.crear" | "planes.editar" | "planes.sincronizar" | "planes.ver" | "plantillas.asignar_sin_plantilla" | "plantillas.crear" | "plantillas.editar" | "plantillas.retirar" | "plantillas.ver" | "portal.configurar_contrasena_defecto" | "portal_corte.configurar" | "portal_corte.ver" | "productos.crear" | "productos.crear_lote" | "productos.desactivar" | "productos.editar" | "promesas.aprobar" | "promesas.cancelar" | "promesas.crear" | "promesas.rechazar" | "promesas.ver" | "promociones_velocidad.asignar" | "promociones_velocidad.cancelar" | "promociones_velocidad.crear" | "promociones_velocidad.quitar" | "promociones_velocidad.ver" | "prospectos.registrar" | "proveedores.editar" | "proveedores.ver" | "puntos_acceso.fijar_clave" | "puntos_acceso.mover_router" | "puntos_acceso.ver_clave" | "qos.gestionar" | "qos.ver" | "recordatorios.asignar" | "recordatorios.crear" | "recordatorios.editar" | "recordatorios.personalizar" | "recordatorios.retirar" | "recordatorios.ver" | "red.ver" | "red_acceso.adoptar" | "red_acceso.descubrir" | "red_acceso.tomar_control" | "red_acceso.ver" | "redes.crear" | "redes.editar" | "redes.migrar" | "redes.ver" | "reportes.aprobar_correo_externo" | "reportes.editar_envio" | "reportes.programar_envio" | "reportes.retirar_correo_externo" | "reportes.ver" | "respaldos.borrar" | "respaldos.crear" | "respaldos.descargar" | "respaldos.ver" | "roles.crear" | "roles.editar" | "roles.ver" | "routers.cambiar_control_velocidad" | "routers.cambiar_tipo_conexion" | "routers.conexion_clave" | "routers.crear" | "routers.editar" | "routers.eliminar" | "routers.generar_script" | "routers.marcar_migrado" | "routers.probar_conexion" | "routers.reconciliar" | "routers.rotar_conexion" | "routers.unificar_control_velocidad" | "routers.unir" | "routers.ver" | "servicios.activar_instalacion" | "servicios.adicional_cortesia" | "servicios.agregar_adicional" | "servicios.aprobar_titular_empresa" | "servicios.aprovisionar" | "servicios.cambiar_clave_onu" | "servicios.cambiar_empresa" | "servicios.cambiar_equipo" | "servicios.cambiar_plan_pendiente" | "servicios.cambiar_titular" | "servicios.cambiar_wifi" | "servicios.cambiar_wifi_equipo" | "servicios.cancelar_plan_temporal" | "servicios.completar_datos" | "servicios.corte" | "servicios.crear" | "servicios.desaprovisionar_equipo" | "servicios.desconectar" | "servicios.editar" | "servicios.editar_adicional" | "servicios.eliminar" | "servicios.fijar_clave_importada" | "servicios.generar_codigo_identificacion" | "servicios.limitar" | "servicios.pausar_sin_cobro" | "servicios.programar_plan_temporal" | "servicios.quitar_adicional" | "servicios.quitar_limite" | "servicios.reactivar" | "servicios.reaplicar_equipo" | "servicios.reaprovisionar_equipo" | "servicios.rechazar_titular_empresa" | "servicios.reenviar_bienvenida" | "servicios.reiniciar_equipo" | "servicios.reservar_ip" | "servicios.restaurar_equipo" | "servicios.retirar" | "servicios.sincronizar_router" | "servicios.suspender" | "servicios.terminar_pausa" | "servicios.ver" | "servicios.ver_credencial_adicional" | "servicios.ver_credenciales" | "servicios.ver_equipo" | "servidores_pppoe.crear" | "servidores_pppoe.editar" | "servidores_pppoe.eliminar" | "sesiones.desconectar" | "sesiones.ver" | "sistema.ejecutar_cron" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_crons" | "sistema.ver_registro" | "sistema.ver_salud" | "smartolt.crear_instancia" | "smartolt.deshacer_traida" | "smartolt.editar_instancia" | "smartolt.eliminar_instancia" | "smartolt.probar_instancia" | "smartolt.sincronizar_tipos_onu" | "smartolt.traer_configuracion" | "smartolt.ver" | "smartolt.vincular_olt" | "sorteos.ejecutar" | "sorteos.entregar" | "sorteos.exportar" | "sorteos.gestionar" | "sorteos.marcar_requisito" | "sorteos.publicar" | "sorteos.ver" | "sso.emitir" | "tipos_producto.crear" | "tipos_producto.desactivar" | "tipos_producto.editar" | "tokens.crear" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresas" | "usuarios.crear" | "usuarios.editar" | "usuarios.ver" | "vinculaciones.revocar" | "vlans.crear" | "vlans.editar" | "vlans.eliminar" | "zonas.crear" | "zonas.editar" | "zonas.ver")[];
+                    permisos?: ("acs.configurar" | "acs.probar" | "acs.ver" | "activos.dar_de_baja" | "activos.depreciar" | "activos.registrar" | "activos.ver" | "adicionales.crear" | "adicionales.crear_motivo" | "adicionales.desactivar" | "adicionales.desactivar_motivo" | "adicionales.editar" | "adicionales.ver" | "ajustes_cobro.editar" | "ajustes_cobro.ver" | "ajustes_operacion.editar" | "ajustes_operacion.ver" | "antenas.activar" | "antenas.crear" | "antenas.desactivar" | "antenas.editar" | "antenas.eliminar" | "anuncios.administrar" | "anuncios.ver" | "apariencia.editar" | "apariencia.quitar_fondo_login" | "apariencia.quitar_logo_login" | "apariencia.subir_fondo_login" | "apariencia.subir_logo_login" | "apariencia.ver" | "bancos.anular_conciliacion" | "bancos.aprobar_diferencia" | "bancos.conciliar" | "bancos.conciliar_con_retencion" | "bancos.configurar_diferencias" | "bancos.crear_regla" | "bancos.editar_regla" | "bancos.guardar_mapeo_extracto" | "bancos.importar_extracto" | "bancos.importar_extracto_archivo" | "bancos.reatribuir_llegada" | "bancos.trasladar" | "bancos.ver" | "bancos_origen.crear" | "bancos_origen.editar" | "bancos_origen.mostrar" | "bancos_origen.ocultar" | "bitacora.ver" | "bodegas.crear" | "bodegas.desactivar" | "bodegas.editar" | "busquedas.cambiar_criterios" | "busquedas.compartir" | "busquedas.eliminar" | "busquedas.guardar" | "busquedas.renombrar" | "caja_chica.contar" | "caja_chica.registrar_gasto" | "caja_chica.reponer" | "cajas.abrir" | "cajas.anular_deposito" | "cajas.cerrar" | "cajas.configurar" | "cajas.configurar_impresion" | "cajas.crear" | "cajas.depositar" | "cajas.editar" | "cajas.entregar" | "cajas.rechazar_entrega" | "cajas.recibir_entrega" | "cajas.ver" | "cajas.ver_custodia" | "campos_personalizados.activar" | "campos_personalizados.crear" | "campos_personalizados.desactivar" | "campos_personalizados.editar" | "cartera.castigar" | "cartera.provisionar" | "cierres.revisar_check" | "cierres.verificar" | "clientes.asignar_perfil_fiscal" | "clientes.asignar_responsable_pago" | "clientes.crear" | "clientes.desvincular_telegram" | "clientes.editar" | "clientes.estado_cuenta" | "clientes.exportar" | "clientes.quitar_responsable_pago" | "clientes.registrar_identidad" | "clientes.restaurar_contrasena_portal" | "clientes.ver" | "clientes.ver_identidad" | "clientes.verificar_identidad" | "clientes.verificar_nit" | "clientes.vincular_telegram" | "cobros.configurar" | "cobros.liquidar" | "compras.anular" | "compras.anular_anticipo" | "compras.anular_aplicacion_anticipo" | "compras.anular_pago" | "compras.aplicar_anticipo" | "compras.cargar_borrador" | "compras.confirmar_borrador" | "compras.descartar_borrador" | "compras.editar_borrador" | "compras.pagar" | "compras.registrar" | "compras.registrar_anticipo" | "compras.ver" | "comprobantes.aprobar" | "comprobantes.rechazar" | "comprobantes.reconectar" | "comprobantes.reconexion_temporal" | "comprobantes.registrar" | "comprobantes.ver" | "constancias.marcar_recibida" | "contabilidad.ver_cuentas_internas" | "contabilidad.ver_inicio" | "contactos.buscar" | "contactos.gestionar" | "cuentas_bancarias.editar" | "cuentas_bancarias.ver" | "declaraciones.ajustar" | "declaraciones.anular_pago" | "declaraciones.calcular" | "declaraciones.pagar" | "declaraciones.presentar" | "declaraciones.revisar" | "declaraciones.ver" | "documentos.activar" | "documentos.crear" | "documentos.desactivar" | "documentos.editar" | "documentos.predeterminar" | "documentos.ver" | "egresos.adjuntar_comprobante" | "egresos.anular" | "egresos.registrar" | "egresos.registrar_sin_limite" | "egresos.ver" | "empresa.editar" | "empresa.ver" | "empresas.cambiar_logo" | "empresas.cambiar_pais" | "empresas.configurar_iptv" | "empresas.crear" | "empresas.desactivar" | "empresas.editar" | "empresas.ver" | "equipos_cliente.agregar" | "equipos_cliente.editar" | "equipos_cliente.fijar_clave" | "equipos_cliente.ver" | "equipos_cliente.ver_clave" | "exportar.datos" | "facturas.anular" | "facturas.anular_nota_credito" | "facturas.cargo_no_facturable" | "facturas.cargo_sin_costo" | "facturas.configurar_conceptos" | "facturas.configurar_motivos" | "facturas.editar_monto_periodo" | "facturas.emitir_cargo_unico" | "facturas.emitir_periodo_anterior" | "facturas.emitir_periodos" | "facturas.enviar" | "facturas.generar" | "facturas.leer_origen_iris" | "facturas.nota_credito" | "facturas.sustituir" | "facturas.vencer_pendientes" | "facturas.ver" | "fel.anular" | "fel.certificar" | "fel.configurar" | "fel.contingencia" | "fel.ver" | "fiscal.cambiar_regimen" | "fiscal.configurar" | "fiscal.editar_parametros" | "fiscal.instalar" | "fiscal.ver" | "gestiones_cobro.adjuntar" | "gestiones_cobro.registrar" | "gestiones_cobro.ver" | "horus.abrir" | "horus.configurar" | "horus.generar_token" | "horus.probar" | "horus.revocar_token" | "horus.ver" | "importacion.correr" | "importacion.guardar_conexion" | "importacion.probar_conexion" | "importacion.subir_archivo" | "importacion.ver_conexiones" | "importacion.ver_corridas" | "incidentes_red.abrir" | "incidentes_red.cerrar" | "incidentes_red.leer" | "inicio.configurar_rol" | "inicio.configurar_usuario" | "inventario.abrir_conteo" | "inventario.adjuntar_documento_traslado" | "inventario.ajustar" | "inventario.asignar_comodato" | "inventario.cancelar_conteo" | "inventario.cancelar_traslado" | "inventario.cargar_saldo_inicial" | "inventario.cerrar_conteo" | "inventario.cobrar_equipo" | "inventario.configurar" | "inventario.configurar_ia" | "inventario.consumir" | "inventario.contar" | "inventario.crear_traslado" | "inventario.dar_de_baja" | "inventario.decidir_intento_recuperacion" | "inventario.declarar_perdida_comodato" | "inventario.devolver_comodato" | "inventario.enviar_garantia" | "inventario.marcar_reparada" | "inventario.recibir_traslado" | "inventario.registrar_contacto_recuperacion" | "inventario.resolver_garantia" | "inventario.sincronizar_cuadrilla" | "inventario.sincronizar_vinculo_tecnico" | "inventario.solicitar_orden_retiro" | "inventario.trasladar" | "inventario.ver" | "inventario.ver_unidad" | "inventario.verificar_operacion_iris" | "ip.buscar_historial" | "ip.resolver" | "iptv.reportar" | "iptv.restablecer_credenciales" | "iptv.solicitar" | "iptv.ver" | "iptv.ver_credenciales" | "ipv6.crear" | "ipv6.editar" | "ipv6.migrar" | "ipv6.ver" | "iris.abrir" | "iris.configurar" | "iris.generar_token" | "iris.revocar_token" | "iris.ver" | "lealtad.ajustar" | "lealtad.canjear" | "lealtad.configurar" | "lealtad.entregar" | "lealtad.revertir_canje" | "lealtad.ver" | "libro.amortizar_diferidos" | "libro.aprobar_asiento" | "libro.asignar_cuentas" | "libro.bloquear" | "libro.bloquear_duro" | "libro.cerrar_apertura" | "libro.cerrar_ejercicio" | "libro.cerrar_periodo" | "libro.crear_cuenta" | "libro.desactivar_cuenta" | "libro.desbloquear" | "libro.excepcion_bloqueo" | "libro.reabrir_ejercicio" | "libro.reabrir_periodo" | "libro.reactivar_cuenta" | "libro.rechazar_asiento" | "libro.registrar_asiento" | "libro.registrar_diferimiento" | "libro.revertir_asiento" | "libro.ver" | "libros.emitir" | "libros.habilitar" | "libros.ver" | "limites_senal.cambiar" | "limites_senal.restablecer" | "nodo.configurar" | "nodo.generar_token" | "nodo.probar" | "nodo.reintentar_envio" | "nodo.revocar_token" | "nodo.ver" | "nodos_portal.administrar" | "notificaciones.configurar" | "notificaciones.editar" | "notificaciones.probar" | "notificaciones.registrar_consentimiento" | "notificaciones.ver" | "notificaciones.ver_plantillas_iris" | "olts.crear" | "olts.editar" | "olts.eliminar" | "pagos.adjuntar_comprobante" | "pagos.anular" | "pagos.anular_devolucion" | "pagos.cerrar_diferencia" | "pagos.desaplicar" | "pagos.devolver_saldo" | "pagos.elegir_certificacion" | "pagos.reasignar" | "pagos.reemplazar_comprobante" | "pagos.registrar" | "pagos.ver" | "pagos.ver_comprobante" | "panel_financiero.configurar" | "panel_financiero.ver" | "pasarela.conciliar" | "pasarelas.configurar" | "pasarelas.probar" | "pasarelas.ver" | "planes.crear" | "planes.editar" | "planes.sincronizar" | "planes.sincronizar_nodo" | "planes.ver" | "plantillas.asignar_sin_plantilla" | "plantillas.crear" | "plantillas.editar" | "plantillas.retirar" | "plantillas.ver" | "portal.configurar_contrasena_defecto" | "portal_corte.configurar" | "portal_corte.ver" | "productos.crear" | "productos.crear_lote" | "productos.desactivar" | "productos.editar" | "promesas.aprobar" | "promesas.cancelar" | "promesas.crear" | "promesas.rechazar" | "promesas.ver" | "promociones_velocidad.asignar" | "promociones_velocidad.cancelar" | "promociones_velocidad.crear" | "promociones_velocidad.quitar" | "promociones_velocidad.ver" | "prospectos.registrar" | "proveedores.editar" | "proveedores.ver" | "puntos_acceso.fijar_clave" | "puntos_acceso.mover_router" | "puntos_acceso.ver_clave" | "qos.gestionar" | "qos.ver" | "recordatorios.asignar" | "recordatorios.crear" | "recordatorios.editar" | "recordatorios.personalizar" | "recordatorios.retirar" | "recordatorios.ver" | "red.ver" | "red_acceso.adoptar" | "red_acceso.descubrir" | "red_acceso.tomar_control" | "red_acceso.ver" | "redes.crear" | "redes.editar" | "redes.eliminar" | "redes.migrar" | "redes.ver" | "reportes.aprobar_correo_externo" | "reportes.editar_envio" | "reportes.programar_envio" | "reportes.retirar_correo_externo" | "reportes.ver" | "respaldos.borrar" | "respaldos.crear" | "respaldos.descargar" | "respaldos.ver" | "roles.crear" | "roles.editar" | "roles.ver" | "routers.cambiar_control_velocidad" | "routers.cambiar_tipo_conexion" | "routers.conexion_clave" | "routers.crear" | "routers.editar" | "routers.eliminar" | "routers.generar_script" | "routers.marcar_migrado" | "routers.probar_conexion" | "routers.reconciliar" | "routers.rotar_conexion" | "routers.unificar_control_velocidad" | "routers.unir" | "routers.ver" | "servicios.activar_instalacion" | "servicios.adicional_cortesia" | "servicios.agregar_adicional" | "servicios.aprobar_titular_empresa" | "servicios.aprovisionar" | "servicios.cambiar_clave_onu" | "servicios.cambiar_empresa" | "servicios.cambiar_equipo" | "servicios.cambiar_plan_pendiente" | "servicios.cambiar_titular" | "servicios.cambiar_wifi" | "servicios.cambiar_wifi_equipo" | "servicios.cancelar_plan_temporal" | "servicios.completar_datos" | "servicios.corte" | "servicios.crear" | "servicios.desaprovisionar_equipo" | "servicios.desconectar" | "servicios.editar" | "servicios.editar_adicional" | "servicios.eliminar" | "servicios.fijar_clave_importada" | "servicios.generar_codigo_identificacion" | "servicios.limitar" | "servicios.pausar_sin_cobro" | "servicios.programar_plan_temporal" | "servicios.quitar_adicional" | "servicios.quitar_limite" | "servicios.reactivar" | "servicios.reaplicar_equipo" | "servicios.reaprovisionar_equipo" | "servicios.rechazar_titular_empresa" | "servicios.reenviar_bienvenida" | "servicios.reiniciar_equipo" | "servicios.reservar_ip" | "servicios.restaurar_equipo" | "servicios.retirar" | "servicios.sincronizar_router" | "servicios.suspender" | "servicios.terminar_pausa" | "servicios.ver" | "servicios.ver_credencial_adicional" | "servicios.ver_credenciales" | "servicios.ver_equipo" | "servidores_pppoe.crear" | "servidores_pppoe.editar" | "servidores_pppoe.eliminar" | "sesiones.desconectar" | "sesiones.ver" | "sistema.ejecutar_cron" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_crons" | "sistema.ver_registro" | "sistema.ver_salud" | "smartolt.crear_instancia" | "smartolt.deshacer_traida" | "smartolt.editar_instancia" | "smartolt.eliminar_instancia" | "smartolt.probar_instancia" | "smartolt.sincronizar_tipos_onu" | "smartolt.traer_configuracion" | "smartolt.ver" | "smartolt.vincular_olt" | "sorteos.ejecutar" | "sorteos.entregar" | "sorteos.exportar" | "sorteos.gestionar" | "sorteos.marcar_requisito" | "sorteos.publicar" | "sorteos.ver" | "sso.emitir" | "tipos_producto.crear" | "tipos_producto.desactivar" | "tipos_producto.editar" | "tokens.crear" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresas" | "usuarios.crear" | "usuarios.editar" | "usuarios.ver" | "vinculaciones.revocar" | "vlans.crear" | "vlans.editar" | "vlans.eliminar" | "zonas.crear" | "zonas.editar" | "zonas.ver")[];
                 };
             };
         };
@@ -91996,6 +94039,8 @@ export interface operations {
                      * @enum {string}
                      */
                     corte_identificacion?: "ip" | "codigo";
+                    /** @description No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false */
+                    ipv6_desactivado?: boolean;
                     /** @description Empresa por defecto de los servicios nuevos (servicio > zona > router > empresa activa) */
                     empresa_sugerida_id?: number | null;
                     /** @description Zona del router (opcional); 422 si no existe */
@@ -92158,6 +94203,8 @@ export interface operations {
                      * @enum {string}
                      */
                     corte_identificacion?: "ip" | "codigo";
+                    /** @description No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false */
+                    ipv6_desactivado?: boolean;
                     /** @description Empresa por defecto de los servicios nuevos (servicio > zona > router > empresa activa) */
                     empresa_sugerida_id?: number | null;
                     /** @description Zona del router (opcional); 422 si no existe */
@@ -93034,6 +95081,13 @@ export interface operations {
                     nombre?: string | null;
                     /** @description Proveedor que asignó el bloque (un router puede tener bloques de varios proveedores) */
                     proveedor?: string | null;
+                    /** @description true: crea también los 2 pools sugeridos (enlace /64 y delegación de `tamano_delegado`, los de POST /ipv6-bloques/vista-previa) en la misma transacción; si alguno no se puede crear no se crea nada. Por defecto false */
+                    crear_pools_sugeridos?: boolean;
+                    /**
+                     * @description Con crear_pools_sugeridos: prefijo delegado por cliente del pool de delegación (/56 por defecto)
+                     * @enum {integer}
+                     */
+                    tamano_delegado?: 64 | 56 | 48;
                 };
             };
         };
@@ -93044,7 +95098,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Ipv6Bloque"];
+                    "application/json": components["schemas"]["Ipv6BloqueCreado"];
                 };
             };
             /** @description No autenticado */
@@ -93768,8 +95822,13 @@ export interface operations {
                     dns_primario?: string | null;
                     /** Format: ipv4 */
                     dns_secundario?: string | null;
-                    /** @description Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false */
+                    /** @description Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false. Con `uso` no hace falta */
                     publica?: boolean;
+                    /**
+                     * @description Para qué es la red (decisión del PM, 17 dic): clientes (por defecto), publica (igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes). Con publica distinto de lo que dice uso: 422 en publica. Pasar a gestion una red con IPs asignadas: 422 red_gestion_con_servicios con la lista
+                     * @enum {string}
+                     */
+                    uso?: "clientes" | "publica" | "gestion";
                 };
             };
         };
@@ -94879,6 +96938,8 @@ export interface operations {
                 plan_id?: number;
                 /** @description Servicios de ese puerto PON o antena */
                 punto_acceso_id?: number;
+                /** @description Servicios con una IPv4 vigente de esa red («Ver sus servicios» de la red) */
+                red_ipv4_id?: number;
                 /** @description true: servicios no retirados con la IP pública pendiente (cambiaron de router sin IP pública libre en el nuevo, `ip_publica_pendiente_desde`); false: sin ella */
                 ip_publica_pendiente?: boolean;
                 estado?: "pendiente_instalacion" | "activo" | "limitado" | "suspendido" | "retirado";
@@ -94957,7 +97018,9 @@ export interface operations {
                     cliente_id: number;
                     /** @description Empresa (NIT) que factura el servicio. Sin ella: la sugerida de la zona del cliente, la del router o la empresa activa (X-Empresa-Id); 422 empresa_requerida si no se puede deducir */
                     empresa_id?: number;
-                    router_id: number;
+                    /** @description Obligatorio salvo en un plan de cable (sin router, IP ni PPPoE): ahí puede ser null u omitirse y, si llega, se ignora con la advertencia router_ignorado_cable. Sin él en otro tipo: 422 router_id required */
+                    router_id?: number | null;
+                    /** @description Un plan con IPTV que todavía no está en Nodo (empresa con conector): 422 iptv_plan_sin_sincronizar */
                     plan_id: number;
                     /**
                      * @description Opcional: es el tipo de su plan (internet, cable, iptv o mixto). Si llega distinto: 422 tipo_servicio_distinto. Cambiar de tipo solo se admite con un plan del tipo nuevo en la misma edición
@@ -94975,6 +97038,13 @@ export interface operations {
                     amarre_ip_mac?: boolean;
                     /** @description Ausente: la plantilla marcada por_defecto; sin marcada, la única que haya (422 si hay varias). null: sin plantilla */
                     plantilla_facturacion_id?: number | null;
+                    /** @description Credenciales de TV de un plan con IPTV (contratos/nodo-iptv.md §7). 422 credenciales_invalidas o iptv_usuario_ocupado con errors[].field iptv.usuario / iptv.contrasena. Se ignoran sin IPTV */
+                    iptv?: {
+                        /** @description Usuario de TV: ^[a-z0-9._-]{4,32}$, único en el Nodo (todas las empresas que lo comparten). Sin él, Argos propone uno libre (GET /iptv/usuario-sugerido) */
+                        usuario?: string;
+                        /** @description Contraseña de TV: ^[!-~]{8,64}$. Sin ella, Argos la genera. Nunca vuelve en la respuesta */
+                        contrasena?: string;
+                    };
                     /** @description Solo pppoe; se genera si no viene. Distingue mayúsculas. 409 user_ppp_duplicado si ya existe (también en un retirado) o user_ppp_en_sesion si una sesión abierta de otro servicio lo usa */
                     user_ppp?: string;
                     /** @description Solo pppoe; se genera si no viene */
@@ -97999,7 +100069,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /**
-                     * @description Uno por rol y servicio
+                     * @description Uno por rol y servicio. El decodificador lo reporta Nodo (no se agrega a mano)
                      * @enum {string}
                      */
                     rol: "antena_cliente" | "router_cliente" | "onu";
@@ -99010,6 +101080,181 @@ export interface operations {
             };
             /** @description Datos inválidos */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    serviciosIptv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bloque IPTV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IptvServicio"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso servicios.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    serviciosIptvRestablecerCredenciales: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Clave única por intento lógico; repetirla devuelve la misma respuesta */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Contraseña nueva (^[!-~]{8,64}$); sin ella Argos genera una. Nunca vuelve en la respuesta */
+                    contrasena?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Bloque IPTV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IptvServicio"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso iptv.restablecer_credenciales; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    serviciosIptvVerCredenciales: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Credenciales de TV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredencialesIptv"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso iptv.ver_credenciales; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -102057,7 +104302,7 @@ export interface operations {
                     /** @description Alcances: permisos permitidos y routers, zonas o cajas */
                     alcances?: {
                         /** @description Recorta los permisos del usuario a esta lista */
-                        permisos?: ("acs.configurar" | "acs.probar" | "acs.ver" | "activos.dar_de_baja" | "activos.depreciar" | "activos.registrar" | "activos.ver" | "adicionales.crear" | "adicionales.crear_motivo" | "adicionales.desactivar" | "adicionales.desactivar_motivo" | "adicionales.editar" | "adicionales.ver" | "ajustes_cobro.editar" | "ajustes_cobro.ver" | "ajustes_operacion.editar" | "ajustes_operacion.ver" | "antenas.activar" | "antenas.crear" | "antenas.desactivar" | "antenas.editar" | "antenas.eliminar" | "anuncios.administrar" | "anuncios.ver" | "apariencia.editar" | "apariencia.quitar_fondo_login" | "apariencia.quitar_logo_login" | "apariencia.subir_fondo_login" | "apariencia.subir_logo_login" | "apariencia.ver" | "bancos.anular_conciliacion" | "bancos.aprobar_diferencia" | "bancos.conciliar" | "bancos.conciliar_con_retencion" | "bancos.configurar_diferencias" | "bancos.crear_regla" | "bancos.editar_regla" | "bancos.guardar_mapeo_extracto" | "bancos.importar_extracto" | "bancos.importar_extracto_archivo" | "bancos.reatribuir_llegada" | "bancos.trasladar" | "bancos.ver" | "bancos_origen.crear" | "bancos_origen.editar" | "bancos_origen.mostrar" | "bancos_origen.ocultar" | "bitacora.ver" | "bodegas.crear" | "bodegas.desactivar" | "bodegas.editar" | "busquedas.cambiar_criterios" | "busquedas.compartir" | "busquedas.eliminar" | "busquedas.guardar" | "busquedas.renombrar" | "caja_chica.contar" | "caja_chica.registrar_gasto" | "caja_chica.reponer" | "cajas.abrir" | "cajas.anular_deposito" | "cajas.cerrar" | "cajas.configurar" | "cajas.configurar_impresion" | "cajas.crear" | "cajas.depositar" | "cajas.editar" | "cajas.entregar" | "cajas.rechazar_entrega" | "cajas.recibir_entrega" | "cajas.ver" | "cajas.ver_custodia" | "campos_personalizados.activar" | "campos_personalizados.crear" | "campos_personalizados.desactivar" | "campos_personalizados.editar" | "cartera.castigar" | "cartera.provisionar" | "cierres.revisar_check" | "cierres.verificar" | "clientes.asignar_perfil_fiscal" | "clientes.asignar_responsable_pago" | "clientes.crear" | "clientes.desvincular_telegram" | "clientes.editar" | "clientes.estado_cuenta" | "clientes.exportar" | "clientes.quitar_responsable_pago" | "clientes.registrar_identidad" | "clientes.restaurar_contrasena_portal" | "clientes.ver" | "clientes.ver_identidad" | "clientes.verificar_identidad" | "clientes.verificar_nit" | "clientes.vincular_telegram" | "cobros.configurar" | "cobros.liquidar" | "compras.anular" | "compras.anular_anticipo" | "compras.anular_aplicacion_anticipo" | "compras.anular_pago" | "compras.aplicar_anticipo" | "compras.cargar_borrador" | "compras.confirmar_borrador" | "compras.descartar_borrador" | "compras.editar_borrador" | "compras.pagar" | "compras.registrar" | "compras.registrar_anticipo" | "compras.ver" | "comprobantes.aprobar" | "comprobantes.rechazar" | "comprobantes.reconectar" | "comprobantes.reconexion_temporal" | "comprobantes.registrar" | "comprobantes.ver" | "constancias.marcar_recibida" | "contabilidad.ver_cuentas_internas" | "contabilidad.ver_inicio" | "contactos.buscar" | "contactos.gestionar" | "cuentas_bancarias.editar" | "cuentas_bancarias.ver" | "declaraciones.ajustar" | "declaraciones.anular_pago" | "declaraciones.calcular" | "declaraciones.pagar" | "declaraciones.presentar" | "declaraciones.revisar" | "declaraciones.ver" | "documentos.activar" | "documentos.crear" | "documentos.desactivar" | "documentos.editar" | "documentos.predeterminar" | "documentos.ver" | "egresos.adjuntar_comprobante" | "egresos.anular" | "egresos.registrar" | "egresos.registrar_sin_limite" | "egresos.ver" | "empresa.editar" | "empresa.ver" | "empresas.cambiar_logo" | "empresas.cambiar_pais" | "empresas.crear" | "empresas.desactivar" | "empresas.editar" | "empresas.ver" | "equipos_cliente.agregar" | "equipos_cliente.editar" | "equipos_cliente.fijar_clave" | "equipos_cliente.ver" | "equipos_cliente.ver_clave" | "exportar.datos" | "facturas.anular" | "facturas.anular_nota_credito" | "facturas.cargo_no_facturable" | "facturas.cargo_sin_costo" | "facturas.configurar_conceptos" | "facturas.configurar_motivos" | "facturas.editar_monto_periodo" | "facturas.emitir_cargo_unico" | "facturas.emitir_periodo_anterior" | "facturas.emitir_periodos" | "facturas.enviar" | "facturas.generar" | "facturas.leer_origen_iris" | "facturas.nota_credito" | "facturas.sustituir" | "facturas.vencer_pendientes" | "facturas.ver" | "fel.anular" | "fel.certificar" | "fel.configurar" | "fel.contingencia" | "fel.ver" | "fiscal.cambiar_regimen" | "fiscal.configurar" | "fiscal.editar_parametros" | "fiscal.instalar" | "fiscal.ver" | "gestiones_cobro.adjuntar" | "gestiones_cobro.registrar" | "gestiones_cobro.ver" | "horus.abrir" | "horus.configurar" | "horus.generar_token" | "horus.probar" | "horus.revocar_token" | "horus.ver" | "importacion.correr" | "importacion.guardar_conexion" | "importacion.probar_conexion" | "importacion.subir_archivo" | "importacion.ver_conexiones" | "importacion.ver_corridas" | "incidentes_red.abrir" | "incidentes_red.cerrar" | "incidentes_red.leer" | "inicio.configurar_rol" | "inicio.configurar_usuario" | "inventario.abrir_conteo" | "inventario.adjuntar_documento_traslado" | "inventario.ajustar" | "inventario.asignar_comodato" | "inventario.cancelar_conteo" | "inventario.cancelar_traslado" | "inventario.cargar_saldo_inicial" | "inventario.cerrar_conteo" | "inventario.cobrar_equipo" | "inventario.configurar" | "inventario.configurar_ia" | "inventario.consumir" | "inventario.contar" | "inventario.crear_traslado" | "inventario.dar_de_baja" | "inventario.decidir_intento_recuperacion" | "inventario.declarar_perdida_comodato" | "inventario.devolver_comodato" | "inventario.enviar_garantia" | "inventario.marcar_reparada" | "inventario.recibir_traslado" | "inventario.registrar_contacto_recuperacion" | "inventario.resolver_garantia" | "inventario.sincronizar_cuadrilla" | "inventario.sincronizar_vinculo_tecnico" | "inventario.solicitar_orden_retiro" | "inventario.trasladar" | "inventario.ver" | "inventario.ver_unidad" | "inventario.verificar_operacion_iris" | "ip.buscar_historial" | "ip.resolver" | "ipv6.crear" | "ipv6.editar" | "ipv6.migrar" | "ipv6.ver" | "iris.abrir" | "iris.configurar" | "iris.generar_token" | "iris.revocar_token" | "iris.ver" | "lealtad.ajustar" | "lealtad.canjear" | "lealtad.configurar" | "lealtad.entregar" | "lealtad.revertir_canje" | "lealtad.ver" | "libro.amortizar_diferidos" | "libro.aprobar_asiento" | "libro.asignar_cuentas" | "libro.bloquear" | "libro.bloquear_duro" | "libro.cerrar_apertura" | "libro.cerrar_ejercicio" | "libro.cerrar_periodo" | "libro.crear_cuenta" | "libro.desactivar_cuenta" | "libro.desbloquear" | "libro.excepcion_bloqueo" | "libro.reabrir_ejercicio" | "libro.reabrir_periodo" | "libro.reactivar_cuenta" | "libro.rechazar_asiento" | "libro.registrar_asiento" | "libro.registrar_diferimiento" | "libro.revertir_asiento" | "libro.ver" | "libros.emitir" | "libros.habilitar" | "libros.ver" | "limites_senal.cambiar" | "limites_senal.restablecer" | "nodos_portal.administrar" | "notificaciones.configurar" | "notificaciones.editar" | "notificaciones.probar" | "notificaciones.registrar_consentimiento" | "notificaciones.ver" | "notificaciones.ver_plantillas_iris" | "olts.crear" | "olts.editar" | "olts.eliminar" | "pagos.adjuntar_comprobante" | "pagos.anular" | "pagos.anular_devolucion" | "pagos.cerrar_diferencia" | "pagos.desaplicar" | "pagos.devolver_saldo" | "pagos.elegir_certificacion" | "pagos.reasignar" | "pagos.reemplazar_comprobante" | "pagos.registrar" | "pagos.ver" | "pagos.ver_comprobante" | "panel_financiero.configurar" | "panel_financiero.ver" | "pasarela.conciliar" | "pasarelas.configurar" | "pasarelas.probar" | "pasarelas.ver" | "planes.crear" | "planes.editar" | "planes.sincronizar" | "planes.ver" | "plantillas.asignar_sin_plantilla" | "plantillas.crear" | "plantillas.editar" | "plantillas.retirar" | "plantillas.ver" | "portal.configurar_contrasena_defecto" | "portal_corte.configurar" | "portal_corte.ver" | "productos.crear" | "productos.crear_lote" | "productos.desactivar" | "productos.editar" | "promesas.aprobar" | "promesas.cancelar" | "promesas.crear" | "promesas.rechazar" | "promesas.ver" | "promociones_velocidad.asignar" | "promociones_velocidad.cancelar" | "promociones_velocidad.crear" | "promociones_velocidad.quitar" | "promociones_velocidad.ver" | "prospectos.registrar" | "proveedores.editar" | "proveedores.ver" | "puntos_acceso.fijar_clave" | "puntos_acceso.mover_router" | "puntos_acceso.ver_clave" | "qos.gestionar" | "qos.ver" | "recordatorios.asignar" | "recordatorios.crear" | "recordatorios.editar" | "recordatorios.personalizar" | "recordatorios.retirar" | "recordatorios.ver" | "red.ver" | "red_acceso.adoptar" | "red_acceso.descubrir" | "red_acceso.tomar_control" | "red_acceso.ver" | "redes.crear" | "redes.editar" | "redes.migrar" | "redes.ver" | "reportes.aprobar_correo_externo" | "reportes.editar_envio" | "reportes.programar_envio" | "reportes.retirar_correo_externo" | "reportes.ver" | "respaldos.borrar" | "respaldos.crear" | "respaldos.descargar" | "respaldos.ver" | "roles.crear" | "roles.editar" | "roles.ver" | "routers.cambiar_control_velocidad" | "routers.cambiar_tipo_conexion" | "routers.conexion_clave" | "routers.crear" | "routers.editar" | "routers.eliminar" | "routers.generar_script" | "routers.marcar_migrado" | "routers.probar_conexion" | "routers.reconciliar" | "routers.rotar_conexion" | "routers.unificar_control_velocidad" | "routers.unir" | "routers.ver" | "servicios.activar_instalacion" | "servicios.adicional_cortesia" | "servicios.agregar_adicional" | "servicios.aprobar_titular_empresa" | "servicios.aprovisionar" | "servicios.cambiar_clave_onu" | "servicios.cambiar_empresa" | "servicios.cambiar_equipo" | "servicios.cambiar_plan_pendiente" | "servicios.cambiar_titular" | "servicios.cambiar_wifi" | "servicios.cambiar_wifi_equipo" | "servicios.cancelar_plan_temporal" | "servicios.completar_datos" | "servicios.corte" | "servicios.crear" | "servicios.desaprovisionar_equipo" | "servicios.desconectar" | "servicios.editar" | "servicios.editar_adicional" | "servicios.eliminar" | "servicios.fijar_clave_importada" | "servicios.generar_codigo_identificacion" | "servicios.limitar" | "servicios.pausar_sin_cobro" | "servicios.programar_plan_temporal" | "servicios.quitar_adicional" | "servicios.quitar_limite" | "servicios.reactivar" | "servicios.reaplicar_equipo" | "servicios.reaprovisionar_equipo" | "servicios.rechazar_titular_empresa" | "servicios.reenviar_bienvenida" | "servicios.reiniciar_equipo" | "servicios.reservar_ip" | "servicios.restaurar_equipo" | "servicios.retirar" | "servicios.sincronizar_router" | "servicios.suspender" | "servicios.terminar_pausa" | "servicios.ver" | "servicios.ver_credencial_adicional" | "servicios.ver_credenciales" | "servicios.ver_equipo" | "servidores_pppoe.crear" | "servidores_pppoe.editar" | "servidores_pppoe.eliminar" | "sesiones.desconectar" | "sesiones.ver" | "sistema.ejecutar_cron" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_crons" | "sistema.ver_registro" | "sistema.ver_salud" | "smartolt.crear_instancia" | "smartolt.deshacer_traida" | "smartolt.editar_instancia" | "smartolt.eliminar_instancia" | "smartolt.probar_instancia" | "smartolt.sincronizar_tipos_onu" | "smartolt.traer_configuracion" | "smartolt.ver" | "smartolt.vincular_olt" | "sorteos.ejecutar" | "sorteos.entregar" | "sorteos.exportar" | "sorteos.gestionar" | "sorteos.marcar_requisito" | "sorteos.publicar" | "sorteos.ver" | "sso.emitir" | "tipos_producto.crear" | "tipos_producto.desactivar" | "tipos_producto.editar" | "tokens.crear" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresas" | "usuarios.crear" | "usuarios.editar" | "usuarios.ver" | "vinculaciones.revocar" | "vlans.crear" | "vlans.editar" | "vlans.eliminar" | "zonas.crear" | "zonas.editar" | "zonas.ver")[];
+                        permisos?: ("acs.configurar" | "acs.probar" | "acs.ver" | "activos.dar_de_baja" | "activos.depreciar" | "activos.registrar" | "activos.ver" | "adicionales.crear" | "adicionales.crear_motivo" | "adicionales.desactivar" | "adicionales.desactivar_motivo" | "adicionales.editar" | "adicionales.ver" | "ajustes_cobro.editar" | "ajustes_cobro.ver" | "ajustes_operacion.editar" | "ajustes_operacion.ver" | "antenas.activar" | "antenas.crear" | "antenas.desactivar" | "antenas.editar" | "antenas.eliminar" | "anuncios.administrar" | "anuncios.ver" | "apariencia.editar" | "apariencia.quitar_fondo_login" | "apariencia.quitar_logo_login" | "apariencia.subir_fondo_login" | "apariencia.subir_logo_login" | "apariencia.ver" | "bancos.anular_conciliacion" | "bancos.aprobar_diferencia" | "bancos.conciliar" | "bancos.conciliar_con_retencion" | "bancos.configurar_diferencias" | "bancos.crear_regla" | "bancos.editar_regla" | "bancos.guardar_mapeo_extracto" | "bancos.importar_extracto" | "bancos.importar_extracto_archivo" | "bancos.reatribuir_llegada" | "bancos.trasladar" | "bancos.ver" | "bancos_origen.crear" | "bancos_origen.editar" | "bancos_origen.mostrar" | "bancos_origen.ocultar" | "bitacora.ver" | "bodegas.crear" | "bodegas.desactivar" | "bodegas.editar" | "busquedas.cambiar_criterios" | "busquedas.compartir" | "busquedas.eliminar" | "busquedas.guardar" | "busquedas.renombrar" | "caja_chica.contar" | "caja_chica.registrar_gasto" | "caja_chica.reponer" | "cajas.abrir" | "cajas.anular_deposito" | "cajas.cerrar" | "cajas.configurar" | "cajas.configurar_impresion" | "cajas.crear" | "cajas.depositar" | "cajas.editar" | "cajas.entregar" | "cajas.rechazar_entrega" | "cajas.recibir_entrega" | "cajas.ver" | "cajas.ver_custodia" | "campos_personalizados.activar" | "campos_personalizados.crear" | "campos_personalizados.desactivar" | "campos_personalizados.editar" | "cartera.castigar" | "cartera.provisionar" | "cierres.revisar_check" | "cierres.verificar" | "clientes.asignar_perfil_fiscal" | "clientes.asignar_responsable_pago" | "clientes.crear" | "clientes.desvincular_telegram" | "clientes.editar" | "clientes.estado_cuenta" | "clientes.exportar" | "clientes.quitar_responsable_pago" | "clientes.registrar_identidad" | "clientes.restaurar_contrasena_portal" | "clientes.ver" | "clientes.ver_identidad" | "clientes.verificar_identidad" | "clientes.verificar_nit" | "clientes.vincular_telegram" | "cobros.configurar" | "cobros.liquidar" | "compras.anular" | "compras.anular_anticipo" | "compras.anular_aplicacion_anticipo" | "compras.anular_pago" | "compras.aplicar_anticipo" | "compras.cargar_borrador" | "compras.confirmar_borrador" | "compras.descartar_borrador" | "compras.editar_borrador" | "compras.pagar" | "compras.registrar" | "compras.registrar_anticipo" | "compras.ver" | "comprobantes.aprobar" | "comprobantes.rechazar" | "comprobantes.reconectar" | "comprobantes.reconexion_temporal" | "comprobantes.registrar" | "comprobantes.ver" | "constancias.marcar_recibida" | "contabilidad.ver_cuentas_internas" | "contabilidad.ver_inicio" | "contactos.buscar" | "contactos.gestionar" | "cuentas_bancarias.editar" | "cuentas_bancarias.ver" | "declaraciones.ajustar" | "declaraciones.anular_pago" | "declaraciones.calcular" | "declaraciones.pagar" | "declaraciones.presentar" | "declaraciones.revisar" | "declaraciones.ver" | "documentos.activar" | "documentos.crear" | "documentos.desactivar" | "documentos.editar" | "documentos.predeterminar" | "documentos.ver" | "egresos.adjuntar_comprobante" | "egresos.anular" | "egresos.registrar" | "egresos.registrar_sin_limite" | "egresos.ver" | "empresa.editar" | "empresa.ver" | "empresas.cambiar_logo" | "empresas.cambiar_pais" | "empresas.configurar_iptv" | "empresas.crear" | "empresas.desactivar" | "empresas.editar" | "empresas.ver" | "equipos_cliente.agregar" | "equipos_cliente.editar" | "equipos_cliente.fijar_clave" | "equipos_cliente.ver" | "equipos_cliente.ver_clave" | "exportar.datos" | "facturas.anular" | "facturas.anular_nota_credito" | "facturas.cargo_no_facturable" | "facturas.cargo_sin_costo" | "facturas.configurar_conceptos" | "facturas.configurar_motivos" | "facturas.editar_monto_periodo" | "facturas.emitir_cargo_unico" | "facturas.emitir_periodo_anterior" | "facturas.emitir_periodos" | "facturas.enviar" | "facturas.generar" | "facturas.leer_origen_iris" | "facturas.nota_credito" | "facturas.sustituir" | "facturas.vencer_pendientes" | "facturas.ver" | "fel.anular" | "fel.certificar" | "fel.configurar" | "fel.contingencia" | "fel.ver" | "fiscal.cambiar_regimen" | "fiscal.configurar" | "fiscal.editar_parametros" | "fiscal.instalar" | "fiscal.ver" | "gestiones_cobro.adjuntar" | "gestiones_cobro.registrar" | "gestiones_cobro.ver" | "horus.abrir" | "horus.configurar" | "horus.generar_token" | "horus.probar" | "horus.revocar_token" | "horus.ver" | "importacion.correr" | "importacion.guardar_conexion" | "importacion.probar_conexion" | "importacion.subir_archivo" | "importacion.ver_conexiones" | "importacion.ver_corridas" | "incidentes_red.abrir" | "incidentes_red.cerrar" | "incidentes_red.leer" | "inicio.configurar_rol" | "inicio.configurar_usuario" | "inventario.abrir_conteo" | "inventario.adjuntar_documento_traslado" | "inventario.ajustar" | "inventario.asignar_comodato" | "inventario.cancelar_conteo" | "inventario.cancelar_traslado" | "inventario.cargar_saldo_inicial" | "inventario.cerrar_conteo" | "inventario.cobrar_equipo" | "inventario.configurar" | "inventario.configurar_ia" | "inventario.consumir" | "inventario.contar" | "inventario.crear_traslado" | "inventario.dar_de_baja" | "inventario.decidir_intento_recuperacion" | "inventario.declarar_perdida_comodato" | "inventario.devolver_comodato" | "inventario.enviar_garantia" | "inventario.marcar_reparada" | "inventario.recibir_traslado" | "inventario.registrar_contacto_recuperacion" | "inventario.resolver_garantia" | "inventario.sincronizar_cuadrilla" | "inventario.sincronizar_vinculo_tecnico" | "inventario.solicitar_orden_retiro" | "inventario.trasladar" | "inventario.ver" | "inventario.ver_unidad" | "inventario.verificar_operacion_iris" | "ip.buscar_historial" | "ip.resolver" | "iptv.reportar" | "iptv.restablecer_credenciales" | "iptv.solicitar" | "iptv.ver" | "iptv.ver_credenciales" | "ipv6.crear" | "ipv6.editar" | "ipv6.migrar" | "ipv6.ver" | "iris.abrir" | "iris.configurar" | "iris.generar_token" | "iris.revocar_token" | "iris.ver" | "lealtad.ajustar" | "lealtad.canjear" | "lealtad.configurar" | "lealtad.entregar" | "lealtad.revertir_canje" | "lealtad.ver" | "libro.amortizar_diferidos" | "libro.aprobar_asiento" | "libro.asignar_cuentas" | "libro.bloquear" | "libro.bloquear_duro" | "libro.cerrar_apertura" | "libro.cerrar_ejercicio" | "libro.cerrar_periodo" | "libro.crear_cuenta" | "libro.desactivar_cuenta" | "libro.desbloquear" | "libro.excepcion_bloqueo" | "libro.reabrir_ejercicio" | "libro.reabrir_periodo" | "libro.reactivar_cuenta" | "libro.rechazar_asiento" | "libro.registrar_asiento" | "libro.registrar_diferimiento" | "libro.revertir_asiento" | "libro.ver" | "libros.emitir" | "libros.habilitar" | "libros.ver" | "limites_senal.cambiar" | "limites_senal.restablecer" | "nodo.configurar" | "nodo.generar_token" | "nodo.probar" | "nodo.reintentar_envio" | "nodo.revocar_token" | "nodo.ver" | "nodos_portal.administrar" | "notificaciones.configurar" | "notificaciones.editar" | "notificaciones.probar" | "notificaciones.registrar_consentimiento" | "notificaciones.ver" | "notificaciones.ver_plantillas_iris" | "olts.crear" | "olts.editar" | "olts.eliminar" | "pagos.adjuntar_comprobante" | "pagos.anular" | "pagos.anular_devolucion" | "pagos.cerrar_diferencia" | "pagos.desaplicar" | "pagos.devolver_saldo" | "pagos.elegir_certificacion" | "pagos.reasignar" | "pagos.reemplazar_comprobante" | "pagos.registrar" | "pagos.ver" | "pagos.ver_comprobante" | "panel_financiero.configurar" | "panel_financiero.ver" | "pasarela.conciliar" | "pasarelas.configurar" | "pasarelas.probar" | "pasarelas.ver" | "planes.crear" | "planes.editar" | "planes.sincronizar" | "planes.sincronizar_nodo" | "planes.ver" | "plantillas.asignar_sin_plantilla" | "plantillas.crear" | "plantillas.editar" | "plantillas.retirar" | "plantillas.ver" | "portal.configurar_contrasena_defecto" | "portal_corte.configurar" | "portal_corte.ver" | "productos.crear" | "productos.crear_lote" | "productos.desactivar" | "productos.editar" | "promesas.aprobar" | "promesas.cancelar" | "promesas.crear" | "promesas.rechazar" | "promesas.ver" | "promociones_velocidad.asignar" | "promociones_velocidad.cancelar" | "promociones_velocidad.crear" | "promociones_velocidad.quitar" | "promociones_velocidad.ver" | "prospectos.registrar" | "proveedores.editar" | "proveedores.ver" | "puntos_acceso.fijar_clave" | "puntos_acceso.mover_router" | "puntos_acceso.ver_clave" | "qos.gestionar" | "qos.ver" | "recordatorios.asignar" | "recordatorios.crear" | "recordatorios.editar" | "recordatorios.personalizar" | "recordatorios.retirar" | "recordatorios.ver" | "red.ver" | "red_acceso.adoptar" | "red_acceso.descubrir" | "red_acceso.tomar_control" | "red_acceso.ver" | "redes.crear" | "redes.editar" | "redes.eliminar" | "redes.migrar" | "redes.ver" | "reportes.aprobar_correo_externo" | "reportes.editar_envio" | "reportes.programar_envio" | "reportes.retirar_correo_externo" | "reportes.ver" | "respaldos.borrar" | "respaldos.crear" | "respaldos.descargar" | "respaldos.ver" | "roles.crear" | "roles.editar" | "roles.ver" | "routers.cambiar_control_velocidad" | "routers.cambiar_tipo_conexion" | "routers.conexion_clave" | "routers.crear" | "routers.editar" | "routers.eliminar" | "routers.generar_script" | "routers.marcar_migrado" | "routers.probar_conexion" | "routers.reconciliar" | "routers.rotar_conexion" | "routers.unificar_control_velocidad" | "routers.unir" | "routers.ver" | "servicios.activar_instalacion" | "servicios.adicional_cortesia" | "servicios.agregar_adicional" | "servicios.aprobar_titular_empresa" | "servicios.aprovisionar" | "servicios.cambiar_clave_onu" | "servicios.cambiar_empresa" | "servicios.cambiar_equipo" | "servicios.cambiar_plan_pendiente" | "servicios.cambiar_titular" | "servicios.cambiar_wifi" | "servicios.cambiar_wifi_equipo" | "servicios.cancelar_plan_temporal" | "servicios.completar_datos" | "servicios.corte" | "servicios.crear" | "servicios.desaprovisionar_equipo" | "servicios.desconectar" | "servicios.editar" | "servicios.editar_adicional" | "servicios.eliminar" | "servicios.fijar_clave_importada" | "servicios.generar_codigo_identificacion" | "servicios.limitar" | "servicios.pausar_sin_cobro" | "servicios.programar_plan_temporal" | "servicios.quitar_adicional" | "servicios.quitar_limite" | "servicios.reactivar" | "servicios.reaplicar_equipo" | "servicios.reaprovisionar_equipo" | "servicios.rechazar_titular_empresa" | "servicios.reenviar_bienvenida" | "servicios.reiniciar_equipo" | "servicios.reservar_ip" | "servicios.restaurar_equipo" | "servicios.retirar" | "servicios.sincronizar_router" | "servicios.suspender" | "servicios.terminar_pausa" | "servicios.ver" | "servicios.ver_credencial_adicional" | "servicios.ver_credenciales" | "servicios.ver_equipo" | "servidores_pppoe.crear" | "servidores_pppoe.editar" | "servidores_pppoe.eliminar" | "sesiones.desconectar" | "sesiones.ver" | "sistema.ejecutar_cron" | "sistema.recalcular_almacenamiento" | "sistema.ver_almacenamiento" | "sistema.ver_crons" | "sistema.ver_registro" | "sistema.ver_salud" | "smartolt.crear_instancia" | "smartolt.deshacer_traida" | "smartolt.editar_instancia" | "smartolt.eliminar_instancia" | "smartolt.probar_instancia" | "smartolt.sincronizar_tipos_onu" | "smartolt.traer_configuracion" | "smartolt.ver" | "smartolt.vincular_olt" | "sorteos.ejecutar" | "sorteos.entregar" | "sorteos.exportar" | "sorteos.gestionar" | "sorteos.marcar_requisito" | "sorteos.publicar" | "sorteos.ver" | "sso.emitir" | "tipos_producto.crear" | "tipos_producto.desactivar" | "tipos_producto.editar" | "tokens.crear" | "tokens.revocar" | "tokens.ver" | "usuarios.asignar_empresas" | "usuarios.crear" | "usuarios.editar" | "usuarios.ver" | "vinculaciones.revocar" | "vlans.crear" | "vlans.editar" | "vlans.eliminar" | "zonas.crear" | "zonas.editar" | "zonas.ver")[];
                         routers?: number[];
                         zonas?: number[];
                         cajas?: number[];

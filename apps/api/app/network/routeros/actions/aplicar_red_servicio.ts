@@ -61,6 +61,12 @@ export interface EntradaAplicarRed {
     evento?: string | null
     /** `campos` de `servicio.config_cambiada` (con `credenciales` se fuerza el secret, `pppoe-local.md` §2 ter) */
     campos?: string[]
+    /**
+     * `router_anterior_id` de `servicio.config_cambiada` (cambio de router o pasar a cable): se agrega como
+     * `limpieza` aunque no tenga historial del servicio en `audit.red` (padres `argosisp-plan-<id>`,
+     * perfiles `plan-<id>` y nodos del árbol se escriben con `servicio_id` null)
+     */
+    router_anterior_id?: number | null
 }
 
 /** ¿Este evento ya escribió el secret del servicio en el router? (`audit.red`, escritura aceptada) */
@@ -172,6 +178,11 @@ export default class AplicarRedServicio extends DomainAction<EntradaAplicarRed, 
         const objetivos = new Map<number, 'deseado' | 'limpieza'>()
         if (servicio) objetivos.set(servicio.router_id, 'deseado')
         for (const routerId of historial) if (!objetivos.has(routerId)) objetivos.set(routerId, 'limpieza')
+        const anterior = input.router_anterior_id ?? null
+        if (anterior !== null && !objetivos.has(anterior)) {
+            const existe = await t.trx.from('network.routers').where('id', anterior).select('id').first()
+            if (existe) objetivos.set(anterior, 'limpieza')
+        }
 
         const resultado: ResultadoAplicarRed = { servicio_id: input.servicio_id, routers: [] }
         for (const [routerId, papel] of [...objetivos].sort((a, b) => a[0] - b[0])) {

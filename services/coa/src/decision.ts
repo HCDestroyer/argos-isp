@@ -22,6 +22,7 @@ import type { PerfilSuspendido } from './config.ts'
  * | config: `plan` con reuso > 1 (`simple`)  | Disconnect | (al reconectar entra al perfil `plan-<id>` con su cola padre)   |
  * | velocidad o plan en `arbol_pcq`          | nada       | (sin cola por sesión: el dispatcher mueve la lista del plan)    |
  * | velocidad o plan en `pcq_plan`/`cola_simple` | nada   | (cola estática de la API: la reescribe el dispatcher)            |
+ * | velocidad o plan sin PPPoE (cable, T2)   | nada       | (la sesión vieja la corta el Disconnect de `router`/`ips`)      |
  *
  * El rate-limit es siempre la cadena completa de A1 (`registro.ts`); si no se puede leer, el CoA
  * de velocidad se registra como fallido (`coa.fallido`) en vez de mandar uno distinto.
@@ -98,6 +99,12 @@ export interface ServicioActual {
      */
     aplicacion?: string | null
     grupo?: string | null
+    /**
+     * El servicio ya no tiene PPPoE (`user_ppp` null): pasó a cable (`contratos/tipos-servicio.md` T2)
+     * o es de IP estática. No hay rate-limit que mandar; una sesión que quede abierta es la del PPPoE
+     * anterior y la corta el Disconnect de `servicio.config_cambiada` (`router`, `ips`).
+     */
+    sin_pppoe?: boolean
 }
 
 /**
@@ -153,6 +160,11 @@ export function rateLimitDe(servicio: ServicioActual): string | null {
 
 /** CoA de velocidad del estado actual, o el error si no hay cadena de A1. */
 function coaVelocidad(servicio: ServicioActual, razon: string): Decision {
+    if (servicio.sin_pppoe) {
+        // Sin esto, un `limitado → activo` que llega tras pasar a cable (A3 reevalúa: el cable no se
+        // limita) mientras la sesión vieja sigue abierta dejaba un `coa.fallido` falso (sin rate-limit).
+        return { accion: 'nada', razon: `${razon}: el servicio no tiene PPPoE` }
+    }
     if (sinColaPorSesion(servicio)) {
         // Sin cola por sesión: el dispatcher de RouterOS mueve sus direcciones entre las listas o
         // colas del plan.
@@ -241,6 +253,7 @@ export function decidir(
             razon: `plan cambiado con el servicio ${servicio.estado}: se aplica al reconectar`,
         }
     }
+    if (servicio.sin_pppoe) return { accion: 'nada', razon: 'cambió el plan: el servicio no tiene PPPoE' }
     if (perfilDelPlan(servicio)) {
         // El perfil PPP (`Mikrotik-Group = plan-<id>`, con la cola padre) solo se asigna al conectar.
         return {

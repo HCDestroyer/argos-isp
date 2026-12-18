@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { aplicarCuentaIngreso, type CuentaIngresoFormulario } from '#core/cuenta_ingreso_formulario'
 import { Conflicto, ReglaNegocio } from '#shared/errores'
 import { actualizarConVersion } from '#shared/version'
 import {
@@ -15,10 +16,18 @@ import { CAMPOS_VELOCIDAD } from '#network/velocidad'
 import { refrescarAaaAlConfirmar } from '#core/aaa'
 import type { CampoCatalogoCambiado } from '#shared/eventos'
 import { capacidadesDe } from '#core/tipos_servicio'
+import { camposIptvPlan, sincronizarPaqueteNodo } from '#network/paquete_nodo'
 
 export interface EntradaEditarPlan extends DatosPlan {
     id: number
     version: number
+    /**
+     * Cuenta de ingreso propia (`contratos/cuentas-ingreso.md`), en la misma transacción: ver
+     * `aplicarCuentaIngreso`. Ausente = sin cambio.
+     */
+    cuenta_ingreso?: CuentaIngresoFormulario
+    /** la ruta lo fija con `libro.asignar_cuentas`: sin él, cambiar la cuenta responde 403 */
+    puede_asignar_cuenta?: boolean
 }
 
 /** Campos de velocidad que difieren entre dos lecturas del plan o de su implementación. */
@@ -60,7 +69,13 @@ export default class EditarPlan extends DomainAction<EntradaEditarPlan, PlanConA
     readonly nombre = 'planes.editar'
 
     protected async handle(input: EntradaEditarPlan, t: Transaccion): Promise<PlanConAdvertencias> {
-        const { id, version, ...datos } = input
+        const {
+            id,
+            version,
+            cuenta_ingreso: cuentaIngreso,
+            puede_asignar_cuenta: puedeAsignar,
+            ...datos
+        } = input
         t.fijarEntidad('plan', id)
         const antes = await verPlan(id, t.trx)
         if (datos.nombre !== undefined) {
@@ -130,10 +145,16 @@ export default class EditarPlan extends DomainAction<EntradaEditarPlan, PlanConA
                 )
             }
         }
+        const iptv = camposIptvPlan(tipoPlan, {
+            pantallas: datos.pantallas !== undefined ? datos.pantallas : antes.pantallas,
+            equipos_max: datos.equipos_max !== undefined ? datos.equipos_max : antes.equipos_max,
+            grupos: datos.grupos !== undefined ? datos.grupos : antes.grupos,
+        })
         await actualizarConVersion(t.trx, 'network.planes', id, version, {
             ...columnasPlan(datos),
             tipo_servicio: tipoPlan.tipo_servicio,
             componentes: tipoPlan.componentes,
+            ...iptv,
         })
         const despues = await verPlan(id, t.trx)
         const campos = camposVelocidadCambiados(antes as never, despues as never)
@@ -182,6 +203,18 @@ export default class EditarPlan extends DomainAction<EntradaEditarPlan, PlanConA
                 campos: camposCatalogo,
             })
         }
+        if (cuentaIngreso) {
+            await aplicarCuentaIngreso(t, {
+                ambito: 'plan',
+                referenciaId: id,
+                empresaId: null,
+                componentes: despues.componentes,
+                entrada: cuentaIngreso,
+                puedeAsignar: puedeAsignar !== false,
+            })
+        }
+        // IPTV: si cambió algo que Nodo usa, el paquete va a Nodo en esta misma transacción (§5)
+        await sincronizarPaqueteNodo(t, antes, despues)
         refrescarAaaAlConfirmar(t, { planId: id })
         return { ...despues, warnings: advertenciasPlan(despues) }
     }

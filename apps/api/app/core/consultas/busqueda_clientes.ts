@@ -277,6 +277,12 @@ export interface FacturaExacta {
     id: number
     numero: string
     cliente_id: number
+    cliente_nombre: string
+    /** primer día del periodo (`YYYY-MM-DD`) */
+    periodo: string
+    /** `Dinero`: string con 2 decimales */
+    total: string
+    estado: string
 }
 
 /**
@@ -299,17 +305,39 @@ export async function facturaExacta(
             sub.from('core.clientes as c').whereRaw('c.id = f_q.cliente_id')
             filtroCliente(sub)
         })
-        .select('f_q.id', 'f_q.cliente_id', db.raw(`${NUMERO_FACTURA} AS numero`))
+        .select(
+            'f_q.id',
+            'f_q.cliente_id',
+            'f_q.estado',
+            db.raw(`${NUMERO_FACTURA} AS numero`),
+            db.raw(`to_char(f_q.periodo, 'YYYY-MM-DD') AS periodo`),
+            db.raw(`f_q.total::text AS total`),
+            db.raw(
+                `(SELECT c_n.nombre FROM core.clientes c_n WHERE c_n.id = f_q.cliente_id) AS cliente_nombre`,
+            ),
+        )
         // sin ORDER BY: con `ORDER BY id LIMIT` Postgres recorre la llave primaria entera
         .limit(2)
     const filas = (await consulta) as Array<{
         id: number | string
         cliente_id: number | string
         numero: string
+        cliente_nombre: string
+        periodo: string
+        total: string
+        estado: string
     }>
     if (filas.length !== 1) return null
     const f = filas[0]!
-    return { id: Number(f.id), numero: f.numero, cliente_id: Number(f.cliente_id) }
+    return {
+        id: Number(f.id),
+        numero: f.numero,
+        cliente_id: Number(f.cliente_id),
+        cliente_nombre: f.cliente_nombre,
+        periodo: f.periodo,
+        total: f.total,
+        estado: f.estado,
+    }
 }
 
 /*
@@ -632,7 +660,17 @@ export async function coincidenciasDePagina(
                     .whereIn('f_q.cliente_id', ids)
                     // el orden se da en JS: `ORDER BY id LIMIT` recorre la llave primaria entera
                     .limit(ids.length * 3)
-                    .select('f_q.id', 'f_q.cliente_id', db.raw(`${NUMERO_FACTURA} AS numero`))) as Array<{
+                    .select(
+                        'f_q.id',
+                        'f_q.cliente_id',
+                        'f_q.estado',
+                        db.raw(`${NUMERO_FACTURA} AS numero`),
+                        db.raw(`to_char(f_q.periodo, 'YYYY-MM-DD') AS periodo`),
+                        db.raw(`f_q.total::text AS total`),
+                        db.raw(
+                            `(SELECT c_n.nombre FROM core.clientes c_n WHERE c_n.id = f_q.cliente_id) AS cliente_nombre`,
+                        ),
+                    )) as Array<{
                     id: number
                     cliente_id: number
                     numero: string

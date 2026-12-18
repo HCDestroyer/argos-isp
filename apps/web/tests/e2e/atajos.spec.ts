@@ -138,7 +138,7 @@ test.describe('Mac', () => {
 test('cobro: F2, números, punto, Retroceso, Enter y Esc', async ({ page }) => {
     await entrar(page, 'cajero@argos.test')
     await ir(page, 'Cobrar', /\/cobro/)
-    const ahoraNo = page.getByRole('button', { name: 'Ahora no' })
+    const ahoraNo = page.getByRole('dialog').filter({ hasText: 'Cuenta el efectivo' }).getByRole('button', { name: 'Cancelar', exact: true })
     if (await ahoraNo.isVisible().catch(() => false)) {
         await ahoraNo.click()
     }
