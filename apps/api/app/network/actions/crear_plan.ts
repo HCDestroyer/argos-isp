@@ -1,9 +1,11 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { aplicarCuentaIngreso, type CuentaIngresoFormulario } from '#core/cuenta_ingreso_formulario'
 import { Conflicto, ValidacionFallida } from '#shared/errores'
 import { verPlan, type PlanVista } from '#network/consultas/planes'
 import { vincularExterno, type IdExterno } from '#core/ids_externos'
 import { validarVelocidad, VELOCIDAD_POR_DEFECTO, type VelocidadPlan } from '#network/velocidad'
 import { advertenciasPlan, type Advertencia, type TipoPlan } from '#network/tipos_plan'
+import { camposIptvPlan, sincronizarPaqueteNodo } from '#network/paquete_nodo'
 import {
     capacidadesDe,
     componentesPorDefecto,
@@ -41,11 +43,24 @@ export interface DatosPlan {
     precio_iptv?: string | null
     /** plan empresarial que trae una IP pública (decisión del PM 30) */
     incluye_ip_publica?: boolean
+    /** IPTV (`contratos/nodo-iptv.md` §5): reproducciones a la vez (1 por defecto en un plan con IPTV) */
+    pantallas?: number | null
+    /** equipos habilitados a la vez; null = Nodo usa `pantallas + 2` */
+    equipos_max?: number | null
+    /** ids de grupos de canales de Nodo (`GET /integraciones/nodo/grupos-canales`) */
+    grupos?: Array<string | number> | null
     global?: boolean
     activo?: boolean
 }
 
 export interface EntradaCrearPlan extends DatosPlan {
+    /**
+     * Cuenta de ingreso propia (`contratos/cuentas-ingreso.md`), en la misma transacción: ver
+     * `aplicarCuentaIngreso`. Ausente = sin cambio.
+     */
+    cuenta_ingreso?: CuentaIngresoFormulario
+    /** la ruta lo fija con `libro.asignar_cuentas`: sin él, cambiar la cuenta responde 403 */
+    puede_asignar_cuenta?: boolean
     /** id en un sistema de origen (importador); 409 `externo_duplicado` si ya está vinculado */
     externo?: IdExterno
     nombre: string
@@ -53,7 +68,11 @@ export interface EntradaCrearPlan extends DatosPlan {
 }
 
 export function columnasPlan(datos: DatosPlan): Record<string, unknown> {
-    return Object.fromEntries(Object.entries(datos).filter(([, valor]) => valor !== undefined))
+    // los campos de IPTV los arma `camposIptvPlan` (según el tipo del plan)
+    const iptv = new Set(['pantallas', 'equipos_max', 'grupos'])
+    return Object.fromEntries(
+        Object.entries(datos).filter(([campo, valor]) => valor !== undefined && !iptv.has(campo)),
+    )
 }
 
 /**
@@ -140,7 +159,12 @@ export default class CrearPlan extends DomainAction<EntradaCrearPlan, PlanConAdv
     readonly nombre = 'planes.crear'
 
     protected async handle(entrada: EntradaCrearPlan, t: Transaccion): Promise<PlanConAdvertencias> {
-        const { externo, ...input } = entrada
+        const {
+            externo,
+            cuenta_ingreso: cuentaIngreso,
+            puede_asignar_cuenta: puedeAsignar,
+            ...input
+        } = entrada
         const repetido = await t.trx.from('network.planes').where('nombre', input.nombre).first()
         if (repetido) throw new Conflicto(`Ya existe el plan ${input.nombre}`, 'plan_duplicado')
         const tipoServicio = exigirTipoPlanValido(input, { exigirLimitadas: true })
@@ -154,12 +178,24 @@ export default class CrearPlan extends DomainAction<EntradaCrearPlan, PlanConAdv
         const [fila] = (await t.trx
             .insertQuery()
             .table('network.planes')
-            .insert({ ...columnasPlan(input), ...tipoServicio })
+            .insert({ ...columnasPlan(input), ...tipoServicio, ...camposIptvPlan(tipoServicio, input) })
             .returning('id')) as Array<{ id: number }>
         t.fijarEntidad('plan', fila!.id)
         await vincularExterno(t.trx, 'plan', fila!.id, externo)
         const plan = await verPlan(fila!.id, t.trx)
         await t.registrarCambios({ tipo: 'plan', id: plan.id }, null, plan)
+        if (cuentaIngreso) {
+            await aplicarCuentaIngreso(t, {
+                ambito: 'plan',
+                referenciaId: plan.id,
+                empresaId: null,
+                componentes: plan.componentes,
+                entrada: cuentaIngreso,
+                puedeAsignar: puedeAsignar !== false,
+            })
+        }
+        // IPTV: el paquete va a Nodo en esta misma transacción (§5)
+        await sincronizarPaqueteNodo(t, null, plan)
         return { ...plan, warnings: advertenciasPlan(plan) }
     }
 }

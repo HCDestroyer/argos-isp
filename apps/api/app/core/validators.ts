@@ -30,6 +30,7 @@ import {
 import { ESTADOS_INICIALES_SERVICIO } from '#core/instalacion'
 import { TIPOS_PLAN } from '#network/tipos_plan'
 import { TIPOS_SERVICIO } from '#core/tipos_servicio'
+import { ENTREGAS_CREDENCIALES_IPTV } from '#core/iptv_ajustes'
 import { TIPOS_CAMPO_PERSONALIZADO } from '#core/campos_personalizados'
 import { FORMATO_TELEFONO } from '#core/telefonos'
 import { telefonosAdicionales } from '#core/validators_contactos'
@@ -657,8 +658,18 @@ export const crearServicioValidator = vine.compile(
             description:
                 'Empresa (NIT) que factura el servicio. Sin ella: la sugerida de la zona del cliente, la del router o la empresa activa (X-Empresa-Id); 422 empresa_requerida si no se puede deducir',
         }),
-        router_id: idEntidad(),
-        plan_id: idEntidad(),
+        router_id: idEntidad()
+            .nullable()
+            .optional()
+            .meta({
+                description:
+                    'Obligatorio salvo en un plan de cable (sin router, IP ni PPPoE): ahí puede ser null u omitirse y, si ' +
+                    'llega, se ignora con la advertencia router_ignorado_cable. Sin él en otro tipo: 422 router_id required',
+            }),
+        plan_id: idEntidad().meta({
+            description:
+                'Un plan con IPTV que todavía no está en Nodo (empresa con conector): 422 iptv_plan_sin_sincronizar',
+        }),
         tipo_servicio: tipoServicioDelPlan(),
         puntos: puntosServicio(),
         tipo_conexion: tipoConexion()
@@ -673,6 +684,28 @@ export const crearServicioValidator = vine.compile(
             description:
                 'Ausente: la plantilla marcada por_defecto; sin marcada, la única que haya (422 si hay varias). null: sin plantilla',
         }),
+        iptv: vine
+            .object({
+                usuario: vine
+                    .string()
+                    .trim()
+                    .optional()
+                    .meta({
+                        description:
+                            'Usuario de TV: ^[a-z0-9._-]{4,32}$, único en el Nodo (todas las empresas que lo comparten). ' +
+                            'Sin él, Argos propone uno libre (GET /iptv/usuario-sugerido)',
+                    }),
+                contrasena: vine.string().optional().meta({
+                    description:
+                        'Contraseña de TV: ^[!-~]{8,64}$. Sin ella, Argos la genera. Nunca vuelve en la respuesta',
+                }),
+            })
+            .optional()
+            .meta({
+                description:
+                    'Credenciales de TV de un plan con IPTV (contratos/nodo-iptv.md §7). 422 credenciales_invalidas o ' +
+                    'iptv_usuario_ocupado con errors[].field iptv.usuario / iptv.contrasena. Se ignoran sin IPTV',
+            }),
         user_ppp: vine
             .string()
             .trim()
@@ -842,6 +875,9 @@ export const listarServiciosValidator = vine.compile(
         router_id: idEntidad().optional(),
         plan_id: idEntidad().optional(),
         punto_acceso_id: idEntidad().optional().meta({ description: 'Servicios de ese puerto PON o antena' }),
+        red_ipv4_id: idEntidad().optional().meta({
+            description: 'Servicios con una IPv4 vigente de esa red («Ver sus servicios» de la red)',
+        }),
         ip_publica_pendiente: vine
             .boolean()
             .optional()
@@ -1269,6 +1305,21 @@ export const cambiarPaisEmpresaValidator = vine.compile(
     }),
 )
 
+/** `PUT /empresas/:id/iptv` (diseño «Configuración de TV» ◆1). */
+export const configurarIptvEmpresaValidator = vine.compile(
+    vine.object({
+        version: vine.number().withoutDecimals().min(0).meta({
+            description:
+                'version leída en GET /empresas/:id/iptv (0 si nunca se guardó); si cambió responde 409',
+        }),
+        entrega_credenciales: vine.enum(ENTREGAS_CREDENCIALES_IPTV).meta({
+            description:
+                'Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona), iris (la mensajería de ' +
+                'Iris, solo si el técnico las escribió en Iris) o argos (aviso «Datos de tu TV» de Argos)',
+        }),
+    }),
+)
+
 export const editarEmpresaValidator = vine.compile(
     vine.object({
         version: vine.number().withoutDecimals().min(0).meta({
@@ -1482,6 +1533,21 @@ export const listarAdicionalesValidator = vine.compile(
     }),
 )
 
+/** `cuenta_ingreso` del formulario de adicionales (`contratos/cuentas-ingreso.md`). */
+const cuentaIngresoAdicional = () =>
+    vine
+        .object({
+            cuenta_id: idEntidad()
+                .nullable()
+                .meta({ description: 'null = la de siempre de los adicionales' }),
+        })
+        .optional()
+        .meta({
+            description:
+                'Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige ' +
+                'libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio',
+        })
+
 export const crearAdicionalValidator = vine.compile(
     vine.object({
         empresa_id: empresaDelCatalogo(),
@@ -1500,6 +1566,7 @@ export const crearAdicionalValidator = vine.compile(
                     '`ip_publica` (decisión del PM 30): asignarlo da al servicio una IP de una red pública del router. ' +
                     'Por defecto `general`. No se cambia después',
             }),
+        cuenta_ingreso: cuentaIngresoAdicional(),
     }),
 )
 
@@ -1510,6 +1577,7 @@ export const editarAdicionalValidator = vine.compile(
         nombre: vine.string().trim().minLength(2).maxLength(100).optional(),
         descripcion: vine.string().trim().maxLength(500).nullable().optional(),
         precio_sugerido: dinero().nullable().optional(),
+        cuenta_ingreso: cuentaIngresoAdicional(),
     }),
 )
 

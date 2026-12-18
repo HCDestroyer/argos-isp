@@ -216,13 +216,18 @@ export async function reconciliarAsignaciones(
             .from('network.redes_ipv4')
             .where('router_id', routerId)
             .where('publica', publica === true)
+            .where('gestion', false)
             .first()
 
     const sinPppoe = (entrada.tipoConexion ?? 'pppoe') !== 'pppoe'
     if (plan.dual_stack === 'v6') {
         await liberarIpv4(trx, servicioId)
     } else if (sinPppoe) {
-        const tieneRedes = await trx.from('network.redes_ipv4').where('router_id', routerId).first()
+        const tieneRedes = await trx
+            .from('network.redes_ipv4')
+            .where('router_id', routerId)
+            .where('gestion', false)
+            .first()
         if (!tieneRedes && !entrada.ipv4 && !entrada.redIpv4Id) {
             throw new ReglaNegocio(
                 'Un servicio sin PPPoE necesita una IPv4 de las redes del router y el router no tiene redes',

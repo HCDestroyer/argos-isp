@@ -601,6 +601,15 @@ services:
       <<: *proceso-vivo
       test: [CMD-SHELL, "tr '\\0' ' ' < /proc/1/cmdline | grep -q 'ace.js equipos:worker'"]
 
+  # Nodo (plataforma IPTV, contratos/nodo-iptv.md §4.1): cola `nodo`, llamadas en orden por servicio y
+  # plan con reintentos; varias instancias (lock por clave en Postgres).
+  nodo-worker:
+    <<: *proceso-fondo
+    command: [node, ace.js, nodo:worker]
+    healthcheck:
+      <<: *proceso-vivo
+      test: [CMD-SHELL, "tr '\\0' ' ' < /proc/1/cmdline | grep -q 'ace.js nodo:worker'"]
+
   # Importar desde otro sistema por el panel (A6, contratos/importar-otros.md §7): cola `importacion`,
   # una corrida a la vez por instancia (lock por corrida y una activa por empresa). Lee el volcado y el
   # CSV de saldos del almacenamiento compartido: monta el mismo volumen que api (CLAUDE.md §14).

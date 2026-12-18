@@ -69,7 +69,7 @@ function textoConfianza(e: ElementoSmartOlt): string {
 }
 
 const itemsPlanes = computed(() => props.planes.map(p => ({
-    label: `${p.nombre} · ${mbps(p.bajada_kbps)}/${mbps(p.subida_kbps)} Mbps`,
+    label: p.bajada_kbps === null || p.subida_kbps === null ? `${p.nombre} · ${SIN_VELOCIDAD_CABLE}` : `${p.nombre} · ${mbps(p.bajada_kbps)}/${mbps(p.subida_kbps)} Mbps`,
     value: p.id,
     icon: 'i-lucide-gauge',
 })))
