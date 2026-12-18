@@ -528,6 +528,21 @@ export const editarModeloCatvValidator = vine.compile(
     vine.object({ version: vine.number().withoutDecimals().min(1), ...camposModeloCatv }),
 )
 
+/** ◆7: probar una ruta sin guardarla (modelo, ruta, valores y tipo en el cuerpo). */
+export const probarRutaCatvValidator = vine.compile(
+    vine.object({
+        modelo: camposModeloCatv.modelo,
+        ruta: camposModeloCatv.ruta,
+        valor_encendido: camposModeloCatv.valor_encendido,
+        valor_apagado: camposModeloCatv.valor_apagado,
+        tipo_valor: camposModeloCatv.tipo_valor,
+        servicio_id: idEntidad().nullable().optional().meta({
+            description:
+                'Servicio con un equipo de ese modelo en el ACS: se le pide el valor en vivo; sin él, se lee lo que el ACS guarda de un equipo de esa clase',
+        }),
+    }),
+)
+
 export const probarModeloCatvValidator = vine.compile(
     vine.object({
         servicio_id: idEntidad().nullable().optional().meta({

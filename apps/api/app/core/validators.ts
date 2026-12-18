@@ -899,6 +899,18 @@ export const listarServiciosValidator = vine.compile(
         tipo_servicio: vine.enum(TIPOS_SERVICIO).optional().meta({
             description: 'Tipo de servicio: internet, cable, iptv o mixto',
         }),
+        // A6 (diseño «Configuración de TV», ◆8): servicios de un modelo de ONU para «Probar en vivo»
+        modelo_onu: vine
+            .string()
+            .trim()
+            .minLength(1)
+            .maxLength(120)
+            .optional()
+            .meta({
+                description:
+                    'Modelo de la ONU sin mayúsculas: el tipo de SmartOLT o la clase de producto del ACS del equipo del ' +
+                    'servicio (el mismo que usa la ruta TR-069 del CATV)',
+            }),
     }),
 )
 

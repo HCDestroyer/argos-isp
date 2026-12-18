@@ -157,6 +157,50 @@ export async function probar(config: ConfigGenieAcs): Promise<{ dispositivos: nu
     return { dispositivos: r.datos.length }
 }
 
+/** Equipos que se leen como mucho al buscar las clases de producto del ACS (`clasesDeProducto`). */
+export const MUESTRA_CLASES = Number(process.env.GENIEACS_MUESTRA_CLASES ?? 5000)
+
+/**
+ * Clases de producto (`_ProductClass`) que conoce el ACS, con su fabricante y cuántos equipos hay de
+ * cada una. GenieACS no agrupa: se leen hasta `MUESTRA_CLASES` equipos proyectando solo `_deviceId`
+ * (pocos bytes por equipo) y se cuentan aquí. `truncado` si había más.
+ */
+export async function clasesDeProducto(config: ConfigGenieAcs): Promise<{
+    clases: Array<{ modelo: string; fabricante: string | null; equipos: number }>
+    leidos: number
+    truncado: boolean
+}> {
+    const proyeccion = '_deviceId._ProductClass,_deviceId._Manufacturer'
+    const r = await llamar<unknown>({
+        sistema: 'genieacs',
+        metodo: 'GET',
+        base: config.url,
+        ruta: `/devices/?query=${encodeURIComponent('{}')}&projection=${encodeURIComponent(proyeccion)}&limit=${MUESTRA_CLASES + 1}`,
+        cabeceras: cabeceras(config),
+        ca: config.ca,
+        timeoutMs: TIMEOUT_LECTURA_MS,
+    })
+    if (!Array.isArray(r.datos)) {
+        throw new ErrorEquipos('GenieACS respondió algo que no es una lista', 'genieacs', 'http', r.status)
+    }
+    const docs = (r.datos as Array<Record<string, unknown>>).slice(0, MUESTRA_CLASES)
+    const porClase = new Map<string, { modelo: string; fabricante: string | null; equipos: number }>()
+    for (const doc of docs) {
+        const id = (doc._deviceId ?? {}) as Record<string, unknown>
+        const modelo = texto(id._ProductClass)?.trim()
+        if (!modelo) continue
+        const clave = modelo.toLowerCase()
+        const actual = porClase.get(clave)
+        if (actual) actual.equipos++
+        else porClase.set(clave, { modelo, fabricante: texto(id._Manufacturer), equipos: 1 })
+    }
+    return {
+        clases: [...porClase.values()],
+        leidos: docs.length,
+        truncado: (r.datos as unknown[]).length > MUESTRA_CLASES,
+    }
+}
+
 /** El dispositivo por su serie (`DeviceID.SerialNumber`). */
 export async function porSerie(config: ConfigGenieAcs, serie: string, servicioId: number | null) {
     const lista = await buscar(config, { '_deviceId._SerialNumber': serie }, servicioId)
