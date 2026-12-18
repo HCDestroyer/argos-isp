@@ -54,7 +54,7 @@ audit.outbox ──relay (A1)──▶ ConsumidorNotify.procesar({ id, evento, p
 
 - **Cuándo:** `servicio.config_cambiada` con `credenciales_iptv` (alta de credenciales de TV o
   «Restablecer») y la empresa entrega la clave **por Argos** (`iptv.entrega_credenciales = 'argos'`, ajuste
-  de A1). El ajuste se lee con `fijarLectorEntregaIptv`; **de fábrica no hay lector y no sale nada**.
+  de A1, `core.iptv_ajustes`). Lo lee `LECTOR_AJUSTE_NUCLEO` (adaptador de `entregaCredencialesIptv`), conectado de fábrica en todos los procesos; sin fila vale `ninguno` y **no sale nada**. `fijarLectorEntregaIptv` solo para pruebas.
   Con otro valor no hay acción ni auditoría. Solo con contraseña de Argos (no la puesta en Nodo) y
   servicio no retirado.
 - **Acción:** `notificaciones.programar_datos_tv` (sistema, idempotente por `outbox:<id>`), plantilla

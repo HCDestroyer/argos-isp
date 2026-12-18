@@ -6,6 +6,8 @@ import EnviarNotificacion from '#notify/actions/enviar_notificacion'
 import { ConsumidorNotify } from '#notify/consumidor'
 import { registrarCanal, reiniciarCanales } from '#notify/canales/registro'
 import { EVENTO_DATOS_TV, entregaPorArgos, fijarLectorEntregaIptv } from '#notify/datos_tv'
+import { estado, unico, usuarioConRoles } from '#tests/ayudas'
+import { crearEmpresaFila } from '#tests/core/fabricas'
 import { CanalFalso, ColaFalsa, crearCliente, crearServicio, eventoOutbox } from '#tests/notify/ayudas_notify'
 
 /**
@@ -17,23 +19,25 @@ import { CanalFalso, ColaFalsa, crearCliente, crearServicio, eventoOutbox } from
 
 const CLAVE = 'Tv-Secreta-8231'
 
-async function servicioConTv(datos: { email?: string | null; origen?: 'argos' | 'nodo' } = {}) {
+async function servicioConTv(
+    datos: { email?: string | null; origen?: 'argos' | 'nodo'; empresaId?: number } = {},
+) {
     const clienteId = await crearCliente({
         email: datos.email === undefined ? 'tv@prueba.local' : datos.email,
     })
-    const servicioId = await crearServicio(clienteId)
+    const servicioId = await crearServicio(clienteId, undefined, datos.empresaId ?? 1)
     const nodo = datos.origen === 'nodo'
     await db.table('core.servicios_iptv').insert({
         servicio_id: servicioId,
-        usuario: `tv${servicioId}`,
+        usuario: `tvusr${servicioId}`,
         contrasena_cifrada: nodo ? null : cifrar(CLAVE),
         origen_contrasena: nodo ? 'nodo' : 'argos',
     })
     return { clienteId, servicioId }
 }
 
-async function cambioCredenciales(servicioId: number, campos = ['credenciales_iptv']) {
-    const payload = { servicio_id: servicioId, empresa_id: 1, campos }
+async function cambioCredenciales(servicioId: number, campos = ['credenciales_iptv'], empresaId = 1) {
+    const payload = { servicio_id: servicioId, empresa_id: empresaId, campos }
     const id = await eventoOutbox('servicio.config_cambiada', payload)
     const cola = new ColaFalsa()
     await new ConsumidorNotify(cola).procesar({ id, evento: 'servicio.config_cambiada', payload })
@@ -100,7 +104,7 @@ test.group('notify · Datos de tu TV (◆1)', (group) => {
             cliente_id: clienteId,
         })
         assert.deepEqual(cola.ids, [Number(envio.id)])
-        assert.include(envio.cuerpo, `tv${servicioId}`)
+        assert.include(envio.cuerpo, `tvusr${servicioId}`)
         assert.include(envio.cuerpo, 'Contraseña: ***')
         assert.notInclude(JSON.stringify(envio), CLAVE)
 
@@ -117,7 +121,7 @@ test.group('notify · Datos de tu TV (◆1)', (group) => {
         assert.equal(r.estado, 'enviado')
         assert.lengthOf(correo.enviados, 1)
         assert.equal(correo.enviados[0]!.asunto, 'Datos de tu TV')
-        assert.include(correo.enviados[0]!.cuerpo, `Usuario: tv${servicioId}`)
+        assert.include(correo.enviados[0]!.cuerpo, `Usuario: tvusr${servicioId}`)
         assert.include(correo.enviados[0]!.cuerpo, `Contraseña: ${CLAVE}`)
         const despues = await db.from('notify.envios').where('id', envio.id).first()
         assert.equal(despues.estado, 'enviado')
@@ -172,5 +176,43 @@ test.group('notify · Datos de tu TV (◆1)', (group) => {
         assert.lengthOf(s.envios, 1)
         assert.containsSubset(s.envios[0], { destino: '-', estado: 'fallido', evento: EVENTO_DATOS_TV })
         assert.deepEqual(s.cola.ids, [])
+    })
+
+    test('conectado al ajuste de A1: argos deja el envío con ***; ninguno no deja nada', async ({
+        client,
+        assert,
+    }) => {
+        // sin fijarLectorEntregaIptv: el lector de fábrica lee core.iptv_ajustes
+        const { token } = await usuarioConRoles(['admin'])
+        const empresa = await crearEmpresaFila()
+        const ajustar = (version: number, entrega: string) =>
+            estado(
+                client
+                    .put(`/api/v1/empresas/${empresa}/iptv`)
+                    .bearerToken(token)
+                    .header('Idempotency-Key', unico('iptv'))
+                    .json({ version, entrega_credenciales: entrega }),
+                200,
+            )
+        const { servicioId } = await servicioConTv({ empresaId: empresa })
+
+        const sinFila = await cambioCredenciales(servicioId, ['credenciales_iptv'], empresa)
+        assert.lengthOf(sinFila.envios, 0)
+
+        await ajustar(0, 'argos')
+        const conArgos = await cambioCredenciales(servicioId, ['credenciales_iptv'], empresa)
+        assert.lengthOf(conArgos.envios, 1)
+        assert.containsSubset(conArgos.envios[0], {
+            evento: EVENTO_DATOS_TV,
+            canal: 'correo',
+            estado: 'encolado',
+            empresa_id: empresa,
+        })
+        assert.include(conArgos.envios[0].cuerpo, 'Contraseña: ***')
+        assert.notInclude(JSON.stringify(conArgos.envios), CLAVE)
+
+        await ajustar(1, 'ninguno')
+        const conNinguno = await cambioCredenciales(servicioId, ['credenciales_iptv'], empresa)
+        assert.lengthOf(conNinguno.envios, 0)
     })
 })

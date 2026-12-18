@@ -1,6 +1,7 @@
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { descifrar } from '#shared/cifrado'
 import { filaIptv } from '#core/iptv'
+import { entregaCredencialesIptv } from '#core/iptv_ajustes'
 import { renderizar } from '#notify/plantillas'
 import type { Variables } from '#notify/variables'
 
@@ -10,9 +11,9 @@ import type { Variables } from '#notify/variables'
  * cada alta o cambio de la contraseña de TV (`servicio.config_cambiada` con `credenciales_iptv`) avisa
  * al titular con su usuario y contraseña.
  *
- * - **El ajuste es de A1** (N-A6, otra rama). Aquí se lee con un lector intercambiable
- *   (`fijarLectorEntregaIptv`): de fábrica no hay lector y vale `ninguno`, así que **no sale nada**
- *   hasta que A1 lo conecte. La decisión es `entregaPorArgos(ajuste)`.
+ * - **El ajuste es de A1** (`core.iptv_ajustes`, `GET|PUT /empresas/:id/iptv`). Se lee con
+ *   `LECTOR_AJUSTE_NUCLEO` (adaptador de `entregaCredencialesIptv`), conectado de fábrica en todos los
+ *   procesos; sin fila vale `ninguno` y **no sale nada**. La decisión es `entregaPorArgos(ajuste)`.
  * - **La contraseña nunca se guarda**: el envío (`notify.envios`) guarda el texto con `***` y, en
  *   `variables.datos_tv`, la plantilla sin renderizar; `EnviarNotificacion` descifra la contraseña de
  *   `core.servicios_iptv` al entregar y renderiza en memoria (`cuerpoDatosTv`). La auditoría de las
@@ -36,13 +37,19 @@ export type LectorEntregaIptv = (
     cliente: QueryClientContract,
 ) => Promise<EntregaCredencialesIptv | string | null>
 
-const SIN_AJUSTE: LectorEntregaIptv = async () => null
+/**
+ * El lector conectado: el ajuste de A1 (`entregaCredencialesIptv` de `#core/iptv_ajustes`, sin fila =
+ * `ninguno`), con el orden de argumentos de notify. Va como valor del módulo y no en un arranque: así lo
+ * tienen todos los procesos que avisan (API, `notify:worker`, pruebas) sin depender del orden de arranque.
+ */
+export const LECTOR_AJUSTE_NUCLEO: LectorEntregaIptv = (empresaId, cliente) =>
+    entregaCredencialesIptv(cliente, empresaId)
 
-let lector: LectorEntregaIptv = SIN_AJUSTE
+let lector: LectorEntregaIptv = LECTOR_AJUSTE_NUCLEO
 
-/** Conecta el lector del ajuste (A1, cuando exista); `null` vuelve al de fábrica (apagado). */
+/** Cambia el lector del ajuste (pruebas); `null` vuelve al de A1. */
 export function fijarLectorEntregaIptv(nuevo: LectorEntregaIptv | null): void {
-    lector = nuevo ?? SIN_AJUSTE
+    lector = nuevo ?? LECTOR_AJUSTE_NUCLEO
 }
 
 export function leerEntregaIptv(empresaId: number, cliente: QueryClientContract) {
