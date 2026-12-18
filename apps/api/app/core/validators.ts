@@ -871,6 +871,8 @@ export const listarServiciosValidator = vine.compile(
 )
 
 /** `GET /servicios/ip-publica-pendiente/resumen` (Red › Direcciones IP). */
+export const serviciosPorEstadoValidator = vine.compile(vine.object({ empresas: empresasConsulta() }))
+
 export const resumenIpPublicaPendienteValidator = vine.compile(
     vine.object({
         empresas: empresasConsulta(),
