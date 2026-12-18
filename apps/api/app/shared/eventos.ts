@@ -2263,6 +2263,20 @@ export interface CatalogoEventos {
         tecnologia?: 'fibra' | 'inalambrico'
     }
     /**
+     * Cambió el conector con Nodo (IPTV) de una empresa (`contratos/nodo-iptv.md` §3, N-A1): se creó,
+     * se editó o una prueba cambió `operativo`. Solo nombres de campos, nunca la URL ni secretos. Sin
+     * consumidores obligatorios (el conector se lee de la base en cada llamada); no va a Iris.
+     */
+    'nodo.config_cambiada': {
+        empresa_id: number
+        accion: 'creada' | 'editada' | 'probada'
+        /** `activo`, `url_base`, `token`, `secreto_salida`, `secreto_entrada`, `prueba_ok` */
+        campos: string[]
+        activo: boolean
+        /** encendido, completo y con la última prueba en ok, después del cambio */
+        operativo: boolean
+    }
+    /**
      * Se hizo una acción sobre el equipo del cliente desde el panel (`contratos/equipos-olt-acs.md` §10.5):
      * cambiar el Wi-Fi, reiniciar, restaurar de fábrica, volver a aplicar la configuración o cambiar el
      * usuario y la clave web de la ONU. Nunca el SSID ni la clave. Sin consumidores
@@ -2799,6 +2813,7 @@ export const EVENTOS = [
     'lealtad.referido_calificado',
     'horus.config_cambiada',
     'equipos.config_cambiada',
+    'nodo.config_cambiada',
     'equipo.accion_realizada',
     'servicio.equipos_cliente_cambiado',
     'smartolt.configuracion_traida',

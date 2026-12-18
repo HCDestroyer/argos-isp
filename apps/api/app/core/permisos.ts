@@ -429,6 +429,13 @@ export const PERMISOS = {
     'acs.configurar':
         'Configurar el ACS (GenieACS) de la empresa (URL, usuario, clave, certificado, PPPoE por ACS)',
     'acs.probar': 'Probar la conexión con el ACS (GenieACS) de la empresa con la configuración guardada',
+    // Nodo (plataforma IPTV), un conector por empresa (`contratos/nodo-iptv.md` §3, N-A1)
+    'nodo.ver':
+        'Ver el conector con Nodo (IPTV) de la empresa (sin secretos), sus llamadas a Nodo y el catálogo de grupos de canales',
+    'nodo.configurar':
+        'Configurar el conector con Nodo (IPTV) de la empresa: URL, token, secretos de las firmas y encendido; solo admin',
+    'nodo.probar': 'Probar la conexión con Nodo (IPTV) con la configuración guardada de la empresa',
+    'nodo.reintentar_envio': 'Volver a mandar a Nodo (IPTV) una llamada rechazada o fallida',
 
     'iris.ver': 'Ver el conector con Iris (sin secretos) y los tokens de su usuario técnico (sin el valor)',
     'iris.configurar':
