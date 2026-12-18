@@ -10642,7 +10642,7 @@ export interface paths {
         };
         /**
          * Ver pago con sus aplicaciones y lo que se puede hacer con él
-         * @description Además del pago (con caja, cajero, procedencia, comprobante y resumen SAT), acciones[]: lo que el rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo (el mismo type que respondería la acción). fel_facturas[] con la FEL de cada factura y documento (lo que sale al imprimir). version sirve para If-Match en anular, desaplicar, reasignar y cerrar diferencia.
+         * @description Además del pago (con caja, cajero, procedencia, comprobante y resumen SAT), acciones[]: lo que el rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo (el mismo type que respondería la acción). fel_facturas[] con la FEL de cada factura y documento (lo que sale al imprimir). certificacion_cobro: qué decidió el cobro con la factura (automatica, solicitada u omitida), el motivo y quién lo eligió (null en pagos sin esa decisión: cuentan como automatica). diferencia: el saldo pequeño que el pago dejó en sus facturas y el tope (null si no dejó saldo). version sirve para If-Match en anular, desaplicar, reasignar y cerrar diferencia.
          */
         get: operations["pagosVer"];
         put?: never;
@@ -10828,7 +10828,7 @@ export interface paths {
         put?: never;
         /**
          * Reimprimir el recibo del pago (queda en el historial y sale marcado «REIMPRESIÓN»)
-         * @description Recomendación 5 del diseño Pagos 16 dic: sin confirmación (no cambia nada). Audita pagos.reimprimir_recibo (sale en GET /pagos/:id/historial) y devuelve el documento a imprimir (recibo, comprobante de cobro o el pago) con reimpresion.marca: «REIMPRESIÓN · fecha y hora de Guatemala · usuario». No emite evento.
+         * @description Recomendación 5 del diseño Pagos 16 dic: sin confirmación (no cambia nada). Audita pagos.reimprimir_recibo (sale en GET /pagos/:id/historial) y devuelve el documento a imprimir (recibo, comprobante de cobro o el pago) con reimpresion.marca: «REIMPRESIÓN · fecha y hora de Guatemala · usuario» y reimpresion.id (la fila del historial, para pedir el PDF marcado: GET /documentos/recibo-cobro/:cobroId?reimpresion_id=). No emite evento.
          */
         post: operations["pagosReimprimirRecibo"];
         delete?: never;
@@ -27265,6 +27265,45 @@ export interface components {
              * @enum {string}
              */
             documento?: "recibo" | "comprobante_cobro" | "pago";
+            /** @description Certificación del cobro (contratos/certificacion-en-caja.md): null en pagos sin esa decisión (anteriores o que no entraron por POST /pagos), que cuentan como automatica. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+            certificacion_cobro?: {
+                /**
+                 * @description Qué se decidió al cobrar con la factura: automatica (se certifica), solicitada (el cajero pidió certificar) u omitida (no se certificó)
+                 * @enum {string}
+                 */
+                certificacion: "automatica" | "solicitada" | "omitida";
+                /**
+                 * @description Solo con omitida y si el cajero lo dijo
+                 * @enum {string|null}
+                 */
+                motivo: "no_la_pidio" | "certificar_luego" | "falta_nit" | null;
+                /** @description «No la pidió», «La certifico luego» o «Falta el NIT» */
+                motivo_texto: string | null;
+                /**
+                 * @description operador = la eligió quien cobró con el interruptor; caja = la regla de la caja (automática, manual o su valor por defecto)
+                 * @enum {string}
+                 */
+                decidio: "operador" | "caja";
+                /** @description Quien eligió (null si decidió la caja) */
+                elegido_por: number | null;
+                elegido_por_nombre: string | null;
+                caja_id: number | null;
+                /** Format: date-time */
+                decidida_en: string;
+            } | null;
+            /** @description Saldo que el pago dejó en sus facturas y que cerraría POST /pagos/:id/cerrar-diferencia (la misma consulta); null si no dejó saldo o el pago no está registrado. La acción cerrar_diferencia de acciones[] usa esta regla: permitida solo si cabe y ninguna factura está en anulación. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+            diferencia?: {
+                /** @description Σ de lo que quedó pendiente en sus facturas */
+                pendiente: components["schemas"]["Dinero"];
+                /** @description diferencia_cobro_tope de la empresa hoy */
+                tope: components["schemas"]["Dinero"];
+                /** @description pendiente ≤ tope: se puede cerrar como gasto 5.3.05 (si no, 422 diferencia_sobre_tope) */
+                cabe: boolean;
+                facturas: {
+                    factura_id: number;
+                    pendiente: components["schemas"]["Dinero"];
+                }[];
+            } | null;
         };
         PagoPorLiquidar: {
             pago_id: number;
@@ -30242,6 +30281,8 @@ export interface components {
             recibo_numero: number | null;
             cobro_id: number | null;
             reimpresion: {
+                /** @description La reimpresión registrada (fila del historial): con ella el PDF del recibo de cobro sale marcado (GET /documentos/recibo-cobro/:cobroId?reimpresion_id=). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+                id?: number | null;
                 /** Format: date-time */
                 en: string;
                 usuario_id: number | null;
