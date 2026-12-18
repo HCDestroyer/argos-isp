@@ -26,7 +26,7 @@ const { empresas } = useEmpresaActiva()
 const toast = useToast()
 
 const formulario = useTemplateRef('formulario')
-const estado = reactive<EntradaConfigCaja>({ fiscal: true, solo_algunos: false, usuarios: [], cajero_id: null })
+const estado = reactive<EntradaConfigCaja>({ fiscal: true, solo_algunos: false, usuarios: [], cajero_id: null, certificacion: 'automatica', certificar_por_defecto: true })
 const enviando = ref(false)
 const problema = ref<Problem | null>(null)
 const confirmar = ref(false)
@@ -119,6 +119,8 @@ function rellenar() {
     estado.usuarios = [...(props.caja.usuarios ?? [])]
     estado.solo_algunos = estado.usuarios.length > 0
     estado.cajero_id = props.caja.cajero_id ?? null
+    estado.certificacion = props.caja.certificacion ?? 'automatica'
+    estado.certificar_por_defecto = props.caja.certificar_por_defecto ?? true
     problema.value = null
     confirmar.value = false
     clave = nuevaClaveIdempotencia()
@@ -132,6 +134,33 @@ watch(abierto, (valor) => {
         void cargarFel()
     }
 }, { immediate: true })
+
+/*
+ * Certificación al cobrar (C2, tablero `CertCajaAjuste`): solo en caja de cobros con factura y con la
+ * FEL de la empresa activa u opcional. Con la FEL obligatoria solo queda Automática y se explica; con
+ * la FEL apagada el ajuste no aparece.
+ */
+const felModoCaja = computed(() => props.caja.fel_modo ?? (felObligatoria.value ? 'obligatoria' : null))
+const conCertificacion = computed(() => estado.fiscal && !chica.value && felModoCaja.value !== null && felModoCaja.value !== 'desactivada')
+const certificacionBloqueada = computed(() => felModoCaja.value === 'obligatoria')
+const itemsCertificacion = computed(() => OPCIONES_CERTIFICACION_CAJA.map(opcion => ({
+    value: opcion.valor,
+    label: opcion.etiqueta,
+    description: opcion.descripcion,
+    disabled: certificacionBloqueada.value && opcion.valor !== 'automatica',
+})))
+const certificacionCaja = computed<CertificacionCaja>({
+    get: () => estado.certificacion ?? 'automatica',
+    set: (valor) => {
+        estado.certificacion = valor
+    },
+})
+const interruptorCaja = computed<'on' | 'off'>({
+    get: () => (estado.certificar_por_defecto === false ? 'off' : 'on'),
+    set: (valor) => {
+        estado.certificar_por_defecto = valor === 'on'
+    },
+})
 
 const pasaASinFactura = computed(() => (props.caja.fiscal ?? true) && !estado.fiscal)
 const textoQuienes = computed(() => (estado.solo_algunos ? estado.usuarios.map(nombreDe).join(' y ') || 'Nadie' : 'Todos los que tienen permiso de caja'))
@@ -280,6 +309,67 @@ const conflicto = computed(() => (problema.value ? codigoProblema(problema.value
                         >{{ AVISO_CERTIFICA_AL_EMITIR }}</span>
                     </template>
                 </UAlert>
+
+                <UFormField
+                    v-if="conCertificacion"
+                    name="certificacion"
+                    data-prueba="caja-certificacion"
+                >
+                    <template #label>
+                        <span class="flex items-center gap-2 text-sm font-semibold text-highlighted">
+                            <UIcon
+                                name="i-lucide-shield-check"
+                                class="size-4"
+                            />
+                            Certificación al cobrar
+                        </span>
+                    </template>
+                    <template #description>
+                        Cuándo se manda a la SAT la factura de lo que se cobra en esta caja.
+                    </template>
+                    <URadioGroup
+                        v-model="certificacionCaja"
+                        :items="itemsCertificacion"
+                        variant="card"
+                        :ui="{ fieldset: 'flex flex-col gap-2', label: 'font-semibold' }"
+                        aria-label="Certificación al cobrar"
+                    />
+                    <div
+                        v-if="certificacionCaja === 'elige_operador'"
+                        class="mt-2 flex flex-col gap-1.5 rounded-2xl border border-(--ax-borde) px-4 py-3"
+                        data-prueba="caja-como-viene"
+                    >
+                        <span class="text-sm font-semibold text-highlighted">Cómo viene el interruptor al abrir cada cobro</span>
+                        <UTabs
+                            v-model="interruptorCaja"
+                            :items="[{ label: 'Encendido', value: 'on', icon: 'i-lucide-check' }, { label: 'Apagado', value: 'off', icon: 'i-lucide-clock' }]"
+                            :content="false"
+                            size="sm"
+                            aria-label="Cómo viene el interruptor"
+                        />
+                        <span class="text-xs text-muted">{{ interruptorCaja === 'on' ? 'Encendido: se certifica salvo que el cajero lo apague.' : 'Apagado: no se certifica salvo que el cajero lo encienda.' }} Lo cambia en cada cobro quien tenga el permiso «Elegir si se certifica al cobrar»; los demás cobran con este valor y no ven el interruptor.</span>
+                    </div>
+                    <UAlert
+                        v-if="certificacionBloqueada"
+                        class="mt-2"
+                        color="info"
+                        variant="subtle"
+                        icon="i-lucide-info"
+                        :description="`${empresa} tiene la factura electrónica obligatoria: cada cobro se certifica al cobrar. «El cajero elige» y «Después» solo están con la FEL opcional.`"
+                        data-prueba="caja-certificacion-obligatoria"
+                    />
+                    <div
+                        v-else
+                        class="mt-2 rounded-2xl bg-(--ax-panel) px-4 py-3 text-xs text-muted"
+                    >
+                        <p class="mb-1 text-sm font-semibold text-highlighted">
+                            Lo que no cambia
+                        </p>
+                        <p>No certificar no borra la factura: queda pagada y se puede certificar después.</p>
+                        <p>Lo que quede sin certificar aparece en Fiscal › Por certificar, por caja y por cajero, con sus días.</p>
+                        <p>Las cajas sin factura no tienen este ajuste: nunca certifican.</p>
+                    </div>
+                </UFormField>
 
                 <section
                     v-if="!estado.fiscal && !chica"

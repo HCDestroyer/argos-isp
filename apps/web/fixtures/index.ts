@@ -48,6 +48,7 @@ import { rutasEjercicios } from './libro/ejercicios'
 import { rutasNotificaciones } from './notificaciones/rutas'
 import { rutasWhatsapp } from './notificaciones/whatsapp'
 import { rutasFacturacion } from './facturacion/rutas'
+import { rutasPagos } from './pagos/rutas'
 import { rutasEstadosFinancieros } from './libro/estados'
 import { rutasBorradoresLibro } from './libro/borradores'
 import { rutasLibro } from './libro/rutas'
@@ -655,6 +656,8 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     // Antes que `GET /facturas/:id`.
     ...rutasCorridasFacturacion,
     ...rutasFacturacion,
+    // Pagos (#449) y comprobante adjunto (#460): reemplazan la lista, el detalle y el cobro de arriba.
+    ...rutasPagos,
     // Antes que las rutas genéricas del libro y que `POST /facturas/:id/…`.
     ...rutasBloqueosLibro,
     ...rutasChecksCierre,
