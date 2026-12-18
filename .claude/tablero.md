@@ -122,3 +122,5 @@ Antes de empezar algo, léelo: si la tarea ya tiene dueño, no la tomes. Avance 
 
 > 17 dic, 22:35: **Versión 1.42.0 publicada** (#444, e149106bc), con el paquete verificado (sha256 OK). Trae: Inicio (#454), Pagos y comprobante adjunto (API), Cobrar, Clientes, búsqueda (API), certificación opcional (API), cuentas de ingreso (API), abrir caja (API), Redes (arreglos), seguridad de la bitácora y demo segura.
 | Configuración de TV: pantallas de Nodo (conector, envíos, tokens, conciliación, plan con IPTV, entrega de credenciales) y CATV por modelo de ONU en ACS | Líder (diseño) | `lider/diseno-tv-config` | Propuesta en curso (18 dic) | 10 % | Tableros; aprobación del PM; A4 |
+
+> 18 dic, 01:00: cola de integración, una por una: #463 → #464 → #470 → #472 → #465 → #466 → #469 → #471 → #467 → #468 → #474 → #473 → #476; al final la versión 1.43.0 (#475). Se cancelaron las CI de las ramas que no estaban al frente para liberar las máquinas de prueba (se vuelven a correr al llegarles el turno).
