@@ -187,7 +187,7 @@ test.group('Servicios · tipo de servicio', () => {
         )
     })
 
-    test('el alta de cable por la API llega en T2: 422 alta_cable_pendiente sin efectos', async ({
+    test('alta de cable por la API sin router (T2): sin IP, PPPoE ni AAA; un router que llega se ignora', async ({
         client,
         assert,
     }) => {
@@ -200,16 +200,58 @@ test.group('Servicios · tipo de servicio', () => {
             subida_kbps: null,
         })
         const clienteId = await crearClienteFila()
-        const rechazo = await estado(
+        const sinRouter = await estado(
+            client.post('/api/v1/servicios').bearerToken(token).json({
+                plantilla_facturacion_id: null,
+                cliente_id: clienteId,
+                router_id: null,
+                plan_id: planCable,
+                puntos: 2,
+            }),
+            201,
+        )
+        const s = sinRouter.body()
+        assert.isNull(s.router_id)
+        assert.equal(s.tipo_servicio, 'cable')
+        assert.isNull(s.user_ppp)
+        assert.isNull(s.ipv4)
+        assert.isNull(s.prefijo_delegado_v6)
+        assert.equal(s.puntos, 2)
+        assert.deepEqual(s.warnings, [])
+        const evs = await db.from('audit.outbox').whereRaw(`payload->>'servicio_id' = ?`, [String(s.id)])
+        assert.deepEqual(
+            evs.map((e) => e.evento),
+            ['servicio.creado'],
+        )
+        assert.isNull(evs[0].payload.router_id)
+
+        // omitido también vale; con router, se ignora con advertencia
+        const conRouter = await estado(
             client.post('/api/v1/servicios').bearerToken(token).json({
                 plantilla_facturacion_id: null,
                 cliente_id: clienteId,
                 router_id: routerId,
                 plan_id: planCable,
             }),
+            201,
+        )
+        assert.isNull(conRouter.body().router_id)
+        assert.deepEqual(
+            conRouter.body().warnings.map((w: { codigo: string }) => w.codigo),
+            ['router_ignorado_cable'],
+        )
+
+        // en otro tipo el router sigue siendo obligatorio
+        const planInternet = await crearPlanFila()
+        const falta = await estado(
+            client.post('/api/v1/servicios').bearerToken(token).json({
+                plantilla_facturacion_id: null,
+                cliente_id: clienteId,
+                plan_id: planInternet,
+            }),
             422,
         )
-        assert.equal(rechazo.body().type, 'urn:argosisp:problema:alta_cable_pendiente')
+        assert.equal(falta.body().errors[0].field, 'router_id')
     })
 
     test('filtro tipo_servicio en /servicios', async ({ client, assert }) => {

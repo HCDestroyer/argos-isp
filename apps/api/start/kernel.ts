@@ -30,6 +30,7 @@ export const middleware = router.named({
     auth: () => import('#middleware/auth_middleware'),
     autorizar: () => import('#middleware/autorizar_middleware'),
     empresa: () => import('#middleware/empresa_middleware'),
+    firmaNodo: () => import('#integraciones/nodo/firma_entrante'),
     idempotencia: () => import('#middleware/idempotencia_middleware'),
     interno: () => import('#middleware/interno_middleware'),
     sesionONodo: () => import('#portal/sesion_o_nodo_middleware'),

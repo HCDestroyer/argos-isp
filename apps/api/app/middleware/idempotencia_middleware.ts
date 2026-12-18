@@ -78,6 +78,11 @@ export default class IdempotenciaMiddleware {
             releerRepeticion?: (g: RespuestaGuardada) => Promise<RespuestaGuardada | null>
             /** textos de los 409 (`cobro` en `POST /pagos`) */
             textos?: TextosIdempotencia
+            /**
+             * Rutas `/iptv/*` de Nodo (`contratos/nodo-iptv.md` §4.2, como el contrato Iris §3.1): la misma
+             * clave con otro cuerpo responde 409 `clave_reutilizada` en vez de 422
+             */
+            reutilizada409?: boolean
         } = {},
     ) {
         const clave = ctx.request.header('idempotency-key')
@@ -110,6 +115,14 @@ export default class IdempotenciaMiddleware {
 
             const previa = await leerPrevia(clave, actorId, alcance)
             if (!previa) continue
+            if (previa.huella !== huella && opciones.reutilizada409) {
+                throw new Problema(
+                    409,
+                    'clave_reutilizada',
+                    'Idempotency-Key reutilizada',
+                    'La clave ya se usó con otro cuerpo: para otro pedido, usa una clave nueva',
+                )
+            }
             if (previa.huella !== huella) {
                 throw new Problema(
                     422,

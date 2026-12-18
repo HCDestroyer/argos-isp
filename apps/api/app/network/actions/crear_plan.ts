@@ -4,6 +4,7 @@ import { verPlan, type PlanVista } from '#network/consultas/planes'
 import { vincularExterno, type IdExterno } from '#core/ids_externos'
 import { validarVelocidad, VELOCIDAD_POR_DEFECTO, type VelocidadPlan } from '#network/velocidad'
 import { advertenciasPlan, type Advertencia, type TipoPlan } from '#network/tipos_plan'
+import { camposIptvPlan, sincronizarPaqueteNodo } from '#network/paquete_nodo'
 import {
     capacidadesDe,
     componentesPorDefecto,
@@ -41,6 +42,12 @@ export interface DatosPlan {
     precio_iptv?: string | null
     /** plan empresarial que trae una IP pública (decisión del PM 30) */
     incluye_ip_publica?: boolean
+    /** IPTV (`contratos/nodo-iptv.md` §5): reproducciones a la vez (1 por defecto en un plan con IPTV) */
+    pantallas?: number | null
+    /** equipos habilitados a la vez; null = Nodo usa `pantallas + 2` */
+    equipos_max?: number | null
+    /** ids de grupos de canales de Nodo (`GET /integraciones/nodo/grupos-canales`) */
+    grupos?: Array<string | number> | null
     global?: boolean
     activo?: boolean
 }
@@ -53,7 +60,11 @@ export interface EntradaCrearPlan extends DatosPlan {
 }
 
 export function columnasPlan(datos: DatosPlan): Record<string, unknown> {
-    return Object.fromEntries(Object.entries(datos).filter(([, valor]) => valor !== undefined))
+    // los campos de IPTV los arma `camposIptvPlan` (según el tipo del plan)
+    const iptv = new Set(['pantallas', 'equipos_max', 'grupos'])
+    return Object.fromEntries(
+        Object.entries(datos).filter(([campo, valor]) => valor !== undefined && !iptv.has(campo)),
+    )
 }
 
 /**
@@ -154,12 +165,14 @@ export default class CrearPlan extends DomainAction<EntradaCrearPlan, PlanConAdv
         const [fila] = (await t.trx
             .insertQuery()
             .table('network.planes')
-            .insert({ ...columnasPlan(input), ...tipoServicio })
+            .insert({ ...columnasPlan(input), ...tipoServicio, ...camposIptvPlan(tipoServicio, input) })
             .returning('id')) as Array<{ id: number }>
         t.fijarEntidad('plan', fila!.id)
         await vincularExterno(t.trx, 'plan', fila!.id, externo)
         const plan = await verPlan(fila!.id, t.trx)
         await t.registrarCambios({ tipo: 'plan', id: plan.id }, null, plan)
+        // IPTV: el paquete va a Nodo en esta misma transacción (§5)
+        await sincronizarPaqueteNodo(t, null, plan)
         return { ...plan, warnings: advertenciasPlan(plan) }
     }
 }

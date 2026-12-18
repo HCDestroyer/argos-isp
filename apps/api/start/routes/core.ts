@@ -33,7 +33,8 @@ import CrearTokenApi from '#core/actions/crear_token_api'
 import RevocarTokenApi from '#core/actions/revocar_token_api'
 import { listarPermisos, listarRoles, listarTokens, listarUsuarios, verUsuario } from '#core/consultas/acl'
 import { alcancesDelToken } from '#middleware/autorizar_middleware'
-import { exigirAlcance } from '#core/acl'
+import { alcanceDePermiso, exigirAlcance } from '#core/acl'
+import { conEstadoNodo } from '#core/iptv'
 import CrearServicio from '#core/actions/crear_servicio'
 import EditarServicio from '#core/actions/editar_servicio'
 import RetirarServicio from '#core/actions/retirar_servicio'
@@ -889,6 +890,12 @@ function accionServicio(
     })
 }
 
+/** `nodo` en la lectura de servicios (◆3) solo con `nodo.ver`. */
+async function puedeVerNodo(ctx: HttpContext): Promise<boolean> {
+    if (!ctx.auth.user) return false
+    return Boolean(await alcanceDePermiso(ctx.auth.user.id, 'nodo.ver', alcancesDelToken(ctx)))
+}
+
 const servicios: Ruta[] = [
     definirRuta({
         metodo: 'get',
@@ -899,8 +906,14 @@ const servicios: Ruta[] = [
         permiso: 'servicios.ver',
         query: v.listarServiciosValidator,
         respuesta: { status: 200, descripcion: 'Página de servicios', esquema: pagina(Servicio) },
-        handler: (ctx, { query }) =>
-            listarServicios(query, ctx.alcance, empresasDeLaLista(ctx.empresa, query.empresas)),
+        handler: async (ctx, { query }) => {
+            const resultado = await listarServicios(
+                query,
+                ctx.alcance,
+                empresasDeLaLista(ctx.empresa, query.empresas),
+            )
+            return { ...resultado, data: await conEstadoNodo(resultado.data, await puedeVerNodo(ctx)) }
+        },
     }),
     definirRuta({
         metodo: 'get',
@@ -951,7 +964,10 @@ const servicios: Ruta[] = [
         respuesta: { status: 201, descripcion: 'Servicio creado', esquema: Servicio },
         handler: async (ctx, { cuerpo }) => {
             const cliente = await dimensionesDeCliente(cuerpo.cliente_id).catch(() => ({ zona: [] }))
-            exigirAlcance(ctx.alcance, { router: [cuerpo.router_id], zona: cliente.zona ?? [] })
+            exigirAlcance(ctx.alcance, {
+                router: cuerpo.router_id ? [cuerpo.router_id] : [],
+                zona: cliente.zona ?? [],
+            })
             // sin plantilla_facturacion_id → plantilla por defecto (app/core/plantilla_por_defecto.ts)
             return new CrearServicio().execute({ ...cuerpo, plantillaPorDefecto: true }, ctx.contextoAccion())
         },
@@ -967,7 +983,8 @@ const servicios: Ruta[] = [
         handler: async (ctx, { params }) => {
             const id = Number(params.id)
             await exigirServicio(ctx, id)
-            return verServicio(id)
+            const [servicio] = await conEstadoNodo([await verServicio(id)], await puedeVerNodo(ctx))
+            return servicio
         },
     }),
     definirRuta({
