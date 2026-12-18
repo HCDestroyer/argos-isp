@@ -635,6 +635,57 @@ export interface OpcionesPdf {
     imagenes?: Record<string, ImagenPdf>
     /** tamaño de página: `carta` (por defecto) o `pos_80` (rollo de 80 mm, alto según contenido) */
     formato?: FormatoPdf
+    /**
+     * Marca de reimpresión («REIMPRESIÓN · 16/12/2026 10:22 · Ana Pérez»): se estampa arriba de la
+     * primera página y como marca de agua tenue en cada página, encima de cualquier plantilla.
+     */
+    marca?: string | null
+}
+
+/** Texto de la marca de agua (la línea completa va arriba). */
+const MARCA_AGUA = 'REIMPRESIÓN'
+
+/** «REIMPRESIÓN» en diagonal, tenue y detrás del contenido; en el rollo largo se repite cada ~600 pt. */
+function marcaDeAgua(doc: Doc, diseno: Diseno): void {
+    const { width: ancho, height: alto } = doc.page
+    const angulo = -30
+    doc.save()
+    doc.font('Helvetica-Bold').fontSize(1)
+    const porPunto = doc.widthOfString(MARCA_AGUA)
+    // el texto girado cabe en el ancho de la página (80 mm o carta), nunca más de 72 pt
+    const tamano = Math.min(72, (ancho * 0.85) / Math.cos((Math.abs(angulo) * Math.PI) / 180) / porPunto)
+    doc.fontSize(tamano)
+        .fillColor(diseno.fondoTh === null ? '#000000' : '#9ca3af')
+        .fillOpacity(0.12)
+    const largo = doc.widthOfString(MARCA_AGUA)
+    const veces = Math.max(1, Math.round(alto / 600))
+    for (let i = 0; i < veces; i++) {
+        const cx = ancho / 2
+        const cy = ((i + 0.5) * alto) / veces
+        doc.save()
+        doc.rotate(angulo, { origin: [cx, cy] })
+        doc.text(MARCA_AGUA, cx - largo / 2, cy - tamano / 2, { lineBreak: false })
+        doc.restore()
+    }
+    doc.restore()
+}
+
+/** La línea de la marca arriba de la primera página, en negrita, centrada y con un filete abajo. */
+function encabezadoReimpresion(doc: Doc, diseno: Diseno, marca: string): void {
+    const x = diseno.margen
+    const ancho = diseno.ancho - diseno.margen * 2
+    doc.font('Helvetica-Bold').fontSize(diseno.base.tamano).fillColor('#000000')
+    doc.text(marca, x, diseno.margen, { width: ancho, align: 'center', lineGap: INTERLINEA })
+    const y = doc.y + 2
+    doc.save()
+        .lineWidth(1)
+        .strokeColor('#000000')
+        .moveTo(x, y)
+        .lineTo(x + ancho, y)
+        .stroke()
+        .restore()
+    doc.x = x
+    doc.y = y + diseno.base.tamano
 }
 
 /** Dibuja el documento en una página de `alto` pt; devuelve el PDF y hasta dónde llegó el contenido. */
@@ -658,6 +709,18 @@ function dibujar(
     })
     const raiz = parsearHtml(html)
     const cuerpo = buscar(raiz, 'body') ?? raiz
+    if (opciones.marca) {
+        const marca = opciones.marca
+        marcaDeAgua(doc, diseno)
+        doc.on('pageAdded', () => {
+            // la marca de agua no mueve el cursor del contenido
+            const { x, y } = doc
+            marcaDeAgua(doc, diseno)
+            doc.x = x
+            doc.y = y
+        })
+        encabezadoReimpresion(doc, diseno, marca)
+    }
     const renderizador = new Renderizador(doc, diseno, opciones.imagenes)
     renderizador.bloque(cuerpo, diseno.base, diseno.margen, diseno.ancho - diseno.margen * 2)
     const finY = doc.y

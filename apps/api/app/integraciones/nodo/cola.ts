@@ -112,14 +112,16 @@ export function pendientesCadaMs(): number {
 
 /**
  * Agenda los crons de la cola `nodo` (idempotente: varias instancias pueden llamarlo): `pendientes` y
- * `conciliar`. Con `prefijo` (pruebas del catálogo) usa una cola aparte y la devuelve.
+ * `conciliar`, en una cola propia con el prefijo que se pida (la usa el worker al arrancar y la prueba
+ * del catálogo de crons).
  */
 export async function programarCronsNodo(
     opciones: { prefijo?: string; cadaMs?: number } = {},
 ): Promise<Queue> {
-    const q = opciones.prefijo
-        ? new Queue(NOMBRE_COLA_NODO, { connection: conexion(), prefix: opciones.prefijo })
-        : colaNodo()
+    const q = new Queue(NOMBRE_COLA_NODO, {
+        connection: conexion(),
+        prefix: opciones.prefijo ?? prefijo(),
+    })
     await q.upsertJobScheduler(
         'pendientes',
         { every: opciones.cadaMs ?? pendientesCadaMs() },
@@ -143,6 +145,7 @@ export async function programarCronsNodo(
 }
 
 export async function iniciarWorkerNodo(opciones: { cadaMs?: number } = {}) {
-    const q = await programarCronsNodo({ cadaMs: opciones.cadaMs })
-    return { cola: q, worker: crearWorkerNodo() }
+    const programada = await programarCronsNodo({ cadaMs: opciones.cadaMs })
+    await programada.close()
+    return { cola: colaNodo(), worker: crearWorkerNodo() }
 }

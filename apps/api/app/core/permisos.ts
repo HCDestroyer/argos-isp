@@ -433,6 +433,14 @@ export const PERMISOS = {
     'acs.configurar':
         'Configurar el ACS (GenieACS) de la empresa (URL, usuario, clave, certificado, PPPoE por ACS)',
     'acs.probar': 'Probar la conexión con el ACS (GenieACS) de la empresa con la configuración guardada',
+    // CATV por TR-069 (lote T3c, `contratos/tipos-servicio.md` §5 bis): la ruta depende del fabricante
+    'acs.guardar_modelo_catv':
+        'Guardar la ruta TR-069 que corta el CATV de un modelo de ONU en el ACS de la empresa',
+    'acs.eliminar_modelo_catv':
+        'Quitar la ruta TR-069 del CATV de un modelo de ONU (deja de cortarse por el ACS)',
+    'acs.probar_modelo_catv': 'Leer en el ACS la ruta TR-069 del CATV de un modelo de ONU en un equipo real',
+    // corte y reconexión del CATV por SmartOLT o el ACS (lotes T3b y T3c)
+    'catv.reintentar': 'Volver a intentar el corte o la reconexión del CATV de un servicio (SmartOLT o ACS)',
     // Nodo (plataforma IPTV), un conector por empresa (`contratos/nodo-iptv.md` §3, N-A1)
     'nodo.ver':
         'Ver el conector con Nodo (IPTV) de la empresa (sin secretos), sus llamadas a Nodo y el catálogo de grupos de canales',
@@ -453,14 +461,6 @@ export const PERMISOS = {
     'iptv.ver_credenciales': 'Ver la contraseña de TV (IPTV) de un servicio (queda auditado)',
     'iptv.restablecer_credenciales':
         'Restablecer la contraseña de TV (IPTV) de un servicio y mandarla a Nodo',
-    // CATV por TR-069 (lote T3c, `contratos/tipos-servicio.md` §5 bis): la ruta depende del fabricante
-    'acs.guardar_modelo_catv':
-        'Guardar la ruta TR-069 que corta el CATV de un modelo de ONU en el ACS de la empresa',
-    'acs.eliminar_modelo_catv':
-        'Quitar la ruta TR-069 del CATV de un modelo de ONU (deja de cortarse por el ACS)',
-    'acs.probar_modelo_catv': 'Leer en el ACS la ruta TR-069 del CATV de un modelo de ONU en un equipo real',
-    // corte y reconexión del CATV por SmartOLT o el ACS (lotes T3b y T3c)
-    'catv.reintentar': 'Volver a intentar el corte o la reconexión del CATV de un servicio (SmartOLT o ACS)',
 
     'iris.ver': 'Ver el conector con Iris (sin secretos) y los tokens de su usuario técnico (sin el valor)',
     'iris.configurar':

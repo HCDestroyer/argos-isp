@@ -320,6 +320,7 @@ export default class MoverRouterPuntoAcceso extends DomainAction<
             .where('router_id', input.router_id)
             .whereNull('punto_acceso_id')
             .where('publica', false)
+            .where('gestion', false)
             .orderBy('id')
             .select('id')) as Array<{ id: number }>
         let mejor = 0

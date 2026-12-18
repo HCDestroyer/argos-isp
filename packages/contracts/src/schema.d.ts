@@ -1851,7 +1851,7 @@ export interface paths {
         put?: never;
         /**
          * Abrir turno de caja
-         * @description Lo que debe haber sale de `GET /cajas/:id/apertura`. `denominaciones` (el mismo conteo del cierre): lo contado es su suma y queda como `fondo_inicial`; sin conteo ni `fondo_inicial`, abre con lo esperado. Si lo contado por denominaciones no es lo esperado, `motivo` (lista) y `nota` son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). La diferencia queda en el turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`) y en el resumen del turno; no se carga a nadie ni escribe asiento. 409 `turno_abierto` con `turno_id`, `abierto_por`, `abierto_por_nombre` y `abierto_en` (también en `errors[]`): no se guardó nada. Emite caja.abierta.
+         * @description Lo que debe haber sale de `GET /cajas/:id/apertura`. `denominaciones` (el mismo conteo del cierre): lo contado es su suma y queda como `fondo_inicial`; sin conteo ni `fondo_inicial`, abre con lo esperado. Si lo contado por denominaciones no es lo esperado, `motivo` (lista) y `nota` son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). La diferencia queda en el turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`) y en el resumen del turno; no se carga a nadie ni escribe asiento. 409 `turno_abierto` con `turno_id`, `abierto_por`, `abierto_por_nombre`, `abierto_en` y `fondo_inicial` (con cuánto se abrió; también en `errors[]`): no se guardó nada. Emite caja.abierta.
          */
         post: operations["cajasAbrir"];
         delete?: never;
@@ -1869,7 +1869,7 @@ export interface paths {
         };
         /**
          * Lo que debe haber al abrir la caja y si ya está abierta
-         * @description Diseño «Abrir y cerrar caja» (16 dic). `fondo_esperado` = lo que dejó el último turno cerrado (`origen` turno_anterior, con quién lo cerró y cuándo) o, en el primer turno, el fondo fijo de la caja (`origen` fondo_fijo). `turno_abierto`: si la caja ya está abierta, quién y desde cuándo. `motivos`: la lista para explicar una diferencia al abrir. Mismo permiso que abrir; empresa activa y alcance por caja (403/404). 422 caja_chica_sin_turno con una caja chica.
+         * @description Diseño «Abrir y cerrar caja» (16 dic). `fondo_esperado` = lo que dejó el último turno cerrado (`origen` turno_anterior, con quién lo cerró y cuándo) o, en el primer turno, el fondo fijo de la caja (`origen` fondo_fijo). `turno_abierto`: si la caja ya está abierta, quién, desde cuándo y con cuánto (`fondo_inicial`). `motivos`: la lista para explicar una diferencia al abrir. Mismo permiso que abrir; empresa activa y alcance por caja (403/404). 422 caja_chica_sin_turno con una caja chica.
          */
         get: operations["cajasApertura"];
         put?: never;
@@ -1911,7 +1911,7 @@ export interface paths {
         put?: never;
         /**
          * Cerrar turno de caja (esperado vs contado)
-         * @description esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 `sin_turno_abierto` si no hay turno abierto, con quién cerró el último turno y cuándo (`turno_id`, `cerrado_por`, `cerrado_por_nombre`, `cerrado_en`; también en `errors[]`): no se guardó nada.
+         * @description esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 `sin_turno_abierto` si no hay turno abierto, con quién cerró el último turno, su rol, cuándo y desde dónde (`turno_id`, `cerrado_por`, `cerrado_por_nombre`, `cerrado_por_rol`, `cerrado_en`, `cerrado_canal`, `cerrado_desde`; también en `errors[]`): no se guardó nada. `desde` (opcional): la pantalla del panel que cierra (cajas, cajas_y_efectivo, barra_superior); queda en el turno con el canal de la petición.
          */
         post: operations["cajasCerrar"];
         delete?: never;
@@ -4004,7 +4004,7 @@ export interface paths {
         };
         /**
          * PDF del recibo de un cobro de caja (panel)
-         * @description El recibo de `GET /cobros/:id` con la plantilla `recibo_cobro`: una sección por empresa con su marca y su pago. Solo las secciones de las empresas del alcance del usuario (403 `empresa_no_permitida` si ninguna). Con `?plantilla_id=` imprime con esa plantilla (activa y del mismo documento; si no, 422 en `plantilla_id`), por ejemplo la de POS 80 mm; sin él, con la predeterminada. Responde application/pdf.
+         * @description El recibo de `GET /cobros/:id` con la plantilla `recibo_cobro`: una sección por empresa con su marca y su pago. Solo las secciones de las empresas del alcance del usuario (403 `empresa_no_permitida` si ninguna). Con `?plantilla_id=` imprime con esa plantilla (activa y del mismo documento; si no, 422 en `plantilla_id`), por ejemplo la de POS 80 mm; sin él, con la predeterminada. Con `reimpresion_id` (una reimpresión registrada de este cobro) estampa «REIMPRESIÓN · fecha · usuario» arriba y como marca de agua; 422 en `reimpresion_id` si no existe o es de otro cobro. Responde application/pdf.
          */
         get: operations["documentosReciboCobroPdf"];
         put?: never;
@@ -9895,6 +9895,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libro/cuentas-ingreso/siguiente-codigo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Código que tendrá una subcuenta nueva de 4.1 («Se crea como 4.1.10»)
+         * @description La misma regla que POST /libro/cuentas con padre 4.1 (siguiente número libre de dos dígitos entre las hijas de 4.1 de todas las empresas, sin los reservados 4.1.97 y 4.1.98 ni 4.1.99). Trae `padre_id` para ese POST. Es lo que tocaría ahora: si otra persona crea una antes, el POST responde con el código que tomó. `siguiente_codigo` null = sin números libres.
+         */
+        get: operations["libroCuentasIngresoSiguienteCodigo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libro/cuentas/{id}/desactivar": {
         parameters: {
             query?: never;
@@ -11056,7 +11076,7 @@ export interface paths {
         };
         /**
          * Ver pago con sus aplicaciones y lo que se puede hacer con él
-         * @description Además del pago (con caja, cajero, procedencia, comprobante y resumen SAT), acciones[]: lo que el rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo (el mismo type que respondería la acción). fel_facturas[] con la FEL de cada factura y documento (lo que sale al imprimir). version sirve para If-Match en anular, desaplicar, reasignar y cerrar diferencia.
+         * @description Además del pago (con caja, cajero, procedencia, comprobante y resumen SAT), acciones[]: lo que el rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo (el mismo type que respondería la acción). fel_facturas[] con la FEL de cada factura y documento (lo que sale al imprimir). certificacion_cobro: qué decidió el cobro con la factura (automatica, solicitada u omitida), el motivo y quién lo eligió (null en pagos sin esa decisión: cuentan como automatica). diferencia: el saldo pequeño que el pago dejó en sus facturas y el tope (null si no dejó saldo). version sirve para If-Match en anular, desaplicar, reasignar y cerrar diferencia.
          */
         get: operations["pagosVer"];
         put?: never;
@@ -11242,7 +11262,7 @@ export interface paths {
         put?: never;
         /**
          * Reimprimir el recibo del pago (queda en el historial y sale marcado «REIMPRESIÓN»)
-         * @description Recomendación 5 del diseño Pagos 16 dic: sin confirmación (no cambia nada). Audita pagos.reimprimir_recibo (sale en GET /pagos/:id/historial) y devuelve el documento a imprimir (recibo, comprobante de cobro o el pago) con reimpresion.marca: «REIMPRESIÓN · fecha y hora de Guatemala · usuario». No emite evento.
+         * @description Recomendación 5 del diseño Pagos 16 dic: sin confirmación (no cambia nada). Audita pagos.reimprimir_recibo (sale en GET /pagos/:id/historial) y devuelve el documento a imprimir (recibo, comprobante de cobro o el pago) con reimpresion.marca: «REIMPRESIÓN · fecha y hora de Guatemala · usuario» y reimpresion.id (la fila del historial, para pedir el PDF marcado: GET /documentos/recibo-cobro/:cobroId?reimpresion_id=). No emite evento.
          */
         post: operations["pagosReimprimirRecibo"];
         delete?: never;
@@ -15181,7 +15201,10 @@ export interface paths {
         /** Bloques IPv6 del router */
         get: operations["ipv6BloquesListar"];
         put?: never;
-        /** Agregar bloque IPv6 al router */
+        /**
+         * Agregar bloque IPv6 al router (y, si se pide, sus 2 pools sugeridos)
+         * @description Con `crear_pools_sugeridos: true` crea también el pool de enlace /64 y el de delegación de `tamano_delegado` (/56 por defecto) que sugiere POST /ipv6-bloques/vista-previa, en la misma transacción: si uno no se puede crear (409 `pool_traslapado`, 422 si el bloque es muy chico) no queda nada. `pools` trae los creados (vacío sin `crear_pools_sugeridos`). Traslape con otro bloque: 409 `bloque_traslapado`.
+         */
         post: operations["ipv6BloquesCrear"];
         delete?: never;
         options?: never;
@@ -18590,8 +18613,20 @@ export interface components {
                 id: number;
                 cerrado_por: number | null;
                 cerrado_por_nombre: string | null;
+                /** @description Roles de quien cerró, por nombre y separados por coma (los de hoy). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+                cerrado_por_rol?: string | null;
                 /** Format: date-time */
                 cerrado_en: string;
+                /**
+                 * @description Canal de la petición que cerró (panel, api, ia…); null en cierres de antes del 17 dic. Siempre viene; opcional en el esquema
+                 * @enum {string|null}
+                 */
+                cerrado_canal?: "panel" | "portal" | "api" | "ia" | "cron" | "worker" | "webhook" | "interno" | "consola" | "sistema" | null;
+                /**
+                 * @description Pantalla del panel desde la que se cerró (`desde` de POST /cajas/:id/cerrar): cajas, cajas_y_efectivo o barra_superior; null si no se dijo. Siempre viene; opcional en el esquema
+                 * @enum {string|null}
+                 */
+                cerrado_desde?: "cajas" | "cajas_y_efectivo" | "barra_superior" | null;
                 /** @description Lo que quedó en la caja para este turno */
                 fondo_siguiente: components["schemas"]["Dinero"];
                 /** @description Quien recibió (o debe recibir) la entrega del turno anterior */
@@ -18607,6 +18642,8 @@ export interface components {
                 abierto_por_nombre: string | null;
                 /** Format: date-time */
                 abierto_en: string;
+                /** @description Con cuánto se abrió (lo contado al abrir). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+                fondo_inicial?: components["schemas"]["Dinero"];
             } | null;
             /** @description Motivos de una diferencia al abrir (van con nota obligatoria) */
             motivos: {
@@ -22859,6 +22896,13 @@ export interface components {
             /** @enum {string} */
             moneda: "GTQ" | "USD";
         };
+        CuentaIngresoAsignable: {
+            id: number;
+            codigo: string;
+            nombre: string;
+            /** @description null = del plan de cuentas (común a todas las empresas); un id = subcuenta propia de esa empresa. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+            empresa_id?: number | null;
+        };
         CuentaIngresoResumen: {
             id: number;
             codigo: string;
@@ -22950,6 +22994,12 @@ export interface components {
                 motivo: string;
             }[];
             totales: {
+                planes: number;
+                conceptos: number;
+                adicionales: number;
+            };
+            /** @description Cuántos de cada pestaña tienen cuenta propia (los mismos que filtra propia=true). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+            propias?: {
                 planes: number;
                 conceptos: number;
                 adicionales: number;
@@ -23939,11 +23989,14 @@ export interface components {
         Dinero: string;
         DireccionamientoRouter: {
             router_id: number;
+            /** @description «No usar IPv6 en este router» (decisión del PM, 17 dic): `planes[].avisos` sale sin avisos de IPv6 y el resumen dice «No se usa». La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
+            ipv6_desactivado?: boolean;
             redes_ipv4: components["schemas"]["RedIpv4"][];
             bloques_ipv6: (components["schemas"]["Ipv6Bloque"] & {
                 pools: components["schemas"]["Ipv6Pool"][];
             })[];
             ocupacion: {
+                /** @description Redes de clientes y públicas; sin las de gestión */
                 ipv4: components["schemas"]["OcupacionPool"];
                 ipv6: {
                     /** @enum {string} */
@@ -23953,7 +24006,7 @@ export interface components {
                     ocupacion: components["schemas"]["OcupacionPool"];
                 }[];
             };
-            /** @description Qué recibe un servicio nuevo de cada plan disponible en el router (modo IPv6 radius_servicio) */
+            /** @description Qué recibe un servicio nuevo de cada plan disponible en el router (modo IPv6 radius_servicio). Las redes `uso: gestion` no cuentan en `ipv4.libres` ni en `ocupacion.ipv4` */
             planes: {
                 plan_id: number;
                 nombre: string;
@@ -26781,6 +26834,10 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        Ipv6BloqueCreado: components["schemas"]["Ipv6Bloque"] & {
+            /** @description Pools creados con el bloque (enlace y delegación); vacío sin crear_pools_sugeridos */
+            pools: components["schemas"]["Ipv6Pool"][];
+        };
         Ipv6Pool: {
             id: number;
             bloque_id: number;
@@ -28265,6 +28322,45 @@ export interface components {
              * @enum {string}
              */
             documento?: "recibo" | "comprobante_cobro" | "pago";
+            /** @description Certificación del cobro (contratos/certificacion-en-caja.md): null en pagos sin esa decisión (anteriores o que no entraron por POST /pagos), que cuentan como automatica. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+            certificacion_cobro?: {
+                /**
+                 * @description Qué se decidió al cobrar con la factura: automatica (se certifica), solicitada (el cajero pidió certificar) u omitida (no se certificó)
+                 * @enum {string}
+                 */
+                certificacion: "automatica" | "solicitada" | "omitida";
+                /**
+                 * @description Solo con omitida y si el cajero lo dijo
+                 * @enum {string|null}
+                 */
+                motivo: "no_la_pidio" | "certificar_luego" | "falta_nit" | null;
+                /** @description «No la pidió», «La certifico luego» o «Falta el NIT» */
+                motivo_texto: string | null;
+                /**
+                 * @description operador = la eligió quien cobró con el interruptor; caja = la regla de la caja (automática, manual o su valor por defecto)
+                 * @enum {string}
+                 */
+                decidio: "operador" | "caja";
+                /** @description Quien eligió (null si decidió la caja) */
+                elegido_por: number | null;
+                elegido_por_nombre: string | null;
+                caja_id: number | null;
+                /** Format: date-time */
+                decidida_en: string;
+            } | null;
+            /** @description Saldo que el pago dejó en sus facturas y que cerraría POST /pagos/:id/cerrar-diferencia (la misma consulta); null si no dejó saldo o el pago no está registrado. La acción cerrar_diferencia de acciones[] usa esta regla: permitida solo si cabe y ninguna factura está en anulación. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+            diferencia?: {
+                /** @description Σ de lo que quedó pendiente en sus facturas */
+                pendiente: components["schemas"]["Dinero"];
+                /** @description diferencia_cobro_tope de la empresa hoy */
+                tope: components["schemas"]["Dinero"];
+                /** @description pendiente ≤ tope: se puede cerrar como gasto 5.3.05 (si no, 422 diferencia_sobre_tope) */
+                cabe: boolean;
+                facturas: {
+                    factura_id: number;
+                    pendiente: components["schemas"]["Dinero"];
+                }[];
+            } | null;
         };
         PagoPorLiquidar: {
             pago_id: number;
@@ -28909,6 +29005,13 @@ export interface components {
             nombre: string;
             /** @enum {string} */
             tipo_servicio: "internet" | "cable" | "iptv" | "mixto";
+            /**
+             * @description Tipo comercial del plan. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan
+             * @enum {string}
+             */
+            tipo?: "residencial" | "empresarial" | "dedicado";
+            /** @description Precio de lista del plan (mensualidad con IVA). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+            precio?: components["schemas"]["Dinero"];
             activo: boolean;
             /** @description Servicios de la empresa con el plan, sin retirar */
             servicios: number;
@@ -30198,8 +30301,12 @@ export interface components {
                 cidr: string;
                 router_id: number | null;
                 router_nombre: string | null;
+                /** @description Nombre de la otra red; null sin nombre o fuera de tu alcance */
+                nombre?: string | null;
                 /** @enum {string} */
                 relacion: "igual" | "contiene" | "dentro";
+                /** @description La siguiente red libre del mismo tamaño (null si no queda) */
+                siguiente_libre?: string | null;
                 fuera_de_alcance: boolean;
             };
             errors?: {
@@ -31027,6 +31134,11 @@ export interface components {
             dns_secundario: string | null;
             /** @description Red de IPs públicas (decisión del PM 30): solo la usan el adicional «IP pública» y los planes que la incluyen */
             publica?: boolean;
+            /**
+             * @description Para qué es la red (decisión del PM, 17 dic): clientes (privadas que reciben los servicios), publica (igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes del direccionamiento). La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan
+             * @enum {string}
+             */
+            uso?: "clientes" | "publica" | "gestion";
             ocupacion: components["schemas"]["OcupacionPool"];
             /** @description Control optimista: envíala al editar */
             version: number;
@@ -31303,6 +31415,8 @@ export interface components {
             recibo_numero: number | null;
             cobro_id: number | null;
             reimpresion: {
+                /** @description La reimpresión registrada (fila del historial): con ella el PDF del recibo de cobro sale marcado (GET /documentos/recibo-cobro/:cobroId?reimpresion_id=). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan */
+                id?: number | null;
                 /** Format: date-time */
                 en: string;
                 usuario_id: number | null;
@@ -33015,6 +33129,13 @@ export interface components {
                 valor: "200" | "100" | "50" | "20" | "10" | "5" | "1" | "0.50" | "0.25" | "0.10" | "0.05" | "0.01";
                 cantidad: number;
             }[] | null;
+            /**
+             * @description De dónde salió el «Debe haber» de la apertura (fondo_esperado): lo que dejó el turno anterior de la caja o, en su primer turno, el fondo fijo. null en turnos sin fondo_esperado (antes de B1)
+             * @enum {string|null}
+             */
+            origen_apertura?: "turno_anterior" | "fondo_fijo" | null;
+            /** @description El turno cerrado de la caja que dejó ese fondo (null con fondo_fijo o sin fondo_esperado) */
+            turno_anterior_id?: number | null;
             /** @description Cobros vigentes del turno: en efectivo y por otros medios del cajero */
             cobros: {
                 cantidad: number;
@@ -33253,6 +33374,8 @@ export interface components {
              * @enum {string}
              */
             corte_identificacion: "ip" | "codigo";
+            /** @description «No usar IPv6 en este router» (decisión del PM, 17 dic): el direccionamiento no avisa que faltan pools IPv6. Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
+            ipv6_desactivado?: boolean;
             /**
              * @description Obsoleto, derivado de estrategia_velocidad: arbol_pcq si PPPoE va por árbol, si no simple
              * @enum {string}
@@ -33746,6 +33869,14 @@ export interface components {
              * @description Tope absoluto: login + `PANEL_SESION_MAXIMA_H`; ahí la sesión vence aunque se use
              */
             expira_max_en: string | null;
+        };
+        SiguienteCodigoIngreso: {
+            empresa_id: number;
+            /** @description El grupo 4.1: `padre_id` de POST /libro/cuentas */
+            padre_id: number;
+            padre_codigo: string;
+            /** @description Código que tendrá la subcuenta nueva de 4.1 si se crea ahora (la regla de POST /libro/cuentas: siguiente número libre entre las hijas de 4.1 de todas las empresas, sin 4.1.97 ni 4.1.98 ni 4.1.99). null = ya no hay números libres (POST respondería 422 sin_numeros_libres). Si otra persona crea una antes, POST responde con el código que tomó */
+            siguiente_codigo: string | null;
         };
         SimulacionAnulacion: {
             /** @constant */
@@ -34951,11 +35082,15 @@ export interface components {
             router_id: number | null;
             /** @description null si el router queda fuera de tu alcance */
             router_nombre: string | null;
+            /** @description Nombre de la red con la que choca («Clientes fibra»); null si no tiene o si el router queda fuera de tu alcance. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan */
+            nombre?: string | null;
             /**
              * @description `igual`: la red ya está agregada; `contiene`: la red revisada cabe dentro de esta; `dentro`: esta cabe dentro de la revisada
              * @enum {string}
              */
             relacion: "igual" | "contiene" | "dentro";
+            /** @description La siguiente red libre del mismo tamaño, después de la revisada, que no choca con ninguna red de la instalación (para «Usar 10.20.12.0/24»); una red privada no sale de su rango (10/8, 172.16/12, 192.168/16, 100.64/10). null si no queda. La misma en todos los choques; también fuera de tu alcance. Opcional en el esquema hasta que las fixtures del panel la traigan */
+            siguiente_libre?: string | null;
             fuera_de_alcance: boolean;
         };
         UnidadEquipoIris: {
@@ -43934,6 +44069,8 @@ export interface operations {
                     entregado_a?: number | null;
                     /** @description Obligatorio si hay diferencia entre esperado y contado */
                     motivo?: string | null;
+                    /** @description Pantalla del panel desde la que se cierra: cajas, cajas_y_efectivo o barra_superior. Queda en el turno y la dice el 409 sin_turno_abierto a quien llegue tarde */
+                    desde?: ("cajas" | "cajas_y_efectivo" | "barra_superior") | null;
                 };
             };
         };
@@ -53294,6 +53431,8 @@ export interface operations {
             query?: {
                 /** @description Plantilla activa del tipo con la que se imprime; sin ella, la predeterminada */
                 plantilla_id?: number;
+                /** @description Id de la reimpresión registrada (`POST /pagos/:id/recibo/reimpresion`): estampa la marca «REIMPRESIÓN · fecha · usuario» arriba y como marca de agua. 422 si no es de este cobro */
+                reimpresion_id?: number;
             };
             header?: never;
             path: {
@@ -75505,7 +75644,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CuentaIngresoResumen"][];
+                    "application/json": components["schemas"]["CuentaIngresoAsignable"][];
                 };
             };
             /** @description No autenticado */
@@ -75648,6 +75787,56 @@ export interface operations {
                         data: components["schemas"]["PlanCuentasIngreso"][];
                         nextCursor: string | null;
                     };
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso libro.ver */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    libroCuentasIngresoSiguienteCodigo: {
+        parameters: {
+            query?: {
+                /** @description Empresa (por defecto la activa, X-Empresa-Id) */
+                empresa_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Siguiente código */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiguienteCodigoIngreso"];
                 };
             };
             /** @description No autenticado */
@@ -91749,8 +91938,13 @@ export interface operations {
                     dns_primario?: string | null;
                     /** Format: ipv4 */
                     dns_secundario?: string | null;
-                    /** @description Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false */
+                    /** @description Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false. Con `uso` no hace falta */
                     publica?: boolean;
+                    /**
+                     * @description Para qué es la red (decisión del PM, 17 dic): clientes (por defecto), publica (igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes). Con publica distinto de lo que dice uso: 422 en publica. Pasar a gestion una red con IPs asignadas: 422 red_gestion_con_servicios con la lista
+                     * @enum {string}
+                     */
+                    uso?: "clientes" | "publica" | "gestion";
                 };
             };
         };
@@ -94730,6 +94924,8 @@ export interface operations {
                      * @enum {string}
                      */
                     corte_identificacion?: "ip" | "codigo";
+                    /** @description No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false */
+                    ipv6_desactivado?: boolean;
                     /** @description Empresa por defecto de los servicios nuevos (servicio > zona > router > empresa activa) */
                     empresa_sugerida_id?: number | null;
                     /** @description Zona del router (opcional); 422 si no existe */
@@ -94892,6 +95088,8 @@ export interface operations {
                      * @enum {string}
                      */
                     corte_identificacion?: "ip" | "codigo";
+                    /** @description No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false */
+                    ipv6_desactivado?: boolean;
                     /** @description Empresa por defecto de los servicios nuevos (servicio > zona > router > empresa activa) */
                     empresa_sugerida_id?: number | null;
                     /** @description Zona del router (opcional); 422 si no existe */
@@ -95768,6 +95966,13 @@ export interface operations {
                     nombre?: string | null;
                     /** @description Proveedor que asignó el bloque (un router puede tener bloques de varios proveedores) */
                     proveedor?: string | null;
+                    /** @description true: crea también los 2 pools sugeridos (enlace /64 y delegación de `tamano_delegado`, los de POST /ipv6-bloques/vista-previa) en la misma transacción; si alguno no se puede crear no se crea nada. Por defecto false */
+                    crear_pools_sugeridos?: boolean;
+                    /**
+                     * @description Con crear_pools_sugeridos: prefijo delegado por cliente del pool de delegación (/56 por defecto)
+                     * @enum {integer}
+                     */
+                    tamano_delegado?: 64 | 56 | 48;
                 };
             };
         };
@@ -95778,7 +95983,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Ipv6Bloque"];
+                    "application/json": components["schemas"]["Ipv6BloqueCreado"];
                 };
             };
             /** @description No autenticado */
@@ -96502,8 +96707,13 @@ export interface operations {
                     dns_primario?: string | null;
                     /** Format: ipv4 */
                     dns_secundario?: string | null;
-                    /** @description Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false */
+                    /** @description Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false. Con `uso` no hace falta */
                     publica?: boolean;
+                    /**
+                     * @description Para qué es la red (decisión del PM, 17 dic): clientes (por defecto), publica (igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes). Con publica distinto de lo que dice uso: 422 en publica. Pasar a gestion una red con IPs asignadas: 422 red_gestion_con_servicios con la lista
+                     * @enum {string}
+                     */
+                    uso?: "clientes" | "publica" | "gestion";
                 };
             };
         };
@@ -97613,6 +97823,8 @@ export interface operations {
                 plan_id?: number;
                 /** @description Servicios de ese puerto PON o antena */
                 punto_acceso_id?: number;
+                /** @description Servicios con una IPv4 vigente de esa red («Ver sus servicios» de la red) */
+                red_ipv4_id?: number;
                 /** @description true: servicios no retirados con la IP pública pendiente (cambiaron de router sin IP pública libre en el nuevo, `ip_publica_pendiente_desde`); false: sin ella */
                 ip_publica_pendiente?: boolean;
                 estado?: "pendiente_instalacion" | "activo" | "limitado" | "suspendido" | "retirado";

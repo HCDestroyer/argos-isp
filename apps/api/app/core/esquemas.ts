@@ -800,7 +800,10 @@ export const Servicio = definirEsquema(
                 ...enumerado(TIPOS_PLAN),
                 description: 'Tipo del plan del servicio (solo lectura; se cambia en el plan)',
             },
-            router_nombre: { ...nulable(texto), description: 'null solo en un servicio de cable (sin router)' },
+            router_nombre: {
+                ...nulable(texto),
+                description: 'null solo en un servicio de cable (sin router)',
+            },
             zona_nombre: nulable(texto),
             excepciones: ExcepcionesServicio,
             plan_temporal: {
