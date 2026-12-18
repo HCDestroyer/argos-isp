@@ -14,6 +14,7 @@ import {
 } from '#integraciones/iris/configuracion'
 import { ocultarDocumentoIris } from '#integraciones/iris/atencion'
 import { CONTRATO_MARCAS_0150, irisDeclara } from '#integraciones/iris/capacidades_iris'
+import { CAUSAS_CORTE_MANUAL, causaParaIris } from '#integraciones/equipos/cortes_manuales'
 import { COMPONENTES_SERVICIO, esTipoServicio, type ComponenteServicio } from '#core/tipos_servicio'
 import { pendienteDe, verFactura, type FacturaFila } from '#billing/facturas'
 import {
@@ -207,7 +208,6 @@ export const EVENTOS_DESDE_0150 = [
 export const CONTRATO_EVENTOS_0150 = CONTRATO_MARCAS_0150
 
 const ACCIONES_CORTE = ['corte', 'reconexion'] as const
-const CAUSAS_CORTE = ['sin_onu', 'instancia_no_operativa', 'smartolt_fallo', 'catv_no_soportado'] as const
 
 /** Contrato 0.14.1 (§3.4.4): `tipo_titular` en `servicio.titular_cambiado`; a un conector anterior no sale. */
 export const CONTRATO_TITULAR_EMPRESA = '0.14.1'
@@ -474,7 +474,9 @@ export async function payloadParaIris(evento: string, p: Payload): Promise<Webho
     if (evento === 'red.falla_general_abierta' || evento === 'red.falla_general_cerrada') {
         return payloadFallaGeneral(p)
     }
-    if ((EVENTOS_DESDE_0150 as readonly string[]).includes(evento)) return payloadCorteManual(p)
+    if ((EVENTOS_DESDE_0150 as readonly string[]).includes(evento)) {
+        return payloadCorteManual(p, await irisDeclara('corte_manual_causas_acs'))
+    }
 
     const servicioId = entero(p.servicio_id)
     if (!servicioId) return null
@@ -1258,15 +1260,18 @@ function payloadUnidadEstado(p: Payload): WebhookIris | null {
 
 /**
  * `servicio.corte_manual_*` (§13.2): lista cerrada, sin nombre, teléfono ni dirección (Iris los toma de
- * su instantánea). `estado_argos` es interno y no sale; con `sin_iris`, nada sale.
+ * su instantánea). `estado_argos` es interno y no sale; con `sin_iris`, nada sale. Las causas del ACS
+ * (`acs_sin_parametro`, `acs_fallo`) salen tal cual solo si Iris declara `corte_manual_causas_acs`
+ * (0.16.2); si no, como `catv_no_soportado` y `smartolt_fallo` (`causaParaIris`).
  */
-function payloadCorteManual(p: Payload): WebhookIris | null {
+function payloadCorteManual(p: Payload, aceptaCausasAcs: boolean): WebhookIris | null {
     const solicitudId = entero(p.solicitud_id)
     const servicioId = entero(p.servicio_id)
     const empresaId = entero(p.empresa_id)
     const version = entero(p.version)
     const accion = unoDe(p.accion, ACCIONES_CORTE)
-    const causa = unoDe(p.causa, CAUSAS_CORTE)
+    const conocida = unoDe(p.causa, CAUSAS_CORTE_MANUAL)
+    const causa = conocida ? causaParaIris(conocida, aceptaCausasAcs) : null
     if (p.estado_argos === 'sin_iris') return null
     if (!solicitudId || !servicioId || !empresaId || !version || !accion || !causa) return null
     return {

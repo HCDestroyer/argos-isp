@@ -248,3 +248,98 @@ export async function tarea(
 export function setParametros(valores: Array<[string, string]>): Record<string, unknown> {
     return { name: 'setParameterValues', parameterValues: valores.map(([p, v]) => [p, v, 'xsd:string']) }
 }
+
+// ── Un parámetro cualquiera (CATV por TR-069, lote T3c) ───────────────────────────────────────
+
+/** Tipos de valor de `setParameterValues` que Argos admite para el CATV. */
+export type TipoValorTr069 = 'xsd:boolean' | 'xsd:unsignedInt' | 'xsd:int' | 'xsd:string'
+
+/** Ruta TR-069 válida: un parámetro (no un objeto ni un comodín) del modelo TR-098 o TR-181. */
+export const RUTA_TR069 = /^(InternetGatewayDevice|Device)(\.[A-Za-z0-9_-]+)+$/
+
+export interface LecturaParametro {
+    dispositivo: string
+    /** el ACS tiene el parámetro en su base (el equipo lo informó alguna vez) */
+    existe: boolean
+    valor: string | null
+    escribible: boolean | null
+    clase_producto: string | null
+}
+
+function lecturaDe(doc: Record<string, unknown>, ruta: string): LecturaParametro {
+    let nodo: unknown = doc
+    for (const parte of ruta.split('.')) {
+        if (!nodo || typeof nodo !== 'object') {
+            nodo = undefined
+            break
+        }
+        nodo = (nodo as Record<string, unknown>)[parte]
+    }
+    const hoja = nodo && typeof nodo === 'object' ? (nodo as Record<string, unknown>) : null
+    const existe = Boolean(hoja && '_value' in hoja)
+    const v = existe ? hoja!._value : null
+    const escribible = hoja && typeof hoja._writable === 'boolean' ? hoja._writable : null
+    const id = (doc._deviceId ?? {}) as Record<string, unknown>
+    return {
+        dispositivo: String(doc._id),
+        existe,
+        valor: v === null || v === undefined ? null : typeof v === 'boolean' ? String(v) : String(v),
+        escribible,
+        clase_producto: texto(id._ProductClass),
+    }
+}
+
+async function consultarParametro(
+    config: ConfigGenieAcs,
+    consulta: Record<string, unknown>,
+    ruta: string,
+    servicioId: number | null,
+): Promise<LecturaParametro | null> {
+    const proyeccion = ['_id', '_deviceId', ruta].join(',')
+    const r = await llamar<unknown>({
+        sistema: 'genieacs',
+        metodo: 'GET',
+        base: config.url,
+        ruta: `/devices/?query=${encodeURIComponent(JSON.stringify(consulta))}&projection=${encodeURIComponent(proyeccion)}&limit=1`,
+        cabeceras: cabeceras(config),
+        ca: config.ca,
+        servicioId,
+        timeoutMs: TIMEOUT_LECTURA_MS,
+    })
+    const lista = Array.isArray(r.datos) ? (r.datos as Array<Record<string, unknown>>) : []
+    return lista[0] ? lecturaDe(lista[0], ruta) : null
+}
+
+/** El valor guardado de `ruta` en el dispositivo `id` (sin hablar con el equipo). null: no existe el equipo. */
+export function leerParametro(config: ConfigGenieAcs, id: string, ruta: string, servicioId: number | null) {
+    return consultarParametro(config, { _id: id }, ruta, servicioId)
+}
+
+/** Un dispositivo de la clase de producto `modelo` con el valor guardado de `ruta` (o null). */
+export function parametroDeModelo(config: ConfigGenieAcs, modelo: string, ruta: string) {
+    return consultarParametro(config, { '_deviceId._ProductClass': modelo }, ruta, null)
+}
+
+/** `setParameterValues` de un valor con su tipo (el CATV suele ser `xsd:boolean`). */
+export function setParametroTipado(
+    ruta: string,
+    dato: string,
+    tipo: TipoValorTr069,
+): Record<string, unknown> {
+    return { name: 'setParameterValues', parameterValues: [[ruta, dato, tipo]] }
+}
+
+/** `getParameterValues`: el ACS pide el valor al equipo y lo guarda (para leerlo después). */
+export function getParametros(rutas: string[]): Record<string, unknown> {
+    return { name: 'getParameterValues', parameterNames: rutas }
+}
+
+/** ¿El valor leído es el esperado? Los booleanos de TR-069 llegan como `true`/`false` o `1`/`0`. */
+export function mismoValorTr069(leido: string | null, esperado: string): boolean {
+    if (leido === null) return false
+    const norma = (v: string) => {
+        const x = v.trim().toLowerCase()
+        return x === 'true' ? '1' : x === 'false' ? '0' : x
+    }
+    return norma(leido) === norma(esperado)
+}
