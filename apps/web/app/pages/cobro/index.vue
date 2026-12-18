@@ -163,8 +163,8 @@ function cajasDeEmpresa(empresaId: number): Caja[] {
     return cajasActivas.value.filter(c => c.empresa_id === empresaId && c.turno_abierto_id === null)
 }
 
+/** El aviso de la esquina lo da la ventana de abrir (diseño «Abrir y cerrar caja», 16 dic). */
 async function alAbrirCaja(turno: TurnoCaja) {
-    toast.add(avisoCombinado({ gravedad: 'exito', titulo: 'Caja abierta', descripcion: `Fondo inicial ${formatearQuetzales(turno.fondo_inicial)}. Ya puedes registrar el cobro.`, icono: 'i-lucide-lock-open' }))
     await cargarCajas()
     if (cajasActivas.value.some(c => c.id === turno.caja_id)) {
         estado.caja_id = turno.caja_id

@@ -27,12 +27,17 @@ export interface VelocidadPlan {
     prioridad: number
 }
 
-export function velocidadDePlan(plan: Pick<Schema<'Plan'>, keyof VelocidadPlan>): VelocidadPlan {
+/** El modelo de velocidad del plan; null en un plan de cable (no tiene velocidad ni rate-limit). */
+export function velocidadDePlan(plan: Pick<Schema<'Plan'>, keyof VelocidadPlan>): VelocidadPlan | null {
+    const { bajada_kbps: bajada, subida_kbps: subida, bajada_limitada_kbps: bajadaLimitada, subida_limitada_kbps: subidaLimitada } = plan
+    if (bajada === null || subida === null || bajadaLimitada === null || subidaLimitada === null) {
+        return null
+    }
     return {
-        bajada_kbps: plan.bajada_kbps,
-        subida_kbps: plan.subida_kbps,
-        bajada_limitada_kbps: plan.bajada_limitada_kbps,
-        subida_limitada_kbps: plan.subida_limitada_kbps,
+        bajada_kbps: bajada,
+        subida_kbps: subida,
+        bajada_limitada_kbps: bajadaLimitada,
+        subida_limitada_kbps: subidaLimitada,
         reuso: plan.reuso,
         garantizado_pct: plan.garantizado_pct,
         rafaga_bajada_kbps: plan.rafaga_bajada_kbps,

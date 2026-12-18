@@ -61,7 +61,8 @@ async function fotoActual(trx: TransactionClientContract, servicioId: number): P
     const fila = rows[0]
     if (!fila || fila.estado === 'retirado') return null
     return {
-        router_id: Number(fila.router_id),
+        // null en un servicio de cable (sin router)
+        router_id: fila.router_id === null ? null : Number(fila.router_id),
         plan_id: Number(fila.plan_id),
         ipv4: fila.ipv4,
         prefijo_enlace_v6: fila.prefijo_enlace_v6,

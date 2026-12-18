@@ -215,6 +215,11 @@ export interface DatosAlerta {
     empresaId?: number | null
     /** Por defecto solo `telegram` (alertas al equipo); los fiscales agregan `correo` (contabilidad). */
     canales?: CanalAlerta[]
+    /**
+     * Correos que se suman al de contabilidad en el canal `correo` (p. ej. la supervisión de una
+     * caja: quien recibió la entrega y los admin). Sin duplicados.
+     */
+    correosAdicionales?: string[]
 }
 
 /**
@@ -269,7 +274,10 @@ export async function crearAlertas(
         const destino =
             canal === 'telegram'
                 ? chatDelEquipo(config)
-                : config.correo.contabilidad?.trim() || (await correosRolContabilidad(trx, empresaId))
+                : unirCorreos([
+                      config.correo.contabilidad?.trim() || (await correosRolContabilidad(trx, empresaId)),
+                      ...(datos.correosAdicionales ?? []),
+                  ])
         const uso = disponibilidad(config, canal, 'alertas')
         const omitido = uso.apagado ? uso.motivo : null
         const sinDestino =
@@ -307,12 +315,24 @@ export async function correosRolContabilidad(
     trx: TransactionClientContract,
     empresaId: number | null,
 ): Promise<string | null> {
+    return unirCorreos(await correosDeRol(trx, empresaId, 'contabilidad'))
+}
+
+/**
+ * Correos de los usuarios activos con el rol `rol` y acceso a la empresa (`alcance_global` o fila
+ * en `core.usuarios_empresas`; sin empresa, la principal), en orden de id.
+ */
+export async function correosDeRol(
+    trx: TransactionClientContract,
+    empresaId: number | null,
+    rol: string,
+): Promise<string[]> {
     const empresa = empresaId ?? EMPRESA_PRINCIPAL
     const filas = (await trx
         .from('core.usuarios as u')
         .join('core.usuarios_roles as ur', 'ur.usuario_id', 'u.id')
         .join('core.roles as r', 'r.id', 'ur.role_id')
-        .where('r.nombre', 'contabilidad')
+        .where('r.nombre', rol)
         .where('u.activo', true)
         .where((q) =>
             q
@@ -326,13 +346,23 @@ export async function correosRolContabilidad(
         )
         .orderBy('u.id', 'asc')
         .select('u.email')) as Array<{ email: string | null }>
+    return filas.map((f) => f.email ?? '')
+}
+
+/**
+ * Une listas de correos (cada elemento puede traer varios separados por coma): direcciones únicas
+ * sin distinguir mayúsculas, en orden, separadas por coma; `null` si no queda ninguna.
+ */
+export function unirCorreos(listas: Array<string | null | undefined>): string | null {
     const vistos = new Set<string>()
     const correos: string[] = []
-    for (const { email } of filas) {
-        const correo = email?.trim()
-        if (!correo || vistos.has(correo.toLowerCase())) continue
-        vistos.add(correo.toLowerCase())
-        correos.push(correo)
+    for (const lista of listas) {
+        for (const parte of (lista ?? '').split(',')) {
+            const correo = parte.trim()
+            if (!correo || vistos.has(correo.toLowerCase())) continue
+            vistos.add(correo.toLowerCase())
+            correos.push(correo)
+        }
     }
     return correos.length > 0 ? correos.join(', ') : null
 }

@@ -2,7 +2,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { reiniciarFixtures, sesionFixture } from '~~/fixtures'
 import { meAdmin } from '~~/fixtures/auth/sesiones'
-import { bd } from '~~/fixtures/bd'
+import { bd, planesDelRouter } from '~~/fixtures/bd'
 import { UApp } from '#components'
 import PaginaAvisos from '~/pages/configuracion/avisos.vue'
 import PaginaPlan from '~/pages/planes/[id]/index.vue'
@@ -74,7 +74,7 @@ describe('servicio: planes temporales y configuración efectiva', () => {
     it('programar sin inicio activa la mejora y cambia el plan; un segundo es 409; cancelar devuelve el base', async () => {
         const servicio = bd.servicios.find(s => s.id === 1)!
         const base = servicio.plan_id
-        const otro = bd.planes.find(p => p.activo && p.id !== base && (bd.planesPorRouter[servicio.router_id] ?? []).includes(p.id))!
+        const otro = bd.planes.find(p => p.activo && p.id !== base && planesDelRouter(servicio.router_id).includes(p.id))!
         const programado = await usePlanesTemporales().programar(1, { plan_id: otro.id, dias: 7, motivo: 'Promoción' }, nuevaClaveIdempotencia())
         expect(programado.ok && [programado.data.estado, programado.data.plan_original_id]).toEqual(['activo', base])
         expect(bd.servicios.find(s => s.id === 1)?.plan_id).toBe(otro.id)

@@ -128,15 +128,23 @@ export function cuerpoVistaPrevia(datos: EntradaPlan, activos: number | null): D
     }
 }
 
+/**
+ * Un plan de cable llega sin velocidad (`null`): el formulario guarda la de fábrica, que no se manda
+ * mientras el plan sea de cable.
+ */
+function kbpsGuardados(valor: number | null | undefined, defecto: number): number {
+    return typeof valor === 'number' ? valor : defecto
+}
+
 export function entradaDesdePlan(plan: Plan): EntradaPlan {
     return {
         nombre: plan.nombre,
         tipo: plan.tipo ?? 'residencial',
         precio: plan.precio,
-        bajada_kbps: plan.bajada_kbps,
-        subida_kbps: plan.subida_kbps,
-        bajada_limitada_kbps: plan.bajada_limitada_kbps,
-        subida_limitada_kbps: plan.subida_limitada_kbps,
+        bajada_kbps: kbpsGuardados(plan.bajada_kbps, 20_000),
+        subida_kbps: kbpsGuardados(plan.subida_kbps, 10_000),
+        bajada_limitada_kbps: kbpsGuardados(plan.bajada_limitada_kbps, 1024),
+        subida_limitada_kbps: kbpsGuardados(plan.subida_limitada_kbps, 512),
         reuso: plan.reuso,
         garantia_automatica: plan.garantizado_pct === null,
         garantizado_pct: plan.garantizado_pct,

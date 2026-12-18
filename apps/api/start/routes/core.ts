@@ -33,7 +33,8 @@ import CrearTokenApi from '#core/actions/crear_token_api'
 import RevocarTokenApi from '#core/actions/revocar_token_api'
 import { listarPermisos, listarRoles, listarTokens, listarUsuarios, verUsuario } from '#core/consultas/acl'
 import { alcancesDelToken } from '#middleware/autorizar_middleware'
-import { exigirAlcance } from '#core/acl'
+import { alcanceDePermiso, exigirAlcance } from '#core/acl'
+import { conEstadoNodo } from '#core/iptv'
 import CrearServicio from '#core/actions/crear_servicio'
 import EditarServicio from '#core/actions/editar_servicio'
 import RetirarServicio from '#core/actions/retirar_servicio'
@@ -117,7 +118,8 @@ import DesactivarEmpresa from '#core/actions/desactivar_empresa'
 import CambiarLogoEmpresa from '#core/actions/cambiar_logo_empresa'
 import CambiarPaisEmpresa from '#core/actions/cambiar_pais_empresa'
 import { NOMBRES_PAIS, paisesSoportados } from '#core/localizacion'
-import { filaEmpresa, listarEmpresas, verEmpresaCompleta } from '#core/empresas'
+import { exigirEmpresaActiva, filaEmpresa, listarEmpresas, verEmpresaCompleta } from '#core/empresas'
+import db from '@adonisjs/lucid/services/db'
 import { TAMANO_MAXIMO_LOGO, leerArchivoLogo } from '#core/logos'
 import {
     AaaServicio,
@@ -133,6 +135,7 @@ import {
     DependientePago,
     CredencialesPpp,
     EmpresaGrupo,
+    AjustesIptvEmpresa,
     PaisLocalizacion,
     PlanTemporal,
     Me,
@@ -155,6 +158,8 @@ import {
     rolesBase,
     Eliminable,
 } from '#core/esquemas'
+import { verAjustesIptv } from '#core/iptv_ajustes'
+import ConfigurarIptvEmpresa from '#core/actions/configurar_iptv_empresa'
 
 /** Pone la cookie del panel y arma `SesionPanel` (mismo cuerpo que `POST /auth/sesion`). */
 function sesionPanel(ctx: HttpContext, sesion: SalidaIniciarSesion) {
@@ -889,6 +894,12 @@ function accionServicio(
     })
 }
 
+/** `nodo` en la lectura de servicios (◆3) solo con `nodo.ver`. */
+async function puedeVerNodo(ctx: HttpContext): Promise<boolean> {
+    if (!ctx.auth.user) return false
+    return Boolean(await alcanceDePermiso(ctx.auth.user.id, 'nodo.ver', alcancesDelToken(ctx)))
+}
+
 const servicios: Ruta[] = [
     definirRuta({
         metodo: 'get',
@@ -899,8 +910,14 @@ const servicios: Ruta[] = [
         permiso: 'servicios.ver',
         query: v.listarServiciosValidator,
         respuesta: { status: 200, descripcion: 'Página de servicios', esquema: pagina(Servicio) },
-        handler: (ctx, { query }) =>
-            listarServicios(query, ctx.alcance, empresasDeLaLista(ctx.empresa, query.empresas)),
+        handler: async (ctx, { query }) => {
+            const resultado = await listarServicios(
+                query,
+                ctx.alcance,
+                empresasDeLaLista(ctx.empresa, query.empresas),
+            )
+            return { ...resultado, data: await conEstadoNodo(resultado.data, await puedeVerNodo(ctx)) }
+        },
     }),
     definirRuta({
         metodo: 'get',
@@ -951,7 +968,10 @@ const servicios: Ruta[] = [
         respuesta: { status: 201, descripcion: 'Servicio creado', esquema: Servicio },
         handler: async (ctx, { cuerpo }) => {
             const cliente = await dimensionesDeCliente(cuerpo.cliente_id).catch(() => ({ zona: [] }))
-            exigirAlcance(ctx.alcance, { router: [cuerpo.router_id], zona: cliente.zona ?? [] })
+            exigirAlcance(ctx.alcance, {
+                router: cuerpo.router_id ? [cuerpo.router_id] : [],
+                zona: cliente.zona ?? [],
+            })
             // sin plantilla_facturacion_id → plantilla por defecto (app/core/plantilla_por_defecto.ts)
             return new CrearServicio().execute({ ...cuerpo, plantillaPorDefecto: true }, ctx.contextoAccion())
         },
@@ -967,7 +987,8 @@ const servicios: Ruta[] = [
         handler: async (ctx, { params }) => {
             const id = Number(params.id)
             await exigirServicio(ctx, id)
-            return verServicio(id)
+            const [servicio] = await conEstadoNodo([await verServicio(id)], await puedeVerNodo(ctx))
+            return servicio
         },
     }),
     definirRuta({
@@ -1015,7 +1036,9 @@ const servicios: Ruta[] = [
             'Al cambiar `router_id` el servicio adopta el `tipo_conexion` del router destino (dhcp_fija sin mac: 422 ' +
             'en mac; a pppoe se generan credenciales). `tipo_conexion` solo acepta el del router o el actual: otro, ' +
             '422 `tipo_conexion_del_router`. PPPoE en un router `api` sin credenciales de la API: 422 ' +
-            '`pppoe_local_requiere_api`.',
+            '`pppoe_local_requiere_api`. Cable (`contratos/tipos-servicio.md`): con un plan de cable y ' +
+            '`tipo_servicio: cable` el servicio deja el router (libera IPs y PPPoE; `router_ignorado_cable` si llega ' +
+            'router); los campos de red con valor dan 422 `tipo_sin_router`. Volver de cable pide `router_id`.',
         etiqueta: 'servicios',
         permiso: 'servicios.editar',
         cuerpo: v.editarServicioValidator,
@@ -1345,6 +1368,44 @@ const empresas: Ruta[] = [
         respuesta: { status: 200, descripcion: 'Empresa actualizada', esquema: EmpresaGrupo },
         handler: (ctx, { cuerpo, params }) =>
             new EditarEmpresaGrupo().execute({ ...cuerpo, id: Number(params.id) }, ctx.contextoAccion()),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/empresas/:id/iptv',
+        operacion: 'empresasIptvVer',
+        resumen: 'Ajustes de la TV de la empresa (cómo se entrega la clave de TV)',
+        descripcion:
+            'Diseño «Configuración de TV» ◆1 (`contratos/nodo-iptv.md` §7): `entrega_credenciales` (`ninguno` de ' +
+            'fábrica, `iris` o `argos`) con su `version` (0 = nunca se guardó). Lectura sin auditoría.',
+        etiqueta: 'empresas',
+        permiso: 'empresas.ver',
+        respuesta: { status: 200, descripcion: 'Ajustes de la TV', esquema: AjustesIptvEmpresa },
+        handler: async (ctx, { params }) => {
+            const empresaId = Number(params.id)
+            exigirAccesoEmpresa(ctx.contextoAccion(), empresaId)
+            await exigirEmpresaActiva(db.connection(), empresaId)
+            return verAjustesIptv(empresaId)
+        },
+    }),
+    definirRuta({
+        metodo: 'put',
+        ruta: '/empresas/:id/iptv',
+        operacion: 'empresasIptvConfigurar',
+        resumen: 'Elegir cómo recibe el cliente su clave de TV en la empresa',
+        descripcion:
+            'Con la `version` leída (409 `conflicto_version` si cambió). Audita el diff y emite ' +
+            '`iptv.config_cambiada` (solo nombres). Con `argos`, notify manda el aviso «Datos de tu TV».',
+        etiqueta: 'empresas',
+        permiso: 'empresas.configurar_iptv',
+        cuerpo: v.configurarIptvEmpresaValidator,
+        versionada: true,
+        idempotente: true,
+        respuesta: { status: 200, descripcion: 'Ajustes de la TV', esquema: AjustesIptvEmpresa },
+        handler: (ctx, { cuerpo, params }) =>
+            new ConfigurarIptvEmpresa().execute(
+                { ...cuerpo, empresa_id: Number(params.id) },
+                ctx.contextoAccion(),
+            ),
     }),
     definirRuta({
         metodo: 'post',

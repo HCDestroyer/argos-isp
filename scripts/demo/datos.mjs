@@ -21,7 +21,9 @@
 //   `primer_periodo: sin_costo`; un servicio suspendido con su adicional bloqueado; dos servicios de
 //   «Cable Norte», uno de ellos retirado;
 // - una cuenta bancaria propia (Banrural · Monetaria) y un pago por transferencia que deja al día
-//   a un cliente con servicio activo (facturado hasta hoy).
+//   a un cliente con servicio activo (facturado hasta hoy), registrado en «Caja Central»: con FEL
+//   opcional la caja es «El cajero elige» con el interruptor apagado (no certifica sola) y el pago
+//   pide certificar porque el cliente dio su NIT.
 // DEMO_FEL=falso (y DEMO_FEL_MODO) configura la FEL con el certificador falso de pruebas; sin ella
 // no se toca la FEL.
 //
@@ -227,14 +229,19 @@ if (process.env.DEMO_FEL) {
         throw new Error('DEMO_FEL solo admite "falso" (certificador de pruebas)')
     const modo = process.env.DEMO_FEL_MODO ?? 'opcional'
     if (!['opcional', 'obligatoria'].includes(modo)) throw new Error('DEMO_FEL_MODO: opcional u obligatoria')
-    const fel = await api('GET', '/fel/configuracion')
+    // con varias empresas la API pide cuál: la FEL es la de la principal (la 1 o la primera activa)
+    const activas = (await api('GET', '/empresas')).filter((e) => e.activa)
+    const empresaFel = (activas.find((e) => e.id === 1) ?? activas[0]).id
+    const fel = await api('GET', `/fel/configuracion?empresa_id=${empresaFel}`)
     await api('PUT', '/fel/configuracion', {
+        empresa_id: empresaFel,
         proveedor: 'falso',
         ambiente: 'pruebas',
         modo,
         version: fel.version,
     })
     await api('PUT', '/fel/credenciales/pruebas', {
+        empresa_id: empresaFel,
         proveedor: 'falso',
         credenciales: { usuario: 'demo', llave: 'demo-no-secreta' },
     })
@@ -636,6 +643,30 @@ const cuenta = await obtenerOCrear(
             alias: 'Monetaria',
         }),
 )
+// La caja decide la certificación (`contratos/certificacion-en-caja.md`): con FEL opcional, «El
+// cajero elige» con el interruptor apagado, así la demo no manda a certificar todo; quien cobra lo
+// enciende cuando el cliente da su NIT o CUI. Con FEL obligatoria o sin FEL, la caja certifica como
+// siempre (`automatica`, la única que esas empresas permiten).
+const felPrincipal = await api('GET', `/fel/configuracion?empresa_id=${principal.id}`)
+const certificacionCaja =
+    felPrincipal.modo === 'opcional'
+        ? { certificacion: 'elige_operador', certificar_por_defecto: false }
+        : { certificacion: 'automatica' }
+const cajaDemo = await obtenerOCrear(
+    'cajas',
+    async () =>
+        (await api('GET', '/cajas')).find(
+            (c) => c.empresa_id === principal.id && c.nombre === 'Caja Central',
+        ),
+    () => api('POST', '/cajas', { nombre: 'Caja Central', empresa_id: principal.id, ...certificacionCaja }),
+)
+if (
+    cajaDemo.certificacion !== certificacionCaja.certificacion ||
+    (cajaDemo.certificar_por_defecto ?? null) !== (certificacionCaja.certificar_por_defecto ?? null)
+) {
+    contar('cajas_certificacion')
+    await api('PUT', `/cajas/${cajaDemo.id}`, { version: cajaDemo.version, ...certificacionCaja })
+}
 const pagado = servicios[4]
 await api('POST', '/facturas/generar', { servicio_id: pagado.id })
 const { saldo } = await api('GET', `/clientes/${pagado.cliente_id}/estado-cuenta`)
@@ -650,6 +681,9 @@ if (Number(saldo) > 0) {
         cuenta_bancaria_id: cuenta.id,
         referencia: 'TRF-884512',
         nota: 'Transferencia desde Banca Virtual BI',
+        // registrada en el cobro rápido de la caja: Jorge dio su NIT, así que se certifica
+        caja_id: cajaDemo.id,
+        certificar: true,
     })
 }
 const bloqueados = (await todas(`/servicios/${servicios[3].id}/adicionales?estado=activo`)).filter(
@@ -663,5 +697,6 @@ console.log('ok', {
     planes: Object.fromEntries(Object.values(planes).map((p) => [p.nombre, p.tipo])),
     adicionales_bloqueados_del_suspendido: bloqueados,
     cuenta_bancaria: cuenta.id,
+    caja: { id: cajaDemo.id, ...certificacionCaja },
     pago: pago?.id ?? 'ya estaba al día',
 })

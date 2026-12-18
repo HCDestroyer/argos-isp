@@ -1060,6 +1060,7 @@ Cómo queda:
 - **Solo con Transferencia (mismo banco y ACH), Depósito (boleta y agente bancario) y Remesa.** Con Efectivo o Tarjeta el campo no aparece.
 - **Solo en el pago.** No entra a Comprobantes (`/comprobantes`), que es la bandeja de revisión de lo que manda el cliente por el portal o Iris: el cajero ya validó el pago al cobrar y no hay nada que aprobar. Un comprobante del portal sigue su camino de siempre.
 - **Se puede agregar después** desde la vista rápida o el detalle del pago, con auditoría (queda en la bitácora del pago con nombre y hora).
+
 ## Asignar cuentas de ingreso (aprobado 16 dic)
 
 Aprobado por el PM el 16 dic 2026 con todas las recomendaciones («apruebo cuentas de ingreso como recomiendas»). Propuesta del 16 dic 2026 (rama `lider/diseno-asignar-cuentas`), **solo diseño, sin código de producto**. Pedido del PM: poder decir «la instalación va a esta cuenta», «el IPTV a esta otra». Generador `generadores/asignar_cuentas.py`, página «Asignar cuentas de ingreso (aprobado 16 dic)» de `canvas.json`, imágenes en `capturas/asignar-cuentas/` (`1280-claro-*` y `390-claro-*` con todos los estados; `*-osc-*` con los principales). Sigue `auditoria-2026-11-30.md`.
@@ -1195,6 +1196,7 @@ Todos aceptan `{"tema":"osc"}`; los de escritorio, `{"notas":"no"}` (oculta anot
 - **C3 · Reporte:** `GET /fel/pendientes?agrupar=caja|cajero|factura&hasta=` (permiso `fel.ver`) con total, IVA, antigüedad por tramos, la más vieja, motivo y caja/cajero, más `cuadre: { iva_cobrado_sin_certificar, iva_avisos_sin_pagar, saldo_2111, diferencia }`. «Certificar» por caja o elegidas usa `POST /fel/lotes` (ya existe) con las facturas.
 - **C3 · Cierre de caja:** el resumen del turno agrega `facturas: { certificadas: { cantidad, total }, sin_certificar: { cantidad, total } }`.
 - **Multiempresa:** todo filtrado por la empresa activa; el reporte consolidado solo con alcance global.
+
 | `CuentasIngreso` | La pantalla de Ajustes con las cuatro pestañas, las ventanas y la isla | `{"t":"siempre\|planes\|conceptos\|adicionales"}`, `{"m":"no\|cambiar\|crear\|defecto\|e422\|sel\|guardado\|conflicto"}`, `{"e":"ok\|vacio\|error\|cargando"}`, `{"pm":"lectura"}` |
 | `CuentasIngresoFormularios` | El campo en el plan (uno y mixto), el concepto, el concepto sin factura, el adicional nuevo y sin permiso | `{"f":"plan\|mixto\|concepto\|nofact\|adicional\|lectura"}` |
 | `CuentasIngresoMovil` | Teléfono: lista, planes, cambiar, crear, guardado y el campo del plan | `{"p":"lista\|planes\|cambiar\|crear\|hecho\|form\|vacio\|error\|cargando"}`, `{"pm":"lectura"}` |
@@ -1286,3 +1288,74 @@ En todos, `{"tema":"osc"}` oscuro y `{"notas":"no"}` oculta las cajas de estados
 6. **Pagos sin caja.** Recomiendo que la columna «Caja o cajero» diga de dónde vino («En línea · Portal», «Banco · conciliación», «Comprobante aprobado») en vez de quedar vacía.
 7. **Cerrar diferencia en el menú.** Recomiendo que aparezca en el menú «⋯» solo cuando el pago dejó un saldo pequeño (por debajo del tope de la empresa), en la zona de las peligrosas pero sin rojo (no destruye nada).
 8. **Teléfono.** Recomiendo construir todo lo dibujado: ver, recibo (compartir o imprimir), adjuntar con «Tomar foto», certificar, anular en una hoja y mover a pantalla completa.
+
+## Abrir y cerrar caja (aprobado 16 dic)
+
+**Aprobado por el PM el 16 dic: «apruebo abrir y cerrar caja como recomiendas».** Valen las 6 recomendaciones: al abrir se cuenta billete por billete con el mismo conteo del cierre; con diferencia al abrir se deja abrir con motivo obligatorio, queda en el turno y en el corte, se avisa a supervisión y no se carga a nadie; se quitan los montos rápidos; no se imprime al abrir (sale en el corte del cierre); la diferencia al abrir la ven quien recibió la entrega anterior, admin y contabilidad; abrir y cerrar a pantalla completa en el teléfono.
+
+Pedido del PM del 16 dic 2026: «la vista de abrir caja no tiene coherencia con la vista de cerrar caja». **Nada de esto es regla hasta que el PM lo apruebe.** Rama `lider/diseno-caja-turno`, generador `generadores/caja_turno_1216.py`, página «Abrir y cerrar caja (aprobado 16 dic)» de `canvas.json`, imágenes en `capturas/caja-turno-1216/` (`1280-claro` y `390-claro` con todos los estados; `*-oscuro` con los principales). Respeta lo aprobado: `NuevoCierreCaja` (contar y revisar), `PlanCajas` (paso 3 «Entregar»), `CertCajaCierre` (facturas del turno en «Revisar»), `Aud1216Mensajes` y los avisos «Combinado».
+
+**Por qué pasa:** el cierre sigue sus tableros aprobados; abrir sigue `NuevoAbrirCaja` (21 nov), que se dibujó antes de la decisión B1 («el fondo ya no se escribe a mano») y nunca se puso junto al cierre. Por eso abrir pide escribir el total y el cierre cuenta billete por billete.
+
+### Incoherencias encontradas (código de `main`)
+
+| # | Qué | Abrir hoy (`CajaAperturaModal.vue`) | Cerrar hoy (`CajaCierreModal.vue`) |
+| --- | --- | --- | --- |
+| 1 | Contenedor | Ventana angosta (520 px); tarjeta flotante en el teléfono | Ventana ancha (980 px) que en el paso 3 se encoge a 520 px; pantalla completa en el teléfono |
+| 2 | Título | «Abrir caja» sin nombre, con «Para cobrar necesitas tu caja abierta» | «Cerrar Caja Central»; en el paso 3 cambia a «Cerrar el turno · paso 3 de 3: entregar» |
+| 3 | Quién y cuándo | Campos apagados «Caja» y «Cajero» en el cuerpo | Subtítulo «Karla · abierta 07:58 · 8 h 44 min» |
+| 4 | Ícono y pasos | Billetera; sin pasos | Billetera y luego billete; pasos solo en pantallas anchas |
+| 5 | Cómo se cuenta | Escribir el total en un campo enorme («Cuento»); el conteo por billete queda tras un enlace, en una columna con su propio scroll | Conteo por billete y moneda siempre visible, dos columnas; no se puede escribir el total |
+| 6 | Montos rápidos | «Igual que ayer», «Q 300», «Q 1,000» fijos en el código | No hay |
+| 7 | Lo esperado | Línea gris «Quedó en el cierre anterior» (solo con `cajas.ver` y si hubo turno; ignora el fondo fijo del primer turno y el `fondo_esperado` que la API ya guarda) | Tarjeta «Efectivo en caja» con «Debe haber» |
+| 8 | Diferencia | «No coincide» en ámbar aunque falte; abre sin explicar | Falta rojo · Sobra ámbar · Cuadra verde; motivo y nota obligatorios |
+| 9 | Botones | «Ahora no» + «Abrir caja con Q x» en **verde** | Sin «Cancelar» en el paso 1; «Revisar ›» en **índigo**; «Atrás» con borde en el 2 y sin borde en el 3 |
+| 10 | Pie | Sin resumen | «Contado · debe haber» |
+| 11 | Resultado | Se cierra sola y deja un aviso en la esquina | Pantalla «Caja cerrada» con 3 cifras, entrega, impresión y «Listo» |
+| 12 | Avisos | «Caja abierta» verde siempre | «Caja cerrada», ámbar si hay diferencia |
+| 13 | Ya abierta / ya cerrada (409) | El título crudo de la API («Turno abierto»), sin decir quién | Igual |
+| 14 | Clic fuera | Se cierra (salvo enviando) | Se cierra en el paso 1 y se pierde el conteo |
+| 15 | Conteo guardado | No se guarda (la API no lo recibe) | Se envían las denominaciones |
+| 16 | Teléfono | Tarjeta con el conteo en un recuadro con scroll dentro del scroll | Pantalla completa con «Contado» fijo abajo |
+
+### Propuesta
+
+| Tablero | Qué muestra | Estados |
+| --- | --- | --- |
+| `CajaTurno1216Antes` (+`Movil`) | Las dos ventanas de hoy, armadas desde el código, lado a lado con los puntos numerados | `v` (teléfono): abrir, cerrar |
+| `CajaTurno1216Diferencias` | La tabla de arriba con la propuesta punto por punto | — |
+| `CajaTurno1216Par` | Abrir y cerrar lado a lado con las cuatro piezas que comparten | `tema` |
+| `CajaTurno1216Abrir` (+`Movil`) | Abrir con la misma ventana que el cierre | `e`: cuadra, falta, sobra, primero, elegir, cargando, error, conflicto, permiso, abriendo, hecho, hechodif (teléfono: cuadra, falta, hecho) |
+| `CajaTurno1216Cerrar` (+`Movil`) | El cierre aprobado con las mismas piezas | `p`: contar, revisar, entregar, hecho, cargando, error, conflicto; `d`: cuadra, falta (teléfono `e`: cuadra, falta) |
+
+`{"notas":"no"}` oculta las anotaciones; `{"tema":"osc"}` en todos.
+
+- **Un solo contenedor:** la misma ventana ancha (1000 px, no se encoge en ningún paso) en la computadora; pantalla completa en el teléfono con la acción fija abajo. Con algo contado no se cierra con clic fuera; «Cancelar» pide confirmar.
+- **Encabezado igual:** ícono de caja, «Abrir Caja Central» / «Cerrar Caja Central» en todos los pasos, subtítulo con cajero y fecha y hora (o desde cuándo está abierta), en el centro «Antes de cobrar» o los pasos Contar · Revisar · Entregar, y a la derecha ayuda y cerrar. Desde Cobrar sin caja elegida, «Caja» va arriba del conteo.
+- **El mismo conteo** (`CajaConteo`) en los dos, siempre visible: billetes y monedas, dos columnas en la computadora y una en el teléfono, «Poner en cero». No se escribe el total y se quitan los montos rápidos (B1).
+- **La misma tarjeta «Efectivo en caja»:** de dónde sale lo que debe haber, «Debe haber», «Contado» y la diferencia con ícono, texto y color (Cuadra verde · Falta rojo · Sobra ámbar). Al abrir, «Debe haber» es lo que dejó el turno anterior (turno, quién y cuándo) o, en el primer turno, el fondo fijo de la caja.
+- **El mismo bloque de motivo** cuando no cuadra: «Hay una diferencia de − Q 20.00: explica por qué», motivo de una lista y nota obligatoria. Al abrir va debajo de «Efectivo en caja» (Faltó al cerrar el turno anterior · Se tomó cambio · Error al contar · Otro); al cerrar sigue en «Revisar», como está aprobado.
+- **El mismo pie:** «Contado · debe haber» con su chip a la izquierda; «Cancelar» o «Atrás» sin borde y la acción en índigo a la derecha. La que confirma lleva el monto: «Abrir caja con Q 200.00» / «Cerrar y entregar Q 2,363.50». Se quita el verde.
+- **El mismo final:** pantalla de resultado con las tres cifras Debía haber · Contaste · Diferencia. Abrir termina con «Empezar a cobrar»; cerrar con imprimir el corte y «Listo». Aviso «Combinado»: vidrio verde si cuadra; sólido ámbar si abre o cierra con diferencia, con «Ver el turno» / «Ver el corte».
+- **Estados:** cargando (esqueleto en «Efectivo en caja», el conteo ya funciona), error con «Reintentar» (sin «Debe haber» ni diferencia inventados; se puede contar y la API calcula), ya abierta o ya cerrada por otra persona (409: quién y a qué hora, y que no se guardó nada), sin permiso (no puede abrir; puede cobrar por transferencia o depósito).
+
+### Lo que falta en la API (◆)
+
+| Pedido | A | Para qué |
+| --- | --- | --- |
+| `GET /cajas/:id/apertura` (permiso `cajas.abrir`): `fondo_esperado`, `origen` (`turno_anterior` \| `fondo_fijo`) con el turno anterior (id, cerrado_por_nombre, cerrado_en) y, si ya hay turno abierto, quién y desde cuándo | A3 | La tarjeta «Efectivo en caja» al abrir. Hoy el panel lee `GET /cajas/:id/turnos` (pide `cajas.ver`, que el cajero puede no tener) y no conoce el fondo fijo del primer turno |
+| `POST /cajas/:id/abrir` acepta `denominaciones[]` y `motivo` (obligatorio si lo contado no es el `fondo_esperado`: 422) | A3 | Guardar el conteo de apertura y explicar la diferencia, igual que el cierre |
+| `CajaTurno` y `GET /cajas/turno-actual/resumen` devuelven `diferencia_apertura` y `motivo_apertura` | A3 | Que se vea en el turno y en el corte de cierre («Abrió con − Q 20.00 · motivo») |
+| Evento `caja.abierta` (caja_id, empresa_id, turno_id, cajero_id, esperado, contado, diferencia, motivo) en el catálogo | A3 (notify para el aviso) | Avisar a supervisión cuando una caja abre con diferencia |
+| 409 `turno_abierto` de abrir y el 409 de cerrar sin turno con `abierto_por_nombre`/`abierto_en` o `cerrado_por_nombre`/`cerrado_en` en el `problem+json` | A3 | Decir quién abrió o cerró la caja en lugar de «Turno abierto» |
+
+Sin la API nueva se puede construir casi todo: el contenedor, el encabezado, el conteo, el pie, el resultado y los avisos. Mientras tanto, «Debe haber» sale de `GET /cajas/:id/turnos` (o se omite sin `cajas.ver`) y la diferencia de apertura se muestra pero no se puede explicar.
+
+### Preguntas para el PM (con mi recomendación)
+
+1. **Al abrir, ¿contar billete por billete o basta con decir «está completo»?** Recomiendo contar igual que al cerrar (es el mismo componente y el fondo es pequeño). Si cuadra a la primera, se abre sin más.
+2. **Si al abrir falta o sobra dinero, ¿qué pasa?** Recomiendo dejar abrir con motivo obligatorio (no frenar la ventanilla), que quede en el turno y en el corte, y avisar a la supervisión. No se le carga a nadie automáticamente.
+3. **Montos rápidos (Q 300, Q 1,000, «Igual que ayer»).** Recomiendo quitarlos: el fondo ya no se escribe a mano (B1) y el de fábrica es Q 200.
+4. **¿Imprimir algo al abrir?** Recomiendo que no: la apertura aparece en el corte del cierre (con qué abrió y si cuadró). Así se imprime una sola hoja por turno.
+5. **¿Quién ve la diferencia de apertura?** Recomiendo un aviso sólido ámbar a quien recibió la entrega del turno anterior y a admin y contabilidad, con «Ver el turno».
+6. **Abrir y cerrar desde el teléfono.** Recomiendo que los dos funcionen a pantalla completa, como ya funciona el cierre hoy.

@@ -128,7 +128,7 @@ export function tipoConServicios(router: Schema<'Router'>, tipo: Tipo): Respuest
 }
 
 /** La siguiente IPv4 libre de las redes del router (sin red, broadcast ni gateway), como `asignarIpv4`. */
-function ipv4Libre(routerId: number): string | null {
+function ipv4Libre(routerId: number | null): string | null {
     const usadas = new Set(bd.servicios.map(s => s.ipv4).filter(Boolean))
     for (const red of bd.redesIpv4.filter(r => r.router_id === routerId)) {
         const [base = '', prefijo = '32'] = red.cidr.split('/')

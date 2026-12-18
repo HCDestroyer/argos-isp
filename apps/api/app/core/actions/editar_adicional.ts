@@ -1,4 +1,5 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
+import { aplicarCuentaIngreso, type CuentaIngresoFormulario } from '#core/cuenta_ingreso_formulario'
 import { exigirAccesoEmpresa } from '#shared/empresa_activa'
 import { actualizarConVersion } from '#shared/version'
 import { verAdicional, type AdicionalVista } from '#core/adicionales'
@@ -11,6 +12,13 @@ export interface EntradaEditarAdicional {
     nombre?: string
     descripcion?: string | null
     precio_sugerido?: string | null
+    /**
+     * Cuenta de ingreso propia (`contratos/cuentas-ingreso.md`), en la misma transacción: ver
+     * `aplicarCuentaIngreso`. Ausente = sin cambio.
+     */
+    cuenta_ingreso?: CuentaIngresoFormulario
+    /** la ruta lo fija con `libro.asignar_cuentas`: sin él, cambiar la cuenta responde 403 */
+    puede_asignar_cuenta?: boolean
 }
 
 /**
@@ -22,7 +30,13 @@ export default class EditarAdicional extends DomainAction<EntradaEditarAdicional
     readonly nombre = 'adicionales.editar'
 
     protected async handle(input: EntradaEditarAdicional, t: Transaccion): Promise<AdicionalVista> {
-        const { id, version, ...datos } = input
+        const {
+            id,
+            version,
+            cuenta_ingreso: cuentaIngreso,
+            puede_asignar_cuenta: puedeAsignar,
+            ...datos
+        } = input
         t.fijarEntidad('adicional', id)
         const antes = await verAdicional(id, t.trx)
         t.fijarEmpresa(antes.empresa_id)
@@ -34,6 +48,16 @@ export default class EditarAdicional extends DomainAction<EntradaEditarAdicional
         await actualizarConVersion(t.trx, 'core.adicionales', id, version, cambios)
         const despues = await verAdicional(id, t.trx)
         await t.registrarCambios({ tipo: 'adicional', id }, antes, despues)
+        if (cuentaIngreso) {
+            await aplicarCuentaIngreso(t, {
+                ambito: 'adicional',
+                referenciaId: id,
+                empresaId: antes.empresa_id,
+                componentes: [],
+                entrada: cuentaIngreso,
+                puedeAsignar: puedeAsignar !== false,
+            })
+        }
         return despues
     }
 }

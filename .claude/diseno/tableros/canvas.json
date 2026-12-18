@@ -2628,6 +2628,86 @@
       "w": 1280,
       "x": 0,
       "y": 4000
+    },
+    "CajaTurno1216Antes.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "Hoy: abrir y cerrar caja lado a lado, armadas desde el código de main (CajaAperturaModal y CajaCierreModal), con las incoherencias numeradas",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "CajaTurno1216AntesMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "Hoy en el teléfono: abrir es una tarjeta flotante con el conteo en un recuadro con scroll; cerrar es pantalla completa con «Contado» fijo abajo (estado {\"v\":\"abrir|cerrar\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "CajaTurno1216Diferencias.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "Incoherencias entre abrir y cerrar caja, hoy contra la propuesta (◆ = API que falta)",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "CajaTurno1216Par.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "Propuesta: abrir y cerrar como un par. Misma ventana, mismo encabezado, mismo conteo, misma tarjeta «Efectivo en caja» y mismo pie con la acción y el monto",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "CajaTurno1216Abrir.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "1 · Abrir caja: misma ventana que el cierre (encabezado, conteo por billete y moneda, «Efectivo en caja» con lo que dejó el turno anterior como «Debe haber», pie con el resumen y la acción con el monto); diferencia con motivo, resultado y estados (estado {\"e\":…})",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "CajaTurno1216AbrirMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "1 · Abrir caja en el teléfono: pantalla completa como el cierre, «Debe haber» arriba, el mismo conteo en una columna y abajo fijo Contado · chip · «Abrir caja con…» (estado {\"e\":\"cuadra|falta|hecho\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
+    },
+    "CajaTurno1216Cerrar.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "2 · Cerrar caja con las mismas piezas que abrir: contar (conteo y «Efectivo en caja»), revisar (métodos, facturas y el mismo bloque de motivo), entregar y el resultado con el corte (estado {\"p\":…}, {\"d\":\"cuadra|falta\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 4000
+    },
+    "CajaTurno1216CerrarMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "2 · Cerrar caja en el teléfono, paso «Contar»: misma pantalla que abrir, con el resumen del turno arriba (estado {\"e\":\"cuadra|falta\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 4000
     }
   },
   "createdOnFiles": {
@@ -2656,7 +2736,8 @@
     "tituloCuentasIngreso",
     "tituloCertCaja",
     "tituloAdjuntoCobro",
-    "tituloPagos1216"
+    "tituloPagos1216",
+    "tituloCajaTurno"
   ],
   "notes": {
     "titulo": {
@@ -2815,6 +2896,15 @@
       "maxW": 1800,
       "page": "pagos_1216",
       "text": "Facturación › Pagos · propuesta (16 dic), pendiente de aprobar",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloCajaTurno": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "caja_turno_1216",
+      "text": "Abrir y cerrar caja · propuesta (16 dic), pendiente de aprobar",
       "w": 240,
       "x": 0,
       "y": -300
@@ -3089,7 +3179,15 @@
     "Pagos1216Ficha.dc.html",
     "Pagos1216Acciones.dc.html",
     "Pagos1216AccionesMovil.dc.html",
-    "Pagos1216Antes.dc.html"
+    "Pagos1216Antes.dc.html",
+    "CajaTurno1216Antes.dc.html",
+    "CajaTurno1216AntesMovil.dc.html",
+    "CajaTurno1216Diferencias.dc.html",
+    "CajaTurno1216Par.dc.html",
+    "CajaTurno1216Abrir.dc.html",
+    "CajaTurno1216AbrirMovil.dc.html",
+    "CajaTurno1216Cerrar.dc.html",
+    "CajaTurno1216CerrarMovil.dc.html"
   ],
   "pages": [
     {
@@ -3199,6 +3297,10 @@
     {
       "id": "pagos_1216",
       "name": "Pagos (propuesta 16 dic)"
+    },
+    {
+      "id": "caja_turno_1216",
+      "name": "Abrir y cerrar caja (aprobado 16 dic)"
     }
   ],
   "title": "Rediseño ArgosIsp"

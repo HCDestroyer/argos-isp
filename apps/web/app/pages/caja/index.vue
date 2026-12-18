@@ -291,19 +291,14 @@ async function abrirRetiro() {
 
 const opcionesDeposito = computed(() => abiertas.value.map(caja => ({ caja, efectivo: resumenDe(caja.id) ? new Decimal(resumenDe(caja.id)?.esperado ?? '0') : null })))
 
-function alAbrir(turno: TurnoCaja) {
-    toast.add({ title: 'Caja abierta', description: `Fondo inicial ${formatearQuetzales(turno.fondo_inicial)}`, icon: 'i-lucide-lock-open', color: 'success' })
+/** El aviso de la esquina lo da la ventana de abrir (diseño «Abrir y cerrar caja», 16 dic). */
+function alAbrir() {
     void miCaja.refrescar()
     void cargar()
 }
 
-function alCerrar(turno: TurnoCaja) {
-    toast.add({
-        title: 'Caja cerrada',
-        description: turno.diferencia ? etiquetaCuadre(turno.diferencia) : undefined,
-        icon: 'i-lucide-lock',
-        color: colorDiferencia(turno.diferencia) === 'success' ? 'success' : 'warning',
-    })
+/** El aviso de la esquina lo da la ventana de cerrar (diseño «Abrir y cerrar caja», 16 dic). */
+function alCerrar() {
     void cargar()
 }
 

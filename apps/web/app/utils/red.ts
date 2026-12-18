@@ -33,6 +33,21 @@ export function ipEnCidr(ip: string, cidr: string): boolean {
 /** Marca del gateway que sale de la primera IP utilizable (red sin gateway; `red-acceso.md` §2). */
 export const MARCA_GATEWAY_DERIVADO = 'derivado (primera IP de la red)'
 
+/** Lo que se muestra en lugar de la velocidad de un plan de cable (no tiene: `bajada_kbps` null). */
+export const SIN_VELOCIDAD_CABLE = 'Sin velocidad (cable)'
+
+/**
+ * «20 Mbps / 10 Mbps» (o con `flechas`, «20 Mbps ↓ / 10 Mbps ↑»); un plan de cable no tiene velocidad
+ * (`contratos/tipos-servicio.md`): «Sin velocidad (cable)».
+ */
+export function velocidadPlan(bajada: number | null, subida: number | null, opciones: { flechas?: boolean, separador?: string } = {}): string {
+    if (bajada === null || subida === null) {
+        return SIN_VELOCIDAD_CABLE
+    }
+    const [b, s] = opciones.flechas ? [' ↓', ' ↑'] : ['', '']
+    return `${formatearVelocidad(bajada)}${b}${opciones.separador ?? ' / '}${formatearVelocidad(subida)}${s}`
+}
+
 export function formatearVelocidad(kbps: number): string {
     if (kbps >= 1000 && kbps % 1000 === 0) {
         return `${kbps / 1000} Mbps`

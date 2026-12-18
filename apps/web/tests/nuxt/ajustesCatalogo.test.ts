@@ -32,11 +32,11 @@ describe('Ajustes · catálogo único', () => {
         useUsuarioActual().value = null
     })
 
-    it('ocho grupos con los nombres aprobados y 28 pantallas (Cajas y efectivo, B11; Empresas, PlanEmpresaConfig; Avisos junta dos y Ajustes agrupados reúne 5 en 3, 13 dic), cada una una sola vez', () => {
+    it('ocho grupos con los nombres aprobados y 29 pantallas (Cajas y efectivo, B11; Empresas, PlanEmpresaConfig; Avisos junta dos y Ajustes agrupados reúne 5 en 3, 13 dic; Cuentas de ingreso, 16 dic), cada una una sola vez', () => {
         expect(SECCIONES_CONFIGURACION.map(seccion => seccion.etiqueta)).toEqual(['Empresa y fiscal', 'Facturación y cobro', 'Clientes y portal', 'Red y equipos', 'Comunicación e integraciones', 'Usuarios y seguridad', 'Apariencia y reportes', 'Sistema'])
-        expect(PAGINAS_AJUSTES).toHaveLength(28)
-        expect(new Set(PAGINAS_AJUSTES.map(p => p.id)).size).toBe(28)
-        expect(new Set(PAGINAS_AJUSTES.map(p => p.ruta)).size).toBe(28)
+        expect(PAGINAS_AJUSTES).toHaveLength(29)
+        expect(new Set(PAGINAS_AJUSTES.map(p => p.id)).size).toBe(29)
+        expect(new Set(PAGINAS_AJUSTES.map(p => p.ruta)).size).toBe(29)
         expect(PAGINAS_AJUSTES.map(p => p.etiqueta)).toEqual(expect.arrayContaining(['Empresas', 'Datos de la empresa', 'Régimen e impuestos', 'Conceptos y adicionales', 'Corte, caídas y retiro', 'Avisos', 'Registro de fallos']))
         // «Canales de aviso» y «Plantillas de avisos» ya no son entradas: sus rutas llevan a Avisos (PM, 13 dic 2026).
         expect(PAGINAS_AJUSTES.map(p => p.etiqueta)).not.toContain('Canales de aviso')
