@@ -1088,6 +1088,7 @@ Aprobado por el PM el 16 dic 2026 con todas las recomendaciones («apruebo cuent
 - **Multiempresa:** la cuenta es de cada empresa, también para los planes compartidos.
 - **Estados:** con datos, vacío por pestaña, error con «Reintentar» (sin mostrar cuentas), cargando, solo lectura, cuenta inactiva (422 en el campo) y conflicto de versión (isla con «Volver a cargar»). Teléfono: `CuentasIngresoMovil`.
 
+
 ### Tableros
 
 | Tablero | Qué muestra | Estados (`render.js`) |
@@ -1226,6 +1227,67 @@ Todos aceptan `{"tema":"osc"}` y `{"notas":"no"}`.
 7. **Combos (mixto).** Recomiendo una cuenta por componente, para que la TV no se mezcle con internet.
 8. **Desactivar una subcuenta asignada.** Recomiendo 409 `cuenta_asignada` y que el plan de cuentas diga dónde se usa; nada se mueve solo a la de siempre.
 9. **Promoción de velocidad y venta de equipo.** Recomiendo que la promoción siga la cuenta de la mensualidad de su plan y que el equipo vendido del inventario use la del concepto «Equipo».
+
+
+## Pagos (aprobado 16 dic)
+
+**Aprobado por el PM el 16 dic: «apruebo el diseño de pagos como recomiendas».** Valen las 8 recomendaciones: vista rápida y página propia; «Mover» en panel lateral; anular con motivo (nivel 2); se esconde lo que el rol no puede y se apaga con motivo lo que el estado no permite; reimpresión marcada sin confirmar; origen del pago cuando no hay caja; «Cerrar diferencia» solo con saldo pequeño; en el teléfono todo lo dibujado.
+
+Pedido del PM, 16 dic 2026: «en la vista de pagos no tiene menú contextual, no tiene ficha, hay acciones que se pueden resolver en modales». Rama `lider/diseno-pagos`. Generador `generadores/pagos_1216.py`, tableros `Pagos1216*` en la página «Pagos (propuesta 16 dic)» de `canvas.json`, imágenes en `capturas/pagos-1216/` (`1280-claro`, `1280-oscuro`, `390-claro` y `390-oscuro` con todos los estados; `antes/` = la pantalla de hoy armada desde el código, sin levantar el panel). **Nada de esto es regla hasta que el PM lo apruebe.**
+
+Hoy (`apps/web/app/pages/pagos/index.vue`): el menú «⋯» solo trae «Ver pago», «Ver cliente» y «Cobrar otra vez»; la fila sale a `/pagos/:id`, una página sin vista rápida; anular, cerrar diferencia y el recibo solo están en esa página, y «Mover» abre otra página más (`/pagos/:id/mover`). No hay columna de caja ni cajero, ni comprobante ni SAT, y el cliente aparece como «Cliente #412».
+
+Suma, sin cambiarlos, los diseños aprobados que tocan Pagos: el adjunto al cobrar (`AdjPago`: clip en la fila, filtro de comprobante, comprobante en la vista rápida, agregar después y reemplazar con motivo), la certificación opcional (`CertCajaPago`: columna «SAT», filtro «Sin certificar», «Certificar ahora» en la ficha), el patrón de listas `Aud1216Listas` (búsqueda, pestañas, filtros y cabecera fijos con scroll solo en las filas, «Ver 25/50/100», Anterior/Siguiente), los mensajes por gravedad `Aud1216Mensajes`, los avisos «Combinado» `Aud1216Avisos`, las pestañas Pagos / Anulados / Devoluciones de saldo (`ContaB5Devoluciones`) y los 4 niveles de confirmación (`auditoria-2026-11-30.md`).
+
+### Tableros
+
+| Tablero | Qué muestra | Estados |
+| --- | --- | --- |
+| `Pagos1216Lista` (+`Movil`) | Lista con el patrón de listas. Columnas: fecha y recibo, cliente (nombre y código), monto, método (con boleta o referencia), caja o cajero (sin caja: «En línea · Portal» o «Banco · conciliación»), estado, clip del comprobante y SAT («Sin certificar · 0 de 2», «Certificada», «Rechazada», «Solo recibo» en caja sin factura). Filtros fijos: fechas, método, caja o cajero, comprobante y SAT. Menú «⋯» por fila (el mismo con clic derecho): Ver ficha, Abrir el pago, Ver o reimprimir recibo, Ver o adjuntar comprobante, Certificar ahora (o Reintentar si la SAT la rechazó); luego Ir al cliente y Cobrar otra vez; al final, separadas y en rojo, Mover a otra factura o a saldo a favor y Anular pago. Cerrar diferencia aparece solo cuando quedó un saldo pequeño. Lo que el rol no puede hacer se esconde; lo que el estado no permite se apaga con el motivo. En el teléfono: búsqueda fija, «Filtros (n)» en una hoja y el menú en una hoja desde abajo | `s`: datos, inicial, actualizando, vaciofiltro, vacio, error, errorpag, lectura; `m`: no, menu, lect, sin, anu · teléfono `p`: datos, cargando, vacio, error, filtros, menu, lect |
+| `Pagos1216Vista` | Vista rápida al lado de la lista (clic en la fila): estado, método, caja y turno, quién cobró; facturas que cubre y el saldo a favor que dejó (con «Devolver»); comprobante (Ver, Descargar, Reemplazar o «Adjuntar»); FEL con «Certificar ahora» o «Reintentar». Pie: «Abrir el pago», «Reimprimir recibo» y «⋯» | `v`: con, saldo, sinadj, anulado, cargando, error, no |
+| `Pagos1216Ficha` (+`Movil`) | Página propia (`/pagos/:id`): franja con la identidad (recibo, monto, estado, cliente, fecha, caja, cajero), contadores (facturas, saldo a favor, comprobante, SAT), una acción principal («Reimprimir recibo») y «Más». Pestañas dentro de la tarjeta: Resumen (datos, facturas que cubre y saldo a favor, comprobante, FEL), Contabilidad (asiento del cobro y, si se anuló, el reverso; códigos en «Detalle técnico» plegado) e Historial (qué pasó, quién, desde qué caja y turno, cuándo; canal y solicitud en «Detalle técnico»). En el teléfono, pantalla completa con «Reimprimir recibo» fijo abajo | `t`: res, asi, his; `e`: ok, anulado, lectura, cargando, error; `m`: no, menu |
+| `Pagos1216Acciones` (+`Movil`) | Acciones cortas en ventanas con su nivel: anular con motivo (nivel 2, resumen, consecuencia y botón rojo con el monto), el 409 con su motivo (saldo ya devuelto; otra persona movió el pago mientras lo veías, con el dato cambiado resaltado y «Anular con los datos nuevos»), mover (5 campos → panel lateral con «Así queda»; en el teléfono, pantalla completa), reimprimir (formato ticket de la caja o carta, marcado «REIMPRESIÓN»), adjuntar (nivel 1) y reemplazar comprobante (nivel 2), certificar ahora (nivel 1) con la isla «Certificando…», cerrar diferencia (nivel 1) y el aviso de éxito al terminar; el error que bloquea va sólido rojo y además en la ventana | `m`: anular, e409, e409v, mover, reimp, adjuntar, reemplazar, certificar, cert_ok, diferencia, hecho · teléfono `p`: anular, e409, certificar, adjuntar, reimp, mover, hecho |
+| `Pagos1216Antes` | La pantalla de hoy armada desde el código, con su menú de 3 opciones | `m`: no, menu |
+
+En todos, `{"tema":"osc"}` oscuro y `{"notas":"no"}` oculta las cajas de estados y de preguntas.
+
+### Permisos de cada opción (nombres de `apps/api/app/core/permisos.ts`)
+
+| Opción | Permiso | Cajero | Contabilidad | Lectura |
+| --- | --- | --- | --- | --- |
+| Ver ficha, abrir el pago, ver o reimprimir recibo | `pagos.ver` | sí | sí | sí |
+| Ver comprobante / adjuntar o reemplazar | `pagos.ver_comprobante` / `pagos.adjuntar_comprobante` (aprobados con el adjunto, aún no están en `permisos.ts`) | sí / sí | sí / sí | — |
+| Certificar ahora | `fel.certificar` | según la certificación opcional | sí | — |
+| Cobrar otra vez | `pagos.registrar` | sí | sí | — |
+| Cerrar diferencia | `pagos.cerrar_diferencia` | — | sí | — |
+| Mover a saldo a favor / a otra factura | `pagos.desaplicar` / `pagos.reasignar` | — | sí | — |
+| Anular pago | `pagos.anular` | — | sí | — |
+| Contabilidad (pestaña) | `libro.ver` | — | sí | — |
+
+### API que piden los tableros (marcas «◆»)
+
+| Pedido | A | Para qué |
+| --- | --- | --- |
+| `GET /pagos`: `cliente_nombre`, `caja_nombre`, `cajero_nombre` (o el origen sin caja: portal, conciliación, comprobante), `tiene_comprobante` y un resumen SAT por pago (`sat: { certificadas, total, estado }`) | A3 | Las columnas sin pedir cada cliente ni cada pago aparte (hoy «Cliente #412») |
+| `GET /pagos` con `q` (recibo, boleta, referencia o cliente), `comprobante=con\|sin`, `sat=sin_certificar\|rechazada` y `cajero_id` | A3 | Búsqueda y filtros fijos; hoy solo filtra por `cliente_id`, caja, método, estado y fechas |
+| `total` opcional (`?con_total=1`), ya pedido en la auditoría de pantallas | A3 | «Mostrando 1–50 de 1,284» |
+| `GET /pagos/:id/historial` con permiso `pagos.ver`: acción, actor con nombre, canal, caja y turno, cuándo, y el detalle técnico (request_id) aparte | A3/A1 | La pestaña Historial; hoy solo existe `/bitacora/acciones`, que pide `bitacora.ver` (el cajero no lo tiene) |
+| `GET /pagos/:id`: `acciones: { anular, mover, cerrar_diferencia, adjuntar, certificar }` con `permitido` y `motivo` (anulado, con retención, saldo ya devuelto, castigada, sin diferencia) | A3 | Apagar la opción del menú con su motivo antes del clic, en vez de un 409/422 después |
+| Reimpresión auditada: `POST /pagos/:id/recibo/reimpresion` (o `GET /pagos/:id/recibo?reimpresion=1` que deja la fila) con la marca «REIMPRESIÓN · fecha · usuario» en el documento | A3 | Saber quién reimprimió y que la copia se distinga |
+| `version` del pago y `If-Match` en anular, desaplicar, reasignar y cerrar diferencia → 409 `pago_cambiado` con lo que cambió | A3 | El 409 «otra persona movió el pago mientras lo veías». Opcional: sin él, solo se dibuja el 409 de negocio |
+| `type` estable en cada 409/422 de pagos (`pago_anulado`, `saldo_ya_devuelto`, `factura_castigada`, `saldo_a_favor_con_deuda`, `pago_con_retencion`…), ya pedido en la auditoría | A3 | Traducir cada problema a texto simple |
+| Comprobante del pago (ver, adjuntar, reemplazar) y FEL por factura en `GET /pagos/:id` | A3 | Ya pedidos en «Adjuntar comprobante al cobrar» y en la certificación opcional (C2); aquí solo se reusan |
+
+### Preguntas para el PM (cada una con su recomendación)
+
+1. **¿Vista rápida, página o las dos?** Recomiendo las dos: el clic en la fila abre la vista rápida al lado (ver, reimprimir, adjuntar y certificar sin perder la lista ni los filtros, que es lo que la caja hace varias veces al día) y «Abrir el pago» lleva a la página completa con contabilidad e historial y un enlace que se puede compartir (lo que contabilidad revisa en pocos pagos).
+2. **«Mover» en página o en panel.** Hoy abre otra página. Recomiendo panel lateral sobre la lista o la ficha (son 5 campos con «Así queda»); en el teléfono, pantalla completa. Al guardar, la fila cambia en el mismo lugar.
+3. **Nivel de «Anular pago».** Recomiendo nivel 2 (motivo, resumen y botón rojo con el monto), no 3 (escribir para confirmar): el cobro se puede volver a registrar y así ya está «Anular factura».
+4. **Qué se esconde y qué se apaga en el menú.** Recomiendo esconder lo que el rol no puede hacer (el cajero no ve «Anular» ni «Mover») y apagar con su motivo lo que el estado del pago no permite (anulado, con retención, saldo ya devuelto).
+5. **Reimprimir.** Recomiendo que la copia salga marcada «REIMPRESIÓN · fecha · usuario» y que quede en el historial (◆), sin pedir confirmación (nivel 0: no cambia nada).
+6. **Pagos sin caja.** Recomiendo que la columna «Caja o cajero» diga de dónde vino («En línea · Portal», «Banco · conciliación», «Comprobante aprobado») en vez de quedar vacía.
+7. **Cerrar diferencia en el menú.** Recomiendo que aparezca en el menú «⋯» solo cuando el pago dejó un saldo pequeño (por debajo del tope de la empresa), en la zona de las peligrosas pero sin rojo (no destruye nada).
+8. **Teléfono.** Recomiendo construir todo lo dibujado: ver, recibo (compartir o imprimir), adjuntar con «Tomar foto», certificar, anular en una hoja y mover a pantalla completa.
 
 ## Abrir y cerrar caja (aprobado 16 dic)
 

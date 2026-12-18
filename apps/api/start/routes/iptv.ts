@@ -128,9 +128,9 @@ const IptvServicio = definirEsquema(
         usuario: { ...texto, description: 'Usuario de TV' },
         abonado_id: { ...nulable(texto), description: 'Id del abonado en Nodo (al ligarlo desde Nodo)' },
         origen_contrasena: {
-            ...enumerado(['argos', 'nodo']),
+            ...enumerado(['argos', 'nodo', 'iris']),
             description:
-                '`argos`: Argos la conoce («Ver contraseña» con iptv.ver_credenciales); `nodo`: se ligó desde Nodo («Contraseña puesta en Nodo»)',
+                '`argos`: Argos la conoce («Ver contraseña» con iptv.ver_credenciales); `iris`: la escribió el técnico en Iris (Argos también la conoce; Iris 0.17.0); `nodo`: se ligó desde Nodo («Contraseña puesta en Nodo»)',
         },
         vinculado_en: nulable(instante),
         primer_ingreso_en: nulable(instante),
@@ -158,7 +158,7 @@ const CredencialesIptv = definirEsquema(
             ...nulable(texto),
             description: 'En claro; null si se puso en Nodo (Argos no la conoce)',
         },
-        origen_contrasena: enumerado(['argos', 'nodo']),
+        origen_contrasena: enumerado(['argos', 'nodo', 'iris']),
     }),
 )
 

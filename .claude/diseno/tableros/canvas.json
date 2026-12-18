@@ -2549,6 +2549,86 @@
       "x": 1360,
       "y": 6000
     },
+    "Pagos1216Lista.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "Pagos · 1 · Lista con el patrón de listas (búsqueda, pestañas, filtros y cabecera fijos; scroll solo en las filas; «Ver 25/50/100» y Anterior/Siguiente al pie): fecha y recibo, cliente, monto, método, caja o cajero, estado, comprobante y SAT, y el menú «⋯» de cada fila con las frecuentes primero y las peligrosas al final en rojo, filtrado por permisos (estado {\"s\":\"datos|inicial|actualizando|vaciofiltro|vacio|error|errorpag|lectura\"}, {\"m\":\"no|menu|lect|sin|anu\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "Pagos1216ListaMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "Pagos en el teléfono: búsqueda fija con «Filtros (n)» en una hoja, tarjetas con monto, método, estado y SAT, «⋯» que abre la hoja de acciones (frecuentes arriba, peligrosas abajo en rojo, filtradas por permisos), «25/50/100» con ‹ ›, cargando, vacío por filtro, error y solo lectura (estado {\"p\":\"datos|cargando|vacio|error|filtros|menu|lect\"}, {\"tema\":\"osc\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "Pagos1216Vista.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "Pagos · 2 · Vista rápida al lado de la lista (clic en la fila): datos, facturas que cubre y el saldo a favor que dejó, comprobante y factura electrónica con «Certificar ahora»; «Abrir el pago» para la página completa y «⋯» con el resto (estado {\"v\":\"con|saldo|sinadj|anulado|cargando|error|no\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "Pagos1216FichaMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "El pago en el teléfono, a pantalla completa: monto y estado arriba, pestañas Resumen, Contabilidad e Historial, «Reimprimir recibo» fijo abajo y «⋯» en la hoja con el resto; anulado (solo ver) y solo lectura (estado {\"t\":\"res|asi|his\"}, {\"e\":\"ok|anulado|lectura\"}, {\"m\":\"no|menu\"}, {\"tema\":\"osc\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 2000
+    },
+    "Pagos1216Ficha.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "Pagos · 2 · Página propia del pago (/pagos/:id, «Abrir el pago»): franja con la identidad, el estado, los contadores (facturas, saldo a favor, comprobante, SAT), una acción principal («Reimprimir recibo») y «Más»; pestañas Resumen (datos, facturas que cubre y saldo a favor, comprobante, FEL), Contabilidad (asiento y reverso) e Historial (quién, cuándo, desde qué caja) (estado {\"t\":\"res|asi|his\"}, {\"e\":\"ok|anulado|lectura|cargando|error\"}, {\"m\":\"no|menu\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "Pagos1216Acciones.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "Pagos · 3 · Acciones cortas en ventanas sobre la lista, con la confirmación por nivel: anular con motivo (nivel 2, botón rojo con el monto), el 409 con su motivo (regla de negocio y otra persona lo cambió), mover a otra factura o a saldo a favor en panel lateral (5 campos, con «Así queda»), reimprimir, adjuntar y reemplazar comprobante, certificar ahora, cerrar diferencia y el aviso al terminar (estado {\"m\":\"anular|e409|e409v|mover|reimp|adjuntar|reemplazar|certificar|cert_ok|diferencia|hecho\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "Pagos1216AccionesMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "Acciones del pago en el teléfono: anular con motivo (hoja, botón rojo con el monto), el 409 con su motivo, certificar ahora, adjuntar con «Tomar foto», reimprimir o compartir, mover a pantalla completa con «Así queda» y el aviso al terminar (estado {\"p\":\"anular|e409|certificar|adjuntar|reimp|mover|hecho\"}, {\"tema\":\"osc\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
+    },
+    "Pagos1216Antes.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "pagos_1216",
+      "title": "Pagos · Antes: la pantalla de hoy armada desde apps/web/app/pages/pagos/index.vue (sin levantar el panel), con su menú «⋯» de 3 opciones (estado {\"m\":\"no|menu\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 4000
+    },
     "CajaTurno1216Antes.dc.html": {
       "expand": "fill",
       "h": 900,
@@ -2656,6 +2736,7 @@
     "tituloCuentasIngreso",
     "tituloCertCaja",
     "tituloAdjuntoCobro",
+    "tituloPagos1216",
     "tituloCajaTurno"
   ],
   "notes": {
@@ -2806,6 +2887,15 @@
       "maxW": 1800,
       "page": "adjunto_cobro",
       "text": "Adjuntar comprobante al cobrar · propuesta (16 dic), con las respuestas del PM",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloPagos1216": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "pagos_1216",
+      "text": "Facturación › Pagos · propuesta (16 dic), pendiente de aprobar",
       "w": 240,
       "x": 0,
       "y": -300
@@ -3082,6 +3172,14 @@
     "Aud1216MensajesMovil.dc.html",
     "Aud1216Avisos.dc.html",
     "Aud1216AvisosMovil.dc.html",
+    "Pagos1216Lista.dc.html",
+    "Pagos1216ListaMovil.dc.html",
+    "Pagos1216Vista.dc.html",
+    "Pagos1216FichaMovil.dc.html",
+    "Pagos1216Ficha.dc.html",
+    "Pagos1216Acciones.dc.html",
+    "Pagos1216AccionesMovil.dc.html",
+    "Pagos1216Antes.dc.html",
     "CajaTurno1216Antes.dc.html",
     "CajaTurno1216AntesMovil.dc.html",
     "CajaTurno1216Diferencias.dc.html",
@@ -3195,6 +3293,10 @@
     {
       "id": "auditoria_1216",
       "name": "Auditoría de pantallas 16 dic (aprobado)"
+    },
+    {
+      "id": "pagos_1216",
+      "name": "Pagos (propuesta 16 dic)"
     },
     {
       "id": "caja_turno_1216",

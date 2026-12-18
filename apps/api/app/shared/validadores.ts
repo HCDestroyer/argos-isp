@@ -93,3 +93,27 @@ export const empresasConsulta = () =>
             description:
                 'todas = consolidado de todas las empresas (solo con alcance global o acceso a todas); sin él, la empresa activa',
         })
+
+/**
+ * `iptv { usuario?, contrasena? }` del pedido de Iris (contrato Iris 0.17.0 §12.2, `contratos/nodo-iptv.md`
+ * §7): los dos opcionales. El formato exacto lo valida la acción para responder `422
+ * credenciales_invalidas` en `iptv.usuario` / `iptv.contrasena` (aquí solo un tope de largo).
+ */
+export const credencialesIptvIris = () =>
+    vine
+        .object({
+            usuario: vine.string().maxLength(200).nullable().optional().meta({
+                description: 'Usuario de TV: ^[a-z0-9._-]{4,32}$, único por Nodo. Sin él, el de Argos',
+            }),
+            contrasena: vine.string().maxLength(200).nullable().optional().meta({
+                description:
+                    'Contraseña de TV: ^[!-~]{8,64}$. Solo viaja de Iris a Argos; nunca vuelve ni se audita (***). Sin ella, la de Argos',
+            }),
+        })
+        .nullable()
+        .optional()
+        .meta({
+            description:
+                'Contrato Iris 0.17.0 (paso Nodo): credenciales de TV que escribió el técnico, solo en servicios con IPTV. ' +
+                '422 credenciales_invalidas o iptv_usuario_ocupado en iptv.usuario / iptv.contrasena; 422 servicio_sin_iptv',
+        })

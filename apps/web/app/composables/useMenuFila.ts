@@ -60,6 +60,8 @@ export function useMenuFila<T>(accionesDe: (fila: T) => AccionFila[]) {
             to: accion.to,
             color: accion.color,
             onSelect: accion.alElegir,
+            ...(accion.descripcion ? { description: accion.descripcion } : {}),
+            ...(accion.apagada ? { disabled: true } : {}),
         }
     }
 
