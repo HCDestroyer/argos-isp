@@ -33,6 +33,7 @@ import { rutasCompras } from './compras/rutas'
 import { rutasBonificaciones } from './bonificaciones/rutas'
 import { rutasAnuncios } from './anuncios/rutas'
 import { rutasAdicionales } from './adicionales/rutas'
+import { rutasBusquedas } from './busquedas/rutas'
 import { rutasClientes } from './clientes/rutas'
 import { rutasComprobantes } from './comprobantes/rutas'
 import { rutasDocumentos } from './documentos/rutas'
@@ -633,6 +634,7 @@ export const rutasFixture: RutasFixture = conFallasSimuladas({
     ...rutasPortalContrasena,
     ...rutasContactos,
     ...rutasTitularesEmpresa,
+    ...rutasBusquedas,
     ...rutasClientes,
     // Antes que servicios: `GET /servicios/ip-publica-pendiente/resumen`.
     ...rutasPuntosAcceso,
