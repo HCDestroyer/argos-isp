@@ -15523,7 +15523,7 @@ export interface paths {
         get: operations["serviciosVer"];
         /**
          * Editar servicio (plan, router, IPs, datos)
-         * @description Al cambiar `router_id` el servicio adopta el `tipo_conexion` del router destino (dhcp_fija sin mac: 422 en mac; a pppoe se generan credenciales). `tipo_conexion` solo acepta el del router o el actual: otro, 422 `tipo_conexion_del_router`. PPPoE en un router `api` sin credenciales de la API: 422 `pppoe_local_requiere_api`.
+         * @description Al cambiar `router_id` el servicio adopta el `tipo_conexion` del router destino (dhcp_fija sin mac: 422 en mac; a pppoe se generan credenciales). `tipo_conexion` solo acepta el del router o el actual: otro, 422 `tipo_conexion_del_router`. PPPoE en un router `api` sin credenciales de la API: 422 `pppoe_local_requiere_api`. Cable (`contratos/tipos-servicio.md`): con un plan de cable y `tipo_servicio: cable` el servicio deja el router (libera IPs y PPPoE; `router_ignorado_cable` si llega router); los campos de red con valor dan 422 `tipo_sin_router`. Volver de cable pide `router_id`.
          */
         put: operations["serviciosEditar"];
         post?: never;

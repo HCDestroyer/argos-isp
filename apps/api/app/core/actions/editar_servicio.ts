@@ -13,6 +13,8 @@ import {
     asignacionesVigentes,
     generarPassPpp,
     generarUserPpp,
+    liberarAsignaciones,
+    modoIpv6PorDefecto,
     modoIpv6PorRadius,
     reconciliarAsignaciones,
     requiereIpPublica,
@@ -32,8 +34,7 @@ import { planTemporalActivo } from '#core/planes_temporales'
 import { reconciliarIncluidos } from '#core/adicionales'
 import { advertenciasServicio } from '#network/tipos_plan'
 import type { ServicioConAdvertencias } from '#core/actions/crear_servicio'
-import { capacidadesDe, type TipoServicio } from '#core/tipos_servicio'
-import { exigirServicioConRouter } from '#core/tipo_servicio_servicio'
+import { capacidadesDe, type ComponenteServicio, type TipoServicio } from '#core/tipos_servicio'
 import { telefonoParaGuardar } from '#core/telefonos'
 import { leerServidorServicio, resolverServidorServicio } from '#network/red_acceso/servicio'
 import { exigirPuntoServicio, puntoIpam } from '#network/red_acceso/puntos_acceso'
@@ -243,14 +244,31 @@ export default class EditarServicio extends DomainAction<EntradaEditarServicio, 
         if (antes.estado === 'retirado') {
             throw new ReglaNegocio('El servicio está retirado: no se edita', 'servicio_retirado')
         }
-        // el cable no usa router: sin router no hay IP, velocidad ni plan que reconciliar
-        await exigirServicioConRouter(t.trx, id)
-        if (antes.router_id === null) throw new ReglaNegocio('El servicio no usa router', 'tipo_sin_router')
         // 409 antes de validar: el teléfono de contacto se valida contra lo guardado en esa versión
         verificarVersion('core.servicios', id, antes.version, version)
 
-        const routerId = datos.router_id ?? antes.router_id
         const planId = datos.plan_id ?? antes.plan_id
+        if (datos.plan_id !== undefined) await exigirReferencia(t, 'network.planes', planId, 'plan_id')
+        // T2 (`contratos/tipos-servicio.md` §3): el plan de destino decide si hay router
+        const destino = (await t.trx
+            .from('network.planes')
+            .where('id', planId)
+            .select('id', 'nombre', 'activo', 'tipo_servicio', 'componentes')
+            .firstOrFail()) as PlanSinRouter
+        if (!capacidadesDe(destino.tipo_servicio, destino.componentes).requiereRouter) {
+            return this.editarComoCable(input, antes, destino, t)
+        }
+        // salir de cable: se pide router y se asigna IP como en el alta
+        if (antes.router_id === null && (datos.router_id === undefined || datos.router_id === null)) {
+            throw new ValidacionFallida([
+                {
+                    field: 'router_id',
+                    message: `El plan ${destino.nombre} usa router: indica el router del servicio`,
+                    rule: 'required',
+                },
+            ])
+        }
+        const routerId: number = datos.router_id ?? antes.router_id!
         if (datos.router_id !== undefined && datos.router_id !== antes.router_id) {
             const router = (await t.trx
                 .from('network.routers')
@@ -266,7 +284,6 @@ export default class EditarServicio extends DomainAction<EntradaEditarServicio, 
             }
             if (!router.activo) throw new ReglaNegocio('El router está desactivado', 'router_inactivo')
         }
-        if (datos.plan_id !== undefined) await exigirReferencia(t, 'network.planes', planId, 'plan_id')
         if (planId !== antes.plan_id) {
             const temporal = await planTemporalActivo(id, t.trx)
             if (temporal) {
@@ -313,19 +330,13 @@ export default class EditarServicio extends DomainAction<EntradaEditarServicio, 
         if (planId !== antes.plan_id) {
             await exigirPlanIptvSincronizado(t.trx, { ...plan, id: planId }, Number(antes.empresa_id))
         }
-        // pasar a un tipo sin router (cable) llega en el lote T2
-        if (!capacidadesDe(plan.tipo_servicio, plan.componentes).requiereRouter) {
-            throw new ReglaNegocio(
-                'Pasar un servicio a cable (sin router) llega en el lote T2 del plan v3',
-                'alta_cable_pendiente',
-            )
-        }
-
         const excepciones = excepcionesEntrada ? await validarExcepciones(excepcionesEntrada) : {}
 
         const tipo = await tipoEfectivo(t, antes, routerId, datos.tipo_conexion, mismoEquipo)
         const cambiaTipo = tipo !== antes.tipo_conexion
-        let modo = datos.ipv6_modo ?? antes.ipv6_modo
+        // al salir de cable (no tenía IPv6) el modo es el del alta
+        let modo =
+            datos.ipv6_modo ?? (antes.router_id === null ? modoIpv6PorDefecto(plan, tipo) : antes.ipv6_modo)
         // Pasar a un plan solo IPv4 apaga IPv6 si no se pidió otro modo.
         if (datos.ipv6_modo === undefined && plan.dual_stack === 'v4') modo = 'ninguno'
         // Dejar PPPoE apaga los modos que entrega RADIUS si no se pidió otro modo.
@@ -609,4 +620,251 @@ export default class EditarServicio extends DomainAction<EntradaEditarServicio, 
         }
         return { ...despues, warnings: await advertenciasServicio(t.trx, id) }
     }
+
+    /**
+     * T2 (`contratos/tipos-servicio.md` §3): el plan de destino es de cable (sin router, IP ni PPPoE).
+     *
+     * - **Pasar a cable** (el servicio tenía router): libera la IPv4 y los prefijos IPv6, quita el PPPoE
+     *   (lápida en `aaa:user:<user_ppp>`), el servidor PPPoE y el punto de acceso del router, y deja
+     *   `router_id` null, `tipo_conexion: ip_estatica` e `ipv6_modo: ninguno`, como el alta de cable.
+     *   Emite `asignacion.cambiada` (sin direcciones) y `servicio.config_cambiada` con `router`, `ips` y
+     *   `tipo_servicio` (más `plan`, `tipo_conexion`, `prefijo_v6`… si cambiaron): `coa` desconecta y
+     *   `routeros` limpia el router. Si estaba `limitado` (el cable no se limita), `EvaluarEstadoServicio`
+     *   (A3) decide su estado.
+     * - **Editar un cable**: datos, plantilla, precio, excepciones o pasar a otro plan de cable.
+     *
+     * Un `router_id` que llegue se ignora con la advertencia `router_ignorado_cable` (como en el alta). Los
+     * campos de red con valor (IP, PPPoE, MAC, IPv6, servidor, punto…) responden 422 `tipo_sin_router`.
+     */
+    private async editarComoCable(
+        input: EntradaEditarServicio,
+        antes: ServicioVista,
+        plan: PlanSinRouter,
+        t: Transaccion,
+    ): Promise<ServicioConAdvertencias> {
+        const { id, version, excepciones: excepcionesEntrada, tipo_servicio: tipoPedido, origen } = input
+        const errores = CAMPOS_RED_SIN_ROUTER.filter((campo) => {
+            const valor = input[campo]
+            // lo mismo que guarda un cable (el formulario puede reenviarlo) no es un error
+            if (campo === 'tipo_conexion' && valor === 'ip_estatica') return false
+            if (campo === 'ipv6_modo' && valor === 'ninguno') return false
+            return valor !== undefined && valor !== null && valor !== false
+        }).map((campo) => ({
+            field: campo,
+            message: `Un servicio de ${plan.tipo_servicio} no usa router: ${campo} no aplica`,
+            rule: 'tipo_sin_router',
+        }))
+        if (errores.length > 0) throw new ValidacionFallida(errores, errores[0]!.message)
+
+        const pasaACable = antes.router_id !== null
+        if (plan.id !== antes.plan_id) {
+            const temporal = await planTemporalActivo(id, t.trx)
+            if (temporal) {
+                throw new Conflicto(
+                    `El servicio tiene el plan temporal ${temporal.id} activo hasta ${temporal.fin}: ` +
+                        'cancélalo antes de cambiar el plan',
+                    'plan_temporal_activo',
+                    'Plan temporal activo',
+                )
+            }
+            if (!plan.activo) throw new ReglaNegocio(`El plan ${plan.nombre} está inactivo`, 'plan_inactivo')
+        }
+        const cambiaTipoServicio = plan.tipo_servicio !== antes.tipo_servicio
+        if (
+            (cambiaTipoServicio && tipoPedido !== plan.tipo_servicio) ||
+            (!cambiaTipoServicio && tipoPedido !== undefined && tipoPedido !== plan.tipo_servicio)
+        ) {
+            throw new ValidacionFallida([
+                {
+                    field: 'tipo_servicio',
+                    message: cambiaTipoServicio
+                        ? `El plan ${plan.nombre} es de tipo ${plan.tipo_servicio}: manda tipo_servicio=${plan.tipo_servicio} para confirmar el cambio de ${antes.tipo_servicio}`
+                        : `El plan ${plan.nombre} es de tipo ${plan.tipo_servicio}, no ${tipoPedido}`,
+                    rule: 'tipo_servicio_distinto',
+                },
+            ])
+        }
+        if (input.plantilla_facturacion_id) {
+            await exigirReferencia(
+                t,
+                'billing.plantillas_facturacion',
+                input.plantilla_facturacion_id,
+                'plantilla_facturacion_id',
+            )
+        }
+        const excepciones = excepcionesEntrada ? await validarExcepciones(excepcionesEntrada) : {}
+
+        const columnas: Record<string, unknown> = Object.fromEntries(
+            CAMPOS_CABLE.filter((campo) => input[campo] !== undefined).map((campo) => [campo, input[campo]]),
+        )
+        const contactoTelefono = telefonoParaGuardar(
+            'contacto_telefono',
+            input.contacto_telefono,
+            antes.contacto_telefono,
+            t.ctx,
+        )
+        if (contactoTelefono !== undefined) columnas.contacto_telefono = contactoTelefono
+        if (cambiaTipoServicio) columnas.tipo_servicio = plan.tipo_servicio
+        const asignacionesAntes = await asignacionesVigentes(t.trx, id)
+        if (pasaACable) {
+            // un puerto PON sin router (la ONU del cable) se conserva; lo que es del router se quita
+            let puntoId = antes.punto_acceso_id
+            if (puntoId !== null) {
+                const delPunto = (await t.trx
+                    .from('network.puntos_acceso')
+                    .where('id', puntoId)
+                    .select('router_id')
+                    .first()) as { router_id: number | null } | null
+                if (delPunto?.router_id !== null && delPunto?.router_id !== undefined) puntoId = null
+            }
+            Object.assign(columnas, {
+                router_id: null,
+                tipo_conexion: 'ip_estatica',
+                amarre_ip_mac: false,
+                user_ppp: null,
+                pass_ppp: null,
+                mac: null,
+                excluir_firewall: false,
+                ipv6_modo: 'ninguno',
+                ipv6_duid: null,
+                servidor_pppoe_id: null,
+                punto_acceso_id: puntoId,
+                ip_publica_pendiente_desde: null,
+            })
+        }
+        await actualizarConVersion(t.trx, 'core.servicios', id, version, columnas)
+        if (pasaACable) await liberarAsignaciones(t.trx, id)
+        const excepcionesCambiadas = await guardarExcepciones(t.trx, id, excepciones)
+        await exigirSinNuncaObligatoria(t.trx, { servicioId: id })
+
+        const despues = await verServicio(id, t.trx)
+        await t.registrarCambios(
+            { tipo: 'servicio', id },
+            paraAuditoriaServicio(antes),
+            paraAuditoriaServicio(despues),
+        )
+        const campos: CampoConfig[] = []
+        if (despues.plan_id !== antes.plan_id) campos.push('plan')
+        if (pasaACable) campos.push('router')
+        if (despues.tipo_conexion !== antes.tipo_conexion) campos.push('tipo_conexion')
+        if (despues.tipo_servicio !== antes.tipo_servicio) campos.push('tipo_servicio')
+        if (despues.mac !== antes.mac) campos.push('mac')
+        if (despues.amarre_ip_mac !== antes.amarre_ip_mac) campos.push('amarre_ip_mac')
+        if (despues.servidor_pppoe_id !== antes.servidor_pppoe_id) campos.push('servidor_pppoe')
+        if (despues.punto_acceso_id !== antes.punto_acceso_id) campos.push('punto_acceso')
+        // `ips` siempre al dejar el router: `routeros` limpia colas, address-list y lease del servicio
+        if (pasaACable) campos.push('ips')
+        if (
+            asignacionesAntes.prefijo_enlace_v6 !== null ||
+            asignacionesAntes.prefijo_delegado_v6 !== null ||
+            despues.ipv6_modo !== antes.ipv6_modo
+        ) {
+            campos.push('prefijo_v6')
+        }
+        if (despues.precio_mensual !== antes.precio_mensual) campos.push('precio')
+        if (campos.includes('plan')) {
+            await reconciliarIncluidos(
+                t,
+                { id, empresa_id: despues.empresa_id, cliente_id: despues.cliente_id },
+                despues.plan_id,
+                'cambio_plan',
+            )
+        }
+        if (campos.length > 0) {
+            const camposTramo = campos.filter((c) => c !== 'precio' && c !== 'punto_acceso')
+            if (camposTramo.length > 0) await registrarTramo(t.trx, id, `edicion: ${camposTramo.join(', ')}`)
+            await t.emit('servicio.config_cambiada', {
+                servicio_id: id,
+                empresa_id: despues.empresa_id,
+                campos,
+                ...(origen ? { origen_tipo: origen.origen_tipo, origen_id: origen.origen_id } : {}),
+            })
+        }
+        if (pasaACable) {
+            const ahora = new Date().toISOString()
+            await t.emit('asignacion.cambiada', {
+                servicio_id: id,
+                empresa_id: despues.empresa_id,
+                ipv4: [],
+                prefijo_enlace_v6: null,
+                prefijo_delegado_v6: null,
+                inicio: ahora,
+                fin: ahora,
+            })
+        }
+        const camposDatos = CAMPOS_DATOS_SERVICIO.filter((campo) => despues[campo] !== antes[campo])
+        if (camposDatos.length > 0) {
+            await t.emit('servicio.datos_cambiados', {
+                servicio_id: id,
+                empresa_id: despues.empresa_id,
+                empresas: [despues.empresa_id],
+                cliente_id: despues.cliente_id,
+                campos: camposDatos,
+            })
+        }
+        const objetivos: ObjetivoAaa[] = [{ servicioId: id }]
+        // dejó el PPPoE: lápida en la clave vieja (aaa lo rechaza)
+        if (antes.user_ppp) {
+            objetivos.push({ lapida: { userPpp: antes.user_ppp, servicioId: id, version: despues.version } })
+        }
+        refrescarAaaAlConfirmar(t, ...objetivos)
+
+        // el cable no se limita (§1): A3 decide el estado; también si cambió una excepción del corte
+        let final = despues
+        if (
+            (pasaACable && antes.estado === 'limitado') ||
+            excepcionesCambiadas.some((campo) => CAMPOS_QUE_AFECTAN_CORTE.includes(campo as never))
+        ) {
+            await new EvaluarEstadoServicio().execute({ servicio_id: id }, t.ctx, { trx: t.trx })
+            final = await verServicio(id, t.trx)
+        }
+        const warnings = await advertenciasServicio(t.trx, id)
+        if (input.router_id !== undefined && input.router_id !== null) {
+            warnings.push({
+                codigo: 'router_ignorado_cable',
+                mensaje: 'Un servicio de cable no usa router: el router indicado se ignoró',
+            })
+        }
+        return { ...final, warnings }
+    }
 }
+
+/** Plan de destino leído antes de decidir si el servicio usa router. */
+interface PlanSinRouter {
+    id: number
+    nombre: string
+    activo: boolean
+    tipo_servicio: TipoServicio
+    componentes: ComponenteServicio[]
+}
+
+/** Campos de red que no aplican a un servicio sin router (422 `tipo_sin_router` si traen valor). */
+const CAMPOS_RED_SIN_ROUTER = [
+    'tipo_conexion',
+    'amarre_ip_mac',
+    'user_ppp',
+    'pass_ppp',
+    'mac',
+    'excluir_firewall',
+    'ipv4',
+    'servidor_pppoe_id',
+    'punto_acceso_id',
+    'ipv6_modo',
+    'ipv6_duid',
+    'prefijo_delegado_v6',
+    'mismo_equipo',
+] as const satisfies ReadonlyArray<keyof EntradaEditarServicio>
+
+/** Lo que se edita en un servicio de cable (el teléfono de contacto va aparte, normalizado). */
+const CAMPOS_CABLE = [
+    'plan_id',
+    'puntos',
+    'plantilla_facturacion_id',
+    'nombre',
+    'direccion',
+    'referencia',
+    'contacto_nombre',
+    'coordenadas',
+    'fecha_instalacion',
+    'costo_override',
+] as const satisfies ReadonlyArray<keyof EntradaEditarServicio>
