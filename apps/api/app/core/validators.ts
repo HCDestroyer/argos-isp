@@ -657,8 +657,18 @@ export const crearServicioValidator = vine.compile(
             description:
                 'Empresa (NIT) que factura el servicio. Sin ella: la sugerida de la zona del cliente, la del router o la empresa activa (X-Empresa-Id); 422 empresa_requerida si no se puede deducir',
         }),
-        router_id: idEntidad(),
-        plan_id: idEntidad(),
+        router_id: idEntidad()
+            .nullable()
+            .optional()
+            .meta({
+                description:
+                    'Obligatorio salvo en un plan de cable (sin router, IP ni PPPoE): ahí puede ser null u omitirse y, si ' +
+                    'llega, se ignora con la advertencia router_ignorado_cable. Sin él en otro tipo: 422 router_id required',
+            }),
+        plan_id: idEntidad().meta({
+            description:
+                'Un plan con IPTV que todavía no está en Nodo (empresa con conector): 422 iptv_plan_sin_sincronizar',
+        }),
         tipo_servicio: tipoServicioDelPlan(),
         puntos: puntosServicio(),
         tipo_conexion: tipoConexion()
@@ -673,6 +683,28 @@ export const crearServicioValidator = vine.compile(
             description:
                 'Ausente: la plantilla marcada por_defecto; sin marcada, la única que haya (422 si hay varias). null: sin plantilla',
         }),
+        iptv: vine
+            .object({
+                usuario: vine
+                    .string()
+                    .trim()
+                    .optional()
+                    .meta({
+                        description:
+                            'Usuario de TV: ^[a-z0-9._-]{4,32}$, único en el Nodo (todas las empresas que lo comparten). ' +
+                            'Sin él, Argos propone uno libre (GET /iptv/usuario-sugerido)',
+                    }),
+                contrasena: vine.string().optional().meta({
+                    description:
+                        'Contraseña de TV: ^[!-~]{8,64}$. Sin ella, Argos la genera. Nunca vuelve en la respuesta',
+                }),
+            })
+            .optional()
+            .meta({
+                description:
+                    'Credenciales de TV de un plan con IPTV (contratos/nodo-iptv.md §7). 422 credenciales_invalidas o ' +
+                    'iptv_usuario_ocupado con errors[].field iptv.usuario / iptv.contrasena. Se ignoran sin IPTV',
+            }),
         user_ppp: vine
             .string()
             .trim()
@@ -842,6 +874,9 @@ export const listarServiciosValidator = vine.compile(
         router_id: idEntidad().optional(),
         plan_id: idEntidad().optional(),
         punto_acceso_id: idEntidad().optional().meta({ description: 'Servicios de ese puerto PON o antena' }),
+        red_ipv4_id: idEntidad().optional().meta({
+            description: 'Servicios con una IPv4 vigente de esa red («Ver sus servicios» de la red)',
+        }),
         ip_publica_pendiente: vine
             .boolean()
             .optional()

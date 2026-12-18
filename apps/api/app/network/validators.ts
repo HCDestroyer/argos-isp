@@ -133,6 +133,17 @@ const tipoConexionRouter = () =>
  */
 export const CORTE_IDENTIFICACION = ['ip', 'codigo'] as const
 
+/** «No usar IPv6 en este router» (rediseño de Redes, decisión del PM 17 dic). */
+const ipv6Desactivado = () =>
+    vine
+        .boolean()
+        .optional()
+        .meta({
+            description:
+                'No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice ' +
+                '«No se usa». No cambia lo que ya está asignado. Alta sin el campo: false',
+        })
+
 const corteIdentificacion = () =>
     vine
         .enum(CORTE_IDENTIFICACION)
@@ -168,6 +179,7 @@ const camposRouter = {
     modo_seguridad: modoSeguridad(),
     tipo_conexion: tipoConexionRouter(),
     corte_identificacion: corteIdentificacion(),
+    ipv6_desactivado: ipv6Desactivado(),
     empresa_sugerida_id: empresaSugerida(),
     zona_id: zonaRouter(),
     coordenadas: coordenadasRouter(),
@@ -229,6 +241,7 @@ export const editarRouterValidator = conMensajes(
             modo_seguridad: modoSeguridad(),
             tipo_conexion: tipoConexionRouter(),
             corte_identificacion: corteIdentificacion(),
+            ipv6_desactivado: ipv6Desactivado(),
             empresa_sugerida_id: empresaSugerida(),
             zona_id: zonaRouter(),
             coordenadas: coordenadasRouter(),
@@ -280,6 +293,8 @@ const MENSAJES_RED_IPV4 = {
     'dns_secundario.ipAddress': 'El DNS secundario debe ser una IPv4',
 }
 
+export const USOS_RED_IPV4 = ['clientes', 'publica', 'gestion'] as const
+
 /** Campos editables de una red IPv4 (`contratos/pools.md` §1). */
 const camposRedIpv4 = {
     nombre: vine
@@ -308,7 +323,17 @@ const camposRedIpv4 = {
         .meta({
             description:
                 'Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional ' +
-                '«IP pública» y los planes que la incluyen. Por defecto false',
+                '«IP pública» y los planes que la incluyen. Por defecto false. Con `uso` no hace falta',
+        }),
+    uso: vine
+        .enum(USOS_RED_IPV4)
+        .optional()
+        .meta({
+            description:
+                'Para qué es la red (decisión del PM, 17 dic): clientes (por defecto), publica (igual que publica: true) ' +
+                'o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes). ' +
+                'Con publica distinto de lo que dice uso: 422 en publica. Pasar a gestion una red con IPs asignadas: ' +
+                '422 red_gestion_con_servicios con la lista',
         }),
 }
 
@@ -419,8 +444,30 @@ const camposBloqueIpv6 = {
 }
 
 export const crearBloqueIpv6Validator = conMensajes(
-    vine.compile(vine.object({ prefijo: prefijoV6(), ...camposBloqueIpv6 })),
-    MENSAJES_BLOQUE_IPV6,
+    vine.compile(
+        vine.object({
+            prefijo: prefijoV6(),
+            ...camposBloqueIpv6,
+            crear_pools_sugeridos: vine
+                .boolean()
+                .optional()
+                .meta({
+                    description:
+                        'true: crea también los 2 pools sugeridos (enlace /64 y delegación de `tamano_delegado`, los de ' +
+                        'POST /ipv6-bloques/vista-previa) en la misma transacción; si alguno no se puede crear no se ' +
+                        'crea nada. Por defecto false',
+                }),
+            tamano_delegado: vine
+                .enum([64, 56, 48] as const)
+                .optional()
+                .meta({
+                    type: 'integer',
+                    description:
+                        'Con crear_pools_sugeridos: prefijo delegado por cliente del pool de delegación (/56 por defecto)',
+                }),
+        }),
+    ),
+    { ...MENSAJES_BLOQUE_IPV6, 'tamano_delegado.enum': 'El tamaño delegado debe ser 64, 56 o 48' },
 )
 
 export const editarBloqueIpv6Validator = conMensajes(
@@ -609,6 +656,23 @@ const camposTipoServicioPlan = () => ({
     precio_iptv: dinero().nullable().optional().meta({
         description: 'Solo mixto: línea de IPTV de la factura (sin internet, es el resto del precio)',
     }),
+    // IPTV con Nodo (`contratos/nodo-iptv.md` §5); se ignoran en un plan sin IPTV
+    pantallas: vine.number().withoutDecimals().min(1).max(100).nullable().optional().meta({
+        description: 'Plan con IPTV: reproducciones a la vez (1 por defecto). Se ignora sin IPTV',
+    }),
+    equipos_max: vine.number().withoutDecimals().min(1).max(200).nullable().optional().meta({
+        description:
+            'Plan con IPTV: decodificadores y apps habilitados a la vez (no menos que pantallas); null = Nodo usa pantallas + 2',
+    }),
+    grupos: vine
+        .array(vine.any().meta({ type: ['string', 'integer'] }))
+        .maxLength(200)
+        .nullable()
+        .optional()
+        .meta({
+            description:
+                'Plan con IPTV: ids de grupos de canales de Nodo (GET /integraciones/nodo/grupos-canales), texto o entero, sin repetir',
+        }),
 })
 
 const camposPlan = {

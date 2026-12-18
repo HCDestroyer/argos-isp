@@ -48,6 +48,17 @@ export interface PlanVista {
     modo: 'residencial' | 'empresarial'
     /** trae una IP pública de una red `publica` del router (decisión del PM 30) */
     incluye_ip_publica: boolean
+    /** IPTV (`contratos/nodo-iptv.md` §5): reproducciones a la vez; null sin IPTV */
+    pantallas: number | null
+    /** equipos habilitados a la vez; null = Nodo usa `pantallas + 2` */
+    equipos_max: number | null
+    /** ids de grupos de canales de Nodo; vacío sin IPTV */
+    grupos: Array<string | number>
+    /**
+     * Sincronización del plan con IPTV en Nodo (solo en `GET /planes` y `GET /planes/:id`); null sin
+     * IPTV o sin envíos
+     */
+    nodo?: import('#core/iptv').EstadoNodoPlan | null
     /** routers con implementación propia (`planes_routers`); con `global` vale en todos (A40) */
     routers: number[]
     global: boolean
@@ -107,6 +118,9 @@ const COLUMNAS_PLAN_SIMPLES = [
     'tipo_servicio',
     'componentes',
     'incluye_ip_publica',
+    'pantallas',
+    'equipos_max',
+    'grupos',
     'global',
     'activo',
     'version',

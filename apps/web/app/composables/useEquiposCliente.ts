@@ -1,9 +1,10 @@
 import type { Schema, paths } from '@argosisp/contracts'
 
 export type EquipoCliente = Schema<'EquipoCliente'>
-export type RolEquipoCliente = EquipoCliente['rol']
 export type ClaveEquipoCliente = Schema<'ClaveEquipoCliente'>
 export type DatosNuevoEquipoCliente = paths['/api/v1/servicios/{id}/equipos-cliente']['post']['requestBody']['content']['application/json']
+/** Los roles que se agregan a mano (el decodificador lo reporta Nodo). */
+export type RolEquipoCliente = DatosNuevoEquipoCliente['rol']
 export type CambiosEquipoCliente = paths['/api/v1/servicios/{id}/equipos-cliente/{equipoId}']['put']['requestBody']['content']['application/json']
 
 /**

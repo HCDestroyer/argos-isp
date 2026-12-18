@@ -144,6 +144,12 @@ export interface DefinicionRuta<
     /** tiene límite de peticiones y puede responder 429 con `Retry-After` */
     limitada?: boolean
     /**
+     * Llamada de Nodo (IPTV) firmada (`contratos/nodo-iptv.md` §3): con sesión, exige `X-Empresa-Id` y la
+     * firma v1 con el secreto de entrada del conector de esa empresa, antes de autorizar e idempotencia
+     * (`#integraciones/nodo/firma_entrante`). Para las rutas `/iptv/*`.
+     */
+    firmaNodo?: boolean
+    /**
      * Ruta de pagos y atención del contrato Iris 0.6.0 §7: con el token de Iris exige
      * `X-Iris-Actor` y `X-Iris-Conversacion` (`400 cabecera_iris_requerida`) y las lleva al contexto
      * y a la auditoría (`#integraciones/iris/atencion`). Una función decide por petición (p. ej. solo

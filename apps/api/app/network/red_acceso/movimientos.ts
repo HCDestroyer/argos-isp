@@ -275,9 +275,9 @@ export async function destinosPunto(
             db.raw(`${contacto.enLinea} AS en_linea`),
             db.raw(`${contacto.ultimoContacto} AS ultimo_contacto`),
             db.raw(`(SELECT coalesce(sum(${libres('n1')}), 0)::int FROM network.redes_ipv4 n1
-                      WHERE n1.router_id = r.id AND n1.punto_acceso_id IS NULL AND NOT n1.publica) AS ipv4_libres`),
+                      WHERE n1.router_id = r.id AND n1.punto_acceso_id IS NULL AND NOT n1.publica AND NOT n1.gestion) AS ipv4_libres`),
             db.raw(`(SELECT coalesce(max(${libres('n2')}), 0)::int FROM network.redes_ipv4 n2
-                      WHERE n2.router_id = r.id AND n2.punto_acceso_id IS NULL AND NOT n2.publica) AS ipv4_libres_mejor_red`),
+                      WHERE n2.router_id = r.id AND n2.punto_acceso_id IS NULL AND NOT n2.publica AND NOT n2.gestion) AS ipv4_libres_mejor_red`),
             db.raw(`(SELECT coalesce(sum(${libres('n3')}), 0)::int FROM network.redes_ipv4 n3
                       WHERE n3.router_id = r.id AND n3.publica) AS ipv4_publicas_libres`),
         )
@@ -365,7 +365,7 @@ export async function libresSinPunto(trx: TransactionClientContract, routerId: n
     const { rows } = (await trx.rawQuery(
         `SELECT COALESCE(sum((${sqlOcupacionRedV4('r')}->>'libres')::int), 0)::int AS libres
            FROM network.redes_ipv4 r
-          WHERE r.router_id = ? AND r.punto_acceso_id IS NULL AND NOT r.publica`,
+          WHERE r.router_id = ? AND r.punto_acceso_id IS NULL AND NOT r.publica AND NOT r.gestion`,
         [routerId],
     )) as { rows: Array<{ libres: number }> }
     return Number(rows[0]?.libres ?? 0)

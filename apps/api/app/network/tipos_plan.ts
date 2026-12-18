@@ -20,6 +20,8 @@ export interface Advertencia {
         | 'servicio_cliente_cf'
         | 'punto_rango_no_usado'
         | 'ip_publica_pendiente'
+        /** alta de un servicio de cable con `router_id`: el cable no usa router y se ignoró (`tipos-servicio.md` §2) */
+        | 'router_ignorado_cable'
     mensaje: string
 }
 

@@ -16,6 +16,10 @@ export default class HttpExceptionHandler extends ExceptionHandler {
 
     async handle(error: unknown, ctx: HttpContext) {
         const cuerpo = sinSql(aProblema(error, this.debug))
+        // Nodo lee `code` (`contratos/nodo-iptv.md` §3): las rutas `/iptv/*` lo agregan como extensión
+        if (ctx.request?.url().startsWith('/api/v1/iptv/')) {
+            cuerpo.code = cuerpo.type.replace(/^urn:argosisp:problema:/, '')
+        }
         // 429 de un límite que lanza una acción (`#core/limite_ventana`): `Retry-After` en segundos
         const reintentar = (error as { reintentarEnS?: unknown } | null)?.reintentarEnS
         if (

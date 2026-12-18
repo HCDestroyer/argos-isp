@@ -56,6 +56,11 @@ const OPCIONALES: Record<string, string[]> = {
         'punto_acceso_id',
         'punto_acceso',
         'ip_publica_pendiente_desde',
+        // `iptv`, `adicionales` y `nodo` (17 dic, nodo-iptv y diseño «Servicios del cliente» ◆2, ◆3): igual,
+        // hasta las fixtures; `nodo` solo viene en las lecturas
+        'iptv',
+        'adicionales',
+        'nodo',
     ],
     // `coincide_en` solo con el filtro `telefono` (Iris 0.6.0 §7.6)
     // `duplicado` (3 dic, respuesta 4 del PM): solo con `posibles_duplicados=true`, como `coincide_en`
@@ -86,6 +91,11 @@ const OPCIONALES: Record<string, string[]> = {
         'componentes',
         'precio_cable',
         'precio_iptv',
+        // IPTV (17 dic, N-A3): igual, hasta las fixtures; `nodo` solo en las lecturas
+        'pantallas',
+        'equipos_max',
+        'grupos',
+        'nodo',
     ],
     PlanEfectivo: [
         'modo',
@@ -95,6 +105,9 @@ const OPCIONALES: Record<string, string[]> = {
         'componentes',
         'precio_cable',
         'precio_iptv',
+        'pantallas',
+        'equipos_max',
+        'grupos',
     ],
     // `ip_publica` (21 nov, decisión del PM 30): igual, hasta las fixtures
     AdicionalServicio: ['ip_publica'],
@@ -104,7 +117,8 @@ const OPCIONALES: Record<string, string[]> = {
     // duplicados) y el 30 oct (`coordenadas`, Iris 0.3.1): la API siempre los envía; obligatorios
     // cuando las fixtures del panel (`apps/web/fixtures/routers`, A4) los traigan (fila en `a1.md`)
     // y `qos_perfil_id` (30 oct, QoS por clases, `contratos/qos.md`; fila en `a2.md`)
-    Router: ['serial', 'unido_a_id', 'zona_id', 'coordenadas', 'qos_perfil_id'],
+    // y `ipv6_desactivado` (17 dic, rediseño de Redes ◆4): igual, hasta las fixtures (fila en `a1.md`)
+    Router: ['serial', 'unido_a_id', 'zona_id', 'coordenadas', 'qos_perfil_id', 'ipv6_desactivado'],
 }
 
 test.group('OpenAPI estricto · núcleo', () => {

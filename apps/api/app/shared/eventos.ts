@@ -433,6 +433,13 @@ export interface CatalogoEventos {
              * Disconnect salvo que venga también `ips` (la IP pasó al rango del punto nuevo)
              */
             | 'punto_acceso'
+            /**
+             * cambió el usuario o la contraseña de TV de un servicio con IPTV (`contratos/nodo-iptv.md` §7,
+             * N-A2): alta de credenciales al pasar a un plan con IPTV, restablecer o ligar un abonado de Nodo.
+             * Nunca valores. Distinto de `credenciales` (PPPoE): `coa` y RouterOS lo ignoran (la sesión PPPoE
+             * no cambia)
+             */
+            | 'credenciales_iptv'
         >
         empresa_anterior_id?: number
         motivo?: 'plan_temporal' | 'union_routers' | 'promocion_velocidad' | 'clave_importada'
@@ -2292,6 +2299,20 @@ export interface CatalogoEventos {
         cambio?: 'creado' | 'editado' | 'eliminado' | 'probado'
     }
     /**
+     * Cambió el conector con Nodo (IPTV) de una empresa (`contratos/nodo-iptv.md` §3, N-A1): se creó,
+     * se editó o una prueba cambió `operativo`. Solo nombres de campos, nunca la URL ni secretos. Sin
+     * consumidores obligatorios (el conector se lee de la base en cada llamada); no va a Iris.
+     */
+    'nodo.config_cambiada': {
+        empresa_id: number
+        accion: 'creada' | 'editada' | 'probada'
+        /** `activo`, `url_base`, `token`, `secreto_salida`, `secreto_entrada`, `prueba_ok` */
+        campos: string[]
+        activo: boolean
+        /** encendido, completo y con la última prueba en ok, después del cambio */
+        operativo: boolean
+    }
+    /**
      * Se hizo una acción sobre el equipo del cliente desde el panel (`contratos/equipos-olt-acs.md` §10.5):
      * cambiar el Wi-Fi, reiniciar, restaurar de fábrica, volver a aplicar la configuración o cambiar el
      * usuario y la clave web de la ONU. Nunca el SSID ni la clave. Sin consumidores
@@ -2307,14 +2328,21 @@ export interface CatalogoEventos {
         empresa_id: number
         cliente_id: number
         equipo_id: number
-        rol: 'antena_cliente' | 'router_cliente' | 'onu'
-        /** `reemplazado`: otro aparato en el mismo rol (por `reemplaza` o por un cambio de comodato) */
-        accion: 'agregado' | 'editado' | 'clave' | 'reemplazado'
+        /** `decodificador`: decodificador o app de TV que reporta Nodo (`contratos/nodo-iptv.md` §4.2, N-A5) */
+        rol: 'antena_cliente' | 'router_cliente' | 'onu' | 'decodificador'
+        /**
+         * `reemplazado`: otro aparato en el mismo rol (por `reemplaza` o por un cambio de comodato).
+         * `revocado`: Nodo revocó el decodificador o la app (o pasó a otro abonado)
+         */
+        accion: 'agregado' | 'editado' | 'clave' | 'reemplazado' | 'revocado'
         /** nombres de los campos que cambiaron (`clave` si cambió la clave) */
         campos: string[]
         clave_cambiada: boolean
-        /** `iris` si lo anotó el técnico desde Iris; `inventario` si siguió un cambio de comodato; null desde el panel */
-        origen: 'iris' | 'inventario' | null
+        /**
+         * `iris` si lo anotó el técnico desde Iris; `inventario` si siguió un cambio de comodato; `nodo` si lo
+         * avisó Nodo (decodificadores); null desde el panel
+         */
+        origen: 'iris' | 'inventario' | 'nodo' | null
     }
     'equipo.accion_realizada': {
         servicio_id: number
@@ -2838,6 +2866,7 @@ export const EVENTOS = [
     'lealtad.referido_calificado',
     'horus.config_cambiada',
     'equipos.config_cambiada',
+    'nodo.config_cambiada',
     'equipo.accion_realizada',
     'servicio.equipos_cliente_cambiado',
     'smartolt.configuracion_traida',

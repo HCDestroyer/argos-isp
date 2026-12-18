@@ -6,6 +6,7 @@ import { cifrar } from '#shared/cifrado'
 import { actualizarConVersion, verificarVersion } from '#shared/version'
 import type { CatalogoEventos } from '#shared/eventos'
 import { obtenerImplementacionPlan } from '#network/actions/obtener_implementacion_plan'
+import { exigirPlanIptvSincronizado } from '#core/iptv'
 import { verServicio, type ModoIpv6, type ServicioVista, type TipoConexion } from '#core/consultas/servicios'
 import { exigirReferencia, exigirUserPppLibre } from '#core/actions/crear_servicio'
 import {
@@ -307,6 +308,10 @@ export default class EditarServicio extends DomainAction<EntradaEditarServicio, 
                     rule: 'tipo_servicio_distinto',
                 },
             ])
+        }
+        // IPTV (`contratos/nodo-iptv.md` §5): un plan con IPTV que todavía no está en Nodo no se asigna
+        if (planId !== antes.plan_id) {
+            await exigirPlanIptvSincronizado(t.trx, { ...plan, id: planId }, Number(antes.empresa_id))
         }
         // pasar a un tipo sin router (cable) llega en el lote T2
         if (!capacidadesDe(plan.tipo_servicio, plan.componentes).requiereRouter) {

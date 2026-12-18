@@ -26,7 +26,13 @@ import { telefonoParaGuardar } from '#core/telefonos'
 import { resolverServidorServicio } from '#network/red_acceso/servicio'
 import { exigirPuntoServicio, puntoIpam } from '#network/red_acceso/puntos_acceso'
 import { exigirTipoDelRouter } from '#network/tipo_conexion_router'
-import { capacidadesDe, type TipoServicio } from '#core/tipos_servicio'
+import { capacidadesDe, type ComponenteServicio, type TipoServicio } from '#core/tipos_servicio'
+import {
+    conIptv,
+    crearCredencialesIptv,
+    exigirPlanIptvSincronizado,
+    type CredencialesIptvEntrada,
+} from '#core/iptv'
 
 /** Servicio con las advertencias del tipo de su plan (`app/network/tipos_plan.ts`); nunca bloquean. */
 export type ServicioConAdvertencias = ServicioVista & { warnings: Advertencia[] }
@@ -38,7 +44,12 @@ export interface EntradaCrearServicio {
      * router, la empresa activa del contexto o la única activa (`resolverEmpresaServicio`).
      */
     empresa_id?: number | null
-    router_id: number
+    /**
+     * Router del servicio. Obligatorio salvo en un plan de `cable` (sin router, IP ni PPPoE;
+     * `contratos/tipos-servicio.md` §2): ahí puede ser null u omitirse y, si llega, se ignora con la
+     * advertencia `router_ignorado_cable`.
+     */
+    router_id?: number | null
     plan_id: number
     /**
      * Opcional: el tipo de servicio es el de su plan (`contratos/tipos-servicio.md`); si llega distinto,
@@ -107,6 +118,12 @@ export interface EntradaCrearServicio {
     estado_inicial?: EstadoInicialServicio
     /** id en un sistema de origen (importador); 409 `externo_duplicado` si ya está vinculado */
     externo?: IdExterno
+    /**
+     * Credenciales de TV de un plan con IPTV (`contratos/nodo-iptv.md` §7): opcionales; lo que no venga
+     * lo genera Argos. 422 `credenciales_invalidas` o `iptv_usuario_ocupado` en `iptv.usuario` /
+     * `iptv.contrasena`. Sin IPTV en el plan se ignoran.
+     */
+    iptv?: CredencialesIptvEntrada
 }
 
 const SIN_ASIGNACIONES = { ipv4: null, prefijo_enlace_v6: null, prefijo_delegado_v6: null } as const
@@ -194,9 +211,29 @@ export default class CrearServicio extends DomainAction<EntradaCrearServicio, Se
                 { field: 'cliente_id', message: 'El cliente no existe', rule: 'exists' },
             ])
         }
+        await exigirReferencia(t, 'network.planes', input.plan_id, 'plan_id')
+        const planBase = (await t.trx
+            .from('network.planes')
+            .where('id', input.plan_id)
+            .select('tipo_servicio', 'componentes')
+            .first()) as { tipo_servicio: TipoServicio; componentes: ComponenteServicio[] }
+        // cable: sin router, IP ni PPPoE (T2, `contratos/tipos-servicio.md` §2)
+        if (!capacidadesDe(planBase.tipo_servicio, planBase.componentes).requiereRouter) {
+            return this.crearSinRouter(input, t, cliente)
+        }
+        if (input.router_id === null || input.router_id === undefined) {
+            throw new ValidacionFallida([
+                {
+                    field: 'router_id',
+                    message: 'El router es obligatorio salvo en un servicio de cable',
+                    rule: 'required',
+                },
+            ])
+        }
+        const routerId = input.router_id
         const router = (await t.trx
             .from('network.routers')
-            .where('id', input.router_id)
+            .where('id', routerId)
             .select('activo', 'tipo_conexion')
             .first()) as {
             activo: boolean
@@ -211,7 +248,7 @@ export default class CrearServicio extends DomainAction<EntradaCrearServicio, Se
         const empresaId = await resolverEmpresaServicio(t.trx, t.ctx, {
             empresa_id: input.empresa_id,
             zona_id: cliente.zona_id === null ? null : Number(cliente.zona_id),
-            router_id: input.router_id,
+            router_id: routerId,
         })
         t.fijarEmpresa(empresaId)
         let plantillaId = input.plantilla_facturacion_id ?? null
@@ -226,8 +263,7 @@ export default class CrearServicio extends DomainAction<EntradaCrearServicio, Se
                 'plantilla_facturacion_id',
             )
         }
-        await exigirReferencia(t, 'network.planes', input.plan_id, 'plan_id')
-        const plan = await obtenerImplementacionPlan(input.plan_id, input.router_id, t.trx)
+        const plan = await obtenerImplementacionPlan(input.plan_id, routerId, t.trx)
         if (!plan.activo) throw new ReglaNegocio(`El plan ${plan.nombre} está inactivo`, 'plan_inactivo')
         // el tipo del servicio es el de su plan (`contratos/tipos-servicio.md` §2)
         if (input.tipo_servicio !== undefined && input.tipo_servicio !== plan.tipo_servicio) {
@@ -239,13 +275,8 @@ export default class CrearServicio extends DomainAction<EntradaCrearServicio, Se
                 },
             ])
         }
-        // el alta de un servicio sin router (cable) llega en el lote T2
-        if (!capacidadesDe(plan.tipo_servicio, plan.componentes).requiereRouter) {
-            throw new ReglaNegocio(
-                'El alta de servicios de cable (sin router) llega en el lote T2 del plan v3',
-                'alta_cable_pendiente',
-            )
-        }
+        // IPTV (`contratos/nodo-iptv.md` §5): el plan debe estar ya en Nodo (si la empresa tiene conector)
+        await exigirPlanIptvSincronizado(t.trx, { ...plan, id: input.plan_id }, empresaId)
 
         const excepciones = input.excepciones ? await validarExcepciones(input.excepciones) : {}
 
@@ -265,13 +296,13 @@ export default class CrearServicio extends DomainAction<EntradaCrearServicio, Se
         })
         validarModoIpv6(plan, modo, input)
         // un router sin RADIUS (`modo_seguridad = 'api'`) no admite PPPoE (`#network/modo_seguridad`)
-        await exigirPppoeAdmitido(t.trx, input.router_id, tipo)
+        await exigirPppoeAdmitido(t.trx, routerId, tipo)
 
         const contactoTelefono =
             telefonoParaGuardar('contacto_telefono', input.contacto_telefono, undefined, t.ctx) ?? null
 
         const servidor = await resolverServidorServicio(t.trx, {
-            routerId: input.router_id,
+            routerId,
             tipo,
             empresaId,
             servidorId: input.servidor_pppoe_id,
@@ -282,7 +313,7 @@ export default class CrearServicio extends DomainAction<EntradaCrearServicio, Se
         if (input.punto_acceso_id) {
             await exigirPuntoServicio(t.trx, {
                 puntoId: input.punto_acceso_id,
-                routerId: input.router_id,
+                routerId,
                 empresaId,
                 actualId: null,
             })
@@ -303,7 +334,7 @@ export default class CrearServicio extends DomainAction<EntradaCrearServicio, Se
             .insert({
                 cliente_id: input.cliente_id,
                 empresa_id: empresaId,
-                router_id: input.router_id,
+                router_id: routerId,
                 plan_id: input.plan_id,
                 tipo_servicio: plan.tipo_servicio,
                 puntos: input.puntos ?? null,
@@ -349,7 +380,7 @@ export default class CrearServicio extends DomainAction<EntradaCrearServicio, Se
                 ? SIN_ASIGNACIONES
                 : await reconciliarAsignaciones(t.trx, {
                       servicioId: id,
-                      routerId: input.router_id,
+                      routerId,
                       plan,
                       modo,
                       tipoConexion: tipo,
@@ -369,6 +400,13 @@ export default class CrearServicio extends DomainAction<EntradaCrearServicio, Se
                           : undefined,
                   })
 
+        if (conIptv(plan.tipo_servicio, plan.componentes)) {
+            await crearCredencialesIptv(
+                t.trx,
+                { id, empresa_id: empresaId, cliente_id: input.cliente_id, cliente_nombre: cliente.nombre },
+                input.iptv,
+            )
+        }
         await registrarTramo(t.trx, id, 'alta')
         await guardarExcepciones(t.trx, id, excepciones)
         // FEL obligatoria: `nunca` no existe, ni por la plantilla ni por la excepción (fel-establecimientos R2)
@@ -378,12 +416,13 @@ export default class CrearServicio extends DomainAction<EntradaCrearServicio, Se
         await t.registrarCambios({ tipo: 'servicio', id }, null, {
             ...paraAuditoriaServicio(servicio),
             ...(tipo === 'pppoe' ? { pass_ppp: 'definida' } : {}),
+            ...(servicio.iptv ? { iptv_usuario: servicio.iptv.usuario, iptv_password: 'definida' } : {}),
         })
         await t.emit('servicio.creado', {
             servicio_id: id,
             empresa_id: empresaId,
             cliente_id: input.cliente_id,
-            router_id: input.router_id,
+            router_id: routerId,
             plan_id: input.plan_id,
             tipo_servicio: plan.tipo_servicio,
             componentes: plan.componentes,
@@ -407,5 +446,123 @@ export default class CrearServicio extends DomainAction<EntradaCrearServicio, Se
         )
         refrescarAaaAlConfirmar(t, { servicioId: id })
         return { ...servicio, warnings: await advertenciasServicio(t.trx, id) }
+    }
+
+    /**
+     * Alta de un servicio de cable (T2, `contratos/tipos-servicio.md` §2): sin router, IP ni PPPoE (sin
+     * clave AAA ni `asignacion.cambiada`). Guarda `tipo_conexion: ip_estatica` (no hay credenciales) e
+     * `ipv6_modo: ninguno`; un `router_id` que llegue se ignora con la advertencia
+     * `router_ignorado_cable`. `pendiente_instalacion` funciona igual, sin IPAM.
+     */
+    private async crearSinRouter(
+        input: EntradaCrearServicio,
+        t: Transaccion,
+        cliente: { nombre: string; zona_id: number | null },
+    ): Promise<ServicioConAdvertencias> {
+        const empresaId = await resolverEmpresaServicio(t.trx, t.ctx, {
+            empresa_id: input.empresa_id,
+            zona_id: cliente.zona_id === null ? null : Number(cliente.zona_id),
+            router_id: null,
+        })
+        t.fijarEmpresa(empresaId)
+        let plantillaId = input.plantilla_facturacion_id ?? null
+        if (input.plantilla_facturacion_id === undefined && input.plantillaPorDefecto) {
+            plantillaId = await plantillaPorDefecto(t.trx)
+        }
+        if (plantillaId) {
+            await exigirReferencia(
+                t,
+                'billing.plantillas_facturacion',
+                plantillaId,
+                'plantilla_facturacion_id',
+            )
+        }
+        const plan = (await t.trx
+            .from('network.planes')
+            .where('id', input.plan_id)
+            .select('nombre', 'activo', 'tipo_servicio', 'componentes')
+            .first()) as {
+            nombre: string
+            activo: boolean
+            tipo_servicio: TipoServicio
+            componentes: ComponenteServicio[]
+        }
+        if (!plan.activo) throw new ReglaNegocio(`El plan ${plan.nombre} está inactivo`, 'plan_inactivo')
+        if (input.tipo_servicio !== undefined && input.tipo_servicio !== plan.tipo_servicio) {
+            throw new ValidacionFallida([
+                {
+                    field: 'tipo_servicio',
+                    message: `El plan ${plan.nombre} es de tipo ${plan.tipo_servicio}, no ${input.tipo_servicio}`,
+                    rule: 'tipo_servicio_distinto',
+                },
+            ])
+        }
+        const excepciones = input.excepciones ? await validarExcepciones(input.excepciones) : {}
+        const contactoTelefono =
+            telefonoParaGuardar('contacto_telefono', input.contacto_telefono, undefined, t.ctx) ?? null
+        const pendiente = input.estado_inicial === 'pendiente_instalacion'
+        const [fila] = (await t.trx
+            .insertQuery()
+            .table('core.servicios')
+            .insert({
+                cliente_id: input.cliente_id,
+                empresa_id: empresaId,
+                router_id: null,
+                plan_id: input.plan_id,
+                tipo_servicio: plan.tipo_servicio,
+                puntos: input.puntos ?? null,
+                plantilla_facturacion_id: plantillaId,
+                // sin red: no hay PPPoE ni IP (el CHECK de credenciales pide `<> pppoe` sin usuario)
+                tipo_conexion: 'ip_estatica',
+                amarre_ip_mac: false,
+                user_ppp: null,
+                pass_ppp: null,
+                mac: null,
+                nombre: input.nombre ?? null,
+                direccion: input.direccion ?? null,
+                referencia: input.referencia ?? null,
+                contacto_nombre: input.contacto_nombre ?? null,
+                contacto_telefono: contactoTelefono,
+                coordenadas: input.coordenadas ?? null,
+                fecha_instalacion: input.fecha_instalacion ?? null,
+                costo_override: input.costo_override ?? null,
+                excluir_firewall: false,
+                ipv6_modo: 'ninguno',
+                ...(pendiente
+                    ? { estado: 'pendiente_instalacion', instalado_en: null, ip_al_activar: false }
+                    : {}),
+            })
+            .returning('id')) as Array<{ id: number }>
+        const id = fila!.id
+        t.fijarEntidad('servicio', id)
+        await vincularExterno(t.trx, 'servicio', id, input.externo)
+        await registrarTramo(t.trx, id, 'alta')
+        await guardarExcepciones(t.trx, id, excepciones)
+        await exigirSinNuncaObligatoria(t.trx, { servicioId: id })
+        const servicio = await verServicio(id, t.trx)
+        await t.registrarCambios({ tipo: 'servicio', id }, null, paraAuditoriaServicio(servicio))
+        await t.emit('servicio.creado', {
+            servicio_id: id,
+            empresa_id: empresaId,
+            cliente_id: input.cliente_id,
+            router_id: null,
+            plan_id: input.plan_id,
+            tipo_servicio: plan.tipo_servicio,
+            componentes: plan.componentes,
+        })
+        await reconciliarIncluidos(
+            t,
+            { id, empresa_id: empresaId, cliente_id: input.cliente_id },
+            input.plan_id,
+            'cambio_plan',
+        )
+        const warnings = await advertenciasServicio(t.trx, id)
+        if (input.router_id !== null && input.router_id !== undefined) {
+            warnings.push({
+                codigo: 'router_ignorado_cable',
+                mensaje: 'Un servicio de cable no usa router: el router indicado se ignoró',
+            })
+        }
+        return { ...servicio, warnings }
     }
 }
