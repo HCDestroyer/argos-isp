@@ -20,6 +20,7 @@ import { EstadoFactura, ReglasPromesa } from '#billing/esquemas'
 import { Advertencia, PlanEfectivo } from '#network/esquemas'
 import { TIPOS_PLAN } from '#network/tipos_plan'
 import { COMPONENTES_SERVICIO, TIPOS_SERVICIO } from '#core/tipos_servicio'
+import { ENTREGAS_CREDENCIALES_IPTV } from '#core/iptv_ajustes'
 import { TIPOS_ACTOR } from '#shared/contexto'
 import { ESTADOS_SERVICIO } from '#shared/eventos'
 import { REGIMENES_ISR } from '#core/empresas'
@@ -1388,6 +1389,22 @@ export const AaaServicio = definirEsquema(
 | Empresas (multiempresa)
 |--------------------------------------------------------------------------
 */
+
+/** `GET/PUT /empresas/:id/iptv` (diseño «Configuración de TV» ◆1). */
+export const AjustesIptvEmpresa = definirEsquema(
+    'AjustesIptvEmpresa',
+    objeto({
+        empresa_id: id,
+        entrega_credenciales: {
+            ...enumerado(ENTREGAS_CREDENCIALES_IPTV),
+            description:
+                'Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona, de fábrica), iris o argos',
+        },
+        version: { type: 'integer', minimum: 0, description: '0 = nunca se guardó (de fábrica)' },
+        actualizado_por: nulable(objeto({ id, nombre: texto })),
+        actualizado_en: nulable(instante),
+    }),
+)
 
 export const EmpresaGrupo = definirEsquema(
     'EmpresaGrupo',

@@ -118,7 +118,8 @@ import DesactivarEmpresa from '#core/actions/desactivar_empresa'
 import CambiarLogoEmpresa from '#core/actions/cambiar_logo_empresa'
 import CambiarPaisEmpresa from '#core/actions/cambiar_pais_empresa'
 import { NOMBRES_PAIS, paisesSoportados } from '#core/localizacion'
-import { filaEmpresa, listarEmpresas, verEmpresaCompleta } from '#core/empresas'
+import { exigirEmpresaActiva, filaEmpresa, listarEmpresas, verEmpresaCompleta } from '#core/empresas'
+import db from '@adonisjs/lucid/services/db'
 import { TAMANO_MAXIMO_LOGO, leerArchivoLogo } from '#core/logos'
 import {
     AaaServicio,
@@ -134,6 +135,7 @@ import {
     DependientePago,
     CredencialesPpp,
     EmpresaGrupo,
+    AjustesIptvEmpresa,
     PaisLocalizacion,
     PlanTemporal,
     Me,
@@ -156,6 +158,8 @@ import {
     rolesBase,
     Eliminable,
 } from '#core/esquemas'
+import { verAjustesIptv } from '#core/iptv_ajustes'
+import ConfigurarIptvEmpresa from '#core/actions/configurar_iptv_empresa'
 
 /** Pone la cookie del panel y arma `SesionPanel` (mismo cuerpo que `POST /auth/sesion`). */
 function sesionPanel(ctx: HttpContext, sesion: SalidaIniciarSesion) {
@@ -1364,6 +1368,44 @@ const empresas: Ruta[] = [
         respuesta: { status: 200, descripcion: 'Empresa actualizada', esquema: EmpresaGrupo },
         handler: (ctx, { cuerpo, params }) =>
             new EditarEmpresaGrupo().execute({ ...cuerpo, id: Number(params.id) }, ctx.contextoAccion()),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/empresas/:id/iptv',
+        operacion: 'empresasIptvVer',
+        resumen: 'Ajustes de la TV de la empresa (cómo se entrega la clave de TV)',
+        descripcion:
+            'Diseño «Configuración de TV» ◆1 (`contratos/nodo-iptv.md` §7): `entrega_credenciales` (`ninguno` de ' +
+            'fábrica, `iris` o `argos`) con su `version` (0 = nunca se guardó). Lectura sin auditoría.',
+        etiqueta: 'empresas',
+        permiso: 'empresas.ver',
+        respuesta: { status: 200, descripcion: 'Ajustes de la TV', esquema: AjustesIptvEmpresa },
+        handler: async (ctx, { params }) => {
+            const empresaId = Number(params.id)
+            exigirAccesoEmpresa(ctx.contextoAccion(), empresaId)
+            await exigirEmpresaActiva(db.connection(), empresaId)
+            return verAjustesIptv(empresaId)
+        },
+    }),
+    definirRuta({
+        metodo: 'put',
+        ruta: '/empresas/:id/iptv',
+        operacion: 'empresasIptvConfigurar',
+        resumen: 'Elegir cómo recibe el cliente su clave de TV en la empresa',
+        descripcion:
+            'Con la `version` leída (409 `conflicto_version` si cambió). Audita el diff y emite ' +
+            '`iptv.config_cambiada` (solo nombres). Con `argos`, notify manda el aviso «Datos de tu TV».',
+        etiqueta: 'empresas',
+        permiso: 'empresas.configurar_iptv',
+        cuerpo: v.configurarIptvEmpresaValidator,
+        versionada: true,
+        idempotente: true,
+        respuesta: { status: 200, descripcion: 'Ajustes de la TV', esquema: AjustesIptvEmpresa },
+        handler: (ctx, { cuerpo, params }) =>
+            new ConfigurarIptvEmpresa().execute(
+                { ...cuerpo, empresa_id: Number(params.id) },
+                ctx.contextoAccion(),
+            ),
     }),
     definirRuta({
         metodo: 'post',

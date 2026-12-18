@@ -468,6 +468,8 @@ export const PERMISOS = {
     'empresas.editar': 'Editar los datos fiscales y de contacto de una empresa',
     'empresas.desactivar': 'Desactivar una empresa (no se borra)',
     'empresas.cambiar_logo': 'Subir o quitar el logo de una empresa',
+    'empresas.configurar_iptv':
+        'Elegir cómo recibe el cliente su usuario y contraseña de TV en la empresa (en persona, por Iris o por Argos)',
     'empresas.cambiar_pais':
         'Cambiar el país de la localización fiscal de una empresa (solo sin documentos); solo admin',
 

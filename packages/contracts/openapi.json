@@ -35515,6 +35515,212 @@
         "x-implementado": true
       }
     },
+    "/api/v1/empresas/{id}/iptv": {
+      "get": {
+        "operationId": "empresasIptvVer",
+        "summary": "Ajustes de la TV de la empresa (cómo se entrega la clave de TV)",
+        "description": "Diseño «Configuración de TV» ◆1 (`contratos/nodo-iptv.md` §7): `entrega_credenciales` (`ninguno` de fábrica, `iris` o `argos`) con su `version` (0 = nunca se guardó). Lectura sin auditoría.",
+        "tags": [
+          "empresas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ajustes de la TV",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesIptvEmpresa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso empresas.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "empresas.ver",
+        "x-implementado": true
+      },
+      "put": {
+        "operationId": "empresasIptvConfigurar",
+        "summary": "Elegir cómo recibe el cliente su clave de TV en la empresa",
+        "description": "Con la `version` leída (409 `conflicto_version` si cambió). Audita el diff y emite `iptv.config_cambiada` (solo nombres). Con `argos`, notify manda el aviso «Datos de tu TV».",
+        "tags": [
+          "empresas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "version leída en GET /empresas/:id/iptv (0 si nunca se guardó); si cambió responde 409"
+                  },
+                  "entrega_credenciales": {
+                    "type": "string",
+                    "enum": [
+                      "ninguno",
+                      "iris",
+                      "argos"
+                    ],
+                    "description": "Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona), iris (la mensajería de Iris, solo si el técnico las escribió en Iris) o argos (aviso «Datos de tu TV» de Argos)"
+                  }
+                },
+                "required": [
+                  "version",
+                  "entrega_credenciales"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ajustes de la TV",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesIptvEmpresa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso empresas.configurar_iptv; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "empresas.configurar_iptv",
+        "x-implementado": true
+      }
+    },
     "/api/v1/empresas/{id}/logo": {
       "get": {
         "operationId": "empresasLogo",
@@ -107392,6 +107598,7 @@
                         "empresa.ver",
                         "empresas.cambiar_logo",
                         "empresas.cambiar_pais",
+                        "empresas.configurar_iptv",
                         "empresas.crear",
                         "empresas.desactivar",
                         "empresas.editar",
@@ -107981,6 +108188,7 @@
                         "empresa.ver",
                         "empresas.cambiar_logo",
                         "empresas.cambiar_pais",
+                        "empresas.configurar_iptv",
                         "empresas.crear",
                         "empresas.desactivar",
                         "empresas.editar",
@@ -127903,6 +128111,7 @@
                             "empresa.ver",
                             "empresas.cambiar_logo",
                             "empresas.cambiar_pais",
+                            "empresas.configurar_iptv",
                             "empresas.crear",
                             "empresas.desactivar",
                             "empresas.editar",
@@ -131999,6 +132208,62 @@
               }
             },
             "description": "Usuarios activos con bancos.aprobar_diferencia y acceso a la empresa"
+          }
+        }
+      },
+      "AjustesIptvEmpresa": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "entrega_credenciales",
+          "version",
+          "actualizado_por",
+          "actualizado_en"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "entrega_credenciales": {
+            "type": "string",
+            "enum": [
+              "ninguno",
+              "iris",
+              "argos"
+            ],
+            "description": "Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona, de fábrica), iris o argos"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 = nunca se guardó (de fábrica)"
+          },
+          "actualizado_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": "string"
+              }
+            }
+          },
+          "actualizado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -139417,6 +139682,32 @@
                     "wifi",
                     "bienvenida",
                     "cobro_equipo"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "iptv": {
+                "type": "array",
+                "description": "Contrato Nodo §7: cómo se entrega la clave de TV en cada empresa del token (ajuste `iptv.entrega_credenciales`: ninguno, iris o argos). Con iris, Iris manda por su mensajería las credenciales que escribió el técnico; nunca recibe una contraseña generada por Argos",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "empresa_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "entrega_credenciales": {
+                      "type": "string",
+                      "enum": [
+                        "ninguno",
+                        "iris",
+                        "argos"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "empresa_id",
+                    "entrega_credenciales"
                   ],
                   "additionalProperties": false
                 }
@@ -157318,6 +157609,32 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "iptv": {
+                "type": "array",
+                "description": "Contrato Nodo §7: cómo se entrega la clave de TV en cada empresa del token (ajuste `iptv.entrega_credenciales`: ninguno, iris o argos). Con iris, Iris manda por su mensajería las credenciales que escribió el técnico; nunca recibe una contraseña generada por Argos",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "empresa_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "entrega_credenciales": {
+                      "type": "string",
+                      "enum": [
+                        "ninguno",
+                        "iris",
+                        "argos"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "empresa_id",
+                    "entrega_credenciales"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -168308,6 +168625,7 @@
           "empresa.ver",
           "empresas.cambiar_logo",
           "empresas.cambiar_pais",
+          "empresas.configurar_iptv",
           "empresas.crear",
           "empresas.desactivar",
           "empresas.editar",
@@ -168789,6 +169107,7 @@
           "Ver la configuración de la empresa (contacto e instrucciones de pago)",
           "Subir o quitar el logo de una empresa",
           "Cambiar el país de la localización fiscal de una empresa (solo sin documentos); solo admin",
+          "Elegir cómo recibe el cliente su usuario y contraseña de TV en la empresa (en persona, por Iris o por Argos)",
           "Crear empresas (NIT)",
           "Desactivar una empresa (no se borra)",
           "Editar los datos fiscales y de contacto de una empresa",
@@ -191346,6 +191665,7 @@
               "empresa.ver",
               "empresas.cambiar_logo",
               "empresas.cambiar_pais",
+              "empresas.configurar_iptv",
               "empresas.crear",
               "empresas.desactivar",
               "empresas.editar",

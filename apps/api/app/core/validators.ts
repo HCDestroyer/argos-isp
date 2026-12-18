@@ -30,6 +30,7 @@ import {
 import { ESTADOS_INICIALES_SERVICIO } from '#core/instalacion'
 import { TIPOS_PLAN } from '#network/tipos_plan'
 import { TIPOS_SERVICIO } from '#core/tipos_servicio'
+import { ENTREGAS_CREDENCIALES_IPTV } from '#core/iptv_ajustes'
 import { TIPOS_CAMPO_PERSONALIZADO } from '#core/campos_personalizados'
 import { FORMATO_TELEFONO } from '#core/telefonos'
 import { telefonosAdicionales } from '#core/validators_contactos'
@@ -1297,6 +1298,21 @@ export const cambiarPaisEmpresaValidator = vine.compile(
         pais: pais().meta({ description: 'País nuevo (ISO 3166-1 alfa-2); ver GET /empresas/paises' }),
         version: vine.number().withoutDecimals().min(0).meta({
             description: 'version leída de la empresa; si cambió responde 409',
+        }),
+    }),
+)
+
+/** `PUT /empresas/:id/iptv` (diseño «Configuración de TV» ◆1). */
+export const configurarIptvEmpresaValidator = vine.compile(
+    vine.object({
+        version: vine.number().withoutDecimals().min(0).meta({
+            description:
+                'version leída en GET /empresas/:id/iptv (0 si nunca se guardó); si cambió responde 409',
+        }),
+        entrega_credenciales: vine.enum(ENTREGAS_CREDENCIALES_IPTV).meta({
+            description:
+                'Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona), iris (la mensajería de ' +
+                'Iris, solo si el técnico las escribió en Iris) o argos (aviso «Datos de tu TV» de Argos)',
         }),
     }),
 )

@@ -2274,6 +2274,16 @@ export interface CatalogoEventos {
      * se editó o una prueba cambió `operativo`. Solo nombres de campos, nunca la URL ni secretos. Sin
      * consumidores obligatorios (el conector se lee de la base en cada llamada); no va a Iris.
      */
+    /**
+     * Cambió un ajuste de la TV de la empresa (`empresas.configurar_iptv`, diseño «Configuración de TV» ◆1):
+     * hoy solo `entrega_credenciales`. Solo nombres, nunca valores. Sin consumidores obligatorios (el
+     * ajuste se lee de la base en cada aviso); no va a Iris.
+     */
+    'iptv.config_cambiada': {
+        empresa_id: number
+        /** `entrega_credenciales` */
+        campos: string[]
+    }
     'nodo.config_cambiada': {
         empresa_id: number
         accion: 'creada' | 'editada' | 'probada'
@@ -2828,6 +2838,7 @@ export const EVENTOS = [
     'horus.config_cambiada',
     'equipos.config_cambiada',
     'nodo.config_cambiada',
+    'iptv.config_cambiada',
     'equipo.accion_realizada',
     'servicio.equipos_cliente_cambiado',
     'smartolt.configuracion_traida',
