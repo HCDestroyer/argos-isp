@@ -24565,10 +24565,13 @@ export interface components {
         /** @enum {string} */
         EstadoFactura: "por_certificar" | "emitida" | "parcial" | "pagada" | "vencida" | "anulada" | "castigada" | "acreditada";
         EstadoNodoServicio: {
-            /** @enum {string} */
-            estado: "pendiente" | "enviado" | "rechazado" | "fallido" | "descartado";
-            /** @description Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar` */
-            envio_id: number;
+            /**
+             * @description Estado del último envío; `sin_conector`: la empresa no tiene el conector con Nodo encendido y configurado; `sin_envios`: con conector, todavía no se mandó nada
+             * @enum {string}
+             */
+            estado: "pendiente" | "enviado" | "rechazado" | "fallido" | "descartado" | "sin_conector" | "sin_envios";
+            /** @description Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`; null en `sin_conector` y `sin_envios` */
+            envio_id: number | null;
             intentos: number;
             /**
              * Format: date-time
@@ -24578,8 +24581,11 @@ export interface components {
             /** @description `code` del problem+json de Nodo */
             code: string | null;
             detail: string | null;
-            /** Format: date-time */
-            actualizado_en: string;
+            /**
+             * Format: date-time
+             * @description null en `sin_conector` y `sin_envios`
+             */
+            actualizado_en: string | null;
         };
         EstadoPortal: {
             /** @description false si la IP de origen no pertenece a ningún servicio */
@@ -33091,7 +33097,7 @@ export interface components {
             iptv?: components["schemas"]["ServicioIptvResumen"] | null;
             /** @description Adicionales activos del servicio, resumidos (sin la credencial); el detalle en `GET /servicios/:id/adicionales` */
             adicionales?: components["schemas"]["AdicionalServicioResumen"][];
-            /** @description Último envío del servicio a Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`; null sin el permiso, sin conector o sin envíos */
+            /** @description Estado del servicio hacia Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`: el último envío, `sin_conector` o `sin_envios`; null sin el permiso o sin IPTV */
             nodo?: components["schemas"]["EstadoNodoServicio"] | null;
             /** @description Control optimista: envíala al editar */
             version: number;

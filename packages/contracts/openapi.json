@@ -157626,13 +157626,19 @@
               "enviado",
               "rechazado",
               "fallido",
-              "descartado"
-            ]
+              "descartado",
+              "sin_conector",
+              "sin_envios"
+            ],
+            "description": "Estado del último envío; `sin_conector`: la empresa no tiene el conector con Nodo encendido y configurado; `sin_envios`: con conector, todavía no se mandó nada"
           },
           "envio_id": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
-            "description": "Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`"
+            "description": "Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`; null en `sin_conector` y `sin_envios`"
           },
           "intentos": {
             "type": "integer"
@@ -157659,8 +157665,12 @@
             ]
           },
           "actualizado_en": {
-            "type": "string",
-            "format": "date-time"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "null en `sin_conector` y `sin_envios`"
           }
         }
       },
@@ -193259,7 +193269,7 @@
                 "type": "null"
               }
             ],
-            "description": "Último envío del servicio a Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`; null sin el permiso, sin conector o sin envíos"
+            "description": "Estado del servicio hacia Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`: el último envío, `sin_conector` o `sin_envios`; null sin el permiso o sin IPTV"
           },
           "version": {
             "type": "integer",

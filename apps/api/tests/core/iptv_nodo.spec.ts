@@ -530,6 +530,39 @@ test.group('IPTV con Nodo · A1 (N-A2 a N-A5)', (group) => {
         assert.isNull(sinPermiso.body().nodo)
     })
 
+    test('estado de Nodo sin envíos y con el conector apagado (pedido de A4 del 18 dic)', async ({
+        client,
+        assert,
+    }) => {
+        const planId = await planIptvSincronizado(client, admin, nodo)
+        const s = await altaOk(client, admin, planId, routerId)
+        const leer = async () => {
+            const r = await estado(
+                client.get(`/api/v1/servicios/${s.id}`).bearerToken(admin).header('X-Empresa-Id', String(A)),
+                200,
+            )
+            return r.body().nodo
+        }
+        // sin envíos todavía (la fila de la cola se borra solo para la prueba)
+        await db.from('integraciones.nodo_envios').where('servicio_id', s.id).delete()
+        assert.deepEqual(await leer(), {
+            estado: 'sin_envios',
+            envio_id: null,
+            intentos: 0,
+            proximo_intento_en: null,
+            code: null,
+            detail: null,
+            actualizado_en: null,
+        })
+        // conector apagado: sin_conector
+        await db.from('integraciones.nodo_conectores').where('empresa_id', A).update({ activo: false })
+        try {
+            assert.containsSubset(await leer(), { estado: 'sin_conector', envio_id: null })
+        } finally {
+            await db.from('integraciones.nodo_conectores').where('empresa_id', A).update({ activo: true })
+        }
+    })
+
     test('rutas de Nodo: conciliación con la forma de 0.4.4 y errores definitivos', async ({
         client,
         assert,

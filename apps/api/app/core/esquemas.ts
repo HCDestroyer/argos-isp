@@ -622,16 +622,30 @@ export const AdicionalServicioResumen = definirEsquema(
 export const EstadoNodoServicio = definirEsquema(
     'EstadoNodoServicio',
     objeto({
-        estado: enumerado(['pendiente', 'enviado', 'rechazado', 'fallido', 'descartado']),
+        estado: {
+            ...enumerado([
+                'pendiente',
+                'enviado',
+                'rechazado',
+                'fallido',
+                'descartado',
+                'sin_conector',
+                'sin_envios',
+            ]),
+            description:
+                'Estado del último envío; `sin_conector`: la empresa no tiene el conector con Nodo encendido y ' +
+                'configurado; `sin_envios`: con conector, todavía no se mandó nada',
+        },
         envio_id: {
-            ...id,
-            description: 'Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`',
+            ...nulable(id),
+            description:
+                'Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`; null en `sin_conector` y `sin_envios`',
         },
         intentos: entero,
         proximo_intento_en: { ...nulable(instante), description: 'Solo `pendiente`' },
         code: { ...nulable(texto), description: '`code` del problem+json de Nodo' },
         detail: nulable(texto),
-        actualizado_en: instante,
+        actualizado_en: { ...nulable(instante), description: 'null en `sin_conector` y `sin_envios`' },
     }),
 )
 
@@ -829,7 +843,7 @@ export const Servicio = definirEsquema(
             nodo: {
                 ...nulable(EstadoNodoServicio),
                 description:
-                    'Último envío del servicio a Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`; null sin el permiso, sin conector o sin envíos',
+                    'Estado del servicio hacia Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`: el último envío, `sin_conector` o `sin_envios`; null sin el permiso o sin IPTV',
             },
             ...auditable,
             warnings: {
