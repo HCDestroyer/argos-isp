@@ -543,6 +543,7 @@ conector que informó ≥ 0.15.0 **y** la marca del bloque (§4.6), leída de `G
 | --- | --- | --- | --- |
 | A (A53) | `tipo_servicio` | `tipo_servicio` y `componentes[]` en `servicio.creado`, en `campos[]` de `servicio.config_cambiada` y de `catalogo.cambiado` de plan | Se quitan; un cambio que solo era de tipo no sale. `GET /servicios` y `/planes` los traen siempre |
 | B (A54) | `corte_manual` | `servicio.corte_manual_*` a Iris y `corte_manual.estado_cambiado` desde Iris | La solicitud queda `sin_iris` con alerta interna; el webhook de Iris se ignora (`contrato_anterior`) |
+| 0.16.2 | `corte_manual_causas_acs` | `causa` `acs_sin_parametro` y `acs_fallo` tal cual en `servicio.corte_manual_*` | Argos las manda como `catv_no_soportado` y `smartolt_fallo` (`causaParaIris`) |
 | C (A55) | `mensajeria[]` | `canal_preferido: "auto"` con `canales_permitidos`, códigos nuevos, `suscripcion_id`, `recordatorio`, canal real, C12 | WhatsApp con `canal_preferido: "whatsapp"` y solo los códigos de antes; correo y Telegram de Argos |
 
 Fuera de esta versión: la 0.15.1 (`cambiar-tipo`, `aviso.bloqueado`, motivo `baja`,

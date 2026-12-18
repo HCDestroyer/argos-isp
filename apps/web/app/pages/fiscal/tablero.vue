@@ -128,7 +128,9 @@ const elegida = shallowRef<ObligacionFiscal | null>(null)
 const declaraciones = usePaginacionCursor(cursor => useDeclaraciones().listar({ limit: 25 }, cursor))
 
 const route = useRoute()
-const PESTANAS_FISCAL = ['calendario', 'declaraciones', 'consejos', 'detalle']
+const PESTANAS_FISCAL = ['calendario', 'declaraciones', 'consejos', 'por_certificar', 'detalle']
+/** «Por certificar» (C3 de la certificación opcional al cobrar): cuántas facturas esperan la SAT. */
+const porCertificar = ref<number | null>(null)
 const pestana = ref(typeof route.query.tab === 'string' && PESTANAS_FISCAL.includes(route.query.tab) ? route.query.tab : (puede('declaraciones.ver') ? 'calendario' : 'consejos'))
 const pestanas = computed<PestanaItem[]>(() => [
     ...(verCalendario.value
@@ -138,6 +140,7 @@ const pestanas = computed<PestanaItem[]>(() => [
             ]
         : []),
     { label: 'Consejos', value: 'consejos', icon: 'i-lucide-sparkles', contador: consejos.value ? consejos.value.empresas.reduce((n, e) => n + e.consejos.filter(c => c.estado === 'aplica' && !c.oculto).length, 0) : null },
+    ...(puede('fel.ver') ? [{ label: 'Por certificar', value: 'por_certificar', icon: 'i-lucide-shield-check', contador: porCertificar.value || null }] : []),
     { label: 'Detalle', value: 'detalle', icon: 'i-lucide-layout-dashboard' },
 ])
 
@@ -441,6 +444,12 @@ onMounted(reintentar)
                             />
                         </div>
                     </template>
+
+                    <!-- Por certificar (C3). -->
+                    <FelPorCertificar
+                        v-else-if="pestana === 'por_certificar' && puede('fel.ver')"
+                        @cantidad="porCertificar = $event"
+                    />
 
                     <!-- Consejos. -->
                     <div

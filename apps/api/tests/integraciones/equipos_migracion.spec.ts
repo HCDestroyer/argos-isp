@@ -10,6 +10,7 @@ import MigracionSeparar from '#database/migrations/1795636688259_separar_smartol
 import MigracionTraer from '#database/migrations/1796084957552_create_smartolt_traer_configuracions_table'
 import MigracionTr069 from '#database/migrations/1796276864115_alter_smartolt_tr069'
 import MigracionTr069Auto from '#database/migrations/1796313756809_alter_smartolt_tr069_auto'
+import MigracionCatv from '#database/migrations/1797547874105_create_catv_ordenes_table'
 
 /**
  * Migración `separar_smartolt_acs` (`contratos/equipos-olt-acs.md` §3.7, lote 1, casos 1 a 7): se
@@ -23,6 +24,8 @@ const NOMBRE_TRAER = '1796084957552_create_smartolt_traer_configuracions_table'
 /** posteriores y con columnas o llaves en `smartolt_instancias` (TR-069 y tipos de ONU, §10) */
 const NOMBRE_TR069 = '1796276864115_alter_smartolt_tr069'
 const NOMBRE_TR069_AUTO = '1796313756809_alter_smartolt_tr069_auto'
+/** órdenes de CATV (T3b/T3c), con llave a `smartolt_instancias` */
+const NOMBRE_CATV = '1797547874105_create_catv_ordenes_table'
 const TOKEN = 'token-smartolt-migracion-1'
 const CLAVE = 'clave-acs-migracion-1'
 
@@ -32,6 +35,7 @@ async function enMigracionRevertida(
 ) {
     const trx = await db.transaction()
     try {
+        await new MigracionCatv(trx, NOMBRE_CATV, false).execDown()
         await new MigracionTr069Auto(trx, NOMBRE_TR069_AUTO, false).execDown()
         await new MigracionTr069(trx, NOMBRE_TR069, false).execDown()
         await new MigracionTraer(trx, NOMBRE_TRAER, false).execDown()
@@ -41,6 +45,7 @@ async function enMigracionRevertida(
         await new MigracionTraer(trx, NOMBRE_TRAER, false).execUp()
         await new MigracionTr069(trx, NOMBRE_TR069, false).execUp()
         await new MigracionTr069Auto(trx, NOMBRE_TR069_AUTO, false).execUp()
+        await new MigracionCatv(trx, NOMBRE_CATV, false).execUp()
         await revisar(trx)
     } finally {
         await trx.rollback()
