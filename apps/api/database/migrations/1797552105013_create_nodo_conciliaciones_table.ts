@@ -5,7 +5,8 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
  * Conciliación Argos → Nodo (`contratos/nodo-iptv.md` 0.4.5 §8).
  *
  * - `integraciones.nodo_conciliaciones`: una fila por corrida y empresa (el cron nocturno o «Conciliar
- *   ahora»), con sus contadores y hasta 20 ejemplos. Es la bitácora de la conciliación: la corrida solo
+ *   ahora»), con sus contadores y hasta 20 ejemplos. Se crea `en_curso` al empezar, cada lote suma sus
+ *   contadores en su propia transacción y al final queda `completa`, `con_fallos` o `interrumpida`. Es la bitácora de la conciliación: la corrida solo
  *   deja fila en `audit.acciones` si reenvió algo o falló (como `routeros.reconciliar`).
  * - Permiso `nodo.conciliar` para `admin` y `soporte` (el seed de ACL lo sincroniza igual).
  */
@@ -28,7 +29,8 @@ export default class extends BaseSchema {
                     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
                     empresa_id bigint NOT NULL REFERENCES core.empresas (id),
                     origen text NOT NULL CHECK (origen IN ('programado', 'manual')),
-                    estado text NOT NULL CHECK (estado IN ('completa', 'con_fallos')),
+                    estado text NOT NULL DEFAULT 'en_curso'
+                        CHECK (estado IN ('en_curso', 'completa', 'con_fallos', 'interrumpida')),
                     revisados integer NOT NULL DEFAULT 0,
                     iguales integer NOT NULL DEFAULT 0,
                     reenviados integer NOT NULL DEFAULT 0,
@@ -40,8 +42,11 @@ export default class extends BaseSchema {
                     ejemplos jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(ejemplos) = 'array'),
                     usuario_id bigint NULL,
                     request_id text NULL,
-                    iniciada_en timestamptz NOT NULL,
-                    terminada_en timestamptz NOT NULL,
+                    lotes integer NOT NULL DEFAULT 0,
+                    error text NULL,
+                    iniciada_en timestamptz NOT NULL DEFAULT now(),
+                    terminada_en timestamptz NULL,
+                    updated_at timestamptz NOT NULL DEFAULT now(),
                     created_at timestamptz NOT NULL DEFAULT now()
                 );
                 CREATE INDEX IF NOT EXISTS nodo_conciliaciones_empresa
@@ -50,7 +55,7 @@ export default class extends BaseSchema {
                 DO $do$
                 BEGIN
                     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'argosisp_app') THEN
-                        GRANT SELECT, INSERT ON integraciones.nodo_conciliaciones TO argosisp_app;
+                        GRANT SELECT, INSERT, UPDATE ON integraciones.nodo_conciliaciones TO argosisp_app;
                         GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA integraciones TO argosisp_app;
                     END IF;
                 END

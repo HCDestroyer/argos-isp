@@ -29,9 +29,9 @@ import * as v from '#integraciones/nodo/validators'
 import ConfigurarNodo from '#integraciones/nodo/actions/configurar_nodo'
 import ProbarNodo from '#integraciones/nodo/actions/probar_nodo'
 import ReintentarEnvioNodo from '#integraciones/nodo/actions/reintentar_envio_nodo'
-import ConciliarNodo from '#integraciones/nodo/actions/conciliar_nodo'
 import {
     TABLA_CONCILIACIONES_NODO,
+    conciliarEmpresaNodo,
     vistaConciliacion,
     type FilaConciliacionNodo,
 } from '#integraciones/nodo/conciliacion'
@@ -136,8 +136,10 @@ const ConciliacionNodo = definirEsquema(
         empresa_id: idEsquema,
         origen: enumerado(['programado', 'manual']),
         estado: {
-            ...enumerado(['completa', 'con_fallos']),
-            description: '`con_fallos`: Nodo no respondió o rechazó la lectura de algún servicio',
+            ...enumerado(['en_curso', 'completa', 'con_fallos', 'interrumpida']),
+            description:
+                '`en_curso` mientras recorre (los contadores suben lote a lote); `con_fallos`: Nodo no respondió o rechazó ' +
+                'la lectura de algún servicio; `interrumpida`: se cortó a media corrida (los lotes hechos quedan hechos)',
         },
         revisados: contador('Servicios con IPTV revisados'),
         iguales: contador('Nodo tenía lo mismo que Argos'),
@@ -171,9 +173,11 @@ const ConciliacionNodo = definirEsquema(
             ),
             description: 'Hasta 20 servicios con algo que contar (nunca los iguales)',
         },
+        lotes: contador('Lotes ya aplicados, cada uno en su propia transacción'),
+        error: { ...nulable(texto), description: 'Por qué se interrumpió (sin secretos)' },
         usuario_id: { ...nulable(idEsquema), description: 'Quien pulsó «Conciliar ahora»; null en el cron' },
         iniciada_en: instante,
-        terminada_en: instante,
+        terminada_en: { ...nulable(instante), description: 'null mientras está en curso' },
     }),
 )
 
@@ -293,7 +297,7 @@ const rutas: Ruta[] = [
         operacion: 'nodoConciliar',
         resumen: 'Conciliar ahora los servicios con IPTV de la empresa activa con Nodo (§8)',
         descripcion:
-            'Lee cada servicio con IPTV en Nodo (`GET /integracion/abonados/{servicio_id}`), lo compara con lo que Argos ' +
+            'Por lotes (`NODO_CONCILIAR_LOTE`, 100): lee cada servicio con IPTV en Nodo (`GET /integracion/abonados/{servicio_id}`), lo compara con lo que Argos ' +
             'espera y, donde difiere, encola otra vez su estado completo. Un servicio que Nodo no tiene se da de alta con ' +
             'credenciales, salvo que la contraseña la haya puesto Nodo. Nunca borra nada en Nodo y no toca sus abonados ' +
             'propios. Responde la corrida. Conector apagado: `503 nodo_no_configurado`; otra corrida en curso: ' +
@@ -302,7 +306,13 @@ const rutas: Ruta[] = [
         permiso: 'nodo.conciliar',
         idempotente: true,
         respuesta: { status: 200, descripcion: 'Corrida de conciliación', esquema: ConciliacionNodo },
-        handler: async (ctx) => new ConciliarNodo().execute({ origen: 'manual' }, ctx.contextoAccion()),
+        handler: async (ctx) => {
+            const contexto = ctx.contextoAccion()
+            return conciliarEmpresaNodo(
+                { empresa_id: exigirEmpresaActivaDelContexto(contexto), origen: 'manual' },
+                contexto,
+            )
+        },
     }),
     definirRuta({
         metodo: 'get',

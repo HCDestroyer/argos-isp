@@ -315,6 +315,68 @@ test.group('Nodo · conciliación Argos → Nodo (§8)', (group) => {
         assert.lengthOf(await filasAuditoria(requestId), 1)
     })
 
+    test('por lotes: varios lotes, cada uno en su transacción, dan los mismos contadores que uno solo', async ({
+        client,
+        assert,
+    }) => {
+        // 5 servicios: dos iguales, uno con estado distinto, uno con plan distinto y uno que Nodo no tiene
+        const iguales = [await servicioEntregado(client), await servicioEntregado(client)]
+        const estadoDistinto = await servicioEntregado(client)
+        const planDistinto = await servicioEntregado(client)
+        const sinNodo = await servicioEntregado(client)
+        for (const s of iguales) nodoTiene(s)
+        nodoTiene(estadoDistinto, { estado: 'corte' })
+        nodoTiene(planDistinto, { plan_id: 999999 })
+        const todos = [...iguales, estadoDistinto, planDistinto, sinNodo]
+        const contadores = (c: Record<string, any>) => ({
+            revisados: c.revisados,
+            iguales: c.iguales,
+            reenviados: c.reenviados,
+            creados: c.creados,
+            en_cola: c.en_cola,
+            contrasena_en_nodo: c.contrasena_en_nodo,
+            fallidos: c.fallidos,
+            solo_en_nodo: c.solo_en_nodo,
+            servicios: c.ejemplos.map((e: any) => [e.servicio_id, e.resultado, e.diferencias]),
+        })
+        /** Nodo recibe lo encolado (sigue respondiendo lo mismo en el GET: la diferencia se repite). */
+        async function entregarTodo() {
+            for (const s of todos) {
+                nodo.responder(`POST /integracion/abonados/${s.id}/estado`, () => ({
+                    status: 200,
+                    cuerpo: {},
+                }))
+                await procesarClaveNodo(E, `servicio:${s.id}`)
+            }
+        }
+
+        process.env.NODO_CONCILIAR_LOTE = '2'
+        let enLotes: Record<string, any>
+        const requestId = unico('req')
+        try {
+            const r = await estado(conciliar(client, admin, requestId), 200)
+            enLotes = r.body()
+        } finally {
+            delete process.env.NODO_CONCILIAR_LOTE
+        }
+        assert.containsSubset(enLotes, {
+            estado: 'completa',
+            lotes: 3,
+            revisados: 5,
+            iguales: 2,
+            reenviados: 3,
+            fallidos: 0,
+        })
+        assert.isNotNull(enLotes.terminada_en)
+        // auditoría por lote que reenvió algo: [igual, igual] no deja fila; los otros dos lotes sí
+        assert.lengthOf(await filasAuditoria(requestId), 2)
+
+        await entregarTodo()
+        const r2 = await estado(conciliar(client), 200)
+        assert.equal(r2.body().lotes, 1)
+        assert.deepEqual(contadores(r2.body()), contadores(enLotes))
+    })
+
     test('dos instancias del cron a la vez: una sola corrida por empresa', async ({ client, assert }) => {
         const s = await servicioEntregado(client)
         nodo.responder(`GET /integracion/abonados/${s.id}`, async () => {

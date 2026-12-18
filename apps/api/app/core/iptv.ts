@@ -557,6 +557,32 @@ export async function sincronizarNodoServicio(t: Transaccion, servicioId: number
     }
 }
 
+/**
+ * API para A6 (conciliación §8): olvida lo último enviado a Nodo de un servicio para que la próxima
+ * `sincronizarNodoServicio` vuelva a encolarlo con `version` nueva aunque Argos no haya cambiado:
+ * - `datos`: el `PUT` completo sin credenciales (lleva también estado y mora);
+ * - `estado`: el `POST …/estado` (o `baja` si el plan perdió la IPTV);
+ * - `credenciales`: el alta `PUT` con credenciales (Nodo no tiene el abonado).
+ * Solo toca las columnas de caché de la sincronización, nunca las credenciales. Llamarla en la
+ * transacción de la acción, justo antes de `sincronizarNodoServicio`.
+ */
+export async function olvidarUltimoEnvioNodo(
+    trx: TransactionClientContract,
+    servicioId: number,
+    que: 'datos' | 'estado' | 'credenciales',
+): Promise<void> {
+    const columnas =
+        que === 'datos'
+            ? { datos_nodo: null }
+            : que === 'estado'
+              ? { estado_nodo: null }
+              : { credenciales_enviadas: false }
+    await trx
+        .from(TABLA_IPTV)
+        .where('servicio_id', servicioId)
+        .update({ ...columnas, updated_at: trx.knexRawQuery('now()') })
+}
+
 /** Anota el servicio para ponerlo al día con Nodo al terminar la acción. */
 export function anotarServicioNodo(t: Transaccion, servicioId: number) {
     t.antesDeConfirmar(`iptv:servicio:${servicioId}`, (tt) => sincronizarNodoServicio(tt, servicioId))

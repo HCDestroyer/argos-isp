@@ -81,11 +81,16 @@ o `timestamp_fuera_de_ventana`). También exporta `exigirFirmaNodo(ctx)`.
 ## Conciliación Argos → Nodo (§8; `conciliacion.ts`, `actions/conciliar_nodo.ts`)
 
 - **Cuándo**: cada noche (`nodo.conciliar` en la cola `nodo`, a `NODO_CONCILIAR_HORA`, 02:50 de
-  Guatemala) y con «Conciliar ahora». El cron toma un advisory lock de toda la vuelta
-  (`pg_try_advisory_xact_lock(4115, hashtext('conciliar'))`): con varias instancias corre una sola y
-  las demás quedan `omitido`. Cada empresa corre además con su lock (`empresa:<id>`): «Conciliar
-  ahora» con otra corrida en curso responde `409 conciliacion_en_curso`. Conector apagado: el cron
-  la salta y «Conciliar ahora» responde `503 nodo_no_configurado`.
+  Guatemala) y con «Conciliar ahora». Locks **de sesión** (`pg_try_advisory_lock(4115, hashtext(…))`
+  en una conexión propia, no en la de las transacciones): uno de toda la vuelta del cron (con varias
+  instancias corre una sola y las demás quedan `omitido`) y uno por empresa (`empresa:<id>`): «Conciliar
+  ahora» con otra corrida en curso responde `409 conciliacion_en_curso`. Conector apagado: el cron la
+  salta y «Conciliar ahora» responde `503 nodo_no_configurado`.
+- **Por lotes** (`conciliarEmpresaNodo`, `NODO_CONCILIAR_LOTE`, 100): la corrida se crea `en_curso`;
+  por lote, las lecturas a Nodo van **fuera de toda transacción** (8 a la vez, 10 s cada una) y después
+  la acción `ConciliarNodo` abre una transacción corta que compara, encola y suma sus contadores a la
+  corrida. Al final queda `completa` o `con_fallos`; si algo se corta, `interrumpida` con su `error` y
+  los lotes ya hechos.
 - **Qué recorre**: los servicios de la empresa con plan con IPTV no retirados y los que tienen
   credenciales de TV (`core.servicios_iptv`, aunque estén retirados o su plan ya no tenga IPTV: Nodo
   debe tenerlos en `baja`).
@@ -93,16 +98,16 @@ o `timestamp_fuera_de_ventana`). También exporta `exigirFirmaNodo(ctx)`.
   genera y encola el alta (`creados`); con una llamada pendiente → no se lee (`en_cola`); si no, lee
   `GET /integracion/abonados/{servicio_id}` (8 a la vez) y lo compara con `calcularAbonado` de A1
   (`estado`, `aviso_mora`, `plan_id`, `nombre`, `contacto`, `zona`; solo los que Nodo devuelve). Si
-  difiere, olvida lo último enviado en `core.servicios_iptv` (los datos o el estado) y deja que
-  `sincronizarNodoServicio` encole el `PUT` completo o el `POST …/estado` con `version` nueva
+  difiere, `olvidarUltimoEnvioNodo` de A1 (`datos`, `estado` o `credenciales`) y
+  `sincronizarNodoServicio` encolan el `PUT` completo o el `POST …/estado` con `version` nueva
   (`reenviados`). 404 → alta otra vez con credenciales, salvo contraseña puesta en Nodo
   (`contrasena_en_nodo`, sin reenviar); con `baja` esperada un 404 es lo correcto. Lectura fallida →
   `fallidos` (estado `con_fallos`).
 - **Solo en Nodo**: servicios eliminados en Argos (llegaron a Nodo y ya no existen) que Nodo aún
   tiene: se cuentan y no se tocan. Los abonados propios de Nodo no entran y nunca se borra nada.
 - **Bitácora**: `integraciones.nodo_conciliaciones`, una fila por corrida y empresa con sus contadores
-  y hasta 20 ejemplos (`servicio_id`, `resultado`, `diferencias[]`, `detalle`). La acción solo deja
-  fila en `audit.acciones` si reenvió algo o falló (como `routeros.reconciliar`); cada llamada
+  y hasta 20 ejemplos (`servicio_id`, `resultado`, `diferencias[]`, `detalle`). Cada lote solo deja
+  fila en `audit.acciones` si reenvió algo o falló (la entrada auditada no lleva lo leído en Nodo) (como `routeros.reconciliar`); cada llamada
   reenviada queda en la cola con su `request_id`.
 
 ## Eventos

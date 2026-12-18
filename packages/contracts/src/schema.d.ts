@@ -6686,7 +6686,7 @@ export interface paths {
         put?: never;
         /**
          * Conciliar ahora los servicios con IPTV de la empresa activa con Nodo (§8)
-         * @description Lee cada servicio con IPTV en Nodo (`GET /integracion/abonados/{servicio_id}`), lo compara con lo que Argos espera y, donde difiere, encola otra vez su estado completo. Un servicio que Nodo no tiene se da de alta con credenciales, salvo que la contraseña la haya puesto Nodo. Nunca borra nada en Nodo y no toca sus abonados propios. Responde la corrida. Conector apagado: `503 nodo_no_configurado`; otra corrida en curso: `409 conciliacion_en_curso`.
+         * @description Por lotes (`NODO_CONCILIAR_LOTE`, 100): lee cada servicio con IPTV en Nodo (`GET /integracion/abonados/{servicio_id}`), lo compara con lo que Argos espera y, donde difiere, encola otra vez su estado completo. Un servicio que Nodo no tiene se da de alta con credenciales, salvo que la contraseña la haya puesto Nodo. Nunca borra nada en Nodo y no toca sus abonados propios. Responde la corrida. Conector apagado: `503 nodo_no_configurado`; otra corrida en curso: `409 conciliacion_en_curso`.
          */
         post: operations["nodoConciliar"];
         delete?: never;
@@ -21050,10 +21050,10 @@ export interface components {
             /** @enum {string} */
             origen: "programado" | "manual";
             /**
-             * @description `con_fallos`: Nodo no respondió o rechazó la lectura de algún servicio
+             * @description `en_curso` mientras recorre (los contadores suben lote a lote); `con_fallos`: Nodo no respondió o rechazó la lectura de algún servicio; `interrumpida`: se cortó a media corrida (los lotes hechos quedan hechos)
              * @enum {string}
              */
-            estado: "completa" | "con_fallos";
+            estado: "en_curso" | "completa" | "con_fallos" | "interrumpida";
             /** @description Servicios con IPTV revisados */
             revisados: number;
             /** @description Nodo tenía lo mismo que Argos */
@@ -21079,12 +21079,19 @@ export interface components {
                 diferencias: string[];
                 detalle: string | null;
             }[];
+            /** @description Lotes ya aplicados, cada uno en su propia transacción */
+            lotes: number;
+            /** @description Por qué se interrumpió (sin secretos) */
+            error: string | null;
             /** @description Quien pulsó «Conciliar ahora»; null en el cron */
             usuario_id: number | null;
             /** Format: date-time */
             iniciada_en: string;
-            /** Format: date-time */
-            terminada_en: string;
+            /**
+             * Format: date-time
+             * @description null mientras está en curso
+             */
+            terminada_en: string | null;
         };
         ConciliacionPasarela: {
             id: number;
