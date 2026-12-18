@@ -142,7 +142,7 @@ test('cobro en el teléfono: facturas marcadas y «Cobrar Q …» en la isla', a
     await entrar(page, 'cajero@argos.test')
     await ir(page, 'Cobrar', /\/cobro/)
     // A mano (sin `elegirClienteCobro`, que ya pulsa «Cobrar» de la isla para seguir).
-    const ahoraNo = page.getByRole('button', { name: 'Ahora no' })
+    const ahoraNo = page.getByRole('dialog').filter({ hasText: 'Cuenta el efectivo' }).getByRole('button', { name: 'Cancelar', exact: true })
     if (await ahoraNo.isVisible().catch(() => false)) {
         await ahoraNo.click()
     }
