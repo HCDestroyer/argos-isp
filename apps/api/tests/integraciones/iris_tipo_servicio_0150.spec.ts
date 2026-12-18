@@ -82,6 +82,7 @@ test.group('Iris 0.15.0 · capacidades de Iris (§4.6)', (group) => {
         assert.deepEqual(n, {
             tipo_servicio: true,
             corte_manual: false,
+            corte_manual_causas_acs: false,
             mensajeria: [
                 {
                     empresa_id: 2,
@@ -152,7 +153,12 @@ test.group('Iris 0.15.0 · capacidades de Iris (§4.6)', (group) => {
 
         // un contrato menor que 0.15.0 (reconexión con un Iris anterior): las marcas no valen
         await db.from('integraciones.iris_conector').where('id', 1).update({ contrato: '0.14.3' })
-        assert.deepEqual(await marcasIris(), { tipo_servicio: false, corte_manual: false, mensajeria: [] })
+        assert.deepEqual(await marcasIris(), {
+            tipo_servicio: false,
+            corte_manual: false,
+            corte_manual_causas_acs: false,
+            mensajeria: [],
+        })
     })
 
     test('lee solo GET …/argosisp/capacidades con el token del panel, nunca …/estado', async ({ assert }) => {

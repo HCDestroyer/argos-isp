@@ -3,8 +3,8 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
 
 /**
  * `node ace equipos:worker`: equipos del cliente con SmartOLT y GenieACS (A6, contrato Iris 0.9.0
- * §12). Cola BullMQ `equipos`: aprovisionamientos (A32), cambios de Wi-Fi (A35) y, cada 30 s, todo
- * lo `en_proceso` con su reintento vencido. Lógica en `app/integraciones/equipos/` (acciones).
+ * §12). Cola BullMQ `equipos`: aprovisionamientos (A32), cambios de Wi-Fi (A35), órdenes de CATV
+ * (T3b/T3c, grupo `catv`) y, cada 30 s, todo lo `en_proceso` con su reintento vencido. Lógica en `app/integraciones/equipos/` (acciones).
  */
 export default class EquiposWorker extends BaseCommand {
     static commandName = 'equipos:worker'
@@ -28,7 +28,12 @@ export default class EquiposWorker extends BaseCommand {
             consumidores: [new ConsumidorEquiposCliente()],
         })
         equiposCliente.iniciar()
+        // CATV por SmartOLT o el ACS (T3b/T3c): grupo `catv` del outbox, `servicio.estado_cambiado`
+        const { ConsumidorCatv, GRUPO_CATV } = await import('#integraciones/equipos/consumidor_catv')
+        const catv = new EjecutorGrupo({ grupo: GRUPO_CATV, consumidores: [new ConsumidorCatv()] })
+        catv.iniciar()
         const terminar = async () => {
+            await catv.detener()
             await equiposCliente.detener()
             await worker.close()
             await cola.close()
