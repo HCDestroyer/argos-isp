@@ -350,6 +350,45 @@ describe('Dispatcher (NAS simulado por UDP, almacén en memoria)', () => {
         assert.equal(almacen.red[0]?.tipo, 'disconnect')
     })
 
+    it('pasar a cable (T2): Disconnect a la sesión PPPoE vieja por su router aunque el servicio ya no tenga router; el limitado → activo posterior no deja coa.fallido', async () => {
+        // A1 dejó router_id null y user_ppp null; la sesión sigue abierta en el router anterior (id 1).
+        almacen.servicios.set(
+            101,
+            servicio({ estado: 'activo', rate_limit: null, rate_limit_limitado: null, sin_pppoe: true }),
+        )
+        const r = await dispatcher.procesar({
+            id: 30,
+            evento: 'servicio.config_cambiada',
+            payload: {
+                servicio_id: 101,
+                empresa_id: 1,
+                campos: [
+                    'plan',
+                    'router',
+                    'tipo_conexion',
+                    'tipo_servicio',
+                    'servidor_pppoe',
+                    'punto_acceso',
+                    'ips',
+                ],
+            },
+        })
+        assert.equal(r.decision?.accion, 'disconnect')
+        assert.deepEqual(r.sesiones, [{ sesion_id: 1, tipo: 'disconnect', resultado: 'ack', intentos: 1 }])
+        assert.equal(nas.recibidos[0]?.codigo, 'Disconnect-Request')
+        assert.equal(almacen.red[0]?.router_id, 1)
+        // A3 reevalúa (el cable no se limita) antes de que llegue el Stop de la sesión vieja.
+        const r2 = await dispatcher.procesar({
+            id: 31,
+            evento: 'servicio.estado_cambiado',
+            payload: { servicio_id: 101, de: 'limitado', a: 'activo', motivo: 'tipo_servicio' },
+        })
+        assert.equal(r2.decision?.accion, 'nada')
+        assert.equal(nas.recibidos.length, 1)
+        assert.equal(almacen.red.length, 1)
+        assert.equal(almacen.outbox.length, 0)
+    })
+
     it('NAK: no reintenta, queda en audit.red y emite coa.fallido con el Error-Cause', async () => {
         nas.modo = 'nak'
         const r = await dispatcher.procesar(suspender(3))

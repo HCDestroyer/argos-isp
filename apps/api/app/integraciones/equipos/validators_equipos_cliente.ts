@@ -1,5 +1,5 @@
 import vine from '@vinejs/vine'
-import { ROLES_EQUIPO } from '#integraciones/equipos/equipos_cliente'
+import { ROLES_EQUIPO_MANUALES } from '#integraciones/equipos/equipos_cliente'
 
 /** Validadores de los equipos en casa del cliente (§10.15). */
 
@@ -32,7 +32,9 @@ const datos = {
 
 export const agregarEquipoClienteValidator = vine.compile(
     vine.object({
-        rol: vine.enum(ROLES_EQUIPO).meta({ description: 'Uno por rol y servicio' }),
+        rol: vine.enum(ROLES_EQUIPO_MANUALES).meta({
+            description: 'Uno por rol y servicio. El decodificador lo reporta Nodo (no se agrega a mano)',
+        }),
         ...datos,
     }),
 )
@@ -55,7 +57,7 @@ export const fijarClaveEquipoClienteValidator = vine.compile(
             description: 'Panel: el equipo (con `version`). Iris no lo manda',
         }),
         version: vine.number().withoutDecimals().min(1).nullable().optional(),
-        rol: vine.enum(ROLES_EQUIPO).nullable().optional().meta({
+        rol: vine.enum(ROLES_EQUIPO_MANUALES).nullable().optional().meta({
             description: 'Sin `equipo_id` (Iris): el rol del equipo, con exactamente uno de serie o MAC',
         }),
         serie: vine.string().trim().maxLength(256).nullable().optional(),

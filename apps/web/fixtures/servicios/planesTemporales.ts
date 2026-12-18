@@ -1,6 +1,6 @@
 import type { Schema } from '@argosisp/contracts'
 import type { RutasFixture } from '~/utils/fetchFixtures'
-import { bd, siguienteId } from '../bd'
+import { bd, planesDelRouter, siguienteId } from '../bd'
 import { ahora, conIdempotencia, conPermiso, cuerpoObjeto, datosInvalidos, idDe, noEncontrado, paginar, problemaTipado, registrarAccion, versionCambiada } from '../comun'
 import { efectivo } from '../routers/rutas'
 import { pendienteInstalacion } from './instalacion'
@@ -62,6 +62,11 @@ export const rutasPlanesTemporales: RutasFixture = {
         if (!servicio || !plan) {
             return noEncontrado('el servicio')
         }
+        // Solo cable: la API compone el plan sin router (`router_id: null`), pero `PlanEfectivo.router_id`
+        // todavía no admite null en contracts (pedido a A1): la fixture no inventa un router.
+        if (servicio.router_id === null) {
+            return problemaTipado(501, 'pendiente_contrato', 'Pendiente', 'La configuración efectiva de un servicio sin router espera que PlanEfectivo.router_id admita null')
+        }
         return {
             status: 200,
             cuerpo: {
@@ -96,7 +101,7 @@ export const rutasPlanesTemporales: RutasFixture = {
         }
         const cuerpo = cuerpoObjeto(solicitud)
         const plan = bd.planes.find(p => p.id === cuerpo.plan_id)
-        if (!plan || !plan.activo || !(bd.planesPorRouter[servicio.router_id] ?? []).includes(plan.id)) {
+        if (!plan || !plan.activo || !planesDelRouter(servicio.router_id).includes(plan.id)) {
             return datosInvalidos([{ field: 'plan_id', message: 'El plan no está activo o no está disponible en el router del servicio', rule: 'plan' }])
         }
         if (plan.id === servicio.plan_id) {

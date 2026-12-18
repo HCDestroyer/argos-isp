@@ -3,7 +3,7 @@ import type { RespuestaFixture, RutasFixture, SolicitudFixture } from '~/utils/f
 import { contiene, cuantosCaben, prefijoV6, seSolapan, subprefijo, textoPrefijo } from '../../app/utils/ipv6'
 import { calcularRedIpv4, numeroAIpv4, textoTraslape } from '../../app/utils/calculadoraIpv4'
 import { esCidrPublico } from '../../app/utils/redesIps'
-import { bd } from '../bd'
+import { bd, planesDelRouter } from '../bd'
 import { ahora, conPermiso, cuerpoObjeto, datosInvalidos, idDe, noEncontrado, problemaTipado, registrarAccion } from '../comun'
 
 /**
@@ -348,11 +348,11 @@ function migrar(solicitud: SolicitudFixture, redes: RedIpv4[], bloques: Bloque[]
         const errores = lista.slice(0, 100).map(s => ({ field: 'mover_servicios', message: `Servicio ${s.id} (${s.user_ppp ?? 'sin usuario'}): ${[s.ipv4, s.prefijo_enlace_v6, s.prefijo_delegado_v6].filter(Boolean).join(', ')}`, rule: 'pool_con_servicios' }))
         return regla('pool_con_servicios', `${lista.length} ${lista.length === 1 ? 'servicio usa' : 'servicios usan'} direcciones de lo que se quiere migrar`, errores)
     }
-    const noDisponible = lista.find(s => !(bd.planesPorRouter[destino] ?? []).includes(s.plan_id))
+    const noDisponible = lista.find(s => !planesDelRouter(destino).includes(s.plan_id))
     if (noDisponible) {
         return regla('servicio_no_migrable', `El servicio ${noDisponible.id} (${noDisponible.user_ppp ?? 'sin usuario'}) no puede pasar: su plan no está disponible en ${router.nombre}`)
     }
-    const servicios = lista.map(s => ({ servicio_id: s.id, user_ppp: s.user_ppp, antes: direccionesDe(s, s.router_id), despues: direccionesDe(s, destino) }))
+    const servicios = lista.map(s => ({ servicio_id: s.id, user_ppp: s.user_ppp, antes: direccionesDe(s, s.router_id ?? origen), despues: direccionesDe(s, destino) }))
     const simulado = cuerpo.simular === true
     if (!simulado) {
         const momento = ahora()

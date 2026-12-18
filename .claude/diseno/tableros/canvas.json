@@ -2458,6 +2458,226 @@
       "w": 390,
       "x": 1360,
       "y": 2832
+    },
+    "Aud1216Facturacion.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · «Generar las del mes» pasa a «Facturación del mes»: lo emitido solo (cada hora), lo que falta y por qué, «Emitir ahora» con vista previa y confirmación con números, avance en la isla, resultado con qué hacer, al día, error y la lista de Facturas (estado {\"p\":\"panel\"|\"previa\"|\"conf\"|\"curso\"|\"res\"|\"aldia\"|\"error\"|\"lista\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "Aud1216EmitirPeriodo.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Emitir facturas de un servicio por periodo como el tablero aprobado: periodos con su estado a la izquierda, «Así queda» con el total y el botón con el monto, periodos anteriores con motivo y días para pagar, servicio sin instalar explicado y resultado con «Cobrar» (estado {\"p\":\"normal\"|\"anteriores\"|\"pendiente\"|\"hecho\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "Aud1216ElegirEmpresa.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Una sola forma de pedir la empresa (Ajustes y Finanzas que son de cada empresa): con «Todas», una fila por empresa con el estado de ese ajuste y «Abrir»; dentro, las pastillas de empresa; hoy, las 4 maneras distintas (estado {\"e\":\"todas\"|\"una\"|\"antes\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "Aud1216RegistrarCompra.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Registrar compra en tres secciones (la factura, qué compraste, IVA y pago), el XML o la foto primero, mes del IVA como lista, «Más datos» plegado y «Así queda» con el botón y el monto; factura repetida en el mismo campo (estado {\"p\":\"vacio\"|\"leido\"|\"error\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "Aud1216FacturacionMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Facturación del mes en el teléfono: lo que falta con su motivo, vista previa, confirmación en hoja, avance en la isla y resultado (estado {\"p\":\"panel\"|\"previa\"|\"conf\"|\"curso\"|\"res\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "Aud1216EmitirPeriodoMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Emitir por periodo en el teléfono: lista de periodos con la acción fija «Seguir · 2 · Q 400.00», resumen y servicio sin instalar (estado {\"p\":\"lista\"|\"resumen\"|\"pendiente\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 1000
+    },
+    "Aud1216ElegirEmpresaMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Elegir empresa en el teléfono: una fila grande por empresa con su estado y, dentro, el selector de empresa arriba (estado {\"e\":\"todas\"|\"una\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 2000
+    },
+    "Aud1216RegistrarCompraMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Registrar compra en el teléfono, en 3 pasos (la factura, qué compraste, IVA y pago con «Así queda») y la acción fija con el monto (estado {\"p\":\"1\"|\"2\"|\"3\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
+    },
+    "Aud1216Listas.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Patrón único de listas (pedido del PM): esqueleto del alto de la fila en la carga inicial, barra fina y datos atenuados con «Actualizando…» al cambiar de vista o filtro, «Ver 25 / 50 / 100» recordado por usuario y lista, «Mostrando 51–100 de 1,284» (o «hay más» sin total), Anterior/Siguiente por cursor, error de la página siguiente sin perder lo mostrado, vacío por filtro y vacío de verdad (estado {\"s\":\"inicial\"|\"actualizando\"|\"datos\"|\"sintotal\"|\"errorpag\"|\"vaciofiltro\"|\"vacio\"|\"errorinicial\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 4000
+    },
+    "Aud1216ListasMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Patrón único de listas en el teléfono: esqueleto, barra y «Actualizando…», «25 / 50 / 100» y «51–100 de 1,284» con ‹ ›, error de página sin perder lo mostrado y vacío por filtro (estado {\"s\":\"inicial\"|\"actualizando\"|\"datos\"|\"errorpag\"|\"vaciofiltro\"}, {\"tema\":\"osc\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 4000
+    },
+    "Aud1216Mensajes.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Mensajes según su gravedad (pedido del PM): guía de los 5 niveles (campo, bloquea, sistema, advertencia, éxito) con dónde va cada uno, reglas de ancho, salto de línea y contraste, y cómo traducir un problem+json; y el ejemplo «Editar cliente» en cada nivel y como se ve hoy (estado {\"m\":\"guia\"|\"campo\"|\"bloquea\"|\"sistema\"|\"advertencia\"|\"exito\"|\"antes\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 5000
+    },
+    "Aud1216MensajesMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Mensajes según su gravedad en el teléfono: error del campo bajo el campo, error que bloquea dentro del contenido arriba de la acción fija, sistema, advertencia y éxito en la isla (estado {\"m\":\"campo\"|\"bloquea\"|\"sistema\"|\"advertencia\"|\"exito\"}, {\"tema\":\"osc\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 5000
+    },
+    "Aud1216Avisos.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Avisos de la esquina (decisión del PM del 16 dic, «combinado» con «Importante»): el estilo por la importancia (vidrio de rutina con barra de tiempo: éxito 5 s, información 5 s, a medias 8 s con borde ámbar; sólido para lo que pide atención, que no se cierra solo) y el color por la gravedad, con el botón principal del color de su gravedad; el error que bloquea siempre sólido rojo; máximo 3 apilados (estado {\"a\":\"todos\"|\"error\"|\"medias\"|\"exito\"|\"pila\"|\"importantes\"|\"info\"}, {\"tema\":\"osc\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 6000
+    },
+    "Aud1216AvisosMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "auditoria_1216",
+      "title": "Auditoría 16 dic · Avisos en el teléfono: a lo ancho, arriba de la navegación, vidrio o sólido según la importancia y del color de su gravedad, máximo 3 (estado {\"a\":\"todos\"|\"error\"|\"medias\"|\"exito\"|\"importantes\"}, {\"tema\":\"osc\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 6000
+    },
+    "CajaTurno1216Antes.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "Hoy: abrir y cerrar caja lado a lado, armadas desde el código de main (CajaAperturaModal y CajaCierreModal), con las incoherencias numeradas",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "CajaTurno1216AntesMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "Hoy en el teléfono: abrir es una tarjeta flotante con el conteo en un recuadro con scroll; cerrar es pantalla completa con «Contado» fijo abajo (estado {\"v\":\"abrir|cerrar\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
+    "CajaTurno1216Diferencias.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "Incoherencias entre abrir y cerrar caja, hoy contra la propuesta (◆ = API que falta)",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "CajaTurno1216Par.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "Propuesta: abrir y cerrar como un par. Misma ventana, mismo encabezado, mismo conteo, misma tarjeta «Efectivo en caja» y mismo pie con la acción y el monto",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "CajaTurno1216Abrir.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "1 · Abrir caja: misma ventana que el cierre (encabezado, conteo por billete y moneda, «Efectivo en caja» con lo que dejó el turno anterior como «Debe haber», pie con el resumen y la acción con el monto); diferencia con motivo, resultado y estados (estado {\"e\":…})",
+      "w": 1280,
+      "x": 0,
+      "y": 3000
+    },
+    "CajaTurno1216AbrirMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "1 · Abrir caja en el teléfono: pantalla completa como el cierre, «Debe haber» arriba, el mismo conteo en una columna y abajo fijo Contado · chip · «Abrir caja con…» (estado {\"e\":\"cuadra|falta|hecho\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 3000
+    },
+    "CajaTurno1216Cerrar.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "2 · Cerrar caja con las mismas piezas que abrir: contar (conteo y «Efectivo en caja»), revisar (métodos, facturas y el mismo bloque de motivo), entregar y el resultado con el corte (estado {\"p\":…}, {\"d\":\"cuadra|falta\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 4000
+    },
+    "CajaTurno1216CerrarMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "caja_turno_1216",
+      "title": "2 · Cerrar caja en el teléfono, paso «Contar»: misma pantalla que abrir, con el resumen del turno arriba (estado {\"e\":\"cuadra|falta\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 4000
     }
   },
   "createdOnFiles": {
@@ -2486,7 +2706,8 @@
     "tituloCuentasIngreso",
     "tituloCertCaja",
     "tituloAdjuntoCobro",
-    "tituloRedes1216"
+    "tituloRedes1216",
+    "tituloCajaTurno"
   ],
   "notes": {
     "titulo": {
@@ -2645,6 +2866,15 @@
       "maxW": 1800,
       "page": "redes_1216",
       "text": "Redes · propuesta (16 dic, pendiente de aprobar)",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "tituloCajaTurno": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "caja_turno_1216",
+      "text": "Abrir y cerrar caja · propuesta (16 dic), pendiente de aprobar",
       "w": 240,
       "x": 0,
       "y": -300
@@ -2902,7 +3132,29 @@
     "Dashboard1216VarAMovil.dc.html",
     "Dashboard1216VarBMovil.dc.html",
     "Dashboard1216Final.dc.html",
-    "Dashboard1216FinalMovil.dc.html"
+    "Dashboard1216FinalMovil.dc.html",
+    "Aud1216Facturacion.dc.html",
+    "Aud1216EmitirPeriodo.dc.html",
+    "Aud1216ElegirEmpresa.dc.html",
+    "Aud1216RegistrarCompra.dc.html",
+    "Aud1216FacturacionMovil.dc.html",
+    "Aud1216EmitirPeriodoMovil.dc.html",
+    "Aud1216ElegirEmpresaMovil.dc.html",
+    "Aud1216RegistrarCompraMovil.dc.html",
+    "Aud1216Listas.dc.html",
+    "Aud1216ListasMovil.dc.html",
+    "Aud1216Mensajes.dc.html",
+    "Aud1216MensajesMovil.dc.html",
+    "Aud1216Avisos.dc.html",
+    "Aud1216AvisosMovil.dc.html",
+    "CajaTurno1216Antes.dc.html",
+    "CajaTurno1216AntesMovil.dc.html",
+    "CajaTurno1216Diferencias.dc.html",
+    "CajaTurno1216Par.dc.html",
+    "CajaTurno1216Abrir.dc.html",
+    "CajaTurno1216AbrirMovil.dc.html",
+    "CajaTurno1216Cerrar.dc.html",
+    "CajaTurno1216CerrarMovil.dc.html"
   ],
   "pages": [
     {
@@ -3008,6 +3260,14 @@
     {
       "id": "dashboard_1216",
       "name": "Dashboard: aprobado (16 dic)"
+    },
+    {
+      "id": "auditoria_1216",
+      "name": "Auditoría de pantallas 16 dic (aprobado)"
+    },
+    {
+      "id": "caja_turno_1216",
+      "name": "Abrir y cerrar caja (aprobado 16 dic)"
     }
   ],
   "title": "Rediseño ArgosIsp"

@@ -24,8 +24,9 @@ export function efectivo(plan: Schema<'Plan'>, routerId: number): Schema<'PlanEf
         ...plan,
         router_id: routerId,
         implementacion,
-        rate_limit: implementacion?.rate_limit_override ?? rateLimitServicio(velocidad, 'activo'),
-        rate_limit_limitado: rateLimitServicio(velocidad, 'limitado'),
+        // Sin velocidad (cable) no hay cadena de rate-limit, como `componerPlanEfectivo` de A1.
+        rate_limit: implementacion?.rate_limit_override ?? (velocidad ? rateLimitServicio(velocidad, 'activo') : ''),
+        rate_limit_limitado: velocidad ? rateLimitServicio(velocidad, 'limitado') : '',
         profile_ppp: implementacion?.profile_ppp ?? 'default',
         pool_ipv4: implementacion?.pool_ipv4 ?? null,
         pool_ipv6_enlace: implementacion?.pool_ipv6_enlace ?? null,

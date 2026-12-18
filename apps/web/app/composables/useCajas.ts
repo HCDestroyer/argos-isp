@@ -3,12 +3,15 @@ import type { Schema, paths } from '@argosisp/contracts'
 export type Caja = Schema<'Caja'>
 export type TurnoCaja = Schema<'CajaTurno'>
 export type ResumenTurnoCaja = Schema<'ResumenTurnoCaja'>
+export type AperturaCaja = Schema<'AperturaCaja'>
+export type DatosApertura = paths['/api/v1/cajas/{id}/abrir']['post']['requestBody']['content']['application/json']
+export type MotivoApertura = NonNullable<DatosApertura['motivo']>
 export type DatosCierre = paths['/api/v1/cajas/{id}/cerrar']['post']['requestBody']['content']['application/json']
 export type DatosDeposito = paths['/api/v1/cajas/{id}/depositar']['post']['requestBody']['content']['application/json']
 export type DatosNuevaCaja = paths['/api/v1/cajas']['post']['requestBody']['content']['application/json']
 export type DatosEditarCaja = paths['/api/v1/cajas/{id}']['put']['requestBody']['content']['application/json']
 
-/** Cajas y sus turnos: abrir con fondo inicial, cerrar con arqueo (contado y motivo). */
+/** Cajas y sus turnos: abrir contando (con motivo si no cuadra), cerrar con arqueo (contado y motivo). */
 export function useCajas() {
     const api = useApi()
 
@@ -24,11 +27,24 @@ export function useCajas() {
         return resolver(api.GET('/api/v1/cajas/{id}/turnos', { params: { path: { id: cajaId }, query } }))
     }
 
-    /** `POST /cajas/:id/abrir` (`cajas.abrir`) con el fondo inicial en string decimal. */
-    function abrir(cajaId: number, fondoInicial: string, claveIdempotencia: string): Promise<Resultado<TurnoCaja>> {
+    /**
+     * `GET /cajas/:id/apertura` (`cajas.abrir`): lo que debe haber al abrir (lo que dejó el turno
+     * anterior o el fondo fijo), si la caja ya está abierta (quién y desde cuándo) y los motivos de
+     * una diferencia al abrir.
+     */
+    function apertura(cajaId: number): Promise<Resultado<AperturaCaja>> {
+        return resolver(api.GET('/api/v1/cajas/{id}/apertura', { params: { path: { id: cajaId } } }))
+    }
+
+    /**
+     * `POST /cajas/:id/abrir` (`cajas.abrir`): lo contado por billete y moneda (`denominaciones`,
+     * con `fondo_inicial` = su suma) y, si no es lo que debía haber, `motivo` y `nota` (422
+     * `motivo_apertura_requerido`). 409 `turno_abierto` con quién la abrió y cuándo.
+     */
+    function abrir(cajaId: number, datos: DatosApertura, claveIdempotencia: string): Promise<Resultado<TurnoCaja>> {
         return resolver(api.POST('/api/v1/cajas/{id}/abrir', {
             params: { path: { id: cajaId }, header: { 'Idempotency-Key': claveIdempotencia } },
-            body: { fondo_inicial: fondoInicial },
+            body: datos,
         }))
     }
 
@@ -89,5 +105,5 @@ export function useCajas() {
         }))
     }
 
-    return { listar, turnos, abrir, cerrar, crear, editar, depositar, resumen }
+    return { listar, turnos, apertura, abrir, cerrar, crear, editar, depositar, resumen }
 }

@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.42.0](https://github.com/HCDestroyer/argos-isp/compare/v1.41.0...v1.42.0) (2026-12-17)
+
+
+### Funcionalidades
+
+* **almacenamiento:** archivos en almacenamiento compartido (local o S3) ([#445](https://github.com/HCDestroyer/argos-isp/issues/445)) ([bec5023](https://github.com/HCDestroyer/argos-isp/commit/bec50232b14734cd45555444f86ac4d5646d5f03))
+* **billing:** API de la vista de Pagos (lista, acciones, historial y reimpresión) ([#449](https://github.com/HCDestroyer/argos-isp/issues/449)) ([522e2c1](https://github.com/HCDestroyer/argos-isp/commit/522e2c129c4131e15b6afb179d5a352e28d4b216))
+* **billing:** certificación opcional al cobrar (C1 y C3) ([#446](https://github.com/HCDestroyer/argos-isp/issues/446)) ([e46dd3f](https://github.com/HCDestroyer/argos-isp/commit/e46dd3f66f7ce91d7ebe2dfb06aeceea1631e8da))
+* **billing:** comprobante adjunto al pago (diseño del 16 dic) ([#460](https://github.com/HCDestroyer/argos-isp/issues/460)) ([c0254f7](https://github.com/HCDestroyer/argos-isp/commit/c0254f78e44df81533a2507fec982d48902626fc))
+* **billing:** cuentas de ingreso por plan, concepto y adicional (API) ([#447](https://github.com/HCDestroyer/argos-isp/issues/447)) ([1c1d71a](https://github.com/HCDestroyer/argos-isp/commit/1c1d71ab69a76096fb53bfade8083e09e85e4d45))
+* **core:** búsqueda avanzada de clientes (dirección, factura, filtros, guardadas y exportar) ([#457](https://github.com/HCDestroyer/argos-isp/issues/457)) ([98944d6](https://github.com/HCDestroyer/argos-isp/commit/98944d6c6ca3ebf88d51ad207784517516377423))
+* **ledger,web:** datos completos en las pantallas de contabilidad B5–B10 ([#442](https://github.com/HCDestroyer/argos-isp/issues/442)) ([124dd70](https://github.com/HCDestroyer/argos-isp/commit/124dd70e5cda71995b64c27857e45bea5d811f27))
+* **ledger:** abrir caja contando, con motivo y asiento de la diferencia ([#455](https://github.com/HCDestroyer/argos-isp/issues/455)) ([a31fc87](https://github.com/HCDestroyer/argos-isp/commit/a31fc874a1ee2ed8df5ac5a80867235d4436b7a7))
+* **notify:** R2 dispara corte próximo y promesa por vencer ([#441](https://github.com/HCDestroyer/argos-isp/issues/441)) ([10f2c40](https://github.com/HCDestroyer/argos-isp/commit/10f2c408e0a4337e979a8acac489bc95878dbaa9))
+* **web,core:** Inicio aprobado el 16 dic con sus datos ([#454](https://github.com/HCDestroyer/argos-isp/issues/454)) ([87e71c6](https://github.com/HCDestroyer/argos-isp/commit/87e71c65bb94274a7416b619aeb3f906ed61a7d6))
+
+
+### Correcciones
+
+* **billing,ledger:** hallazgos H72 y H73 (nota de crédito fuera de la SAT y cuentas internas) ([#440](https://github.com/HCDestroyer/argos-isp/issues/440)) ([de73d0f](https://github.com/HCDestroyer/argos-isp/commit/de73d0f2ab56acc96564979cf46ef6b587fdd997))
+* **ci:** puertos libres en probar-distribucion.sh si el runner ya ocupa 80/443 ([#443](https://github.com/HCDestroyer/argos-isp/issues/443)) ([78f332f](https://github.com/HCDestroyer/argos-isp/commit/78f332f0831fcd73a8a3563ab39ad371b2e44f40))
+* **core,billing:** la reserva de idempotencia vence sin cobrar dos veces; recibido y vuelto ([#456](https://github.com/HCDestroyer/argos-isp/issues/456)) ([3d983c8](https://github.com/HCDestroyer/argos-isp/commit/3d983c89c4b2073f2b0090fd873937e8993f04f5))
+* **network,web:** redes avisan si ya existen, calculadora rellena y error con motivo ([#453](https://github.com/HCDestroyer/argos-isp/issues/453)) ([2220a0c](https://github.com/HCDestroyer/argos-isp/commit/2220a0c11f92d6f5a6ad138c12ede51181af3c26))
+* **operacion:** la demo se detiene si hay integraciones reales (FEL, avisos, Iris, Horus) ([#451](https://github.com/HCDestroyer/argos-isp/issues/451)) ([e5102f3](https://github.com/HCDestroyer/argos-isp/commit/e5102f34900c867c4c5439fd00531a622addd504))
+* **shared:** errores seguros, nunca SQL fuera del log interno ([#452](https://github.com/HCDestroyer/argos-isp/issues/452)) ([8c4a7cb](https://github.com/HCDestroyer/argos-isp/commit/8c4a7cb038b2b3c6c9155d6fc68396a58a9f3a04))
+* **shared:** limpiar el SQL viejo de las columnas de error ([#459](https://github.com/HCDestroyer/argos-isp/issues/459)) ([2d18044](https://github.com/HCDestroyer/argos-isp/commit/2d18044e9fce48d45358fd9f791fe7568a29c244))
+* **web:** accesos rápidos con Alt y el teclado numérico ([#448](https://github.com/HCDestroyer/argos-isp/issues/448)) ([60357c0](https://github.com/HCDestroyer/argos-isp/commit/60357c02b98f46fcce2fb10fefb06a1e33196eec))
+* **web:** Clientes con búsqueda y filtros fijos, y ficha sin desbordes ([#458](https://github.com/HCDestroyer/argos-isp/issues/458)) ([e68846d](https://github.com/HCDestroyer/argos-isp/commit/e68846dc799280162d23b0f32d3d3f7ca36156b4))
+* **web:** Cobrar confirma, valida lo recibido y explica los errores ([#450](https://github.com/HCDestroyer/argos-isp/issues/450)) ([3d132bc](https://github.com/HCDestroyer/argos-isp/commit/3d132bc2d4b196e4c153301168158bb758f60edd))
+
 ## [1.41.0](https://github.com/HCDestroyer/argos-isp/compare/v1.40.0...v1.41.0) (2026-12-14)
 
 

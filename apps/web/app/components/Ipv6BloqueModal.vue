@@ -126,7 +126,7 @@ async function enviar(evento: FormSubmitEvent<z.output<typeof esquema>>) {
         problema.value = resultado.problema
         return
     }
-    const creados = 'pools' in resultado.data ? (resultado.data.pools?.length ?? 0) : 0
+    const creados = 'pools' in resultado.data && Array.isArray(resultado.data.pools) ? resultado.data.pools.length : 0
     enviando.value = false
     abierto.value = false
     toast.add({
