@@ -28622,7 +28622,8 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
-            router_id: number;
+            /** @description Router de la implementación; null en el plan de un servicio de cable (sin router) */
+            router_id: number | null;
             implementacion: components["schemas"]["PlanRouter"] | null;
             /** @description Mikrotik-Rate-Limit completo en estado activo: "5M/20M 0/0 0/0 0/0 8 5M/20M" (rx/tx ráfaga umbral tiempo prioridad limit-at) o rate_limit_override */
             rate_limit: string;
@@ -33121,7 +33122,8 @@ export interface components {
              * @enum {string}
              */
             plan_tipo: "residencial" | "empresarial" | "dedicado";
-            router_nombre: string;
+            /** @description null solo en un servicio de cable (sin router) */
+            router_nombre: string | null;
             zona_nombre: string | null;
             excepciones: components["schemas"]["ExcepcionesServicio"];
             /** @description Plan temporal programado o activo (lealtad), o null. Activo: `plan_id` del servicio ya es el temporal (RADIUS, RouterOS y facturación lo usan) y vuelve a `plan_original_id` al terminar */

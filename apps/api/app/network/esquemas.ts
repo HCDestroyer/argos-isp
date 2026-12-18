@@ -829,7 +829,10 @@ export const PlanEfectivo = definirEsquema(
             global: booleano,
             activo: booleano,
             ...auditable,
-            router_id: id,
+            router_id: {
+                ...nulable(id),
+                description: 'Router de la implementación; null en el plan de un servicio de cable (sin router)',
+            },
             implementacion: nulable(PlanRouter),
             rate_limit: {
                 type: 'string',

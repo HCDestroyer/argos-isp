@@ -174494,8 +174494,12 @@
             "format": "date-time"
           },
           "router_id": {
-            "type": "integer",
-            "minimum": 1
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Router de la implementación; null en el plan de un servicio de cable (sin router)"
           },
           "implementacion": {
             "anyOf": [
@@ -193497,7 +193501,11 @@
             "description": "Tipo del plan del servicio (solo lectura; se cambia en el plan)"
           },
           "router_nombre": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null solo en un servicio de cable (sin router)"
           },
           "zona_nombre": {
             "type": [
