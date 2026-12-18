@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
-import { estado, soloEmpresaPrincipal, usuarioConRoles } from '#tests/ayudas'
+import { contextoPrueba, estado, soloEmpresaPrincipal, usuarioConRoles } from '#tests/ayudas'
 import { tokenIris } from '#tests/core/ayudas_iris_0100'
 import { crearEmpresaFila } from '#tests/core/fabricas'
 import {
@@ -10,6 +10,8 @@ import {
     webhookDeIris,
 } from '#tests/integraciones/ayudas_iris_0150'
 import { ConsumidorCortesManuales } from '#integraciones/equipos/consumidor_cortes'
+import SolicitarCorteManual from '#integraciones/equipos/actions/solicitar_corte_manual'
+import type { CausaCorteManual } from '#integraciones/equipos/cortes_manuales'
 import { ConsumidorAlertas } from '#notify/consumidor_alertas'
 import { EVENTOS_A_IRIS, EVENTOS_DESDE_0150 } from '#integraciones/iris/envios'
 import { EVENTOS_DE_IRIS } from '#integraciones/iris/actions/recibir_webhook_iris'
@@ -82,6 +84,35 @@ test.group('Iris 0.15.0 · bloque B, corte manual de respaldo (§13.2)', (group)
     }) => {
         for (const e of EVENTOS_DESDE_0150) assert.include(EVENTOS_A_IRIS as readonly string[], e)
         assert.include(EVENTOS_DE_IRIS as readonly string[], 'corte_manual.estado_cambiado')
+    })
+
+    test('0.16.2: las causas del ACS salen tal cual con corte_manual_causas_acs y degradadas sin ella', async ({
+        assert,
+    }) => {
+        /** Pide el respaldo con `causa` y devuelve la causa del webhook que le llega a Iris. */
+        const causaEnviada = async (causa: CausaCorteManual) => {
+            const cable = await servicioCable({ estado: 'suspendido' })
+            await new SolicitarCorteManual().execute(
+                { servicio_id: cable.id, accion: 'corte', causa },
+                contextoPrueba(),
+            )
+            const [evento] = await eventos(cable.id)
+            assert.equal(evento!.payload.causa, causa, 'el outbox guarda la causa de Argos')
+            const enviado = await reenviarAIris(evento!.id)
+            return enviado?.causa
+        }
+        // sin la marca: la equivalente de 0.15.0
+        await conectorIris0150('0.15.0', { corte_manual: true })
+        assert.equal(await causaEnviada('acs_sin_parametro'), 'catv_no_soportado')
+        assert.equal(await causaEnviada('acs_fallo'), 'smartolt_fallo')
+        // la marca en false es lo mismo que sin ella
+        await conectorIris0150('0.15.0', { corte_manual: true, corte_manual_causas_acs: false })
+        assert.equal(await causaEnviada('acs_fallo'), 'smartolt_fallo')
+        // con la marca: tal cual; las causas de siempre no cambian
+        await conectorIris0150('0.15.0', { corte_manual: true, corte_manual_causas_acs: true })
+        assert.equal(await causaEnviada('acs_sin_parametro'), 'acs_sin_parametro')
+        assert.equal(await causaEnviada('acs_fallo'), 'acs_fallo')
+        assert.equal(await causaEnviada('sin_onu'), 'sin_onu')
     })
 
     test('suspendido sin ONU: una solicitud y un webhook de lista cerrada a Iris 0.15.0 con la marca', async ({
