@@ -2119,6 +2119,36 @@
       "x": 0,
       "y": 7000
     },
+    "CuentasIngreso.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cuentas_ingreso_1216",
+      "title": "Cuentas de ingreso (propuesta): Ajustes › Facturación y cobro, con la de siempre por tipo, planes, conceptos de cargo y adicionales con su cuenta, buscador, cambiar con «Usar la de siempre», crear la subcuenta ahí mismo, varios planes a la vez, lo fijo con candado, lo ya facturado no cambia, cuenta inactiva, conflicto, vacío, error, cargando y solo lectura",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "CuentasIngresoFormularios.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "cuentas_ingreso_1216",
+      "title": "Cuentas de ingreso en los formularios (propuesta): el campo «Cuenta de ingreso» con «Usar la de siempre» marcado de fábrica en el plan (y una por componente en un combo), el concepto de cargo y el adicional; la cuenta es de cada empresa; sin permiso, con candado; concepto que no se factura, a 4.3.01",
+      "w": 1280,
+      "x": 0,
+      "y": 1000
+    },
+    "CuentasIngresoMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "cuentas_ingreso_1216",
+      "title": "Cuentas de ingreso en el teléfono (propuesta): la de siempre y lo fijo, planes con su cuenta, cambiar a pantalla completa con «Usar la de siempre», crear la subcuenta, guardado con «Deshacer» y el campo en el formulario del plan (estado {\"p\":\"lista|planes|cambiar|crear|hecho|form|vacio|error|cargando\"}, {\"pm\":\"lectura\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 0
+    },
     "CertCajaAjuste.dc.html": {
       "expand": "fill",
       "h": 900,
@@ -2279,35 +2309,105 @@
       "x": 1360,
       "y": 1000
     },
-    "CuentasIngreso.dc.html": {
+    "Dashboard1216.dc.html": {
       "expand": "fill",
-      "h": 900,
+      "h": 1040,
       "is_interactive": true,
-      "page": "cuentas_ingreso_1216",
-      "title": "Cuentas de ingreso (propuesta): Ajustes › Facturación y cobro, con la de siempre por tipo, planes, conceptos de cargo y adicionales con su cuenta, buscador, cambiar con «Usar la de siempre», crear la subcuenta ahí mismo, varios planes a la vez, lo fijo con candado, lo ya facturado no cambia, cuenta inactiva, conflicto, vacío, error, cargando y solo lectura",
+      "page": "dashboard_1216",
+      "title": "Dashboard · propuesta 16 dic: totales por tema (Cobro, Cartera, Clientes y servicios, Red) con tendencia, «Para hoy» y «Últimos pagos», gráficas de 12 meses abajo (estado {\"e\":\"datos\"|\"cargando\"|\"error\"|\"parcial\"|\"vacio\"})",
       "w": 1280,
       "x": 0,
       "y": 0
     },
-    "CuentasIngresoFormularios.dc.html": {
+    "Dashboard1216Roles.dc.html": {
       "expand": "fill",
-      "h": 900,
+      "h": 1040,
       "is_interactive": true,
-      "page": "cuentas_ingreso_1216",
-      "title": "Cuentas de ingreso en los formularios (propuesta): el campo «Cuenta de ingreso» con «Usar la de siempre» marcado de fábrica en el plan (y una por componente en un combo), el concepto de cargo y el adicional; la cuenta es de cada empresa; sin permiso, con candado; concepto que no se factura, a 4.3.01",
+      "page": "dashboard_1216",
+      "title": "Dashboard · qué ve cada rol: cada tarjeta solo con su permiso; admin y dueño con el panel financiero arriba, los demás con «Para hoy» primero (estado {\"rol\":\"admin\"|\"contabilidad\"|\"soporte\"|\"lectura\"|\"cajero\"})",
       "w": 1280,
       "x": 0,
-      "y": 1000
+      "y": 1140
     },
-    "CuentasIngresoMovil.dc.html": {
+    "Dashboard1216Cambios.dc.html": {
+      "expand": "fill",
+      "h": 960,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · hoy en el panel contra la propuesta, con cada cambio numerado y su motivo",
+      "w": 1280,
+      "x": 0,
+      "y": 2280
+    },
+    "Dashboard1216Movil.dc.html": {
       "expand": "fill",
       "h": 844,
       "is_interactive": true,
-      "page": "cuentas_ingreso_1216",
-      "title": "Cuentas de ingreso en el teléfono (propuesta): la de siempre y lo fijo, planes con su cuenta, cambiar a pantalla completa con «Usar la de siempre», crear la subcuenta, guardado con «Deshacer» y el campo en el formulario del plan (estado {\"p\":\"lista|planes|cambiar|crear|hecho|form|vacio|error|cargando\"}, {\"pm\":\"lectura\"})",
+      "page": "dashboard_1216",
+      "title": "Dashboard · teléfono: una columna con «Para hoy» arriba (3 y «Ver 2 más»), luego Cobro, Cartera, Clientes y servicios, Red, una gráfica corta y los últimos pagos (estado {\"e\":\"datos\"|\"cargando\"|\"error\"})",
       "w": 390,
       "x": 1360,
       "y": 0
+    },
+    "Dashboard1216VarA.dc.html": {
+      "expand": "fill",
+      "h": 1040,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · variante A (recomendada): los 4 contadores dentro de la franja en degradado (120 px), con tendencia y alerta solo si hay que atender; el detalle de cada tema en tarjetas bajas sin repetir el número",
+      "w": 1280,
+      "x": 0,
+      "y": 3340
+    },
+    "Dashboard1216VarB.dc.html": {
+      "expand": "fill",
+      "h": 1040,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · variante B: franja en degradado de 80 px solo con el saludo y, debajo, los 4 contadores en una sola tarjeta con divisores (un bloque, no cuatro cajas)",
+      "w": 1280,
+      "x": 0,
+      "y": 4480
+    },
+    "Dashboard1216VarAMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · variante A en el teléfono: saludo de una línea y los 4 contadores en 2×2 dentro de la franja; luego «Para hoy», la gráfica y los últimos pagos",
+      "w": 390,
+      "x": 1360,
+      "y": 944
+    },
+    "Dashboard1216VarBMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · variante B en el teléfono: franja de una línea y los 4 contadores en una sola tarjeta 2×2 con divisores; luego «Para hoy», la gráfica y los últimos pagos",
+      "w": 390,
+      "x": 1360,
+      "y": 1888
+    },
+    "Dashboard1216Final.dc.html": {
+      "expand": "fill",
+      "h": 1400,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · aprobado 16 dic: franja compacta con el saludo; Cobro, Cartera, Clientes y servicios y Red en tarjetas separadas del mismo alto; «Para hoy» y «Últimos pagos»; gráficas; Salud del sistema y Salud de los routers al fondo (estado {\"e\":\"datos\"|\"cargando\"|\"error\"|\"parcial\"|\"vacio\"})",
+      "w": 1280,
+      "x": 0,
+      "y": 5620
+    },
+    "Dashboard1216FinalMovil.dc.html": {
+      "expand": "fill",
+      "h": 844,
+      "is_interactive": true,
+      "page": "dashboard_1216",
+      "title": "Dashboard · aprobado 16 dic, teléfono: franja de una línea, «Para hoy», Cobro, Cartera, Clientes y servicios, Red, una gráfica, últimos pagos y las dos tarjetas de salud, con el mismo ritmo (estado {\"e\":\"datos\"|\"cargando\"|\"error\"})",
+      "w": 390,
+      "x": 1360,
+      "y": 2832
     },
     "Aud1216Facturacion.dc.html": {
       "expand": "fill",
@@ -2553,9 +2653,9 @@
     "tituloCajasB11",
     "tituloSmartoltImportar",
     "tituloContaB5B10",
-    "tituloAdjuntoCobro",
     "tituloCuentasIngreso",
     "tituloCertCaja",
+    "tituloAdjuntoCobro",
     "tituloPagos1216"
   ],
   "notes": {
@@ -2683,6 +2783,15 @@
       "x": 0,
       "y": -300
     },
+    "tituloCuentasIngreso": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "cuentas_ingreso_1216",
+      "text": "Asignar cuentas de ingreso · propuesta (16 dic)",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
     "tituloCertCaja": {
       "kind": "title1",
       "maxW": 1800,
@@ -2697,15 +2806,6 @@
       "maxW": 1800,
       "page": "adjunto_cobro",
       "text": "Adjuntar comprobante al cobrar · propuesta (16 dic), con las respuestas del PM",
-      "w": 240,
-      "x": 0,
-      "y": -300
-    },
-    "tituloCuentasIngreso": {
-      "kind": "title1",
-      "maxW": 1800,
-      "page": "cuentas_ingreso_1216",
-      "text": "Asignar cuentas de ingreso · propuesta (16 dic)",
       "w": 240,
       "x": 0,
       "y": -300
@@ -2939,6 +3039,19 @@
     "ContaB10Constancias.dc.html",
     "ContaB10ConstanciasMovil.dc.html",
     "ContaB10Cobrar.dc.html",
+    "Dashboard1216.dc.html",
+    "Dashboard1216Roles.dc.html",
+    "Dashboard1216Cambios.dc.html",
+    "Dashboard1216Movil.dc.html",
+    "Dashboard1216VarA.dc.html",
+    "Dashboard1216VarB.dc.html",
+    "Dashboard1216VarAMovil.dc.html",
+    "Dashboard1216VarBMovil.dc.html",
+    "Dashboard1216Final.dc.html",
+    "Dashboard1216FinalMovil.dc.html",
+    "CuentasIngreso.dc.html",
+    "CuentasIngresoFormularios.dc.html",
+    "CuentasIngresoMovil.dc.html",
     "CertCajaAjuste.dc.html",
     "CertCajaAjusteMovil.dc.html",
     "CertCajaModoFel.dc.html",
@@ -2955,21 +3068,6 @@
     "AdjCobroMovil.dc.html",
     "AdjPago.dc.html",
     "AdjPagoMovil.dc.html",
-    "CuentasIngreso.dc.html",
-    "CuentasIngresoFormularios.dc.html",
-    "CuentasIngresoMovil.dc.html",
-    "CertCajaAjuste.dc.html",
-    "CertCajaAjusteMovil.dc.html",
-    "CertCajaModoFel.dc.html",
-    "CertCajaCobrar.dc.html",
-    "CertCajaCobrarMovil.dc.html",
-    "CertCajaRecibo.dc.html",
-    "CertCajaReciboMovil.dc.html",
-    "CertCajaPago.dc.html",
-    "CertCajaPendientes.dc.html",
-    "CertCajaPendientesMovil.dc.html",
-    "CertCajaCierre.dc.html",
-    "CertCajaCierreMovil.dc.html",
     "Aud1216Facturacion.dc.html",
     "Aud1216EmitirPeriodo.dc.html",
     "Aud1216ElegirEmpresa.dc.html",
@@ -3079,12 +3177,8 @@
       "name": "Contabilidad B5–B10 (aprobado 14 dic)"
     },
     {
-      "id": "cert_caja_1216",
-      "name": "Certificación opcional al cobrar: aprobado (16 dic)"
-    },
-    {
-      "id": "adjunto_cobro",
-      "name": "Adjunto al cobrar (propuesta 16 dic)"
+      "id": "dashboard_1216",
+      "name": "Dashboard: aprobado (16 dic)"
     },
     {
       "id": "cuentas_ingreso_1216",
@@ -3093,6 +3187,10 @@
     {
       "id": "cert_caja_1216",
       "name": "Certificación opcional al cobrar: aprobado (16 dic)"
+    },
+    {
+      "id": "adjunto_cobro",
+      "name": "Adjunto al cobrar (propuesta 16 dic)"
     },
     {
       "id": "auditoria_1216",

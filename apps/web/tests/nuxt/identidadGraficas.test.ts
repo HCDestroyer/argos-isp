@@ -5,8 +5,8 @@ import GraficaTarjeta from '~/components/GraficaTarjeta.vue'
 
 type Mes = Schema<'ResumenDashboard'>['series'][number]
 
-function mes(periodo: string, facturado: string, cobrado: string, facturas: number, pagos: number): Mes {
-    return { periodo, facturado, cobrado, facturas, pagos }
+function mes(periodo: string, facturado: string, cobrado: string, facturas: number, pagos: number, vencido = '0.00'): Mes {
+    return { periodo, facturado, cobrado, facturas, pagos, vencido }
 }
 
 describe('gráficas con la paleta y el hallazgo de la identidad', () => {

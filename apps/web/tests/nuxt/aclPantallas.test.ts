@@ -429,6 +429,10 @@ const ABIERTOS_DESDE: Record<string, { permisos: string[], desde: string[], exen
     'CajaChicaReponerModal.vue': { permisos: ['caja_chica.reponer'], desde: ['pages/caja/efectivo.vue'] },
     'CajaChicaContarModal.vue': { permisos: ['caja_chica.contar'], desde: ['pages/caja/efectivo.vue'] },
     'ClienteSlideover.vue': { permisos: ['clientes.crear', 'clientes.editar', 'clientes.ver'], desde: ['pages/clientes/[id]/index.vue'], exentos: { 'pages/clientes/[id]/index.vue': ['clientes.crear'] } },
+    // Inicio (tablero Dashboard1216Final): «Últimos pagos» y «Salud de los routers» se montan solo con
+    // `pagos.ver` y `routers.ver` (`verPagos` y `verRed` en la página), y desde ahí enlazan a sus secciones.
+    'InicioUltimosPagos.vue': { permisos: ['pagos.ver'], desde: ['pages/index.vue'] },
+    'InicioSaludRouters.vue': { permisos: ['routers.ver'], desde: ['pages/index.vue'] },
 }
 
 describe('semana 3 · ACL por pantalla (revisión estática)', () => {
