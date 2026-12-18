@@ -2,7 +2,13 @@ import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { NoEncontrado } from '#shared/errores'
 import { actualizarConVersion } from '#shared/version'
 import { redParaAuditoria, verRedIpv4, type RedIpv4Vista } from '#network/consultas/routers'
-import { exigirIpsAsignadasDentro, exigirRedSinTraslape, validarRedIpv4 } from '#network/reglas_pools'
+import {
+    columnasUsoRed,
+    exigirIpsAsignadasDentro,
+    exigirRedSinAsignaciones,
+    exigirRedSinTraslape,
+    validarRedIpv4,
+} from '#network/reglas_pools'
 import { campo as errorCampo, emitirRedAcceso } from '#network/red_acceso/reglas'
 import { refrescarAaaAlConfirmar } from '#core/aaa'
 import { emitirRedesCambiadas } from '#network/conexion/tunel_corte'
@@ -19,6 +25,8 @@ export interface EntradaEditarRedIpv4 {
     dns_primario?: string | null
     dns_secundario?: string | null
     publica?: boolean
+    /** `clientes`, `publica` o `gestion` (decisión del PM, 17 dic) */
+    uso?: 'clientes' | 'publica' | 'gestion'
 }
 
 /**
@@ -28,6 +36,7 @@ export interface EntradaEditarRedIpv4 {
  *   fuera (de la red o del rango), sería la dirección de red, el broadcast o el gateway, responde
  *   422 `ips_asignadas_fuera` con la lista en `errors[]` y no cambia nada.
  * - La red nueva no puede traslaparse con otra (409 `red_traslapada`).
+ * - Pasarla a `uso: gestion` con IPs asignadas: 422 `red_gestion_con_servicios` con la lista.
  * - Ninguna IP de servicio cambia, así que no emite eventos de servicio: solo auditoría y diff.
  *   Para cambiar de router está `MigrarRedIpv4`.
  */
@@ -35,7 +44,7 @@ export default class EditarRedIpv4 extends DomainAction<EntradaEditarRedIpv4, Re
     readonly nombre = 'redes.editar'
 
     protected async handle(input: EntradaEditarRedIpv4, t: Transaccion): Promise<RedIpv4Vista> {
-        const { id, version, ...cambios } = input
+        const { id, version, uso: usoPedido, publica: publicaPedida, ...cambios } = input
         t.fijarEntidad('red_ipv4', id)
         const bloqueada = await t.trx.from('network.redes_ipv4').where('id', id).forUpdate().first()
         if (!bloqueada) throw new NoEncontrado(`La red IPv4 ${id} no existe`)
@@ -64,7 +73,12 @@ export default class EditarRedIpv4 extends DomainAction<EntradaEditarRedIpv4, Re
         if (cidr !== antes.cidr) await exigirRedSinTraslape(t.trx, cidr, id)
         await exigirIpsAsignadasDentro(t.trx, id, { ...datos, cidr })
 
-        const columnas = Object.fromEntries(Object.entries(cambios).filter(([, v]) => v !== undefined))
+        const uso = columnasUsoRed({ uso: usoPedido, publica: publicaPedida })
+        if (uso.gestion && antes.uso !== 'gestion') await exigirRedSinAsignaciones(t.trx, id)
+
+        const columnas = Object.fromEntries(
+            Object.entries({ ...cambios, ...uso }).filter(([, v]) => v !== undefined),
+        )
         await actualizarConVersion(t.trx, 'network.redes_ipv4', id, version, columnas)
         const despues = await verRedIpv4(id, t.trx)
         await t.registrarCambios({ tipo: 'red_ipv4', id }, redParaAuditoria(antes), redParaAuditoria(despues))

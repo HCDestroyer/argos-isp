@@ -25,6 +25,7 @@ import { listarRedesIpv4, listarRouters, verRouter } from '#network/consultas/ro
 import { empresasDeLaLista } from '#shared/empresa_activa'
 import {
     Ipv6Bloque,
+    Ipv6BloqueCreado,
     Ipv6Pool,
     Plan,
     PlanEfectivo,
@@ -58,6 +59,7 @@ import EditarRedIpv4 from '#network/actions/editar_red_ipv4'
 import EditarBloqueIpv6 from '#network/actions/editar_bloque_ipv6'
 import EditarPoolIpv6 from '#network/actions/editar_pool_ipv6'
 import MigrarRedIpv4 from '#network/actions/migrar_red_ipv4'
+import EliminarRedIpv4 from '#network/actions/eliminar_red_ipv4'
 import MigrarBloqueIpv6 from '#network/actions/migrar_bloque_ipv6'
 import { listarBloques, listarPools, verBloque, verPool } from '#network/consultas/ipv6'
 import { verRedIpv4 } from '#network/consultas/routers'
@@ -116,6 +118,14 @@ import RotarConexion from '#network/conexion/actions/rotar_conexion'
 import RegistrarConexion from '#network/conexion/actions/registrar_conexion'
 import ConexionClave from '#network/conexion/actions/conexion_clave'
 import RegistrarEstadoWireguard from '#network/conexion/actions/registrar_estado_wireguard'
+
+/** `cuenta_ingreso` del formulario de planes: cambiarla exige `libro.asignar_cuentas` (403 en la acción). */
+async function puedeAsignarCuentas(ctx: HttpContext): Promise<boolean> {
+    const usuario = ctx.auth.user
+    return Boolean(
+        usuario && (await alcanceDePermiso(usuario.id, 'libro.asignar_cuentas', alcancesDelToken(ctx))),
+    )
+}
 
 /** 403 si el actor no tiene además `permiso` (la ruta ya exigió el suyo). */
 async function exigirPermisoExtra(ctx: HttpContext, permiso: Permiso, motivo: string) {
@@ -452,11 +462,17 @@ const routers: Ruta[] = [
         metodo: 'post',
         ruta: '/routers/:id/ipv6-bloques',
         operacion: 'ipv6BloquesCrear',
-        resumen: 'Agregar bloque IPv6 al router',
+        resumen: 'Agregar bloque IPv6 al router (y, si se pide, sus 2 pools sugeridos)',
+        descripcion:
+            'Con `crear_pools_sugeridos: true` crea también el pool de enlace /64 y el de delegación de ' +
+            '`tamano_delegado` (/56 por defecto) que sugiere POST /ipv6-bloques/vista-previa, en la misma ' +
+            'transacción: si uno no se puede crear (409 `pool_traslapado`, 422 si el bloque es muy chico) no queda ' +
+            'nada. `pools` trae los creados (vacío sin `crear_pools_sugeridos`). Traslape con otro bloque: 409 ' +
+            '`bloque_traslapado`.',
         etiqueta: 'ipam',
         permiso: 'ipv6.crear',
         cuerpo: v.crearBloqueIpv6Validator,
-        respuesta: { status: 201, descripcion: 'Bloque creado', esquema: Ipv6Bloque },
+        respuesta: { status: 201, descripcion: 'Bloque creado', esquema: Ipv6BloqueCreado },
         handler: (ctx, { cuerpo, params }) => {
             exigirAlcance(ctx.alcance, { router: [Number(params.id)] })
             return new CrearBloqueIpv6().execute(
@@ -588,6 +604,25 @@ const routers: Ruta[] = [
                 .catch((error: unknown) => {
                     throw traslapeSegunAlcance(error, ctx.alcance)
                 })
+        },
+    }),
+    definirRuta({
+        metodo: 'delete',
+        ruta: '/redes-ipv4/:id',
+        operacion: 'redesIpv4Eliminar',
+        resumen: 'Eliminar una red IPv4 sin IPs asignadas vigentes',
+        descripcion:
+            'Con IPs asignadas vigentes (también reservas) responde 422 `red_con_ips` con una línea por IP en ' +
+            '`errors[]` (hasta 100) y no cambia nada; si un servidor PPPoE la usa como pool, 409 ' +
+            '`red_con_servidor`. El historial de IPs de la red se conserva (sin enlace a la red). Emite ' +
+            '`router.redes_cambiadas`.',
+        etiqueta: 'ipam',
+        permiso: 'redes.eliminar',
+        respuesta: { status: 204, descripcion: 'Red eliminada' },
+        handler: async (ctx, { params }) => {
+            const red = await verRedIpv4(Number(params.id))
+            exigirAlcance(ctx.alcance, { router: [red.router_id] })
+            await new EliminarRedIpv4().execute({ id: red.id }, ctx.contextoAccion())
         },
     }),
     definirRuta({
@@ -810,7 +845,11 @@ const planes: Ruta[] = [
         permiso: 'planes.crear',
         cuerpo: v.crearPlanValidator,
         respuesta: { status: 201, descripcion: 'Plan creado', esquema: Plan },
-        handler: (ctx, { cuerpo }) => new CrearPlan().execute(cuerpo, ctx.contextoAccion()),
+        handler: async (ctx, { cuerpo }) =>
+            new CrearPlan().execute(
+                { ...cuerpo, puede_asignar_cuenta: await puedeAsignarCuentas(ctx) },
+                ctx.contextoAccion(),
+            ),
     }),
     definirRuta({
         metodo: 'post',
@@ -881,8 +920,11 @@ const planes: Ruta[] = [
         cuerpo: v.editarPlanValidator,
         versionada: true,
         respuesta: { status: 200, descripcion: 'Plan actualizado', esquema: Plan },
-        handler: (ctx, { cuerpo, params }) =>
-            new EditarPlan().execute({ ...cuerpo, id: Number(params.id) }, ctx.contextoAccion()),
+        handler: async (ctx, { cuerpo, params }) =>
+            new EditarPlan().execute(
+                { ...cuerpo, id: Number(params.id), puede_asignar_cuenta: await puedeAsignarCuentas(ctx) },
+                ctx.contextoAccion(),
+            ),
     }),
     definirRuta({
         metodo: 'get',

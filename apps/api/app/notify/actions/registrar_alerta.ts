@@ -6,6 +6,7 @@ import { bloquearOrigen } from '#notify/envios'
 import {
     abrirIncidente,
     cerrarIncidente,
+    correosDeRol,
     crearAlerta,
     crearAlertas,
     duracion,
@@ -15,6 +16,7 @@ import {
 } from '#notify/alertas'
 import { quetzales } from '#notify/formato'
 import { numeroDeFactura } from '#notify/variables'
+import { NOMBRES_MOTIVO_APERTURA, type MotivoApertura } from '#ledger/cajas'
 import { variablesLimitePc, variablesVencimiento } from '#notify/calendario_fiscal'
 import { variablesCascada, variablesPagada, variablesPagoAnulado } from '#notify/declaraciones_fiscales'
 import {
@@ -37,6 +39,8 @@ export const EVENTOS_ALERTA = [
     'coa.fallido',
     'routeros.fallido',
     'caja.cerrada',
+    // Caja que abre con diferencia (diseño «Abrir y cerrar caja», 16 dic 2026): aviso a supervisión
+    'caja.abierta',
     // Respaldos (fase E, contrato respaldos §9): un respaldo que falla avisa al equipo
     'respaldo.fallido',
     // Fiscales (contrato de localización fiscal §14): al equipo (Telegram) y a contabilidad (correo)
@@ -134,6 +138,7 @@ function texto(valor: unknown): string {
  * | `routeros.fallido` | `routeros:<router_id>`, termina tras 30 min sin fallos | al abrir |
  * | `routeros.fallido` con `operacion = validar velocidad (...)` | `routeros-velocidad:<router_id>:<validación>`, aparte del de caída | al abrir |
  * | `caja.cerrada` con diferencia ≠ 0 | `caja:<caja_id>`, puntual | siempre |
+ * | `caja.abierta` con diferencia ≠ 0 | `caja-apertura:<turno_id>`, puntual, una vez por turno | Telegram al equipo de la empresa y correo a la supervisión (contabilidad, quien recibió la entrega anterior y los admin) |
  * | `libro.integridad_rota` | `libro:<empresa_id>:<sello>`, puntual, una vez por sello | siempre (urgente) |
  * | `dte.rechazado` | `dte:<empresa_id>:definitivo\|agotado`, termina tras 60 min sin rechazos | al abrir |
  * | `fel.contingencia_cambiada` (`activa`) | `fel-contingencia:<empresa_id>`, abierto hasta desactivarla | al abrir |
@@ -867,6 +872,38 @@ export default class RegistrarAlerta extends DomainAction<EntradaAlerta, Resulta
                 if (!nuevo) return sinAlerta(incidente)
                 return avisar(incidente, 'abierto', `alerta.horus.${tipo}`, variables)
             }
+            case 'caja.abierta': {
+                const diferencia = new Decimal(texto(p.diferencia) || '0')
+                if (diferencia.isZero()) return sinAlerta(null)
+                // Un aviso por turno: el mismo turno reemitido con otro id no repite.
+                const { incidente, nuevo } = await unaVez(
+                    `caja-apertura:${texto(p.turno_id)}`,
+                    'caja_apertura',
+                    {
+                        caja_id: p.caja_id ?? null,
+                        turno_id: p.turno_id ?? null,
+                        diferencia: diferencia.toFixed(2),
+                    },
+                )
+                if (!nuevo) return sinAlerta(incidente)
+                const supervision = await correosSupervisionCaja(t, empresaId, p.entrega_recibe_id)
+                const envios = await crearAlertas(t.trx, {
+                    incidente,
+                    fase: 'abierto',
+                    evento: 'alerta.caja.apertura_diferencia',
+                    alerta: await variablesAperturaCaja(t, p, diferencia),
+                    requestId: t.ctx.requestId,
+                    empresaId,
+                    canales: ['telegram', 'correo'],
+                    correosAdicionales: supervision,
+                })
+                return {
+                    duplicado: false,
+                    incidenteId: incidente.id,
+                    alerta: envios.length > 0,
+                    encolar: envios.filter((e) => e.estado === 'encolado').map((e) => e.id),
+                }
+            }
             case 'caja.cerrada': {
                 const diferencia = new Decimal(texto(p.diferencia) || '0')
                 if (diferencia.isZero()) return sinAlerta(null)
@@ -892,6 +929,69 @@ export default class RegistrarAlerta extends DomainAction<EntradaAlerta, Resulta
             }
         }
     }
+}
+
+/**
+ * Variables del aviso de caja abierta con diferencia: nombres de la caja, el cajero y quien recibió
+ * la entrega anterior, montos y el motivo en palabras. La nota del cajero nunca viaja.
+ */
+async function variablesAperturaCaja(
+    t: Transaccion,
+    p: Record<string, unknown>,
+    diferencia: Decimal,
+): Promise<Record<string, unknown>> {
+    const cajaId = enteroPositivo(p.caja_id)
+    const caja = cajaId
+        ? ((await t.trx.from('ledger.cajas').where('id', cajaId).select('nombre').first()) as {
+              nombre: string
+          } | null)
+        : null
+    const motivo = texto(p.motivo)
+    return {
+        caja: caja?.nombre ?? `Caja #${texto(p.caja_id) || '?'}`,
+        caja_id: texto(p.caja_id),
+        turno_id: texto(p.turno_id),
+        cajero: (await nombreUsuario(t, p.cajero_id)) || 'sin cajero',
+        recibe: await nombreUsuario(t, p.entrega_recibe_id),
+        esperado_q: quetzales(texto(p.esperado) || '0'),
+        contado_q: quetzales(texto(p.contado) || '0'),
+        diferencia_q: quetzales(diferencia),
+        faltante: diferencia.isNegative(),
+        motivo: NOMBRES_MOTIVO_APERTURA[motivo as MotivoApertura] ?? 'Sin motivo',
+    }
+}
+
+/** "Karla López" o "" si no hay usuario. Solo para el texto del aviso. */
+async function nombreUsuario(t: Transaccion, usuarioId: unknown): Promise<string> {
+    const id = enteroPositivo(usuarioId)
+    if (!id) return ''
+    const fila = (await t.trx.from('core.usuarios').where('id', id).select('nombre').first()) as {
+        nombre: string
+    } | null
+    return fila?.nombre ?? `#${id}`
+}
+
+/**
+ * Supervisión de una caja que abre con diferencia (además de contabilidad): quien recibió (o debe
+ * recibir) la entrega del turno anterior, si está activo, y los admin de la empresa.
+ */
+async function correosSupervisionCaja(
+    t: Transaccion,
+    empresaId: number | null,
+    recibeId: unknown,
+): Promise<string[]> {
+    const id = enteroPositivo(recibeId)
+    const recibe = id
+        ? ((await t.trx
+              .from('core.usuarios')
+              .where('id', id)
+              .where('activo', true)
+              .select('email')
+              .first()) as {
+              email: string | null
+          } | null)
+        : null
+    return [recibe?.email ?? '', ...(await correosDeRol(t.trx, empresaId, 'admin'))]
 }
 
 /** `routeros.fallido` por una validación de velocidad (configuración inválida, no router caído). */

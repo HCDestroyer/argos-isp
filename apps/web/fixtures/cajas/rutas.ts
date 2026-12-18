@@ -34,6 +34,57 @@ export function esperadoDelTurno(turno: Turno): Decimal {
         .reduce((suma, d) => suma.minus(d.monto), sinEgresos)
 }
 
+type Denominacion = NonNullable<Turno['denominaciones']>[number]['valor']
+type MotivoApertura = NonNullable<Turno['motivo_apertura']>
+const MOTIVOS: MotivoApertura[] = ['falto_al_cerrar', 'se_tomo_cambio', 'error_al_contar', 'otro']
+const NOMBRES_MOTIVO: Record<MotivoApertura, string> = {
+    falto_al_cerrar: 'Faltó al cerrar el turno anterior',
+    se_tomo_cambio: 'Se tomó cambio',
+    error_al_contar: 'Error al contar',
+    otro: 'Otro',
+}
+
+function nombreDeUsuario(id: number | null | undefined): string | null {
+    return id ? bd.usuarios.find(u => u.id === id)?.nombre ?? null : null
+}
+
+function turnoAbiertoDe(caja: Schema<'Caja'>): Turno | null {
+    const turno = bd.turnos.find(t => t.caja_id === caja.id && t.cerrado_en === null && t.id === caja.turno_abierto_id)
+    return turno ? { ...turno, abierto_por_nombre: turno.abierto_por_nombre ?? nombreDeUsuario(turno.abierto_por) } : null
+}
+
+/** `AperturaCaja` como `aperturaDeCaja` (A3). */
+export function aperturaDe(caja: Schema<'Caja'>): Schema<'AperturaCaja'> {
+    const anterior = bd.turnos.filter(t => t.caja_id === caja.id && t.cerrado_en !== null).sort((a, b) => b.id - a.id)[0]
+    const fondoFijo = fondoFijoDeCaja(caja).toFixed(2)
+    const abierto = turnoAbiertoDe(caja)
+    const recibe = anterior?.entregado_a ?? null
+    return {
+        caja_id: caja.id,
+        caja_nombre: caja.nombre,
+        empresa_id: caja.empresa_id ?? 1,
+        activa: caja.activa,
+        fondo_esperado: anterior ? new Decimal(anterior.fondo_siguiente ?? anterior.contado ?? '0').toFixed(2) : fondoFijo,
+        origen: anterior ? 'turno_anterior' : 'fondo_fijo',
+        turno_anterior: anterior?.cerrado_en
+            ? {
+                    id: anterior.id,
+                    cerrado_por: anterior.cerrado_por ?? null,
+                    cerrado_por_nombre: anterior.cerrado_por_nombre ?? nombreDeUsuario(anterior.cerrado_por),
+                    cerrado_en: anterior.cerrado_en,
+                    fondo_siguiente: new Decimal(anterior.fondo_siguiente ?? anterior.contado ?? '0').toFixed(2),
+                    entrega_recibe_id: recibe,
+                    entrega_recibe_nombre: anterior.entregado_a_nombre ?? nombreDeUsuario(recibe),
+                }
+            : null,
+        fondo_fijo: fondoFijo,
+        turno_abierto: abierto
+            ? { id: abierto.id, abierto_por: abierto.abierto_por ?? null, abierto_por_nombre: abierto.abierto_por_nombre ?? null, abierto_en: abierto.abierto_en }
+            : null,
+        motivos: MOTIVOS.map(codigo => ({ codigo, nombre: NOMBRES_MOTIVO[codigo] })),
+    }
+}
+
 type Monto = { cantidad: number, monto: string }
 
 function sumar(filas: readonly { monto: string }[]): Monto {
@@ -62,6 +113,11 @@ export function resumenDelTurno(caja: Schema<'Caja'>, turno: Turno): Schema<'Res
         abierto_por_nombre: turno.abierto_por_nombre ?? bd.usuarios.find(u => u.id === turno.abierto_por)?.nombre ?? null,
         cerrado_en: null,
         fondo_inicial: turno.fondo_inicial,
+        fondo_esperado: turno.fondo_esperado ?? null,
+        diferencia_apertura: turno.diferencia_apertura ?? null,
+        motivo_apertura: turno.motivo_apertura ?? null,
+        nota_apertura: turno.nota_apertura ?? null,
+        denominaciones_apertura: turno.denominaciones_apertura ?? null,
         cobros: {
             ...sumar([...efectivo, ...otros]),
             por_metodo: [...metodos.entries()].map(([metodo, filas]) => ({ metodo, ...sumar(filas) })),
@@ -172,38 +228,109 @@ export const rutasCajas: RutasFixture = {
         return { status: 200, cuerpo: paginar(filas, solicitud) }
     }),
 
+    /**
+     * Lo que debe haber al abrir, como `aperturaDeCaja` (A3, diseño «Abrir y cerrar caja», 16 dic):
+     * lo que dejó el último turno cerrado (`fondo_siguiente`, o todo lo contado si se cerró sin
+     * entrega) o, en el primer turno, el fondo fijo; si ya está abierta, quién y desde cuándo.
+     */
+    'GET /api/v1/cajas/:id/apertura': conPermiso('cajas.abrir', (solicitud) => {
+        const caja = bd.cajas.find(c => c.id === idDe(solicitud))
+        if (!caja) {
+            return noEncontrado('la caja')
+        }
+        if (caja.tipo === 'gastos') {
+            return problemaTipado(422, 'caja_chica_sin_turno', 'Regla de negocio', `La caja ${caja.id} es una caja chica: no abre turnos (registra gastos, repón y cuenta)`)
+        }
+        return { status: 200, cuerpo: aperturaDe(caja) }
+    }),
+
     'POST /api/v1/cajas/:id/abrir': conPermiso('cajas.abrir', conIdempotencia((solicitud) => {
         const caja = bd.cajas.find(c => c.id === idDe(solicitud))
         if (!caja) {
             return noEncontrado('la caja')
         }
-        const { fondo_inicial: fondo } = cuerpoObjeto(solicitud)
-        if (typeof fondo !== 'string' || !MONTO.test(fondo)) {
+        const { fondo_inicial: fondo, denominaciones, motivo, nota } = cuerpoObjeto(solicitud)
+        if (fondo !== undefined && fondo !== null && (typeof fondo !== 'string' || !MONTO.test(fondo))) {
             return datosInvalidos([{ field: 'fondo_inicial', message: 'Monto con hasta 2 decimales, sin comas', rule: 'regex' }])
         }
-        if (caja.turno_abierto_id !== null) {
-            return conflicto('turno_abierto', 'Turno abierto', `La caja ${caja.id} ya tiene el turno ${caja.turno_abierto_id} abierto`)
+        const conteo = Array.isArray(denominaciones) ? denominaciones as { valor: Denominacion, cantidad: number }[] : null
+        const sumaConteo = conteo && conteo.length ? conteo.reduce((suma, d) => suma.plus(new Decimal(d.valor).times(d.cantidad)), new Decimal(0)) : null
+        if (typeof fondo === 'string' && sumaConteo && !sumaConteo.equals(fondo)) {
+            return datosInvalidos([{ field: 'denominaciones', message: 'La suma de las denominaciones no coincide con el fondo inicial', rule: 'denominaciones' }])
+        }
+        const abierto = turnoAbiertoDe(caja)
+        if (abierto) {
+            const quien = abierto.abierto_por_nombre ?? 'otra persona'
+            return {
+                status: 409,
+                cuerpo: {
+                    type: 'urn:argosisp:problema:turno_abierto',
+                    title: 'Turno abierto',
+                    status: 409,
+                    detail: `La caja ${caja.id} ya la abrió ${quien} (turno ${abierto.id}); no se guardó nada`,
+                    errors: [
+                        { field: 'abierto_por_nombre', message: quien, rule: 'abierto' },
+                        { field: 'abierto_en', message: abierto.abierto_en, rule: 'abierto' },
+                    ],
+                    turno_id: abierto.id,
+                    abierto_por: abierto.abierto_por,
+                    abierto_por_nombre: abierto.abierto_por_nombre,
+                    abierto_en: abierto.abierto_en,
+                },
+            }
+        }
+        const esperado = new Decimal(aperturaDe(caja).fondo_esperado)
+        const contado = sumaConteo ?? (typeof fondo === 'string' ? new Decimal(fondo) : esperado)
+        const diferencia = contado.minus(esperado)
+        const motivoApertura = typeof motivo === 'string' && MOTIVOS.includes(motivo as MotivoApertura) ? motivo as MotivoApertura : null
+        const notaApertura = typeof nota === 'string' && nota.trim() ? nota.trim() : null
+        const conMotivo = !diferencia.isZero() && (sumaConteo !== null || motivoApertura !== null || notaApertura !== null)
+        if (conMotivo && (motivoApertura === null || notaApertura === null || notaApertura.length < 3)) {
+            const errores: NonNullable<Problem['errors']> = [
+                ...(motivoApertura === null ? [{ field: 'motivo', message: 'Elige el motivo de la diferencia', rule: 'required' }] : []),
+                ...(notaApertura === null || notaApertura.length < 3 ? [{ field: 'nota', message: 'Explica la diferencia (mínimo 3 caracteres)', rule: 'required' }] : []),
+            ]
+            return {
+                status: 422,
+                cuerpo: {
+                    type: 'urn:argosisp:problema:motivo_apertura_requerido',
+                    title: 'Falta el motivo de la diferencia',
+                    status: 422,
+                    detail: `Hay una diferencia de Q${diferencia.toFixed(2)} (debe haber Q${esperado.toFixed(2)}, contaste Q${contado.toFixed(2)}): explica por qué`,
+                    errors: errores,
+                    esperado: esperado.toFixed(2),
+                    contado: contado.toFixed(2),
+                    diferencia: diferencia.toFixed(2),
+                },
+            }
         }
         const momento = ahora()
+        const usuario = usuariosPorToken[solicitud.token ?? '']
         const turno: Turno = {
             id: siguienteId(bd.turnos),
             caja_id: caja.id,
             abierto_en: momento,
-            fondo_inicial: new Decimal(fondo).toFixed(2),
+            fondo_inicial: contado.toFixed(2),
             cerrado_en: null,
             esperado: null,
             contado: null,
             diferencia: null,
             motivo: null,
-            abierto_por: usuariosPorToken[solicitud.token ?? '']?.id ?? null,
+            abierto_por: usuario?.id ?? null,
+            abierto_por_nombre: nombreDeUsuario(usuario?.id) ?? usuario?.nombre ?? null,
             cerrado_por: null,
+            fondo_esperado: esperado.toFixed(2),
+            diferencia_apertura: diferencia.toFixed(2),
+            motivo_apertura: conMotivo ? motivoApertura : null,
+            nota_apertura: conMotivo ? notaApertura : null,
+            denominaciones_apertura: conteo && conteo.length ? conteo : null,
             version: 1,
             created_at: momento,
             updated_at: momento,
         }
         bd.turnos.push(turno)
-        Object.assign(caja, { turno_abierto_id: turno.id, version: caja.version + 1, updated_at: momento })
-        registrarAccion(solicitud, 'cajas.abrir', { tipo: 'caja', id: caja.id }, { fondo_inicial: turno.fondo_inicial })
+        Object.assign(caja, { turno_abierto_id: turno.id, turno_abierto_por: turno.abierto_por, turno_abierto_por_nombre: turno.abierto_por_nombre, turno_abierto_en: momento, version: caja.version + 1, updated_at: momento })
+        registrarAccion(solicitud, 'cajas.abrir', { tipo: 'caja', id: caja.id }, { fondo_inicial: turno.fondo_inicial, motivo: turno.motivo_apertura })
         return { status: 201, cuerpo: turno }
     })),
 
@@ -245,7 +372,28 @@ export const rutasCajas: RutasFixture = {
         const total = typeof contado === 'string' ? new Decimal(contado) : (sumaConteo ?? new Decimal(0))
         const turno = bd.turnos.find(t => t.id === caja.turno_abierto_id)
         if (!turno) {
-            return conflicto('sin_turno_abierto', 'Sin turno abierto', `La caja ${caja.id} no tiene un turno abierto`)
+            const anterior = bd.turnos.filter(t => t.caja_id === caja.id && t.cerrado_en !== null).sort((x, y) => y.id - x.id)[0]
+            if (!anterior?.cerrado_en) {
+                return conflicto('sin_turno_abierto', 'Sin turno abierto', `La caja ${caja.id} no tiene un turno abierto`)
+            }
+            const quien = anterior.cerrado_por_nombre ?? bd.usuarios.find(u => u.id === anterior.cerrado_por)?.nombre ?? null
+            return {
+                status: 409,
+                cuerpo: {
+                    type: 'urn:argosisp:problema:sin_turno_abierto',
+                    title: 'Sin turno abierto',
+                    status: 409,
+                    detail: `La caja ${caja.id} ya la cerró ${quien ?? 'otra persona'} (turno ${anterior.id}); no se guardó nada`,
+                    errors: [
+                        { field: 'cerrado_por_nombre', message: quien ?? 'otra persona', rule: 'cerrado' },
+                        { field: 'cerrado_en', message: anterior.cerrado_en, rule: 'cerrado' },
+                    ],
+                    turno_id: anterior.id,
+                    cerrado_por: anterior.cerrado_por ?? null,
+                    cerrado_por_nombre: quien,
+                    cerrado_en: anterior.cerrado_en,
+                },
+            }
         }
         // B1: con `fondo_siguiente`, ese fondo; sin él y con `entregado_a`, el fondo fijo de la caja (o todo
         // lo contado si no alcanza); sin ninguno de los dos, todo queda en la caja.
@@ -282,6 +430,7 @@ export const rutasCajas: RutasFixture = {
             diferencia: diferencia.toFixed(2),
             motivo: textoMotivo || null,
             cerrado_por: quienCierra,
+            cerrado_por_nombre: nombreDeUsuario(quienCierra) ?? usuariosPorToken[solicitud.token ?? '']?.nombre ?? null,
             denominaciones: conteo,
             fondo_siguiente: fondo ? fondo.toFixed(2) : null,
             entregado_a: receptor ? receptor.id : null,

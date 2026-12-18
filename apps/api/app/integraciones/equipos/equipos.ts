@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { entregasCredencialesIptv, type EntregaCredencialesIptv } from '#core/iptv_ajustes'
 import { mensajeErrorSeguro } from '#shared/error_seguro'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { NoEncontrado, Problema, ReglaNegocio, type ErrorCampo, type ProblemaJson } from '#shared/errores'
@@ -51,6 +52,12 @@ export interface CapacidadesIris {
     aprovisionamiento: Array<{ empresa_id: number; ftth: boolean; wireless: boolean; tr069: boolean }>
     /** 0.14.3 §4.3: marcas por función, una fila por empresa del token (`#integraciones/equipos/capacidades`) */
     equipos: CapacidadEquiposEmpresa[]
+    /**
+     * Cómo se entrega la clave de TV por empresa del token (`contratos/nodo-iptv.md` §7, ajuste
+     * `iptv.entrega_credenciales`; A1, 18 dic): con `iris`, Iris manda por su mensajería las credenciales
+     * que escribió el técnico.
+     */
+    iptv: Array<{ empresa_id: number; entrega_credenciales: EntregaCredencialesIptv }>
 }
 
 /**
@@ -83,7 +90,15 @@ export async function capacidadesIris(
             ...(await gestionDeEmpresa(Number(e.id), cliente)),
         })
     }
-    return { aprovisionamiento, equipos: await capacidadesEquipos(delToken, contrato, cliente) }
+    const entregas = await entregasCredencialesIptv(delToken, cliente)
+    return {
+        aprovisionamiento,
+        equipos: await capacidadesEquipos(delToken, contrato, cliente),
+        iptv: delToken.map((empresaId) => ({
+            empresa_id: empresaId,
+            entrega_credenciales: entregas.get(empresaId) ?? 'ninguno',
+        })),
+    }
 }
 
 /** Problema con miembros de extensión (RFC 9457) bajo `extensions`. */

@@ -73,7 +73,7 @@ function vistaRedAcceso(routerId: number): Schema<'RedAccesoRouter'> {
 /* Servicio → servidor (§3) */
 
 /** Red del router que contiene la IPv4 (por prefijo /24 o /23, suficiente para los fixtures). */
-function redDeIp(routerId: number, ipv4: string | null | undefined): number | null {
+function redDeIp(routerId: number | null, ipv4: string | null | undefined): number | null {
     if (!ipv4) {
         return null
     }
@@ -93,7 +93,7 @@ function redDeIp(routerId: number, ipv4: string | null | undefined): number | nu
  * `resolverServidorServicio` de A1: solo PPPoE; el elegido debe ser del router y estar activo; sin
  * elegir, uno → ese, ninguno → null, varios → 422 `servidor_pppoe_requerido`.
  */
-export function resolverServidorServicio(entrada: { routerId: number, tipo: string, servidorId?: number | null, ipv4?: string | null, redIpv4Id?: number | null }): { servidor: FilaServidorPppoe | null } | RespuestaFixture {
+export function resolverServidorServicio(entrada: { routerId: number | null, tipo: string, servidorId?: number | null, ipv4?: string | null, redIpv4Id?: number | null }): { servidor: FilaServidorPppoe | null } | RespuestaFixture {
     if (entrada.tipo !== 'pppoe') {
         return entrada.servidorId
             ? problemaTipado(422, 'servidor_pppoe', 'Regla de negocio', 'Solo un servicio PPPoE tiene servidor PPPoE', [{ field: 'servidor_pppoe_id', rule: 'servidor_pppoe', message: 'Solo un servicio PPPoE tiene servidor PPPoE' }])
