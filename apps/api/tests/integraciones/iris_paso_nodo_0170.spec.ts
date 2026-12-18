@@ -708,4 +708,88 @@ test.group('Iris 0.17.0 · paso Nodo en la activación (N-A6)', (group) => {
             'Clave-De-Olga',
         )
     })
+
+    test('reintentar-iptv sin contraseña reusa la de Iris: no genera otra y origen_contrasena sigue en iris', async ({
+        client,
+        assert,
+    }) => {
+        await preparar(client)
+        const servicioId = await servicioPendiente(client, 'Iván Soto')
+        const CLAVE = 'Clave-Ivan-55'
+        const r = await estado(aprovisionar(client, servicioId, cpe({ iptv: { contrasena: CLAVE } })), 202)
+        const id = r.body().aprovisionamiento_id as number
+        assert.equal(await procesarAprovisionamiento(id), 'en_proceso')
+        nodo.responder(`POST /integracion/abonados/${servicioId}/credenciales`, () => ({
+            status: 503,
+            cuerpo: {},
+        }))
+        nodo.responder(`PUT /integracion/abonados/${servicioId}`, () => ({ status: 503, cuerpo: {} }))
+        await entregarANodo(servicioId)
+        const fila = await db.from('integraciones.aprovisionamientos').where('id', id).first()
+        await db
+            .from('integraciones.aprovisionamientos')
+            .where('id', id)
+            .update({
+                iptv: JSON.stringify({
+                    ...fila.iptv,
+                    desde: new Date(Date.now() - 11 * 60_000).toISOString(),
+                }),
+            })
+        assert.equal(await procesarAprovisionamiento(id), 'fallido')
+        const antes = await db.from('core.servicios_iptv').where('servicio_id', servicioId).first()
+        assert.equal(antes.origen_contrasena, 'iris')
+
+        const reintentar = (cuerpo: Record<string, unknown>) =>
+            client
+                .post(`/api/v1/aprovisionamientos/${id}/reintentar-iptv`)
+                .bearerToken(iris)
+                .header('X-Iris-Actor', 'usuario:57')
+                .header('Idempotency-Key', `iris:aprovisionar-iptv:${unico('o')}:2`)
+                .json(cuerpo)
+        // primero `{}` (falla otra vez por Nodo) y luego `{ iptv: { usuario } }`: nunca otra contraseña
+        nodo.limpiar()
+        nodo.responder(`POST /integracion/abonados/${servicioId}/credenciales`, () => ({
+            status: 200,
+            cuerpo: {},
+        }))
+        nodo.responder(`PUT /integracion/abonados/${servicioId}`, () => ({ status: 200, cuerpo: {} }))
+        const otroUsuario = unico('ivan').toLowerCase().slice(0, 30)
+        const re = await estado(reintentar({ iptv: { usuario: otroUsuario } }), 202)
+        await entregarANodo(servicioId)
+        assert.equal(await procesarAprovisionamiento(re.body().aprovisionamiento_id), 'listo')
+        const despues = await db.from('core.servicios_iptv').where('servicio_id', servicioId).first()
+        assert.equal(despues.origen_contrasena, 'iris')
+        assert.equal(despues.usuario, otroUsuario)
+        assert.equal(await origenContrasenaIptv(db.connection(), servicioId), 'iris')
+        // Nodo recibió la misma contraseña que escribió el técnico
+        const enviadas = [
+            ...nodo
+                .de(`POST /integracion/abonados/${servicioId}/credenciales`)
+                .map((p) => p.json?.contrasena),
+            ...nodo
+                .de(`PUT /integracion/abonados/${servicioId}`)
+                .map((p) => p.json?.credenciales?.contrasena),
+        ].filter(Boolean)
+        assert.isAtLeast(enviadas.length, 1)
+        assert.isTrue(enviadas.every((c) => c === CLAVE))
+
+        // con `{}` tampoco cambia: sigue `iris` y la misma contraseña cifrada
+        await db
+            .from('integraciones.aprovisionamientos')
+            .where('id', re.body().aprovisionamiento_id)
+            .update({ estado: 'fallido', causa: 'nodo_no_disponible', proximo_intento_en: null })
+        const vacio = await estado(
+            client
+                .post(`/api/v1/aprovisionamientos/${re.body().aprovisionamiento_id}/reintentar-iptv`)
+                .bearerToken(iris)
+                .header('X-Iris-Actor', 'usuario:57')
+                .header('Idempotency-Key', `iris:aprovisionar-iptv:${unico('o')}:3`)
+                .json({}),
+            202,
+        )
+        assert.isNumber(vacio.body().aprovisionamiento_id)
+        const final = await db.from('core.servicios_iptv').where('servicio_id', servicioId).first()
+        assert.equal(final.origen_contrasena, 'iris')
+        assert.equal(final.contrasena_cifrada, despues.contrasena_cifrada)
+    })
 })
