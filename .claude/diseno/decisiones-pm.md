@@ -1126,7 +1126,9 @@ Todos aceptan `{"tema":"osc"}` y `{"notas":"no"}`.
 8. **Desactivar una subcuenta asignada.** Recomiendo 409 `cuenta_asignada` y que el plan de cuentas diga dónde se usa; nada se mueve solo a la de siempre.
 9. **Promoción de velocidad y venta de equipo.** Recomiendo que la promoción siga la cuenta de la mensualidad de su plan y que el equipo vendido del inventario use la del concepto «Equipo».
 
-## Configuración de TV (propuesta 18 dic, pendiente de aprobar)
+## Configuración de TV (aprobada 18 dic)
+
+**Aprobada con las 12 recomendaciones (18 dic 2026):** el PM pidió seguir las recomendaciones de lo pendiente («sigue las recomendaciones… asume y recomienda»). Si el PM cambia alguna respuesta, se ajusta aquí y en el panel.
 
 Propuesta del 18 dic 2026 (rama `lider/diseno-tv-config`). Son las pantallas de configuración de la TV que aún no tenían tablero, con la API ya hecha en sus ramas (todavía no en `main`): el pedido **N-A7** del contrato `contratos/nodo-iptv.md` (rama `agente/a6-nodo-conciliar`: conector, envíos, conciliación y tokens de Nodo; credenciales de TV y planes con IPTV de A1) y el **CATV por modelo de ONU** en el ACS (rama `agente/a6-catv-corte`, `/integraciones/acs/modelos-catv`). Generador `generadores/tv_config_1218.py`; página «Configuración de TV (propuesta 18 dic, pendiente de aprobar)» de `canvas.json`; imágenes en `capturas/tv-config-1218/despues/` (1280 y 390, claro y oscuro; son pantallas nuevas, no hay «antes»). Sistema visual de `auditoria-2026-11-30.md`.
 

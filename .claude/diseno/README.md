@@ -221,7 +221,9 @@ Propuesta del 16 dic 2026 (rama `lider/diseno-asignar-cuentas`), solo diseño. D
 - **Permiso propuesto:** `libro.asignar_cuentas` (admin y contabilidad); con `libro.ver`, solo lectura.
 - **API que necesitaría** (no construida): `GET /libro/cuentas-ingreso`; `POST /libro/cuentas-ingreso/defecto/:clave` `{ cuenta_id, version }`; `POST /libro/cuentas-ingreso/asignar` `{ ambito, referencias[], cuenta_id | null, versiones }`; `cuenta_ingreso` en los `POST/PUT` de planes, conceptos y adicionales; `GET /libro/cuentas?tipo=ingreso&asignable=true&q=`; tabla `billing.cuentas_ingreso` (empresa, ámbito, referencia, componente, cuenta, version); 422 `cuenta_no_permitida`, `cuenta_inactiva`, `cuenta_de_otra_empresa`; 409 `conflicto_version` y, al desactivar una subcuenta asignada, `cuenta_asignada`; evento `libro.cuentas_ingreso_cambiadas`; `cuentaIngresoDeLinea` resuelve propia → la de siempre de la empresa → la de fábrica.
 
-## Configuración de TV (propuesta 18 dic, pendiente de aprobar)
+## Configuración de TV (aprobada 18 dic)
+
+**Aprobada con las 12 recomendaciones (18 dic 2026):** el PM pidió seguir las recomendaciones de lo pendiente («sigue las recomendaciones… asume y recomienda»). Si el PM cambia alguna respuesta, se ajusta aquí y en el panel.
 
 Propuesta del 18 dic 2026 (rama `lider/diseno-tv-config`). Son las pantallas de configuración de la TV que aún no tenían tablero, con la API ya hecha en sus ramas (todavía no en `main`): el pedido **N-A7** del contrato `contratos/nodo-iptv.md` (rama `agente/a6-nodo-conciliar`: conector, envíos, conciliación y tokens de Nodo; credenciales de TV y planes con IPTV de A1) y el **CATV por modelo de ONU** en el ACS (rama `agente/a6-catv-corte`, `/integraciones/acs/modelos-catv`). Generador `generadores/tv_config_1218.py`; página «Configuración de TV (propuesta 18 dic, pendiente de aprobar)» de `canvas.json`; imágenes en `capturas/tv-config-1218/despues/` (1280 y 390, claro y oscuro; son pantallas nuevas, no hay «antes»). Sistema visual de `auditoria-2026-11-30.md`.
 
