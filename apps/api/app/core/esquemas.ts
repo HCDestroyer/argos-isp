@@ -16,7 +16,7 @@ import {
 } from '#shared/openapi/esquemas'
 import type { EsquemaJson } from '#shared/openapi/esquemas'
 import { CAMPOS_EXCEPCION, type CampoExcepcion } from '#billing/excepciones'
-import { ReglasPromesa } from '#billing/esquemas'
+import { EstadoFactura, ReglasPromesa } from '#billing/esquemas'
 import { Advertencia, PlanEfectivo } from '#network/esquemas'
 import { TIPOS_PLAN } from '#network/tipos_plan'
 import { COMPONENTES_SERVICIO, TIPOS_SERVICIO } from '#core/tipos_servicio'
@@ -476,11 +476,18 @@ export const Cliente = definirEsquema(
 /** `factura_exacta` de `GET /clientes`: el texto buscado es una sola factura. */
 export const FacturaExactaCliente = definirEsquema(
     'FacturaExactaCliente',
-    objeto({
-        id,
-        numero: { ...texto, description: 'Serie y número del DTE (`A 004512`) o `#9101` sin DTE' },
-        cliente_id: id,
-    }),
+    objeto(
+        {
+            id,
+            numero: { ...texto, description: 'Serie y número del DTE (`A 004512`) o `#9101` sin DTE' },
+            cliente_id: id,
+            cliente_nombre: { ...texto, description: 'Nombre del cliente dueño de la factura' },
+            periodo: { ...fecha, description: 'Primer día del periodo facturado' },
+            total: Dinero,
+            estado: EstadoFactura,
+        },
+        ['cliente_nombre', 'periodo', 'total', 'estado'],
+    ),
 )
 
 /** Página de `GET /clientes` (búsqueda avanzada). */

@@ -157007,6 +157007,21 @@
           "cliente_id": {
             "type": "integer",
             "minimum": 1
+          },
+          "cliente_nombre": {
+            "type": "string",
+            "description": "Nombre del cliente dueño de la factura"
+          },
+          "periodo": {
+            "type": "string",
+            "format": "date",
+            "description": "Primer día del periodo facturado"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Dinero"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoFactura"
           }
         }
       },

@@ -24715,6 +24715,15 @@ export interface components {
             /** @description Serie y número del DTE (`A 004512`) o `#9101` sin DTE */
             numero: string;
             cliente_id: number;
+            /** @description Nombre del cliente dueño de la factura */
+            cliente_nombre?: string;
+            /**
+             * Format: date
+             * @description Primer día del periodo facturado
+             */
+            periodo?: string;
+            total?: components["schemas"]["Dinero"];
+            estado?: components["schemas"]["EstadoFactura"];
         };
         FacturaLinea: {
             id: number;
