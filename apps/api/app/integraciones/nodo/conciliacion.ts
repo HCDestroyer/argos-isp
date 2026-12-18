@@ -8,6 +8,7 @@ import type { AbonadoCalculado } from '#core/iptv'
 import { leerAbonadoNodo, type AbonadoLeidoNodo } from '#integraciones/nodo/cliente'
 import { NodoNoConfigurado, NodoNoDisponible, NodoRechazo } from '#integraciones/nodo/http'
 import { TABLA_CONECTOR_NODO, conectorListo, configNodo } from '#integraciones/nodo/configuracion'
+import { conNombres, type ConNombres } from '#integraciones/nodo/nombres'
 
 /**
  * Conciliación Argos → Nodo (`contratos/nodo-iptv.md` 0.4.5 §8). Aquí va lo que no es la acción de un
@@ -64,6 +65,8 @@ export interface FilaConciliacionNodo {
     solo_en_nodo: number
     ejemplos: EjemploConciliacion[] | string
     lotes: number
+    total: number | null
+    lotes_total: number | null
     error: string | null
     usuario_id: number | null
     request_id: string | null
@@ -95,9 +98,16 @@ export interface VistaConciliacionNodo {
     fallidos: number
     /** servicios eliminados en Argos que Nodo aún tiene: no se tocan */
     solo_en_nodo: number
-    ejemplos: EjemploConciliacion[]
+    ejemplos: Array<EjemploConciliacion & Partial<ConNombres>>
     /** lotes ya aplicados (cada uno en su transacción) */
     lotes: number
+    /**
+     * servicios con IPTV que la corrida va a revisar (la barra de avance es `revisados / total`); se
+     * fija al empezar a recorrer. null en las corridas anteriores a ◆5 o antes de contar
+     */
+    total: number | null
+    /** lotes que va a aplicar (servicios más los eliminados que Nodo aún tiene); null igual que `total` */
+    lotes_total: number | null
     /** por qué se interrumpió, sin secretos */
     error: string | null
     usuario_id: number | null
@@ -122,11 +132,33 @@ export function vistaConciliacion(f: FilaConciliacionNodo): VistaConciliacionNod
         solo_en_nodo: Number(f.solo_en_nodo),
         ejemplos: (ejemplos ?? []) as EjemploConciliacion[],
         lotes: Number(f.lotes),
+        total: f.total === null || f.total === undefined ? null : Number(f.total),
+        lotes_total: f.lotes_total === null || f.lotes_total === undefined ? null : Number(f.lotes_total),
         error: f.error ?? null,
         usuario_id: f.usuario_id === null ? null : Number(f.usuario_id),
         iniciada_en: new Date(f.iniciada_en).toISOString(),
         terminada_en: f.terminada_en ? new Date(f.terminada_en).toISOString() : null,
     }
+}
+
+/**
+ * Las corridas con los nombres de sus ejemplos (◆2): código y nombre del servicio, cliente y plan, en
+ * una consulta para toda la página.
+ */
+export async function conNombresConciliaciones(
+    corridas: VistaConciliacionNodo[],
+): Promise<VistaConciliacionNodo[]> {
+    const todos = corridas.flatMap((c) => c.ejemplos)
+    const conAmbos = await conNombres(todos.map((e) => ({ ...e, plan_id: null })))
+    let i = 0
+    return corridas.map((c) => ({
+        ...c,
+        ejemplos: c.ejemplos.map(() => {
+            const ejemplo: EjemploConciliacion & ConNombres & { plan_id?: null } = { ...conAmbos[i++]! }
+            delete ejemplo.plan_id
+            return ejemplo
+        }),
+    }))
 }
 
 /** Plan con IPTV en SQL (igual que `conIptv`): tipo `iptv` o `mixto` con el componente `iptv`. */
@@ -373,6 +405,15 @@ export async function conciliarEmpresaNodo(
         try {
             const tamano = tamanoLoteConciliacion()
             const servicios = await serviciosAConciliar(db.connection(), empresaId)
+            // ◆5: la barra de avance de «Conciliar ahora» (revisados / total)
+            await db
+                .from(TABLA_CONCILIACIONES_NODO)
+                .where('id', conciliacionId)
+                .update({
+                    total: servicios.length,
+                    lotes_total: Math.ceil(servicios.length / tamano),
+                    updated_at: db.knexRawQuery('now()'),
+                })
             for (let i = 0; i < servicios.length; i += tamano) {
                 const lote = servicios.slice(i, i + tamano)
                 const pendientes = await conEnvioPendiente(lote.map((s) => s.id))
@@ -390,6 +431,17 @@ export async function conciliarEmpresaNodo(
                 )
             }
             const eliminados = await serviciosEliminadosConNodo(db.connection(), empresaId)
+            if (eliminados.length > 0) {
+                await db
+                    .from(TABLA_CONCILIACIONES_NODO)
+                    .where('id', conciliacionId)
+                    .update({
+                        lotes_total: db.knexRawQuery('lotes_total + ?', [
+                            Math.ceil(eliminados.length / tamano),
+                        ]),
+                        updated_at: db.knexRawQuery('now()'),
+                    })
+            }
             for (let i = 0; i < eliminados.length; i += tamano) {
                 const lecturas = await leerEnNodo(empresaId, eliminados.slice(i, i + tamano))
                 await new ConciliarNodo().execute(
@@ -428,7 +480,8 @@ export async function conciliarEmpresaNodo(
             .from(TABLA_CONCILIACIONES_NODO)
             .where('id', conciliacionId)
             .first()) as FilaConciliacionNodo
-        return vistaConciliacion(fila)
+        const [vista] = await conNombresConciliaciones([vistaConciliacion(fila)])
+        return vista!
     })
     if (!r.tomado) {
         if (entrada.programada) return null

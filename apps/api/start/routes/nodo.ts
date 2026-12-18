@@ -32,14 +32,33 @@ import ReintentarEnvioNodo from '#integraciones/nodo/actions/reintentar_envio_no
 import {
     TABLA_CONCILIACIONES_NODO,
     conciliarEmpresaNodo,
+    conNombresConciliaciones,
     vistaConciliacion,
     type FilaConciliacionNodo,
 } from '#integraciones/nodo/conciliacion'
 import { vistaConectorNodo } from '#integraciones/nodo/panel'
 import { TABLA_ENVIOS_NODO, vistaEnvio, type FilaEnvioNodo } from '#integraciones/nodo/envios'
 import { leerGruposCanalesNodo } from '#integraciones/nodo/cliente'
+import { conNombres } from '#integraciones/nodo/nombres'
 
 const mascara = nulable(enumerado(['***']))
+
+/** ◆2 del diseño «Configuración de TV»: nombres para no leer cada servicio aparte (opcionales). */
+const camposNombres = {
+    servicio_codigo: {
+        ...nulable(texto),
+        description: 'Código del servicio (`S-000412`); null si ya no existe',
+    },
+    servicio_nombre: { ...nulable(texto), description: 'Nombre del servicio («Casa»), si tiene' },
+    cliente_id: nulable(idEsquema),
+    cliente_nombre: { ...nulable(texto), description: 'Nombre del titular del servicio' },
+    plan_nombre: {
+        ...nulable(texto),
+        description:
+            'Nombre del plan: el de `plan_id` si la fila lo trae; si no, el plan actual del servicio',
+    },
+}
+const nombresOpcionales = Object.keys(camposNombres)
 
 const propiedadesConector = {
     empresa_id: idEsquema,
@@ -92,38 +111,57 @@ const PruebaNodo = definirEsquema(
 
 const EnvioNodo = definirEsquema(
     'EnvioNodo',
-    objeto({
-        id: idEsquema,
-        empresa_id: idEsquema,
-        operacion: enumerado([
-            'abonado_guardar',
-            'abonado_estado',
-            'abonado_credenciales',
-            'abonado_eliminar',
-            'paquete_guardar',
-        ]),
-        metodo: texto,
-        ruta: texto,
-        servicio_id: nulable(idEsquema),
-        plan_id: nulable(idEsquema),
-        version: nulable(entero),
-        webhook_id: { ...texto, description: '`X-Webhook-Id` = `Idempotency-Key` de la llamada' },
-        cuerpo: { ...nulable(jsonLibre), description: 'Lo que se manda, con la contraseña de TV como `***`' },
-        estado: enumerado(v.ESTADOS_ENVIO_NODO),
-        intentos: entero,
-        proximo_intento_en: nulable(instante),
-        ultimo_status: nulable(entero),
-        ultimo_codigo: { ...nulable(texto), description: '`code` del problem+json de Nodo' },
-        ultimo_error: nulable(texto),
-        enviado_en: nulable(instante),
-        reintentos_manuales: entero,
-        reintentable: { ...booleano, description: 'Rechazada o fallida: se ofrece «Reintentar»' },
-        created_at: instante,
-    }),
+    objeto(
+        {
+            id: idEsquema,
+            empresa_id: idEsquema,
+            operacion: enumerado([
+                'abonado_guardar',
+                'abonado_estado',
+                'abonado_credenciales',
+                'abonado_eliminar',
+                'paquete_guardar',
+            ]),
+            metodo: texto,
+            ruta: texto,
+            servicio_id: nulable(idEsquema),
+            plan_id: nulable(idEsquema),
+            version: nulable(entero),
+            webhook_id: { ...texto, description: '`X-Webhook-Id` = `Idempotency-Key` de la llamada' },
+            cuerpo: {
+                ...nulable(jsonLibre),
+                description: 'Lo que se manda, con la contraseña de TV como `***`',
+            },
+            estado: enumerado(v.ESTADOS_ENVIO_NODO),
+            intentos: entero,
+            proximo_intento_en: nulable(instante),
+            ultimo_status: nulable(entero),
+            ultimo_codigo: { ...nulable(texto), description: '`code` del problem+json de Nodo' },
+            ultimo_error: nulable(texto),
+            enviado_en: nulable(instante),
+            reintentos_manuales: entero,
+            reintentable: { ...booleano, description: 'Rechazada o fallida: se ofrece «Reintentar»' },
+            created_at: instante,
+            ...camposNombres,
+        },
+        nombresOpcionales,
+    ),
 )
 
 const GrupoCanalesNodo = definirEsquema('GrupoCanalesNodo', {
-    ...objeto({ id: { type: ['string', 'integer'] }, nombre: texto }),
+    ...objeto(
+        {
+            id: { type: ['string', 'integer'] },
+            nombre: texto,
+            canales: {
+                ...nulable(entero),
+                description:
+                    'Cuántos canales tiene el grupo, si Nodo lo informa en su catálogo (`canales` numérico o lista); ' +
+                    'null si no lo trae',
+            },
+        },
+        ['canales'],
+    ),
     additionalProperties: true,
 })
 
@@ -131,54 +169,75 @@ const contador = (descripcion: string) => ({ ...entero, description: descripcion
 
 const ConciliacionNodo = definirEsquema(
     'ConciliacionNodo',
-    objeto({
-        id: idEsquema,
-        empresa_id: idEsquema,
-        origen: enumerado(['programado', 'manual']),
-        estado: {
-            ...enumerado(['en_curso', 'completa', 'con_fallos', 'interrumpida']),
-            description:
-                '`en_curso` mientras recorre (los contadores suben lote a lote); `con_fallos`: Nodo no respondió o rechazó ' +
-                'la lectura de algún servicio; `interrumpida`: se cortó a media corrida (los lotes hechos quedan hechos)',
-        },
-        revisados: contador('Servicios con IPTV revisados'),
-        iguales: contador('Nodo tenía lo mismo que Argos'),
-        reenviados: contador('Se encoló otra vez su estado completo (incluye los `creados`)'),
-        creados: contador('Servicios con IPTV sin credenciales de TV: se generaron y se dio el alta'),
-        en_cola: contador('Tenían una llamada pendiente a Nodo: la cola los pone al día'),
-        contrasena_en_nodo: contador(
-            'Nodo no los tiene y la contraseña la puso Nodo: no se reenvían (hace falta «Restablecer»)',
-        ),
-        fallidos: contador('Nodo no respondió o rechazó la lectura'),
-        solo_en_nodo: contador('Eliminados en Argos que Nodo aún tiene: no se tocan'),
-        ejemplos: {
-            ...lista(
-                objeto({
-                    servicio_id: idEsquema,
-                    resultado: enumerado([
-                        'reenviado',
-                        'creado',
-                        'en_cola',
-                        'contrasena_en_nodo',
-                        'fallido',
-                        'solo_en_nodo',
-                    ]),
-                    diferencias: {
-                        ...lista(texto),
-                        description:
-                            'Campos distintos: `estado`, `aviso_mora`, `plan_id`, `nombre`, `contacto`, `zona` o `no_existe`',
-                    },
-                    detalle: nulable(texto),
-                }),
+    objeto(
+        {
+            id: idEsquema,
+            empresa_id: idEsquema,
+            origen: enumerado(['programado', 'manual']),
+            estado: {
+                ...enumerado(['en_curso', 'completa', 'con_fallos', 'interrumpida']),
+                description:
+                    '`en_curso` mientras recorre (los contadores suben lote a lote); `con_fallos`: Nodo no respondió o rechazó ' +
+                    'la lectura de algún servicio; `interrumpida`: se cortó a media corrida (los lotes hechos quedan hechos)',
+            },
+            revisados: contador('Servicios con IPTV revisados'),
+            iguales: contador('Nodo tenía lo mismo que Argos'),
+            reenviados: contador('Se encoló otra vez su estado completo (incluye los `creados`)'),
+            creados: contador('Servicios con IPTV sin credenciales de TV: se generaron y se dio el alta'),
+            en_cola: contador('Tenían una llamada pendiente a Nodo: la cola los pone al día'),
+            contrasena_en_nodo: contador(
+                'Nodo no los tiene y la contraseña la puso Nodo: no se reenvían (hace falta «Restablecer»)',
             ),
-            description: 'Hasta 20 servicios con algo que contar (nunca los iguales)',
+            fallidos: contador('Nodo no respondió o rechazó la lectura'),
+            solo_en_nodo: contador('Eliminados en Argos que Nodo aún tiene: no se tocan'),
+            ejemplos: {
+                ...lista(
+                    objeto(
+                        {
+                            servicio_id: idEsquema,
+                            resultado: enumerado([
+                                'reenviado',
+                                'creado',
+                                'en_cola',
+                                'contrasena_en_nodo',
+                                'fallido',
+                                'solo_en_nodo',
+                            ]),
+                            diferencias: {
+                                ...lista(texto),
+                                description:
+                                    'Campos distintos: `estado`, `aviso_mora`, `plan_id`, `nombre`, `contacto`, `zona` o `no_existe`',
+                            },
+                            detalle: nulable(texto),
+                            ...camposNombres,
+                        },
+                        nombresOpcionales,
+                    ),
+                ),
+                description: 'Hasta 20 servicios con algo que contar (nunca los iguales)',
+            },
+            lotes: contador('Lotes ya aplicados, cada uno en su propia transacción'),
+            total: {
+                ...nulable(entero),
+                description:
+                    'Servicios con IPTV que la corrida va a revisar (avance = `revisados / total`); se fija al empezar a ' +
+                    'recorrer. null en corridas anteriores o antes de contar',
+            },
+            lotes_total: {
+                ...nulable(entero),
+                description:
+                    'Lotes que va a aplicar (avance = `lotes / lotes_total`); null igual que `total`',
+            },
+            error: { ...nulable(texto), description: 'Por qué se interrumpió (sin secretos)' },
+            usuario_id: {
+                ...nulable(idEsquema),
+                description: 'Quien pulsó «Conciliar ahora»; null en el cron',
+            },
+            iniciada_en: instante,
+            terminada_en: { ...nulable(instante), description: 'null mientras está en curso' },
         },
-        lotes: contador('Lotes ya aplicados, cada uno en su propia transacción'),
-        error: { ...nulable(texto), description: 'Por qué se interrumpió (sin secretos)' },
-        usuario_id: { ...nulable(idEsquema), description: 'Quien pulsó «Conciliar ahora»; null en el cron' },
-        iniciada_en: instante,
-        terminada_en: { ...nulable(instante), description: 'null mientras está en curso' },
-    }),
+        ['total', 'lotes_total'],
+    ),
 )
 
 const rutas: Ruta[] = [
@@ -238,7 +297,9 @@ const rutas: Ruta[] = [
         descripcion:
             'Cola de §4.1: `pendiente` (sale o espera su reintento: 1 min, 5 min, 30 min, 2 h, 12 h), `enviado` (2xx), ' +
             '`rechazado` (4xx de Nodo, con su `code`), `fallido` (agotó los reintentos) o `descartado` (conector apagado al ' +
-            'entregar). Las rechazadas y fallidas llevan `reintentable: true`. Nunca la contraseña de TV.',
+            'entregar). Las rechazadas y fallidas llevan `reintentable: true`. `estado` acepta varios separados por coma ' +
+            '(`rechazado,fallido` = «Por revisar»). Cada fila trae el código y nombre del servicio, el titular y el plan. ' +
+            'Nunca la contraseña de TV.',
         etiqueta: 'integraciones',
         permiso: 'nodo.ver',
         query: v.listarEnviosNodoValidator,
@@ -248,12 +309,12 @@ const rutas: Ruta[] = [
             const consulta = db
                 .from(TABLA_ENVIOS_NODO)
                 .where('empresa_id', empresaId)
-                .if(query.estado, (q) => q.where('estado', query.estado!))
+                .if(query.estado?.length, (q) => q.whereIn('estado', query.estado!))
                 .if(query.servicio_id, (q) => q.where('servicio_id', query.servicio_id!))
                 .if(query.plan_id, (q) => q.where('plan_id', query.plan_id!))
                 .select('*')
             const r = await paginar<FilaEnvioNodo>(consulta, query)
-            return { data: r.data.map(vistaEnvio), nextCursor: r.nextCursor }
+            return { data: await conNombres(r.data.map(vistaEnvio)), nextCursor: r.nextCursor }
         },
     }),
     definirRuta({
@@ -268,8 +329,14 @@ const rutas: Ruta[] = [
         permiso: 'nodo.reintentar_envio',
         idempotente: true,
         respuesta: { status: 200, descripcion: 'Llamada otra vez en la cola', esquema: EnvioNodo },
-        handler: async (ctx, { params }) =>
-            new ReintentarEnvioNodo().execute({ id: Number(params.id) }, ctx.contextoAccion()),
+        handler: async (ctx, { params }) => {
+            const envio = await new ReintentarEnvioNodo().execute(
+                { id: Number(params.id) },
+                ctx.contextoAccion(),
+            )
+            const [conNombre] = await conNombres([envio])
+            return conNombre
+        },
     }),
     definirRuta({
         metodo: 'get',
@@ -331,7 +398,10 @@ const rutas: Ruta[] = [
             const empresaId = exigirEmpresaActivaDelContexto(ctx.contextoAccion())
             const consulta = db.from(TABLA_CONCILIACIONES_NODO).where('empresa_id', empresaId).select('*')
             const r = await paginar<FilaConciliacionNodo>(consulta, query)
-            return { data: r.data.map(vistaConciliacion), nextCursor: r.nextCursor }
+            return {
+                data: await conNombresConciliaciones(r.data.map(vistaConciliacion)),
+                nextCursor: r.nextCursor,
+            }
         },
     }),
 ]

@@ -72,11 +72,24 @@ o `timestamp_fuera_de_ventana`). También exporta `exigirFirmaNodo(ctx)`.
 | lectura | `nodo.ver` | `GET /integraciones/nodo` |
 | `nodo.configurar` | `nodo.configurar` | `PUT /integraciones/nodo` |
 | `nodo.probar` | `nodo.probar` | `POST /integraciones/nodo/probar` |
-| lectura | `nodo.ver` | `GET /integraciones/nodo/envios?estado=&servicio_id=&plan_id=&cursor=&limit=` |
+| lectura | `nodo.ver` | `GET /integraciones/nodo/envios?estado=&servicio_id=&plan_id=&cursor=&limit=` (`estado` acepta varios: `rechazado,fallido`) |
 | `nodo.reintentar_envio` | `nodo.reintentar_envio` | `POST /integraciones/nodo/envios/:id/reintentar` |
 | lectura | `nodo.ver` | `GET /integraciones/nodo/grupos-canales` |
 | `nodo.conciliar` | `nodo.conciliar` (admin y soporte) | `POST /integraciones/nodo/conciliar` (con `Idempotency-Key`) |
 | lectura | `nodo.ver` o `nodo.conciliar` | `GET /integraciones/nodo/conciliaciones?cursor=&limit=` |
+
+## Lo que pide el panel «Configuración de TV» (diseño aprobado el 18 dic)
+
+- **Nombres (◆2, `nombres.ts`):** cada `EnvioNodo` y cada ejemplo de `ConciliacionNodo` traen
+  `servicio_codigo`, `servicio_nombre`, `cliente_id`, `cliente_nombre` y `plan_nombre` (el del `plan_id`
+  de la fila en un paquete; si no, el plan actual del servicio). Se leen al responder, en una consulta por
+  página; un servicio eliminado («solo en Nodo») sale en null.
+- **Varios estados (◆3):** `?estado=rechazado,fallido` («Por revisar») o repitiendo el parámetro.
+- **Avance (◆5):** `total` (servicios a revisar) y `lotes_total` en la corrida, fijados al empezar a
+  recorrer (migración `1797554982559_nodo_conciliaciones_total`); las corridas viejas, null.
+- **Canales por grupo (◆6):** `GrupoCanalesNodo.canales` si Nodo los informa (`canales` numérico o
+  lista, `canales_total`, `total_canales`; `cantidadCanales` de `cliente.ts`); null si no. El contrato
+  aún no fija el campo (pregunta a Nodo en `a6.md`).
 
 ## Conciliación Argos → Nodo (§8; `conciliacion.ts`, `actions/conciliar_nodo.ts`)
 
