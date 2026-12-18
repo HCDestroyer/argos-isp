@@ -72,11 +72,17 @@ const soloLectura = computed(() => !puede('redes.crear') && !puede('redes.editar
 
 /* Secciones: IPv4 · IPv6 · Red de acceso (`?seccion=`). */
 type Seccion = 'v4' | 'v6' | 'acc'
-/** La sección pedida: `?seccion=` o, desde el enlace viejo `?pestana=red-acceso`, la red de acceso. */
+/**
+ * La sección pedida: `?seccion=` o, desde los enlaces viejos, la sección que tiene lo que pedían:
+ * `?pestana=pools` (bloques y pools IPv6) lleva a IPv6 y `?pestana=red-acceso` a la red de acceso.
+ */
 function seccionInicial(): Seccion {
     const pedida = String(route.query.seccion ?? '')
     if (pedida === 'v4' || pedida === 'v6' || pedida === 'acc') {
         return pedida
+    }
+    if (route.query.pestana === 'pools') {
+        return 'v6'
     }
     return route.query.pestana === 'red-acceso' && puede('red_acceso.ver') ? 'acc' : 'v4'
 }
