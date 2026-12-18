@@ -174019,16 +174019,32 @@
             "$ref": "#/components/schemas/Dinero"
           },
           "bajada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "bajada_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "reuso": {
             "type": "integer"
@@ -174405,16 +174421,32 @@
             "$ref": "#/components/schemas/Dinero"
           },
           "bajada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "bajada_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "reuso": {
             "type": "integer",
@@ -177271,10 +177303,16 @@
             "type": "string"
           },
           "bajada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "subida_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "precio": {
             "$ref": "#/components/schemas/Dinero"

@@ -28486,10 +28486,14 @@ export interface components {
             id: number;
             nombre: string;
             precio: components["schemas"]["Dinero"];
-            bajada_kbps: number;
-            subida_kbps: number;
-            bajada_limitada_kbps: number;
-            subida_limitada_kbps: number;
+            /** @description kbps; null solo en un plan de cable */
+            bajada_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            subida_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            bajada_limitada_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            subida_limitada_kbps: number | null;
             reuso: number;
             /** @description CIR (limit-at) como % del MIR; null = 100 / reuso */
             garantizado_pct: number | null;
@@ -28592,10 +28596,14 @@ export interface components {
             id: number;
             nombre: string;
             precio: components["schemas"]["Dinero"];
-            bajada_kbps: number;
-            subida_kbps: number;
-            bajada_limitada_kbps: number;
-            subida_limitada_kbps: number;
+            /** @description kbps; null solo en un plan de cable */
+            bajada_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            subida_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            bajada_limitada_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            subida_limitada_kbps: number | null;
             /** @description Reuso efectivo en el router */
             reuso: number;
             /** @description CIR (limit-at) como % del MIR; null = 100 / reuso */
@@ -29397,8 +29405,8 @@ export interface components {
         PortalPlanInteres: {
             id: number;
             nombre: string;
-            bajada_kbps: number;
-            subida_kbps: number;
+            bajada_kbps: number | null;
+            subida_kbps: number | null;
             precio: components["schemas"]["Dinero"];
         };
         PortalPremio: {
