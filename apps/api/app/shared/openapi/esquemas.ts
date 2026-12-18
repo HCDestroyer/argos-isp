@@ -126,7 +126,15 @@ export const Problem = definirEsquema('Problem', {
                 cidr: { type: 'string' },
                 router_id: { type: ['integer', 'null'] },
                 router_nombre: { type: ['string', 'null'] },
+                nombre: {
+                    type: ['string', 'null'],
+                    description: 'Nombre de la otra red; null sin nombre o fuera de tu alcance',
+                },
                 relacion: { type: 'string', enum: ['igual', 'contiene', 'dentro'] },
+                siguiente_libre: {
+                    type: ['string', 'null'],
+                    description: 'La siguiente red libre del mismo tamaño (null si no queda)',
+                },
                 fuera_de_alcance: { type: 'boolean' },
             },
             description:

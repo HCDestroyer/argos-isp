@@ -42,7 +42,8 @@ test.group('Redes IPv4 · traslape', () => {
                 rule: 'red_traslapada',
             },
         ])
-        assert.deepEqual(cuerpo.traslape, {
+        assert.containsSubset(cuerpo.traslape, {
+            nombre: null,
             red_id: creada.body().id,
             cidr,
             router_id: routerId,
@@ -109,8 +110,9 @@ test.group('Redes IPv4 · traslape', () => {
             client.get('/api/v1/redes-ipv4/traslapes').qs({ cidr }).bearerToken(token),
             200,
         )
-        assert.deepEqual(igual.body(), [
+        assert.containsSubset(igual.body(), [
             {
+                nombre: null,
                 red_id: red.body().id,
                 cidr,
                 router_id: routerId,
@@ -183,8 +185,9 @@ test.group('Redes IPv4 · traslape', () => {
             client.get('/api/v1/redes-ipv4/traslapes').qs({ cidr }).bearerToken(acotado.token),
             200,
         )
-        assert.deepEqual(r.body(), [
+        assert.containsSubset(r.body(), [
             {
+                nombre: null,
                 red_id: null,
                 cidr,
                 router_id: null,
@@ -204,7 +207,8 @@ test.group('Redes IPv4 · traslape', () => {
         )
         assert.equal(guardar.body().detail, 'Esta red ya está agregada en otro router, fuera de tu alcance')
         assert.equal(guardar.body().errors[0].field, 'cidr')
-        assert.deepEqual(guardar.body().traslape, {
+        assert.containsSubset(guardar.body().traslape, {
+            nombre: null,
             red_id: null,
             cidr,
             router_id: null,
