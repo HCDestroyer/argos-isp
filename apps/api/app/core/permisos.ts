@@ -438,6 +438,8 @@ export const PERMISOS = {
         'Configurar el conector con Nodo (IPTV) de la empresa: URL, token, secretos de las firmas y encendido; solo admin',
     'nodo.probar': 'Probar la conexión con Nodo (IPTV) con la configuración guardada de la empresa',
     'nodo.reintentar_envio': 'Volver a mandar a Nodo (IPTV) una llamada rechazada o fallida',
+    'nodo.conciliar':
+        'Conciliar ahora los servicios con IPTV con Nodo: compara cada abonado y reenvía el estado donde difiere',
     'nodo.generar_token': 'Generar el token atk_ del usuario de integración de Nodo (IPTV); solo admin',
     'nodo.revocar_token': 'Revocar un token del usuario de integración de Nodo (IPTV)',
     // IPTV con Nodo, lado de A1 (`contratos/nodo-iptv.md` §4.2 y §7, N-A2 y N-A4). Los tres primeros son los
@@ -897,6 +899,8 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             // IPTV (`contratos/nodo-iptv.md` §7; diseño «Servicios del cliente», pregunta 8)
             'iptv.ver_credenciales',
             'iptv.restablecer_credenciales',
+            // «Conciliar ahora» con Nodo (`contratos/nodo-iptv.md` §8) y sus corridas
+            'nodo.conciliar',
             'servicios.agregar_adicional',
             'servicios.editar_adicional',
             'servicios.quitar_adicional',

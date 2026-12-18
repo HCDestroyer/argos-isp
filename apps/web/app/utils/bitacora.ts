@@ -512,6 +512,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'nodo.configurar': 'Conector con Nodo (IPTV) guardado',
     'nodo.probar': 'Prueba de conexión con Nodo (IPTV)',
     'nodo.reintentar_envio': 'Llamada a Nodo (IPTV) reintentada',
+    'nodo.conciliar': 'Conciliación con Nodo (IPTV)',
     'nodo.generar_token': 'Token de integración Nodo (IPTV) generado',
     'nodo.revocar_token': 'Token de integración Nodo (IPTV) revocado',
     'iptv.ver_credenciales': 'Contraseña de TV (IPTV) consultada',

@@ -29,6 +29,12 @@ import * as v from '#integraciones/nodo/validators'
 import ConfigurarNodo from '#integraciones/nodo/actions/configurar_nodo'
 import ProbarNodo from '#integraciones/nodo/actions/probar_nodo'
 import ReintentarEnvioNodo from '#integraciones/nodo/actions/reintentar_envio_nodo'
+import ConciliarNodo from '#integraciones/nodo/actions/conciliar_nodo'
+import {
+    TABLA_CONCILIACIONES_NODO,
+    vistaConciliacion,
+    type FilaConciliacionNodo,
+} from '#integraciones/nodo/conciliacion'
 import { vistaConectorNodo } from '#integraciones/nodo/panel'
 import { TABLA_ENVIOS_NODO, vistaEnvio, type FilaEnvioNodo } from '#integraciones/nodo/envios'
 import { leerGruposCanalesNodo } from '#integraciones/nodo/cliente'
@@ -120,6 +126,56 @@ const GrupoCanalesNodo = definirEsquema('GrupoCanalesNodo', {
     ...objeto({ id: { type: ['string', 'integer'] }, nombre: texto }),
     additionalProperties: true,
 })
+
+const contador = (descripcion: string) => ({ ...entero, description: descripcion })
+
+const ConciliacionNodo = definirEsquema(
+    'ConciliacionNodo',
+    objeto({
+        id: idEsquema,
+        empresa_id: idEsquema,
+        origen: enumerado(['programado', 'manual']),
+        estado: {
+            ...enumerado(['completa', 'con_fallos']),
+            description: '`con_fallos`: Nodo no respondió o rechazó la lectura de algún servicio',
+        },
+        revisados: contador('Servicios con IPTV revisados'),
+        iguales: contador('Nodo tenía lo mismo que Argos'),
+        reenviados: contador('Se encoló otra vez su estado completo (incluye los `creados`)'),
+        creados: contador('Servicios con IPTV sin credenciales de TV: se generaron y se dio el alta'),
+        en_cola: contador('Tenían una llamada pendiente a Nodo: la cola los pone al día'),
+        contrasena_en_nodo: contador(
+            'Nodo no los tiene y la contraseña la puso Nodo: no se reenvían (hace falta «Restablecer»)',
+        ),
+        fallidos: contador('Nodo no respondió o rechazó la lectura'),
+        solo_en_nodo: contador('Eliminados en Argos que Nodo aún tiene: no se tocan'),
+        ejemplos: {
+            ...lista(
+                objeto({
+                    servicio_id: idEsquema,
+                    resultado: enumerado([
+                        'reenviado',
+                        'creado',
+                        'en_cola',
+                        'contrasena_en_nodo',
+                        'fallido',
+                        'solo_en_nodo',
+                    ]),
+                    diferencias: {
+                        ...lista(texto),
+                        description:
+                            'Campos distintos: `estado`, `aviso_mora`, `plan_id`, `nombre`, `contacto`, `zona` o `no_existe`',
+                    },
+                    detalle: nulable(texto),
+                }),
+            ),
+            description: 'Hasta 20 servicios con algo que contar (nunca los iguales)',
+        },
+        usuario_id: { ...nulable(idEsquema), description: 'Quien pulsó «Conciliar ahora»; null en el cron' },
+        iniciada_en: instante,
+        terminada_en: instante,
+    }),
+)
 
 const rutas: Ruta[] = [
     definirRuta({
@@ -230,6 +286,43 @@ const rutas: Ruta[] = [
         handler: async (ctx) => ({
             data: await leerGruposCanalesNodo(exigirEmpresaActivaDelContexto(ctx.contextoAccion())),
         }),
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/integraciones/nodo/conciliar',
+        operacion: 'nodoConciliar',
+        resumen: 'Conciliar ahora los servicios con IPTV de la empresa activa con Nodo (§8)',
+        descripcion:
+            'Lee cada servicio con IPTV en Nodo (`GET /integracion/abonados/{servicio_id}`), lo compara con lo que Argos ' +
+            'espera y, donde difiere, encola otra vez su estado completo. Un servicio que Nodo no tiene se da de alta con ' +
+            'credenciales, salvo que la contraseña la haya puesto Nodo. Nunca borra nada en Nodo y no toca sus abonados ' +
+            'propios. Responde la corrida. Conector apagado: `503 nodo_no_configurado`; otra corrida en curso: ' +
+            '`409 conciliacion_en_curso`.',
+        etiqueta: 'integraciones',
+        permiso: 'nodo.conciliar',
+        idempotente: true,
+        respuesta: { status: 200, descripcion: 'Corrida de conciliación', esquema: ConciliacionNodo },
+        handler: async (ctx) => new ConciliarNodo().execute({ origen: 'manual' }, ctx.contextoAccion()),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/integraciones/nodo/conciliaciones',
+        operacion: 'nodoListarConciliaciones',
+        resumen: 'Corridas de conciliación con Nodo de la empresa activa (las más nuevas primero)',
+        descripcion:
+            'Cada corrida (cron nocturno o «Conciliar ahora») con sus contadores y hasta 20 ejemplos. Con `nodo.ver` o ' +
+            '`nodo.conciliar`.',
+        etiqueta: 'integraciones',
+        permiso: 'nodo.ver',
+        permisosAlternos: ['nodo.conciliar'],
+        query: v.listarConciliacionesNodoValidator,
+        respuesta: { status: 200, descripcion: 'Página de corridas', esquema: pagina(ConciliacionNodo) },
+        handler: async (ctx, { query }) => {
+            const empresaId = exigirEmpresaActivaDelContexto(ctx.contextoAccion())
+            const consulta = db.from(TABLA_CONCILIACIONES_NODO).where('empresa_id', empresaId).select('*')
+            const r = await paginar<FilaConciliacionNodo>(consulta, query)
+            return { data: r.data.map(vistaConciliacion), nextCursor: r.nextCursor }
+        },
     }),
 ]
 
