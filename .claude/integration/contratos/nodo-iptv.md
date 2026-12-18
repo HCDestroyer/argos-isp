@@ -1,6 +1,6 @@
 # Contrato: Argos ↔ Nodo (plataforma IPTV)
 
-Versión **0.4.5** (17 dic 2026; 0.4.5: el cambio de credenciales de TV sale en `servicio.config_cambiada` como `credenciales_iptv`, interno de Argos, sin efecto para Nodo; 0.4.4 fija la conciliación desde Nodo; 0.4.3 fija la respuesta de `estado-cuenta`; 0.4.2 detalla `POST /iptv/vincular` como lo construyó Nodo; 0.4.0 aceptada por Nodo; 0.4.1 recoge su confirmación del formato de credenciales, cómo se leen las respuestas, los cuerpos de §4.2 y `equipos[]` en la lectura del abonado) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
+Versión **0.4.6** (18 dic 2026; 0.4.6: en `estado-cuenta`, `cliente_id` y `empresa_id` van como consulta, y se aclara a dónde lleva `enlace_pago`; 0.4.5: el cambio de credenciales de TV sale en `servicio.config_cambiada` como `credenciales_iptv`, interno de Argos, sin efecto para Nodo; 0.4.4 fija la conciliación desde Nodo; 0.4.3 fija la respuesta de `estado-cuenta`; 0.4.2 detalla `POST /iptv/vincular` como lo construyó Nodo; 0.4.0 aceptada por Nodo; 0.4.1 recoge su confirmación del formato de credenciales, cómo se leen las respuestas, los cuerpos de §4.2 y `equipos[]` en la lectura del abonado) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
 
 No confundir con `nodo-portal.md`, que trata del servidor remoto del portal del cliente de Argos.
 
@@ -128,6 +128,8 @@ Nodo es la plataforma IPTV del operador: headend, apps de TV y portal de operaci
 - `moneda` es ISO 4217 (`GTQ` hoy). `saldo` es lo que debe el cliente (`"0.00"` si nada; nunca negativo: el saldo a favor no se muestra). `facturas_vencidas` es la lista exacta (puede ir vacía); Argos no manda el alias `facturas`. `vencimiento` es fecha sin hora (zona de Guatemala).
 - `enlace_pago` es `https://` o `null` (sin pasarela). `telefono_soporte` es el de la empresa en Argos (o `null`; entonces Nodo usa el suyo). `generado_en` en UTC.
 - Errores: los mismos de §4.2 (`404 servicio_desconocido`, `422 servicio_sin_iptv`, `422 servicio_no_coincide`, `410 servicio_retirado`) y `429` con `Retry-After`.
+- Como es un GET sin cuerpo, `cliente_id` y `empresa_id` van como consulta opcional (`?cliente_id=&empresa_id=`); si vienen y no coinciden con el servicio, `422 servicio_no_coincide` (0.4.6).
+- `enlace_pago` (0.4.6) lleva al portal del cliente de Argos (`/cuenta`, donde está «Pagar en línea»); el cliente entra con su acceso del portal. Un enlace directo sin inicio de sesión queda para una versión siguiente.
 
 **`POST /iptv/vincular` (0.4.2)**
 - Llamada síncrona: la dispara el operador en el panel de Nodo y no pasa por la cola. Va firmada v1, con Bearer, `X-Empresa-Id` e `Idempotency-Key`.
