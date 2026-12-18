@@ -1099,8 +1099,12 @@ const CAUSAS_APROV = [
     'olt_sin_respuesta',
     'acs_sin_respuesta',
     'servicio_no_pendiente',
+    // 0.17.0: paso Nodo (solo existe en aprovisionamientos con paso Nodo: Iris que manda `iptv` o ≥ 0.17.0)
+    'nodo_no_disponible',
+    'nodo_rechazo',
     'otro',
 ] as const
+const MODOS_DECODIFICADOR = ['stb', 'app'] as const
 const ORIGENES_WIFI = ['iris_orden', 'iris_ticket', 'iris_conversacion'] as const
 const CAUSAS_WIFI = ['equipo_sin_gestion', 'equipo_sin_respuesta', 'rechazado_por_equipo', 'otro'] as const
 
@@ -1121,6 +1125,8 @@ function payloadInstalacion(evento: string, p: Payload): WebhookIris | null {
     if (p.origen_tipo === 'argos_panel') return null
     const base = {
         aprovisionamiento_id: id,
+        // 0.17.0: aditivo
+        tipo: p.tipo === 'iptv' ? 'iptv' : 'instalacion',
         servicio_id: servicioId,
         empresa_id: empresaId,
         cliente_id: entero(p.cliente_id),
@@ -1135,6 +1141,7 @@ function payloadInstalacion(evento: string, p: Payload): WebhookIris | null {
                 causa: unoDe(p.causa, CAUSAS_APROV) ?? 'otro',
                 reintentable: p.reintentable === true,
                 detalle: texto(p.detalle),
+                ...(p.causa === 'nodo_rechazo' ? { codigo_nodo: texto(p.codigo_nodo) } : {}),
             },
             empresas: [empresaId],
         }
@@ -1153,8 +1160,30 @@ function payloadInstalacion(evento: string, p: Payload): WebhookIris | null {
             },
             senal: s ? { rx_dbm: numero(s.rx_dbm), tx_dbm: numero(s.tx_dbm) } : null,
             activado_en: texto(p.activado_en),
+            ...(p.iptv && typeof p.iptv === 'object' ? { iptv: bloqueIptv(p.iptv as Payload) } : {}),
         },
         empresas: [empresaId],
+    }
+}
+
+/**
+ * Bloque `iptv` de `instalacion.aprovisionada` (0.17.0, paso Nodo): lista cerrada `usuario`, `estado` y
+ * `equipos[]` (`equipo_id`, `mac`, `serie`, `modo`, `tipo`). **Nunca** la contraseña.
+ */
+function bloqueIptv(p: Payload) {
+    const equipos = Array.isArray(p.equipos) ? (p.equipos as Payload[]) : []
+    return {
+        usuario: texto(p.usuario),
+        estado: texto(p.estado),
+        equipos: equipos
+            .filter((e) => e && typeof e === 'object' && texto(e.equipo_id))
+            .map((e) => ({
+                equipo_id: texto(e.equipo_id),
+                mac: texto(e.mac),
+                serie: texto(e.serie),
+                modo: unoDe(e.modo, MODOS_DECODIFICADOR),
+                tipo: texto(e.tipo),
+            })),
     }
 }
 

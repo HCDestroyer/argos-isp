@@ -1,6 +1,7 @@
 import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import type { CausaAprovisionamiento, TipoEquipoCliente } from '#shared/eventos'
+import { bloqueIptvAprovisionado, type BloqueIptvAprovisionado } from '#core/iptv_aprovisionamiento'
 
 /**
  * Filas de `integraciones.aprovisionamientos` (A32) y `integraciones.wifi_solicitudes` (A35): forma
@@ -8,7 +9,8 @@ import type { CausaAprovisionamiento, TipoEquipoCliente } from '#shared/eventos'
  * worker; no hay lógica de negocio aquí.
  */
 
-export type NombrePaso = 'ip' | 'equipo' | 'wifi' | 'activacion'
+/** `iptv` (0.17.0): el paso Nodo, solo en servicios con IPTV (`#core/iptv_aprovisionamiento`) */
+export type NombrePaso = 'ip' | 'equipo' | 'wifi' | 'activacion' | 'iptv'
 export type EstadoPaso = 'pendiente' | 'hecho' | 'fallido' | 'no_aplica'
 export interface Paso {
     paso: NombrePaso
@@ -42,6 +44,12 @@ export interface EquipoPedido {
     onu_tipo?: string | null
 }
 
+export interface PasoIptvPedido {
+    usuario: string | null
+    envios: number[] | null
+    desde: string | null
+}
+
 export interface FilaAprovisionamiento {
     id: number
     empresa_id: number
@@ -70,6 +78,17 @@ export interface FilaAprovisionamiento {
     /** instancia de SmartOLT donde se autorizó la ONT (§4.2) */
     smartolt_instancia_id: number | null
     acs_device_id: string | null
+    /** 0.17.0: `instalacion` o `iptv` (reintento solo del paso Nodo) */
+    tipo: 'instalacion' | 'iptv'
+    /**
+     * 0.17.0, paso Nodo: usuario de TV pedido por Iris (o null), envíos a Nodo de los que se lee el
+     * resultado (null hasta encolarlos) y cuándo se encolaron. null = sin paso Nodo.
+     */
+    iptv: PasoIptvPedido | null
+    /** contraseña de TV de Iris, cifrada hasta usarla */
+    iptv_contrasena_cifrada: string | null
+    /** `code` de Nodo con `nodo_rechazo` */
+    codigo_nodo: string | null
     intentos: number
     proximo_intento_en: Date | null
     terminado_en: Date | null
@@ -83,12 +102,25 @@ export const ESPERAS_REINTENTO_S = [30, 60, 120, 240]
 /** Cambio de Wi-Fi: la persona espera; dos reintentos cortos. */
 export const ESPERAS_REINTENTO_WIFI_S = [20, 60]
 
-export function pasosIniciales(opciones: { equipo: boolean; wifi: boolean }): Paso[] {
+export function pasosIniciales(opciones: { equipo: boolean; wifi: boolean; iptv?: boolean }): Paso[] {
     return [
         { paso: 'ip', estado: 'pendiente', en: null },
         { paso: 'equipo', estado: opciones.equipo ? 'pendiente' : 'no_aplica', en: null },
         { paso: 'wifi', estado: opciones.wifi ? 'pendiente' : 'no_aplica', en: null },
         { paso: 'activacion', estado: 'pendiente', en: null },
+        // 0.17.0: el paso Nodo solo aparece cuando aplica (un Iris anterior ve los mismos 4 pasos)
+        ...(opciones.iptv ? [{ paso: 'iptv' as const, estado: 'pendiente' as const, en: null }] : []),
+    ]
+}
+
+/** Pasos del reintento solo del paso Nodo (0.17.0): todo `no_aplica` salvo `iptv`. */
+export function pasosSoloIptv(): Paso[] {
+    return [
+        { paso: 'ip', estado: 'no_aplica', en: null },
+        { paso: 'equipo', estado: 'no_aplica', en: null },
+        { paso: 'wifi', estado: 'no_aplica', en: null },
+        { paso: 'activacion', estado: 'no_aplica', en: null },
+        { paso: 'iptv', estado: 'pendiente', en: null },
     ]
 }
 
@@ -144,6 +176,12 @@ export interface VistaAprovisionamiento {
     servicio_estado: string
     equipo: EquipoPedido
     senal: { rx_dbm: number | null; tx_dbm: number | null } | null
+    /** 0.17.0: `instalacion` o `iptv` (reintento solo del paso Nodo) */
+    tipo: 'instalacion' | 'iptv'
+    /** 0.17.0: bloque del paso Nodo (usuario, estado en Nodo y decodificadores; nunca la contraseña) o null */
+    iptv: BloqueIptvAprovisionado | null
+    /** 0.17.0: `code` de Nodo con `nodo_rechazo` */
+    codigo_nodo: string | null
     creado_en: string
     actualizado_en: string
 }
@@ -181,6 +219,9 @@ export async function vistaAprovisionamiento(
             gestionado: fila.equipo.gestionado,
         },
         senal: fila.senal,
+        tipo: fila.tipo ?? 'instalacion',
+        iptv: fila.iptv ? await bloqueIptvAprovisionado(cliente, fila.servicio_id) : null,
+        codigo_nodo: fila.codigo_nodo ?? null,
         creado_en: new Date(fila.created_at).toISOString(),
         actualizado_en: new Date(fila.updated_at).toISOString(),
     }
