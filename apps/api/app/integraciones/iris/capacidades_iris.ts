@@ -50,6 +50,8 @@ export interface MensajeriaEmpresaIris {
 export interface MarcasIris0150 {
     tipo_servicio: boolean
     corte_manual: boolean
+    /** 0.16.2: Iris acepta las causas `acs_sin_parametro` y `acs_fallo` en `servicio.corte_manual_*` */
+    corte_manual_causas_acs: boolean
     mensajeria: MensajeriaEmpresaIris[]
 }
 
@@ -62,7 +64,12 @@ export interface CapacidadesIrisGuardadas {
     capacidades: MarcasIris0150
 }
 
-const SIN_MARCAS: MarcasIris0150 = { tipo_servicio: false, corte_manual: false, mensajeria: [] }
+const SIN_MARCAS: MarcasIris0150 = {
+    tipo_servicio: false,
+    corte_manual: false,
+    corte_manual_causas_acs: false,
+    mensajeria: [],
+}
 
 function entero(valor: unknown): number | null {
     const n = Number(valor)
@@ -119,6 +126,7 @@ export function normalizarCapacidadesIris(valor: unknown): MarcasIris0150 {
     return {
         tipo_servicio: c.tipo_servicio === true,
         corte_manual: c.corte_manual === true,
+        corte_manual_causas_acs: c.corte_manual_causas_acs === true,
         mensajeria,
     }
 }
@@ -160,7 +168,7 @@ export async function marcasIris(cliente: QueryClientContract = db.connection())
 
 /** ¿El Iris conectado declara la marca de ese bloque (y habla ≥ 0.15.0)? */
 export async function irisDeclara(
-    marca: 'tipo_servicio' | 'corte_manual',
+    marca: 'tipo_servicio' | 'corte_manual' | 'corte_manual_causas_acs',
     cliente: QueryClientContract = db.connection(),
 ): Promise<boolean> {
     const marcas = await marcasIris(cliente)

@@ -502,3 +502,44 @@ export const listarEquiposOnuValidator = vine.compile(
         sin_catv: vine.boolean().optional().meta({ description: 'Solo ONU de un modelo conocido sin CATV' }),
     }),
 )
+
+// ── CATV por TR-069 (lote T3c, `contratos/tipos-servicio.md` §5 bis) ─────────────────────────
+
+const camposModeloCatv = {
+    modelo: vine.string().trim().minLength(1).maxLength(120).meta({
+        description:
+            'Modelo de la ONU tal como lo informa el ACS (clase de producto, `_ProductClass`) o el tipo de SmartOLT; sin mayúsculas',
+    }),
+    ruta: vine.string().trim().minLength(3).maxLength(256).meta({
+        description:
+            'Parámetro TR-069 que enciende o apaga el RF de CATV (TR-098 `InternetGatewayDevice.…` o TR-181 `Device.…`); depende del fabricante',
+    }),
+    valor_encendido: vine
+        .string()
+        .trim()
+        .minLength(1)
+        .maxLength(64)
+        .meta({ description: 'Valor con el CATV encendido' }),
+    valor_apagado: vine
+        .string()
+        .trim()
+        .minLength(1)
+        .maxLength(64)
+        .meta({ description: 'Valor con el CATV apagado' }),
+    tipo_valor: vine.enum(['xsd:boolean', 'xsd:unsignedInt', 'xsd:int', 'xsd:string'] as const),
+    nota: vine.string().trim().maxLength(500).nullable().optional(),
+}
+
+export const crearModeloCatvValidator = vine.compile(vine.object(camposModeloCatv))
+
+export const editarModeloCatvValidator = vine.compile(
+    vine.object({ version: vine.number().withoutDecimals().min(1), ...camposModeloCatv }),
+)
+
+export const probarModeloCatvValidator = vine.compile(
+    vine.object({
+        servicio_id: idEntidad().nullable().optional().meta({
+            description: 'Servicio con un equipo de ese modelo en el ACS: se le pide el valor en vivo',
+        }),
+    }),
+)

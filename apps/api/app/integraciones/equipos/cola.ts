@@ -15,6 +15,7 @@ import AplicarWifi from '#integraciones/equipos/actions/aplicar_wifi'
 import TraerElementoSmartOlt from '#integraciones/equipos/actions/traer_elemento_smartolt'
 import CerrarTraidaSmartOlt from '#integraciones/equipos/actions/cerrar_traida_smartolt'
 import { elementosDe, leerTraida, type FilaTraida } from '#integraciones/equipos/smartolt_traidas'
+import ProcesarOrdenesCatv from '#integraciones/equipos/actions/procesar_ordenes_catv'
 import type { ContextoAccion } from '#shared/contexto'
 
 /**
@@ -25,6 +26,7 @@ import type { ContextoAccion } from '#shared/contexto'
  * | `aprovisionar` | al aceptar (`jobId` `aprov-<id>`) | `PrepararAprovisionamiento` → `ActivarAprovisionamiento` (o `FallarAprovisionamiento`); con paso Nodo (0.17.0), después `ResolverPasoIptv` cuando sus envíos a Nodo terminan |
  * | `wifi` | al aceptar (`jobId` `wifi-<id>`) | `AplicarWifi` |
  * | `traer` | al aceptar o reintentar una traída de SmartOLT (`jobId` `traer-<id>`) | `TraerElementoSmartOlt` por cada elemento pendiente → `CerrarTraidaSmartOlt` |
+ * | `catv` | al crear una orden de CATV (`jobId` `catv-0-…`) | `procesarCatv`: las órdenes de CATV vencidas (T3b/T3c) |
  * | `pendientes` | cada 30 s (`EQUIPOS_PENDIENTES_CADA_MS`) | todo lo `en_proceso` con `proximo_intento_en` vencido (reintentos, traídas y lo que se perdió en Redis) |
  *
  * Lock: cada pedido toma un advisory lock de Postgres (`LOCK_EQUIPOS`, id del pedido); si otra
@@ -37,6 +39,7 @@ const LOCK_EQUIPOS = 4161
 const LOCK_WIFI = 4162
 const LOCK_CRON = 4163
 const LOCK_TRAIDA = 4164
+const LOCK_CATV = 4165
 
 function conexion(): RedisOptions {
     return {
@@ -68,7 +71,10 @@ function colaEquipos(): Queue {
 }
 
 /** Despierta al worker para un pedido recién aceptado. Si Redis falla, el cron lo toma igual. */
-export async function encolarEquipos(tipo: 'aprovisionar' | 'wifi' | 'traer', id: number): Promise<void> {
+export async function encolarEquipos(
+    tipo: 'aprovisionar' | 'wifi' | 'traer' | 'catv',
+    id: number,
+): Promise<void> {
     if (process.env.EQUIPOS_SIN_COLA === 'true') return
     await colaEquipos().add(
         tipo,
@@ -165,10 +171,46 @@ export async function procesarTraida(id: number): Promise<string | null> {
     })
 }
 
+/**
+ * Órdenes de CATV vencidas (lotes T3b y T3c, `contratos/tipos-servicio.md` §5.2): un solo worker a la vez
+ * (advisory lock `LOCK_CATV`; otra copia lo omite) y, dentro, `FOR UPDATE SKIP LOCKED` por orden. Una
+ * llamada a `catv.procesar_ordenes` por instancia de SmartOLT (para mandar en lote) y una por orden del ACS.
+ */
+export async function procesarCatv(ahora = new Date()): Promise<number | null> {
+    return conLock(LOCK_CATV, 0, async () => {
+        const filas = (await db
+            .from('integraciones.catv_ordenes')
+            .whereIn('estado', ['pendiente', 'en_curso'])
+            .where('proximo_intento_en', '<=', ahora)
+            .orderBy('id')
+            .limit(5000)
+            .select('id', 'via', 'smartolt_instancia_id')) as Array<{
+            id: number
+            via: 'smartolt' | 'acs'
+            smartolt_instancia_id: number | null
+        }>
+        const grupos = new Map<string, number[]>()
+        for (const f of filas) {
+            const clave = f.via === 'acs' ? `acs-${f.id}` : `smartolt-${f.smartolt_instancia_id ?? 0}`
+            grupos.set(clave, [...(grupos.get(clave) ?? []), Number(f.id)])
+        }
+        for (const [clave, ids] of grupos) {
+            const ctx = contextoSistema('worker', `catv-${clave}-${Date.now()}`)
+            try {
+                await new ProcesarOrdenesCatv().execute({ orden_ids: ids }, ctx)
+            } catch (error) {
+                // una instancia o un equipo que falla no detiene a los demás; el cron vuelve a intentarlo
+                logger.warn({ err: error, grupo: clave }, 'catv: no se pudieron procesar las órdenes')
+            }
+        }
+        return filas.length
+    })
+}
+
 /** «Todo lo pendiente hasta ahora» (regla 6): pedidos `en_proceso` con su próximo intento vencido. */
 export async function procesarPendientesEquipos(
     ahora = new Date(),
-): Promise<{ aprovisionamientos: number; wifi: number; traidas: number }> {
+): Promise<{ aprovisionamientos: number; wifi: number; traidas: number; catv: number }> {
     const r = await conLock(LOCK_CRON, 0, async () => {
         const aprov = (await db
             .from('integraciones.aprovisionamientos')
@@ -194,9 +236,10 @@ export async function procesarPendientesEquipos(
             .limit(20)
             .select('id')) as Array<{ id: number }>
         for (const t of traidas) await procesarTraida(Number(t.id))
-        return { aprovisionamientos: aprov.length, wifi: wifi.length, traidas: traidas.length }
+        const catv = (await procesarCatv(ahora)) ?? 0
+        return { aprovisionamientos: aprov.length, wifi: wifi.length, traidas: traidas.length, catv }
     })
-    return r ?? { aprovisionamientos: 0, wifi: 0, traidas: 0 }
+    return r ?? { aprovisionamientos: 0, wifi: 0, traidas: 0, catv: 0 }
 }
 
 /**
@@ -209,6 +252,7 @@ export function crearWorkerEquipos(opciones: { concurrencia?: number } = {}): Wo
         NOMBRE_COLA_EQUIPOS,
         async (job) => {
             if (job.name === 'pendientes') return procesarPendientesEquipos()
+            if (job.name === 'catv') return procesarCatv()
             const id = Number((job.data as { id?: unknown }).id)
             if (!Number.isSafeInteger(id) || id <= 0) return null
             if (job.name === 'traer') return procesarTraida(id)

@@ -283,8 +283,9 @@ que devuelve (`cortes_manuales.ts`, tabla `integraciones.cortes_manuales`). Sin 
   `servicio.estado_cambiado` de un servicio con el componente `cable` y llama a
   `cortes_manuales.seguir_servicio`, que mira el estado **actual** del servicio: `suspendido` → pide el
   corte si SmartOLT no puede (`sin_onu`: sin equipo con ONU registrada; `instancia_no_operativa`);
-  `activo` o `limitado` → cancela el corte abierto o, si ya está `resuelta`, pide la reconexión. Hasta el
-  lote T3b (CATV por SmartOLT) un servicio con ONU en una instancia operativa no se corta (`sin_respaldo`).
+  `activo` o `limitado` → cancela el corte abierto o, si ya está `resuelta`, pide la reconexión. Si SmartOLT
+  o el ACS pueden (T3b/T3c, abajo), aquí no hay nada (`sin_respaldo`): la decisión es la misma función
+  `resolverViaCatv` de `catv.ts`.
 - **Acciones** (anidadas, no por API): `cortes_manuales.solicitar` (una abierta por servicio y acción;
   cancela la contraria; `solicitada` con un Iris ≥ 0.15.0 con la marca `corte_manual`, si no `sin_iris`),
   `cortes_manuales.cancelar` (`sin_iris` → `cancelada`; con Iris, `cancelada_en` y `version` + 1 hasta que
@@ -297,3 +298,37 @@ que devuelve (`cortes_manuales.ts`, tabla `integraciones.cortes_manuales`). Sin 
 - **Ficha:** `GET /servicios/:id/cortes-manuales` (`servicios.ver`): las 20 más nuevas con `estado`
   calculado (`sin_respuesta` a las 24 h de `solicitada_en` sin `en_curso`, no terminal;
   `cancelacion_pedida` mientras Iris no confirma).
+
+## Corte y reconexión del CATV por SmartOLT o el ACS (lotes T3b y T3c)
+
+Contrato: `contratos/tipos-servicio.md` §5 y §5 bis. Código: `catv.ts`, `consumidor_catv.ts`, acciones
+`seguir_catv_servicio.ts`, `procesar_ordenes_catv.ts`, `reintentar_catv.ts` y el catálogo
+`*_modelo_catv_acs.ts`; tabla `integraciones.catv_ordenes`, `equipos_servicio.catv_estado` y
+`integraciones.acs_modelos_catv` (migración `1797547874105`).
+
+- **Cuándo:** `ConsumidorCatv` (grupo `catv` en `equipos:worker`) toma cada `servicio.estado_cambiado` de un
+  servicio con el componente `cable` (en un `mixto`, solo esa parte) y llama a `catv.seguir_servicio`,
+  idempotente por el id del outbox: `suspendido` corta; `activo` o `limitado` reconecta solo si Argos lo
+  cortó (pasar a `limitado` no hace ninguna llamada: SmartOLT pide no cortar la misma ONU varias veces por
+  semana). Una orden contraria aún `pendiente` se cancela.
+- **Vía** (`resolverViaCatv`): SmartOLT si la ONU está ahí, su instancia está operativa y su CATV no es
+  `no_soportado`; si no, el ACS si conoce el equipo y el modelo tiene su ruta TR-069 en
+  `acs_modelos_catv`; si no, el respaldo a Iris (T3a) con `sin_onu`, `instancia_no_operativa`,
+  `catv_no_soportado` o `acs_sin_parametro`. Nunca una ruta TR-069 inventada.
+- **Worker:** `procesarCatv` (job `catv` de la cola `equipos` y el cron de 30 s) con advisory lock y
+  `FOR UPDATE SKIP LOCKED`; `catv.procesar_ordenes` una vez por instancia de SmartOLT y una por orden del
+  ACS. SmartOLT: una suelta en el acto, dos o más en `bulk_*_catv` con `async=1`; `queued`, lote o
+  `409 onu_busy` quedan `en_curso` y se confirman con `check_bulk_task_status` (o `get_onus_catv_statuses`).
+  429: espera sin contar el intento. «CATV not supported»: `no_soportado`, `derivada` y la vía siguiente.
+  ACS: `setParameterValues` con el tipo del modelo y confirmación leyendo el parámetro. Cuatro intentos
+  (1, 2 y 4 min) y luego `fallido` con respaldo `smartolt_fallo` / `acs_fallo`.
+- **Eventos:** emite `catv.estado_cambiado` y `catv.fallido` (con `via`; no van a Iris) y, del catálogo,
+  `equipos.config_cambiada` (`accion: modelo_catv`). Consume `servicio.estado_cambiado`. Las causas
+  `acs_sin_parametro` y `acs_fallo` salen a Iris tal cual si declara `corte_manual_causas_acs` (contrato
+  0.16.2) y, si no, como `catv_no_soportado` y `smartolt_fallo`.
+- **API:** `GET /servicios/:id/catv` (`servicios.ver_equipo`), `POST /servicios/:id/catv/reintentar`
+  (`catv.reintentar`, admin y soporte) y `GET|POST /integraciones/acs/modelos-catv`, `PUT|DELETE …/:id`,
+  `POST …/:id/probar` (`acs.ver`, `acs.guardar_modelo_catv`, `acs.eliminar_modelo_catv`,
+  `acs.probar_modelo_catv`; admin). Solo el panel.
+- **Variables:** `CATV_MAX_INTENTOS` (4) y `CATV_CONFIRMAR_CADA_S` (30).
+- **Pruebas:** `tests/integraciones/catv_corte.spec.ts` (SmartOLT y GenieACS simulados).
