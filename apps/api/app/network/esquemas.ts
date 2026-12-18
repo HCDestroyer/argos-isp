@@ -133,6 +133,13 @@ export const Router = definirEsquema(
                     'origen, sin NAT ni proxy en medio) o codigo (el web proxy del router, puerto 3346, redirige su ' +
                     'HTTP a /corte?c=<código>; necesita la API del router)',
             },
+            ipv6_desactivado: {
+                ...booleano,
+                description:
+                    '«No usar IPv6 en este router» (decisión del PM, 17 dic): el direccionamiento no avisa que faltan ' +
+                    'pools IPv6. Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta ' +
+                    'que las fixtures del panel lo traigan',
+            },
             control_velocidad: {
                 ...enumerado(['simple', 'arbol_pcq']),
                 description:
@@ -252,7 +259,7 @@ export const Router = definirEsquema(
             },
             ...auditable,
         },
-        ['serial', 'unido_a_id', 'zona_id', 'coordenadas', 'qos_perfil_id'],
+        ['serial', 'unido_a_id', 'zona_id', 'coordenadas', 'qos_perfil_id', 'ipv6_desactivado'],
     ),
 )
 
@@ -356,11 +363,19 @@ export const RedIpv4 = definirEsquema(
                 description:
                     'Red de IPs públicas (decisión del PM 30): solo la usan el adicional «IP pública» y los planes que la incluyen',
             },
+            uso: {
+                ...enumerado(['clientes', 'publica', 'gestion']),
+                description:
+                    'Para qué es la red (decisión del PM, 17 dic): clientes (privadas que reciben los servicios), publica ' +
+                    '(igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en ' +
+                    'las cifras de clientes del direccionamiento). La API siempre lo envía; opcional en el esquema hasta ' +
+                    'que las fixtures del panel lo traigan',
+            },
             ocupacion: OcupacionPool,
             ...auditable,
         },
         // red de acceso (5 nov): la API siempre los envía; opcionales hasta que las fixtures del panel los traigan
-        ['gateway_efectivo', 'gateway_derivado', 'gateway_ocupado_por', 'publica'],
+        ['gateway_efectivo', 'gateway_derivado', 'gateway_ocupado_por', 'publica', 'uso'],
     ),
 )
 
@@ -430,6 +445,20 @@ export const Ipv6Pool = definirEsquema(
         ...auditable,
     }),
 )
+
+/** `POST /routers/:id/ipv6-bloques`: el bloque y los pools creados con él (`crear_pools_sugeridos`). */
+export const Ipv6BloqueCreado = definirEsquema('Ipv6BloqueCreado', {
+    allOf: [
+        Ipv6Bloque,
+        objeto({
+            pools: {
+                ...lista(Ipv6Pool),
+                description:
+                    'Pools creados con el bloque (enlace y delegación); vacío sin crear_pools_sugeridos',
+            },
+        }),
+    ],
+})
 
 export const VistaPreviaPoolIpv6 = definirEsquema(
     'VistaPreviaPoolIpv6',
@@ -530,18 +559,35 @@ const AvisoDireccionamiento = objeto({
 /** Red registrada que choca con una red que se quiere agregar (`GET /redes-ipv4/traslapes`). */
 export const TraslapeRedIpv4 = definirEsquema(
     'TraslapeRedIpv4',
-    objeto({
-        red_id: { ...nulable(id), description: 'null si el router queda fuera de tu alcance' },
-        cidr: texto,
-        router_id: { ...nulable(id), description: 'null si el router queda fuera de tu alcance' },
-        router_nombre: { ...nulable(texto), description: 'null si el router queda fuera de tu alcance' },
-        relacion: {
-            ...enumerado(['igual', 'contiene', 'dentro']),
-            description:
-                '`igual`: la red ya está agregada; `contiene`: la red revisada cabe dentro de esta; `dentro`: esta cabe dentro de la revisada',
+    objeto(
+        {
+            red_id: { ...nulable(id), description: 'null si el router queda fuera de tu alcance' },
+            cidr: texto,
+            router_id: { ...nulable(id), description: 'null si el router queda fuera de tu alcance' },
+            router_nombre: { ...nulable(texto), description: 'null si el router queda fuera de tu alcance' },
+            nombre: {
+                ...nulable(texto),
+                description:
+                    'Nombre de la red con la que choca («Clientes fibra»); null si no tiene o si el router queda fuera de tu ' +
+                    'alcance. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan',
+            },
+            relacion: {
+                ...enumerado(['igual', 'contiene', 'dentro']),
+                description:
+                    '`igual`: la red ya está agregada; `contiene`: la red revisada cabe dentro de esta; `dentro`: esta cabe dentro de la revisada',
+            },
+            siguiente_libre: {
+                ...nulable(texto),
+                description:
+                    'La siguiente red libre del mismo tamaño, después de la revisada, que no choca con ninguna red de la ' +
+                    'instalación (para «Usar 10.20.12.0/24»); una red privada no sale de su rango (10/8, 172.16/12, ' +
+                    '192.168/16, 100.64/10). null si no queda. La misma en todos los choques; también fuera de tu alcance. ' +
+                    'Opcional en el esquema hasta que las fixtures del panel la traigan',
+            },
+            fuera_de_alcance: booleano,
         },
-        fuera_de_alcance: booleano,
-    }),
+        ['nombre', 'siguiente_libre'],
+    ),
 )
 
 export const CeldaMapaIpv4 = definirEsquema(
@@ -581,53 +627,63 @@ export const PrefijoMapaIpv6 = definirEsquema(
 
 export const DireccionamientoRouter = definirEsquema(
     'DireccionamientoRouter',
-    objeto({
-        router_id: id,
-        redes_ipv4: lista(RedIpv4),
-        bloques_ipv6: lista({
-            allOf: [Ipv6Bloque, objeto({ pools: lista(Ipv6Pool) })],
-        }),
-        ocupacion: objeto({
-            ipv4: OcupacionPool,
-            ipv6: lista(
-                objeto({
-                    tipo: enumerado(['enlace', 'delegacion']),
-                    tamano_entrega: { type: 'integer', enum: [64, 56, 48] },
-                    ocupacion: OcupacionPool,
-                }),
-            ),
-        }),
-        planes: {
-            ...lista(
-                objeto({
-                    plan_id: id,
-                    nombre: texto,
-                    dual_stack: enumerado(['ambos', 'v4', 'v6']),
-                    ipv4: objeto({
-                        origen: {
-                            ...enumerado(['redes', 'pool_router', 'ninguna']),
-                            description:
-                                'redes: IP fija de las redes del router; pool_router: la asigna el router (Framed-Pool); ninguna: plan solo IPv6 o sin origen',
-                        },
-                        pool: nulable(texto),
-                        libres: nulable(entero),
+    objeto(
+        {
+            router_id: id,
+            ipv6_desactivado: {
+                ...booleano,
+                description:
+                    '«No usar IPv6 en este router» (decisión del PM, 17 dic): `planes[].avisos` sale sin avisos de IPv6 y el ' +
+                    'resumen dice «No se usa». La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan',
+            },
+            redes_ipv4: lista(RedIpv4),
+            bloques_ipv6: lista({
+                allOf: [Ipv6Bloque, objeto({ pools: lista(Ipv6Pool) })],
+            }),
+            ocupacion: objeto({
+                ipv4: { ...OcupacionPool, description: 'Redes de clientes y públicas; sin las de gestión' },
+                ipv6: lista(
+                    objeto({
+                        tipo: enumerado(['enlace', 'delegacion']),
+                        tamano_entrega: { type: 'integer', enum: [64, 56, 48] },
+                        ocupacion: OcupacionPool,
                     }),
-                    ipv6: nulable(
-                        objeto({
-                            prefijo_enlace: { type: 'integer', enum: [64] },
-                            prefijo_delegado: { type: 'integer', enum: [64, 56, 48] },
-                            redes_lan_por_cliente: { ...entero, minimum: 1 },
-                            enlaces_libres: { ...entero, minimum: 0 },
-                            delegados_libres: { ...entero, minimum: 0 },
+                ),
+            }),
+            planes: {
+                ...lista(
+                    objeto({
+                        plan_id: id,
+                        nombre: texto,
+                        dual_stack: enumerado(['ambos', 'v4', 'v6']),
+                        ipv4: objeto({
+                            origen: {
+                                ...enumerado(['redes', 'pool_router', 'ninguna']),
+                                description:
+                                    'redes: IP fija de las redes del router; pool_router: la asigna el router (Framed-Pool); ninguna: plan solo IPv6 o sin origen',
+                            },
+                            pool: nulable(texto),
+                            libres: nulable(entero),
                         }),
-                    ),
-                    avisos: lista(AvisoDireccionamiento),
-                }),
-            ),
-            description:
-                'Qué recibe un servicio nuevo de cada plan disponible en el router (modo IPv6 radius_servicio)',
+                        ipv6: nulable(
+                            objeto({
+                                prefijo_enlace: { type: 'integer', enum: [64] },
+                                prefijo_delegado: { type: 'integer', enum: [64, 56, 48] },
+                                redes_lan_por_cliente: { ...entero, minimum: 1 },
+                                enlaces_libres: { ...entero, minimum: 0 },
+                                delegados_libres: { ...entero, minimum: 0 },
+                            }),
+                        ),
+                        avisos: lista(AvisoDireccionamiento),
+                    }),
+                ),
+                description:
+                    'Qué recibe un servicio nuevo de cada plan disponible en el router (modo IPv6 radius_servicio). ' +
+                    'Las redes `uso: gestion` no cuentan en `ipv4.libres` ni en `ocupacion.ipv4`',
+            },
         },
-    }),
+        ['ipv6_desactivado'],
+    ),
 )
 
 /** Campos de velocidad del plan (`contratos/velocidad.md`). */
