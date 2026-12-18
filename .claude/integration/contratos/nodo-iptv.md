@@ -1,6 +1,6 @@
 # Contrato: Argos ↔ Nodo (plataforma IPTV)
 
-Versión **0.4.4** (17 dic 2026; 0.4.4 fija la conciliación desde Nodo; 0.4.3 fija la respuesta de `estado-cuenta`; 0.4.2 detalla `POST /iptv/vincular` como lo construyó Nodo; 0.4.0 aceptada por Nodo; 0.4.1 recoge su confirmación del formato de credenciales, cómo se leen las respuestas, los cuerpos de §4.2 y `equipos[]` en la lectura del abonado) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
+Versión **0.4.5** (17 dic 2026; 0.4.5: el cambio de credenciales de TV sale en `servicio.config_cambiada` como `credenciales_iptv`, interno de Argos, sin efecto para Nodo; 0.4.4 fija la conciliación desde Nodo; 0.4.3 fija la respuesta de `estado-cuenta`; 0.4.2 detalla `POST /iptv/vincular` como lo construyó Nodo; 0.4.0 aceptada por Nodo; 0.4.1 recoge su confirmación del formato de credenciales, cómo se leen las respuestas, los cuerpos de §4.2 y `equipos[]` en la lectura del abonado) · Lado Argos: líder (contrato), A1 (servicios y credenciales), A6 (conector y webhooks), A3 (estado de cuenta), A4 (pantallas) · Lado Nodo: sesión de Nodo.
 
 No confundir con `nodo-portal.md`, que trata del servidor remoto del portal del cliente de Argos.
 
@@ -157,7 +157,7 @@ Un alta hecha en el portal de Nodo queda como abonado solo de Nodo (§0.2), hast
 
 Argos ya emite estos eventos y los puede mandar como webhook a Nodo:
 
-- `servicio.creado`, `servicio.estado_cambiado`, `servicio.config_cambiada` (`plan`, `credenciales`) y `servicio.eliminado`;
+- `servicio.creado`, `servicio.estado_cambiado`, `servicio.config_cambiada` (`plan`, `credenciales_iptv`) y `servicio.eliminado`;
 - `pago.registrado` y `factura.vencida`.
 
 Solo traen ids y nombres de campos. Las llamadas de §4.1 ya llevan el estado completo, así que los avisos son opcionales para Nodo.
@@ -230,7 +230,7 @@ En IPTV no existe `limitado`: el servicio pasa de `activo` a `suspendido` (`tipo
 | # | Pedido | Dueño |
 | --- | --- | --- |
 | N-A1 | Conector Nodo por empresa (URL, token, secreto) y cliente HTTP con cola, reintentos y `version` por servicio | A6 |
-| N-A2 | Credenciales de TV: generar, guardar cifrada, restablecer, `iptv.ver_credenciales`; `servicio.config_cambiada` con `credenciales` | A1 |
+| N-A2 | Credenciales de TV: generar, guardar cifrada, restablecer, `iptv.ver_credenciales`; `servicio.config_cambiada` con `credenciales_iptv` (no `credenciales`: ese campo hace que `coa` corte la sesión PPPoE y `routeros` reescriba el `/ppp secret`) | A1 |
 | N-A3 | Plan de IPTV con `pantallas` y `grupos[]`, sincronizado a Nodo; `422 iptv_plan_sin_sincronizar` | A1 |
 | N-A4 | Rutas `/iptv/*` de §4.2, permisos `iptv.*` y usuario de integración | A1 (equipos y vincular), A3 (estado de cuenta) |
 | N-A5 | Rol de equipo `decodificador` (equipos del cliente e inventario), con `equipo_id` de Nodo | A1 |

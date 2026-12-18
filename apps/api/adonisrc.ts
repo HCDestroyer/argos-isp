@@ -21,6 +21,8 @@ export default defineConfig({
         () => import('#start/validator'),
         () => import('#start/routes'),
         () => import('#start/kernel'),
+        // observadores de eventos en la transacción (IPTV hacia Nodo); en todos los entornos
+        () => import('#start/observadores'),
         { file: () => import('#start/notify'), environment: ['web'] },
         { file: () => import('#start/pasarelas'), environment: ['web'] },
         // A3: instalador de la localización fiscal en el punto de extensión del núcleo

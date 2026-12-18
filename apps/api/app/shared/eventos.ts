@@ -433,6 +433,13 @@ export interface CatalogoEventos {
              * Disconnect salvo que venga también `ips` (la IP pasó al rango del punto nuevo)
              */
             | 'punto_acceso'
+            /**
+             * cambió el usuario o la contraseña de TV de un servicio con IPTV (`contratos/nodo-iptv.md` §7,
+             * N-A2): alta de credenciales al pasar a un plan con IPTV, restablecer o ligar un abonado de Nodo.
+             * Nunca valores. Distinto de `credenciales` (PPPoE): `coa` y RouterOS lo ignoran (la sesión PPPoE
+             * no cambia)
+             */
+            | 'credenciales_iptv'
         >
         empresa_anterior_id?: number
         motivo?: 'plan_temporal' | 'union_routers' | 'promocion_velocidad' | 'clave_importada'
@@ -2292,14 +2299,21 @@ export interface CatalogoEventos {
         empresa_id: number
         cliente_id: number
         equipo_id: number
-        rol: 'antena_cliente' | 'router_cliente' | 'onu'
-        /** `reemplazado`: otro aparato en el mismo rol (por `reemplaza` o por un cambio de comodato) */
-        accion: 'agregado' | 'editado' | 'clave' | 'reemplazado'
+        /** `decodificador`: decodificador o app de TV que reporta Nodo (`contratos/nodo-iptv.md` §4.2, N-A5) */
+        rol: 'antena_cliente' | 'router_cliente' | 'onu' | 'decodificador'
+        /**
+         * `reemplazado`: otro aparato en el mismo rol (por `reemplaza` o por un cambio de comodato).
+         * `revocado`: Nodo revocó el decodificador o la app (o pasó a otro abonado)
+         */
+        accion: 'agregado' | 'editado' | 'clave' | 'reemplazado' | 'revocado'
         /** nombres de los campos que cambiaron (`clave` si cambió la clave) */
         campos: string[]
         clave_cambiada: boolean
-        /** `iris` si lo anotó el técnico desde Iris; `inventario` si siguió un cambio de comodato; null desde el panel */
-        origen: 'iris' | 'inventario' | null
+        /**
+         * `iris` si lo anotó el técnico desde Iris; `inventario` si siguió un cambio de comodato; `nodo` si lo
+         * avisó Nodo (decodificadores); null desde el panel
+         */
+        origen: 'iris' | 'inventario' | 'nodo' | null
     }
     'equipo.accion_realizada': {
         servicio_id: number
