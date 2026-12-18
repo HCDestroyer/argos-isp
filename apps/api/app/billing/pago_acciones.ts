@@ -92,6 +92,19 @@ export interface AccionesDePago {
     fel_facturas: FelFacturaPago[]
     /** documento que sale al reimprimir: recibo de pago, comprobante de cobro o el pago */
     documento: DocumentoPago
+    /** saldo que el pago dejó en sus facturas (null si no dejó; pedido de A4, 17 dic) */
+    diferencia: DiferenciaPago | null
+}
+
+/** Lo que cerraría `pagos.cerrar_diferencia` como gasto 5.3.05. */
+export interface DiferenciaPago {
+    /** Σ de lo que quedó pendiente */
+    pendiente: string
+    /** `diferencia_cobro_tope` de la empresa hoy */
+    tope: string
+    /** pendiente ≤ tope: se puede cerrar (si no, 422 `diferencia_sobre_tope`) */
+    cabe: boolean
+    facturas: Array<{ factura_id: number; pendiente: string }>
 }
 
 export type DocumentoPago = 'recibo' | 'comprobante_cobro' | 'pago'
@@ -214,17 +227,17 @@ export async function accionesDePago(
         return Number(fila?.n ?? 0)
     }
 
-    const diferencia = async () => {
-        const v = vigente()
-        if (v) return v
-        const conSaldo = facturas.filter(
-            (f) =>
-                ['emitida', 'parcial', 'vencida'].includes(f.estado) &&
-                dec(f.total).gt(dec(f.pagado)) &&
-                !f.con_diferencia,
-        )
-        if (conSaldo.length === 0) return no('sin_diferencia', 'No dejó saldo pendiente en sus facturas')
-        const total = conSaldo.reduce((s, f) => s.plus(dec(f.total).minus(dec(f.pagado))), CERO)
+    // saldo pequeño que el pago dejó (la consulta de `pagos.cerrar_diferencia`): facturas del pago aún
+    // pendientes y sin diferencia de este pago, contra el tope de la empresa
+    const conSaldo = facturas.filter(
+        (f) =>
+            ['emitida', 'parcial', 'vencida'].includes(f.estado) &&
+            dec(f.total).gt(dec(f.pagado)) &&
+            !f.con_diferencia,
+    )
+    let saldoPequeno: DiferenciaPago | null = null
+    if (conSaldo.length > 0 && pago.estado === 'registrado') {
+        const quedan = conSaldo.reduce((s, f) => s.plus(dec(f.total).minus(dec(f.pagado))), CERO)
         const tope = dec(
             String(
                 await valorParametro<string>(
@@ -235,13 +248,46 @@ export async function accionesDePago(
                 ),
             ),
         )
-        if (total.gt(tope)) {
+        saldoPequeno = {
+            pendiente: aTexto(quedan),
+            tope: aTexto(tope),
+            cabe: !quedan.gt(tope),
+            facturas: conSaldo.map((f) => ({
+                factura_id: Number(f.id),
+                pendiente: aTexto(dec(f.total).minus(dec(f.pagado))),
+            })),
+        }
+    }
+
+    // la misma regla y los mismos `type` que `pagos.cerrar_diferencia`
+    const diferencia = async () => {
+        if (pago.estado !== 'registrado') {
             return no(
-                'diferencia_sobre_tope',
-                `Quedan Q ${aTexto(total)}, más que el tope de Q ${aTexto(tope)}: cobra el resto`,
+                'pago_anulado',
+                anulado ? 'El pago ya está anulado' : 'El comprobante aún no se verifica',
             )
         }
-        return si(`Quedan Q ${aTexto(total)} (tope Q ${aTexto(tope)})`)
+        if (saldoPequeno === null) return no('sin_diferencia', 'No dejó saldo pendiente en sus facturas')
+        const enAnulacion = await cliente
+            .from('fiscal.dte')
+            .whereIn('documento_tipo', ['factura', 'nota_debito'])
+            .whereIn(
+                'documento_id',
+                saldoPequeno.facturas.map((f) => f.factura_id),
+            )
+            .where('estado', 'anulacion_pendiente')
+            .select('documento_id')
+            .first()
+        if (enAnulacion) {
+            return no('anulacion_en_proceso', 'La anulación de una de sus facturas sigue con el certificador')
+        }
+        if (!saldoPequeno.cabe) {
+            return no(
+                'diferencia_sobre_tope',
+                `Quedan Q ${saldoPequeno.pendiente}, más que el tope de Q ${saldoPequeno.tope}: cobra el resto`,
+            )
+        }
+        return si(`Quedan Q ${saldoPequeno.pendiente} (tope Q ${saldoPequeno.tope})`)
     }
 
     const documento = documentoDePago(pago)
@@ -331,5 +377,6 @@ export async function accionesDePago(
             no_fiscal: Boolean(f.no_fiscal),
         })),
         documento,
+        diferencia: saldoPequeno,
     }
 }

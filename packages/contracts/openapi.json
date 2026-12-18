@@ -13969,7 +13969,7 @@
       "post": {
         "operationId": "cajasAbrir",
         "summary": "Abrir turno de caja",
-        "description": "Lo que debe haber sale de `GET /cajas/:id/apertura`. `denominaciones` (el mismo conteo del cierre): lo contado es su suma y queda como `fondo_inicial`; sin conteo ni `fondo_inicial`, abre con lo esperado. Si lo contado por denominaciones no es lo esperado, `motivo` (lista) y `nota` son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). La diferencia queda en el turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`) y en el resumen del turno; no se carga a nadie ni escribe asiento. 409 `turno_abierto` con `turno_id`, `abierto_por`, `abierto_por_nombre` y `abierto_en` (también en `errors[]`): no se guardó nada. Emite caja.abierta.",
+        "description": "Lo que debe haber sale de `GET /cajas/:id/apertura`. `denominaciones` (el mismo conteo del cierre): lo contado es su suma y queda como `fondo_inicial`; sin conteo ni `fondo_inicial`, abre con lo esperado. Si lo contado por denominaciones no es lo esperado, `motivo` (lista) y `nota` son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). La diferencia queda en el turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`) y en el resumen del turno; no se carga a nadie ni escribe asiento. 409 `turno_abierto` con `turno_id`, `abierto_por`, `abierto_por_nombre`, `abierto_en` y `fondo_inicial` (con cuánto se abrió; también en `errors[]`): no se guardó nada. Emite caja.abierta.",
         "tags": [
           "cajas"
         ],
@@ -14163,7 +14163,7 @@
       "get": {
         "operationId": "cajasApertura",
         "summary": "Lo que debe haber al abrir la caja y si ya está abierta",
-        "description": "Diseño «Abrir y cerrar caja» (16 dic). `fondo_esperado` = lo que dejó el último turno cerrado (`origen` turno_anterior, con quién lo cerró y cuándo) o, en el primer turno, el fondo fijo de la caja (`origen` fondo_fijo). `turno_abierto`: si la caja ya está abierta, quién y desde cuándo. `motivos`: la lista para explicar una diferencia al abrir. Mismo permiso que abrir; empresa activa y alcance por caja (403/404). 422 caja_chica_sin_turno con una caja chica.",
+        "description": "Diseño «Abrir y cerrar caja» (16 dic). `fondo_esperado` = lo que dejó el último turno cerrado (`origen` turno_anterior, con quién lo cerró y cuándo) o, en el primer turno, el fondo fijo de la caja (`origen` fondo_fijo). `turno_abierto`: si la caja ya está abierta, quién, desde cuándo y con cuánto (`fondo_inicial`). `motivos`: la lista para explicar una diferencia al abrir. Mismo permiso que abrir; empresa activa y alcance por caja (403/404). 422 caja_chica_sin_turno con una caja chica.",
         "tags": [
           "cajas"
         ],
@@ -14309,7 +14309,7 @@
       "post": {
         "operationId": "cajasCerrar",
         "summary": "Cerrar turno de caja (esperado vs contado)",
-        "description": "esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 `sin_turno_abierto` si no hay turno abierto, con quién cerró el último turno y cuándo (`turno_id`, `cerrado_por`, `cerrado_por_nombre`, `cerrado_en`; también en `errors[]`): no se guardó nada.",
+        "description": "esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 `sin_turno_abierto` si no hay turno abierto, con quién cerró el último turno, su rol, cuándo y desde dónde (`turno_id`, `cerrado_por`, `cerrado_por_nombre`, `cerrado_por_rol`, `cerrado_en`, `cerrado_canal`, `cerrado_desde`; también en `errors[]`): no se guardó nada. `desde` (opcional): la pantalla del panel que cierra (cajas, cajas_y_efectivo, barra_superior); queda en el turno con el canal de la petición.",
         "tags": [
           "cajas"
         ],
@@ -14428,6 +14428,22 @@
                     "minLength": 3,
                     "maxLength": 500,
                     "description": "Obligatorio si hay diferencia entre esperado y contado"
+                  },
+                  "desde": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "cajas",
+                          "cajas_y_efectivo",
+                          "barra_superior"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Pantalla del panel desde la que se cierra: cajas, cajas_y_efectivo o barra_superior. Queda en el turno y la dice el 409 sin_turno_abierto a quien llegue tarde"
                   }
                 },
                 "required": [],
@@ -32686,7 +32702,7 @@
       "get": {
         "operationId": "documentosReciboCobroPdf",
         "summary": "PDF del recibo de un cobro de caja (panel)",
-        "description": "El recibo de `GET /cobros/:id` con la plantilla `recibo_cobro`: una sección por empresa con su marca y su pago. Solo las secciones de las empresas del alcance del usuario (403 `empresa_no_permitida` si ninguna). Con `?plantilla_id=` imprime con esa plantilla (activa y del mismo documento; si no, 422 en `plantilla_id`), por ejemplo la de POS 80 mm; sin él, con la predeterminada. Responde application/pdf.",
+        "description": "El recibo de `GET /cobros/:id` con la plantilla `recibo_cobro`: una sección por empresa con su marca y su pago. Solo las secciones de las empresas del alcance del usuario (403 `empresa_no_permitida` si ninguna). Con `?plantilla_id=` imprime con esa plantilla (activa y del mismo documento; si no, 422 en `plantilla_id`), por ejemplo la de POS 80 mm; sin él, con la predeterminada. Con `reimpresion_id` (una reimpresión registrada de este cobro) estampa «REIMPRESIÓN · fecha · usuario» arriba y como marca de agua; 422 en `reimpresion_id` si no existe o es de otro cobro. Responde application/pdf.",
         "tags": [
           "documentos"
         ],
@@ -32713,6 +32729,16 @@
             "in": "query",
             "required": false,
             "description": "Plantilla activa del tipo con la que se imprime; sin ella, la predeterminada",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "reimpresion_id",
+            "in": "query",
+            "required": false,
+            "description": "Id de la reimpresión registrada (`POST /pagos/:id/recibo/reimpresion`): estampa la marca «REIMPRESIÓN · fecha · usuario» arriba y como marca de agua. 422 si no es de este cobro",
             "schema": {
               "type": "integer",
               "minimum": 1
@@ -72237,7 +72263,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/CuentaIngresoResumen"
+                    "$ref": "#/components/schemas/CuentaIngresoAsignable"
                   }
                 }
               }
@@ -72515,6 +72541,80 @@
                       ]
                     }
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/libro/cuentas-ingreso/siguiente-codigo": {
+      "get": {
+        "operationId": "libroCuentasIngresoSiguienteCodigo",
+        "summary": "Código que tendrá una subcuenta nueva de 4.1 («Se crea como 4.1.10»)",
+        "description": "La misma regla que POST /libro/cuentas con padre 4.1 (siguiente número libre de dos dígitos entre las hijas de 4.1 de todas las empresas, sin los reservados 4.1.97 y 4.1.98 ni 4.1.99). Trae `padre_id` para ese POST. Es lo que tocaría ahora: si otra persona crea una antes, el POST responde con el código que tomó. `siguiente_codigo` null = sin números libres.",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "required": false,
+            "description": "Empresa (por defecto la activa, X-Empresa-Id)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Siguiente código",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiguienteCodigoIngreso"
                 }
               }
             }
@@ -80669,7 +80769,7 @@
       "get": {
         "operationId": "pagosVer",
         "summary": "Ver pago con sus aplicaciones y lo que se puede hacer con él",
-        "description": "Además del pago (con caja, cajero, procedencia, comprobante y resumen SAT), acciones[]: lo que el rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo (el mismo type que respondería la acción). fel_facturas[] con la FEL de cada factura y documento (lo que sale al imprimir). version sirve para If-Match en anular, desaplicar, reasignar y cerrar diferencia.",
+        "description": "Además del pago (con caja, cajero, procedencia, comprobante y resumen SAT), acciones[]: lo que el rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo (el mismo type que respondería la acción). fel_facturas[] con la FEL de cada factura y documento (lo que sale al imprimir). certificacion_cobro: qué decidió el cobro con la factura (automatica, solicitada u omitida), el motivo y quién lo eligió (null en pagos sin esa decisión: cuentan como automatica). diferencia: el saldo pequeño que el pago dejó en sus facturas y el tope (null si no dejó saldo). version sirve para If-Match en anular, desaplicar, reasignar y cerrar diferencia.",
         "tags": [
           "pagos"
         ],
@@ -81807,7 +81907,7 @@
       "post": {
         "operationId": "pagosReimprimirRecibo",
         "summary": "Reimprimir el recibo del pago (queda en el historial y sale marcado «REIMPRESIÓN»)",
-        "description": "Recomendación 5 del diseño Pagos 16 dic: sin confirmación (no cambia nada). Audita pagos.reimprimir_recibo (sale en GET /pagos/:id/historial) y devuelve el documento a imprimir (recibo, comprobante de cobro o el pago) con reimpresion.marca: «REIMPRESIÓN · fecha y hora de Guatemala · usuario». No emite evento.",
+        "description": "Recomendación 5 del diseño Pagos 16 dic: sin confirmación (no cambia nada). Audita pagos.reimprimir_recibo (sale en GET /pagos/:id/historial) y devuelve el documento a imprimir (recibo, comprobante de cobro o el pago) con reimpresion.marca: «REIMPRESIÓN · fecha y hora de Guatemala · usuario» y reimpresion.id (la fila del historial, para pedir el PDF marcado: GET /documentos/recibo-cobro/:cobroId?reimpresion_id=). No emite evento.",
         "tags": [
           "pagos"
         ],
@@ -133384,9 +133484,47 @@
                   "null"
                 ]
               },
+              "cerrado_por_rol": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Roles de quien cerró, por nombre y separados por coma (los de hoy). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+              },
               "cerrado_en": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "cerrado_canal": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "panel",
+                  "portal",
+                  "api",
+                  "ia",
+                  "cron",
+                  "worker",
+                  "webhook",
+                  "interno",
+                  "consola",
+                  "sistema"
+                ],
+                "description": "Canal de la petición que cerró (panel, api, ia…); null en cierres de antes del 17 dic. Siempre viene; opcional en el esquema"
+              },
+              "cerrado_desde": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "cajas",
+                  "cajas_y_efectivo",
+                  "barra_superior"
+                ],
+                "description": "Pantalla del panel desde la que se cerró (`desde` de POST /cajas/:id/cerrar): cajas, cajas_y_efectivo o barra_superior; null si no se dijo. Siempre viene; opcional en el esquema"
               },
               "fondo_siguiente": {
                 "$ref": "#/components/schemas/Dinero",
@@ -133445,6 +133583,10 @@
               "abierto_en": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "fondo_inicial": {
+                "$ref": "#/components/schemas/Dinero",
+                "description": "Con cuánto se abrió (lo contado al abrir). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
               }
             },
             "description": "Si la caja ya está abierta: quién y desde cuándo"
@@ -149483,6 +149625,34 @@
           }
         }
       },
+      "CuentaIngresoAsignable": {
+        "type": "object",
+        "required": [
+          "id",
+          "codigo",
+          "nombre"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "empresa_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "null = del plan de cuentas (común a todas las empresas); un id = subcuenta propia de esa empresa. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+          }
+        }
+      },
       "CuentaIngresoResumen": {
         "type": "object",
         "required": [
@@ -149881,6 +150051,26 @@
                 "type": "integer"
               }
             }
+          },
+          "propias": {
+            "type": "object",
+            "required": [
+              "planes",
+              "conceptos",
+              "adicionales"
+            ],
+            "properties": {
+              "planes": {
+                "type": "integer"
+              },
+              "conceptos": {
+                "type": "integer"
+              },
+              "adicionales": {
+                "type": "integer"
+              }
+            },
+            "description": "Cuántos de cada pestaña tienen cuenta propia (los mismos que filtra propia=true). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
           }
         }
       },
@@ -171971,6 +172161,132 @@
                   "pago"
                 ],
                 "description": "Lo que sale al imprimir: recibo (GET /pagos/:id/recibo), comprobante_cobro (GET /cobros/:id) o pago"
+              },
+              "certificacion_cobro": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "certificacion",
+                  "motivo",
+                  "motivo_texto",
+                  "decidio",
+                  "elegido_por",
+                  "elegido_por_nombre",
+                  "caja_id",
+                  "decidida_en"
+                ],
+                "properties": {
+                  "certificacion": {
+                    "type": "string",
+                    "enum": [
+                      "automatica",
+                      "solicitada",
+                      "omitida"
+                    ],
+                    "description": "Qué se decidió al cobrar con la factura: automatica (se certifica), solicitada (el cajero pidió certificar) u omitida (no se certificó)"
+                  },
+                  "motivo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "no_la_pidio",
+                      "certificar_luego",
+                      "falta_nit"
+                    ],
+                    "description": "Solo con omitida y si el cajero lo dijo"
+                  },
+                  "motivo_texto": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "«No la pidió», «La certifico luego» o «Falta el NIT»"
+                  },
+                  "decidio": {
+                    "type": "string",
+                    "enum": [
+                      "operador",
+                      "caja"
+                    ],
+                    "description": "operador = la eligió quien cobró con el interruptor; caja = la regla de la caja (automática, manual o su valor por defecto)"
+                  },
+                  "elegido_por": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Quien eligió (null si decidió la caja)"
+                  },
+                  "elegido_por_nombre": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "caja_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
+                  },
+                  "decidida_en": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "description": "Certificación del cobro (contratos/certificacion-en-caja.md): null en pagos sin esa decisión (anteriores o que no entraron por POST /pagos), que cuentan como automatica. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+              },
+              "diferencia": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "pendiente",
+                  "tope",
+                  "cabe",
+                  "facturas"
+                ],
+                "properties": {
+                  "pendiente": {
+                    "$ref": "#/components/schemas/Dinero",
+                    "description": "Σ de lo que quedó pendiente en sus facturas"
+                  },
+                  "tope": {
+                    "$ref": "#/components/schemas/Dinero",
+                    "description": "diferencia_cobro_tope de la empresa hoy"
+                  },
+                  "cabe": {
+                    "type": "boolean",
+                    "description": "pendiente ≤ tope: se puede cerrar como gasto 5.3.05 (si no, 422 diferencia_sobre_tope)"
+                  },
+                  "facturas": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "factura_id",
+                        "pendiente"
+                      ],
+                      "properties": {
+                        "factura_id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "pendiente": {
+                          "$ref": "#/components/schemas/Dinero"
+                        }
+                      }
+                    }
+                  }
+                },
+                "description": "Saldo que el pago dejó en sus facturas y que cerraría POST /pagos/:id/cerrar-diferencia (la misma consulta); null si no dejó saldo o el pago no está registrado. La acción cerrar_diferencia de acciones[] usa esta regla: permitida solo si cabe y ninguna factura está en anulación. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
               }
             }
           }
@@ -174377,6 +174693,19 @@
               "iptv",
               "mixto"
             ]
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "residencial",
+              "empresarial",
+              "dedicado"
+            ],
+            "description": "Tipo comercial del plan. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+          },
+          "precio": {
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Precio de lista del plan (mensualidad con IVA). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
           },
           "activo": {
             "type": "boolean"
@@ -183406,6 +183735,14 @@
               "marca"
             ],
             "properties": {
+              "id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "description": "La reimpresión registrada (fila del historial): con ella el PDF del recibo de cobro sale marcado (GET /documentos/recibo-cobro/:cobroId?reimpresion_id=). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+              },
               "en": {
                 "type": "string",
                 "format": "date-time"
@@ -190882,6 +191219,25 @@
             },
             "description": "Conteo de apertura por billete y moneda (null si se abrió sin contar)"
           },
+          "origen_apertura": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "turno_anterior",
+              "fondo_fijo"
+            ],
+            "description": "De dónde salió el «Debe haber» de la apertura (fondo_esperado): lo que dejó el turno anterior de la caja o, en su primer turno, el fondo fijo. null en turnos sin fondo_esperado (antes de B1)"
+          },
+          "turno_anterior_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "El turno cerrado de la caja que dejó ese fondo (null con fondo_fijo o sin fondo_esperado)"
+          },
           "cobros": {
             "type": "object",
             "required": [
@@ -194571,6 +194927,36 @@
             ],
             "format": "date-time",
             "description": "Tope absoluto: login + `PANEL_SESION_MAXIMA_H`; ahí la sesión vence aunque se use"
+          }
+        }
+      },
+      "SiguienteCodigoIngreso": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "padre_id",
+          "padre_codigo",
+          "siguiente_codigo"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "padre_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "El grupo 4.1: `padre_id` de POST /libro/cuentas"
+          },
+          "padre_codigo": {
+            "type": "string"
+          },
+          "siguiente_codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código que tendrá la subcuenta nueva de 4.1 si se crea ahora (la regla de POST /libro/cuentas: siguiente número libre entre las hijas de 4.1 de todas las empresas, sin 4.1.97 ni 4.1.98 ni 4.1.99). null = ya no hay números libres (POST respondería 422 sin_numeros_libres). Si otra persona crea una antes, POST responde con el código que tomó"
           }
         }
       },

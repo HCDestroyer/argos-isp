@@ -33,7 +33,8 @@ import {
     IntegridadLibro,
     AdicionalCuentaIngreso,
     ConceptoCuentaIngreso,
-    CuentaIngresoResumen,
+    CuentaIngresoAsignable,
+    SiguienteCodigoIngreso,
     CuentasIngresoAsignadas,
     CuentasIngresoResumen,
     PlanCuentasIngreso,
@@ -93,6 +94,7 @@ import AsignarCuentasIngreso from '#billing/actions/asignar_cuentas_ingreso'
 import {
     CLAVES_DEFECTO,
     cuentasAsignables,
+    siguienteCodigoIngreso,
     listarAdicionalesCuentas,
     listarConceptosCuentas,
     listarPlanesCuentas,
@@ -174,7 +176,7 @@ const cajas: Ruta[] = [
         etiqueta: 'cajas',
         permiso: 'cajas.abrir',
         descripcion:
-            'Diseño «Abrir y cerrar caja» (16 dic). `fondo_esperado` = lo que dejó el último turno cerrado (`origen` turno_anterior, con quién lo cerró y cuándo) o, en el primer turno, el fondo fijo de la caja (`origen` fondo_fijo). `turno_abierto`: si la caja ya está abierta, quién y desde cuándo. `motivos`: la lista para explicar una diferencia al abrir. Mismo permiso que abrir; empresa activa y alcance por caja (403/404). 422 caja_chica_sin_turno con una caja chica.',
+            'Diseño «Abrir y cerrar caja» (16 dic). `fondo_esperado` = lo que dejó el último turno cerrado (`origen` turno_anterior, con quién lo cerró y cuándo) o, en el primer turno, el fondo fijo de la caja (`origen` fondo_fijo). `turno_abierto`: si la caja ya está abierta, quién, desde cuándo y con cuánto (`fondo_inicial`). `motivos`: la lista para explicar una diferencia al abrir. Mismo permiso que abrir; empresa activa y alcance por caja (403/404). 422 caja_chica_sin_turno con una caja chica.',
         respuesta: { status: 200, descripcion: 'Apertura de la caja', esquema: AperturaCaja },
         handler: async (ctx, { params }) => {
             const id = Number(params.id)
@@ -192,7 +194,7 @@ const cajas: Ruta[] = [
         cuerpo: v.abrirCajaValidator,
         idempotente: true,
         descripcion:
-            'Lo que debe haber sale de `GET /cajas/:id/apertura`. `denominaciones` (el mismo conteo del cierre): lo contado es su suma y queda como `fondo_inicial`; sin conteo ni `fondo_inicial`, abre con lo esperado. Si lo contado por denominaciones no es lo esperado, `motivo` (lista) y `nota` son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). La diferencia queda en el turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`) y en el resumen del turno; no se carga a nadie ni escribe asiento. 409 `turno_abierto` con `turno_id`, `abierto_por`, `abierto_por_nombre` y `abierto_en` (también en `errors[]`): no se guardó nada. Emite caja.abierta.',
+            'Lo que debe haber sale de `GET /cajas/:id/apertura`. `denominaciones` (el mismo conteo del cierre): lo contado es su suma y queda como `fondo_inicial`; sin conteo ni `fondo_inicial`, abre con lo esperado. Si lo contado por denominaciones no es lo esperado, `motivo` (lista) y `nota` son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). La diferencia queda en el turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`) y en el resumen del turno; no se carga a nadie ni escribe asiento. 409 `turno_abierto` con `turno_id`, `abierto_por`, `abierto_por_nombre`, `abierto_en` y `fondo_inicial` (con cuánto se abrió; también en `errors[]`): no se guardó nada. Emite caja.abierta.',
         respuesta: { status: 201, descripcion: 'Turno abierto', esquema: CajaTurno },
         handler: async (ctx, { cuerpo, params }) => {
             const id = Number(params.id)
@@ -219,7 +221,7 @@ const cajas: Ruta[] = [
         cuerpo: v.cerrarCajaValidator,
         idempotente: true,
         descripcion:
-            'esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 `sin_turno_abierto` si no hay turno abierto, con quién cerró el último turno y cuándo (`turno_id`, `cerrado_por`, `cerrado_por_nombre`, `cerrado_en`; también en `errors[]`): no se guardó nada.',
+            'esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 `sin_turno_abierto` si no hay turno abierto, con quién cerró el último turno, su rol, cuándo y desde dónde (`turno_id`, `cerrado_por`, `cerrado_por_nombre`, `cerrado_por_rol`, `cerrado_en`, `cerrado_canal`, `cerrado_desde`; también en `errors[]`): no se guardó nada. `desde` (opcional): la pantalla del panel que cierra (cajas, cajas_y_efectivo, barra_superior); queda en el turno con el canal de la petición.',
         respuesta: { status: 200, descripcion: 'Turno cerrado', esquema: CajaTurno },
         handler: async (ctx, { cuerpo, params }) => {
             const id = Number(params.id)
@@ -232,6 +234,7 @@ const cajas: Ruta[] = [
                     denominaciones: cuerpo.denominaciones,
                     fondo_siguiente: cuerpo.fondo_siguiente,
                     entregado_a: cuerpo.entregado_a,
+                    desde: cuerpo.desde,
                 },
                 ctx.contextoAccion(),
             )
@@ -883,8 +886,21 @@ const libro: Ruta[] = [
         query: v.cuentasAsignablesValidator,
         descripcion:
             'Solo 4.1 y sus subcuentas, imputables y activas, comunes o de la empresa, menos las del sistema (4.1.02, 4.1.04, 4.1.05, 4.1.06). Nunca 4.2 ni 4.3.01. Sin resultados: crear la subcuenta con POST /libro/cuentas (padre 4.1, libro.crear_cuenta).',
-        respuesta: { status: 200, descripcion: 'Cuentas permitidas', esquema: lista(CuentaIngresoResumen) },
+        respuesta: { status: 200, descripcion: 'Cuentas permitidas', esquema: lista(CuentaIngresoAsignable) },
         handler: (ctx, { query }) => cuentasAsignables(empresaDeLectura(ctx, query.empresa_id), query.q),
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/libro/cuentas-ingreso/siguiente-codigo',
+        operacion: 'libroCuentasIngresoSiguienteCodigo',
+        resumen: 'Código que tendrá una subcuenta nueva de 4.1 («Se crea como 4.1.10»)',
+        etiqueta: 'libro',
+        permiso: 'libro.ver',
+        query: v.siguienteCodigoIngresoValidator,
+        descripcion:
+            'La misma regla que POST /libro/cuentas con padre 4.1 (siguiente número libre de dos dígitos entre las hijas de 4.1 de todas las empresas, sin los reservados 4.1.97 y 4.1.98 ni 4.1.99). Trae `padre_id` para ese POST. Es lo que tocaría ahora: si otra persona crea una antes, el POST responde con el código que tomó. `siguiente_codigo` null = sin números libres.',
+        respuesta: { status: 200, descripcion: 'Siguiente código', esquema: SiguienteCodigoIngreso },
+        handler: (ctx, { query }) => siguienteCodigoIngreso(empresaDeLectura(ctx, query.empresa_id)),
     }),
     definirRuta({
         metodo: 'post',
