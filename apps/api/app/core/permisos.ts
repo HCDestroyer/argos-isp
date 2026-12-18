@@ -161,6 +161,8 @@ export const PERMISOS = {
     'redes.crear': 'Crear redes IPv4',
     'redes.editar': 'Editar redes IPv4: nombre, red, gateway, rango y DNS',
     'redes.migrar': 'Pasar redes IPv4 a otro router (con sus servicios, si además tiene servicios.editar)',
+    'redes.eliminar':
+        'Eliminar redes IPv4 sin IPs asignadas vigentes ni servidores PPPoE (el historial se conserva)',
     'ipv6.ver': 'Ver bloques y pools IPv6',
     'ipv6.crear': 'Crear bloques y pools IPv6',
     'ipv6.editar': 'Editar bloques y pools IPv6',
@@ -431,6 +433,14 @@ export const PERMISOS = {
     'acs.configurar':
         'Configurar el ACS (GenieACS) de la empresa (URL, usuario, clave, certificado, PPPoE por ACS)',
     'acs.probar': 'Probar la conexión con el ACS (GenieACS) de la empresa con la configuración guardada',
+    // CATV por TR-069 (lote T3c, `contratos/tipos-servicio.md` §5 bis): la ruta depende del fabricante
+    'acs.guardar_modelo_catv':
+        'Guardar la ruta TR-069 que corta el CATV de un modelo de ONU en el ACS de la empresa',
+    'acs.eliminar_modelo_catv':
+        'Quitar la ruta TR-069 del CATV de un modelo de ONU (deja de cortarse por el ACS)',
+    'acs.probar_modelo_catv': 'Leer en el ACS la ruta TR-069 del CATV de un modelo de ONU en un equipo real',
+    // corte y reconexión del CATV por SmartOLT o el ACS (lotes T3b y T3c)
+    'catv.reintentar': 'Volver a intentar el corte o la reconexión del CATV de un servicio (SmartOLT o ACS)',
     // Nodo (plataforma IPTV), un conector por empresa (`contratos/nodo-iptv.md` §3, N-A1)
     'nodo.ver':
         'Ver el conector con Nodo (IPTV) de la empresa (sin secretos), sus llamadas a Nodo y el catálogo de grupos de canales',
@@ -466,6 +476,8 @@ export const PERMISOS = {
     'empresas.editar': 'Editar los datos fiscales y de contacto de una empresa',
     'empresas.desactivar': 'Desactivar una empresa (no se borra)',
     'empresas.cambiar_logo': 'Subir o quitar el logo de una empresa',
+    'empresas.configurar_iptv':
+        'Elegir cómo recibe el cliente su usuario y contraseña de TV en la empresa (en persona, por Iris o por Argos)',
     'empresas.cambiar_pais':
         'Cambiar el país de la localización fiscal de una empresa (solo sin documentos); solo admin',
 
@@ -876,6 +888,8 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'servicios.editar',
             'servicios.suspender',
             'servicios.reactivar',
+            // T3b/T3c: reintentar el corte o la reconexión del CATV
+            'catv.reintentar',
             'servicios.limitar',
             'servicios.quitar_limite',
             'servicios.activar_instalacion',
@@ -1016,6 +1030,7 @@ export const ROLES_BASE: Record<string, { descripcion: string; permisos: readonl
             'redes.crear',
             'redes.editar',
             'redes.migrar',
+            'redes.eliminar',
             'ipv6.ver',
             'ipv6.crear',
             'ipv6.editar',

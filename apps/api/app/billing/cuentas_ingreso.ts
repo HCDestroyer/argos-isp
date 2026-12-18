@@ -4,6 +4,8 @@ import { Problema, type ErrorCampo } from '#shared/errores'
 import { paginar, type OpcionesPaginacion, type Pagina } from '#shared/paginacion'
 import { CUENTAS, PAIS_PLAN } from '#ledger/plan_cuentas'
 import { CUENTAS_GT } from '#fiscal/l10n/gt/cuentas'
+import { siguienteCodigoSubcuenta } from '#ledger/subcuentas'
+import { aTexto } from '#ledger/dinero'
 
 /**
  * Cuentas de ingreso (diseño aprobado por el PM el 16 dic 2026; `contratos/cuentas-ingreso.md`): a qué
@@ -382,6 +384,8 @@ export interface ResumenCuentasIngreso {
     defectos: DefectoVista[]
     fijas: FijaSistema[]
     totales: { planes: number; conceptos: number; adicionales: number }
+    /** cuántos de cada pestaña tienen cuenta propia (pedido de A4, 17 dic) */
+    propias: { planes: number; conceptos: number; adicionales: number }
 }
 
 async function cuentasPorCodigo(
@@ -493,6 +497,25 @@ export async function resumenCuentasIngreso(
         ]),
         adicionales: await contar(`SELECT count(*) AS n FROM core.adicionales WHERE empresa_id = ?`, [e]),
     }
+    // las mismas condiciones que el filtro `propia=true` de cada lista
+    const propias = {
+        planes: await contar(
+            `SELECT count(*) AS n FROM network.planes p WHERE ${sqlPlanVisible('p', '?')}
+                AND EXISTS (SELECT 1 FROM billing.cuentas_ingreso ci WHERE ci.empresa_id = ? AND ci.ambito = 'plan'
+                             AND ci.referencia_id = p.id AND ci.cuenta_id IS NOT NULL)`,
+            [e, e],
+        ),
+        conceptos: await contar(
+            `SELECT count(*) AS n FROM billing.conceptos_cargo WHERE empresa_id = ? AND cuenta_codigo IS NOT NULL`,
+            [e],
+        ),
+        adicionales: await contar(
+            `SELECT count(*) AS n FROM core.adicionales a WHERE a.empresa_id = ?
+                AND EXISTS (SELECT 1 FROM billing.cuentas_ingreso ci WHERE ci.empresa_id = a.empresa_id
+                             AND ci.ambito = 'adicional' AND ci.referencia_id = a.id AND ci.cuenta_id IS NOT NULL)`,
+            [e],
+        ),
+    }
     return {
         empresa_id: e,
         defectos,
@@ -502,6 +525,7 @@ export async function resumenCuentasIngreso(
             motivo: f.motivo,
         })),
         totales,
+        propias,
     }
 }
 
@@ -515,6 +539,10 @@ export interface PlanCuentasVista {
     plan_id: number
     nombre: string
     tipo_servicio: string
+    /** tipo comercial: residencial, empresarial o dedicado */
+    tipo: string
+    /** precio de lista del plan (mensualidad con IVA) */
+    precio: string
     activo: boolean
     /** servicios de la empresa con el plan, sin retirar */
     servicios: number
@@ -568,6 +596,8 @@ export async function listarPlanesCuentas(
             'p.id',
             'p.nombre',
             'p.tipo_servicio',
+            'p.tipo',
+            cliente.raw('p.precio::text as precio'),
             'p.activo',
             'p.componentes',
             cliente.raw(
@@ -579,6 +609,8 @@ export async function listarPlanesCuentas(
         id: number
         nombre: string
         tipo_servicio: string
+        tipo: string
+        precio: string
         activo: boolean
         componentes: Componente[]
         servicios: number
@@ -592,6 +624,8 @@ export async function listarPlanesCuentas(
             plan_id: Number(p.id),
             nombre: p.nombre,
             tipo_servicio: p.tipo_servicio,
+            tipo: p.tipo,
+            precio: aTexto(p.precio),
             activo: p.activo,
             servicios: Number(p.servicios),
             componentes: (p.componentes.length ? p.componentes : (['internet'] as Componente[])).map(
@@ -776,12 +810,17 @@ function vistaAsignacion(fila: FilaAsignacion | undefined, defecto: CuentaResume
     }
 }
 
+/** Cuenta del selector: además, de quién es (null = del plan de cuentas, común a todas las empresas). */
+export interface CuentaAsignable extends CuentaResumen {
+    empresa_id: number | null
+}
+
 /** Selector de cuentas: solo las que se pueden elegir en la empresa (comunes y suyas), activas. */
 export async function cuentasAsignables(
     empresaId: number,
     q: string | null | undefined,
     cliente: QueryClientContract = db.connection(),
-): Promise<CuentaResumen[]> {
+): Promise<CuentaAsignable[]> {
     const patron = texto(q)
     const filas = (await cliente
         .from('ledger.cuentas as c')
@@ -792,8 +831,60 @@ export async function cuentasAsignables(
             w.where((x) => x.whereILike('c.nombre', patron!).orWhereILike('c.codigo', patron!)),
         )
         .orderBy('c.codigo', 'asc')
-        .select('c.id', 'c.codigo', 'c.nombre')) as CuentaResumen[]
-    return filas.map((f) => ({ id: Number(f.id), codigo: f.codigo, nombre: f.nombre }))
+        .select('c.id', 'c.codigo', 'c.nombre', 'c.empresa_id')) as Array<
+        CuentaResumen & { empresa_id: number | string | null }
+    >
+    return filas.map((f) => ({
+        id: Number(f.id),
+        codigo: f.codigo,
+        nombre: f.nombre,
+        empresa_id: f.empresa_id === null ? null : Number(f.empresa_id),
+    }))
+}
+
+export interface SiguienteCodigoIngreso {
+    empresa_id: number
+    /** el grupo 4.1, padre de la subcuenta nueva (`padre_id` de `POST /libro/cuentas`) */
+    padre_id: number
+    padre_codigo: string
+    /** el código que tendrá la subcuenta nueva (null = 4.1 ya no tiene números libres) */
+    siguiente_codigo: string | null
+}
+
+/**
+ * Qué número tendrá una subcuenta nueva de 4.1 en la empresa (`GET /libro/cuentas-ingreso/
+ * siguiente-codigo`): la misma regla que `libro.crear_cuenta` (`siguienteCodigoSubcuenta`, entre las
+ * hijas de 4.1 de todas las empresas y sin 4.1.97 ni 4.1.98). Es lo que daría ahora; si otra persona
+ * crea una antes, `POST /libro/cuentas` responde con el código que tomó de verdad.
+ */
+export async function siguienteCodigoIngreso(
+    empresaId: number,
+    cliente: QueryClientContract = db.connection(),
+): Promise<SiguienteCodigoIngreso> {
+    const padre = (await cliente
+        .from('ledger.cuentas')
+        .where({ pais: PAIS_PLAN, codigo: GRUPO_ASIGNABLE })
+        .whereNull('empresa_id')
+        .select('id', 'codigo')
+        .first()) as { id: number; codigo: string } | null
+    if (!padre) {
+        throw new Problema(404, 'no_encontrado', 'No encontrado', `No existe la cuenta ${GRUPO_ASIGNABLE}`)
+    }
+    const hijas = (await cliente
+        .from('ledger.cuentas')
+        .where('padre_id', padre.id)
+        .select('codigo')) as Array<{
+        codigo: string
+    }>
+    return {
+        empresa_id: Number(empresaId),
+        padre_id: Number(padre.id),
+        padre_codigo: padre.codigo,
+        siguiente_codigo: siguienteCodigoSubcuenta(
+            padre.codigo,
+            hijas.map((h) => h.codigo),
+        ),
+    }
 }
 
 /** 422 si la entrada no tiene sentido (componente o referencia). */

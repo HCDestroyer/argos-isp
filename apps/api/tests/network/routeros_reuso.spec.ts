@@ -635,6 +635,42 @@ test.group('RouterOS · reúso y limpieza de objetos administrados', (group) => 
         await comoLimpio(assert, r2.routerId)
     }).timeout(60_000)
 
+    test('pasar a cable: el router anterior (RADIUS) queda sin los objetos del plan (router_anterior_id)', async ({
+        client,
+        assert,
+    }) => {
+        const r1 = await unRouter({}, 'pppoe')
+        const s = await crear(client, r1.routerId, {
+            tipo_conexion: 'pppoe',
+            mac: undefined,
+            amarre_ip_mac: false,
+        })
+        const nombres = () => [
+            ...r1.falso.tabla('/queue/simple').map((o) => o.name),
+            ...r1.falso.tabla('/ppp/profile').map((o) => o.name),
+        ]
+        const delPlan = (n: string | undefined) => Boolean(n?.includes(`plan-${planes[0]}`))
+        // RADIUS: del servicio solo se escriben objetos del plan (`servicio_id` null en `audit.red`)
+        assert.isTrue(nombres().some(delPlan), JSON.stringify(nombres()))
+        const planCable = await crearPlanFila({
+            tipo_servicio: 'cable',
+            componentes: '{cable}',
+            bajada_kbps: null,
+            subida_kbps: null,
+        })
+        const ctx = contextoPrueba()
+        await new EditarServicio().execute(
+            { id: s.id, version: await versionServicio(s.id), plan_id: planCable, tipo_servicio: 'cable' },
+            ctx,
+        )
+        const eventos = await eventosDe(ctx.requestId)
+        const config = eventos.find((e) => e.evento === 'servicio.config_cambiada')!
+        assert.equal(config.payload.router_anterior_id, r1.routerId)
+        await entregar(eventos)
+        assert.isFalse(nombres().some(delPlan), JSON.stringify(nombres()))
+        await comoLimpio(assert, r1.routerId)
+    }).timeout(60_000)
+
     test('A → B → A: colas simples → árbol → colas simples, pppoe → ip_estatica → pppoe, plan 1 → 2 → 1', async ({
         client,
         assert,

@@ -72,6 +72,7 @@ import {
     crearPlantillaDocumentoValidator,
     fabricaDocumentoValidator,
     imprimirDocumentoValidator,
+    imprimirReciboCobroValidator,
     listarPlantillasDocumentoValidator,
     versionPlantillaDocumentoValidator,
     empresaPortalValidator,
@@ -925,10 +926,12 @@ const documentos: Ruta[] = [
         descripcion:
             'El recibo de `GET /cobros/:id` con la plantilla `recibo_cobro`: una sección por empresa con su marca y ' +
             'su pago. Solo las secciones de las empresas del alcance del usuario (403 `empresa_no_permitida` si ' +
-            `ninguna). ${SOBRE_PLANTILLA_ID} Responde application/pdf.`,
+            `ninguna). ${SOBRE_PLANTILLA_ID} Con \`reimpresion_id\` (una reimpresión registrada de este cobro) ` +
+            'estampa «REIMPRESIÓN · fecha · usuario» arriba y como marca de agua; 422 en `reimpresion_id` si ' +
+            'no existe o es de otro cobro. Responde application/pdf.',
         etiqueta: 'documentos',
         permiso: 'pagos.ver',
-        query: imprimirDocumentoValidator,
+        query: imprimirReciboCobroValidator,
         respuesta: { status: 200, descripcion: 'PDF', contenido: 'application/pdf' },
         handler: async (ctx, { params, query }) => {
             enviarPdf(
@@ -937,6 +940,7 @@ const documentos: Ruta[] = [
                     permitidas: ctx.empresa?.permitidas ?? null,
                     alcance: ctx.alcance,
                     plantillaId: query.plantilla_id,
+                    reimpresionId: query.reimpresion_id,
                 }),
             )
         },

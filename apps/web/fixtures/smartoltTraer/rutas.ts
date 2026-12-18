@@ -141,13 +141,14 @@ function comparar(instancia: Instancia): Elemento[] {
             recomendado: ext ? nada('Ya ligada') : destino ? { accion: 'ligar', destino_id: destino.id, motivo: 'Mismo nombre en Argos', requiere_dato: null } : { accion: 'crear', destino_id: null, motivo: 'No está en Argos', requiere_dato: null },
         })
     }
-    const planes = bd.planes.filter(p => p.activo)
+    // Solo los planes con velocidad se comparan con los de SmartOLT (un plan de cable no tiene).
+    const planes = bd.planes.filter(p => p.activo).flatMap(p => (p.bajada_kbps !== null && p.subida_kbps !== null ? [{ ...p, bajada_kbps: p.bajada_kbps, subida_kbps: p.subida_kbps }] : []))
     for (const par of PARES) {
         const presets = olts.map((o, i) => ({ olt_id: o.smartolt_olt_id, olt_nombre: o.nombre ?? o.smartolt_olt_id, preset_id: 100 + i, preset_nombre: `Residencial ${par.bajada.nombre}`, pon_type: 'gpon' }))
         const smartolt = { bajada: par.bajada, subida: par.subida, presets, olts_con_preset: olts.length, olts_total: olts.length }
         const nombre = `${par.bajada.nombre} · ${par.subida.nombre}`
         const ext = externos[`plan:${par.clave}`]
-        const dif = (p: Schema<'Plan'>) => Math.max(pct(par.bajada.kbps, p.bajada_kbps), pct(par.subida.kbps, p.subida_kbps))
+        const dif = (p: { bajada_kbps: number, subida_kbps: number }) => Math.max(pct(par.bajada.kbps, p.bajada_kbps), pct(par.subida.kbps, p.subida_kbps))
         const mejor = planes.map(p => ({ p, d: dif(p) })).sort((a, b) => a.d - b.d)[0]
         if (ext) {
             elementos.push({

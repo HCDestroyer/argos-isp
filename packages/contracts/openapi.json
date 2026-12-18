@@ -1036,6 +1036,22 @@
                       "ip_publica"
                     ],
                     "description": "`ip_publica` (decisión del PM 30): asignarlo da al servicio una IP de una red pública del router. Por defecto `general`. No se cambia después"
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "null = la de siempre de los adicionales"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio"
                   }
                 },
                 "required": [
@@ -1238,6 +1254,22 @@
                     "examples": [
                       "150.00"
                     ]
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "null = la de siempre de los adicionales"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del adicional en su empresa, en la misma transacción. Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada. Ausente = sin cambio"
                   }
                 },
                 "required": [
@@ -13937,7 +13969,7 @@
       "post": {
         "operationId": "cajasAbrir",
         "summary": "Abrir turno de caja",
-        "description": "Lo que debe haber sale de `GET /cajas/:id/apertura`. `denominaciones` (el mismo conteo del cierre): lo contado es su suma y queda como `fondo_inicial`; sin conteo ni `fondo_inicial`, abre con lo esperado. Si lo contado por denominaciones no es lo esperado, `motivo` (lista) y `nota` son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). La diferencia queda en el turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`) y en el resumen del turno; no se carga a nadie ni escribe asiento. 409 `turno_abierto` con `turno_id`, `abierto_por`, `abierto_por_nombre` y `abierto_en` (también en `errors[]`): no se guardó nada. Emite caja.abierta.",
+        "description": "Lo que debe haber sale de `GET /cajas/:id/apertura`. `denominaciones` (el mismo conteo del cierre): lo contado es su suma y queda como `fondo_inicial`; sin conteo ni `fondo_inicial`, abre con lo esperado. Si lo contado por denominaciones no es lo esperado, `motivo` (lista) y `nota` son obligatorios: 422 `motivo_apertura_requerido` (con `esperado`, `contado`, `diferencia`). La diferencia queda en el turno (`diferencia_apertura`, `motivo_apertura`, `nota_apertura`) y en el resumen del turno; no se carga a nadie ni escribe asiento. 409 `turno_abierto` con `turno_id`, `abierto_por`, `abierto_por_nombre`, `abierto_en` y `fondo_inicial` (con cuánto se abrió; también en `errors[]`): no se guardó nada. Emite caja.abierta.",
         "tags": [
           "cajas"
         ],
@@ -14131,7 +14163,7 @@
       "get": {
         "operationId": "cajasApertura",
         "summary": "Lo que debe haber al abrir la caja y si ya está abierta",
-        "description": "Diseño «Abrir y cerrar caja» (16 dic). `fondo_esperado` = lo que dejó el último turno cerrado (`origen` turno_anterior, con quién lo cerró y cuándo) o, en el primer turno, el fondo fijo de la caja (`origen` fondo_fijo). `turno_abierto`: si la caja ya está abierta, quién y desde cuándo. `motivos`: la lista para explicar una diferencia al abrir. Mismo permiso que abrir; empresa activa y alcance por caja (403/404). 422 caja_chica_sin_turno con una caja chica.",
+        "description": "Diseño «Abrir y cerrar caja» (16 dic). `fondo_esperado` = lo que dejó el último turno cerrado (`origen` turno_anterior, con quién lo cerró y cuándo) o, en el primer turno, el fondo fijo de la caja (`origen` fondo_fijo). `turno_abierto`: si la caja ya está abierta, quién, desde cuándo y con cuánto (`fondo_inicial`). `motivos`: la lista para explicar una diferencia al abrir. Mismo permiso que abrir; empresa activa y alcance por caja (403/404). 422 caja_chica_sin_turno con una caja chica.",
         "tags": [
           "cajas"
         ],
@@ -14277,7 +14309,7 @@
       "post": {
         "operationId": "cajasCerrar",
         "summary": "Cerrar turno de caja (esperado vs contado)",
-        "description": "esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 `sin_turno_abierto` si no hay turno abierto, con quién cerró el último turno y cuándo (`turno_id`, `cerrado_por`, `cerrado_por_nombre`, `cerrado_en`; también en `errors[]`): no se guardó nada.",
+        "description": "esperado = el de `GET /cajas/turno-actual/resumen` (fondo + cobros en efectivo − egresos, depósitos y pagos a proveedores en efectivo del turno); diferencia = contado − esperado. Con diferencia ≠ 0 el motivo es obligatorio (422) y queda un asiento cierre_caja (faltante o sobrante). `contado` o `denominaciones` (Q200 … 1¢; con los dos deben coincidir: 422 rule `denominaciones`). `fondo_siguiente` (≤ contado; sin él y con `entregado_a`, el fondo fijo de la caja) y `entregado_a` (obligatorio si queda resto): el resto se entrega a esa persona (B1: documento EntregaCaja, evento caja.entregada) y tiene asiento cuando dice «Recibí» (1.1.15 / Caja); tu propio usuario = «Lo deposito yo», recibido en el acto. Emite caja.cerrada. 409 `sin_turno_abierto` si no hay turno abierto, con quién cerró el último turno, su rol, cuándo y desde dónde (`turno_id`, `cerrado_por`, `cerrado_por_nombre`, `cerrado_por_rol`, `cerrado_en`, `cerrado_canal`, `cerrado_desde`; también en `errors[]`): no se guardó nada. `desde` (opcional): la pantalla del panel que cierra (cajas, cajas_y_efectivo, barra_superior); queda en el turno con el canal de la petición.",
         "tags": [
           "cajas"
         ],
@@ -14396,6 +14428,22 @@
                     "minLength": 3,
                     "maxLength": 500,
                     "description": "Obligatorio si hay diferencia entre esperado y contado"
+                  },
+                  "desde": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "cajas",
+                          "cajas_y_efectivo",
+                          "barra_superior"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Pantalla del panel desde la que se cierra: cajas, cajas_y_efectivo o barra_superior. Queda en el turno y la dice el 409 sin_turno_abierto a quien llegue tarde"
                   }
                 },
                 "required": [],
@@ -32654,7 +32702,7 @@
       "get": {
         "operationId": "documentosReciboCobroPdf",
         "summary": "PDF del recibo de un cobro de caja (panel)",
-        "description": "El recibo de `GET /cobros/:id` con la plantilla `recibo_cobro`: una sección por empresa con su marca y su pago. Solo las secciones de las empresas del alcance del usuario (403 `empresa_no_permitida` si ninguna). Con `?plantilla_id=` imprime con esa plantilla (activa y del mismo documento; si no, 422 en `plantilla_id`), por ejemplo la de POS 80 mm; sin él, con la predeterminada. Responde application/pdf.",
+        "description": "El recibo de `GET /cobros/:id` con la plantilla `recibo_cobro`: una sección por empresa con su marca y su pago. Solo las secciones de las empresas del alcance del usuario (403 `empresa_no_permitida` si ninguna). Con `?plantilla_id=` imprime con esa plantilla (activa y del mismo documento; si no, 422 en `plantilla_id`), por ejemplo la de POS 80 mm; sin él, con la predeterminada. Con `reimpresion_id` (una reimpresión registrada de este cobro) estampa «REIMPRESIÓN · fecha · usuario» arriba y como marca de agua; 422 en `reimpresion_id` si no existe o es de otro cobro. Responde application/pdf.",
         "tags": [
           "documentos"
         ],
@@ -32681,6 +32729,16 @@
             "in": "query",
             "required": false,
             "description": "Plantilla activa del tipo con la que se imprime; sin ella, la predeterminada",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "reimpresion_id",
+            "in": "query",
+            "required": false,
+            "description": "Id de la reimpresión registrada (`POST /pagos/:id/recibo/reimpresion`): estampa la marca «REIMPRESIÓN · fecha · usuario» arriba y como marca de agua. 422 si no es de este cobro",
             "schema": {
               "type": "integer",
               "minimum": 1
@@ -35480,6 +35538,212 @@
           }
         },
         "x-permiso": "empresas.desactivar",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/empresas/{id}/iptv": {
+      "get": {
+        "operationId": "empresasIptvVer",
+        "summary": "Ajustes de la TV de la empresa (cómo se entrega la clave de TV)",
+        "description": "Diseño «Configuración de TV» ◆1 (`contratos/nodo-iptv.md` §7): `entrega_credenciales` (`ninguno` de fábrica, `iris` o `argos`) con su `version` (0 = nunca se guardó). Lectura sin auditoría.",
+        "tags": [
+          "empresas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ajustes de la TV",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesIptvEmpresa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso empresas.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "empresas.ver",
+        "x-implementado": true
+      },
+      "put": {
+        "operationId": "empresasIptvConfigurar",
+        "summary": "Elegir cómo recibe el cliente su clave de TV en la empresa",
+        "description": "Con la `version` leída (409 `conflicto_version` si cambió). Audita el diff y emite `iptv.config_cambiada` (solo nombres). Con `argos`, notify manda el aviso «Datos de tu TV».",
+        "tags": [
+          "empresas"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "version leída en GET /empresas/:id/iptv (0 si nunca se guardó); si cambió responde 409"
+                  },
+                  "entrega_credenciales": {
+                    "type": "string",
+                    "enum": [
+                      "ninguno",
+                      "iris",
+                      "argos"
+                    ],
+                    "description": "Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona), iris (la mensajería de Iris, solo si el técnico las escribió en Iris) o argos (aviso «Datos de tu TV» de Argos)"
+                  }
+                },
+                "required": [
+                  "version",
+                  "entrega_credenciales"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ajustes de la TV",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AjustesIptvEmpresa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso empresas.configurar_iptv; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "empresas.configurar_iptv",
         "x-implementado": true
       }
     },
@@ -44929,6 +45193,515 @@
         "x-implementado": true
       }
     },
+    "/api/v1/integraciones/acs/modelos-catv": {
+      "get": {
+        "operationId": "acsModelosCatv",
+        "summary": "Modelos de ONU con la ruta TR-069 del CATV en el ACS de la empresa activa (T3c)",
+        "description": "La ruta que apaga el RF de CATV depende del fabricante: cada modelo se carga a mano y se prueba en un equipo real. Un modelo sin fila no se corta por el ACS (respaldo a Iris con `acs_sin_parametro`).",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Modelos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ModeloCatvAcs"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso acs.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "acs.ver",
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "acsModelosCatvCrear",
+        "summary": "Cargar la ruta TR-069 del CATV de un modelo de ONU",
+        "description": "`409 modelo_catv_repetido` si el modelo (sin mayúsculas) ya tiene ruta en la empresa; `422` en `ruta` si no es un parámetro TR-098 o TR-181 sin comodines, o en `valor_apagado` si es igual al de encendido. Emite `equipos.config_cambiada` (`accion: modelo_catv`).",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "modelo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "Modelo de la ONU tal como lo informa el ACS (clase de producto, `_ProductClass`) o el tipo de SmartOLT; sin mayúsculas"
+                  },
+                  "ruta": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 256,
+                    "description": "Parámetro TR-069 que enciende o apaga el RF de CATV (TR-098 `InternetGatewayDevice.…` o TR-181 `Device.…`); depende del fabricante"
+                  },
+                  "valor_encendido": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Valor con el CATV encendido"
+                  },
+                  "valor_apagado": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Valor con el CATV apagado"
+                  },
+                  "tipo_valor": {
+                    "type": "string",
+                    "enum": [
+                      "xsd:boolean",
+                      "xsd:unsignedInt",
+                      "xsd:int",
+                      "xsd:string"
+                    ]
+                  },
+                  "nota": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "modelo",
+                  "ruta",
+                  "valor_encendido",
+                  "valor_apagado",
+                  "tipo_valor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Modelo guardado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModeloCatvAcs"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso acs.guardar_modelo_catv; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "acs.guardar_modelo_catv",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/acs/modelos-catv/{id}": {
+      "put": {
+        "operationId": "acsModelosCatvEditar",
+        "summary": "Editar la ruta TR-069 del CATV de un modelo de ONU",
+        "description": "Con `version` (409 si cambió). Cambiar la ruta, los valores o el tipo borra la última prueba. Mismos errores que al crear.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "modelo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "Modelo de la ONU tal como lo informa el ACS (clase de producto, `_ProductClass`) o el tipo de SmartOLT; sin mayúsculas"
+                  },
+                  "ruta": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 256,
+                    "description": "Parámetro TR-069 que enciende o apaga el RF de CATV (TR-098 `InternetGatewayDevice.…` o TR-181 `Device.…`); depende del fabricante"
+                  },
+                  "valor_encendido": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Valor con el CATV encendido"
+                  },
+                  "valor_apagado": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Valor con el CATV apagado"
+                  },
+                  "tipo_valor": {
+                    "type": "string",
+                    "enum": [
+                      "xsd:boolean",
+                      "xsd:unsignedInt",
+                      "xsd:int",
+                      "xsd:string"
+                    ]
+                  },
+                  "nota": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "version",
+                  "modelo",
+                  "ruta",
+                  "valor_encendido",
+                  "valor_apagado",
+                  "tipo_valor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Modelo guardado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModeloCatvAcs"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso acs.guardar_modelo_catv; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "acs.guardar_modelo_catv",
+        "x-implementado": true
+      },
+      "delete": {
+        "operationId": "acsModelosCatvEliminar",
+        "summary": "Quitar la ruta TR-069 del CATV de un modelo (deja de cortarse por el ACS)",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Modelo quitado"
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso acs.eliminar_modelo_catv; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "acs.eliminar_modelo_catv",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/acs/modelos-catv/{id}/probar": {
+      "post": {
+        "operationId": "acsModelosCatvProbar",
+        "summary": "Probar la ruta TR-069 del CATV de un modelo en un equipo real, sin cambiar nada",
+        "description": "Con `servicio_id`, pide el valor al equipo de ese servicio (`getParameterValues` con connection request) y lo lee; sin él, lee lo que el ACS guarda de un equipo de esa clase de producto. `ok` si el parámetro existe, se puede escribir y vale el de encendido o el de apagado. Guarda el resultado. `409 acs_no_operativo`, `422 equipo_sin_acs`. No falla si el ACS no responde: devuelve su error.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "servicio_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Servicio con un equipo de ese modelo en el ACS: se le pide el valor en vivo"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado de la prueba",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruebaModeloCatv"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso acs.probar_modelo_catv; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "acs.probar_modelo_catv",
+        "x-implementado": true
+      }
+    },
     "/api/v1/integraciones/acs/probar": {
       "post": {
         "operationId": "acsProbar",
@@ -49975,6 +50748,7 @@
       "post": {
         "operationId": "nodoRevocarToken",
         "summary": "Revocar un token del usuario de integración de Nodo",
+        "description": "`motivo` obligatorio (5 a 500 caracteres; 422 si falta), guardado en la auditoría de `nodo.revocar_token` (diseño «Configuración de TV» ◆4).",
         "tags": [
           "integraciones"
         ],
@@ -49997,6 +50771,28 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "motivo": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 500,
+                    "description": "Por qué se revoca (5 a 500 caracteres); queda en la auditoría de nodo.revocar_token"
+                  }
+                },
+                "required": [
+                  "motivo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Token revocado",
@@ -50030,6 +50826,16 @@
           },
           "404": {
             "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -60683,119 +61489,6 @@
           }
         },
         "x-permiso": "iptv.reportar",
-        "x-implementado": true
-      }
-    },
-    "/api/v1/iptv/abonados/{id}/estado-cuenta": {
-      "get": {
-        "operationId": "iptvEstadoCuenta",
-        "summary": "Nodo: estado de cuenta para la pantalla de pago de la TV (0.4.3)",
-        "description": "Firmada v1 con cuerpo vacío, Bearer del usuario de integración y `X-Empresa-Id`, sin `Idempotency-Key`. Montos como texto con 2 decimales. Errores definitivos (RFC 9457 con `code`): 404 `servicio_desconocido` (no existe o es de otra empresa), 410 `servicio_retirado`, 422 `servicio_sin_iptv` o `servicio_no_coincide` (`cliente_id` o `empresa_id` de la consulta, si vienen). Límite: 1200 por minuto por token y 30 por minuto por servicio; si se pasa, 429 `demasiadas_consultas` con `Retry-After`.",
-        "tags": [
-          "iptv"
-        ],
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "panel": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "minimum": 1
-            }
-          },
-          {
-            "name": "cliente_id",
-            "in": "query",
-            "required": false,
-            "description": "Si viene y no es el cliente del servicio: 422 `servicio_no_coincide`",
-            "schema": {
-              "type": "integer",
-              "minimum": 1
-            }
-          },
-          {
-            "name": "empresa_id",
-            "in": "query",
-            "required": false,
-            "description": "Si viene y no es la de `X-Empresa-Id`: 422 `servicio_no_coincide`",
-            "schema": {
-              "type": "integer",
-              "minimum": 1
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Estado de cuenta del abonado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EstadoCuentaIptv"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No autenticado",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Sin el permiso iptv.ver",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No encontrado",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Datos inválidos",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Demasiadas peticiones; reintentar después de `Retry-After` segundos",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "x-permiso": "iptv.ver",
         "x-implementado": true
       }
     },
@@ -72079,7 +72772,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/CuentaIngresoResumen"
+                    "$ref": "#/components/schemas/CuentaIngresoAsignable"
                   }
                 }
               }
@@ -72357,6 +73050,80 @@
                       ]
                     }
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso libro.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "libro.ver",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/libro/cuentas-ingreso/siguiente-codigo": {
+      "get": {
+        "operationId": "libroCuentasIngresoSiguienteCodigo",
+        "summary": "Código que tendrá una subcuenta nueva de 4.1 («Se crea como 4.1.10»)",
+        "description": "La misma regla que POST /libro/cuentas con padre 4.1 (siguiente número libre de dos dígitos entre las hijas de 4.1 de todas las empresas, sin los reservados 4.1.97 y 4.1.98 ni 4.1.99). Trae `padre_id` para ese POST. Es lo que tocaría ahora: si otra persona crea una antes, el POST responde con el código que tomó. `siguiente_codigo` null = sin números libres.",
+        "tags": [
+          "libro"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "empresa_id",
+            "in": "query",
+            "required": false,
+            "description": "Empresa (por defecto la activa, X-Empresa-Id)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Siguiente código",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiguienteCodigoIngreso"
                 }
               }
             }
@@ -80511,7 +81278,7 @@
       "get": {
         "operationId": "pagosVer",
         "summary": "Ver pago con sus aplicaciones y lo que se puede hacer con él",
-        "description": "Además del pago (con caja, cajero, procedencia, comprobante y resumen SAT), acciones[]: lo que el rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo (el mismo type que respondería la acción). fel_facturas[] con la FEL de cada factura y documento (lo que sale al imprimir). version sirve para If-Match en anular, desaplicar, reasignar y cerrar diferencia.",
+        "description": "Además del pago (con caja, cajero, procedencia, comprobante y resumen SAT), acciones[]: lo que el rol no permite no aparece; lo que el estado no permite sale con permitida false y motivo (el mismo type que respondería la acción). fel_facturas[] con la FEL de cada factura y documento (lo que sale al imprimir). certificacion_cobro: qué decidió el cobro con la factura (automatica, solicitada u omitida), el motivo y quién lo eligió (null en pagos sin esa decisión: cuentan como automatica). diferencia: el saldo pequeño que el pago dejó en sus facturas y el tope (null si no dejó saldo). version sirve para If-Match en anular, desaplicar, reasignar y cerrar diferencia.",
         "tags": [
           "pagos"
         ],
@@ -81649,7 +82416,7 @@
       "post": {
         "operationId": "pagosReimprimirRecibo",
         "summary": "Reimprimir el recibo del pago (queda en el historial y sale marcado «REIMPRESIÓN»)",
-        "description": "Recomendación 5 del diseño Pagos 16 dic: sin confirmación (no cambia nada). Audita pagos.reimprimir_recibo (sale en GET /pagos/:id/historial) y devuelve el documento a imprimir (recibo, comprobante de cobro o el pago) con reimpresion.marca: «REIMPRESIÓN · fecha y hora de Guatemala · usuario». No emite evento.",
+        "description": "Recomendación 5 del diseño Pagos 16 dic: sin confirmación (no cambia nada). Audita pagos.reimprimir_recibo (sale en GET /pagos/:id/historial) y devuelve el documento a imprimir (recibo, comprobante de cobro o el pago) con reimpresion.marca: «REIMPRESIÓN · fecha y hora de Guatemala · usuario» y reimpresion.id (la fila del historial, para pedir el PDF marcado: GET /documentos/recibo-cobro/:cobroId?reimpresion_id=). No emite evento.",
         "tags": [
           "pagos"
         ],
@@ -84486,6 +85253,57 @@
                   },
                   "activo": {
                     "type": "boolean"
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "empresa_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Empresa de la asignación (los planes son compartidos); por defecto la activa"
+                      },
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "Cuenta del componente principal (internet si lo trae; si no, su único componente). null = la de siempre; ausente = sin cambio"
+                      },
+                      "componentes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "componente": {
+                              "type": "string",
+                              "enum": [
+                                "internet",
+                                "cable",
+                                "iptv"
+                              ]
+                            },
+                            "cuenta_id": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1,
+                              "description": "null = la de siempre"
+                            }
+                          },
+                          "required": [
+                            "componente"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 3,
+                        "description": "En combos, una por componente (422 si el plan no trae ese componente)"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del plan en la empresa (como POST /libro/cuentas-ingreso/asignar, en la misma transacción). Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada"
                   }
                 },
                 "required": [
@@ -84867,6 +85685,57 @@
                   },
                   "activo": {
                     "type": "boolean"
+                  },
+                  "cuenta_ingreso": {
+                    "type": "object",
+                    "properties": {
+                      "empresa_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Empresa de la asignación (los planes son compartidos); por defecto la activa"
+                      },
+                      "cuenta_id": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "description": "Cuenta del componente principal (internet si lo trae; si no, su único componente). null = la de siempre; ausente = sin cambio"
+                      },
+                      "componentes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "componente": {
+                              "type": "string",
+                              "enum": [
+                                "internet",
+                                "cable",
+                                "iptv"
+                              ]
+                            },
+                            "cuenta_id": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1,
+                              "description": "null = la de siempre"
+                            }
+                          },
+                          "required": [
+                            "componente"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 3,
+                        "description": "En combos, una por componente (422 si el plan no trae ese componente)"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "Cuenta de ingreso propia del plan en la empresa (como POST /libro/cuentas-ingreso/asignar, en la misma transacción). Cambiarla exige libro.asignar_cuentas (403); la misma que ya tiene no hace nada"
                   }
                 },
                 "required": [
@@ -101918,8 +102787,17 @@
                     "format": "ipv4"
                   },
                   "publica": {
-                    "description": "Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false",
+                    "description": "Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false. Con `uso` no hace falta",
                     "type": "boolean"
+                  },
+                  "uso": {
+                    "type": "string",
+                    "enum": [
+                      "clientes",
+                      "publica",
+                      "gestion"
+                    ],
+                    "description": "Para qué es la red (decisión del PM, 17 dic): clientes (por defecto), publica (igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes). Con publica distinto de lo que dice uso: 422 en publica. Pasar a gestion una red con IPs asignadas: 422 red_gestion_con_servicios con la lista"
                   }
                 },
                 "required": [
@@ -101993,6 +102871,70 @@
           }
         },
         "x-permiso": "redes.editar",
+        "x-implementado": true
+      },
+      "delete": {
+        "operationId": "redesIpv4Eliminar",
+        "summary": "Eliminar una red IPv4 sin IPs asignadas vigentes",
+        "description": "Con IPs asignadas vigentes (también reservas) responde 422 `red_con_ips` con una línea por IP en `errors[]` (hasta 100) y no cambia nada; si un servidor PPPoE la usa como pool, 409 `red_con_servidor`. El historial de IPs de la red se conserva (sin enlace a la red). Emite `router.redes_cambiadas`.",
+        "tags": [
+          "ipam"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Red eliminada"
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso redes.eliminar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "redes.eliminar",
         "x-implementado": true
       }
     },
@@ -107163,7 +108105,10 @@
                       "type": "string",
                       "enum": [
                         "acs.configurar",
+                        "acs.eliminar_modelo_catv",
+                        "acs.guardar_modelo_catv",
                         "acs.probar",
+                        "acs.probar_modelo_catv",
                         "acs.ver",
                         "activos.dar_de_baja",
                         "activos.depreciar",
@@ -107240,6 +108185,7 @@
                         "campos_personalizados.editar",
                         "cartera.castigar",
                         "cartera.provisionar",
+                        "catv.reintentar",
                         "cierres.revisar_check",
                         "cierres.verificar",
                         "clientes.asignar_perfil_fiscal",
@@ -107307,6 +108253,7 @@
                         "empresa.ver",
                         "empresas.cambiar_logo",
                         "empresas.cambiar_pais",
+                        "empresas.configurar_iptv",
                         "empresas.crear",
                         "empresas.desactivar",
                         "empresas.editar",
@@ -107523,6 +108470,7 @@
                         "red_acceso.ver",
                         "redes.crear",
                         "redes.editar",
+                        "redes.eliminar",
                         "redes.migrar",
                         "redes.ver",
                         "reportes.aprobar_correo_externo",
@@ -107751,7 +108699,10 @@
                       "type": "string",
                       "enum": [
                         "acs.configurar",
+                        "acs.eliminar_modelo_catv",
+                        "acs.guardar_modelo_catv",
                         "acs.probar",
+                        "acs.probar_modelo_catv",
                         "acs.ver",
                         "activos.dar_de_baja",
                         "activos.depreciar",
@@ -107828,6 +108779,7 @@
                         "campos_personalizados.editar",
                         "cartera.castigar",
                         "cartera.provisionar",
+                        "catv.reintentar",
                         "cierres.revisar_check",
                         "cierres.verificar",
                         "clientes.asignar_perfil_fiscal",
@@ -107895,6 +108847,7 @@
                         "empresa.ver",
                         "empresas.cambiar_logo",
                         "empresas.cambiar_pais",
+                        "empresas.configurar_iptv",
                         "empresas.crear",
                         "empresas.desactivar",
                         "empresas.editar",
@@ -108111,6 +109064,7 @@
                         "red_acceso.ver",
                         "redes.crear",
                         "redes.editar",
+                        "redes.eliminar",
                         "redes.migrar",
                         "redes.ver",
                         "reportes.aprobar_correo_externo",
@@ -108572,6 +109526,10 @@
                     ],
                     "description": "Cómo identifica el portal al suspendido de este router: ip (por la IP de origen; solo sirve sin NAT ni proxy entre el router y el portal) o codigo (el web proxy del router redirige su HTTP a /corte?c=<código>; necesita la API del router, 422 corte_codigo_sin_api). Alta sin el campo: ip"
                   },
+                  "ipv6_desactivado": {
+                    "description": "No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false",
+                    "type": "boolean"
+                  },
                   "empresa_sugerida_id": {
                     "type": [
                       "integer",
@@ -108903,6 +109861,10 @@
                       "codigo"
                     ],
                     "description": "Cómo identifica el portal al suspendido de este router: ip (por la IP de origen; solo sirve sin NAT ni proxy entre el router y el portal) o codigo (el web proxy del router redirige su HTTP a /corte?c=<código>; necesita la API del router, 422 corte_codigo_sin_api). Alta sin el campo: ip"
+                  },
+                  "ipv6_desactivado": {
+                    "description": "No usar IPv6 en este router: el direccionamiento no avisa que faltan pools IPv6 y el resumen dice «No se usa». No cambia lo que ya está asignado. Alta sin el campo: false",
+                    "type": "boolean"
                   },
                   "empresa_sugerida_id": {
                     "type": [
@@ -110426,7 +111388,8 @@
       },
       "post": {
         "operationId": "ipv6BloquesCrear",
-        "summary": "Agregar bloque IPv6 al router",
+        "summary": "Agregar bloque IPv6 al router (y, si se pide, sus 2 pools sugeridos)",
+        "description": "Con `crear_pools_sugeridos: true` crea también el pool de enlace /64 y el de delegación de `tamano_delegado` (/56 por defecto) que sugiere POST /ipv6-bloques/vista-previa, en la misma transacción: si uno no se puede crear (409 `pool_traslapado`, 422 si el bloque es muy chico) no queda nada. `pools` trae los creados (vacío sin `crear_pools_sugeridos`). Traslape con otro bloque: 409 `bloque_traslapado`.",
         "tags": [
           "ipam"
         ],
@@ -110476,6 +111439,19 @@
                     ],
                     "maxLength": 100,
                     "description": "Proveedor que asignó el bloque (un router puede tener bloques de varios proveedores)"
+                  },
+                  "crear_pools_sugeridos": {
+                    "description": "true: crea también los 2 pools sugeridos (enlace /64 y delegación de `tamano_delegado`, los de POST /ipv6-bloques/vista-previa) en la misma transacción; si alguno no se puede crear no se crea nada. Por defecto false",
+                    "type": "boolean"
+                  },
+                  "tamano_delegado": {
+                    "enum": [
+                      64,
+                      56,
+                      48
+                    ],
+                    "type": "integer",
+                    "description": "Con crear_pools_sugeridos: prefijo delegado por cliente del pool de delegación (/56 por defecto)"
                   }
                 },
                 "required": [
@@ -110492,7 +111468,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ipv6Bloque"
+                  "$ref": "#/components/schemas/Ipv6BloqueCreado"
                 }
               }
             }
@@ -111711,8 +112687,17 @@
                     "format": "ipv4"
                   },
                   "publica": {
-                    "description": "Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false",
+                    "description": "Red de IPs públicas (decisión del PM 30): la asignación automática no la usa; solo el adicional «IP pública» y los planes que la incluyen. Por defecto false. Con `uso` no hace falta",
                     "type": "boolean"
+                  },
+                  "uso": {
+                    "type": "string",
+                    "enum": [
+                      "clientes",
+                      "publica",
+                      "gestion"
+                    ],
+                    "description": "Para qué es la red (decisión del PM, 17 dic): clientes (por defecto), publica (igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes). Con publica distinto de lo que dice uso: 422 en publica. Pasar a gestion una red con IPs asignadas: 422 red_gestion_con_servicios con la lista"
                   }
                 },
                 "required": [
@@ -114142,6 +115127,16 @@
             }
           },
           {
+            "name": "red_ipv4_id",
+            "in": "query",
+            "required": false,
+            "description": "Servicios con una IPv4 vigente de esa red («Ver sus servicios» de la red)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
             "name": "ip_publica_pendiente",
             "in": "query",
             "required": false,
@@ -114833,7 +115828,7 @@
       "put": {
         "operationId": "serviciosEditar",
         "summary": "Editar servicio (plan, router, IPs, datos)",
-        "description": "Al cambiar `router_id` el servicio adopta el `tipo_conexion` del router destino (dhcp_fija sin mac: 422 en mac; a pppoe se generan credenciales). `tipo_conexion` solo acepta el del router o el actual: otro, 422 `tipo_conexion_del_router`. PPPoE en un router `api` sin credenciales de la API: 422 `pppoe_local_requiere_api`.",
+        "description": "Al cambiar `router_id` el servicio adopta el `tipo_conexion` del router destino (dhcp_fija sin mac: 422 en mac; a pppoe se generan credenciales). `tipo_conexion` solo acepta el del router o el actual: otro, 422 `tipo_conexion_del_router`. PPPoE en un router `api` sin credenciales de la API: 422 `pppoe_local_requiere_api`. Cable (`contratos/tipos-servicio.md`): con un plan de cable y `tipo_servicio: cable` el servicio deja el router (libera IPs y PPPoE; `router_ignorado_cable` si llega router); los campos de red con valor dan 422 `tipo_sin_router`. Volver de cable pide `router_id`.",
         "tags": [
           "servicios"
         ],
@@ -117599,6 +118594,183 @@
           }
         },
         "x-permiso": "servicios.cambiar_titular",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/{id}/catv": {
+      "get": {
+        "operationId": "serviciosCatv",
+        "summary": "CATV del servicio: estado confirmado, vía, última orden y respaldo (lotes T3b y T3c)",
+        "description": "Solo lee Argos (no llama a SmartOLT ni al ACS). `via` por preferencia: SmartOLT si la ONU está ahí y su instancia está operativa; si no, el ACS si el modelo tiene su ruta TR-069; si no, el respaldo a Iris (`causa_respaldo`). `puede_reintentar` con la última orden `fallido` o `derivada`. Solo el panel.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CATV del servicio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatvServicio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.ver_equipo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.ver_equipo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/{id}/catv/reintentar": {
+      "post": {
+        "operationId": "serviciosCatvReintentar",
+        "summary": "Volver a intentar el corte o la reconexión del CATV (SmartOLT o ACS)",
+        "description": "Según el estado actual del servicio (`suspendido` corta; `activo` o `limitado` reconecta) y por la vía de ahora. Solo tras una orden `fallido` o `derivada`. Errores: `422 servicio_sin_cable`, `409 catv_orden_en_curso`, `409 catv_sin_fallo`, `409 catv_sin_accion` y `409 catv_sin_via` (`extensions.causa`: queda el respaldo a Iris). Responde la vista del CATV con la orden nueva. Solo el panel.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Orden creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatvServicio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso catv.reintentar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "catv.reintentar",
         "x-implementado": true
       }
     },
@@ -127672,7 +128844,10 @@
                           "type": "string",
                           "enum": [
                             "acs.configurar",
+                            "acs.eliminar_modelo_catv",
+                            "acs.guardar_modelo_catv",
                             "acs.probar",
+                            "acs.probar_modelo_catv",
                             "acs.ver",
                             "activos.dar_de_baja",
                             "activos.depreciar",
@@ -127749,6 +128924,7 @@
                             "campos_personalizados.editar",
                             "cartera.castigar",
                             "cartera.provisionar",
+                            "catv.reintentar",
                             "cierres.revisar_check",
                             "cierres.verificar",
                             "clientes.asignar_perfil_fiscal",
@@ -127816,6 +128992,7 @@
                             "empresa.ver",
                             "empresas.cambiar_logo",
                             "empresas.cambiar_pais",
+                            "empresas.configurar_iptv",
                             "empresas.crear",
                             "empresas.desactivar",
                             "empresas.editar",
@@ -128032,6 +129209,7 @@
                             "red_acceso.ver",
                             "redes.crear",
                             "redes.editar",
+                            "redes.eliminar",
                             "redes.migrar",
                             "redes.ver",
                             "reportes.aprobar_correo_externo",
@@ -131914,6 +133092,62 @@
           }
         }
       },
+      "AjustesIptvEmpresa": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "entrega_credenciales",
+          "version",
+          "actualizado_por",
+          "actualizado_en"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "entrega_credenciales": {
+            "type": "string",
+            "enum": [
+              "ninguno",
+              "iris",
+              "argos"
+            ],
+            "description": "Cómo recibe el cliente su usuario y contraseña de TV: ninguno (en persona, de fábrica), iris o argos"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 = nunca se guardó (de fábrica)"
+          },
+          "actualizado_por": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "nombre"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "nombre": {
+                "type": "string"
+              }
+            }
+          },
+          "actualizado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "AjustesOperacion": {
         "type": "object",
         "required": [
@@ -132948,9 +134182,47 @@
                   "null"
                 ]
               },
+              "cerrado_por_rol": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Roles de quien cerró, por nombre y separados por coma (los de hoy). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+              },
               "cerrado_en": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "cerrado_canal": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "panel",
+                  "portal",
+                  "api",
+                  "ia",
+                  "cron",
+                  "worker",
+                  "webhook",
+                  "interno",
+                  "consola",
+                  "sistema"
+                ],
+                "description": "Canal de la petición que cerró (panel, api, ia…); null en cierres de antes del 17 dic. Siempre viene; opcional en el esquema"
+              },
+              "cerrado_desde": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "cajas",
+                  "cajas_y_efectivo",
+                  "barra_superior"
+                ],
+                "description": "Pantalla del panel desde la que se cerró (`desde` de POST /cajas/:id/cerrar): cajas, cajas_y_efectivo o barra_superior; null si no se dijo. Siempre viene; opcional en el esquema"
               },
               "fondo_siguiente": {
                 "$ref": "#/components/schemas/Dinero",
@@ -133009,6 +134281,10 @@
               "abierto_en": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "fondo_inicial": {
+                "$ref": "#/components/schemas/Dinero",
+                "description": "Con cuánto se abrió (lo contado al abrir). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
               }
             },
             "description": "Si la caja ya está abierta: quién y desde cuándo"
@@ -139332,6 +140608,32 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "iptv": {
+                "type": "array",
+                "description": "Contrato Nodo §7: cómo se entrega la clave de TV en cada empresa del token (ajuste `iptv.entrega_credenciales`: ninguno, iris o argos). Con iris, Iris manda por su mensajería las credenciales que escribió el técnico; nunca recibe una contraseña generada por Argos",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "empresa_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "entrega_credenciales": {
+                      "type": "string",
+                      "enum": [
+                        "ninguno",
+                        "iris",
+                        "argos"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "empresa_id",
+                    "entrega_credenciales"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -140022,6 +141324,109 @@
           },
           "cuenta_nombre": {
             "type": "string"
+          }
+        }
+      },
+      "CatvServicio": {
+        "type": "object",
+        "required": [
+          "servicio_id",
+          "cable",
+          "estado",
+          "estado_en",
+          "via",
+          "causa_respaldo",
+          "modelo",
+          "modelo_con_ruta_acs",
+          "ultima_orden",
+          "respaldo",
+          "puede_reintentar"
+        ],
+        "properties": {
+          "servicio_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cable": {
+            "type": "boolean",
+            "description": "El servicio tiene el componente cable (en un mixto, solo esa parte)"
+          },
+          "estado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "habilitado",
+              "deshabilitado",
+              "no_soportado"
+            ],
+            "description": "Lo último que confirmó SmartOLT o el ACS; null = no se sabe"
+          },
+          "estado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "via": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "smartolt",
+              "acs",
+              "respaldo"
+            ],
+            "description": "Por dónde se cortaría ahora (SmartOLT, el ACS o el respaldo a Iris); null sin cable"
+          },
+          "causa_respaldo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "sin_onu",
+              "instancia_no_operativa",
+              "smartolt_fallo",
+              "catv_no_soportado",
+              "acs_sin_parametro",
+              "acs_fallo"
+            ]
+          },
+          "modelo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modelo_con_ruta_acs": {
+            "type": "boolean"
+          },
+          "ultima_orden": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrdenCatv"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "respaldo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CorteManual"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "puede_reintentar": {
+            "type": "boolean"
           }
         }
       },
@@ -148498,8 +149903,11 @@
               "sin_onu",
               "instancia_no_operativa",
               "smartolt_fallo",
-              "catv_no_soportado"
-            ]
+              "catv_no_soportado",
+              "acs_sin_parametro",
+              "acs_fallo"
+            ],
+            "description": "`acs_sin_parametro` (el ACS conoce el equipo pero su modelo no tiene la ruta TR-069 del CATV) y `acs_fallo` (el ACS agotó sus intentos) son de T3c; a Iris salen tal cual con su marca `corte_manual_causas_acs` (0.16.2) y, sin ella, como `catv_no_soportado` y `smartolt_fallo`"
           },
           "estado": {
             "type": "string",
@@ -149021,6 +150429,34 @@
           }
         }
       },
+      "CuentaIngresoAsignable": {
+        "type": "object",
+        "required": [
+          "id",
+          "codigo",
+          "nombre"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "empresa_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "null = del plan de cuentas (común a todas las empresas); un id = subcuenta propia de esa empresa. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+          }
+        }
+      },
       "CuentaIngresoResumen": {
         "type": "object",
         "required": [
@@ -149419,6 +150855,26 @@
                 "type": "integer"
               }
             }
+          },
+          "propias": {
+            "type": "object",
+            "required": [
+              "planes",
+              "conceptos",
+              "adicionales"
+            ],
+            "properties": {
+              "planes": {
+                "type": "integer"
+              },
+              "conceptos": {
+                "type": "integer"
+              },
+              "adicionales": {
+                "type": "integer"
+              }
+            },
+            "description": "Cuántos de cada pestaña tienen cuenta propia (los mismos que filtra propia=true). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
           }
         }
       },
@@ -153576,6 +155032,10 @@
             "type": "integer",
             "minimum": 1
           },
+          "ipv6_desactivado": {
+            "type": "boolean",
+            "description": "«No usar IPv6 en este router» (decisión del PM, 17 dic): `planes[].avisos` sale sin avisos de IPv6 y el resumen dice «No se usa». La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan"
+          },
           "redes_ipv4": {
             "type": "array",
             "items": {
@@ -153614,7 +155074,8 @@
             ],
             "properties": {
               "ipv4": {
-                "$ref": "#/components/schemas/OcupacionPool"
+                "$ref": "#/components/schemas/OcupacionPool",
+                "description": "Redes de clientes y públicas; sin las de gestión"
               },
               "ipv6": {
                 "type": "array",
@@ -153777,7 +155238,7 @@
                 }
               }
             },
-            "description": "Qué recibe un servicio nuevo de cada plan disponible en el router (modo IPv6 radius_servicio)"
+            "description": "Qué recibe un servicio nuevo de cada plan disponible en el router (modo IPv6 radius_servicio). Las redes `uso: gestion` no cuentan en `ipv4.libres` ni en `ocupacion.ipv4`"
           }
         }
       },
@@ -157230,6 +158691,32 @@
                   ],
                   "additionalProperties": false
                 }
+              },
+              "iptv": {
+                "type": "array",
+                "description": "Contrato Nodo §7: cómo se entrega la clave de TV en cada empresa del token (ajuste `iptv.entrega_credenciales`: ninguno, iris o argos). Con iris, Iris manda por su mensajería las credenciales que escribió el técnico; nunca recibe una contraseña generada por Argos",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "empresa_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "entrega_credenciales": {
+                      "type": "string",
+                      "enum": [
+                        "ninguno",
+                        "iris",
+                        "argos"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "empresa_id",
+                    "entrega_credenciales"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
@@ -157292,98 +158779,6 @@
           "perfil_fiscal": {
             "$ref": "#/components/schemas/PerfilFiscalCliente",
             "description": "Perfil fiscal del cliente hoy (tipo de impuesto y «me retiene ISR»)"
-          }
-        }
-      },
-      "EstadoCuentaIptv": {
-        "type": "object",
-        "required": [
-          "servicio_id",
-          "estado",
-          "aviso_mora",
-          "saldo",
-          "moneda",
-          "facturas_vencidas",
-          "referencia_pago",
-          "enlace_pago",
-          "telefono_soporte",
-          "generado_en"
-        ],
-        "properties": {
-          "servicio_id": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "estado": {
-            "type": "string",
-            "enum": [
-              "pendiente",
-              "activo",
-              "corte",
-              "baja"
-            ],
-            "description": "Estado hacia Nodo (§6)"
-          },
-          "aviso_mora": {
-            "type": "boolean",
-            "description": "Activo con alguna factura vencida y sin promesa activa (recordatorio en la TV)"
-          },
-          "saldo": {
-            "$ref": "#/components/schemas/Dinero",
-            "description": "Lo que debe el cliente en la empresa (auxiliar CxC); \"0.00\" si nada o con saldo a favor"
-          },
-          "moneda": {
-            "type": "string",
-            "description": "ISO 4217 (GTQ)"
-          },
-          "facturas_vencidas": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "numero",
-                "total",
-                "vencimiento"
-              ],
-              "properties": {
-                "numero": {
-                  "type": "string",
-                  "description": "Serie-número del DTE certificado, o el número interno"
-                },
-                "total": {
-                  "$ref": "#/components/schemas/Dinero"
-                },
-                "vencimiento": {
-                  "type": "string",
-                  "format": "date",
-                  "description": "Fecha sin hora (zona de Guatemala)"
-                }
-              }
-            },
-            "description": "Facturas vencidas del servicio, la más antigua primero (puede ir vacía)"
-          },
-          "referencia_pago": {
-            "type": "string",
-            "description": "Código del cliente, el que se da al pagar"
-          },
-          "enlace_pago": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "https:// del portal donde se paga en línea; null si la empresa no tiene pasarela"
-          },
-          "telefono_soporte": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Teléfono de la empresa en Argos (o null)"
-          },
-          "generado_en": {
-            "type": "string",
-            "format": "date-time",
-            "description": "UTC"
           }
         }
       },
@@ -157630,13 +159025,19 @@
               "enviado",
               "rechazado",
               "fallido",
-              "descartado"
-            ]
+              "descartado",
+              "sin_conector",
+              "sin_envios"
+            ],
+            "description": "Estado del último envío; `sin_conector`: la empresa no tiene el conector con Nodo encendido y configurado; `sin_envios`: con conector, todavía no se mandó nada"
           },
           "envio_id": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
-            "description": "Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`"
+            "description": "Para «Reintentar»: `POST /integraciones/nodo/envios/:id/reintentar`; null en `sin_conector` y `sin_envios`"
           },
           "intentos": {
             "type": "integer"
@@ -157663,8 +159064,12 @@
             ]
           },
           "actualizado_en": {
-            "type": "string",
-            "format": "date-time"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "null en `sin_conector` y `sin_envios`"
           }
         }
       },
@@ -160391,6 +161796,21 @@
           "cliente_id": {
             "type": "integer",
             "minimum": 1
+          },
+          "cliente_nombre": {
+            "type": "string",
+            "description": "Nombre del cliente dueño de la factura"
+          },
+          "periodo": {
+            "type": "string",
+            "format": "date",
+            "description": "Primer día del periodo facturado"
+          },
+          "total": {
+            "$ref": "#/components/schemas/Dinero"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoFactura"
           }
         }
       },
@@ -164513,8 +165933,12 @@
                 ]
               },
               "router_id": {
-                "type": "integer",
-                "minimum": 1
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "description": "null en un servicio de cable (sin router)"
               }
             }
           },
@@ -164716,6 +166140,28 @@
             "format": "date-time"
           }
         }
+      },
+      "Ipv6BloqueCreado": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Ipv6Bloque"
+          },
+          {
+            "type": "object",
+            "required": [
+              "pools"
+            ],
+            "properties": {
+              "pools": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Ipv6Pool"
+                },
+                "description": "Pools creados con el bloque (enlace y delegación); vacío sin crear_pools_sugeridos"
+              }
+            }
+          }
+        ]
       },
       "Ipv6Pool": {
         "type": "object",
@@ -166700,6 +168146,89 @@
           }
         }
       },
+      "ModeloCatvAcs": {
+        "type": "object",
+        "required": [
+          "id",
+          "empresa_id",
+          "modelo",
+          "ruta",
+          "valor_encendido",
+          "valor_apagado",
+          "tipo_valor",
+          "nota",
+          "probado_en",
+          "prueba_ok",
+          "prueba_error",
+          "prueba_valor",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "modelo": {
+            "type": "string"
+          },
+          "ruta": {
+            "type": "string"
+          },
+          "valor_encendido": {
+            "type": "string"
+          },
+          "valor_apagado": {
+            "type": "string"
+          },
+          "tipo_valor": {
+            "type": "string",
+            "enum": [
+              "xsd:boolean",
+              "xsd:unsignedInt",
+              "xsd:int",
+              "xsd:string"
+            ]
+          },
+          "nota": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "probado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "prueba_ok": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "prueba_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prueba_valor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        }
+      },
       "MotivoCortesia": {
         "type": "object",
         "required": [
@@ -168139,7 +169668,10 @@
         "description": "Nombre de un permiso del ACL (= nombre de la acción)",
         "enum": [
           "acs.configurar",
+          "acs.eliminar_modelo_catv",
+          "acs.guardar_modelo_catv",
           "acs.probar",
+          "acs.probar_modelo_catv",
           "acs.ver",
           "activos.dar_de_baja",
           "activos.depreciar",
@@ -168216,6 +169748,7 @@
           "campos_personalizados.editar",
           "cartera.castigar",
           "cartera.provisionar",
+          "catv.reintentar",
           "cierres.revisar_check",
           "cierres.verificar",
           "clientes.asignar_perfil_fiscal",
@@ -168283,6 +169816,7 @@
           "empresa.ver",
           "empresas.cambiar_logo",
           "empresas.cambiar_pais",
+          "empresas.configurar_iptv",
           "empresas.crear",
           "empresas.desactivar",
           "empresas.editar",
@@ -168499,6 +170033,7 @@
           "red_acceso.ver",
           "redes.crear",
           "redes.editar",
+          "redes.eliminar",
           "redes.migrar",
           "redes.ver",
           "reportes.aprobar_correo_externo",
@@ -168619,7 +170154,10 @@
         ],
         "x-enum-descriptions": [
           "Configurar el ACS (GenieACS) de la empresa (URL, usuario, clave, certificado, PPPoE por ACS)",
+          "Quitar la ruta TR-069 del CATV de un modelo de ONU (deja de cortarse por el ACS)",
+          "Guardar la ruta TR-069 que corta el CATV de un modelo de ONU en el ACS de la empresa",
           "Probar la conexión con el ACS (GenieACS) de la empresa con la configuración guardada",
+          "Leer en el ACS la ruta TR-069 del CATV de un modelo de ONU en un equipo real",
           "Ver la configuración del ACS (GenieACS) de la empresa (sin la clave)",
           "Dar de baja (venta o retiro) un activo fijo con su asiento",
           "Registrar la depreciación pendiente de los activos fijos",
@@ -168696,6 +170234,7 @@
           "Editar etiqueta, opciones, orden u obligatoriedad de un campo personalizado",
           "Castigar facturas incobrables con motivo y evidencia de gestión de cobro",
           "Registrar la estimación para cuentas incobrables (hasta el tope legal)",
+          "Volver a intentar el corte o la reconexión del CATV de un servicio (SmartOLT o ACS)",
           "Supervisar con nota un check de cierre en anomalía, o retirar la supervisión",
           "Correr la lista de verificación de cierre (checks del mes o del año)",
           "Asignar el tipo de impuesto del cliente (Normal, Agente retenedor de IVA, Exento) y «me retiene ISR»",
@@ -168763,6 +170302,7 @@
           "Ver la configuración de la empresa (contacto e instrucciones de pago)",
           "Subir o quitar el logo de una empresa",
           "Cambiar el país de la localización fiscal de una empresa (solo sin documentos); solo admin",
+          "Elegir cómo recibe el cliente su usuario y contraseña de TV en la empresa (en persona, por Iris o por Argos)",
           "Crear empresas (NIT)",
           "Desactivar una empresa (no se borra)",
           "Editar los datos fiscales y de contacto de una empresa",
@@ -168979,6 +170519,7 @@
           "Ver la red de acceso: OLT, puertos PON, VLAN y servidores PPPoE",
           "Crear redes IPv4",
           "Editar redes IPv4: nombre, red, gateway, rango y DNS",
+          "Eliminar redes IPv4 sin IPs asignadas vigentes ni servidores PPPoE (el historial se conserva)",
           "Pasar redes IPv4 a otro router (con sus servicios, si además tiene servicios.editar)",
           "Ver redes IPv4",
           "Aprobar un correo externo (contador, socio) para recibir reportes contables programados; solo admin",
@@ -169736,6 +171277,104 @@
               "null"
             ],
             "description": "Origen público de Horus al que lleva «Entrar con Horus»; null si Horus no está conectado. Nunca credenciales ni ruta"
+          }
+        }
+      },
+      "OrdenCatv": {
+        "type": "object",
+        "required": [
+          "orden_id",
+          "via",
+          "accion",
+          "estado",
+          "origen",
+          "intentos",
+          "error",
+          "proximo_intento_en",
+          "enviado_en",
+          "aplicado_en",
+          "solicitud_respaldo_id",
+          "creada_en"
+        ],
+        "properties": {
+          "orden_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "via": {
+            "type": "string",
+            "enum": [
+              "smartolt",
+              "acs"
+            ]
+          },
+          "accion": {
+            "type": "string",
+            "enum": [
+              "cortar",
+              "reconectar"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "pendiente",
+              "en_curso",
+              "aplicado",
+              "fallido",
+              "cancelada",
+              "derivada"
+            ],
+            "description": "`en_curso`: SmartOLT la aceptó y falta confirmarla; `derivada`: no se pudo por esa vía y pasó a la siguiente o al respaldo a Iris; `fallido`: intentos agotados (también pide el respaldo)"
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "estado_cambiado",
+              "reintento",
+              "cambio_via"
+            ]
+          },
+          "intentos": {
+            "type": "integer"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proximo_intento_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "enviado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "aplicado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "solicitud_respaldo_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "creada_en": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -171515,6 +173154,132 @@
                   "pago"
                 ],
                 "description": "Lo que sale al imprimir: recibo (GET /pagos/:id/recibo), comprobante_cobro (GET /cobros/:id) o pago"
+              },
+              "certificacion_cobro": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "certificacion",
+                  "motivo",
+                  "motivo_texto",
+                  "decidio",
+                  "elegido_por",
+                  "elegido_por_nombre",
+                  "caja_id",
+                  "decidida_en"
+                ],
+                "properties": {
+                  "certificacion": {
+                    "type": "string",
+                    "enum": [
+                      "automatica",
+                      "solicitada",
+                      "omitida"
+                    ],
+                    "description": "Qué se decidió al cobrar con la factura: automatica (se certifica), solicitada (el cajero pidió certificar) u omitida (no se certificó)"
+                  },
+                  "motivo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "no_la_pidio",
+                      "certificar_luego",
+                      "falta_nit"
+                    ],
+                    "description": "Solo con omitida y si el cajero lo dijo"
+                  },
+                  "motivo_texto": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "«No la pidió», «La certifico luego» o «Falta el NIT»"
+                  },
+                  "decidio": {
+                    "type": "string",
+                    "enum": [
+                      "operador",
+                      "caja"
+                    ],
+                    "description": "operador = la eligió quien cobró con el interruptor; caja = la regla de la caja (automática, manual o su valor por defecto)"
+                  },
+                  "elegido_por": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Quien eligió (null si decidió la caja)"
+                  },
+                  "elegido_por_nombre": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "caja_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
+                  },
+                  "decidida_en": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "description": "Certificación del cobro (contratos/certificacion-en-caja.md): null en pagos sin esa decisión (anteriores o que no entraron por POST /pagos), que cuentan como automatica. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+              },
+              "diferencia": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "pendiente",
+                  "tope",
+                  "cabe",
+                  "facturas"
+                ],
+                "properties": {
+                  "pendiente": {
+                    "$ref": "#/components/schemas/Dinero",
+                    "description": "Σ de lo que quedó pendiente en sus facturas"
+                  },
+                  "tope": {
+                    "$ref": "#/components/schemas/Dinero",
+                    "description": "diferencia_cobro_tope de la empresa hoy"
+                  },
+                  "cabe": {
+                    "type": "boolean",
+                    "description": "pendiente ≤ tope: se puede cerrar como gasto 5.3.05 (si no, 422 diferencia_sobre_tope)"
+                  },
+                  "facturas": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "factura_id",
+                        "pendiente"
+                      ],
+                      "properties": {
+                        "factura_id": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "pendiente": {
+                          "$ref": "#/components/schemas/Dinero"
+                        }
+                      }
+                    }
+                  }
+                },
+                "description": "Saldo que el pago dejó en sus facturas y que cerraría POST /pagos/:id/cerrar-diferencia (la misma consulta); null si no dejó saldo o el pago no está registrado. La acción cerrar_diferencia de acciones[] usa esta regla: permitida solo si cabe y ninguna factura está en anulación. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
               }
             }
           }
@@ -173640,16 +175405,32 @@
             "$ref": "#/components/schemas/Dinero"
           },
           "bajada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "bajada_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "reuso": {
             "type": "integer"
@@ -173906,6 +175687,19 @@
               "mixto"
             ]
           },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "residencial",
+              "empresarial",
+              "dedicado"
+            ],
+            "description": "Tipo comercial del plan. Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+          },
+          "precio": {
+            "$ref": "#/components/schemas/Dinero",
+            "description": "Precio de lista del plan (mensualidad con IVA). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+          },
           "activo": {
             "type": "boolean"
           },
@@ -174026,16 +175820,32 @@
             "$ref": "#/components/schemas/Dinero"
           },
           "bajada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "bajada_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "reuso": {
             "type": "integer",
@@ -174115,8 +175925,12 @@
             "format": "date-time"
           },
           "router_id": {
-            "type": "integer",
-            "minimum": 1
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Router de la implementación; null en el plan de un servicio de cable (sin router)"
           },
           "implementacion": {
             "anyOf": [
@@ -176888,10 +178702,16 @@
             "type": "string"
           },
           "bajada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "subida_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "precio": {
             "$ref": "#/components/schemas/Dinero"
@@ -178686,6 +180506,13 @@
                   "null"
                 ]
               },
+              "nombre": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Nombre de la otra red; null sin nombre o fuera de tu alcance"
+              },
               "relacion": {
                 "type": "string",
                 "enum": [
@@ -178693,6 +180520,13 @@
                   "contiene",
                   "dentro"
                 ]
+              },
+              "siguiente_libre": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "La siguiente red libre del mismo tamaño (null si no queda)"
               },
               "fuera_de_alcance": {
                 "type": "boolean"
@@ -180367,6 +182201,65 @@
           }
         }
       },
+      "PruebaModeloCatv": {
+        "type": "object",
+        "required": [
+          "ok",
+          "dispositivo",
+          "valor",
+          "estado",
+          "escribible",
+          "en_vivo",
+          "error",
+          "modelo"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "dispositivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "encendido",
+              "apagado",
+              "otro"
+            ]
+          },
+          "escribible": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "en_vivo": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modelo": {
+            "$ref": "#/components/schemas/ModeloCatvAcs"
+          }
+        }
+      },
       "PruebaNodo": {
         "type": "object",
         "required": [
@@ -181722,6 +183615,15 @@
             "type": "boolean",
             "description": "Red de IPs públicas (decisión del PM 30): solo la usan el adicional «IP pública» y los planes que la incluyen"
           },
+          "uso": {
+            "type": "string",
+            "enum": [
+              "clientes",
+              "publica",
+              "gestion"
+            ],
+            "description": "Para qué es la red (decisión del PM, 17 dic): clientes (privadas que reciben los servicios), publica (igual que publica: true) o gestion (antenas y equipos propios: no se asigna a servicios ni suma en las cifras de clientes del direccionamiento). La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan"
+          },
           "ocupacion": {
             "$ref": "#/components/schemas/OcupacionPool"
           },
@@ -182885,6 +184787,14 @@
               "marca"
             ],
             "properties": {
+              "id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "description": "La reimpresión registrada (fila del historial): con ella el PDF del recibo de cobro sale marcado (GET /documentos/recibo-cobro/:cobroId?reimpresion_id=). Siempre viene; opcional en el esquema hasta que las fixtures lo traigan"
+              },
               "en": {
                 "type": "string",
                 "format": "date-time"
@@ -190361,6 +192271,25 @@
             },
             "description": "Conteo de apertura por billete y moneda (null si se abrió sin contar)"
           },
+          "origen_apertura": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "turno_anterior",
+              "fondo_fijo"
+            ],
+            "description": "De dónde salió el «Debe haber» de la apertura (fondo_esperado): lo que dejó el turno anterior de la caja o, en su primer turno, el fondo fijo. null en turnos sin fondo_esperado (antes de B1)"
+          },
+          "turno_anterior_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "El turno cerrado de la caja que dejó ese fondo (null con fondo_fijo o sin fondo_esperado)"
+          },
           "cobros": {
             "type": "object",
             "required": [
@@ -191175,7 +193104,10 @@
             "descripcion": "Acceso total",
             "permisos": [
               "acs.configurar",
+              "acs.eliminar_modelo_catv",
+              "acs.guardar_modelo_catv",
               "acs.probar",
+              "acs.probar_modelo_catv",
               "acs.ver",
               "activos.dar_de_baja",
               "activos.depreciar",
@@ -191252,6 +193184,7 @@
               "campos_personalizados.editar",
               "cartera.castigar",
               "cartera.provisionar",
+              "catv.reintentar",
               "cierres.revisar_check",
               "cierres.verificar",
               "clientes.asignar_perfil_fiscal",
@@ -191319,6 +193252,7 @@
               "empresa.ver",
               "empresas.cambiar_logo",
               "empresas.cambiar_pais",
+              "empresas.configurar_iptv",
               "empresas.crear",
               "empresas.desactivar",
               "empresas.editar",
@@ -191535,6 +193469,7 @@
               "red_acceso.ver",
               "redes.crear",
               "redes.editar",
+              "redes.eliminar",
               "redes.migrar",
               "redes.ver",
               "reportes.aprobar_correo_externo",
@@ -191719,6 +193654,7 @@
               "busquedas.eliminar",
               "busquedas.guardar",
               "busquedas.renombrar",
+              "catv.reintentar",
               "clientes.asignar_responsable_pago",
               "clientes.crear",
               "clientes.desvincular_telegram",
@@ -191864,6 +193800,7 @@
               "red_acceso.ver",
               "redes.crear",
               "redes.editar",
+              "redes.eliminar",
               "redes.migrar",
               "redes.ver",
               "routers.conexion_clave",
@@ -192285,6 +194222,10 @@
               "codigo"
             ],
             "description": "Cómo identifica el portal al suspendido (contratos/corte-identificacion.md): ip (por la IP de origen, sin NAT ni proxy en medio) o codigo (el web proxy del router, puerto 3346, redirige su HTTP a /corte?c=<código>; necesita la API del router)"
+          },
+          "ipv6_desactivado": {
+            "type": "boolean",
+            "description": "«No usar IPv6 en este router» (decisión del PM, 17 dic): el direccionamiento no avisa que faltan pools IPv6. Se cambia con PUT /routers/:id. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan"
           },
           "control_velocidad": {
             "type": "string",
@@ -192798,7 +194739,10 @@
             "description": "Empresa (NIT) que factura el servicio"
           },
           "router_id": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
             "description": "Router del servicio; null solo en un servicio de cable (sin router)"
           },
@@ -193112,7 +195056,11 @@
             "description": "Tipo del plan del servicio (solo lectura; se cambia en el plan)"
           },
           "router_nombre": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null solo en un servicio de cable (sin router)"
           },
           "zona_nombre": {
             "type": [
@@ -193237,7 +195185,7 @@
                 "type": "null"
               }
             ],
-            "description": "Último envío del servicio a Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`; null sin el permiso, sin conector o sin envíos"
+            "description": "Estado del servicio hacia Nodo (IPTV). Solo en `GET /servicios` y `GET /servicios/:id`, con `nodo.ver`: el último envío, `sin_conector` o `sin_envios`; null sin el permiso o sin IPTV"
           },
           "version": {
             "type": "integer",
@@ -194036,6 +195984,36 @@
             ],
             "format": "date-time",
             "description": "Tope absoluto: login + `PANEL_SESION_MAXIMA_H`; ahí la sesión vence aunque se use"
+          }
+        }
+      },
+      "SiguienteCodigoIngreso": {
+        "type": "object",
+        "required": [
+          "empresa_id",
+          "padre_id",
+          "padre_codigo",
+          "siguiente_codigo"
+        ],
+        "properties": {
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "padre_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "El grupo 4.1: `padre_id` de POST /libro/cuentas"
+          },
+          "padre_codigo": {
+            "type": "string"
+          },
+          "siguiente_codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código que tendrá la subcuenta nueva de 4.1 si se crea ahora (la regla de POST /libro/cuentas: siguiente número libre entre las hijas de 4.1 de todas las empresas, sin 4.1.97 ni 4.1.98 ni 4.1.99). null = ya no hay números libres (POST respondería 422 sin_numeros_libres). Si otra persona crea una antes, POST responde con el código que tomó"
           }
         }
       },
@@ -199198,6 +201176,13 @@
             ],
             "description": "null si el router queda fuera de tu alcance"
           },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre de la red con la que choca («Clientes fibra»); null si no tiene o si el router queda fuera de tu alcance. La API siempre lo envía; opcional en el esquema hasta que las fixtures del panel lo traigan"
+          },
           "relacion": {
             "type": "string",
             "enum": [
@@ -199206,6 +201191,13 @@
               "dentro"
             ],
             "description": "`igual`: la red ya está agregada; `contiene`: la red revisada cabe dentro de esta; `dentro`: esta cabe dentro de la revisada"
+          },
+          "siguiente_libre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La siguiente red libre del mismo tamaño, después de la revisada, que no choca con ninguna red de la instalación (para «Usar 10.20.12.0/24»); una red privada no sale de su rango (10/8, 172.16/12, 192.168/16, 100.64/10). null si no queda. La misma en todos los choques; también fuera de tu alcance. Opcional en el esquema hasta que las fixtures del panel la traigan"
           },
           "fuera_de_alcance": {
             "type": "boolean"

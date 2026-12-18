@@ -5,6 +5,7 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import type { Alcance } from '#core/acl'
 import { NoEncontrado, ValidacionFallida } from '#shared/errores'
 import { htmlAPdf, type FormatoPdf } from '#portal/documentos/html_a_pdf'
+import { reimpresionDeCobro } from '#billing/reimpresiones'
 import {
     PLANTILLA_AVISO_COBRO,
     PLANTILLA_AVISO_COBRO_POS,
@@ -269,7 +270,7 @@ export function renderizarHtml(html: string, vista: VistaDocumento): string {
 export async function pdfDesdePlantilla(
     html: string,
     vista: VistaDocumento,
-    opciones: { comprimir?: boolean; formato?: FormatoDocumento } = {},
+    opciones: { comprimir?: boolean; formato?: FormatoDocumento; marca?: string | null } = {},
 ): Promise<Buffer> {
     const titulo =
         'nota' in vista
@@ -281,6 +282,7 @@ export async function pdfDesdePlantilla(
         titulo,
         comprimir: opciones.comprimir,
         formato: opciones.formato,
+        marca: opciones.marca,
         // Solo el logo de la empresa del documento: `<img>` nunca descarga nada de afuera.
         imagenes: await imagenesDocumento(vista),
     })
@@ -352,16 +354,37 @@ export async function reciboCobroPdf(
         alcance?: Alcance
         comprimir?: boolean
         plantillaId?: number | null
+        /**
+         * Reimpresión registrada (`POST /pagos/:id/recibo/reimpresion`, de A3) cuya marca se estampa;
+         * 422 en `reimpresion_id` si no existe o es de otro cobro.
+         */
+        reimpresionId?: number | null
     } = {},
 ): Promise<DocumentoPdf> {
     const plantilla = await plantillaParaImprimir('recibo_cobro', opciones.plantillaId)
+    // primero el cobro y el alcance (404/403), después la reimpresión: un 422 no revela cobros ajenos
     const vista = await variablesReciboCobro(cobroId, {
         permitidas: opciones.permitidas,
         alcance: opciones.alcance,
     })
+    let marca: string | null = null
+    if (opciones.reimpresionId !== undefined && opciones.reimpresionId !== null) {
+        const reimpresion = await reimpresionDeCobro(opciones.reimpresionId, cobroId)
+        if (!reimpresion) {
+            throw new ValidacionFallida([
+                {
+                    field: 'reimpresion_id',
+                    message: 'No es una reimpresión registrada de este cobro',
+                    rule: 'reimpresion_del_cobro',
+                },
+            ])
+        }
+        marca = reimpresion.marca
+    }
     const pdf = await pdfDesdePlantilla(plantilla.html, vista, {
         comprimir: opciones.comprimir,
         formato: plantilla.formato,
+        marca,
     })
     return { pdf, nombreArchivo: `recibo-cobro-${vista.cobro.numero}${sufijo(plantilla)}.pdf` }
 }

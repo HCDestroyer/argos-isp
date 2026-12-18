@@ -87,8 +87,17 @@ export function crearWorkerNodo(opciones: { concurrencia?: number } = {}): Worke
     return worker
 }
 
-export async function iniciarWorkerNodo(opciones: { cadaMs?: number } = {}) {
-    const q = colaNodo()
+/**
+ * Agenda el job repetible `pendientes` (scheduler de BullMQ) en una cola propia, con el prefijo que se
+ * pida. La usa el worker al arrancar y la prueba del catálogo de crons.
+ */
+export async function programarCronsNodo(
+    opciones: { prefijo?: string; cadaMs?: number } = {},
+): Promise<Queue> {
+    const q = new Queue(NOMBRE_COLA_NODO, {
+        connection: conexion(),
+        prefix: opciones.prefijo ?? prefijo(),
+    })
     await q.upsertJobScheduler(
         'pendientes',
         { every: opciones.cadaMs ?? Number(process.env.NODO_PENDIENTES_CADA_MS ?? 30_000) },
@@ -98,5 +107,11 @@ export async function iniciarWorkerNodo(opciones: { cadaMs?: number } = {}) {
             opts: { removeOnComplete: { count: 50 }, removeOnFail: { count: 200 } },
         },
     )
-    return { cola: q, worker: crearWorkerNodo() }
+    return q
+}
+
+export async function iniciarWorkerNodo(opciones: { cadaMs?: number } = {}) {
+    const programada = await programarCronsNodo({ cadaMs: opciones.cadaMs })
+    await programada.close()
+    return { cola: colaNodo(), worker: crearWorkerNodo() }
 }

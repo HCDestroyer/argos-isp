@@ -215,6 +215,7 @@ En IPTV no existe `limitado`: el servicio pasa de `activo` a `suspendido` (`tipo
   - `ninguno`: el técnico las entrega en persona;
   - `iris`: Iris las envía por su mensajería. Solo es posible cuando el técnico las escribió en Iris, porque Iris nunca recibe una contraseña generada por Argos;
   - `argos`: notify de Argos las envía por WhatsApp o correo.
+  - Dónde vive (A1, 18 dic): `core.iptv_ajustes`, sin fila = `ninguno`. `GET /empresas/:id/iptv` (`empresas.ver`) y `PUT /empresas/:id/iptv` (`empresas.configurar_iptv`, `{ version, entrega_credenciales }`, 409 con otra `version`; 0 = nunca se guardó), con su diff y `iptv.config_cambiada` (solo nombres). Iris lo lee en las `capacidades` de Argos (canje y `GET /integraciones/iris/estado`): `iptv: [{ empresa_id, entrega_credenciales }]`, una fila por empresa del token. Para el aviso «Datos de tu TV», A6 / notify llama `entregaCredencialesIptv(trx, empresaId)` (`#core/iptv_ajustes`).
 - Quien tenga `iptv.ver_credenciales` puede ver la contraseña en la ficha del servicio de Argos, y esa consulta queda auditada.
 
 ## 8. Conciliación

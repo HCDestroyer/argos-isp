@@ -442,6 +442,13 @@ export interface CatalogoEventos {
             | 'credenciales_iptv'
         >
         empresa_anterior_id?: number
+        /**
+         * Router que tenía el servicio, cuando `campos` trae `router` (cambio de router o pasar a cable;
+         * null si no tenía, al salir de cable). `routeros` lo limpia también, aunque no tenga en `audit.red`
+         * objetos con el `servicio_id` (padres y perfiles del plan). No va con `motivo: 'union_routers'`
+         * (el anterior es el mismo equipo). `coa` lo ignora
+         */
+        router_anterior_id?: number | null
         motivo?: 'plan_temporal' | 'union_routers' | 'promocion_velocidad' | 'clave_importada'
         plan_temporal_id?: number
         /** con `motivo: 'promocion_velocidad'` (decisión del PM 34): la promoción y su tramo */
@@ -771,6 +778,31 @@ export interface CatalogoEventos {
      * `sin_iris` cuando no hay un Iris ≥ 0.15.0 con la marca `corte_manual` (alerta interna).
      */
     'servicio.corte_manual_solicitado': PayloadCorteManual
+    /**
+     * CATV por SmartOLT (T3b) o por el ACS (T3c), `contratos/tipos-servicio.md` §5 y §5 bis: cambió lo
+     * confirmado del CATV del servicio (`equipos_servicio.catv_estado`). No va a Iris.
+     */
+    'catv.estado_cambiado': {
+        servicio_id: number
+        empresa_id: number
+        cliente_id: number | null
+        de: 'habilitado' | 'deshabilitado' | 'no_soportado' | null
+        a: 'habilitado' | 'deshabilitado' | 'no_soportado' | null
+        orden_id: number
+        via: 'smartolt' | 'acs'
+    }
+    /**
+     * Una orden de CATV no se pudo hacer (SmartOLT dijo «CATV not supported», el equipo rechazó el
+     * parámetro o se agotaron los intentos); sale antes del respaldo a Iris. No va a Iris.
+     */
+    'catv.fallido': {
+        servicio_id: number
+        empresa_id: number
+        orden_id: number
+        accion: 'cortar' | 'reconectar'
+        via: 'smartolt' | 'acs'
+        error: string
+    }
     /** La misma solicitud cancelada (el servicio se reactivó antes de que Iris la resolviera). */
     'servicio.corte_manual_cancelado': PayloadCorteManual
     /**
@@ -2263,17 +2295,31 @@ export interface CatalogoEventos {
             | 'olt_vinculada'
             | 'tr069_detectada'
             | 'limites_senal'
+            | 'modelo_catv'
         campos: string[]
         /** operativa (encendida y probada) después del cambio; en `senal` siempre true */
         operativa: boolean
         /** solo con `sistema: senal`: la tecnología cuyos límites cambiaron */
         tecnologia?: 'fibra' | 'inalambrico'
+        /** solo con `accion: modelo_catv` (T3c): la fila de `acs_modelos_catv` y qué le pasó */
+        modelo_catv_id?: number
+        cambio?: 'creado' | 'editado' | 'eliminado' | 'probado'
     }
     /**
      * Cambió el conector con Nodo (IPTV) de una empresa (`contratos/nodo-iptv.md` §3, N-A1): se creó,
      * se editó o una prueba cambió `operativo`. Solo nombres de campos, nunca la URL ni secretos. Sin
      * consumidores obligatorios (el conector se lee de la base en cada llamada); no va a Iris.
      */
+    /**
+     * Cambió un ajuste de la TV de la empresa (`empresas.configurar_iptv`, diseño «Configuración de TV» ◆1):
+     * hoy solo `entrega_credenciales`. Solo nombres, nunca valores. Sin consumidores obligatorios (el
+     * ajuste se lee de la base en cada aviso); no va a Iris.
+     */
+    'iptv.config_cambiada': {
+        empresa_id: number
+        /** `entrega_credenciales` */
+        campos: string[]
+    }
     'nodo.config_cambiada': {
         empresa_id: number
         accion: 'creada' | 'editada' | 'probada'
@@ -2623,7 +2669,17 @@ export interface PayloadCorteManual {
     cliente_id: number | null
     componente: 'cable'
     accion: 'corte' | 'reconexion'
-    causa: 'sin_onu' | 'instancia_no_operativa' | 'smartolt_fallo' | 'catv_no_soportado'
+    /**
+     * `acs_sin_parametro` y `acs_fallo` (T3c) salen a Iris tal cual con la marca `corte_manual_causas_acs`
+     * (0.16.2); sin ella, como `catv_no_soportado` y `smartolt_fallo`
+     */
+    causa:
+        | 'sin_onu'
+        | 'instancia_no_operativa'
+        | 'smartolt_fallo'
+        | 'catv_no_soportado'
+        | 'acs_sin_parametro'
+        | 'acs_fallo'
     /** interno: `solicitada` (va a Iris) o `sin_iris`; nunca sale a Iris */
     estado_argos: 'solicitada' | 'sin_iris'
 }
@@ -2828,6 +2884,7 @@ export const EVENTOS = [
     'horus.config_cambiada',
     'equipos.config_cambiada',
     'nodo.config_cambiada',
+    'iptv.config_cambiada',
     'equipo.accion_realizada',
     'servicio.equipos_cliente_cambiado',
     'smartolt.configuracion_traida',
@@ -2848,6 +2905,8 @@ export const EVENTOS = [
     'servicio.corte_manual_solicitado',
     'servicio.corte_manual_cancelado',
     'corte_manual.estado_aplicado',
+    'catv.estado_cambiado',
+    'catv.fallido',
     'servicio.promocion_velocidad_iniciada',
     'servicio.promocion_velocidad_terminada',
     'promocion_velocidad.cambiada',

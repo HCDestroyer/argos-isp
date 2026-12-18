@@ -79,7 +79,8 @@ describe('Ajustes · página de tarjetas', () => {
         expect(todos('[data-grupo-ajustes]').map(g => g.dataset.grupoAjustes)).toEqual(SECCIONES_CONFIGURACION.map(s => s.id))
         // PlanEmpresaConfig (PM, 30 nov 2026): las 6 secciones de cada empresa quedan dentro de «Empresas».
         // Avisos y Ajustes agrupados (PM, 13 dic 2026): Avisos junta dos; Bancos, Portal del cliente y Respaldos e importación.
-        expect(todos('[data-ajuste]')).toHaveLength(23)
+        // Cuentas de ingreso (PM, 16 dic 2026) suma una.
+        expect(todos('[data-ajuste]')).toHaveLength(24)
         expect(document.querySelector('[data-ajuste="notificaciones"]')?.getAttribute('href')).toBe('/configuracion/avisos')
         expect(document.querySelector('[data-ajuste="notificaciones-plantillas"]')).toBeNull()
         expect(document.querySelector('[data-ajuste="bancos"]')?.getAttribute('href')).toBe('/configuracion/bancos')
@@ -155,7 +156,7 @@ describe('Ajustes · lista dentro de cada ajuste', () => {
         const lista = document.querySelector('[data-prueba="navegacion-ajustes"]')
         // Una sección de la empresa resalta «Empresas», que la reúne (PlanEmpresaConfig).
         expect(lista?.querySelector('[aria-current="page"]')?.getAttribute('data-ajuste')).toBe('empresa-config')
-        expect(lista?.querySelectorAll('[data-ajuste]')).toHaveLength(23)
+        expect(lista?.querySelectorAll('[data-ajuste]')).toHaveLength(24)
         expect(document.querySelector('[data-prueba="migas"]')?.textContent).toMatch(/Ajustes.*Empresa y fiscal.*Datos de la empresa/)
         expect(document.querySelector('h1')?.textContent?.trim()).toBe('Datos de la empresa')
         expect(document.querySelector('[data-prueba="grupo-ajuste"]')?.textContent?.trim()).toBe('Empresa y fiscal')

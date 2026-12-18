@@ -8,8 +8,11 @@ import {
 
 export interface EntradaCancelarCorteManual {
     solicitud_id: number
-    /** por qué: `reactivado` (el servicio volvió a navegar), `suspendido` (una reconexión que ya no toca) */
-    motivo: 'reactivado' | 'suspendido' | 'retirado'
+    /**
+     * por qué: `reactivado` (el servicio volvió a navegar), `suspendido` (una reconexión que ya no toca),
+     * `hecho_remoto` (SmartOLT o el ACS lo hizo después de pedirlo a Iris, T3b/T3c)
+     */
+    motivo: 'reactivado' | 'suspendido' | 'retirado' | 'hecho_remoto'
 }
 
 export interface SalidaCancelarCorteManual {

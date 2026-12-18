@@ -117,8 +117,19 @@ export async function vistaPreviaBloqueIpv6(entrada: {
     prefijo: string
     tamano_delegado: number
 }): Promise<VistaPreviaBloqueIpv6> {
-    const { prefijo, largo } = prefijoV6Normalizado(entrada.prefijo)
-    const tamano = entrada.tamano_delegado
+    const division = divisionSugeridaBloque(entrada.prefijo, entrada.tamano_delegado)
+    return { ...division, traslapa_con: await traslape('network.ipv6_bloques', division.prefijo) }
+}
+
+/**
+ * La división sugerida de un bloque sin consultar la base (la usan la vista previa y
+ * `ipv6.crear` con `crear_pools_sugeridos`). 422 en `prefijo` si el bloque es muy chico.
+ */
+export function divisionSugeridaBloque(
+    texto: string,
+    tamano: number,
+): Omit<VistaPreviaBloqueIpv6, 'traslapa_con'> {
+    const { prefijo, largo } = prefijoV6Normalizado(texto)
     if (largo + 1 > tamano || largo >= 64) {
         throw new ValidacionFallida([
             {
@@ -151,7 +162,6 @@ export async function vistaPreviaBloqueIpv6(entrada: {
                 prefijo_enlace: subprefijoCorto(enlace, 64, i),
                 prefijo_delegado: subprefijoCorto(delegacion, tamano, i),
             })),
-        traslapa_con: await traslape('network.ipv6_bloques', prefijo),
     }
 }
 
@@ -185,6 +195,8 @@ export interface PlanDireccionamiento {
 
 export interface DireccionamientoRouter {
     router_id: number
+    /** «No usar IPv6 en este router» (decisión del PM, 17 dic): los planes salen sin avisos de IPv6 */
+    ipv6_desactivado: boolean
     redes_ipv4: RedIpv4Vista[]
     bloques_ipv6: Array<BloqueVista & { pools: PoolVista[] }>
     ocupacion: {
@@ -196,7 +208,7 @@ export interface DireccionamientoRouter {
 
 /** Resumen por router: pools con ocupación y qué recibe un servicio nuevo de cada plan. */
 export async function direccionamientoRouter(routerId: number): Promise<DireccionamientoRouter> {
-    await verRouter(routerId)
+    const router = await verRouter(routerId)
     const [redes, bloques, pools, planes] = await Promise.all([
         listarRedesIpv4(routerId),
         listarBloques(routerId),
@@ -224,10 +236,14 @@ export async function direccionamientoRouter(routerId: number): Promise<Direccio
             .reduce((acc, p) => acc + p.ocupacion.libres, 0)
     const hayPool = (tipo: TipoPoolV6, tamano: number) =>
         pools.some((p) => p.tipo === tipo && p.tamano_entrega === tamano)
-    const ipv4 = sumarOcupaciones(redes.map((r) => r.ocupacion))
+    // las redes de gestión no se entregan a clientes: no suman en sus cifras (decisión del PM, 17 dic)
+    const redesClientes = redes.filter((r) => r.uso !== 'gestion')
+    const ipv4 = sumarOcupaciones(redesClientes.map((r) => r.ocupacion))
+    const ipv6Desactivado = Boolean(router.ipv6_desactivado)
 
     return {
         router_id: routerId,
+        ipv6_desactivado: ipv6Desactivado,
         redes_ipv4: redes,
         bloques_ipv6: bloques.map((b) => ({ ...b, pools: pools.filter((p) => p.bloque_id === b.id) })),
         ocupacion: { ipv4, ipv6 },
@@ -235,7 +251,7 @@ export async function direccionamientoRouter(routerId: number): Promise<Direccio
             const avisos: AvisoDireccionamiento[] = []
             let origenV4: PlanDireccionamiento['ipv4'] = { origen: 'ninguna', pool: null, libres: null }
             if (plan.dual_stack !== 'v6') {
-                if (redes.length > 0) {
+                if (redesClientes.length > 0) {
                     origenV4 = { origen: 'redes', pool: null, libres: ipv4.libres }
                     if (ipv4.libres === 0) {
                         avisos.push({
@@ -264,7 +280,9 @@ export async function direccionamientoRouter(routerId: number): Promise<Direccio
                     enlaces_libres: libresV6('enlace', 64),
                     delegados_libres: libresV6('delegacion', tamano),
                 }
-                if (!hayPool('enlace', 64)) {
+                if (ipv6Desactivado) {
+                    // sin avisos de IPv6: el router no lo usa
+                } else if (!hayPool('enlace', 64)) {
                     avisos.push({
                         codigo: 'sin_pool_enlace',
                         mensaje:
@@ -276,7 +294,9 @@ export async function direccionamientoRouter(routerId: number): Promise<Direccio
                         mensaje: 'Los pools de enlace /64 del router están llenos',
                     })
                 }
-                if (!hayPool('delegacion', tamano)) {
+                if (ipv6Desactivado) {
+                    // ídem
+                } else if (!hayPool('delegacion', tamano)) {
                     avisos.push({
                         codigo: 'sin_pool_delegacion',
                         mensaje: `El plan delega /${tamano} y el router no tiene pool de delegación /${tamano}`,
