@@ -6789,7 +6789,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revocar un token del usuario de integración de Nodo */
+        /**
+         * Revocar un token del usuario de integración de Nodo
+         * @description `motivo` obligatorio (5 a 500 caracteres; 422 si falta), guardado en la auditoría de `nodo.revocar_token` (diseño «Configuración de TV» ◆4).
+         */
         post: operations["nodoRevocarToken"];
         delete?: never;
         options?: never;
@@ -62763,7 +62766,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Por qué se revoca (5 a 500 caracteres); queda en la auditoría de nodo.revocar_token */
+                    motivo: string;
+                };
+            };
+        };
         responses: {
             /** @description Token revocado */
             200: {
@@ -62794,6 +62804,15 @@ export interface operations {
             };
             /** @description No encontrado */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

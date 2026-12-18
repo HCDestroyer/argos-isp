@@ -530,6 +530,28 @@ test.group('IPTV con Nodo · A1 (N-A2 a N-A5)', (group) => {
         assert.isNull(sinPermiso.body().nodo)
     })
 
+    test('revocar un token de Nodo pide motivo (5 a 500) y lo guarda en la auditoría (◆4)', async ({
+        client,
+        assert,
+    }) => {
+        const generado = await new GenerarTokenNodo().execute({ nombre: 'Para revocar' }, contextoPrueba())
+        const ruta = `/api/v1/integraciones/nodo/tokens/${generado.datos.id}/revocar`
+        for (const cuerpo of [{}, { motivo: 'abc' }, { motivo: 'x'.repeat(501) }]) {
+            const r = await estado(client.post(ruta).bearerToken(admin).json(cuerpo), 422)
+            assert.equal(r.body().errors[0].field, 'motivo')
+        }
+        const r = await estado(
+            client.post(ruta).bearerToken(admin).json({ motivo: 'Lo filtró un proveedor' }),
+            200,
+        )
+        assert.isNotNull(r.body().revocado_en)
+        const accion = await db
+            .from('audit.acciones')
+            .where({ accion: 'nodo.revocar_token', request_id: r.header('x-request-id')! })
+            .firstOrFail()
+        assert.equal(accion.entrada.motivo, 'Lo filtró un proveedor')
+    })
+
     test('estado de Nodo sin envíos y con el conector apagado (pedido de A4 del 18 dic)', async ({
         client,
         assert,

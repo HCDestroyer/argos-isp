@@ -474,11 +474,18 @@ const rutas: Ruta[] = [
         ruta: '/integraciones/nodo/tokens/:id/revocar',
         operacion: 'nodoRevocarToken',
         resumen: 'Revocar un token del usuario de integración de Nodo',
+        descripcion:
+            '`motivo` obligatorio (5 a 500 caracteres; 422 si falta), guardado en la auditoría de ' +
+            '`nodo.revocar_token` (diseño «Configuración de TV» ◆4).',
         etiqueta: 'integraciones',
         permiso: 'nodo.revocar_token',
+        cuerpo: v.revocarTokenNodoValidator,
         respuesta: { status: 200, descripcion: 'Token revocado', esquema: TokenApi },
-        handler: (ctx, { params }) =>
-            new RevocarTokenNodo().execute({ id: Number(params.id) }, ctx.contextoAccion()),
+        handler: (ctx, { cuerpo, params }) =>
+            new RevocarTokenNodo().execute(
+                { id: Number(params.id), motivo: cuerpo.motivo },
+                ctx.contextoAccion(),
+            ),
     }),
 ]
 
