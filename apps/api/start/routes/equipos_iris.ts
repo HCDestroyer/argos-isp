@@ -73,6 +73,11 @@ import { diagnosticoInalambrico } from '#integraciones/equipos/inalambrico'
 import SincronizarTiposOnuSmartOlt from '#integraciones/equipos/actions/sincronizar_tipos_onu_smartolt'
 import { listarEquiposOnu, tiposDeInstancia } from '#integraciones/equipos/tipos_onu'
 import { exigirBajoLimite, claveLimite } from '#core/limite_ventana'
+import { catvDeServicio, modelosCatvDeEmpresa } from '#integraciones/equipos/catv'
+import ReintentarCatv from '#integraciones/equipos/actions/reintentar_catv'
+import GuardarModeloCatvAcs from '#integraciones/equipos/actions/guardar_modelo_catv_acs'
+import EliminarModeloCatvAcs from '#integraciones/equipos/actions/eliminar_modelo_catv_acs'
+import ProbarModeloCatvAcs from '#integraciones/equipos/actions/probar_modelo_catv_acs'
 
 /** Respaldo del corte de cable avisado a Iris (lote T3a, contrato Iris 0.15.0 §13.2). */
 const CorteManual = definirEsquema(
@@ -82,7 +87,20 @@ const CorteManual = definirEsquema(
         servicio_id: idEsquema,
         empresa_id: idEsquema,
         accion: enumerado(['corte', 'reconexion']),
-        causa: enumerado(['sin_onu', 'instancia_no_operativa', 'smartolt_fallo', 'catv_no_soportado']),
+        causa: {
+            ...enumerado([
+                'sin_onu',
+                'instancia_no_operativa',
+                'smartolt_fallo',
+                'catv_no_soportado',
+                'acs_sin_parametro',
+                'acs_fallo',
+            ]),
+            description:
+                '`acs_sin_parametro` (el ACS conoce el equipo pero su modelo no tiene la ruta TR-069 del CATV) y `acs_fallo` ' +
+                '(el ACS agotó sus intentos) son de T3c; a Iris salen tal cual con su marca `corte_manual_causas_acs` (0.16.2) y, sin ella, como ' +
+                '`catv_no_soportado` y `smartolt_fallo`',
+        },
         estado: {
             ...enumerado([
                 'solicitada',
@@ -104,6 +122,99 @@ const CorteManual = definirEsquema(
         solicitada_en: instante,
         cancelada_en: nulable(instante),
         resuelta_en: nulable(instante),
+    }),
+)
+
+/** Una orden de corte o reconexión del CATV (lotes T3b y T3c). */
+const OrdenCatv = definirEsquema(
+    'OrdenCatv',
+    objeto({
+        orden_id: idEsquema,
+        via: enumerado(['smartolt', 'acs']),
+        accion: enumerado(['cortar', 'reconectar']),
+        estado: {
+            ...enumerado(['pendiente', 'en_curso', 'aplicado', 'fallido', 'cancelada', 'derivada']),
+            description:
+                '`en_curso`: SmartOLT la aceptó y falta confirmarla; `derivada`: no se pudo por esa vía y pasó a la ' +
+                'siguiente o al respaldo a Iris; `fallido`: intentos agotados (también pide el respaldo)',
+        },
+        origen: enumerado(['estado_cambiado', 'reintento', 'cambio_via']),
+        intentos: entero,
+        error: nulable(texto),
+        proximo_intento_en: nulable(instante),
+        enviado_en: nulable(instante),
+        aplicado_en: nulable(instante),
+        solicitud_respaldo_id: nulable(idEsquema),
+        creada_en: instante,
+    }),
+)
+
+const CatvServicio = definirEsquema(
+    'CatvServicio',
+    objeto({
+        servicio_id: idEsquema,
+        cable: {
+            ...booleano,
+            description: 'El servicio tiene el componente cable (en un mixto, solo esa parte)',
+        },
+        estado: {
+            ...nulable(enumerado(['habilitado', 'deshabilitado', 'no_soportado'])),
+            description: 'Lo último que confirmó SmartOLT o el ACS; null = no se sabe',
+        },
+        estado_en: nulable(instante),
+        via: {
+            ...nulable(enumerado(['smartolt', 'acs', 'respaldo'])),
+            description:
+                'Por dónde se cortaría ahora (SmartOLT, el ACS o el respaldo a Iris); null sin cable',
+        },
+        causa_respaldo: nulable(
+            enumerado([
+                'sin_onu',
+                'instancia_no_operativa',
+                'smartolt_fallo',
+                'catv_no_soportado',
+                'acs_sin_parametro',
+                'acs_fallo',
+            ]),
+        ),
+        modelo: nulable(texto),
+        modelo_con_ruta_acs: booleano,
+        ultima_orden: nulable(OrdenCatv),
+        respaldo: nulable(CorteManual),
+        puede_reintentar: booleano,
+    }),
+)
+
+const ModeloCatvAcs = definirEsquema(
+    'ModeloCatvAcs',
+    objeto({
+        id: idEsquema,
+        empresa_id: idEsquema,
+        modelo: texto,
+        ruta: texto,
+        valor_encendido: texto,
+        valor_apagado: texto,
+        tipo_valor: enumerado(['xsd:boolean', 'xsd:unsignedInt', 'xsd:int', 'xsd:string']),
+        nota: nulable(texto),
+        probado_en: nulable(instante),
+        prueba_ok: nulable(booleano),
+        prueba_error: nulable(texto),
+        prueba_valor: nulable(texto),
+        version: entero,
+    }),
+)
+
+const PruebaModeloCatv = definirEsquema(
+    'PruebaModeloCatv',
+    objeto({
+        ok: booleano,
+        dispositivo: nulable(texto),
+        valor: nulable(texto),
+        estado: nulable(enumerado(['encendido', 'apagado', 'otro'])),
+        escribible: nulable(booleano),
+        en_vivo: booleano,
+        error: nulable(texto),
+        modelo: ModeloCatvAcs,
     }),
 )
 
@@ -1553,6 +1664,130 @@ const rutas: Ruta[] = [
             const id = Number(params.id)
             await exigirServicio(ctx, id)
             return { data: await cortesManualesDe(id) }
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/servicios/:id/catv',
+        operacion: 'serviciosCatv',
+        resumen: 'CATV del servicio: estado confirmado, vía, última orden y respaldo (lotes T3b y T3c)',
+        descripcion:
+            'Solo lee Argos (no llama a SmartOLT ni al ACS). `via` por preferencia: SmartOLT si la ONU está ahí y su ' +
+            'instancia está operativa; si no, el ACS si el modelo tiene su ruta TR-069; si no, el respaldo a Iris ' +
+            '(`causa_respaldo`). `puede_reintentar` con la última orden `fallido` o `derivada`. Solo el panel.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.ver_equipo',
+        respuesta: { status: 200, descripcion: 'CATV del servicio', esquema: CatvServicio },
+        handler: async (ctx, { params }) => {
+            soloPanel(ctx)
+            const id = Number(params.id)
+            await exigirServicio(ctx, id)
+            return catvDeServicio(id)
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/servicios/:id/catv/reintentar',
+        operacion: 'serviciosCatvReintentar',
+        resumen: 'Volver a intentar el corte o la reconexión del CATV (SmartOLT o ACS)',
+        descripcion:
+            'Según el estado actual del servicio (`suspendido` corta; `activo` o `limitado` reconecta) y por la vía de ahora. ' +
+            'Solo tras una orden `fallido` o `derivada`. Errores: `422 servicio_sin_cable`, `409 catv_orden_en_curso`, ' +
+            '`409 catv_sin_fallo`, `409 catv_sin_accion` y `409 catv_sin_via` (`extensions.causa`: queda el respaldo a ' +
+            'Iris). Responde la vista del CATV con la orden nueva. Solo el panel.',
+        etiqueta: 'servicios',
+        permiso: 'catv.reintentar',
+        idempotente: true,
+        respuesta: { status: 200, descripcion: 'Orden creada', esquema: CatvServicio },
+        handler: async (ctx, { params }) => {
+            soloPanel(ctx)
+            const id = Number(params.id)
+            await exigirServicio(ctx, id)
+            await new ReintentarCatv().execute({ servicio_id: id }, ctx.contextoAccion())
+            return catvDeServicio(id)
+        },
+    }),
+    definirRuta({
+        metodo: 'get',
+        ruta: '/integraciones/acs/modelos-catv',
+        operacion: 'acsModelosCatv',
+        resumen: 'Modelos de ONU con la ruta TR-069 del CATV en el ACS de la empresa activa (T3c)',
+        descripcion:
+            'La ruta que apaga el RF de CATV depende del fabricante: cada modelo se carga a mano y se prueba en un equipo ' +
+            'real. Un modelo sin fila no se corta por el ACS (respaldo a Iris con `acs_sin_parametro`).',
+        etiqueta: 'integraciones',
+        permiso: 'acs.ver',
+        respuesta: { status: 200, descripcion: 'Modelos', esquema: objeto({ data: lista(ModeloCatvAcs) }) },
+        handler: async (ctx) => ({
+            data: await modelosCatvDeEmpresa(exigirEmpresaActivaDelContexto(ctx.contextoAccion())),
+        }),
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/integraciones/acs/modelos-catv',
+        operacion: 'acsModelosCatvCrear',
+        resumen: 'Cargar la ruta TR-069 del CATV de un modelo de ONU',
+        descripcion:
+            '`409 modelo_catv_repetido` si el modelo (sin mayúsculas) ya tiene ruta en la empresa; `422` en `ruta` si no es ' +
+            'un parámetro TR-098 o TR-181 sin comodines, o en `valor_apagado` si es igual al de encendido. Emite ' +
+            '`equipos.config_cambiada` (`accion: modelo_catv`).',
+        etiqueta: 'integraciones',
+        permiso: 'acs.guardar_modelo_catv',
+        cuerpo: v.crearModeloCatvValidator,
+        respuesta: { status: 201, descripcion: 'Modelo guardado', esquema: ModeloCatvAcs },
+        handler: async (ctx, { cuerpo }) => {
+            ctx.response.status(201)
+            return new GuardarModeloCatvAcs().execute(cuerpo, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
+        metodo: 'put',
+        ruta: '/integraciones/acs/modelos-catv/:id',
+        operacion: 'acsModelosCatvEditar',
+        resumen: 'Editar la ruta TR-069 del CATV de un modelo de ONU',
+        descripcion:
+            'Con `version` (409 si cambió). Cambiar la ruta, los valores o el tipo borra la última prueba. Mismos errores ' +
+            'que al crear.',
+        etiqueta: 'integraciones',
+        permiso: 'acs.guardar_modelo_catv',
+        cuerpo: v.editarModeloCatvValidator,
+        versionada: true,
+        respuesta: { status: 200, descripcion: 'Modelo guardado', esquema: ModeloCatvAcs },
+        handler: async (ctx, { cuerpo, params }) =>
+            new GuardarModeloCatvAcs().execute({ ...cuerpo, id: Number(params.id) }, ctx.contextoAccion()),
+    }),
+    definirRuta({
+        metodo: 'delete',
+        ruta: '/integraciones/acs/modelos-catv/:id',
+        operacion: 'acsModelosCatvEliminar',
+        resumen: 'Quitar la ruta TR-069 del CATV de un modelo (deja de cortarse por el ACS)',
+        etiqueta: 'integraciones',
+        permiso: 'acs.eliminar_modelo_catv',
+        respuesta: { status: 204, descripcion: 'Modelo quitado' },
+        handler: async (ctx, { params }) => {
+            await new EliminarModeloCatvAcs().execute({ id: Number(params.id) }, ctx.contextoAccion())
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/integraciones/acs/modelos-catv/:id/probar',
+        operacion: 'acsModelosCatvProbar',
+        resumen: 'Probar la ruta TR-069 del CATV de un modelo en un equipo real, sin cambiar nada',
+        descripcion:
+            'Con `servicio_id`, pide el valor al equipo de ese servicio (`getParameterValues` con connection request) y lo ' +
+            'lee; sin él, lee lo que el ACS guarda de un equipo de esa clase de producto. `ok` si el parámetro existe, se ' +
+            'puede escribir y vale el de encendido o el de apagado. Guarda el resultado. `409 acs_no_operativo`, ' +
+            '`422 equipo_sin_acs`. No falla si el ACS no responde: devuelve su error.',
+        etiqueta: 'integraciones',
+        permiso: 'acs.probar_modelo_catv',
+        cuerpo: v.probarModeloCatvValidator,
+        respuesta: { status: 200, descripcion: 'Resultado de la prueba', esquema: PruebaModeloCatv },
+        handler: async (ctx, { cuerpo, params }) => {
+            if (cuerpo.servicio_id) await exigirServicio(ctx, cuerpo.servicio_id)
+            return new ProbarModeloCatvAcs().execute(
+                { id: Number(params.id), servicio_id: cuerpo.servicio_id ?? null },
+                ctx.contextoAccion(),
+            )
         },
     }),
 ]

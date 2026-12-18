@@ -44929,6 +44929,515 @@
         "x-implementado": true
       }
     },
+    "/api/v1/integraciones/acs/modelos-catv": {
+      "get": {
+        "operationId": "acsModelosCatv",
+        "summary": "Modelos de ONU con la ruta TR-069 del CATV en el ACS de la empresa activa (T3c)",
+        "description": "La ruta que apaga el RF de CATV depende del fabricante: cada modelo se carga a mano y se prueba en un equipo real. Un modelo sin fila no se corta por el ACS (respaldo a Iris con `acs_sin_parametro`).",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Modelos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ModeloCatvAcs"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso acs.ver",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "acs.ver",
+        "x-implementado": true
+      },
+      "post": {
+        "operationId": "acsModelosCatvCrear",
+        "summary": "Cargar la ruta TR-069 del CATV de un modelo de ONU",
+        "description": "`409 modelo_catv_repetido` si el modelo (sin mayúsculas) ya tiene ruta en la empresa; `422` en `ruta` si no es un parámetro TR-098 o TR-181 sin comodines, o en `valor_apagado` si es igual al de encendido. Emite `equipos.config_cambiada` (`accion: modelo_catv`).",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "modelo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "Modelo de la ONU tal como lo informa el ACS (clase de producto, `_ProductClass`) o el tipo de SmartOLT; sin mayúsculas"
+                  },
+                  "ruta": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 256,
+                    "description": "Parámetro TR-069 que enciende o apaga el RF de CATV (TR-098 `InternetGatewayDevice.…` o TR-181 `Device.…`); depende del fabricante"
+                  },
+                  "valor_encendido": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Valor con el CATV encendido"
+                  },
+                  "valor_apagado": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Valor con el CATV apagado"
+                  },
+                  "tipo_valor": {
+                    "type": "string",
+                    "enum": [
+                      "xsd:boolean",
+                      "xsd:unsignedInt",
+                      "xsd:int",
+                      "xsd:string"
+                    ]
+                  },
+                  "nota": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "modelo",
+                  "ruta",
+                  "valor_encendido",
+                  "valor_apagado",
+                  "tipo_valor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Modelo guardado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModeloCatvAcs"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso acs.guardar_modelo_catv; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "acs.guardar_modelo_catv",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/acs/modelos-catv/{id}": {
+      "put": {
+        "operationId": "acsModelosCatvEditar",
+        "summary": "Editar la ruta TR-069 del CATV de un modelo de ONU",
+        "description": "Con `version` (409 si cambió). Cambiar la ruta, los valores o el tipo borra la última prueba. Mismos errores que al crear.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "modelo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "Modelo de la ONU tal como lo informa el ACS (clase de producto, `_ProductClass`) o el tipo de SmartOLT; sin mayúsculas"
+                  },
+                  "ruta": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 256,
+                    "description": "Parámetro TR-069 que enciende o apaga el RF de CATV (TR-098 `InternetGatewayDevice.…` o TR-181 `Device.…`); depende del fabricante"
+                  },
+                  "valor_encendido": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Valor con el CATV encendido"
+                  },
+                  "valor_apagado": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Valor con el CATV apagado"
+                  },
+                  "tipo_valor": {
+                    "type": "string",
+                    "enum": [
+                      "xsd:boolean",
+                      "xsd:unsignedInt",
+                      "xsd:int",
+                      "xsd:string"
+                    ]
+                  },
+                  "nota": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "version",
+                  "modelo",
+                  "ruta",
+                  "valor_encendido",
+                  "valor_apagado",
+                  "tipo_valor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Modelo guardado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModeloCatvAcs"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso acs.guardar_modelo_catv; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de versión",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "acs.guardar_modelo_catv",
+        "x-implementado": true
+      },
+      "delete": {
+        "operationId": "acsModelosCatvEliminar",
+        "summary": "Quitar la ruta TR-069 del CATV de un modelo (deja de cortarse por el ACS)",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Modelo quitado"
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso acs.eliminar_modelo_catv; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "acs.eliminar_modelo_catv",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/integraciones/acs/modelos-catv/{id}/probar": {
+      "post": {
+        "operationId": "acsModelosCatvProbar",
+        "summary": "Probar la ruta TR-069 del CATV de un modelo en un equipo real, sin cambiar nada",
+        "description": "Con `servicio_id`, pide el valor al equipo de ese servicio (`getParameterValues` con connection request) y lo lee; sin él, lee lo que el ACS guarda de un equipo de esa clase de producto. `ok` si el parámetro existe, se puede escribir y vale el de encendido o el de apagado. Guarda el resultado. `409 acs_no_operativo`, `422 equipo_sin_acs`. No falla si el ACS no responde: devuelve su error.",
+        "tags": [
+          "integraciones"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "servicio_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Servicio con un equipo de ese modelo en el ACS: se le pide el valor en vivo"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado de la prueba",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruebaModeloCatv"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso acs.probar_modelo_catv; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "acs.probar_modelo_catv",
+        "x-implementado": true
+      }
+    },
     "/api/v1/integraciones/acs/probar": {
       "post": {
         "operationId": "acsProbar",
@@ -107241,7 +107750,10 @@
                       "type": "string",
                       "enum": [
                         "acs.configurar",
+                        "acs.eliminar_modelo_catv",
+                        "acs.guardar_modelo_catv",
                         "acs.probar",
+                        "acs.probar_modelo_catv",
                         "acs.ver",
                         "activos.dar_de_baja",
                         "activos.depreciar",
@@ -107318,6 +107830,7 @@
                         "campos_personalizados.editar",
                         "cartera.castigar",
                         "cartera.provisionar",
+                        "catv.reintentar",
                         "cierres.revisar_check",
                         "cierres.verificar",
                         "clientes.asignar_perfil_fiscal",
@@ -107830,7 +108343,10 @@
                       "type": "string",
                       "enum": [
                         "acs.configurar",
+                        "acs.eliminar_modelo_catv",
+                        "acs.guardar_modelo_catv",
                         "acs.probar",
+                        "acs.probar_modelo_catv",
                         "acs.ver",
                         "activos.dar_de_baja",
                         "activos.depreciar",
@@ -107907,6 +108423,7 @@
                         "campos_personalizados.editar",
                         "cartera.castigar",
                         "cartera.provisionar",
+                        "catv.reintentar",
                         "cierres.revisar_check",
                         "cierres.verificar",
                         "clientes.asignar_perfil_fiscal",
@@ -117679,6 +118196,183 @@
           }
         },
         "x-permiso": "servicios.cambiar_titular",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/{id}/catv": {
+      "get": {
+        "operationId": "serviciosCatv",
+        "summary": "CATV del servicio: estado confirmado, vía, última orden y respaldo (lotes T3b y T3c)",
+        "description": "Solo lee Argos (no llama a SmartOLT ni al ACS). `via` por preferencia: SmartOLT si la ONU está ahí y su instancia está operativa; si no, el ACS si el modelo tiene su ruta TR-069; si no, el respaldo a Iris (`causa_respaldo`). `puede_reintentar` con la última orden `fallido` o `derivada`. Solo el panel.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CATV del servicio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatvServicio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso servicios.ver_equipo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "servicios.ver_equipo",
+        "x-implementado": true
+      }
+    },
+    "/api/v1/servicios/{id}/catv/reintentar": {
+      "post": {
+        "operationId": "serviciosCatvReintentar",
+        "summary": "Volver a intentar el corte o la reconexión del CATV (SmartOLT o ACS)",
+        "description": "Según el estado actual del servicio (`suspendido` corta; `activo` o `limitado` reconecta) y por la vía de ahora. Solo tras una orden `fallido` o `derivada`. Errores: `422 servicio_sin_cable`, `409 catv_orden_en_curso`, `409 catv_sin_fallo`, `409 catv_sin_accion` y `409 catv_sin_via` (`extensions.causa`: queda el respaldo a Iris). Responde la vista del CATV con la orden nueva. Solo el panel.",
+        "tags": [
+          "servicios"
+        ],
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "panel": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Clave única por intento lógico; repetirla devuelve la misma respuesta",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Orden creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatvServicio"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin el permiso catv.reintentar; o CSRF inválido con la cookie del panel (`csrf_invalido`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No encontrado",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-permiso": "catv.reintentar",
         "x-implementado": true
       }
     },
@@ -127752,7 +128446,10 @@
                           "type": "string",
                           "enum": [
                             "acs.configurar",
+                            "acs.eliminar_modelo_catv",
+                            "acs.guardar_modelo_catv",
                             "acs.probar",
+                            "acs.probar_modelo_catv",
                             "acs.ver",
                             "activos.dar_de_baja",
                             "activos.depreciar",
@@ -127829,6 +128526,7 @@
                             "campos_personalizados.editar",
                             "cartera.castigar",
                             "cartera.provisionar",
+                            "catv.reintentar",
                             "cierres.revisar_check",
                             "cierres.verificar",
                             "clientes.asignar_perfil_fiscal",
@@ -140106,6 +140804,109 @@
           }
         }
       },
+      "CatvServicio": {
+        "type": "object",
+        "required": [
+          "servicio_id",
+          "cable",
+          "estado",
+          "estado_en",
+          "via",
+          "causa_respaldo",
+          "modelo",
+          "modelo_con_ruta_acs",
+          "ultima_orden",
+          "respaldo",
+          "puede_reintentar"
+        ],
+        "properties": {
+          "servicio_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cable": {
+            "type": "boolean",
+            "description": "El servicio tiene el componente cable (en un mixto, solo esa parte)"
+          },
+          "estado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "habilitado",
+              "deshabilitado",
+              "no_soportado"
+            ],
+            "description": "Lo último que confirmó SmartOLT o el ACS; null = no se sabe"
+          },
+          "estado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "via": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "smartolt",
+              "acs",
+              "respaldo"
+            ],
+            "description": "Por dónde se cortaría ahora (SmartOLT, el ACS o el respaldo a Iris); null sin cable"
+          },
+          "causa_respaldo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "sin_onu",
+              "instancia_no_operativa",
+              "smartolt_fallo",
+              "catv_no_soportado",
+              "acs_sin_parametro",
+              "acs_fallo"
+            ]
+          },
+          "modelo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modelo_con_ruta_acs": {
+            "type": "boolean"
+          },
+          "ultima_orden": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrdenCatv"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "respaldo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CorteManual"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "puede_reintentar": {
+            "type": "boolean"
+          }
+        }
+      },
       "CeldaMapaIpv4": {
         "type": "object",
         "required": [
@@ -148735,8 +149536,11 @@
               "sin_onu",
               "instancia_no_operativa",
               "smartolt_fallo",
-              "catv_no_soportado"
-            ]
+              "catv_no_soportado",
+              "acs_sin_parametro",
+              "acs_fallo"
+            ],
+            "description": "`acs_sin_parametro` (el ACS conoce el equipo pero su modelo no tiene la ruta TR-069 del CATV) y `acs_fallo` (el ACS agotó sus intentos) son de T3c; a Iris salen tal cual con su marca `corte_manual_causas_acs` (0.16.2) y, sin ella, como `catv_no_soportado` y `smartolt_fallo`"
           },
           "estado": {
             "type": "string",
@@ -166845,6 +167649,89 @@
           }
         }
       },
+      "ModeloCatvAcs": {
+        "type": "object",
+        "required": [
+          "id",
+          "empresa_id",
+          "modelo",
+          "ruta",
+          "valor_encendido",
+          "valor_apagado",
+          "tipo_valor",
+          "nota",
+          "probado_en",
+          "prueba_ok",
+          "prueba_error",
+          "prueba_valor",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "empresa_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "modelo": {
+            "type": "string"
+          },
+          "ruta": {
+            "type": "string"
+          },
+          "valor_encendido": {
+            "type": "string"
+          },
+          "valor_apagado": {
+            "type": "string"
+          },
+          "tipo_valor": {
+            "type": "string",
+            "enum": [
+              "xsd:boolean",
+              "xsd:unsignedInt",
+              "xsd:int",
+              "xsd:string"
+            ]
+          },
+          "nota": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "probado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "prueba_ok": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "prueba_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prueba_valor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        }
+      },
       "MotivoCortesia": {
         "type": "object",
         "required": [
@@ -168284,7 +169171,10 @@
         "description": "Nombre de un permiso del ACL (= nombre de la acción)",
         "enum": [
           "acs.configurar",
+          "acs.eliminar_modelo_catv",
+          "acs.guardar_modelo_catv",
           "acs.probar",
+          "acs.probar_modelo_catv",
           "acs.ver",
           "activos.dar_de_baja",
           "activos.depreciar",
@@ -168361,6 +169251,7 @@
           "campos_personalizados.editar",
           "cartera.castigar",
           "cartera.provisionar",
+          "catv.reintentar",
           "cierres.revisar_check",
           "cierres.verificar",
           "clientes.asignar_perfil_fiscal",
@@ -168765,7 +169656,10 @@
         ],
         "x-enum-descriptions": [
           "Configurar el ACS (GenieACS) de la empresa (URL, usuario, clave, certificado, PPPoE por ACS)",
+          "Quitar la ruta TR-069 del CATV de un modelo de ONU (deja de cortarse por el ACS)",
+          "Guardar la ruta TR-069 que corta el CATV de un modelo de ONU en el ACS de la empresa",
           "Probar la conexión con el ACS (GenieACS) de la empresa con la configuración guardada",
+          "Leer en el ACS la ruta TR-069 del CATV de un modelo de ONU en un equipo real",
           "Ver la configuración del ACS (GenieACS) de la empresa (sin la clave)",
           "Dar de baja (venta o retiro) un activo fijo con su asiento",
           "Registrar la depreciación pendiente de los activos fijos",
@@ -168842,6 +169736,7 @@
           "Editar etiqueta, opciones, orden u obligatoriedad de un campo personalizado",
           "Castigar facturas incobrables con motivo y evidencia de gestión de cobro",
           "Registrar la estimación para cuentas incobrables (hasta el tope legal)",
+          "Volver a intentar el corte o la reconexión del CATV de un servicio (SmartOLT o ACS)",
           "Supervisar con nota un check de cierre en anomalía, o retirar la supervisión",
           "Correr la lista de verificación de cierre (checks del mes o del año)",
           "Asignar el tipo de impuesto del cliente (Normal, Agente retenedor de IVA, Exento) y «me retiene ISR»",
@@ -169883,6 +170778,104 @@
               "null"
             ],
             "description": "Origen público de Horus al que lleva «Entrar con Horus»; null si Horus no está conectado. Nunca credenciales ni ruta"
+          }
+        }
+      },
+      "OrdenCatv": {
+        "type": "object",
+        "required": [
+          "orden_id",
+          "via",
+          "accion",
+          "estado",
+          "origen",
+          "intentos",
+          "error",
+          "proximo_intento_en",
+          "enviado_en",
+          "aplicado_en",
+          "solicitud_respaldo_id",
+          "creada_en"
+        ],
+        "properties": {
+          "orden_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "via": {
+            "type": "string",
+            "enum": [
+              "smartolt",
+              "acs"
+            ]
+          },
+          "accion": {
+            "type": "string",
+            "enum": [
+              "cortar",
+              "reconectar"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "pendiente",
+              "en_curso",
+              "aplicado",
+              "fallido",
+              "cancelada",
+              "derivada"
+            ],
+            "description": "`en_curso`: SmartOLT la aceptó y falta confirmarla; `derivada`: no se pudo por esa vía y pasó a la siguiente o al respaldo a Iris; `fallido`: intentos agotados (también pide el respaldo)"
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "estado_cambiado",
+              "reintento",
+              "cambio_via"
+            ]
+          },
+          "intentos": {
+            "type": "integer"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proximo_intento_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "enviado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "aplicado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "solicitud_respaldo_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "creada_en": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -180511,6 +181504,65 @@
                 }
               }
             }
+          }
+        }
+      },
+      "PruebaModeloCatv": {
+        "type": "object",
+        "required": [
+          "ok",
+          "dispositivo",
+          "valor",
+          "estado",
+          "escribible",
+          "en_vivo",
+          "error",
+          "modelo"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "dispositivo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "valor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "encendido",
+              "apagado",
+              "otro"
+            ]
+          },
+          "escribible": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "en_vivo": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modelo": {
+            "$ref": "#/components/schemas/ModeloCatvAcs"
           }
         }
       },
@@ -191322,7 +192374,10 @@
             "descripcion": "Acceso total",
             "permisos": [
               "acs.configurar",
+              "acs.eliminar_modelo_catv",
+              "acs.guardar_modelo_catv",
               "acs.probar",
+              "acs.probar_modelo_catv",
               "acs.ver",
               "activos.dar_de_baja",
               "activos.depreciar",
@@ -191399,6 +192454,7 @@
               "campos_personalizados.editar",
               "cartera.castigar",
               "cartera.provisionar",
+              "catv.reintentar",
               "cierres.revisar_check",
               "cierres.verificar",
               "clientes.asignar_perfil_fiscal",
@@ -191867,6 +192923,7 @@
               "busquedas.eliminar",
               "busquedas.guardar",
               "busquedas.renombrar",
+              "catv.reintentar",
               "clientes.asignar_responsable_pago",
               "clientes.crear",
               "clientes.desvincular_telegram",
