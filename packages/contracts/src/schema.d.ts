@@ -689,6 +689,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/aprovisionamientos/{id}/reintentar-iptv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reintentar solo el paso Nodo de un aprovisionamiento (contrato Iris 0.17.0 §12.2)
+         * @description Para un aprovisionamiento `fallido` con `nodo_no_disponible` o `nodo_rechazo` (si no, `409 reintento_iptv_no_aplica`): vuelve a dar de alta el abonado en Nodo **sin** repetir la ONU, el comodato ni la activación. Crea otro aprovisionamiento (`tipo: iptv`, con su propio `instalacion.aprovisionada` / `.fallida`) y responde `202 { aprovisionamiento_id, estado }`. `iptv { usuario?, contrasena? }` opcional, con las reglas de `aprovisionar` (`422 credenciales_invalidas`, `iptv_usuario_ocupado`; la misma clave con otras credenciales, `409 clave_reutilizada`). `Idempotency-Key` obligatoria (`iris:aprovisionar-iptv:<orden_id>:<intento>`). Otro en curso: `409 aprovisionamiento_en_curso`. Fuera de las empresas del token o iniciado por el panel de Argos (token de Iris): `404`.
+         */
+        post: operations["aprovisionamientosReintentarIptv"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -15575,7 +15595,7 @@ export interface paths {
         put?: never;
         /**
          * Activar la instalación de un servicio pendiente (queda activo e inicia la facturación)
-         * @description Contrato `.claude/integration/contratos/instalacion.md` §2. Exige `Idempotency-Key` (Iris usa `iris:instalacion:<orden_id>`; repetirla devuelve la misma respuesta). `version` es opcional: si viene y no coincide, 409 `conflicto_version`. Fija `instalado_en` (o ahora) y emite `servicio.estado_cambiado` con `motivo: instalacion` y el origen. 409 `servicio_no_pendiente` si el servicio ya no está `pendiente_instalacion` (una clave nueva sobre uno ya activo; se revisa antes que la versión; de negocio, no se reintenta); 422 en `instalado_en` si es futura o anterior al alta.
+         * @description Contrato `.claude/integration/contratos/instalacion.md` §2. Exige `Idempotency-Key` (Iris usa `iris:instalacion:<orden_id>`; repetirla devuelve la misma respuesta). `version` es opcional: si viene y no coincide, 409 `conflicto_version`. Fija `instalado_en` (o ahora) y emite `servicio.estado_cambiado` con `motivo: instalacion` y el origen. 409 `servicio_no_pendiente` si el servicio ya no está `pendiente_instalacion` (una clave nueva sobre uno ya activo; se revisa antes que la versión; de negocio, no se reintenta); 422 en `instalado_en` si es futura o anterior al alta. Contrato Iris 0.17.0 (`contratos/nodo-iptv.md` §7): `iptv { usuario?, contrasena? }` en un servicio con IPTV guarda las credenciales de TV y encola el alta completa a Nodo (422 credenciales_invalidas, iptv_usuario_ocupado, servicio_sin_iptv; con `iptv`, la misma clave con otro cuerpo es 409 clave_reutilizada). La contraseña nunca vuelve.
          */
         post: operations["serviciosActivarInstalacion"];
         delete?: never;
@@ -15699,7 +15719,7 @@ export interface paths {
         put?: never;
         /**
          * Aprovisionar y activar desde la orden de Iris (contrato Iris 0.9.0 §12.2, A32)
-         * @description Asíncrono (`202 { aprovisionamiento_id, estado: en_proceso }`): el worker autoriza la ONT en SmartOLT con el perfil de su OLT y plan, configura PPPoE (si la empresa lo pide) y el Wi-Fi inicial por GenieACS, asigna IP, hace el comodato y activa el servicio; el resultado llega por `instalacion.aprovisionada` o `instalacion.fallida` y por `GET /aprovisionamientos/:id`. Repetir la misma `Idempotency-Key` (`iris:aprovisionar:<orden_id>:<intento>`) devuelve `200` con el estado final si ya terminó. Errores: `409 servicio_no_pendiente`, `409 aprovisionamiento_en_curso` (`extensions.aprovisionamiento_id` e `iniciado_por`: `argos` | `iris`), `409 unidad_en_otra_bodega`, `422 equipo_invalido`, `422 wifi_invalido`, `422 wifi_no_disponible`, `422 aprovisionamiento_no_disponible` y `422 plan_no_permitido`. Con el token de Iris, `X-Iris-Actor` de una persona (el asistente nunca aprovisiona). La clave Wi-Fi se guarda cifrada solo hasta terminar y nunca se audita. Contrato Iris 0.14.3 (token de Iris ≥ 0.14.3): servicio fuera del token 404; `wifi` sin la marca `wifi` `422 capacidad_no_disponible`; la unidad se busca por `unidad_id`, `serie` o `mac` en todo el inventario: con `tecnico` (vínculo I1 en la empresa, si no `403 actor_desconocido`) en su bodega personal o de cuadrilla, o ya asignada al servicio; sin `tecnico`, ya asignada; en otro lugar `409 unidad_en_otra_bodega` sin decir dónde. Desde el panel de Argos: `origen_tipo: argos_panel`, `origen_id: null` y sin `instalacion.*` a Iris.
+         * @description Asíncrono (`202 { aprovisionamiento_id, estado: en_proceso }`): el worker autoriza la ONT en SmartOLT con el perfil de su OLT y plan, configura PPPoE (si la empresa lo pide) y el Wi-Fi inicial por GenieACS, asigna IP, hace el comodato y activa el servicio; el resultado llega por `instalacion.aprovisionada` o `instalacion.fallida` y por `GET /aprovisionamientos/:id`. Repetir la misma `Idempotency-Key` (`iris:aprovisionar:<orden_id>:<intento>`) devuelve `200` con el estado final si ya terminó. Errores: `409 servicio_no_pendiente`, `409 aprovisionamiento_en_curso` (`extensions.aprovisionamiento_id` e `iniciado_por`: `argos` | `iris`), `409 unidad_en_otra_bodega`, `422 equipo_invalido`, `422 wifi_invalido`, `422 wifi_no_disponible`, `422 aprovisionamiento_no_disponible` y `422 plan_no_permitido`. Con el token de Iris, `X-Iris-Actor` de una persona (el asistente nunca aprovisiona). La clave Wi-Fi se guarda cifrada solo hasta terminar y nunca se audita. Contrato Iris 0.14.3 (token de Iris ≥ 0.14.3): servicio fuera del token 404; `wifi` sin la marca `wifi` `422 capacidad_no_disponible`; la unidad se busca por `unidad_id`, `serie` o `mac` en todo el inventario: con `tecnico` (vínculo I1 en la empresa, si no `403 actor_desconocido`) en su bodega personal o de cuadrilla, o ya asignada al servicio; sin `tecnico`, ya asignada; en otro lugar `409 unidad_en_otra_bodega` sin decir dónde. Desde el panel de Argos: `origen_tipo: argos_panel`, `origen_id: null` y sin `instalacion.*` a Iris. Contrato Iris 0.17.0 (paso Nodo, `contratos/nodo-iptv.md` §7): en un servicio con IPTV (con el token de Iris, si manda `iptv` o habla ≥ 0.17.0) se suma el paso `iptv`: alta del abonado en Nodo con `iptv { usuario?, contrasena? }` (sin ellos, los de Argos). `422 credenciales_invalidas` o `iptv_usuario_ocupado` en `iptv.usuario` / `iptv.contrasena`; `422 servicio_sin_iptv` en `iptv`; con `iptv` en el cuerpo, la misma clave con otro cuerpo es `409 clave_reutilizada`. Causas nuevas `nodo_no_disponible` (reintentable: `POST /aprovisionamientos/:id/reintentar-iptv`) y `nodo_rechazo` (con `codigo_nodo`). La contraseña nunca vuelve ni se audita.
          */
         post: operations["serviciosAprovisionar"];
         delete?: never;
@@ -18456,7 +18476,7 @@ export interface components {
             estado: "en_proceso" | "listo" | "fallido";
             pasos?: {
                 /** @enum {string} */
-                paso: "ip" | "equipo" | "wifi" | "activacion";
+                paso: "ip" | "equipo" | "wifi" | "activacion" | "iptv";
                 /** @enum {string} */
                 estado: "pendiente" | "hecho" | "fallido" | "no_aplica";
                 /** Format: date-time */
@@ -18479,6 +18499,26 @@ export interface components {
                 rx_dbm: number | null;
                 tx_dbm: number | null;
             } | null;
+            /**
+             * @description 0.17.0: `iptv` = reintento solo del paso Nodo (sin ONU, comodato ni activación)
+             * @enum {string}
+             */
+            tipo?: "instalacion" | "iptv";
+            /** @description 0.17.0 (paso Nodo): usuario de TV, estado del abonado en Nodo y decodificadores; nunca la contraseña. null sin paso Nodo */
+            iptv?: {
+                usuario: string | null;
+                estado: string | null;
+                equipos: {
+                    equipo_id: string;
+                    mac: string | null;
+                    serie: string | null;
+                    /** @enum {string|null} */
+                    modo: "stb" | "app" | null;
+                    tipo: string | null;
+                }[];
+            } | null;
+            /** @description 0.17.0: el `code` del problema de Nodo con la causa `nodo_rechazo` */
+            codigo_nodo?: string | null;
             /** Format: date-time */
             creado_en?: string;
             /** Format: date-time */
@@ -20038,7 +20078,7 @@ export interface components {
                     cobro_equipo: boolean;
                 }[];
                 /** @description Contrato Nodo §7: cómo se entrega la clave de TV en cada empresa del token (ajuste `iptv.entrega_credenciales`: ninguno, iris o argos). Con iris, Iris manda por su mensajería las credenciales que escribió el técnico; nunca recibe una contraseña generada por Argos */
-                iptv?: {
+                iptv: {
                     empresa_id: number;
                     /** @enum {string} */
                     entrega_credenciales: "ninguno" | "iris" | "argos";
@@ -24541,7 +24581,7 @@ export interface components {
                     cobro_equipo: boolean;
                 }[];
                 /** @description Contrato Nodo §7: cómo se entrega la clave de TV en cada empresa del token (ajuste `iptv.entrega_credenciales`: ninguno, iris o argos). Con iris, Iris manda por su mensajería las credenciales que escribió el técnico; nunca recibe una contraseña generada por Argos */
-                iptv?: {
+                iptv: {
                     empresa_id: number;
                     /** @enum {string} */
                     entrega_credenciales: "ninguno" | "iris" | "argos";
@@ -38850,6 +38890,97 @@ export interface operations {
             };
             /** @description No encontrado */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    aprovisionamientosReintentarIptv: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Clave única por intento lógico; repetirla devuelve la misma respuesta */
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Contrato Iris 0.17.0 (paso Nodo): credenciales de TV que escribió el técnico, solo en servicios con IPTV. 422 credenciales_invalidas o iptv_usuario_ocupado en iptv.usuario / iptv.contrasena; 422 servicio_sin_iptv */
+                    iptv?: {
+                        /** @description Usuario de TV: ^[a-z0-9._-]{4,32}$, único por Nodo. Sin él, el de Argos */
+                        usuario?: string | null;
+                        /** @description Contraseña de TV: ^[!-~]{8,64}$. Solo viaja de Iris a Argos; nunca vuelve ni se audita (***). Sin ella, la de Argos */
+                        contrasena?: string | null;
+                    } | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Reintento del paso Nodo aceptado */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AprovisionamientoAceptado"];
+                };
+            };
+            /** @description Falta el header Idempotency-Key (`idempotency_key_requerida`) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No autenticado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Sin el permiso servicios.aprovisionar; o CSRF inválido con la cookie del panel (`csrf_invalido`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Misma Idempotency-Key en curso (`idempotencia_en_curso`, con `Retry-After`) o ya registrada sin respuesta guardada (`idempotencia_sin_respuesta`: revisar antes de repetir) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Datos inválidos */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -97240,6 +97371,13 @@ export interface operations {
                     origen_tipo?: string;
                     /** @description Id del documento de origen (la orden de Iris) */
                     origen_id?: string;
+                    /** @description Contrato Iris 0.17.0 (paso Nodo): credenciales de TV que escribió el técnico, solo en servicios con IPTV. 422 credenciales_invalidas o iptv_usuario_ocupado en iptv.usuario / iptv.contrasena; 422 servicio_sin_iptv */
+                    iptv?: {
+                        /** @description Usuario de TV: ^[a-z0-9._-]{4,32}$, único por Nodo. Sin él, el de Argos */
+                        usuario?: string | null;
+                        /** @description Contraseña de TV: ^[!-~]{8,64}$. Solo viaja de Iris a Argos; nunca vuelve ni se audita (***). Sin ella, la de Argos */
+                        contrasena?: string | null;
+                    } | null;
                     /** @description Referencia de planta de la instalación (la envía Iris): solo lectura, no se valida contra nada */
                     planta?: {
                         caja?: string;
@@ -97813,6 +97951,13 @@ export interface operations {
                         ssid?: string | null;
                         /** @description Clave WPA2, 8 a 63. Nunca vuelve en respuestas, eventos ni auditoría */
                         clave?: string | null;
+                    } | null;
+                    /** @description Contrato Iris 0.17.0 (paso Nodo): credenciales de TV que escribió el técnico, solo en servicios con IPTV. 422 credenciales_invalidas o iptv_usuario_ocupado en iptv.usuario / iptv.contrasena; 422 servicio_sin_iptv */
+                    iptv?: {
+                        /** @description Usuario de TV: ^[a-z0-9._-]{4,32}$, único por Nodo. Sin él, el de Argos */
+                        usuario?: string | null;
+                        /** @description Contraseña de TV: ^[!-~]{8,64}$. Solo viaja de Iris a Argos; nunca vuelve ni se audita (***). Sin ella, la de Argos */
+                        contrasena?: string | null;
                     } | null;
                     tecnico?: {
                         id_externo: string;

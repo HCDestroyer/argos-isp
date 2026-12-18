@@ -15,6 +15,14 @@ import {
     tieneAsignaciones,
 } from '#core/instalacion_iris'
 import { registrarTramo } from '#network/historial'
+import {
+    IptvSinServicioIptv,
+    credencialesDelPedido,
+    ejecutarPasoNodo,
+    servicioConIptv,
+    validarCredencialesIris,
+    type CredencialesIris,
+} from '#core/iptv_aprovisionamiento'
 
 export interface EntradaActivarInstalacion {
     id: number
@@ -30,6 +38,11 @@ export interface EntradaActivarInstalacion {
     origen_id?: string
     /** referencia de planta (pedido A9 de Iris); se guarda tal cual, sin validar contra nada */
     planta?: PlantaServicio
+    /**
+     * 0.17.0 (`contratos/nodo-iptv.md` §7): usuario y contraseña de TV que escribió el técnico, los dos
+     * opcionales. Solo en servicios con IPTV (si no, 422 `servicio_sin_iptv`).
+     */
+    iptv?: CredencialesIris | null
 }
 
 /**
@@ -57,6 +70,9 @@ export interface EntradaActivarInstalacion {
  *   router final (`asignacion.cambiada`; sin IP libre, 422 `sin_ip_disponible`). El plan debe estar
  *   asignado a ese router (si no, 422 `plan_no_permitido`, §3.4.5). Con `origen_tipo`/`origen_id`
  *   sobre un servicio de Iris, la orden queda registrada (alcance de §3.4).
+ *
+ * - Iris 0.17.0 (`contratos/nodo-iptv.md` §7): `iptv { usuario?, contrasena? }` en un servicio con IPTV
+ *   guarda las credenciales de TV (contraseña cifrada, `***` en la auditoría) y encola el alta a Nodo.
  *
  * El estado no lo decide esta acción por facturas: es el hecho de la instalación, como `retirar`.
  */
@@ -92,6 +108,16 @@ export default class ActivarInstalacionServicio extends DomainAction<
         }
         if (input.version !== undefined) {
             verificarVersion('servicio', input.id, Number(fila.version), input.version)
+        }
+
+        // 0.17.0: credenciales de TV de Iris (422 credenciales_invalidas, iptv_usuario_ocupado)
+        if (input.iptv) {
+            if (!(await servicioConIptv(t.trx, input.id))) throw new IptvSinServicioIptv(input.id)
+            await validarCredencialesIris(
+                t.trx,
+                { id: input.id, empresa_id: empresaId },
+                credencialesDelPedido(input.iptv),
+            )
         }
 
         const ahora = new Date()
@@ -191,6 +217,10 @@ export default class ActivarInstalacionServicio extends DomainAction<
                 fin: null,
             })
         }
+        // 0.17.0: con `iptv`, las credenciales de Iris y el alta completa a Nodo salen ya, con el estado
+        // activo (sin `iptv`, la sincronización de siempre manda el cambio de estado). El resultado se ve
+        // en la cola de Nodo del panel: esta ruta es síncrona y no tiene webhook propio
+        if (input.iptv) await ejecutarPasoNodo(t, input.id, credencialesDelPedido(input.iptv))
         refrescarAaaAlConfirmar(t, { servicioId: input.id })
         return despues
     }

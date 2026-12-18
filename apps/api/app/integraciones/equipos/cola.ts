@@ -8,6 +8,9 @@ import { Problema } from '#shared/errores'
 import PrepararAprovisionamiento from '#integraciones/equipos/actions/preparar_aprovisionamiento'
 import ActivarAprovisionamiento from '#integraciones/equipos/actions/activar_aprovisionamiento'
 import FallarAprovisionamiento from '#integraciones/equipos/actions/fallar_aprovisionamiento'
+import ResolverPasoIptv from '#integraciones/equipos/actions/resolver_paso_iptv'
+import { leerAprovisionamiento } from '#integraciones/equipos/aprovisionamientos'
+import { resultadoPasoNodo } from '#core/iptv_aprovisionamiento'
 import AplicarWifi from '#integraciones/equipos/actions/aplicar_wifi'
 import TraerElementoSmartOlt from '#integraciones/equipos/actions/traer_elemento_smartolt'
 import CerrarTraidaSmartOlt from '#integraciones/equipos/actions/cerrar_traida_smartolt'
@@ -19,7 +22,7 @@ import type { ContextoAccion } from '#shared/contexto'
  *
  * | Job | Cuándo | Qué hace |
  * | --- | --- | --- |
- * | `aprovisionar` | al aceptar (`jobId` `aprov-<id>`) | `PrepararAprovisionamiento` → `ActivarAprovisionamiento` (o `FallarAprovisionamiento`) |
+ * | `aprovisionar` | al aceptar (`jobId` `aprov-<id>`) | `PrepararAprovisionamiento` → `ActivarAprovisionamiento` (o `FallarAprovisionamiento`); con paso Nodo (0.17.0), después `ResolverPasoIptv` cuando sus envíos a Nodo terminan |
  * | `wifi` | al aceptar (`jobId` `wifi-<id>`) | `AplicarWifi` |
  * | `traer` | al aceptar o reintentar una traída de SmartOLT (`jobId` `traer-<id>`) | `TraerElementoSmartOlt` por cada elemento pendiente → `CerrarTraidaSmartOlt` |
  * | `pendientes` | cada 30 s (`EQUIPOS_PENDIENTES_CADA_MS`) | todo lo `en_proceso` con `proximo_intento_en` vencido (reintentos, traídas y lo que se perdió en Redis) |
@@ -95,11 +98,21 @@ async function conLock<T>(clase: number, id: number, trabajo: () => Promise<T>):
 export async function procesarAprovisionamiento(id: number): Promise<string | null> {
     return conLock(LOCK_EQUIPOS, id, async () => {
         const ctx = contextoSistema('worker', `aprovisionamiento-${id}-${Date.now()}`)
+        // 0.17.0: ya activado y esperando a Nodo. Mientras los envíos siguen en la cola solo se lee (sin
+        // auditoría por vuelta); con el resultado final, `equipos.resolver_paso_iptv` lo cierra
+        const fila = await leerAprovisionamiento(id)
+        if (fila?.estado === 'en_proceso' && fila.iptv?.envios && fila.iptv.desde) {
+            const r = await resultadoPasoNodo(db.connection(), fila.iptv.envios, new Date(fila.iptv.desde))
+            if (r.estado === 'pendiente') return 'esperando_nodo'
+            const resuelto = await new ResolverPasoIptv().execute({ id }, ctx)
+            return resuelto.estado
+        }
         const r = await new PrepararAprovisionamiento().execute({ id }, ctx)
         if (r.resultado !== 'activar') return r.resultado
         try {
-            await new ActivarAprovisionamiento().execute({ id }, ctx)
-            return 'listo'
+            // `en_proceso` (0.17.0): activado, esperando el paso Nodo
+            const activado = await new ActivarAprovisionamiento().execute({ id }, ctx)
+            return activado.estado
         } catch (error) {
             // solo errores de negocio (Problema): uno inesperado se relanza y el cron reintenta
             if (!(error instanceof Problema) || error.status >= 500) throw error

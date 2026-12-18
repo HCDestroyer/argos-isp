@@ -32,6 +32,8 @@ import * as v from '#integraciones/equipos/validators'
 import { estadoEquipo, gestionEquipoServicio } from '#integraciones/equipos/equipos'
 import { exigirServicio } from '#core/acceso_empresa'
 import AprovisionarServicio from '#integraciones/equipos/actions/aprovisionar_servicio'
+import ReintentarPasoIptv from '#integraciones/equipos/actions/reintentar_paso_iptv'
+import { conIptvEnCuerpo } from '#core/iptv_aprovisionamiento'
 import CambiarWifiServicio from '#integraciones/equipos/actions/cambiar_wifi_servicio'
 import ConfigurarAcs from '#integraciones/equipos/actions/configurar_acs'
 import ProbarAcs from '#integraciones/equipos/actions/probar_acs'
@@ -147,7 +149,7 @@ const Aprovisionamiento = definirEsquema(
             estado: enumerado(['en_proceso', 'listo', 'fallido']),
             pasos: lista(
                 objeto({
-                    paso: enumerado(['ip', 'equipo', 'wifi', 'activacion']),
+                    paso: enumerado(['ip', 'equipo', 'wifi', 'activacion', 'iptv']),
                     estado: enumerado(['pendiente', 'hecho', 'fallido', 'no_aplica']),
                     en: nulable(instante),
                 }),
@@ -167,11 +169,50 @@ const Aprovisionamiento = definirEsquema(
             senal: nulable(
                 objeto({ rx_dbm: nulable({ type: 'number' }), tx_dbm: nulable({ type: 'number' }) }),
             ),
+            tipo: {
+                ...enumerado(['instalacion', 'iptv']),
+                description:
+                    '0.17.0: `iptv` = reintento solo del paso Nodo (sin ONU, comodato ni activación)',
+            },
+            iptv: {
+                ...nulable(
+                    objeto({
+                        usuario: nulable(texto),
+                        estado: nulable(texto),
+                        equipos: lista(
+                            objeto({
+                                equipo_id: texto,
+                                mac: nulable(texto),
+                                serie: nulable(texto),
+                                modo: nulable(enumerado(['stb', 'app'])),
+                                tipo: nulable(texto),
+                            }),
+                        ),
+                    }),
+                ),
+                description:
+                    '0.17.0 (paso Nodo): usuario de TV, estado del abonado en Nodo y decodificadores; nunca la contraseña. null sin paso Nodo',
+            },
+            codigo_nodo: {
+                ...nulable(texto),
+                description: '0.17.0: el `code` del problema de Nodo con la causa `nodo_rechazo`',
+            },
             creado_en: instante,
             actualizado_en: instante,
         },
         // 0.14.3: para un aprovisionamiento que no inició ese conector la respuesta se recorta
-        ['pasos', 'reintentable', 'detalle', 'servicio_estado', 'equipo', 'senal', 'creado_en'],
+        [
+            'pasos',
+            'reintentable',
+            'detalle',
+            'servicio_estado',
+            'equipo',
+            'senal',
+            'tipo',
+            'iptv',
+            'codigo_nodo',
+            'creado_en',
+        ],
     ),
 )
 
@@ -1396,11 +1437,18 @@ const rutas: Ruta[] = [
             '`422 capacidad_no_disponible`; la unidad se busca por `unidad_id`, `serie` o `mac` en todo el inventario: ' +
             'con `tecnico` (vínculo I1 en la empresa, si no `403 actor_desconocido`) en su bodega personal o de cuadrilla, ' +
             'o ya asignada al servicio; sin `tecnico`, ya asignada; en otro lugar `409 unidad_en_otra_bodega` sin decir ' +
-            'dónde. Desde el panel de Argos: `origen_tipo: argos_panel`, `origen_id: null` y sin `instalacion.*` a Iris.',
+            'dónde. Desde el panel de Argos: `origen_tipo: argos_panel`, `origen_id: null` y sin `instalacion.*` a Iris. ' +
+            'Contrato Iris 0.17.0 (paso Nodo, `contratos/nodo-iptv.md` §7): en un servicio con IPTV (con el token de Iris, ' +
+            'si manda `iptv` o habla ≥ 0.17.0) se suma el paso `iptv`: alta del abonado en Nodo con `iptv { usuario?, contrasena? }` ' +
+            '(sin ellos, los de Argos). `422 credenciales_invalidas` o `iptv_usuario_ocupado` en `iptv.usuario` / `iptv.contrasena`; ' +
+            '`422 servicio_sin_iptv` en `iptv`; con `iptv` en el cuerpo, la misma clave con otro cuerpo es `409 clave_reutilizada`. ' +
+            'Causas nuevas `nodo_no_disponible` (reintentable: `POST /aprovisionamientos/:id/reintentar-iptv`) y `nodo_rechazo` ' +
+            '(con `codigo_nodo`). La contraseña nunca vuelve ni se audita.',
         etiqueta: 'servicios',
         permiso: 'servicios.aprovisionar',
         cuerpo: v.aprovisionarValidator,
         idempotente: 'obligatoria',
+        reutilizada409Si: conIptvEnCuerpo,
         respuesta: {
             status: 202,
             descripcion: 'Aprovisionamiento aceptado',
@@ -1462,6 +1510,59 @@ const rutas: Ruta[] = [
                 return vistaAprovisionamientoAjeno(fila)
             }
             return vistaAprovisionamiento(fila)
+        },
+    }),
+    definirRuta({
+        metodo: 'post',
+        ruta: '/aprovisionamientos/:id/reintentar-iptv',
+        operacion: 'aprovisionamientosReintentarIptv',
+        resumen: 'Reintentar solo el paso Nodo de un aprovisionamiento (contrato Iris 0.17.0 §12.2)',
+        descripcion:
+            'Para un aprovisionamiento `fallido` con `nodo_no_disponible` o `nodo_rechazo` (si no, `409 reintento_iptv_no_aplica`): ' +
+            'vuelve a dar de alta el abonado en Nodo **sin** repetir la ONU, el comodato ni la activación. Crea otro ' +
+            'aprovisionamiento (`tipo: iptv`, con su propio `instalacion.aprovisionada` / `.fallida`) y responde `202 { ' +
+            'aprovisionamiento_id, estado }`. `iptv { usuario?, contrasena? }` opcional, con las reglas de `aprovisionar` ' +
+            '(`422 credenciales_invalidas`, `iptv_usuario_ocupado`; la misma clave con otras credenciales, `409 clave_reutilizada`). ' +
+            '`Idempotency-Key` obligatoria (`iris:aprovisionar-iptv:<orden_id>:<intento>`). Otro en curso: `409 aprovisionamiento_en_curso`. ' +
+            'Fuera de las empresas del token o iniciado por el panel de Argos (token de Iris): `404`.',
+        etiqueta: 'servicios',
+        permiso: 'servicios.aprovisionar',
+        cuerpo: v.reintentarPasoIptvValidator,
+        idempotente: 'obligatoria',
+        reutilizada409Si: () => true,
+        respuesta: {
+            status: 202,
+            descripcion: 'Reintento del paso Nodo aceptado',
+            esquema: AprovisionamientoAceptado,
+        },
+        releerRepeticion: async (guardada) => {
+            const id = Number(
+                (guardada.body as { aprovisionamiento_id?: unknown } | null)?.aprovisionamiento_id,
+            )
+            const fila = Number.isSafeInteger(id) && id > 0 ? await leerAprovisionamiento(id) : null
+            if (!fila || fila.estado === 'en_proceso') return null
+            return { status: 200, body: await vistaAprovisionamiento(fila) }
+        },
+        handler: async (ctx, { cuerpo, params }) => {
+            exigirActorIris(ctx, { sinAsistente: true })
+            const fila = await leerAprovisionamiento(Number(params.id))
+            const contexto = ctx.contextoAccion()
+            if (
+                !fila ||
+                (contexto.empresasPermitidas && !contexto.empresasPermitidas.includes(fila.empresa_id)) ||
+                (esTokenIris(ctx) && iniciadoPor(fila.origen_tipo) !== 'iris')
+            ) {
+                throw new NoEncontrado(`El aprovisionamiento ${String(params.id)} no existe`)
+            }
+            exigirAccesoEmpresa(contexto, fila.empresa_id)
+            return new ReintentarPasoIptv().execute(
+                {
+                    aprovisionamiento_id: fila.id,
+                    iptv: cuerpo.iptv ?? null,
+                    idempotency_key: ctx.request.header('idempotency-key') ?? null,
+                },
+                contexto,
+            )
         },
     }),
     definirRuta({
