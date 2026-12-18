@@ -162,6 +162,8 @@ export async function ejecutarPasoNodo(
     t: Transaccion,
     servicioId: number,
     entrada: CredencialesIris,
+    /** quién mandó la contraseña: `iris` (token de Iris) o `argos` (panel); queda en `origen_contrasena` */
+    origen: 'iris' | 'argos' = 'iris',
 ): Promise<{ usuario: string; envios: number[] } | null> {
     const credenciales = credencialesDelPedido(entrada)
     validarCredencialesIptv(credenciales)
@@ -188,6 +190,12 @@ export async function ejecutarPasoNodo(
                 ...(credenciales.contrasena ? { contrasena: credenciales.contrasena } : {}),
             },
         )
+        if (credenciales.contrasena && origen === 'iris') {
+            await t.trx
+                .from(TABLA_IPTV)
+                .where('servicio_id', servicioId)
+                .update({ origen_contrasena: 'iris' })
+        }
         fila = (await filaIptv(servicioId, t.trx, true))!
         await t.registrarCambios({ tipo: 'servicio', id: servicioId }, null, {
             iptv_usuario: usuario,
@@ -198,7 +206,9 @@ export async function ejecutarPasoNodo(
         const usuario = credenciales.usuario ?? fila.usuario
         const actual = contrasenaIptv(fila)
         const cambiaUsuario = usuario !== fila.usuario
-        const cambiaContrasena = credenciales.contrasena !== undefined && credenciales.contrasena !== actual
+        const cambiaContrasena =
+            credenciales.contrasena !== undefined &&
+            (credenciales.contrasena !== actual || fila.origen_contrasena !== origen)
         if (cambiaUsuario || cambiaContrasena) {
             if (cambiaUsuario) await exigirUsuarioIptvLibre(t.trx, empresaId, usuario, servicioId)
             const cifrada = cambiaContrasena ? cifrar(credenciales.contrasena!) : fila.contrasena_cifrada
@@ -208,15 +218,23 @@ export async function ejecutarPasoNodo(
                 .update({
                     usuario,
                     contrasena_cifrada: cifrada,
-                    ...(cambiaContrasena ? { origen_contrasena: 'argos' } : {}),
+                    ...(cambiaContrasena ? { origen_contrasena: origen } : {}),
                     credenciales_cambiadas_en: t.trx.knexRawQuery('now()'),
                     actualizado_en: t.trx.knexRawQuery('now()'),
                     updated_at: t.trx.knexRawQuery('now()'),
                 })
             await t.registrarCambios(
                 { tipo: 'servicio', id: servicioId },
-                { iptv_usuario: fila.usuario, iptv_password: fila.contrasena_cifrada ?? 'puesta_en_nodo' },
-                { iptv_usuario: usuario, iptv_password: cifrada },
+                {
+                    iptv_usuario: fila.usuario,
+                    iptv_password: fila.contrasena_cifrada ?? 'puesta_en_nodo',
+                    iptv_origen_contrasena: fila.origen_contrasena,
+                },
+                {
+                    iptv_usuario: usuario,
+                    iptv_password: cifrada,
+                    iptv_origen_contrasena: cambiaContrasena ? origen : fila.origen_contrasena,
+                },
             )
             fila = (await filaIptv(servicioId, t.trx, true))!
             cambiaron = true

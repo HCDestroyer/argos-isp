@@ -47,6 +47,7 @@ export async function terminarFallido(
         })
     await t.emit('instalacion.fallida', {
         aprovisionamiento_id: fila.id,
+        tipo: fila.tipo ?? 'instalacion',
         servicio_id: fila.servicio_id,
         empresa_id: fila.empresa_id,
         cliente_id: fila.cliente_id,

@@ -115853,7 +115853,7 @@
       "post": {
         "operationId": "serviciosActivarInstalacion",
         "summary": "Activar la instalación de un servicio pendiente (queda activo e inicia la facturación)",
-        "description": "Contrato `.claude/integration/contratos/instalacion.md` §2. Exige `Idempotency-Key` (Iris usa `iris:instalacion:<orden_id>`; repetirla devuelve la misma respuesta). `version` es opcional: si viene y no coincide, 409 `conflicto_version`. Fija `instalado_en` (o ahora) y emite `servicio.estado_cambiado` con `motivo: instalacion` y el origen. 409 `servicio_no_pendiente` si el servicio ya no está `pendiente_instalacion` (una clave nueva sobre uno ya activo; se revisa antes que la versión; de negocio, no se reintenta); 422 en `instalado_en` si es futura o anterior al alta. Contrato Iris 0.17.0 (`contratos/nodo-iptv.md` §7): `iptv { usuario?, contrasena? }` en un servicio con IPTV guarda las credenciales de TV y encola el alta completa a Nodo (422 credenciales_invalidas, iptv_usuario_ocupado, servicio_sin_iptv; con `iptv`, la misma clave con otro cuerpo es 409 clave_reutilizada). La contraseña nunca vuelve.",
+        "description": "Contrato `.claude/integration/contratos/instalacion.md` §2. Exige `Idempotency-Key` (Iris usa `iris:instalacion:<orden_id>`; repetirla devuelve la misma respuesta). `version` es opcional: si viene y no coincide, 409 `conflicto_version`. Fija `instalado_en` (o ahora) y emite `servicio.estado_cambiado` con `motivo: instalacion` y el origen. 409 `servicio_no_pendiente` si el servicio ya no está `pendiente_instalacion` (una clave nueva sobre uno ya activo; se revisa antes que la versión; de negocio, no se reintenta); 422 en `instalado_en` si es futura o anterior al alta. Contrato Iris 0.17.0 (`contratos/nodo-iptv.md` §7): `iptv { usuario?, contrasena? }` en un servicio con IPTV crea un aprovisionamiento `tipo: iptv` del paso Nodo (devuelve su `aprovisionamiento_id`; resultado por `instalacion.aprovisionada` / `.fallida` y reintentable con `POST /aprovisionamientos/:id/reintentar-iptv`) (422 credenciales_invalidas, iptv_usuario_ocupado, servicio_sin_iptv; 409 aprovisionamiento_en_curso; con `iptv`, la misma clave con otro cuerpo es 409 clave_reutilizada). La contraseña nunca vuelve.",
         "tags": [
           "servicios"
         ],
@@ -115989,11 +115989,11 @@
         },
         "responses": {
           "200": {
-            "description": "Servicio activo con instalado_en",
+            "description": "Servicio activo con instalado_en (y, con `iptv`, el aprovisionamiento del paso Nodo)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Servicio"
+                  "$ref": "#/components/schemas/ServicioActivado"
                 }
               }
             }
@@ -133809,12 +133809,16 @@
             ],
             "properties": {
               "tipo": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "enum": [
                   "ont",
                   "cpe_wireless",
                   "router_tr069"
-                ]
+                ],
+                "description": "null solo en el paso Nodo de `activar-instalacion` (0.17.0) cuando Argos no conoce el equipo del servicio"
               },
               "serie": {
                 "type": [
@@ -149402,7 +149406,8 @@
             "type": "string",
             "enum": [
               "argos",
-              "nodo"
+              "nodo",
+              "iris"
             ]
           }
         }
@@ -165259,9 +165264,10 @@
             "type": "string",
             "enum": [
               "argos",
-              "nodo"
+              "nodo",
+              "iris"
             ],
-            "description": "`argos`: Argos la conoce («Ver contraseña» con iptv.ver_credenciales); `nodo`: se ligó desde Nodo («Contraseña puesta en Nodo»)"
+            "description": "`argos`: Argos la conoce («Ver contraseña» con iptv.ver_credenciales); `iris`: la escribió el técnico en Iris (Argos también la conoce; Iris 0.17.0); `nodo`: se ligó desde Nodo («Contraseña puesta en Nodo»)"
           },
           "vinculado_en": {
             "type": [
@@ -193991,6 +193997,27 @@
           }
         }
       },
+      "ServicioActivado": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Servicio"
+          },
+          {
+            "type": "object",
+            "required": [],
+            "properties": {
+              "aprovisionamiento_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "description": "Solo con `iptv` (Iris 0.17.0): el aprovisionamiento `tipo: iptv` del paso Nodo (sus `instalacion.*` y `reintentar-iptv`)"
+              }
+            }
+          }
+        ]
+      },
       "ServicioAfectadoIncidente": {
         "type": "object",
         "required": [
@@ -194150,9 +194177,10 @@
             "type": "string",
             "enum": [
               "argos",
-              "nodo"
+              "nodo",
+              "iris"
             ],
-            "description": "`argos`: Argos la conoce; `nodo`: se ligó un abonado de Nodo («Contraseña puesta en Nodo»)"
+            "description": "`argos`: Argos la conoce; `iris`: la escribió el técnico en Iris (Argos también la conoce; Iris 0.17.0); `nodo`: se ligó un abonado de Nodo («Contraseña puesta en Nodo»)"
           },
           "vinculado_en": {
             "type": [

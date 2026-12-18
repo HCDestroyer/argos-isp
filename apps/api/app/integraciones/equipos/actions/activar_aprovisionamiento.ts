@@ -25,6 +25,7 @@ export async function emitirAprovisionada(
 ): Promise<void> {
     await t.emit('instalacion.aprovisionada', {
         aprovisionamiento_id: fila.id,
+        tipo: fila.tipo ?? 'instalacion',
         servicio_id: fila.servicio_id,
         empresa_id: fila.empresa_id,
         cliente_id: fila.cliente_id,
@@ -139,10 +140,12 @@ export default class ActivarAprovisionamiento extends DomainAction<{ id: number 
         // ahora) y el aprovisionamiento queda `en_proceso` hasta leer el resultado de esos envíos
         if (fila.iptv && estadoPaso(fila.pasos, 'iptv') === 'pendiente') {
             const contrasena = fila.iptv_contrasena_cifrada ? descifrar(fila.iptv_contrasena_cifrada) : null
-            const paso = await ejecutarPasoNodo(t, fila.servicio_id, {
-                usuario: fila.iptv.usuario,
-                contrasena,
-            })
+            const paso = await ejecutarPasoNodo(
+                t,
+                fila.servicio_id,
+                { usuario: fila.iptv.usuario, contrasena },
+                fila.origen_tipo === 'argos_panel' ? 'argos' : 'iris',
+            )
             if (!paso) {
                 await terminarFallido(t, fila, marcarPaso(pasos, 'iptv', 'fallido', ahora), {
                     causa: 'nodo_no_disponible',

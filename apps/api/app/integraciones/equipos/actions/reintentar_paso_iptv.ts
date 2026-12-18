@@ -1,17 +1,10 @@
 import { DomainAction, type Transaccion } from '#shared/domain_action'
 import { Conflicto, NoEncontrado } from '#shared/errores'
-import {
-    iniciadoPor,
-    leerAprovisionamiento,
-    marcarPaso,
-    pasosSoloIptv,
-} from '#integraciones/equipos/aprovisionamientos'
+import { iniciadoPor, leerAprovisionamiento } from '#integraciones/equipos/aprovisionamientos'
 import { AprovisionamientoEnCurso } from '#integraciones/equipos/equipos'
-import { encolarEquipos } from '#integraciones/equipos/cola'
-import { terminarFallido } from '#integraciones/equipos/actions/fallar_aprovisionamiento'
+import { crearPasoIptv } from '#integraciones/equipos/paso_iptv'
 import {
     credencialesDelPedido,
-    ejecutarPasoNodo,
     validarCredencialesIris,
     type CredencialesIris,
 } from '#core/iptv_aprovisionamiento'
@@ -35,6 +28,8 @@ export class ReintentoIptvNoAplica extends Conflicto {
  * `servicios.aprovisionar` del reintento **solo del paso Nodo** (`POST /aprovisionamientos/:id/reintentar-iptv`,
  * contrato Iris 0.17.0 §12.2; `contratos/nodo-iptv.md` §7). Sin ONU, sin comodato y sin volver a activar.
  *
+ * - No mira la orden de Iris: se acepta también con la orden cerrada (Iris puede cerrar con Internet activo y
+ *   la TV pendiente o fallida).
  * - El aprovisionamiento debe haber terminado `fallido` con `nodo_no_disponible` o `nodo_rechazo` (si no,
  *   `409 reintento_iptv_no_aplica`), con el servicio ya activado (no `pendiente_instalacion` ni
  *   `retirado`). Otro aprovisionamiento en curso del servicio: `409 aprovisionamiento_en_curso`.
@@ -87,54 +82,23 @@ export default class ReintentarPasoIptv extends DomainAction<
             credenciales,
         )
 
-        const ahora = new Date()
-        const [fila] = (await t.trx
-            .insertQuery()
-            .table('integraciones.aprovisionamientos')
-            .insert({
-                tipo: 'iptv',
-                empresa_id: original.empresa_id,
-                servicio_id: original.servicio_id,
-                cliente_id: original.cliente_id,
-                origen_tipo: original.origen_tipo,
-                origen_id: original.origen_id,
-                idempotency_key: input.idempotency_key ?? null,
-                pasos: JSON.stringify(pasosSoloIptv()),
-                equipo: JSON.stringify(original.equipo),
-                iptv: JSON.stringify({ usuario: credenciales.usuario ?? null, envios: null, desde: null }),
-                tecnico_id_externo: original.tecnico_id_externo,
-                iris_actor: t.ctx.iris?.actor ?? null,
-                proximo_intento_en: ahora,
-                creado_por_tipo: t.ctx.actor.tipo,
-                creado_por_id: t.ctx.actor.id,
-                request_id: t.ctx.requestId,
-            })
-            .returning('id')) as Array<{ id: number }>
-        const id = Number(fila!.id)
-        t.anotarAuditoria({ aprovisionamiento_id: id, tipo: 'iptv', reintenta: original.id })
-        const nuevo = (await leerAprovisionamiento(id, t.trx, { bloquear: true }))!
-        const paso = await ejecutarPasoNodo(t, original.servicio_id, credenciales)
-        if (!paso) {
-            await terminarFallido(t, nuevo, marcarPaso(nuevo.pasos, 'iptv', 'fallido', ahora), {
-                causa: 'nodo_no_disponible',
-                reintentable: true,
-                detalle:
-                    'El conector con Nodo de la empresa está apagado o incompleto: no se pudo dar de alta la TV',
-            })
-            return { aprovisionamiento_id: id, estado: 'fallido' as const }
-        }
-        await t.trx
-            .from('integraciones.aprovisionamientos')
-            .where('id', id)
-            .update({
-                iptv: JSON.stringify({
-                    usuario: paso.usuario,
-                    envios: paso.envios,
-                    desde: ahora.toISOString(),
-                }),
-                updated_at: ahora,
-            })
-        t.alConfirmar(() => encolarEquipos('aprovisionar', id))
-        return { aprovisionamiento_id: id, estado: 'en_proceso' as const }
+        const creado = await crearPasoIptv(t, {
+            servicio_id: original.servicio_id,
+            empresa_id: original.empresa_id,
+            cliente_id: original.cliente_id,
+            origen_tipo: original.origen_tipo,
+            origen_id: original.origen_id,
+            idempotency_key: input.idempotency_key ?? null,
+            equipo: original.equipo,
+            tecnico_id_externo: original.tecnico_id_externo,
+            credenciales,
+            origen_contrasena: original.origen_tipo === 'argos_panel' ? 'argos' : 'iris',
+        })
+        t.anotarAuditoria({
+            aprovisionamiento_id: creado.aprovisionamiento_id,
+            tipo: 'iptv',
+            reintenta: original.id,
+        })
+        return creado
     }
 }

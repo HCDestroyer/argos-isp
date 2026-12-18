@@ -10,6 +10,7 @@ import { usuarioIris } from '#core/integraciones_iris'
 import { procesarClaveNodo } from '#integraciones/nodo/envios'
 import { procesarAprovisionamiento } from '#integraciones/equipos/cola'
 import { payloadParaIris } from '#integraciones/iris/envios'
+import { origenContrasenaIptv } from '#core/iptv'
 
 /**
  * Paso Nodo de la activación de la instalación desde Iris (contrato Iris 0.17.0 §12.2,
@@ -250,8 +251,10 @@ test.group('Iris 0.17.0 · paso Nodo en la activación (N-A6)', (group) => {
         const eventos = await outboxDe(servicioId)
         const aprovisionada = eventos.find((e) => e.evento === 'instalacion.aprovisionada')!
         assert.containsSubset(aprovisionada.payload.iptv, { usuario, estado: 'activo', equipos: [] })
+        assert.equal(aprovisionada.payload.tipo, 'instalacion')
         const webhook = await payloadParaIris('instalacion.aprovisionada', aprovisionada.payload)
         assert.deepEqual((webhook!.payload as any).iptv, { usuario, estado: 'activo', equipos: [] })
+        assert.equal((webhook!.payload as any).tipo, 'instalacion')
         assert.isTrue(eventos.some((e) => e.evento === 'servicio.config_cambiada'))
 
         // GET del aprovisionamiento: bloque iptv sin contraseña
@@ -266,6 +269,17 @@ test.group('Iris 0.17.0 · paso Nodo en la activación (N-A6)', (group) => {
 
         // la contraseña: cifrada en servicios_iptv, `***` en la cola y nunca en outbox, webhook ni auditoría
         const tv = await db.from('core.servicios_iptv').where('servicio_id', servicioId).first()
+        // la contraseña la escribió el técnico en Iris: origen `iris`, visible en la ficha
+        assert.equal(tv.origen_contrasena, 'iris')
+        assert.equal(await origenContrasenaIptv(db.connection(), servicioId), 'iris')
+        const ficha = await estado(
+            client
+                .get(`/api/v1/servicios/${servicioId}/iptv`)
+                .bearerToken(admin)
+                .header('X-Empresa-Id', String(A)),
+            200,
+        )
+        assert.equal(ficha.body().origen_contrasena, 'iris')
         assert.equal(tv.usuario, usuario)
         assert.notInclude(tv.contrasena_cifrada, CLAVE)
         const cola = await db.from('integraciones.nodo_envios').where('servicio_id', servicioId)
@@ -322,6 +336,8 @@ test.group('Iris 0.17.0 · paso Nodo en la activación (N-A6)', (group) => {
         assert.equal(await procesarAprovisionamiento(id), 'listo')
         const ev = await evento(servicioId, 'instalacion.aprovisionada')
         assert.equal(ev.payload.iptv.usuario, generado)
+        // sin contraseña de Iris el origen sigue siendo `argos` (con `entrega_credenciales: iris` la manda Argos)
+        assert.equal(await origenContrasenaIptv(db.connection(), servicioId), 'argos')
         assert.isUndefined(await evento(servicioId, 'servicio.config_cambiada'))
     })
 
@@ -490,6 +506,10 @@ test.group('Iris 0.17.0 · paso Nodo en la activación (N-A6)', (group) => {
         const evs = todos.filter((e) => e.evento === 'instalacion.aprovisionada')
         assert.lengthOf(evs, 1)
         assert.equal(evs[0]!.payload.aprovisionamiento_id, nuevo)
+        assert.equal(evs[0]!.payload.tipo, 'iptv')
+        const webhookIptv = await payloadParaIris('instalacion.aprovisionada', evs[0]!.payload)
+        assert.equal((webhookIptv!.payload as any).tipo, 'iptv')
+        assert.equal(evFallida.payload.tipo, 'instalacion')
         // repetir la misma clave: 200 con el estado final
         const replay = await estado(reintentar({}, clave), 200)
         assert.equal(replay.body().estado, 'listo')
@@ -588,6 +608,13 @@ test.group('Iris 0.17.0 · paso Nodo en la activación (N-A6)', (group) => {
         )
         assert.equal(r.body().estado, 'activo')
         assert.notInclude(JSON.stringify(r.body()), 'Clave-De-Nora-1')
+        // desde el panel: aprovisionamiento del paso Nodo `argos_panel` (sin webhooks a Iris), origen `argos`
+        const panel = await db
+            .from('integraciones.aprovisionamientos')
+            .where('id', r.body().aprovisionamiento_id)
+            .first()
+        assert.containsSubset(panel, { tipo: 'iptv', origen_tipo: 'argos_panel', estado: 'en_proceso' })
+        assert.equal(await origenContrasenaIptv(db.connection(), servicioId), 'argos')
         const cola = await db
             .from('integraciones.nodo_envios')
             .where('servicio_id', servicioId)
@@ -599,5 +626,86 @@ test.group('Iris 0.17.0 · paso Nodo en la activación (N-A6)', (group) => {
         )
         assert.equal(await usuarioTv(servicioId), usuario)
         assert.notInclude(await textoAuditoria(servicioId), 'Clave-De-Nora-1')
+    })
+
+    test('activar-instalacion desde Iris con iptv: aprovisionamiento tipo iptv, su instalacion.* y reintento', async ({
+        client,
+        assert,
+    }) => {
+        await preparar(client)
+        const servicioId = await servicioPendiente(client, 'Olga Vega')
+        const usuario = unico('olga').toLowerCase().slice(0, 30)
+        const r = await estado(
+            client
+                .post(`/api/v1/servicios/${servicioId}/activar-instalacion`)
+                .bearerToken(iris)
+                .header('X-Iris-Actor', 'usuario:57')
+                .header('Idempotency-Key', `iris:instalacion:${unico('o')}`)
+                .json({
+                    origen_tipo: 'iris_orden',
+                    origen_id: '7788',
+                    iptv: { usuario, contrasena: 'Clave-De-Olga-2' },
+                }),
+            200,
+        )
+        assert.equal(r.body().estado, 'activo')
+        const id = r.body().aprovisionamiento_id as number
+        assert.isNumber(id)
+        const fila = await db.from('integraciones.aprovisionamientos').where('id', id).first()
+        assert.containsSubset(fila, {
+            tipo: 'iptv',
+            origen_tipo: 'iris_orden',
+            origen_id: '7788',
+            estado: 'en_proceso',
+        })
+        assert.equal(await origenContrasenaIptv(db.connection(), servicioId), 'iris')
+
+        // Nodo rechaza: instalacion.fallida tipo iptv y el reintento solo del paso sale bien
+        nodo.responder(`POST /integracion/abonados/${servicioId}/credenciales`, () => ({
+            status: 422,
+            cuerpo: { type: 'about:blank', title: 'Rechazo', status: 422, code: 'abonado_invalido' },
+        }))
+        nodo.responder(`PUT /integracion/abonados/${servicioId}`, () => ({ status: 200, cuerpo: {} }))
+        await entregarANodo(servicioId)
+        assert.equal(await procesarAprovisionamiento(id), 'fallido')
+        const fallida = await evento(servicioId, 'instalacion.fallida')
+        assert.containsSubset(fallida.payload, {
+            aprovisionamiento_id: id,
+            tipo: 'iptv',
+            causa: 'nodo_rechazo',
+        })
+        const webhook = await payloadParaIris('instalacion.fallida', fallida.payload)
+        assert.containsSubset(webhook!.payload, {
+            tipo: 'iptv',
+            codigo_nodo: 'abonado_invalido',
+            origen_id: '7788',
+        })
+
+        nodo.limpiar()
+        nodo.responder(`POST /integracion/abonados/${servicioId}/credenciales`, () => ({
+            status: 200,
+            cuerpo: {},
+        }))
+        nodo.responder(`PUT /integracion/abonados/${servicioId}`, () => ({ status: 200, cuerpo: {} }))
+        const re = await estado(
+            client
+                .post(`/api/v1/aprovisionamientos/${id}/reintentar-iptv`)
+                .bearerToken(iris)
+                .header('X-Iris-Actor', 'usuario:57')
+                .header('Idempotency-Key', `iris:aprovisionar-iptv:${unico('o')}:2`)
+                .json({ iptv: { contrasena: 'Clave-De-Olga-3' } }),
+            202,
+        )
+        await entregarANodo(servicioId)
+        assert.equal(await procesarAprovisionamiento(re.body().aprovisionamiento_id), 'listo')
+        const lista = await evento(servicioId, 'instalacion.aprovisionada')
+        assert.containsSubset(lista.payload, { tipo: 'iptv', iptv: { usuario } })
+        const todo = JSON.stringify(await outboxDe(servicioId))
+        assert.notInclude(todo, 'Clave-De-Olga-2')
+        assert.notInclude(todo, 'Clave-De-Olga-3')
+        assert.notInclude(
+            await textoAuditoria(servicioId, [id, re.body().aprovisionamiento_id]),
+            'Clave-De-Olga',
+        )
     })
 })

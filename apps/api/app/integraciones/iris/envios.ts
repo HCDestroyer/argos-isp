@@ -1123,6 +1123,8 @@ function payloadInstalacion(evento: string, p: Payload): WebhookIris | null {
     if (p.origen_tipo === 'argos_panel') return null
     const base = {
         aprovisionamiento_id: id,
+        // 0.17.0: aditivo
+        tipo: p.tipo === 'iptv' ? 'iptv' : 'instalacion',
         servicio_id: servicioId,
         empresa_id: empresaId,
         cliente_id: entero(p.cliente_id),

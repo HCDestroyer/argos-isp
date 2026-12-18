@@ -132,7 +132,7 @@ export interface ServicioIptvResumen {
     usuario: string
     abonado_id: string | null
     /** `argos`: la generó o la recibió Argos; `nodo`: se ligó un abonado de Nodo y la contraseña se puso allí */
-    origen_contrasena: 'argos' | 'nodo'
+    origen_contrasena: 'argos' | 'nodo' | 'iris'
     vinculado_en: string | null
     primer_ingreso_en: string | null
 }

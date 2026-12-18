@@ -169,7 +169,8 @@ alta en la cola de Nodo de A6 y guarda los ids en `iptv.envios`; el pedido queda
 resultado de esos envíos mientras siguen en la cola y, cuando es final, `equipos.resolver_paso_iptv` lo cierra: `listo` con
 `instalacion.aprovisionada` + `iptv { usuario, estado, equipos[] }`, o `fallido` con `nodo_rechazo` (`codigo_nodo`) o
 `nodo_no_disponible` (10 min sin confirmar). `POST /aprovisionamientos/:id/reintentar-iptv` crea otro pedido `tipo: iptv`
-(solo el paso Nodo, sin ONU, comodato ni activación).
+(solo el paso Nodo, sin ONU, comodato ni activación; no mira la orden de Iris). `activar-instalacion` con `iptv` crea
+uno igual (`paso_iptv.ts`, `crearPasoIptv`). `instalacion.*` llevan `tipo` (`instalacion` | `iptv`).
 
 ## Eventos
 

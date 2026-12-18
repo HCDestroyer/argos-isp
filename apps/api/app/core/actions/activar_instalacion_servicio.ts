@@ -15,10 +15,13 @@ import {
     tieneAsignaciones,
 } from '#core/instalacion_iris'
 import { registrarTramo } from '#network/historial'
+import { crearPasoIptv, equipoDelServicio } from '#integraciones/equipos/paso_iptv'
+import { iniciadoPor } from '#integraciones/equipos/aprovisionamientos'
+import { AprovisionamientoEnCurso } from '#integraciones/equipos/equipos'
+import { esActorIris } from '#inventario/vinculos_iris'
 import {
     IptvSinServicioIptv,
     credencialesDelPedido,
-    ejecutarPasoNodo,
     servicioConIptv,
     validarCredencialesIris,
     type CredencialesIris,
@@ -43,7 +46,12 @@ export interface EntradaActivarInstalacion {
      * opcionales. Solo en servicios con IPTV (si no, 422 `servicio_sin_iptv`).
      */
     iptv?: CredencialesIris | null
+    /** `Idempotency-Key` de la petición (la pone la ruta): queda en el aprovisionamiento del paso Nodo */
+    idempotency_key?: string | null
 }
+
+/** Con `iptv` (Iris 0.17.0), el aprovisionamiento `tipo: iptv` del paso Nodo; null sin `iptv`. */
+export type ServicioActivado = ServicioVista & { aprovisionamiento_id?: number | null }
 
 /**
  * `servicios.activar_instalacion` (`POST /servicios/:id/activar-instalacion`,
@@ -78,11 +86,11 @@ export interface EntradaActivarInstalacion {
  */
 export default class ActivarInstalacionServicio extends DomainAction<
     EntradaActivarInstalacion,
-    ServicioVista
+    ServicioActivado
 > {
     readonly nombre = 'servicios.activar_instalacion'
 
-    protected async handle(input: EntradaActivarInstalacion, t: Transaccion): Promise<ServicioVista> {
+    protected async handle(input: EntradaActivarInstalacion, t: Transaccion): Promise<ServicioActivado> {
         t.fijarEntidad('servicio', input.id)
         const fila = (await t.trx
             .from('core.servicios')
@@ -217,11 +225,29 @@ export default class ActivarInstalacionServicio extends DomainAction<
                 fin: null,
             })
         }
-        // 0.17.0: con `iptv`, las credenciales de Iris y el alta completa a Nodo salen ya, con el estado
-        // activo (sin `iptv`, la sincronización de siempre manda el cambio de estado). El resultado se ve
-        // en la cola de Nodo del panel: esta ruta es síncrona y no tiene webhook propio
-        if (input.iptv) await ejecutarPasoNodo(t, input.id, credencialesDelPedido(input.iptv))
         refrescarAaaAlConfirmar(t, { servicioId: input.id })
-        return despues
+        if (!input.iptv) return despues
+        // 0.17.0: con `iptv`, un aprovisionamiento `tipo: iptv` del paso Nodo (con su `instalacion.*` y
+        // reintentable con `reintentar-iptv`) guarda las credenciales y encola el alta con el estado activo
+        const enCurso = (await t.trx
+            .from('integraciones.aprovisionamientos')
+            .where({ servicio_id: input.id, estado: 'en_proceso' })
+            .select('id', 'origen_tipo')
+            .first()) as { id: number; origen_tipo: string | null } | null
+        if (enCurso) throw new AprovisionamientoEnCurso(Number(enCurso.id), iniciadoPor(enCurso.origen_tipo))
+        const deIris = await esActorIris(t)
+        const paso = await crearPasoIptv(t, {
+            servicio_id: input.id,
+            empresa_id: empresaId,
+            cliente_id: Number(despues.cliente_id),
+            origen_tipo: deIris ? (input.origen_tipo === 'iris_orden' ? 'iris_orden' : null) : 'argos_panel',
+            origen_id: deIris && input.origen_tipo === 'iris_orden' ? (input.origen_id ?? null) : null,
+            idempotency_key: input.idempotency_key ?? null,
+            equipo: await equipoDelServicio(t, input.id),
+            credenciales: credencialesDelPedido(input.iptv),
+            origen_contrasena: deIris ? 'iris' : 'argos',
+        })
+        t.anotarAuditoria({ aprovisionamiento_id: paso.aprovisionamiento_id })
+        return { ...despues, aprovisionamiento_id: paso.aprovisionamiento_id }
     }
 }

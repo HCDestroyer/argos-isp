@@ -15595,7 +15595,7 @@ export interface paths {
         put?: never;
         /**
          * Activar la instalación de un servicio pendiente (queda activo e inicia la facturación)
-         * @description Contrato `.claude/integration/contratos/instalacion.md` §2. Exige `Idempotency-Key` (Iris usa `iris:instalacion:<orden_id>`; repetirla devuelve la misma respuesta). `version` es opcional: si viene y no coincide, 409 `conflicto_version`. Fija `instalado_en` (o ahora) y emite `servicio.estado_cambiado` con `motivo: instalacion` y el origen. 409 `servicio_no_pendiente` si el servicio ya no está `pendiente_instalacion` (una clave nueva sobre uno ya activo; se revisa antes que la versión; de negocio, no se reintenta); 422 en `instalado_en` si es futura o anterior al alta. Contrato Iris 0.17.0 (`contratos/nodo-iptv.md` §7): `iptv { usuario?, contrasena? }` en un servicio con IPTV guarda las credenciales de TV y encola el alta completa a Nodo (422 credenciales_invalidas, iptv_usuario_ocupado, servicio_sin_iptv; con `iptv`, la misma clave con otro cuerpo es 409 clave_reutilizada). La contraseña nunca vuelve.
+         * @description Contrato `.claude/integration/contratos/instalacion.md` §2. Exige `Idempotency-Key` (Iris usa `iris:instalacion:<orden_id>`; repetirla devuelve la misma respuesta). `version` es opcional: si viene y no coincide, 409 `conflicto_version`. Fija `instalado_en` (o ahora) y emite `servicio.estado_cambiado` con `motivo: instalacion` y el origen. 409 `servicio_no_pendiente` si el servicio ya no está `pendiente_instalacion` (una clave nueva sobre uno ya activo; se revisa antes que la versión; de negocio, no se reintenta); 422 en `instalado_en` si es futura o anterior al alta. Contrato Iris 0.17.0 (`contratos/nodo-iptv.md` §7): `iptv { usuario?, contrasena? }` en un servicio con IPTV crea un aprovisionamiento `tipo: iptv` del paso Nodo (devuelve su `aprovisionamiento_id`; resultado por `instalacion.aprovisionada` / `.fallida` y reintentable con `POST /aprovisionamientos/:id/reintentar-iptv`) (422 credenciales_invalidas, iptv_usuario_ocupado, servicio_sin_iptv; 409 aprovisionamiento_en_curso; con `iptv`, la misma clave con otro cuerpo es 409 clave_reutilizada). La contraseña nunca vuelve.
          */
         post: operations["serviciosActivarInstalacion"];
         delete?: never;
@@ -18487,8 +18487,11 @@ export interface components {
             detalle?: string | null;
             servicio_estado?: string;
             equipo?: {
-                /** @enum {string} */
-                tipo: "ont" | "cpe_wireless" | "router_tr069";
+                /**
+                 * @description null solo en el paso Nodo de `activar-instalacion` (0.17.0) cuando Argos no conoce el equipo del servicio
+                 * @enum {string|null}
+                 */
+                tipo: "ont" | "cpe_wireless" | "router_tr069" | null;
                 serie: string | null;
                 mac: string | null;
                 unidad_id: number | null;
@@ -22519,7 +22522,7 @@ export interface components {
             /** @description En claro; null si se puso en Nodo (Argos no la conoce) */
             contrasena: string | null;
             /** @enum {string} */
-            origen_contrasena: "argos" | "nodo";
+            origen_contrasena: "argos" | "nodo" | "iris";
         };
         CredencialesPpp: {
             servicio_id: number;
@@ -26493,10 +26496,10 @@ export interface components {
             /** @description Id del abonado en Nodo (al ligarlo desde Nodo) */
             abonado_id: string | null;
             /**
-             * @description `argos`: Argos la conoce («Ver contraseña» con iptv.ver_credenciales); `nodo`: se ligó desde Nodo («Contraseña puesta en Nodo»)
+             * @description `argos`: Argos la conoce («Ver contraseña» con iptv.ver_credenciales); `iris`: la escribió el técnico en Iris (Argos también la conoce; Iris 0.17.0); `nodo`: se ligó desde Nodo («Contraseña puesta en Nodo»)
              * @enum {string}
              */
-            origen_contrasena: "argos" | "nodo";
+            origen_contrasena: "argos" | "nodo" | "iris";
             /** Format: date-time */
             vinculado_en: string | null;
             /** Format: date-time */
@@ -33213,6 +33216,10 @@ export interface components {
             /** @description Solo al crear o editar: advertencias del tipo de plan (nunca bloquean) */
             warnings?: components["schemas"]["Advertencia"][];
         };
+        ServicioActivado: components["schemas"]["Servicio"] & {
+            /** @description Solo con `iptv` (Iris 0.17.0): el aprovisionamiento `tipo: iptv` del paso Nodo (sus `instalacion.*` y `reintentar-iptv`) */
+            aprovisionamiento_id?: number | null;
+        };
         ServicioAfectadoIncidente: {
             servicio_id: number;
             /** @description S-000412 */
@@ -33254,10 +33261,10 @@ export interface components {
             /** @description Id del abonado en Nodo (al ligarlo con `POST /iptv/vincular`) */
             abonado_id: string | null;
             /**
-             * @description `argos`: Argos la conoce; `nodo`: se ligó un abonado de Nodo («Contraseña puesta en Nodo»)
+             * @description `argos`: Argos la conoce; `iris`: la escribió el técnico en Iris (Argos también la conoce; Iris 0.17.0); `nodo`: se ligó un abonado de Nodo («Contraseña puesta en Nodo»)
              * @enum {string}
              */
-            origen_contrasena: "argos" | "nodo";
+            origen_contrasena: "argos" | "nodo" | "iris";
             /** Format: date-time */
             vinculado_en: string | null;
             /** Format: date-time */
@@ -97392,13 +97399,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Servicio activo con instalado_en */
+            /** @description Servicio activo con instalado_en (y, con `iptv`, el aprovisionamiento del paso Nodo) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Servicio"];
+                    "application/json": components["schemas"]["ServicioActivado"];
                 };
             };
             /** @description Falta el header Idempotency-Key (`idempotency_key_requerida`) */

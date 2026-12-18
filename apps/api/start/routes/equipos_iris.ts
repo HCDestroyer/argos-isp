@@ -159,7 +159,11 @@ const Aprovisionamiento = definirEsquema(
             detalle: nulable(texto),
             servicio_estado: texto,
             equipo: objeto({
-                tipo: enumerado(['ont', 'cpe_wireless', 'router_tr069']),
+                tipo: {
+                    ...nulable(enumerado(['ont', 'cpe_wireless', 'router_tr069'])),
+                    description:
+                        'null solo en el paso Nodo de `activar-instalacion` (0.17.0) cuando Argos no conoce el equipo del servicio',
+                },
                 serie: nulable(texto),
                 mac: nulable(texto),
                 unidad_id: nulable(idEsquema),

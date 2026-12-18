@@ -214,6 +214,8 @@ export type CausaAprovisionamiento = (typeof CAUSAS_APROVISIONAMIENTO)[number]
 
 interface PayloadInstalacion {
     aprovisionamiento_id: number
+    /** Iris 0.17.0: `instalacion` o `iptv` (solo el paso Nodo: reintento o `activar-instalacion` con `iptv`) */
+    tipo?: 'instalacion' | 'iptv'
     servicio_id: number
     empresa_id: number
     cliente_id: number
