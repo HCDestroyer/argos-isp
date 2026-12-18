@@ -504,6 +504,19 @@ const PLANTILLAS_BLOQUE_C: PlantillaBase[] = [
 
 export const PLANTILLAS_BASE: PlantillaBase[] = [
     ...PLANTILLAS_ALERTA,
+    // «Datos de tu TV» (◆1, `datos_tv.ts`): solo correo y solo si la empresa entrega la clave por Argos.
+    // La contraseña se pone al entregar; en `notify.envios` queda `***`.
+    {
+        evento: 'iptv.datos_tv',
+        canal: 'correo',
+        asunto: 'Datos de tu TV',
+        cuerpo:
+            'Hola {{cliente.nombre}}:\n\nEstos son los datos para entrar a tu TV' +
+            '{{#servicio.plan}} ({{servicio.plan}}){{/servicio.plan}}:\n\n' +
+            'Usuario: {{iptv.usuario}}\nContraseña: {{iptv.contrasena}}\n\n' +
+            'Guárdalos en un lugar seguro. Si no pediste este cambio, comunícate con nosotros.' +
+            pie,
+    },
     ...recordatorio(1),
     ...recordatorio(2),
     ...recordatorio(3),

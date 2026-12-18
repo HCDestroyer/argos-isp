@@ -126,6 +126,7 @@ const ETIQUETAS_ACCION: Record<string, string> = {
     'cajas.cerrar': 'Turno de caja cerrado',
     'notificaciones.enviar': 'Notificación enviada',
     'notificaciones.programar': 'Notificación programada',
+    'notificaciones.programar_datos_tv': 'Aviso «Datos de tu TV» programado',
     'notificaciones.recordatorios': 'Recordatorios de pago programados',
     'notificaciones.editar': 'Plantilla de notificación editada',
     'portal.quien_soy': 'Consulta desde la página de corte',

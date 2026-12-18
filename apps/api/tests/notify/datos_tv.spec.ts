@@ -1,0 +1,176 @@
+import { test } from '@japa/runner'
+import db from '@adonisjs/lucid/services/db'
+import { cifrar } from '#shared/cifrado'
+import { contextoSistema } from '#shared/contexto'
+import EnviarNotificacion from '#notify/actions/enviar_notificacion'
+import { ConsumidorNotify } from '#notify/consumidor'
+import { registrarCanal, reiniciarCanales } from '#notify/canales/registro'
+import { EVENTO_DATOS_TV, entregaPorArgos, fijarLectorEntregaIptv } from '#notify/datos_tv'
+import { CanalFalso, ColaFalsa, crearCliente, crearServicio, eventoOutbox } from '#tests/notify/ayudas_notify'
+
+/**
+ * «Datos de tu TV» (diseño «Configuración de TV», ◆1, parte de envío): con la empresa entregando la
+ * clave por Argos, el cambio de credenciales de TV avisa al titular por correo con usuario y
+ * contraseña. La contraseña solo viaja al canal: nunca queda en `notify.envios` ni en la auditoría.
+ * De fábrica (sin el ajuste de A1) no sale nada.
+ */
+
+const CLAVE = 'Tv-Secreta-8231'
+
+async function servicioConTv(datos: { email?: string | null; origen?: 'argos' | 'nodo' } = {}) {
+    const clienteId = await crearCliente({
+        email: datos.email === undefined ? 'tv@prueba.local' : datos.email,
+    })
+    const servicioId = await crearServicio(clienteId)
+    const nodo = datos.origen === 'nodo'
+    await db.table('core.servicios_iptv').insert({
+        servicio_id: servicioId,
+        usuario: `tv${servicioId}`,
+        contrasena_cifrada: nodo ? null : cifrar(CLAVE),
+        origen_contrasena: nodo ? 'nodo' : 'argos',
+    })
+    return { clienteId, servicioId }
+}
+
+async function cambioCredenciales(servicioId: number, campos = ['credenciales_iptv']) {
+    const payload = { servicio_id: servicioId, empresa_id: 1, campos }
+    const id = await eventoOutbox('servicio.config_cambiada', payload)
+    const cola = new ColaFalsa()
+    await new ConsumidorNotify(cola).procesar({ id, evento: 'servicio.config_cambiada', payload })
+    const envios = await db.from('notify.envios').where('origen', `outbox:${id}`).orderBy('id')
+    return { id, cola, envios, payload }
+}
+
+const enviar = (envioId: number) =>
+    new EnviarNotificacion().execute({ envioId, intento: 1, maxIntentos: 3 }, contextoSistema('worker'))
+
+test.group('notify · Datos de tu TV (◆1)', (group) => {
+    let correo: CanalFalso
+
+    group.each.setup(() => {
+        correo = new CanalFalso('correo')
+        registrarCanal('correo', correo)
+        return () => {
+            reiniciarCanales()
+            fijarLectorEntregaIptv(null)
+        }
+    })
+
+    test('entregaPorArgos: solo el valor argos', ({ assert }) => {
+        assert.isTrue(entregaPorArgos('argos'))
+        for (const v of ['ninguno', 'iris', null, undefined, 'ARGOS', '']) assert.isFalse(entregaPorArgos(v))
+    })
+
+    test('de fábrica (sin el ajuste) y con ninguno o iris: no avisa ni deja auditoría', async ({
+        assert,
+    }) => {
+        const { servicioId } = await servicioConTv()
+        const sinAjuste = await cambioCredenciales(servicioId)
+        assert.lengthOf(sinAjuste.envios, 0)
+        for (const valor of ['ninguno', 'iris'] as const) {
+            fijarLectorEntregaIptv(async () => valor)
+            const r = await cambioCredenciales(servicioId)
+            assert.lengthOf(r.envios, 0)
+        }
+        const auditoria = await db
+            .from('audit.acciones')
+            .where('accion', 'notificaciones.programar_datos_tv')
+            .where('entidad_id', servicioId)
+        assert.lengthOf(auditoria, 0)
+    })
+
+    test('por Argos: correo con usuario y contraseña; en la base y la auditoría solo ***', async ({
+        assert,
+    }) => {
+        const pedidos: number[] = []
+        fijarLectorEntregaIptv(async (empresaId) => {
+            pedidos.push(empresaId)
+            return 'argos'
+        })
+        const { servicioId, clienteId } = await servicioConTv()
+        const { envios, cola, id, payload } = await cambioCredenciales(servicioId)
+        assert.include(pedidos, 1)
+        assert.lengthOf(envios, 1)
+        const envio = envios[0]!
+        assert.containsSubset(envio, {
+            evento: EVENTO_DATOS_TV,
+            canal: 'correo',
+            destino: 'tv@prueba.local',
+            estado: 'encolado',
+            cliente_id: clienteId,
+        })
+        assert.deepEqual(cola.ids, [Number(envio.id)])
+        assert.include(envio.cuerpo, `tv${servicioId}`)
+        assert.include(envio.cuerpo, 'Contraseña: ***')
+        assert.notInclude(JSON.stringify(envio), CLAVE)
+
+        // el evento repetido no duplica el aviso
+        await new ConsumidorNotify(new ColaFalsa()).procesar({
+            id,
+            evento: 'servicio.config_cambiada',
+            payload,
+        })
+        assert.lengthOf(await db.from('notify.envios').where('origen', `outbox:${id}`), 1)
+
+        // al entregar, la contraseña va solo al canal
+        const r = await enviar(Number(envio.id))
+        assert.equal(r.estado, 'enviado')
+        assert.lengthOf(correo.enviados, 1)
+        assert.equal(correo.enviados[0]!.asunto, 'Datos de tu TV')
+        assert.include(correo.enviados[0]!.cuerpo, `Usuario: tv${servicioId}`)
+        assert.include(correo.enviados[0]!.cuerpo, `Contraseña: ${CLAVE}`)
+        const despues = await db.from('notify.envios').where('id', envio.id).first()
+        assert.equal(despues.estado, 'enviado')
+        assert.notInclude(JSON.stringify(despues), CLAVE)
+        const auditoria = await db
+            .from('audit.acciones')
+            .whereIn('accion', ['notificaciones.programar_datos_tv', 'notificaciones.enviar'])
+            .whereRaw(`(entidad_id = ? OR entidad_id = ?)`, [servicioId, Number(envio.id)])
+        assert.isAtLeast(auditoria.length, 2)
+        assert.notInclude(JSON.stringify(auditoria), CLAVE)
+        const enviada = await db
+            .from('audit.outbox')
+            .where('evento', 'notificacion.enviada')
+            .whereRaw(`(payload->>'cliente_id')::bigint = ?`, [clienteId])
+        assert.containsSubset(enviada.at(-1)!.payload, { evento_origen: EVENTO_DATOS_TV, estado: 'enviado' })
+        assert.notInclude(JSON.stringify(enviada), CLAVE)
+    })
+
+    test('sin credenciales_iptv, contraseña puesta en Nodo o servicio retirado: no avisa', async ({
+        assert,
+    }) => {
+        fijarLectorEntregaIptv(async () => 'argos')
+        const { servicioId } = await servicioConTv()
+        const otroCampo = await cambioCredenciales(servicioId, ['plan'])
+        assert.lengthOf(otroCampo.envios, 0)
+        const enNodo = await servicioConTv({ origen: 'nodo' })
+        const deNodo = await cambioCredenciales(enNodo.servicioId)
+        assert.lengthOf(deNodo.envios, 0)
+        await db.from('core.servicios').where('id', servicioId).update({ estado: 'retirado' })
+        const retirado = await cambioCredenciales(servicioId)
+        assert.lengthOf(retirado.envios, 0)
+    })
+
+    test('la contraseña pasó a Nodo antes de entregar: omitido sin enviar; sin correo: fallido', async ({
+        assert,
+    }) => {
+        fijarLectorEntregaIptv(async () => 'argos')
+        const { servicioId } = await servicioConTv()
+        const { envios } = await cambioCredenciales(servicioId)
+        await db
+            .from('core.servicios_iptv')
+            .where('servicio_id', servicioId)
+            .update({ origen_contrasena: 'nodo', contrasena_cifrada: null })
+        const r = await enviar(Number(envios[0]!.id))
+        assert.equal(r.estado, 'omitido')
+        assert.lengthOf(correo.enviados, 0)
+        const fila = await db.from('notify.envios').where('id', envios[0]!.id).first()
+        assert.equal(fila.motivo, 'La contraseña de TV ya no está en Argos')
+
+        const sinCorreo = await servicioConTv({ email: null })
+        const s = await cambioCredenciales(sinCorreo.servicioId)
+        assert.lengthOf(s.envios, 1)
+        assert.containsSubset(s.envios[0], { destino: '-', estado: 'fallido', evento: EVENTO_DATOS_TV })
+        assert.deepEqual(s.cola.ids, [])
+    })
+})
