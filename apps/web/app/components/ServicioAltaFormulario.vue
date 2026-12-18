@@ -729,7 +729,8 @@ async function alEnviar(evento: FormSubmitEvent<SalidaServicio>) {
                             :ui="{
                                 fieldset: 'grid grid-cols-2 gap-2 sm:grid-cols-4',
                                 item: 'items-start rounded-xl p-3 has-data-[state=checked]:bg-primary/5',
-                                label: 'flex flex-col gap-2',
+                                wrapper: 'w-full text-start',
+                                label: 'flex flex-col items-start gap-2',
                                 description: 'text-xs',
                             }"
                             data-prueba="alta-tipo-servicio"

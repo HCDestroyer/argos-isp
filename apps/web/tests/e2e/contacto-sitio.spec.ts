@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { accionCliente, elegirRouter, elegirTipoYPlan, entrar, ir, pestanaServicio, verDatosCliente } from './ayudas'
+import { accionCliente, elegirRouter, elegirTipoYPlan, enlaceServicioCliente, entrar, ir, pestanaServicio, verDatosCliente } from './ayudas'
 
 /**
  * Pedidos de Iris A12–A14 (contrato 0.5.0): alta de un cliente con referencia («cómo llegar») y de
@@ -59,7 +59,7 @@ test('alta de cliente con referencia y de su servicio con contacto en sitio', as
     await alta.getByRole('button', { name: 'Crear servicio' }).click()
 
     await expect(alta).toBeHidden()
-    const servicio = page.getByRole('link', { name: /^julia\./ })
+    const servicio = enlaceServicioCliente(page)
     await expect(servicio).toBeVisible()
     await servicio.click()
     // Con el servidor de desarrollo, la primera visita a la ficha la compila (varios segundos).

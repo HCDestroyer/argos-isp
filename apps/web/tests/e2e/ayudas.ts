@@ -231,7 +231,8 @@ export function enlaceServicioCliente(page: Page): Locator {
  * router sale después (solo los routers donde está el plan).
  */
 export async function elegirTipoYPlan(page: Page, plan: RegExp = /Hogar 10 Mbps/, tipo = 'Internet'): Promise<void> {
-    await page.locator('[data-prueba="alta-tipo-servicio"]:visible').getByRole('radio', { name: new RegExp(`^${tipo}`) }).click()
+    // La tarjeta entera es la opción (`indicator="hidden"`): se pulsa su nombre.
+    await page.locator('[data-prueba="alta-tipo-servicio"]:visible').getByText(tipo, { exact: true }).click()
     await page.locator('[data-prueba="alta-planes"]:visible').getByRole('radio', { name: plan }).click()
 }
 

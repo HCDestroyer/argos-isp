@@ -33,7 +33,8 @@ test('pestaña Servicios: botón visible, tipo, plan, adicionales y «Agregar ad
     await entrar(page, 'admin@argos.test')
     await page.goto('/clientes/1?tab=servicios')
     const lista = page.locator('[data-prueba="cliente-servicios"]')
-    await expect(lista.locator('[data-tipo-servicio="internet"]:visible').first()).toBeVisible()
+    // Con `nuxt dev` en frío la ficha tarda en compilarse la primera vez.
+    await expect(lista.locator('[data-tipo-servicio="internet"]:visible').first()).toBeVisible({ timeout: 60_000 })
     await expect(botonAgregar(page, telefono)).toBeVisible()
     await expect(lista.locator('[data-prueba="servicios-resumen"]')).toContainText('activo')
     const adicionales = lista.locator('[data-prueba="adicionales-servicio-1"]:visible')
@@ -64,7 +65,7 @@ test('cliente sin servicios con varias empresas: el vacío y el botón', async (
     await entrar(page, 'admin@argos.test')
     await page.goto('/clientes/14?tab=servicios')
     const vacio = page.locator('[data-prueba="servicios-vacio"]')
-    await expect(vacio).toContainText('Este cliente no tiene servicios')
+    await expect(vacio).toContainText('Este cliente no tiene servicios', { timeout: 60_000 })
     await expect(vacio.getByRole('button', { name: 'Agregar servicio' })).toBeVisible()
     await expect(botonAgregar(page, telefono)).toBeVisible()
     await sinDesborde(page)
@@ -75,7 +76,7 @@ test('alta por tipo: cable sin router y mixto con lo que incluye', async ({ page
     const telefono = test.info().project.name === 'telefono'
     await entrar(page, 'admin@argos.test')
     await page.goto('/clientes/14?tab=servicios')
-    await botonAgregar(page, telefono).click()
+    await botonAgregar(page, telefono).click({ timeout: 60_000 })
     const alta = page.getByRole('dialog', { name: /^Nuevo servicio/ })
     await expect(alta.locator('[data-prueba="plan-sin-tipo"]')).toContainText('Elige primero el tipo')
     await capturar(page, 'alta-tipo')
