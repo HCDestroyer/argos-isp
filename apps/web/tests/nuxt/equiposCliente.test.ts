@@ -47,3 +47,12 @@ describe('equipos del cliente · textos y reglas', () => {
         expect(SEGUNDOS_CLAVE_VISIBLE).toBe(30)
     })
 })
+
+describe('plan de cable sin velocidad', () => {
+    it('velocidadPlan dice «Sin velocidad (cable)» si falta la bajada o la subida', () => {
+        expect(velocidadPlan(null, null)).toBe('Sin velocidad (cable)')
+        expect(velocidadPlan(20_000, 10_000)).toBe('20 Mbps / 10 Mbps')
+        expect(velocidadPlan(20_000, 10_000, { flechas: true })).toBe('20 Mbps ↓ / 10 Mbps ↑')
+        expect(velocidadPlan(512, 256, { separador: '/' })).toBe('512 kbps/256 kbps')
+    })
+})

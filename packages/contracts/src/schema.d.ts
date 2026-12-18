@@ -28824,10 +28824,14 @@ export interface components {
             id: number;
             nombre: string;
             precio: components["schemas"]["Dinero"];
-            bajada_kbps: number;
-            subida_kbps: number;
-            bajada_limitada_kbps: number;
-            subida_limitada_kbps: number;
+            /** @description kbps; null solo en un plan de cable */
+            bajada_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            subida_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            bajada_limitada_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            subida_limitada_kbps: number | null;
             reuso: number;
             /** @description CIR (limit-at) como % del MIR; null = 100 / reuso */
             garantizado_pct: number | null;
@@ -28930,10 +28934,14 @@ export interface components {
             id: number;
             nombre: string;
             precio: components["schemas"]["Dinero"];
-            bajada_kbps: number;
-            subida_kbps: number;
-            bajada_limitada_kbps: number;
-            subida_limitada_kbps: number;
+            /** @description kbps; null solo en un plan de cable */
+            bajada_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            subida_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            bajada_limitada_kbps: number | null;
+            /** @description kbps; null solo en un plan de cable */
+            subida_limitada_kbps: number | null;
             /** @description Reuso efectivo en el router */
             reuso: number;
             /** @description CIR (limit-at) como % del MIR; null = 100 / reuso */
@@ -28960,7 +28968,8 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
-            router_id: number;
+            /** @description Router de la implementación; null en el plan de un servicio de cable (sin router) */
+            router_id: number | null;
             implementacion: components["schemas"]["PlanRouter"] | null;
             /** @description Mikrotik-Rate-Limit completo en estado activo: "5M/20M 0/0 0/0 0/0 8 5M/20M" (rx/tx ráfaga umbral tiempo prioridad limit-at) o rate_limit_override */
             rate_limit: string;
@@ -29734,8 +29743,8 @@ export interface components {
         PortalPlanInteres: {
             id: number;
             nombre: string;
-            bajada_kbps: number;
-            subida_kbps: number;
+            bajada_kbps: number | null;
+            subida_kbps: number | null;
             precio: components["schemas"]["Dinero"];
         };
         PortalPremio: {
@@ -33484,7 +33493,8 @@ export interface components {
              * @enum {string}
              */
             plan_tipo: "residencial" | "empresarial" | "dedicado";
-            router_nombre: string;
+            /** @description null solo en un servicio de cable (sin router) */
+            router_nombre: string | null;
             zona_nombre: string | null;
             excepciones: components["schemas"]["ExcepcionesServicio"];
             /** @description Plan temporal programado o activo (lealtad), o null. Activo: `plan_id` del servicio ya es el temporal (RADIUS, RouterOS y facturación lo usan) y vuelve a `plan_original_id` al terminar */

@@ -175700,16 +175700,32 @@
             "$ref": "#/components/schemas/Dinero"
           },
           "bajada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "bajada_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "reuso": {
             "type": "integer"
@@ -176086,16 +176102,32 @@
             "$ref": "#/components/schemas/Dinero"
           },
           "bajada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "bajada_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "subida_limitada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "kbps; null solo en un plan de cable"
           },
           "reuso": {
             "type": "integer",
@@ -176175,8 +176207,12 @@
             "format": "date-time"
           },
           "router_id": {
-            "type": "integer",
-            "minimum": 1
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Router de la implementación; null en el plan de un servicio de cable (sin router)"
           },
           "implementacion": {
             "anyOf": [
@@ -178948,10 +178984,16 @@
             "type": "string"
           },
           "bajada_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "subida_kbps": {
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "precio": {
             "$ref": "#/components/schemas/Dinero"
@@ -195313,7 +195355,11 @@
             "description": "Tipo del plan del servicio (solo lectura; se cambia en el plan)"
           },
           "router_nombre": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null solo en un servicio de cable (sin router)"
           },
           "zona_nombre": {
             "type": [

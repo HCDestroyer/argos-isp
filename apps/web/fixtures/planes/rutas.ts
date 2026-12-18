@@ -64,7 +64,8 @@ function validar(plan: Plan): Errores {
     if (errores.length) {
         return errores
     }
-    return validarVelocidad(velocidadDePlan(plan)).map(e => ({ field: e.field, message: e.message, rule: 'velocidad' }))
+    const velocidad = velocidadDePlan(plan)
+    return velocidad ? validarVelocidad(velocidad).map(e => ({ field: e.field, message: e.message, rule: 'velocidad' })) : []
 }
 
 function planDe(cuerpo: Record<string, unknown>, base: Plan): Plan {
@@ -192,7 +193,11 @@ export const rutasPlanes: RutasFixture = {
         }
         const activos = typeof cuerpo.activos === 'number' ? cuerpo.activos : 1
         const override = typeof cuerpo.rate_limit_override === 'string' ? cuerpo.rate_limit_override : null
-        return { status: 200, cuerpo: vistaPreviaVelocidad(velocidadDePlan(plan), activos, override) }
+        const velocidad = velocidadDePlan(plan)
+        if (!velocidad) {
+            return datosInvalidos([{ field: 'bajada_kbps', message: 'La velocidad de bajada es obligatoria', rule: 'required' }])
+        }
+        return { status: 200, cuerpo: vistaPreviaVelocidad(velocidad, activos, override) }
     }),
 
     'GET /api/v1/planes/:id': conPermiso('planes.ver', (solicitud) => {

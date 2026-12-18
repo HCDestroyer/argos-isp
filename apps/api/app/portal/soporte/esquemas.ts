@@ -113,7 +113,14 @@ export const PortalSolicitudServicio = definirEsquema(
 
 export const PortalPlanInteres = definirEsquema(
     'PortalPlanInteres',
-    objeto({ id, nombre: texto, bajada_kbps: entero, subida_kbps: entero, precio: Dinero }),
+    objeto({
+        id,
+        nombre: texto,
+        // null en un plan de cable (sin velocidad)
+        bajada_kbps: nulable(entero),
+        subida_kbps: nulable(entero),
+        precio: Dinero,
+    }),
 )
 
 const Permisos = objeto({ consultar: booleano, reportar: booleano, pagar: booleano, avisos: booleano })

@@ -101,7 +101,7 @@ const itemsPlan = computed<SelectItem[]>(() => {
     if (!lista.some(p => p.id === props.servicio.plan_id)) {
         return [{ label: nombrePlan(props.servicio), value: props.servicio.plan_id }, ...lista.map(p => ({ label: p.nombre, value: p.id }))]
     }
-    return lista.map(p => ({ label: `${p.nombre} · ${formatearVelocidad(p.bajada_kbps)} / ${formatearVelocidad(p.subida_kbps)}`, value: p.id }))
+    return lista.map(p => ({ label: `${p.nombre} · ${velocidadPlan(p.bajada_kbps, p.subida_kbps)}`, value: p.id }))
 })
 
 const itemsIpv6 = computed<SelectItem[]>(() => [

@@ -58,7 +58,7 @@ async function cargarPlanes() {
 onMounted(cargarPlanes)
 
 const itemsPlanes = computed<SelectItem[]>(() => planes.value.map(p => ({
-    label: `${p.nombre} · ${formatearVelocidad(p.bajada_kbps)}/${formatearVelocidad(p.subida_kbps)}`,
+    label: `${p.nombre} · ${velocidadPlan(p.bajada_kbps, p.subida_kbps, { separador: '/' })}`,
     value: p.id,
 })))
 const planDestino = computed(() => planes.value.find(p => p.id === estado.plan_destino_id) ?? null)

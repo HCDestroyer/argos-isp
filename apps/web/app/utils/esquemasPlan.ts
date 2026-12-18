@@ -219,8 +219,8 @@ export function cuerpoVistaPrevia(datos: EntradaPlan, activos: number | null): D
 }
 
 /**
- * Un plan de cable llega sin velocidad (`null`, aunque el contrato aún la tipa como número): el
- * formulario guarda la de fábrica, que no se manda mientras el plan sea de cable.
+ * Un plan de cable llega sin velocidad (`null`): el formulario guarda la de fábrica, que no se manda
+ * mientras el plan sea de cable.
  */
 function kbpsGuardados(valor: number | null | undefined, defecto: number): number {
     return typeof valor === 'number' ? valor : defecto
